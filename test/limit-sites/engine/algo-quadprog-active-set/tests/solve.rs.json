@@ -1,0 +1,57 @@
+{
+ "engine/algo-quadprog-active-set/tests/solve.rs :: a_far_start_does_not_move_the_minimum_of_a_singular_problem :: let s = solve(&Problem { x0: Some(&[1e9, 3e9, -2e9]), ..o.p() }, &Options { max_iter: Some(k), ..Options::default() }, &|| false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: a_flat_direction_is_released_once :: assert!(!matches!(s.verdict, Verdict::IterationLimit { .. }) && s.iterations < 100, \"{:?} {}\", s.verdict, s.iterations); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: a_residual_small_against_its_terms_is_no_excuse :: let e = s.x.iter().zip(&x).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: errors_are_values :: assert_eq!(bad(&|q| q.m = usize::MAX), Error::Dimension(\"A\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: every_iteration_limit :: Verdict::IterationLimit { feasible } => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: every_iteration_limit :: fn every_iteration_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: every_iteration_limit :: let s = solve(&o.p(), &Options { max_iter: Some(k), ..Options::default() }, &|| false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: no_iteration_is_counted_when_none_is_allowed :: assert_eq!((s.verdict, s.iterations), (Verdict::IterationLimit { feasible: true }, 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: no_iteration_is_counted_when_none_is_allowed :: let s = solve(&o.p(), &Options { max_iter: Some(0), ..Options::default() }, &|| false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: no_panic_on_garbage :: let pool = [0.0, 1.0, -1.0, 3.0, -0.0, 1e-8, 1e8, -1e30, -1e-30, 1e-160, 1e150, 5e-324, 1e-320, -1e160, 1e300, f64::MAX, f64::MIN, INF, -INF, f64::NAN]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/tests/solve.rs :: small_integer_problems_are_answered :: assert!(!matches!(s.verdict, Verdict::Unresolved | Verdict::IterationLimit { .. }), \"{t}: {:?} {o:?}\", s.verdict); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

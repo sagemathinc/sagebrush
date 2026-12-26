@@ -23,7 +23,9 @@
    "algos-bessel",
    "algos-biology",
    "algos-boundary",
+   "algos-bounded",
    "algos-causal",
+   "algos-certify",
    "algos-charts",
    "algos-chebyshev",
    "algos-chemistry",
@@ -58,6 +60,7 @@
    "algos-hypergeo",
    "algos-hypothesis",
    "algos-image",
+   "algos-interior",
    "algos-interpolate",
    "algos-kernels",
    "algos-krylov",
@@ -306,10 +309,22 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-boundary (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
   },
   {
+   "file": "engine/algos-bounded/src/lib.rs",
+   "item": "fn alg_entry",
+   "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-bounded (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
+  },
+  {
    "file": "engine/algos-causal/src/lib.rs",
    "item": "fn alg_entry",
    "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-causal (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
+  },
+  {
+   "file": "engine/algos-certify/src/lib.rs",
+   "item": "fn alg_entry",
+   "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-certify (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
   },
   {
    "file": "engine/algos-charts/src/lib.rs",
@@ -514,6 +529,12 @@
    "item": "fn alg_entry",
    "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-image (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
+  },
+  {
+   "file": "engine/algos-interior/src/lib.rs",
+   "item": "fn alg_entry",
+   "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-interior (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
   },
   {
    "file": "engine/algos-interpolate/src/lib.rs",

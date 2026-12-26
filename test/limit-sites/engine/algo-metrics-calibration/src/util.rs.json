@@ -1,0 +1,27 @@
+{
+ "engine/algo-metrics-calibration/src/util.rs :: check_labels :: if let Some(j) = piece.iter().position(|&y| y >= limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/src/util.rs :: check_labels :: pub(crate) fn check_labels(len: usize, classes: usize, labels: &[usize], limit: usize, clock: &mut Clock) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/src/util.rs :: exponents_and_scaling :: for (v, e) in [(1.0, 0), (1.999, 0), (-2.0, 1), (0.3, -2), (f64::MAX, 1023), (f64::MIN_POSITIVE, -1022), (5e-324, -1074), (0.0, 0)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/src/util.rs :: memory_that_is_not_there_is_an_error :: assert_eq!(std::hint::black_box(with_room::<u64>(usize::MAX / 16)).err(), Some(Error::OutOfMemory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/src/util.rs :: rows_are_limited :: fn rows_are_limited() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

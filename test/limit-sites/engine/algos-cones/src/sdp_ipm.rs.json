@@ -1,0 +1,17 @@
+{
+ "engine/algos-cones/src/sdp_ipm.rs :: code :: Status::IterationLimit => 5.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-cones/src/sdp_ipm.rs :: code :: if blocks.iter().map(held).sum::<f64>() != cells || blocks.iter().map(held).fold(0.0, f64::max) != largest { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-cones/src/sdp_ipm.rs :: code :: let options = Options { tolerance, max_iterations: if most < 0.0 { usize::MAX } else { most as usize }, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

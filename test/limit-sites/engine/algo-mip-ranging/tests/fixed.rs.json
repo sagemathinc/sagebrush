@@ -1,0 +1,17 @@
+{
+ "engine/algo-mip-ranging/tests/fixed.rs :: options_that_leave_something_out :: assert_eq!((o.primal_tol, o.dual_tol, o.exchange, o.max_pivots, o.max_fill), (1e-9, 1e-9, true, usize::MAX, usize::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/fixed.rs :: programs_and_errors :: (Error::PivotLimit, \"the pivot limit is reached (f64: or rounding stops the progress)\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/fixed.rs :: programs_and_errors :: (Error::TooLarge, \"the size limit is exceeded\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

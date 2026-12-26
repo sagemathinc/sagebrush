@@ -1,0 +1,82 @@
+{
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: a_small_first_radius_in_a_large_ball_runs_away :: assert_eq!((r.status, r.evals, r.violation), (Status::EvalLimit, 6000, 0.0), \"{k}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: cancel_is_asked_while_edges_are_listed :: let o = PatternOptions { common: Common { max_evals: 2, ..Default::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: limits_of_points :: assert_eq!(r, if runs { Ok(Status::EvalLimit) } else { Err(Error::BadOption(\"points\")) }, \"{n} {points}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: limits_of_points :: fn limits_of_points() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: limits_of_points :: let o = QuadraticOptions { common: Common { max_evals: 1, ..Default::default() }, points, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: noise_samples_keep_the_rows :: let common = Common { noise, max_evals: 8, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: noise_samples_keep_the_rows :: let o = PatternOptions { common: Common { noise, max_evals: 8, ..Default::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: powell_radius :: assert_eq!((r.status, r.iters), (Status::IterLimit, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: powell_radius :: let o = PowellOptions { common: Common { max_iters: 1, ..Default::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: powell_searches_every_variable :: (&q, -max, max, 1.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: powell_searches_every_variable :: let (max, log) = (f64::MAX, 3f64.ln()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: powell_shortens_the_line :: assert_eq!((r.status, r.x[0], r.radius), (Status::IterLimit, best, (best - 3.0).abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: powell_shortens_the_line :: let o = PowellOptions { common: Common { max_iters: 1, ..traced() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: the_unit_of_the_quadratic_method :: assert_eq!((r.status, r.radius), (Status::EvalLimit, 5.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: the_unit_of_the_quadratic_method :: let common = Common { max_evals: 9, noise: NoiseOptions { level: NoiseLevel::Estimate(0.25), ..Default::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/guarantees.rs :: the_unit_of_the_quadratic_method :: let o = QuadraticOptions { rho_begin: 1e100, common: Common { max_evals: 1, ..Default::default() }, ..o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -204,6 +204,21 @@ test("ode15s and ode23s: the last requested time is reached when the steps befor
 
 const OFF = "o = optimset('Display','off');";
 
+test("linprog: from 20 variables and constraints on, by the kernels' dual simplex method", () => {
+  // (an assignment problem of 36 variables, whose optimum 6 * 1 is on the diagonal; a chain of rows; the same without a feasible point,
+  // without a lower end, and stopped)
+  const P = "n = 6; f = 5*ones(n) + magic(n); f(1:n+1:end) = 1; E = [kron(eye(n), ones(1,n)); kron(ones(1,n), eye(n))];";
+  const Q = "n = 30; A = [eye(n); -eye(n)]; b = [(1:n)'; zeros(n,1)]; c = -ones(n,1);";
+  checks([
+    [`${OFF} ${P} [x,f,k,u,l] = linprog(f(:), [], [], E, ones(2*n,1), zeros(n^2,1), [], o);`,
+      "k == 1 && f == 6 && isequal(reshape(x,n,n), eye(n)) && u.constrviolation == 0 && abs(sum(l.eqlin) + 6) < 1e-9 && all(l.lower >= 0)"],
+    [`${OFF} ${Q} [x,f,k,u,l] = linprog(c, A, b, [], [], [], [], o);`, "k == 1 && isequal(x, (1:n)') && f == -465 && isequal(l.ineqlin, [ones(n,1); zeros(n,1)])"],
+    [`${OFF} ${Q} b(1) = -1; [x,f,k] = linprog(c, A, b, [], [], [], [], o);`, "k == -2 && isempty(x)"],
+    [`${OFF} ${Q} [x,f,k] = linprog(c, A(2:end,:), b(2:end), [], [], [], [], o);`, "k == -3 && isempty(x)"],
+    [`${OFF} ${Q} [x,f,k] = linprog(c, A, b, [], [], [], [], optimset(o,'MaxIter',3));`, "k == 0"],
+  ]);
+});
+
 test("linprog: each constraint is checked by itself, the bounds are part of constrviolation", () => {
   checks([
     // (x(1) <= 1 and x(1) = 2: a bound of 1e9 on x(2) excused it)

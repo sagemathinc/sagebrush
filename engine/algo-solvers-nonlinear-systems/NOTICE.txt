@@ -1,0 +1,2 @@
+The solvers adapt nothing. Their Python side, `lib/_packs/solvers_nonlinear_systems.py`, follows SciPy 1.18.1's
+`scipy/optimize/_nonlin.py` and `_root.py` (BSD 3-Clause) in its arguments, checks, messages and tests for the end.

@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-cones-socp-ipm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Second-order cone programs by a homogeneous self-dual interior point method"
+
+[lib]
+name = "nu_cone_socp_ipm"
+
+[lints]
+workspace = true

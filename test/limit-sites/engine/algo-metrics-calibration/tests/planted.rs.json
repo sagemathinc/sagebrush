@@ -1,0 +1,57 @@
+{
+ "engine/algo-metrics-calibration/tests/planted.rs :: curve_errors :: test(\"maximum error NaN\", &ok, e, f64::NAN, \"maximum error\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: curve_errors :: test(\"maximum error of another bin\", &ok, e, 0.125, \"larger error\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: curve_errors :: test(\"maximum error too large\", &ok, e, 0.6, \"maximum error\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: isotonic_errors :: let all = (f64::MIN, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: isotonic_errors :: test(\"a block too large\", &[1.0, 2.0, 4.0, 5.0, 6.0], &[1.0, 3.25, 3.25, 9.0, 9.5], \"mean\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: isotonic_errors :: test(\"a threshold missing\", &[1.0, 2.0, 3.0, 4.0, 6.0], &[1.0, 3.0, 3.0, 4.0, 9.5], \"left out\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: isotonic_errors :: test(\"a threshold that is no point\", &[1.0, 2.0, 3.0, 3.5, 4.0, 5.0, 6.0], &[1.0, 3.0, 3.0, 3.5, 4.0, 9.0, 9.5], \"no point\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: no_input :: check::check_curve(&[0.5], &[true], 1, EXACT, &[(0, 1, 1, 0.5, 1.0)], 0.5, f64::MAX), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: no_input :: check::check_curve(&[0.5], &[true], 1, EXACT, &[(0, 1, 1, 0.5, 1.0)], f64::MAX, 0.5), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: output_errors :: assert!(check::check_value(&[2.0], &[1.5], false, 9.0, f64::NAN).is_err(), \"a single threshold is a constant\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/planted.rs :: output_errors :: test(\"a threshold off by an ulp\", false, 3.0, 7.0 + 8.0 * f64::EPSILON); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

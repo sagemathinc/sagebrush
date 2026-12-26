@@ -1,0 +1,37 @@
+{
+ "engine/algo-quadprog-active-set/src/lib.rs ::  :: pub max_iter: Option<usize>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/lib.rs :: default :: Options { max_iter: None, feas_tol: 1e-9, opt_tol: 1e-9 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/lib.rs :: default_limit :: pub(crate) fn default_limit(n: usize, m: usize) -> usize { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/lib.rs :: fmt :: IterationLimit { feasible: bool }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/lib.rs :: solve_checked :: if !far || matches!(s.verdict, Verdict::Infeasible(_) | Verdict::IterationLimit { .. }) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/lib.rs :: solve_checked :: let limit = opt.max_iter.unwrap_or(default_limit(p.n, p.m)).saturating_sub(s.iterations); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/lib.rs :: solve_checked :: let mut t = solver::run(&Problem { x0: None, ..*p }, &Options { max_iter: Some(limit), ..*opt }, !again, cancel)?.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

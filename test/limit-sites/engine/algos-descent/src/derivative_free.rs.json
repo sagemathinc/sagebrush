@@ -1,0 +1,32 @@
+{
+ "engine/algos-descent/src/derivative_free.rs ::  :: \"rho_end\", \"ctol\", \"points\", \"step\", \"step_tol\", \"max_step\", \"f_tol\", \"forcing\", \"linear constraints\", \"xatol\", \"fatol\", \"theta\", \"simplex\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-descent/src/derivative_free.rs ::  :: \"x0\", \"scale\", \"target\", \"noise.repeats\", \"noise.level\", \"noise.factor\", \"max_evals\", \"xtol\", \"ftol\", \"directions\", \"rho_begin\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-descent/src/derivative_free.rs :: finish :: Status::EvalLimit => 1, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-descent/src/derivative_free.rs :: finish :: Status::IterLimit => 2, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-descent/src/derivative_free.rs :: new :: max_evals: evals as usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-descent/src/derivative_free.rs :: new :: max_iters: iters as usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

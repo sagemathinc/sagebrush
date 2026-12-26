@@ -1,0 +1,42 @@
+{
+ "engine/algo-interior-interior-filter/src/qn.rs ::  :: Limited { n: usize, mem: usize, sigma: f64, s: Vec<Vec<f64>>, y: Vec<Vec<f64>>, nm: Vec<f64> }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/src/qn.rs :: border :: Qn::Limited { mem, .. } => 2 * mem, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/src/qn.rs :: border_vals :: let Qn::Limited { n, mem, sigma, s, y, nm } = self else { return }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/src/qn.rs :: mul :: Qn::Limited { sigma, s, y, .. } => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/src/qn.rs :: new :: Some(mem) => Qn::Limited { n, mem, sigma: 1.0, s: vec![], y: vec![], nm: vec![] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/src/qn.rs :: product :: let Qn::Limited { n, sigma, s, y, .. } = self else { return Some(vec![]) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/src/qn.rs :: the_product_form_is_the_updates_one_by_one :: let Qn::Limited { sigma, s, y, .. } = &q else { unreachable!() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/src/qn.rs :: update :: Qn::Limited { mem, sigma, s, y, nm, .. } => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

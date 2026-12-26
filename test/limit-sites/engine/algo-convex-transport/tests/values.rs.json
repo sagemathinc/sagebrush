@@ -1,0 +1,42 @@
+{
+ "engine/algo-convex-transport/tests/values.rs :: entropic_limits :: assert_eq!((d.epsilon, d.tol, d.max_iter, d.scaling), (0.3, 1e-9, 10_000, true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/values.rs :: entropic_limits :: fn entropic_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/values.rs :: entropic_limits :: let p = sinkhorn(&SA, &SB, &SC, &SinkhornOptions { max_iter: 1, ..tight(0.3) }, NO()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/values.rs :: entropic_points :: let few = SinkhornOptions { max_iter: 1, ..tight(0.5) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/values.rs :: fixed_support_barycentre :: let b = run(SinkhornOptions { max_iter: 2, scaling: false, ..tight(0.25) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/values.rs :: tight :: SinkhornOptions { epsilon, tol: 1e-14, max_iter: 100_000, scaling: true } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/values.rs :: unbalanced :: let p = sinkhorn_unbalanced(&SA, &[1.0, 0.25], &SC, 2.0, 0.5, &SinkhornOptions { max_iter: 2, ..tight(0.3) }, NO()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/values.rs :: unbalanced_with_stiff_penalties :: let o = SinkhornOptions { epsilon: 0.5, tol: 1e-9, max_iter: 1, scaling: false }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,15 +1,24 @@
 """MATLAB's Optimization Toolbox solvers most used in teaching, for lib/_matlab.py: optimoptions, fsolve, fminunc,
-lsqcurvefit and linprog.  Each is written from its documentation page and a published method:
+fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and secondordercone.  Each is written from its documentation page and a published method:
 
 - fsolve: Powell's dogleg trust-region method on the sum of squares of F (Nocedal and Wright, Numerical
   Optimization, 2nd ed., section 4.1), the Jacobian by forward differences;
 - fminunc: the BFGS quasi-Newton method with a line search satisfying the strong Wolfe conditions (Nocedal and
   Wright, algorithms 3.5, 3.6 and 6.1), the gradient by forward differences unless the function supplies it;
+- fmincon: a filter SQP method, by the kernel that lib/_packs/nonlinear_sqp_filter.py calls (no MATLAB run was observed for this
+  one: its flags, fields and texts are the documentation's);
 - lsqcurvefit: the Levenberg-Marquardt method (Marquardt, J. SIAM 11, 1963), its steps projected onto the bounds;
+- lsqlin: an active set method for bounds (lib/_packs/bounded_nnls_bvls.py);
 - linprog: the two-phase simplex method with Bland's rule (Dantzig; Bland, Math. Oper. Res. 2, 1977), the
-  Lagrange multipliers from the final basis.
+  Lagrange multipliers from the final basis; larger problems go to the kernels' dual simplex method
+  (lib/_packs/linprog_dual_simplex.py);
+- intlinprog: branch and bound (lib/_packs/mip_mip_branch_bound.py);
+- quadprog: an active-set method, an interior point method for sparse and large problems (lib/_packs/quadprog_active_set.py,
+  quadprog_ipm.py);
+- coneprog: an interior point method (lib/_packs/cones_socp_ipm.py).
 
-The exit flags, the output structures' fields (in MATLAB's order), the default 'final' display texts and the
+The flags and fields of the solvers over the kernels are those of their pages.  For the others the exit flags, the
+output structures' fields (in MATLAB's order), the default 'final' display texts and the
 error identifiers are those of an observed MATLAB R2026b run (values and identifiers only).  The iterates are this
 module's own: the solutions agree with MATLAB's within the solvers' tolerances, the iteration counts do not.
 Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time one of them is
@@ -38,19 +47,30 @@ _SOLVER_OPTIONS = {
     "fminunc": {"Algorithm": "quasi-newton", "Display": "final", "FiniteDifferenceType": "forward",
                 "FunctionTolerance": 1e-6, "MaxFunctionEvaluations": "100*numberOfVariables", "MaxIterations": 400.0,
                 "OptimalityTolerance": 1e-6, "SpecifyObjectiveGradient": False, "StepTolerance": 1e-6},
+    "fmincon": {"Algorithm": "interior-point", "ConstraintTolerance": 1e-6, "Display": "final", "FiniteDifferenceType": "forward",
+                "MaxFunctionEvaluations": 3000.0, "MaxIterations": 1000.0, "OptimalityTolerance": 1e-6,
+                "SpecifyConstraintGradient": False, "SpecifyObjectiveGradient": False, "StepTolerance": 1e-10},
     "lsqcurvefit": {"Algorithm": "trust-region-reflective", "Display": "final", "FiniteDifferenceType": "forward",
                     "FunctionTolerance": 1e-6, "MaxFunctionEvaluations": "100*numberOfVariables",
                     "MaxIterations": 400.0, "OptimalityTolerance": 1e-6, "SpecifyObjectiveGradient": False,
                     "StepTolerance": 1e-6},
+    "lsqlin": {"Algorithm": "interior-point", "ConstraintTolerance": 1e-8, "Display": "final", "MaxIterations": 200.0,
+               "OptimalityTolerance": 1e-8, "StepTolerance": 1e-12},
     "linprog": {"Algorithm": "dual-simplex-highs", "ConstraintTolerance": 1e-7, "Display": "final",
                 "MaxIterations": "10*(numberOfEqualities+numberOfInequalities+numberOfVariables)",
                 "OptimalityTolerance": 1e-7},
+    "intlinprog": {"AbsoluteGapTolerance": 1e-6, "ConstraintTolerance": 1e-6, "Display": "iter", "MaxNodes": 1e7,
+                   "MaxTime": 7200.0, "RelativeGapTolerance": 1e-4},
+    "coneprog": {"ConstraintTolerance": 1e-6, "Display": "final", "LinearSolver": "auto", "MaxIterations": 200.0,
+                 "MaxTime": _math.inf, "OptimalityTolerance": 1e-6},
+    "quadprog": {"Algorithm": "interior-point-convex", "ConstraintTolerance": 1e-8, "Display": "final",
+                 "LinearSolver": "auto", "MaxIterations": 200.0, "OptimalityTolerance": 1e-8, "StepTolerance": 1e-12},
 }
 
 # (the older names optimset uses, as the optimoptions page maps them)
 _ALIASES = {"tolfun": "FunctionTolerance", "tolx": "StepTolerance", "maxiter": "MaxIterations",
             "maxfunevals": "MaxFunctionEvaluations", "gradobj": "SpecifyObjectiveGradient",
-            "jacobian": "SpecifyObjectiveGradient", "tolcon": "ConstraintTolerance"}
+            "jacobian": "SpecifyObjectiveGradient", "tolcon": "ConstraintTolerance", "gradconstr": "SpecifyConstraintGradient"}
 
 
 class OptimOptions(HandleObj):
@@ -99,12 +119,14 @@ def _value(v):
         return v
     if type(v) is str:
         return Char(v)
+    if v is None:
+        return _empty()
     return float(v)
 
 
 def _check(name, v):
     """an option's value: on/off text for the logical options as optimset gives them, otherwise as given"""
-    if name == "SpecifyObjectiveGradient" and _istext(v):
+    if name in ("SpecifyObjectiveGradient", "SpecifyConstraintGradient") and _istext(v):
         t = _text(v).lower()
         if t not in ("on", "off"):
             raise _err("Invalid value for OPTIONS parameter %s: must be true or false." % name)
@@ -123,7 +145,7 @@ def _solver_name(v):
 @_bi("optimoptions")
 def optimoptions_(nargout, *args):
     """options = optimoptions(solver), optimoptions(solver, Name, Value, ...), optimoptions(oldoptions, Name,
-    Value, ...): an options object for fsolve, fminunc, lsqcurvefit or linprog (class optim.options.<Solver>),
+    Value, ...): an options object for one of the solvers here (class optim.options.<Solver>),
     the solver's defaults with the options given set; the older optimset names (TolFun, TolX, MaxIter,
     MaxFunEvals, GradObj, Jacobian) are accepted for the current ones"""
     if not args:
@@ -135,8 +157,8 @@ def optimoptions_(nargout, *args):
     else:
         name = _solver_name(first)
         if name not in _SOLVER_OPTIONS:
-            raise _err("optimoptions: '%s' is not supported in Sagebrush (fsolve, fminunc, lsqcurvefit and linprog are)."
-                       % name)
+            raise _err("optimoptions: '%s' is not supported in Sagebrush (%s and %s are)."
+                       % (name, ", ".join([*_SOLVER_OPTIONS][:-1]), [*_SOLVER_OPTIONS][-1]))
         o = OptimOptions(name)
     if len(args) % 2:
         raise _err("optimoptions: name-value arguments must come in pairs.")
@@ -570,6 +592,21 @@ def _zoom(fg, x, f0, d0, p, lo, flo, dlo, hi, fhi, dhi, c1, c2):
     return best
 
 
+# ------------------------------------------------------------------ fmincon
+
+@_bi("fmincon")
+def fmincon_(nargout, fun, x0=None, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, nonlcon=None, options=None):
+    """[x, fval, exitflag, output, lambda, grad, hessian] = fmincon(fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options): a
+    local minimum of the scalar function fun from x0 subject to A*x <= b, Aeq*x = beq, lb <= x <= ub and, with
+    [c, ceq] = nonlcon(x), c <= 0 and ceq = 0; [] for what there is none of. By a filter SQP method, whichever Algorithm is
+    set; derivatives by differences unless SpecifyObjectiveGradient or SpecifyConstraintGradient is set (then fun returns
+    its gradient second, nonlcon its gradients third and fourth, a column for each constraint). No function is called
+    outside lb and ub. exitflag 1: the first-order conditions hold; 2: it can't go on, at a feasible point; 0: the limits;
+    -2: no feasible point found; -3: fun is below -1e20. fmincon(problem) takes a structure of these."""
+    from _packs import nonlinear_sqp_filter
+    return nonlinear_sqp_filter.fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options)
+
+
 # ------------------------------------------------------------------ lsqcurvefit
 
 _LSQ_POSSIBLE = ("\nLocal minimum possible.\n\nlsqcurvefit stopped because the final change in the sum of squares "
@@ -751,6 +788,20 @@ def _bound(v, n, default, what):
     return b
 
 
+# ------------------------------------------------------------------ lsqlin
+
+@_bi("lsqlin")
+def lsqlin_(nargout, C, d, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, x0=None, options=None):
+    """[x, resnorm, residual, exitflag, output, lambda] = lsqlin(C, d, A, b, Aeq, beq, lb, ub, x0, options): x
+    minimizing norm(C*x - d) subject to lb <= x <= ub, with resnorm = norm(C*x - d)^2, residual = C*x - d and the
+    Lagrange multipliers lambda (lower, upper, eqlin, ineqlin). A, b, Aeq and beq must be empty: general linear
+    constraints aren't supported. x is the minimizer to rounding, with the active bounds met exactly, whatever the
+    tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: a lower bound above an
+    upper one; -8: rounding hides whether x is optimal."""
+    from _packs import bounded_nnls_bvls as _bounded
+    return _bounded.lsqlin(nargout, C, d, (A, b, Aeq, beq), lb, ub, options)
+
+
 # ------------------------------------------------------------------ linprog
 
 _LP_OPTIMAL = "\nOptimal solution found.\n\n"
@@ -796,11 +847,13 @@ def _vecarg(v, n, what):
 
 @_bi("linprog")
 def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, options=None):
-    """[x, fval, exitflag, output, lambda] = linprog(f, A, b, Aeq, beq, lb, ub, options): x minimizing f'*x subject
+    """[x, fval, exitflag, output, lambda, sensitivity] = linprog(f, A, b, Aeq, beq, lb, ub, options): x minimizing f'*x subject
     to A*x <= b, Aeq*x = beq and lb <= x <= ub (no bounds when lb and ub are empty, as the page says), by the
-    two-phase simplex method; lambda the Lagrange multipliers (lower, upper, eqlin, ineqlinLower, ineqlin), as
-    f + A'*ineqlin + Aeq'*eqlin - lower + upper = 0. exitflag 1: optimal; -2: no feasible point; -3: unbounded
-    (x and fval are then empty)."""
+    two-phase simplex method, or by the dual one from 20 variables and constraints on; lambda the Lagrange multipliers
+    (lower, upper, eqlin, ineqlinLower, ineqlin), as f + A'*ineqlin + Aeq'*eqlin - lower + upper = 0;
+    sensitivity (_sensitivity) for each number of f, lb, ub, b and beq the interval on which the optimal basis stays
+    optimal, [] without a solution. exitflag 1: optimal; -2: no feasible point; -3: unbounded (x and fval are then
+    empty)."""
     if _istext(f) or not _m._isnumlike(f):
         raise _err("linprog: f must be a numeric vector.")
     for v, what in ((f, "f"), (A, "A"), (Aeq, "Aeq"), (beq, "beq")):
@@ -825,15 +878,17 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
         status, x, y_ineq, y_eq, red, it = 1, None, None, None, None, 0
     else:
         A1, b1 = Ai[rows], bi[rows]
-        status, x, y_rows, y_eq, red, it = _simplex(c, A1, b1, Ae, be, lo, hi, maxit)
-        if status == 1:
+        final = []
+        large = _large_lp(c, A1, b1, Ae, be, lo, hi, maxit if _user_set(options, "MaxIterations") else None, final)
+        status, x, y_rows, y_eq, red, it = large or _simplex(c, A1, b1, Ae, be, lo, hi, maxit, final)
+        if status == 1 and not large:
             # (rows of very different sizes can end phase 1 too early: no feasible point only if there is none with
             # every row divided by a power of 2 near its largest coefficient either)
             r1, r2 = _row_scales(A1), _row_scales(Ae)
             if np.any(r1 != 1) or np.any(r2 != 1):
                 # (a limit the user set is for both; the answer must hold for the constraints as they were given)
                 user = _user_set(options, "MaxIterations")
-                again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit)
+                again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit, final)
                 if again[0] == 3 and user or again[0] in (0, 2) and _holds(again, A1, b1, Ae, be, lo, hi):
                     status, x, y_rows, y_eq, red, more = again
                     it += more
@@ -876,7 +931,61 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
            _struct([("iterations", float(it)), ("constrviolation", viol), ("message", Char(msg.strip("\n"))),
                     ("algorithm", Char("dual-simplex-highs")), ("firstorderopt", 0.0 if status == 0 else _empty())]),
            lam]
+    if nargout > 5:
+        out.append(_sensitivity(c, Ai, bi, Ae, be, lo, hi, final) if status == 0 else _empty())
     return out[:nargout]
+
+
+def _large_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final):
+    """_simplex's result by the dual simplex method of the kernels, for a problem large enough to be worth loading them;
+    None if it is smaller, if they can't be had, or if the method has no answer"""
+    if c.size + bi.size + be.size < 20:
+        return None
+    try:
+        from _packs.linprog_dual_simplex import matlab
+        return matlab(c, Ai, bi, Ae, be, lo, hi, maxit, final)
+    except (ImportError, RuntimeError):
+        return None
+
+
+class SensitivityAnalysis(HandleObj):
+    """linprog's sensitivity: a value whose properties can't be set"""
+    _value_class = True
+    _mclass = "optim.linprog.SensitivityAnalysis"
+
+    def copy(self):
+        return self
+
+    def mset(self, name, value):
+        raise _err("Unable to set the '%s' property of class 'SensitivityAnalysis' because it is read-only." % self._key(name),
+                   "MATLAB:class:SetProhibited")
+
+
+def _sensitivity(c, Ai, bi, Ae, be, lo, hi, final):
+    """linprog's sixth output, its properties and their columns as on the page of SensitivityAnalysis; each property is a
+    structure of columns, since there are no tables here: s.EqualityRHS.LowerLimit reads the same"""
+    from _packs import mip_ranging as _side
+    try:
+        tables, unsure = _side.sensitivity(c, Ai, bi, Ae, be, lo, hi, final)
+    except _side.NoAnswer as e:
+        raise _err("linprog: no sensitivity for this problem: %s." % e)
+    if np.any(unsure):
+        _m.warning_("linprog: rounding may have decided some of the limits in the sensitivity output.", note=True)
+    s = SensitivityAnalysis()
+    for name, t in tables.items():
+        s.props[name] = _struct([(k, _out(t[:, i:i + 1])) for i, k in enumerate((
+            "LowerLimit", "UpperLimit", "ObjectiveValueAtLowerLimit", "ObjectiveValueAtUpperLimit", "ObjectiveValueChangeRate"))])
+    return s
+
+
+@_bi("intlinprog")
+def intlinprog_(nargout, f, intcon, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, x0=None, options=None):
+    """[x, fval, exitflag, output] = intlinprog(f, intcon, A, b, Aeq, beq, lb, ub, x0, options): x minimizing f'*x subject
+    to A*x <= b, Aeq*x = beq and lb <= x <= ub (no bounds when lb and ub are empty) with integers in x(intcon), by branch
+    and bound. exitflag 1: optimal; 2: stopped early with a feasible point; 0: stopped without one; -2: no feasible point;
+    -3: the problem without the integers is unbounded."""
+    from _packs import mip_mip_branch_bound as _side
+    return _side.intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options)
 
 
 def _allowed(size):
@@ -912,11 +1021,12 @@ def _row_scales(A):
     return np.array([_math.ldexp(1.0, _math.frexp(v)[1] - 1) if v > 0 else 1.0 for v in big.tolist()])
 
 
-def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
+def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, final):
     """(status, x, ineqlin, eqlin, (lower, upper), iterations) for min c'x, Ai x <= bi, Ae x = be, lo <= x <= hi:
     status 0 optimal, 1 infeasible, 2 unbounded (x is then a point and a direction), 3 stopped at MaxIterations pivots. Each variable becomes nonnegative
     ones (x = lo + z, x = hi - z, or z1 - z2 when free), its other finite bounds rows, slacks make every row an equation;
-    phase 1 drives artificial variables out, phase 2 minimizes, Bland's rule throughout."""
+    phase 1 drives artificial variables out, phase 2 minimizes, Bland's rule throughout. The last basis goes into the list
+    `final`: cols, side and bound_rows as below, and the basic columns, with the artificial ones of the rows left out."""
     n = c.size
     cols = []  # (variable j, sign): x_j = base + sign * z
     base = np.zeros(n)
@@ -1027,6 +1137,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
     for k, (j, s) in enumerate(cols):
         if side[j]:
             (lower if s > 0 else upper)[j] = red_z[k]
+    final[:] = [cols, side, bound_rows, basis2 + [k for k in basis if k >= N]]
     lower = np.where(np.abs(lower) < 1e-12, 0.0, lower)
     upper = np.where(np.abs(upper) < 1e-12, 0.0, upper)
     y_ineq = np.where(np.abs(y_ineq) < 1e-12, 0.0, y_ineq)
@@ -1069,6 +1180,79 @@ def _pivot_loop(tab, basis, cost, ncols, it, maxit):
             return 2
         _pivot(tab, basis, row, enter)
         it[0] += 1
+
+
+# ------------------------------------------------------------------ coneprog
+
+_CONE = []  # the class of secondordercone's objects, once one is made
+
+
+@_bi("secondordercone")
+def secondordercone_(nargout, A, b, d, gamma):
+    """soc = secondordercone(A, b, d, gamma): the constraint norm(A*x - b) <= d'*x - gamma for coneprog, an object with these four
+    properties; several make an array, soc(2) = secondordercone(...) or [soc1; soc2]"""
+    import _matlab_classdef as _cd
+    for v, what in ((A, "A"), (b, "b"), (d, "d"), (gamma, "gamma")):
+        if _istext(v) or not _m._isnumlike(v):
+            raise _err("secondordercone: %s must be numeric." % what)
+        M = v.pr if type(v) is _m.Sparse else _m._farr(v)
+        if np.iscomplexobj(M) and np.any(M.imag != 0):
+            raise _err("secondordercone: %s must be real." % what)
+        if not np.all(np.isfinite(M)):
+            raise _err("secondordercone: %s must not contain NaN or Inf." % what)
+    m, n = _m._dims(A)[:2]
+    if len(_m._dims(A)) > 2:
+        raise _err("secondordercone: A must be a matrix.")
+    if _m._numel(b) != m:
+        raise _err("secondordercone: the number of elements of b must be the number of rows of A (%d)." % m)
+    if _m._numel(d) != n:
+        raise _err("secondordercone: the number of elements of d must be the number of columns of A (%d)." % n)
+    if _m._numel(gamma) != 1:
+        raise _err("secondordercone: gamma must be a scalar.")
+    if not _CONE:
+        cls = _cd.ClassDef("optim.coneprog.SecondOrderConeConstraint", None)
+        cls.props = ["A", "b", "d", "gamma"]
+        _CONE.append(cls)
+    return _m.Obj(_CONE[0], {"A": _m.cp(A), "b": _m.cp(b), "d": _m.cp(d), "gamma": _m.cp(gamma)})
+
+
+@_bi("coneprog")
+def coneprog_(nargout, *args):
+    """[x, fval, exitflag, output, lambda] = coneprog(f, socConstraints, A, b, Aeq, beq, lb, ub, options), or coneprog(problem): x
+    minimizing f'*x subject to norm(soc.A*x - soc.b) <= soc.d'*x - soc.gamma for each of the second-order cone constraints (made
+    by secondordercone), A*x <= b, Aeq*x = beq and lb <= x <= ub. exitflag 1: optimal; 0: MaxIterations reached; -2: no
+    feasible point; -3: unbounded; -7: no further progress; -10: numerically unstable (x and fval are empty for -2, -3
+    and -10)."""
+    from _packs import cones_socp_ipm as _side
+    return _side.coneprog(nargout, args)
+
+
+# ------------------------------------------------------------------ quadprog
+
+@_bi("quadprog")
+def quadprog_(nargout, *args):
+    """[x, fval, exitflag, output, lambda] = quadprog(H, f, A, b, Aeq, beq, lb, ub, x0, options), or quadprog(problem):
+    x minimizing 1/2*x'*H*x + f'*x subject to A*x <= b, Aeq*x = beq and lb <= x <= ub; lambda the Lagrange multipliers
+    (ineqlin, eqlin, lower, upper), as H*x + f + A'*ineqlin + Aeq'*eqlin - lower + upper = 0. exitflag 1: solved; 0:
+    MaxIterations reached; -2: no feasible point; -3: unbounded; -6: not convex (the algorithm
+    'trust-region-reflective' finds a local minimum then); -8: no answer that passes the solver's own checks."""
+    from _packs import quadprog_active_set as _side
+    if len(args) == 1 and type(args[0]) is _m.Struct and _m._numel(args[0]) == 1:
+        args = _side._unpack(args[0])
+    if _large_qp(*args[:5], options=args[9] if len(args) > 9 else None):
+        from _packs import quadprog_ipm as _side
+        args = [*args, *[None] * (10 - len(args))]
+    return _side.quadprog(nargout, *args)
+
+
+def _large_qp(H=None, f=None, A=None, b=None, Aeq=None, options=None):
+    """whether quadprog is asked of the interior point method: with the default algorithm, from 1000 variables on, or 100 if a
+    matrix is sparse.  The active-set method is the more exact one, but computes with full matrices"""
+    n = _m._dims(H)[0] or (0 if f is None else _m._numel(f)) if H is not None else 0
+    if n < 100 or n < 1000 and not any(type(M) is _m.Sparse for M in (H, A, Aeq)):
+        return False
+    d = _options(options, "quadprog")["Algorithm"]
+    return _istext(d) and _text(d) == "interior-point-convex"
 
 
 _m._lazy_loaded(__name__)

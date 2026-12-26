@@ -1,0 +1,17 @@
+{
+ "engine/algo-quadprog-active-set/src/exact.rs :: powers_of_two :: for (v, k) in [(1.0, 0), (0.99, -1), (-1024.5, 10), (5e-324, -1074), (f64::MAX, 1023)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/exact.rs :: psd_exact :: let mut lo = i32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-active-set/src/exact.rs :: psd_exact :: while let Some(pos) = (0..live.len()).max_by_key(|&i| (a[live[i] * n + live[i]], std::cmp::Reverse(i))) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

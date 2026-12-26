@@ -130,19 +130,6 @@
     ]
   },
   {
-    "name": "fmincon",
-    "kind": "function",
-    "signature": "x = fmincon(fun, x0, A, b)",
-    "summary": "Minimizes a function subject to constraints (Optimization Toolbox).",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "fminsearch for an unconstrained minimum, fminbnd for one variable on an interval, lsqnonneg for nonnegative least squares. General constraints have no solver in Sagebrush (a penalty term only approximates them, and can return an infeasible point).",
-    "tags": [
-      "optimization"
-    ]
-  },
-  {
     "name": "gpuArray",
     "kind": "function",
     "signature": "G = gpuArray(X)",
@@ -236,19 +223,6 @@
     ]
   },
   {
-    "name": "intlinprog",
-    "kind": "function",
-    "signature": "x = intlinprog(f, intcon, A, b)",
-    "summary": "Solves a mixed-integer linear program (Optimization Toolbox).",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Sage mode's MixedIntegerLinearProgram.",
-    "tags": [
-      "optimization"
-    ]
-  },
-  {
     "name": "keyboard",
     "kind": "function",
     "signature": "keyboard",
@@ -285,19 +259,6 @@
     "alternative": "Not needed: parfor runs as a for loop.",
     "tags": [
       "parallel"
-    ]
-  },
-  {
-    "name": "quadprog",
-    "kind": "function",
-    "signature": "x = quadprog(H, f, A, b)",
-    "summary": "Solves a quadratic program (Optimization Toolbox).",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Without constraints and with H positive definite (the problem then has a unique minimum), x = -H \\ f. Constrained quadratic programs have no solver in Sagebrush; a penalty term with fminsearch only approximates them and can return an infeasible point.",
-    "tags": [
-      "optimization"
     ]
   },
   {

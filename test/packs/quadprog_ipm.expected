@@ -1,0 +1,93 @@
+linprog alone [0.0, 1.0]
+ImportError
+random 0 1 2.87179 0.67521 -0.53846 0.48718
+random 1 1 -1.00362 0.31884 -0.02174
+random 2 1 1.77778 0.66667
+random 3 -2
+random 4 1 4.44444 1.33333 0.00000
+random 5 -2
+random 6 1 0.00000 0.00000
+random 7 1 -6.00000 1.00000
+random 8 -2
+random 9 -2
+random 10 -2
+random 11 -2
+random 12 1 1.95556 -0.66667 -0.53333
+random 13 -2
+random 14 1 -0.72189 1.46154 0.30769
+random 15 -2
+random 16 1 -6.50000 0.00000 -1.00000
+random 17 1 -5.77174 -0.78261 1.67391 0.00000
+random 18 -2
+random 19 1 16.00000 2.00000
+random 20 1 0.00000 0.00000
+random 21 1 -6.25679 -0.10407 0.77376 -0.06109
+random 22 -2
+random 23 -2
+random 24 1 -14.98000 -0.36000 1.92000 1.00000
+random 25 1 -2.25000 0.90000 -0.20000
+random 26 1 -4.08333 0.00000 1.16667
+random 27 -2
+random 28 -2
+random 29 1 -24.33333 1.66667 2.00000 2.00000
+random 30 -2
+random 31 -2
+random 32 -2
+random 33 1 -2.00000 0.00000 -0.66667
+random 34 -2
+random 35 1 -0.55556 -0.33333
+random 36 -2
+random 37 1 -0.90000 -0.60000
+random 38 -2
+random 39 -2
+random 40 1 4.16667 -0.33333 1.00000
+random 41 -2
+random 42 1 -4.00000 -2.00000
+random 43 1 -1.37500 -0.75000 -0.25000
+random 44 1 11.50000 -1.00000
+random 45 -2
+random 46 -2
+random 47 1 -6.50000 2.00000 1.00000
+random 48 -2
+random 49 1 -8.00000 -1.00000
+random 50 -2
+random 51 1 0.00000 0.00000
+random 52 1 -1.02525 -0.23422 -0.21599 -0.17952
+random 53 1 -5.80000 1.60000 1.00000 0.00000
+random 54 -2
+random 55 -2
+random 56 -2
+random 57 -2
+random 58 -2
+random 59 -2
+inequalities 1 -8.22222 0.66667 1.33333
+{'ineqlin': [3.11111, 0.44444, 0.0], 'eqlin': [], 'lower': [0.0, 0.0], 'upper': [0.0, 0.0]} ['message', 'algorithm', 'firstorderopt', 'constrviolation', 'iterations', 'linearsolver', 'cgiterations']
+bounds 1 -1.25000 0.00000 0.50000 0.00000
+H*x + f + ... = 0 True
+unbounded -3
+not convex -6
+no point -2
+crossed bounds give x0 -2 7.00000 8.00000
+no iterations 0
+pinned 1 -17.02941 2.00000 -2.05882 7.00000 -2.00000
+pinned 1 0.00005 0.00000 4.00000
+far bounds True
+tiny variable 1 2.12500 5.00000e-18
+large 0 True True True
+lists, float32 [1.4, 1.7] True
+empty 0
+MatlabError quadprog: the input must be a problem structure or at least H and f.
+MatlabError quadprog: f must not contain NaN.
+MatlabError quadprog: H must not contain Inf.
+MatlabError H must be a square matrix.
+MatlabError The number of rows in H must be the same as the number of elements of f.
+MatlabError The number of columns in A must be the same as the number of elements of f.
+MatlabError The number of rows in A must be the same as the number of elements of b.
+MatlabError QUADPROG requires the following inputs to be of data type double: 'H'.
+MatlabError QUADPROG requires the following inputs to be of data type double: 'H'.
+MatlabError quadprog: a number of the problem is below 1e-150 or above 1e150 in magnitude: rescale the problem.
+sparse 1 [0.0, 1.0, 99.0] sparse
+sparse 1 [-0.1, 0.9, 98.9] sparse
+sparse 1 [-0.1, 0.9, 98.9] sparse
+sparse 1 [-0.1, 0.9, 98.9] sparse
+refused after the start 0 of 20

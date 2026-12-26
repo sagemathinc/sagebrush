@@ -1,0 +1,27 @@
+{
+ "engine/algo-cones-sdp-ipm/src/lib.rs ::  :: Memory { needed: u64, cap: u64 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/src/lib.rs ::  :: pub use problem::{Block, Entry, Problem, MAX_ABS, MIN_ABS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/src/lib.rs ::  :: pub use solver::{solve, Certificate, Measures, Options, Solution, Status, MAX_BLOCK}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/src/lib.rs :: fmt :: Error::Memory { needed, cap } => write!(f, \"needs about {needed} bytes, the cap is {cap}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/src/lib.rs :: fmt :: Error::Memory { needed, cap } if needed <= cap => write!(f, \"a dense block is larger than {MAX_BLOCK}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

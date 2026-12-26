@@ -1,0 +1,55 @@
+0 1 float64 bool int (2,) 0.2191 [0.244]
+1 2 float64 bool int (4,) -0.1553 [0.543, 0.629]
+2 3 float64 bool int (3,) 3.1043 [1.959, 0.219, -0.283]
+3 4 float64 bool int (3,) 0.545 [-0.655, -0.71, -0.336, -0.544]
+4 5 float64 bool int (4,) -0.0345 [-0.298, 0.508, -0.355, 0.328, -0.159]
+5 1 float64 bool int (2,) 0.3681 [-0.579]
+6 2 float64 bool int (3,) 1.2864 [-1.583, 0.561]
+7 3 float64 bool int (4,) 7.8218 [1.495, 0.948, 1.208]
+8 4 float64 bool int (3,) -1.0332 [-0.901, 2.211, -0.122, 0.38]
+9 5 float64 bool int (3,) -0.3367 [-0.454, 0.593, 0.044, 0.822, 0.868]
+10 1 float64 bool int (3,) 0.7376 [-0.858]
+11 2 float64 bool int (3,) 0.666 [0.664, 0.019]
+12 3 float64 bool int (3,) -0.5739 [0.58, -0.277, 0.56]
+13 4 float64 bool int (4,) -0.2088 [0.608, -0.246, -0.39, 0.882]
+14 5 float64 bool int (3,) -0.7565 [0.515, -0.137, -0.107, -0.843, -0.804]
+15 1 float64 bool int (2,) 0.3329 [0.502]
+16 2 float64 bool int (4,) 0.1294 [0.045, -0.46]
+17 3 float64 bool int (3,) 0.1405 [-0.082, -1.017, 0.329]
+tutorial True 0 Optimization terminated successfully 0.8 [1.4, 1.7] [0.8, 0.0, 0.0]
+rosen True 0 Optimization terminated successfully 0.0 [1.0, 1.0] []
+circle True 0 Optimization terminated successfully -2.0 [-1.0, -1.0] [-0.5]
+two sides True 0 Optimization terminated successfully 2.25 [1.0, 1.0] [1.5, 0.0, 1.5]
+   OptimizeWarning Equality and inequality constraints are specified in the same element of the constraint list. For efficient use with this method, equality and inequality constraints should be specified in separate elements of the constraint list.
+no limit True 0 Optimization terminated successfully 1.125 [1.75, 1.75] [1.5]
+   OptimizeWarning At least one constraint is unbounded above and below. Such constraints are ignored.
+no values True 0 Optimization terminated successfully 0.0 [1.0, 2.5] []
+no variables True 0 Optimization terminated successfully 3.0 [] []
+fixed True 0 Optimization terminated successfully 6.25 [3.0, 1.0] [0.0]
+all fixed True None All independent variables were fixed by bounds at values that satisfy the constraints. 2.25 [1.0, 1.0]
+all fixed, violated False None All independent variables were fixed by bounds, but the independent variables do not satisfy the constraints exactly. (Maximum violation: 5.0). 66.25 [9.0, 1.0]
+entropy True 0 Optimization terminated successfully -1.099 [0.333, 0.333, 0.333] [-0.099]
+True
+contradictory False True
+NaN False True
+unbounded False True
+NaN constraint False True
+a gradient of the wrong sign False True
+maxiter False 9 Iteration limit reached 2
+False 99 `callback` raised `StopIteration`. 1
+True True
+[-0.25, 1.25] 3.125 0 Optimization terminated successfully
+refused options True 0 Optimization terminated successfully 0.0 [1.0, 2.5] []
+   OptimizeWarning Unknown solver options: gtol
+no type KeyError 'Constraint 0 has no type defined.'
+type ValueError Unknown constraint type 'le'.
+type 3 TypeError Constraint's type must be a string.
+no fun ValueError Constraint 0 has no function defined.
+no dict TypeError Constraints must be defined using a dictionary.
+crossed ValueError An upper bound is less than the corresponding lower bound.
+bounds ValueError The number of bounds is not compatible with the length of `x0`.
+vector ValueError The user-provided objective function must return a scalar value.
+rows ValueError could not broadcast input array from shape (2,2) into shape (1,2)
+limits ValueError `lb`, `ub`, and `keep_feasible` must be broadcastable to shape `A.shape[0:1]`
+matrix ValueError `A` must have exactly two dimensions.
+refused after the start: 0

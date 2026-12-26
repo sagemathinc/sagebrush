@@ -1,0 +1,67 @@
+{
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: defaults :: assert_eq!((o.node_limit, o.time_limit, o.memory_limit), (usize::MAX, None, 1073741824)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: error_texts :: (MipError::CrossedCol(4), \"the lower bound of column 4 exceeds its upper bound\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: error_texts :: (MipError::CrossedRow(5), \"the lower bound of row 5 exceeds its upper bound\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: error_texts :: (MipError::NoClock, \"this target has no clock for a time limit; use the cancel check\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: every_option_once :: (Options { memory_limit: 2000, ..exact() }, Stop::Memory), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: every_option_once :: (Options { node_limit: 7, ..exact() }, Stop::Nodes), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: every_option_once :: (Options { time_limit: Some(Duration::ZERO), ..exact() }, Stop::Time), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: every_option_once :: Options { node_limit: 100000, memory_limit: 1 << 24, ..exact() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: every_option_once :: Options { time_limit: Some(Duration::from_secs(1000)), ..exact() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: every_option_once :: assert!(t.status == Status::Limit(stop) && t.nodes <= 7 && t.objective >= best && t.bound <= best); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: every_option_once :: assert_eq!((t.status, t.nodes, t.bound), (Status::Limit(Stop::Cancelled), 0, -INF)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: large_integers_are_split :: let s = run_with(&p, &[true], &Options { node_limit: 50, ..exact() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/fixed.rs :: violation :: let go = |e: f64| run_with(&p, &[true, false], &Options { start: Some(vec![1.0, e]), node_limit: 0, ..exact() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

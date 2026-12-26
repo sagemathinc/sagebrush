@@ -1,0 +1,19 @@
+[package]
+name = "sagebrush-algos-linprog-dual-simplex"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Bounded dual simplex method for sparse linear programs, with certificates"
+
+[lib]
+name = "lp_dual"
+
+[features]
+# for tests/search.rs: a cancel check at every step of a factorisation
+lp_poll = []
+
+[dev-dependencies]
+lp_check = { path = "../algo-linprog-dual-simplex-check", package = "sagebrush-algos-linprog-dual-simplex-check" }
+
+[lints]
+workspace = true

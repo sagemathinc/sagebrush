@@ -1,0 +1,117 @@
+{
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: a_second_correction :: let s = solve(&mut p, &[0.0], &Options { max_iter: 1, ..Options::default() }, &mut h).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: defaults :: assert_eq!((p.optimality_tolerance, p.constraint_tolerance, p.step_tolerance, p.max_iterations, p.max_function_evaluations, p.objective_limit), (1e-6, 1e-6, 1e-10, 1000, 3000, -1e20)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: defaults :: scale_max: 100.0, hessian: HessianMode::Auto, objective_limit: -1e20, diverge: 1e20, step_tol: 0.0, max_factor: usize::MAX, full_hess: true, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: defaults :: tol: 1e-8, viol_tol: 1e-6, dual_tol: 1e-6, compl_tol: 1e-6, max_iter: 3000, max_evals: usize::MAX, mu0: 0.1, relax_c: 1e-8, relax_x: 0.0, strict_compl: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: derivatives_by_differences :: let start = Options { max_iter: 0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: fmincon_with_every_multiplier :: assert_eq!(flag(Fmincon { max_function_evaluations: 3, ..make() }), (0, Status::EvaluationLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: fmincon_with_every_multiplier :: assert_eq!(flag(Fmincon { max_iterations: 2, ..make() }), (0, Status::IterationLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: fmincon_with_every_multiplier :: assert_eq!(flag(Fmincon { objective_limit: 1e3, ..make() }), (-3, Status::ObjectiveLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: limits :: assert!(s.status == Status::ObjectiveLimit && s.f <= -50.0 && s.f == -s.x[0], \"{s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: limits :: assert_eq!((s.status, s.counts.f, s.counts.iterations), (Status::EvaluationLimit, 4, 3)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: limits :: assert_eq!((s.status, s.counts.iterations), (Status::IterationLimit, 3)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: limits :: let e = solve(&mut hs71(), &HS71_X0, &Options { max_factor: 20, ..Options::default() }, &mut NoHooks).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: limits :: let s = go(away(), &[0.0], &Options { objective_limit: -50.0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: limits :: let s = go(hs71(), &HS71_X0, &Options { max_evals: 4, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: limits :: let s = go(hs71(), &HS71_X0, &Options { max_iter: 3, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: scales_of_the_report :: assert_eq!((s.status, s.report.f_scale, &s.report.c_scale[..]), (Status::IterationLimit, 0.05, &[1.0, 0.01][..])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: scales_of_the_report :: let s = go(p(), &[5.0, 1.0], &Options { scale_max: 0.0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: scales_of_the_report :: let s = go(p(), &[5.0, 1.0], &Options { scale_max: 10.0, max_iter: 0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: which_matrix_is_used :: assert_eq!(run(201, HessianMode::Auto), run(201, HessianMode::LimitedBfgs(10))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: which_matrix_is_used :: assert_ne!(run(200, HessianMode::Auto), run(200, HessianMode::LimitedBfgs(10))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: which_matrix_is_used :: assert_ne!(run(201, HessianMode::Auto), run(201, HessianMode::LimitedBfgs(pairs))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fixed.rs :: which_matrix_is_used :: go(plain(n, f, g), &vec![0.0; n], &Options { hessian, max_iter: 13, ..Options::default() }).x #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

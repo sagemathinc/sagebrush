@@ -1,0 +1,32 @@
+{
+ "engine/algo-quadprog-ipm/src/convex.rs :: needs :: entries.extend(p.col(j).filter(|e| at[e.0].max(at[j]) != usize::MAX).map(|e| (at[e.0] as u32, at[j] as u32))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/src/convex.rs :: needs :: let mut at = vec![usize::MAX; p.ncols]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/src/convex.rs :: needs :: pub fn needs(p: &Csc, cap: usize, stop: &Poll) -> Option<(usize, usize)> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/src/convex.rs :: needs :: size(n, &entries, &vec![false; n], cap, stop) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/src/convex.rs :: test :: let sy = match Symbolic::new(used.len(), &entries, &vec![false; used.len()], cap, stop) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/src/convex.rs :: test :: pub fn test(p: &Csc, cap: usize, stop: &Poll) -> Verdict { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: absurd_sizes_allocate_nothing :: let p = Problem { g: Csc::zeros(MAX_DIM, 0), ..p }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: absurd_sizes_allocate_nothing :: let z = Csc::zeros(3, usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: refused_input :: assert!(matches!(Csc::from_triplets(1, usize::MAX, &[]), Err(Error::TooLarge(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: refused_input :: assert!(matches!(err(&|p| p.g.ncols = usize::MAX), Error::TooLarge(_))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: refused_input :: assert!(matches!(err(&|p| p.g.nrows = usize::MAX), Error::TooLarge(_))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: refused_input :: assert!(matches!(solve(&ok, &Options { max_factor_entries: 3, ..o.clone() }, &never), Err(Error::TooLarge(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: refused_input :: assert_eq!((s.stop, s.iterations), (Stop::IterationLimit, 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: refused_input :: for c in [vec![], vec![Cone::Soc(3)], vec![Cone::Soc(0), Cone::Soc(2)], vec![Cone::Rotated(1), Cone::NonNeg(1)], vec![Cone::NonNeg(usize::MAX), Cone::NonNeg(3)]] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/robust.rs :: refused_input :: let s = solve(&ok, &Options { max_iter: 0, ..o.clone() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

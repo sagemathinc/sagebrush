@@ -34,7 +34,7 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
            "DegenerateDataWarning", "ortho_group", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
            "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr",
-           "gaussian_kde"]
+           "gaussian_kde", "wasserstein_distance", "wasserstein_distance_nd", "energy_distance"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -3000,6 +3000,24 @@ ks_1samp = _py("ks_1samp")
 ks_2samp = _py("ks_2samp")
 kstest = _py("kstest")
 multiscale_graphcorr = _py("multiscale_graphcorr")
+
+
+def wasserstein_distance(u_values, v_values, u_weights=None, v_weights=None):
+    """The Wasserstein-1 (earth mover's) distance between two samples or weighted distributions on the line."""
+    from _packs import convex_transport as _side
+    return _side.wasserstein_distance(u_values, v_values, u_weights, v_weights)
+
+
+def wasserstein_distance_nd(u_values, v_values, u_weights=None, v_weights=None):
+    """The Wasserstein-1 distance, in the Euclidean norm, between two sets of points (rows), weighted or not."""
+    from _packs import convex_transport as _side
+    return _side.wasserstein_distance_nd(u_values, v_values, u_weights, v_weights)
+
+
+def energy_distance(u_values, v_values, u_weights=None, v_weights=None):
+    """The energy distance between two samples or weighted distributions on the line."""
+    from _packs import convex_transport as _side
+    return _side.energy_distance(u_values, v_values, u_weights, v_weights)
 
 
 class _OrthoGroup:

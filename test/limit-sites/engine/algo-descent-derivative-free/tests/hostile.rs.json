@@ -1,0 +1,12 @@
+{
+ "engine/algo-descent-derivative-free/tests/hostile.rs :: functions :: (\"max\", |x| x.iter().fold(0.0, |m, v| m.max((v - 0.1).abs()))), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/hostile.rs :: hostile_functions_and_boxes :: let c = Common { max_evals: 150, max_iters: 400, trace: 150, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

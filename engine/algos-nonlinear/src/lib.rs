@@ -1,9 +1,13 @@
-//! The kernels for nonlinear programs, automatic differentiation: the area's wasm module (engine/algo-host says what a row of the table is).
+//! The kernels for nonlinear programs: the area's wasm module (engine/algo-host says what a row of the table is).
 //! Written by scripts/packs.mjs sync, from the files beside this one.
 #![cfg(target_arch = "wasm32")]
 
+mod sqp_filter;
+
 /// The module's kernels, a line each.
-const KERNELS: &[algohost::Kernel] = &[];
+const KERNELS: &[algohost::Kernel] = &[
+    sqp_filter::MINIMIZE,
+];
 
 #[no_mangle]
 // SAFETY: an export of the kernels' wasm ABI (no_mangle; the alg_ prefix keeps the symbol

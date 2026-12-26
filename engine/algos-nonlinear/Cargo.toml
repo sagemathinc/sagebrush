@@ -4,7 +4,7 @@ name = "sagebrush-algos-nonlinear"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "Sagebrush's kernels for nonlinear programs, automatic differentiation: a wasm32 module of its own, loaded at the first call"
+description = "Sagebrush's kernels for nonlinear programs: a wasm32 module of its own, loaded at the first call"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+nu_nlp_sqp_filter = { path = "../algo-nonlinear-sqp-filter", package = "sagebrush-algos-nonlinear-sqp-filter" }
 
 [lints]
 workspace = true

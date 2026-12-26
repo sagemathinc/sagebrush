@@ -1,0 +1,12 @@
+{
+ "engine/algo-mip-mip-branch-bound/tests/cancelling.rs :: cancelling_costs_against_enumeration :: let s = run_with(&p, &i, &Options { node_limit: 20000, ..o }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/cancelling.rs :: the_error_of_the_lp_counts :: let s = run_with(&p, &integer, &Options { node_limit: 3000, ..o }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "engine/algo-nonlinear-sqp-filter/src/lib.rs ::  :: pub use solver::{DELTA_MIN, OBJECTIVE_LIMIT, SIGMA, SWITCH}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/lib.rs :: default :: Options { hessian: Hessian::Exact, tol_stat: 1e-8, tol_feas: 1e-8, tol_comp: 1e-8, max_iter: 1000, delta0: None, second_order_correction: true, history: true } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/lib.rs :: fmt :: Limit(Limit), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/lib.rs :: fmt :: pub enum Limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/lib.rs :: hessian :: pub max_iter: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

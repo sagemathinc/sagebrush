@@ -1,0 +1,320 @@
+free and bounded
+  x ('float64', [10.0, -3.0])
+  slack ('float64', [39.0, 0.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [39.0, 0.0]), 'marginals': ('float64', [0.0, -1.0])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [inf, 0.0]), 'marginals': ('float64', [0.0, 6.0])}
+  upper {'residual': ('float64', [inf, inf]), 'marginals': ('float64', [0.0, 0.0])}
+  fun ('float', -22.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+inequalities
+  x ('float64', [0.0, 0.909091, 0.727273])
+  slack ('float64', [0.0, 3.363636, 0.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [0.0, 3.363636, 0.0]), 'marginals': ('float64', [-0.954545, 0.0, -0.090909])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [0.0, 0.909091, 0.727273]), 'marginals': ('float64', [0.045455, 0.0, 0.0])}
+  upper {'residual': ('float64', [inf, inf, inf]), 'marginals': ('float64', [0.0, 0.0, 0.0])}
+  fun ('float', -4.363636)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+equations
+  x ('float64', [2.0, 1.0, 0.0])
+  slack ('float64', [])
+  con ('float64', [0.0, 0.0])
+  ineqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  eqlin {'residual': ('float64', [0.0, 0.0]), 'marginals': ('float64', [1.5, -0.5])}
+  lower {'residual': ('float64', [2.0, 1.0, 0.0]), 'marginals': ('float64', [0.0, 0.0, 1.5])}
+  upper {'residual': ('float64', [inf, inf, inf]), 'marginals': ('float64', [0.0, 0.0, 0.0])}
+  fun ('float', 4.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+sparse
+  x ('float64', [1.0, 2.0, 0.0])
+  slack ('float64', [0.0])
+  con ('float64', [0.0])
+  ineqlin {'residual': ('float64', [0.0]), 'marginals': ('float64', [-1.0])}
+  eqlin {'residual': ('float64', [0.0]), 'marginals': ('float64', [2.0])}
+  lower {'residual': ('float64', [1.0, 2.0, 0.0]), 'marginals': ('float64', [0.0, 0.0, 3.0])}
+  upper {'residual': ('float64', [inf, inf, inf]), 'marginals': ('float64', [0.0, 0.0, 0.0])}
+  fun ('float', 5.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+duplicates in sparse
+  x ('float64', [3.0])
+  slack ('float64', [0.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [0.0]), 'marginals': ('float64', [-0.5])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [3.0]), 'marginals': ('float64', [0.0])}
+  upper {'residual': ('float64', [inf]), 'marginals': ('float64', [0.0])}
+  fun ('float', -3.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+fixed variables
+  x ('float64', [2.0, 2.0])
+  slack ('float64', [1.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [1.0]), 'marginals': ('float64', [0.0])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [0.0, 0.0]), 'marginals': ('float64', [1.0, 0.0])}
+  upper {'residual': ('float64', [0.0, 0.0]), 'marginals': ('float64', [0.0, -1.0])}
+  fun ('float', 0.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+no constraints
+  x ('float64', [3.0, 3.0])
+  slack ('float64', [])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [0.0, 0.0]), 'marginals': ('float64', [1.0, 1.0])}
+  upper {'residual': ('float64', [4.0, 4.0]), 'marginals': ('float64', [0.0, 0.0])}
+  fun ('float', 6.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+infeasible
+  x ('NoneType', None)
+  slack ('NoneType', None)
+  con ('NoneType', None)
+  ineqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  eqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  lower {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  upper {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  fun ('NoneType', None)
+  status ('int', 2)
+  success ('bool', False)
+  message ('str', 'The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None)')
+  crossover_nit ('int', 0)
+crossed bounds
+  x ('NoneType', None)
+  slack ('NoneType', None)
+  con ('NoneType', None)
+  ineqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  eqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  lower {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  upper {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  fun ('NoneType', None)
+  status ('int', 2)
+  success ('bool', False)
+  message ('str', 'The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None)')
+  crossover_nit ('int', 0)
+no such bound
+  x ('NoneType', None)
+  slack ('NoneType', None)
+  con ('NoneType', None)
+  ineqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  eqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  lower {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  upper {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  fun ('NoneType', None)
+  status ('int', 2)
+  success ('bool', False)
+  message ('str', '(HiGHS Status 2: Model error)')
+  crossover_nit ('NoneType', None)
+unbounded
+  x ('NoneType', None)
+  slack ('NoneType', None)
+  con ('NoneType', None)
+  ineqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  eqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  lower {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  upper {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  fun ('NoneType', None)
+  status ('int', 3)
+  success ('bool', False)
+  message ('str', 'The problem is unbounded. (HiGHS Status 10: model_status is Unbounded; primal_status is Feasible)')
+  crossover_nit ('int', 0)
+ds
+  x ('float64', [0.0, 0.909091, 0.727273])
+  slack ('float64', [0.0, 3.363636, 0.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [0.0, 3.363636, 0.0]), 'marginals': ('float64', [-0.954545, 0.0, -0.090909])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [0.0, 0.909091, 0.727273]), 'marginals': ('float64', [0.045455, 0.0, 0.0])}
+  upper {'residual': ('float64', [inf, inf, inf]), 'marginals': ('float64', [0.0, 0.0, 0.0])}
+  fun ('float', -4.363636)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+  warning: OptimizeWarning x0 is used only when method is 'revised simplex'.
+iterations
+  x ('NoneType', None)
+  slack ('NoneType', None)
+  con ('NoneType', None)
+  ineqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  eqlin {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  lower {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  upper {'residual': ('NoneType', None), 'marginals': ('NoneType', None)}
+  fun ('NoneType', None)
+  status ('int', 1)
+  success ('bool', False)
+  message ('str', 'Iteration limit reached. (HiGHS Status 14: model_status is Iteration limit reached; primal_status is Feasible)')
+  crossover_nit ('int', 0)
+{'foo': 1}
+  x ('float64', [0.0, 2.0])
+  slack ('float64', [0.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [0.0]), 'marginals': ('float64', [-1.25])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [0.0, 2.0]), 'marginals': ('float64', [0.25, 0.0])}
+  upper {'residual': ('float64', [inf, inf]), 'marginals': ('float64', [0.0, 0.0])}
+  fun ('float', -5.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+  warning: OptimizeWarning Unrecognized options detected: {'foo': 1}. These will be passed to HiGHS verbatim.
+  warning: OptimizeWarning Unrecognized options detected: {'foo': 1}
+{'maxiter': -1}
+  x ('float64', [0.0, 2.0])
+  slack ('float64', [0.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [0.0]), 'marginals': ('float64', [-1.25])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [0.0, 2.0]), 'marginals': ('float64', [0.25, 0.0])}
+  upper {'residual': ('float64', [inf, inf]), 'marginals': ('float64', [0.0, 0.0])}
+  fun ('float', -5.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+  warning: OptimizeWarning Invalid option value.
+  warning: OptimizeWarning Invalid option value.
+{'presolve': 1}
+  x ('float64', [0.0, 2.0])
+  slack ('float64', [0.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [0.0]), 'marginals': ('float64', [-1.25])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [0.0, 2.0]), 'marginals': ('float64', [0.25, 0.0])}
+  upper {'residual': ('float64', [inf, inf]), 'marginals': ('float64', [0.0, 0.0])}
+  fun ('float', -5.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+  warning: OptimizeWarning Option f"presolve" is "1", but only True or False is allowed. Using default.
+{'time_limit': 100}
+  x ('float64', [0.0, 2.0])
+  slack ('float64', [0.0])
+  con ('float64', [])
+  ineqlin {'residual': ('float64', [0.0]), 'marginals': ('float64', [-1.25])}
+  eqlin {'residual': ('float64', []), 'marginals': ('float64', [])}
+  lower {'residual': ('float64', [0.0, 2.0]), 'marginals': ('float64', [0.25, 0.0])}
+  upper {'residual': ('float64', [inf, inf]), 'marginals': ('float64', [0.0, 0.0])}
+  fun ('float', -5.0)
+  status ('int', 0)
+  success ('bool', True)
+  message ('str', 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')
+  crossover_nit ('int', 0)
+  mip_node_count ('int', 0)
+  mip_dual_bound ('float', 0.0)
+  mip_gap ('float', 0.0)
+wrong ValueError Invalid input for linprog: c must be a 1-D array and must not have more than one non-singleton dimension
+wrong ValueError Invalid input for linprog: c must not contain values inf, nan, or None
+wrong TypeError Invalid input for linprog: c must be a 1-D array of numerical coefficients
+wrong ValueError Invalid input for linprog: A_ub must have exactly two dimensions, and the number of columns in A_ub must be equal to the size of c
+wrong ValueError Invalid input for linprog: b_ub must be a 1-D array; b_ub must not have more than one non-singleton dimension and the number of rows in A_ub must equal the number of values in b_ub
+wrong ValueError Invalid input for linprog: A_ub must not contain values inf, nan, or None
+wrong ValueError Invalid input for linprog: b_eq must not contain values inf, nan, or None
+wrong ValueError Invalid input for linprog: unable to interpret bounds with this dimension tuple: (1, 3).
+wrong ValueError Invalid input for linprog: unable to interpret bounds, check values and dimensions: could not convert string to float: 'a'
+wrong ValueError Unknown solver 'abc'
+wrong ValueError Invalid input for linprog: x0 and c should contain the same number of elements
+  warning: OptimizeWarning x0 is used only when method is 'revised simplex'.
+wrong NotImplementedError HiGHS solvers do not support the callback interface.
+0 0 ('float', -104.278458) ('float64', [2.0, -1.0, -1.0]) ('float64', [-0.574942, 0.0, 0.0]) ('float64', [0.356356]) ('float64', [-0.64177, 0.012759, 1.086184]) ('float64', [0.0, 4.793812, 11.666607])
+1 2 ('NoneType', None)
+2 2 ('NoneType', None)
+3 0 ('float', -5.789252) ('float64', [0.424415, -0.933145, 2.0]) ('float64', [-0.229689, -3.069851, -0.416438]) ('float64', [0.197706]) ('float64', [0.0, 0.0, -0.315025]) ('float64', [0.0, 0.0, 0.0])
+4 3 ('NoneType', None)
+5 2 ('NoneType', None)
+6 2 ('NoneType', None)
+7 0 ('float', -3.948042) ('float64', [-1.0, -1.0, 2.0]) ('float64', []) ('float64', [-0.111876]) ('float64', [1.307714, 0.103451, -0.165569]) ('float64', [])
+8 0 ('float', -9.135697) ('float64', [-1.0, 0.35503, -1.0]) ('float64', [0.0, -0.068296, 0.0]) ('float64', [0.665234]) ('float64', [0.476031, 0.0, 1.219632]) ('float64', [4.997532, 0.0, 0.994022])
+9 0 ('float', -59045.649388) ('float64', [1.791376, 78.729479, 2.0]) ('float64', [-380.525737, -4869.363943, -4642.397225]) ('float64', [24.248228]) ('float64', [0.0, 0.0, -8683.66805]) ('float64', [0.0, 0.0, 0.0])
+10 0 ('float', -69.825716) ('float64', [0.711556, 1.775097, 1.682945]) ('float64', [-0.126791, 0.0, -0.167851]) ('float64', [0.228339]) ('float64', [0.0, 0.0, 0.0]) ('float64', [0.0, 0.679503, 0.0])
+11 3 ('NoneType', None)
+12 0 ('float', -3.950926) ('float64', [2.0, -0.577377, 2.0]) ('float64', [0.0, 0.0, 0.0]) ('float64', [0.110402]) ('float64', [-0.953927, 0.0, -0.850723]) ('float64', [0.477758, 1.915497, 1.714412])
+13 3 ('NoneType', None)
+14 0 ('float', -1.121204) ('float64', [1.756973, -1.0, 1.400072]) ('float64', [-0.38389, 0.0, 0.0]) ('float64', [-1.147174]) ('float64', [0.0, 1.127484, 0.0]) ('float64', [0.0, 0.451868, 1.667396])
+15 0 ('float', -4.073676) ('float64', [2.0, 0.091243, -0.959877]) ('float64', [-0.445072, 0.0, 0.0]) ('float64', [-0.125654]) ('float64', [-0.579658, 0.0, 0.0]) ('float64', [0.0, 4.550678, 1.882381])
+16 0 ('float', -4.490788) ('float64', [2.0, -1.0, 0.189765]) ('float64', [0.0, -3.269989, -1.521545]) ('float64', [-0.351929]) ('float64', [-0.290581, 0.390786, 0.0]) ('float64', [1.356308, 0.0, 0.0])
+17 0 ('float', -64.844562) ('float64', [2.0, 9.665804, -1.0]) ('float64', [-5.739795, -7.531196]) ('float64', [-1.291602]) ('float64', [-0.10124, 0.0, 0.506512]) ('float64', [0.0, 0.0])
+18 2 ('NoneType', None)
+19 2 ('NoneType', None)
+20 0 ('float', -138.63365) ('float64', [2.0, -1.0, 2.0]) ('float64', [0.0, -0.087795, -0.798101]) ('float64', [0.325862]) ('float64', [-1.768157, 0.210455, -2.185658]) ('float64', [37.303617, 0.0, 0.0])
+21 0 ('float', -4.978165) ('float64', [0.168142, 2.0, 1.454845]) ('float64', [0.0, 0.0, 0.0]) ('float64', [0.754823]) ('float64', [0.0, -0.75448, 0.0]) ('float64', [4.717808, 1.648127, 1.517705])
+22 0 ('float', -16.863508) ('float64', [-1.0, 4.074973, -1.0]) ('float64', [0.0, 0.0, 0.0]) ('float64', [3.464423]) ('float64', [2.566699, 0.0, 0.029296]) ('float64', [5.347886, 9.53171, 5.206006])
+23 3 ('NoneType', None)
+24 0 ('float', -11.020459) ('float64', [-1.0, -1.0, 0.549208]) ('float64', [0.0, -0.277939, 0.0]) ('float64', [0.594513]) ('float64', [0.372387, 0.382779, 0.0]) ('float64', [2.058805, 0.0, 5.597816])
+25 0 ('float', -4.333889) ('float64', [0.753811, -1.0, -1.0]) ('float64', [0.0, 0.0]) ('float64', [-0.720738]) ('float64', [0.0, 1.001215, 1.143073]) ('float64', [3.439948, 3.367933])
+26 3 ('NoneType', None)
+27 3 ('NoneType', None)
+28 0 ('float', 2.31334) ('float64', [-1.0, 0.740687, 1.05503]) ('float64', [-0.445275, 0.0, -0.976321]) ('float64', [2.332267]) ('float64', [0.179388, 0.0, 0.0]) ('float64', [0.0, 0.52253, 0.0])
+29 0 ('float', -1.29608) ('float64', [-1.0, 0.946489]) ('float64', [0.0]) ('float64', [-4.425171]) ('float64', [0.139686, 0.0]) ('float64', [0.929899])
+30 0 ('float', -120.343413) ('float64', [-1.0, 2.0, 0.151274]) ('float64', [0.0, 0.0, 0.0]) ('float64', [0.375731]) ('float64', [0.41488, -0.393448, 0.0]) ('float64', [29.429966, 3.908376, 12.63707])
+31 0 ('float', -6.016186) ('float64', [2.0, 14.057872, 2.0]) ('float64', [-1.414887, -4.362307]) ('float64', [2.365488]) ('float64', [-3.170134, 0.0, -0.705906]) ('float64', [0.0, 0.0])
+32 0 ('float', -0.905576) ('float64', [0.374974, 0.688105]) ('float64', [0.0, -0.134451, 0.0]) ('float64', [0.700428]) ('float64', [0.0, 0.0]) ('float64', [0.624377, 0.0, 0.315825])
+33 0 ('float', -5.11764) ('float64', [0.577781, -1.0, -1.0]) ('float64', [0.0, 0.0, 0.0]) ('float64', [-0.213813]) ('float64', [0.0, 0.728808, 0.614448]) ('float64', [0.66919, 1.506208, 5.907502])
+34 0 ('float', -3.895128) ('float64', [-1.0, -0.770264, -1.0]) ('float64', []) ('float64', [-0.103143]) ('float64', [1.491704, 0.0, 1.734435]) ('float64', [])
+35 0 ('float', -33.860376) ('float64', [2.0, -1.0, 2.0]) ('float64', []) ('float64', [1.512794]) ('float64', [-0.892185, 0.982067, -4.870847]) ('float64', [])
+36 0 ('float', -8.119383) ('float64', [-0.562109, -1.0, 2.0]) ('float64', [0.0, -0.141197]) ('float64', [-0.296027]) ('float64', [0.0, 1.226813, -1.350843]) ('float64', [3.909217, 0.0])
+37 0 ('float', -2.478439) ('float64', [-0.234486, 0.993233, 0.69204]) ('float64', [0.0, 0.0, 0.0]) ('float64', [0.191625]) ('float64', [0.0, 0.0, 0.0]) ('float64', [0.792689, 1.026213, 1.590991])
+38 0 ('float', -0.320333) ('float64', [0.260691]) ('float64', []) ('float64', [8.006207]) ('float64', [0.0]) ('float64', [])
+39 0 ('float', -52.115478) ('float64', [2.0, 1.338709, 30.938287]) ('float64', [0.0, 0.0, 0.0]) ('float64', [12.695622]) ('float64', [-3.925679, 0.0, 0.0]) ('float64', [42.760163, 28.603485, 15.453365])
+0 ('float', 1184.952567) True True
+1 False None Time limit reached.
+True
+0

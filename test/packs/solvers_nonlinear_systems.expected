@@ -1,0 +1,111 @@
+contraction newton_krylov [0.98864, 0.98753, 0.95731, 0.98528] True True
+contraction broyden1 [0.98864, 0.98753, 0.95731, 0.98528] True True
+contraction anderson [0.98864, 0.98753, 0.95731, 0.98528] True True
+contraction, negated newton_krylov [0.98864, 0.98753, 0.95731, 0.98528] True True
+contraction, negated broyden1 [0.98864, 0.98753, 0.95731, 0.98528] True True
+contraction, negated anderson [0.98864, 0.98753, 0.95731, 0.98528] True True
+kepler newton_krylov [1.38441] True True
+kepler broyden1 [1.38441] True True
+kepler anderson [1.38441] True True
+circle newton_krylov [1.41421, 1.41421] True True
+circle broyden1 [1.41421, 1.41421] True True
+circle anderson [1.41421, 1.41421] True True
+exponentials newton_krylov [0.56714, 0.56714] True True
+exponentials broyden1 [0.56714, 0.56714] True True
+exponentials anderson [0.56714, 0.56714] True True
+large newton_krylov [0.9217, 0.92023, 0.91877, 0.91731] True True
+large broyden1 [0.9217, 0.92023, 0.91877, 0.91731] True True
+large anderson [0.9217, 0.92023, 0.91877, 0.91731] True True
+tests newton_krylov True True True
+tests broyden1 True True True
+tests anderson True True True
+tridiagonal [[-0.57076, -0.68191, -0.70249, -0.70626], [-0.57076, -0.68191, -0.70249, -0.70626]]
+float newton_krylov ndarray float64 () 1.414
+float broyden1 ndarray float64 () 1.414
+float anderson ndarray float64 () 1.414
+int newton_krylov ndarray float64 () 1.414
+int broyden1 ndarray float64 () 1.414
+int anderson ndarray float64 () 1.414
+list newton_krylov ndarray float64 (2,) [1.414, 1.414]
+list broyden1 ndarray float64 (2,) [1.414, 1.414]
+list anderson ndarray float64 (2,) [1.414, 1.414]
+2-d list newton_krylov ndarray float64 (2, 2) [[1.414, 1.414], [1.414, 1.414]]
+2-d list broyden1 ndarray float64 (2, 2) [[1.414, 1.414], [1.414, 1.414]]
+2-d list anderson ndarray float64 (2, 2) [[1.414, 1.414], [1.414, 1.414]]
+float32 newton_krylov ndarray float32 (2,) [1.414, 1.414]
+float32 broyden1 ndarray float32 (2,) [1.414, 1.414]
+float32 anderson ndarray float32 (2,) [1.414, 1.414]
+frozen newton_krylov ndarray float64 (3,) [1.414, 1.414, 1.414]
+frozen broyden1 ndarray float64 (3,) [1.414, 1.414, 1.414]
+frozen anderson ndarray float64 (3,) [1.414, 1.414, 1.414]
+gaps newton_krylov ndarray float64 (2,) [1.414, 1.414]
+gaps broyden1 ndarray float64 (2,) [1.414, 1.414]
+gaps anderson ndarray float64 (2,) [1.414, 1.414]
+columns newton_krylov ndarray float64 (2, 2) [[1.414, 1.414], [1.414, 1.414]]
+columns broyden1 ndarray float64 (2, 2) [[1.414, 1.414], [1.414, 1.414]]
+columns anderson ndarray float64 (2, 2) [[1.414, 1.414], [1.414, 1.414]]
+bool newton_krylov ndarray float64 (1,) [1.414]
+bool broyden1 ndarray float64 (1,) [1.414]
+bool anderson ndarray float64 (1,) [1.414]
+newton_krylov NaN start ('ValueError', 'array must not contain infs or NaNs')
+newton_krylov NaN value ('ValueError', 'array must not contain infs or NaNs')
+newton_krylov no root ('NoConvergence', '')
+newton_krylov error ('KeyError', "'mine'")
+newton_krylov line search ('ValueError', 'Invalid line search')
+newton_krylov argument ('ValueError', 'Unknown parameter foo')
+newton_krylov text ('ValueError', "could not convert string to float: np.str_('a')")
+newton_krylov no steps ('NoConvergence', '')
+newton_krylov at the root [1.0]
+newton_krylov callback {((2,), (2,), True)} True
+newton_krylov iter 3
+newton_krylov near 1 [1.41421, 1.41421]
+newton_krylov x_tol [1.41421, 1.41421] [1.41421, 1.41421]
+newton_krylov norm [1.41421, 1.41421]
+broyden1 NaN start ('ValueError', 'array must not contain infs or NaNs')
+broyden1 NaN value ('ValueError', 'array must not contain infs or NaNs')
+broyden1 no root ('NoConvergence', '')
+broyden1 error ('KeyError', "'mine'")
+broyden1 line search ('ValueError', 'Invalid line search')
+broyden1 argument ('TypeError', "BroydenFirst.__init__() got an unexpected keyword argument 'foo'")
+broyden1 text ('ValueError', "could not convert string to float: np.str_('a')")
+broyden1 no steps ('NoConvergence', '')
+broyden1 at the root [1.0]
+broyden1 callback {((2,), (2,), True)} True
+broyden1 iter 3
+broyden1 near 1 [1.41421, 1.41421]
+broyden1 x_tol [1.41421, 1.41421] [1.41421, 1.41421]
+broyden1 norm [1.41421, 1.41421]
+anderson NaN start ('ValueError', 'array must not contain infs or NaNs')
+anderson NaN value ('ValueError', 'array must not contain infs or NaNs')
+anderson no root ('NoConvergence', '')
+anderson error ('KeyError', "'mine'")
+anderson line search ('ValueError', 'Invalid line search')
+anderson argument ('TypeError', "Anderson.__init__() got an unexpected keyword argument 'foo'")
+anderson text ('ValueError', "could not convert string to float: np.str_('a')")
+anderson no steps ('NoConvergence', '')
+anderson at the root [1.0]
+anderson callback {((2,), (2,), True)} True
+anderson iter 3
+anderson near 1 [1.41421, 1.41421]
+anderson x_tol [1.41421, 1.41421] [1.41421, 1.41421]
+anderson norm [1.41421, 1.41421]
+method ('TypeError', "'foo' is not a callable object")
+reduction ('ValueError', "Unknown rank reduction method 'q'")
+wrong size ('ValueError', 'expected square matrix, but got shape=((1, 2),)')
+preconditioned [0.00887, 0.01747, 0.0258, 0.03385] True
+gmres [1.41421, 1.41421]
+rdiff [1.41421, 1.41421]
+max_rank [[0.56714, 0.56714], [0.56714, 0.56714], [0.56714, 0.56714]]
+M [[0.98864, 0.98753, 0.95731, 0.98528], [0.98864, 0.98753, 0.95731, 0.98528], [0.98864, 0.98753, 0.95731, 0.98528]]
+inside [0.45173]
+['fun', 'message', 'method', 'nfev', 'nit', 'status', 'success', 'x'] krylov True True int 1 A solution was found at the specified tolerance. (1, 2) (2,) [1.73205, 1.73205] True int
+False 2 The maximum number of iterations allowed has been reached. 2
+[('RuntimeWarning', 'Method krylov does not use the jacobian (jac).'), ('OptimizeWarning', 'Unknown solver options: foo')]
+['fun', 'message', 'method', 'nfev', 'nit', 'status', 'success', 'x'] broyden1 True True int 1 A solution was found at the specified tolerance. (1, 2) (2,) [1.73205, 1.73205] True int
+False 2 The maximum number of iterations allowed has been reached. 2
+[('RuntimeWarning', 'Method Broyden1 does not use the jacobian (jac).'), ('OptimizeWarning', 'Unknown solver options: foo')]
+['fun', 'message', 'method', 'nfev', 'nit', 'status', 'success', 'x'] anderson True True int 1 A solution was found at the specified tolerance. (1, 2) (2,) [1.73205, 1.73205] True int
+False 2 The maximum number of iterations allowed has been reached. 2
+[('RuntimeWarning', 'Method anderson does not use the jacobian (jac).'), ('OptimizeWarning', 'Unknown solver options: foo')]
+True True
+unknown ('ValueError', 'Unknown solver foo')

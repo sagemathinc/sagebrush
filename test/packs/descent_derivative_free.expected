@@ -1,0 +1,53 @@
+powell True 0 [1.666667, -1.333333] -1.083333
+103 3 Optimization terminated successfully. [[0.0, 1.0], [0.16667, -0.08333]] [[0.0, 0.0], [1.0, -1.0], [1.5, -1.25], [1.66667, -1.33333]]
+{'allvecs': 'list', 'direc': 'ndarray', 'fun': 'float', 'message': 'str', 'nfev': 'int', 'nit': 'int', 'status': 'int', 'success': 'bool', 'x': 'ndarray'}
+powell maxiter False 2 [1.0, -1.0] -0.75
+16 Maximum number of iterations has been exceeded.
+powell maxfev False 1 Maximum number of function evaluations has been exceeded.
+powell direc True 0 [1.66667, -1.33333] -1.08333
+powell callback [[1.0, -1.0], [1.5, -1.25], [1.6667, -1.3333]]
+powell halted False 99 16 `callback` raised `StopIteration`.
+cobyla halted False 30 4 Return from COBYLA because the callback function requested termination
+fmin_powell [1.66667, -1.33333] -1.08333 [[0.0, 1.0], [0.16667, -0.08333]] 3 103 0
+Optimization terminated successfully.
+         Current function value: 0.000000
+         Iterations: 2
+         Function evaluations: 24
+powell tolerance ValueError tolerance should be >= 0, got -100
+powell values ValueError The user-provided objective function must return a scalar value.
+powell crossed ValueError An upper bound is less than the corresponding lower bound.
+powell option OptimizeWarning Unknown solver options: other
+COBYLA True 0 [1.6667, -1.3333] -1.0833
+COBYLA box True 0 [0.5, -0.75] -0.0625
+COBYLA outside True 0 [0.5, -0.75] -0.0625
+COBYQA True 0 [1.6667, -1.3333] -1.0833
+COBYQA box True 0 [0.5, -0.75] -0.0625
+COBYQA outside True 0 [0.5, -0.75] -0.0625
+Return from COBYLA because the trust region radius reaches its lower bound. {'fun': 'float64', 'maxcv': 'float64', 'message': 'str', 'nfev': 'int64', 'status': 'int', 'success': 'bool', 'x': 'ndarray'}
+The lower bound for the trust-region radius has been reached {'fun': 'float64', 'maxcv': 'float64', 'message': 'str', 'nfev': 'int', 'nit': 'int', 'status': 'int', 'success': 'bool', 'x': 'ndarray'}
+ball True 0 [0.8172, -0.5764] -0.4318
+sphere True 0 [0.8172, -0.5764] -0.4318
+two kinds False 0 [0.5792, 0.5792] 1.6771
+no feasible point False Did not converge to a solution satisfying the constraints. See `maxcv` for the magnitude of the violation. 1.0
+fmin_cobyla [-0.7071, 0.7071]
+cobyla maxiter False 3 10 Return from COBYLA because the objective function has been evaluated MAXFUN times.
+cobyqa maxfev False 5 10 The maximum number of function evaluations has been exceeded
+cobyqa target True 1 The target objective function value has been reached
+cobyqa radius ValueError The initial trust-region radius must be positive.
+cobyla type ValueError Unknown constraint type 'zz'.
+an error in the function ZeroDivisionError division by zero
+beyond SciPy
+powell in boxes, not at the minimum: 0
+powell from afar True 0 [1.0, 1.0] 0.0
+powell from afar, below True 0 [-1.0, -1.0] 0.0
+powell without a minimum False Stopped: not every direction could be searched from this point.
+powell beyond the numbers False Stopped: the function falls beyond the range of the numbers.
+cobyla in a ball, not at the minimum: 0
+equation first True 0 [2.0, 2.0] 8.0
+nan Powell False 3 1 [1.0, 0.0]
+complex Powell TypeError the objective function must return a real number, not complex
+nan COBYLA False -2 1 [1.0, 0.0]
+complex COBYLA TypeError the objective function must return a real number, not complex
+nan COBYQA False -2 1 [1.0, 0.0]
+complex COBYQA TypeError the objective function must return a real number, not complex128
+cobyqa constraints NotImplementedError scipy.optimize: minimize's method 'COBYQA' with constraints (method='COBYLA' takes them; bounds are taken) is not in Sagebrush's scipy subset

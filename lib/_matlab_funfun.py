@@ -908,7 +908,11 @@ def lsqnonneg_(nargout, *args):
     lsqnonneg(C, d, options) and lsqnonneg(problem), with outputs
     [x, resnorm, residual, exitflag, output, lambda]: the x >= 0 that
     minimizes norm(C*x - d), with resnorm = norm(d - C*x)^2, the residual
-    d - C*x and the dual vector lambda = C'*(d - C*x).  The method is the
+    d - C*x and the dual vector lambda = C'*(d - C*x).  It is solved by
+    a compiled kernel (lib/_packs/bounded_nnls_bvls.py), which finds the
+    minimum to rounding whatever TolX is; iterations then counts the
+    variables it set free.  Where the kernel's file can't be reached,
+    the loop below does it, and TolX counts.  Its method is the
     one the page cites, Lawson and Hanson's NNLS active-set algorithm
     (Solving Least Squares Problems, Prentice-Hall 1974, chapter 23): move
     the variable of largest positive lambda into the passive set, solve
@@ -926,7 +930,7 @@ def lsqnonneg_(nargout, *args):
     scales with C, is a dual tolerance, not a size for x).
 
     Sagebrush's own choices, where the page fixes nothing: the limit behind exitflag 0 is MaxIter if set and
-    otherwise Lawson and Hanson's 3 times the number of variables;
+    otherwise none (in the loop, Lawson and Hanson's 3 times the number of variables);
     iterations counts the least-squares solves; a sparse C is used as a
     full matrix; and the message for exitflag 0 is Sagebrush's own"""
     C, d, options = _problem(args, "lsqnonneg", ["C", "d"], 2)
@@ -950,6 +954,11 @@ def lsqnonneg_(nargout, *args):
         else float(_m._scalar(tol))
     mi = _opt(options, "MaxIter")
     maxit = 3.0 * n if mi is None else float(_m._scalar(mi))
+    try:
+        from _packs import bounded_nnls_bvls as _bounded
+        found = _bounded.lsqnonneg(A, b, None if mi is None else maxit)
+    except (ImportError, MemoryError, RuntimeError):
+        found = None  # (no kernel here, or no room for it)
     x = np.zeros((n, 1))
     passive = np.zeros(n, dtype=bool)
     it = 0
@@ -964,8 +973,11 @@ def lsqnonneg_(nargout, *args):
             z[P] = _m._qr_solve(A[:, P], b)
         return z
 
+    msg = None
+    if found is not None:
+        x, it, flag, msg = found
     w = dual(x)
-    while np.any(~passive) and np.max(np.where(passive, -np.inf, w)) > tol:
+    while found is None and np.any(~passive) and np.max(np.where(passive, -np.inf, w)) > tol:
         if it >= maxit:
             flag = 0
             break
@@ -996,9 +1008,12 @@ def lsqnonneg_(nargout, *args):
             break
         x = z
         w = dual(x)
+    # (in doubles, as the page defines them: the kernel's are more exact than x is, and not 0 where C*x is d in doubles)
     residual = b - A @ x
     lam = dual(x).reshape((-1, 1))
-    if flag == 1:
+    if msg is not None:
+        pass  # (the kernel's)
+    elif flag == 1:
         msg = "Optimization terminated."
     else:
         msg = "lsqnonneg stopped: it reached the iteration limit of %d before finishing." % maxit

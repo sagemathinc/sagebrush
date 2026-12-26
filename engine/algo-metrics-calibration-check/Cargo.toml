@@ -1,0 +1,11 @@
+[package]
+name = "sagebrush-algos-metrics-calibration-check"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+
+[lib]
+name = "calibration_check"
+
+[lints]
+workspace = true

@@ -1,0 +1,47 @@
+{
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: a_step_without_a_value_halves_the_radius :: assert_eq!((r.status, r.iters, r.evals), (Status::IterLimit, 7, 9)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: a_step_without_a_value_halves_the_radius :: let o = LinearOptions { common: Common { max_iters: 7, ..traced() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: every_field_of_the_model_methods :: assert_eq!(row(&c), (Status::EvalLimit, 3, 1, 0, 3)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: every_field_of_the_model_methods :: let one = LinearOptions { common: Common { max_evals: 3, ..traced() }, ..o.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: forcing_uses_the_length_of_the_step :: assert_eq!((r.outcome.status, r.poll_step, &r.center[..], r.center_f, r.conforming), (Status::IterLimit, step, &[0.0, 0.0][..], 0.0, true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: forcing_uses_the_length_of_the_step :: let o = PatternOptions { common: Common { max_iters: 2, ..traced() }, forcing: 1.0, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: nelder_mead_rebuilds_in_proportion :: assert_eq!((r.status, r.iters, r.restarts, r.evals), (Status::IterLimit, 2, 1, n)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: nelder_mead_rebuilds_in_proportion :: common: Common { max_iters: 2, ..traced() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/outputs.rs :: noise_samples_fit_into_the_box :: let common = Common { noise, max_evals: 8, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -356,3 +356,48 @@ test("linprog with bounds only, no constraint rows: upper-only, lower-only, free
   assert.equal(r.status, 0, r.err);
   assert.equal(r.out, "2 -2 1\n0 0 1\n[0 0] [0 0] -3\n0 2 -2 1 1 0 0 1 \n[0 0] -3\n0 0 1\n-1 5 -17 1\n[0 0] -3\n0 0 1\n");
 });
+
+test("fmincon: bounds, linear and nonlinear constraints, own gradients, multipliers and exit flags", () => {
+  // (no MATLAB run was observed: the first three are the minima that fmincon's documentation page gives for its examples, the others are
+  // worked out by hand; the multipliers satisfy grad f + A'*ineqlin + Aeq'*eqlin + J'*ineqnonlin - lower + upper = 0)
+  const r = run([
+    "o = optimoptions('fmincon', 'Display', 'off'); rosen = @(x) 100*(x(2) - x(1)^2)^2 + (1 - x(1))^2;",
+    "x = fmincon(rosen, [-1 2], [1 2], 1, [], [], [], [], [], o); fprintf('%.4f ', x); disp(size(x))",
+    "x = fmincon(rosen, [0.5 0], [1 2], 1, [2 1], 1, [], [], [], o); fprintf('%.4f %.4f\\n', x)",
+    "disc = @(x) deal((x(1) - 1/3)^2 + (x(2) - 1/3)^2 - 1/9, []);",
+    "[x, f, k] = fmincon(rosen, [1/4 1/4], [], [], [], [], [0 0.2], [0.5 0.8], disc, o); fprintf('%.4f %.4f %.4f %d\\n', x, f, k)",
+    // min x1^2 + x2^2 with x1 + x2 >= 2, x1 <= 0.5: (0.5, 1.5), multipliers 3 and 2
+    "[x, f, k, out, l, g, H] = fmincon(@(x) x(1)^2 + x(2)^2, [0; 0], [-1 -1], -2, [], [], [], [0.5; Inf], [], o);",
+    "fprintf('%.4f ', x, f, k, l.ineqlin, l.upper, l.lower, g, H, out.constrviolation); fprintf('\\n%s\\n', strjoin(fieldnames(l)', ','))",
+    "fprintf('%s\\n', strjoin(fieldnames(out)', ','))",
+    // min x1 + x2 on x1^2 + x2^2 = 2 with x1 = x2, gradients given: (-1, -1), eqnonlin 1/2
+    "o2 = optimoptions(o, 'SpecifyObjectiveGradient', true, 'SpecifyConstraintGradient', true);",
+    "[x, f, k, ~, l] = fmincon(@total, [-2 -1], [], [], [1 -1], 0, [], [], @ring, o2); fprintf('%.4f ', x, f, k, l.eqnonlin, l.eqlin); disp(' ')",
+    "[~, ~, k] = fmincon(@(x) x(1), [0; 0], [1 0; -1 0], [1; -2], [], [], [], [], [], o); disp(k)",
+    "[~, ~, k] = fmincon(@(x) -x, 1, [], [], [], [], [], [], [], o); disp(k)",
+    "[~, ~, k] = fmincon(rosen, [-1 2], [], [], [], [], [], [], [], optimset('Display', 'off', 'MaxIter', 2)); disp(k)",
+    "[x, f, k] = fmincon(@(x) x, 1, [], [], [], [], 2, 1, [], o); fprintf('%g %s %g\\n', x, mat2str(size(f)), k)",
+    // (nothing is asked outside the bounds, by the differences neither)
+    "[x, f] = fmincon(@(x) x*log(x) + 0/(x > 0), 1, [], [], [], [], 1e-3, 5, [], o); fprintf('%.4f %.4f\\n', x, f)",
+    "try, fmincon(@(x) [x; x], 1, 1, 2), catch e, disp(e.identifier), end",
+    "fmincon(@(x) (x - 1)^2, 0, 1, 2);",
+    "function [f, g] = total(x)",
+    "f = x(1) + x(2); if nargout > 1, g = [1; 1]; end",
+    "end",
+    "function [c, ceq, gc, gceq] = ring(x)",
+    "c = []; ceq = x(1)^2 + x(2)^2 - 2; if nargout > 2, gc = []; gceq = 2*x(:); end",
+    "end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out.replaceAll("-0.0000", "0.0000"), [
+    "0.5022 0.2489      1     2", "0.4149 0.1701", "0.5000 0.2500 0.2500 1",
+    "0.5000 1.5000 2.5000 1.0000 3.0000 2.0000 0.0000 0.0000 0.0000 1.0000 3.0000 2.0000 0.0000 0.0000 2.0000 0.0000 ",
+    "eqlin,eqnonlin,ineqlin,lower,upper,ineqnonlin",
+    "iterations,funcCount,constrviolation,stepsize,algorithm,firstorderopt,cgiterations,message,bestfeasible",
+    "-1.0000 -1.0000 -2.0000 1.0000 0.5000 0.0000  ", "    -2", "    -3", "     0", "1 [0 0] -2", "0.3679 -0.3679",
+    "optimlib:fmincon:NonScalarObj", "", "Local minimum found that satisfies the constraints.", "",
+    "Optimization completed because the objective function is non-decreasing in ",
+    "feasible directions, to within the value of the optimality tolerance,",
+    "and constraints are satisfied to within the value of the constraint tolerance.", "", "<stopping criteria details>", "",
+  ].join("\n"));
+});

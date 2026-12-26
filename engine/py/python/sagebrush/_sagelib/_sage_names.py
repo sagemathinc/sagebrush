@@ -120,6 +120,7 @@ NAMES = {
     'Sandpile': '_sage_sandpile',
     'SandpileConfig': '_sage_sandpile',
     'SandpileDivisor': '_sage_sandpile',
+    'SemidefiniteProgram': '_sage_sdp',
     'Sequence': '_sage_sequence',
     'Set': '_sage_combinat',
     'SetPartitions': '_sage_families',
@@ -370,6 +371,7 @@ DEPS = {
     '_sage_nf_ideal': ('_sage_nf',),
     '_sage_padic_qq': ('_sage_padic',),
     '_sage_poly': ('_sage_frac',),
+    '_sage_sdp': ('_sage_milp',),
     'sage_plot_fields': ('sage_plot',),
 }
 
@@ -523,6 +525,7 @@ ALL = (
     'Sandpile',
     'SandpileConfig',
     'SandpileDivisor',
+    'SemidefiniteProgram',
     'Sequence',
     'Set',
     'SetPartitions',
@@ -1080,6 +1083,8 @@ SHIM_NAMES = {
     'RingExtension_ff': '_sage_ff',
     'RootSystem_': '_sage_lie',
     'SCENE_MIME': 'sage_plot3d',
+    'SDPSolverException': '_sage_sdp',
+    'SDPVariable': '_sage_sdp',
     'SR_parent': '_sage_expr',
     'ScalarField': '_sage_manifolds',
     'Series': '_sage_series',

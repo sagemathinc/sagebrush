@@ -1,0 +1,72 @@
+{
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: factor_entries_and_their_limit :: assert_eq!(lim(37).unwrap_err(), Error::TooLarge(\"the factor would exceed max_factor_entries\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: factor_entries_and_their_limit :: fn factor_entries_and_their_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: factor_entries_and_their_limit :: let lim = |k: usize| solve(&p, &Options { max_factor_entries: k, ..Options::default() }, &never); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: iter :: Options { max_iter: k, ..Options::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: iterates_and_iteration_counts :: assert_eq!((s.iterations, s.stop, s.status), (k, Stop::IterationLimit, Status::Stalled), \"{what}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: iterates_and_iteration_counts :: assert_eq!((s.status, s.stop), (Status::NearlyOptimal, Stop::IterationLimit), \"{what}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: iterates_and_iteration_counts :: let s = with(&q.p, Options { tol, ..Options::default() }.max_nearly()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: matrices_cones_options_errors :: (Error::TooLarge(\"a\"), \"too large: a\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: matrices_cones_options_errors :: assert_eq!(Csc::from_triplets(MAX_DIM + 1, 1, &[]).unwrap_err(), Error::TooLarge(\"matrix dimensions\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: matrices_cones_options_errors :: assert_eq!(Csc::zeros(2, MAX_DIM + 1).colptr, vec![]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: matrices_cones_options_errors :: assert_eq!(MAX_DIM, 536_870_912); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: matrices_cones_options_errors :: assert_eq!(Options::default(), Options { max_iter: 100, tol: 1e-8, nearly_tol: 1e-5, max_factor_entries: usize::MAX }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: max_nearly :: fn max_nearly(mut self) -> Self { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/tests/fixed.rs :: max_nearly :: fn max_nearly(self) -> Self; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

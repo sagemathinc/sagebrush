@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-linprog-basis-lu"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Sparse LU of a simplex basis with Forrest-Tomlin updates and hyper-sparse solves"
+
+[lib]
+name = "lp_basis_lu"
+
+[lints]
+workspace = true

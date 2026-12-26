@@ -1,0 +1,84 @@
+convex 0 True [-1.82, 0.81, -0.59, -0.46, -2.0] -10.77 [[0.38, -0.76, 0.0, -0.64]] [[1.39, -1.08, -2.65, -3.36]] True True
+convex 1 True [0.29, -1.23, -0.05, -0.28, -0.7, 0.47] -2.38 [[0.0, 0.0, -0.45, 0.0], [0.0], [0.0, 0.0, 0.0, -0.96, -0.95, 0.0]] [[1.46, 1.35, 0.27, 0.35], [2.4], [0.29, -1.23, -0.05, -0.28, -0.7, 0.47]] True True
+convex 2 True [-1.83] -2.53 [[0.0]] [[0.62]] True True
+convex 3 True [-0.01, 0.78, -1.57] -2.08 [[0.0, 0.0, -3.1], [0.0, 0.0, 0.0]] [[0.38, -1.51, 1.07], [-0.01, 0.78, -1.57]] True True
+convex 4 True [1.1, 1.3, -0.25] -11.33 [[1.87, 2.13], [0.69]] [[2.74, -0.71], [2.97]] True True
+convex 5 True [-0.33, -0.2] -1.72 [[0.0, 0.0], [-1.08, -6.1]] [[0.19, -0.19], [-0.33, -0.2]] True True
+convex 6 True [1.0, 0.52, -0.7, 0.39, -0.38] -1.37 [[0.0]] [[1.49]] True True
+convex 7 True [-0.71] -0.42 [[0.0], [0.0], [-0.2]] [[-0.2], [0.5], [-0.71]] True True
+convex 8 True [1.4, -1.56, -1.26, -0.96, -0.82] 5.82 [[0.28, 0.0, 0.0, 7.0]] [[1.95, -0.59, 2.26, -3.32]] True True
+convex 9 True [-0.39, -0.75, -0.28, 0.41] 2.66 [[0.0, 0.0, -3.4], [0.0, 0.0, 0.0, 0.0]] [[-1.4, 0.22, 1.68], [-0.39, -0.75, -0.28, 0.41]] True True
+convex 10 True [1.06] -1.02 [[0.16]] [[1.13]] True True
+convex 11 True [1.51, 0.29, 0.59] -1.81 [[-0.06], [0.0, 0.0, 0.0]] [[-2.25], [1.51, 0.29, 0.59]] True True
+convex 12 True [-0.12, 1.57, 0.18, -0.94] -6.15 [[-1.58, -1.58]] [[0.91, -1.04]] True True
+convex 13 True [0.89, 1.22, -0.22, -1.02, 0.48] -8.38 [[0.71], [0.0, 0.0, -2.97, 0.0, 0.0]] [[3.6], [0.89, 1.22, -0.22, -1.02, 0.48]] True True
+convex 14 True [2.56, 1.15] -5.81 [[-3.78, 0.0]] [[-0.31, 0.96]] True True
+convex 15 True [1.01, 0.75, 0.42, 1.12] -5.13 [[0.0], [-1.8, 0.0, 0.0, 3.75]] [[-1.38], [1.01, 0.75, 0.42, 1.12]] True True
+convex 16 True [1.59, 0.72, -0.8, 0.32, -0.58] 2.42 [[-1.44, -2.34, 0.0, 1.89, -4.77], [0.0]] [[-0.95, 1.94, 0.12, 0.13, 1.74], [4.14]] True True
+convex 17 True [0.57] -0.42 [[0.0]] [[0.57]] True True
+convex 18 True [-3.57, 0.12, -1.39] -5.91 [[3.57, 0.0, 0.0]] [[-1.22, -1.79, -1.0]] True True
+convex 19 True [-0.89, 1.0, 1.07, 0.56, 1.04] -6.9 [[0.0], [0.0, 0.0, 0.0, 2.63, -2.32]] [[4.32], [-0.89, 1.0, 1.07, 0.56, 1.04]] True True
+convex 20 True [-1.61, -0.08, 0.62, 1.06, 0.95] 9.34 [[5.25, -16.07, 10.31, 10.3, 5.55]] [[2.39, 0.9, 1.03, -2.41, -2.2]] True True
+convex 21 True [0.8] 2.95 [[-4.73]] [[0.8]] True True
+convex 22 True [1.32, -1.14, 0.13, 1.42, -0.26] -3.76 [[1.8], [0.0]] [[-1.12], [5.14]] True True
+convex 23 True [0.53, 0.05, -1.03, -0.17] 2.47 [[0.0, 0.0, -1.31], [0.0, 0.0, 0.0, 0.0]] [[1.45, 0.76, 3.2], [0.53, 0.05, -1.03, -0.17]] True True
+hs71 True [1.0, 4.743, 3.821, 1.379] 17.014 [[0.16], [-0.55], [-1.09, 0.0, 0.0, 0.0]] [[0.0], [0.0], [1.0, 4.743, 3.821, 1.379]] True True
+['barrier_parameter', 'barrier_tolerance', 'cg_niter', 'cg_stop_cond', 'constr', 'constr_nfev', 'constr_nhev', 'constr_njev', 'constr_penalty', 'constr_violation', 'execution_time', 'fun', 'grad', 'jac', 'lagrangian_grad', 'message', 'method', 'nfev', 'nhev', 'nit', 'niter', 'njev', 'optimality', 'status', 'success', 'tr_radius', 'v', 'x'] ['float64 (4,)', 'float64', 'float64 (4,)', 'float64 (4,)', 'float64', 'bool', 'int', 'int', 'int', 'float', 'str'] ['float64 (1, 4)', 'float64 (1, 4)', 'float64 (4, 4)'] ['float64 (1,)', 'float64 (1,)', 'float64 (4,)']
+sparse_jacobian True True [1.333, 1.333, 1.333] 0.333 [[-0.67], [0.0, 0.0, 0.0]] [[4.0], [1.333, 1.333, 1.333]] True True
+['csr float64 (1, 3)', 'csr float64 (3, 3)']
+sparse_jacobian False True [1.333, 1.333, 1.333] 0.333 [[-0.67], [0.0, 0.0, 0.0]] [[4.0], [1.333, 1.333, 1.333]] True True
+['float64 (1, 3)', 'float64 (3, 3)']
+sparse_jacobian None True [1.333, 1.333, 1.333] 0.333 [[-0.67], [0.0, 0.0, 0.0]] [[4.0], [1.333, 1.333, 1.333]] True True
+['float64 (1, 3)', 'float64 (3, 3)']
+sparse Jacobian True [1.366, 1.0, 1.134] 0.152 [[-0.27]] [[3.0]] True True
+['csr float64 (1, 3)']
+structure True [1.5, 1.5, 1.5] 0.75 [[-0.5, -1.0]] [[3.0, 3.0]] True True
+rosen True [1.0, 1.0, 1.0, 1.0, 1.0] 0.0 [] [] True True
+rosen, bounds True [0.5, 0.257, 0.066] 0.807 [[2.49, 0.0, 0.0]] [[0.5, 0.257, 0.066]] True True
+complex differences True [1.0, 1.0] 0.0 [] [] True True
+Hessian by differences True [1.0, 1.0] 0.0 [] [] True True
+value and gradient True [3.0] 0.0 [] [] True True
+fixed True [0.0, 2.0, 2.0] 3.0 [[-2.0], [4.0, 0.0, 0.0]] [[4.0], [0.0, 2.0, 2.0]] True True
+infeasible False
+contrary False
+nan False
+one step False
+callback [1, 2, 3, 4] 3 False 4 `callback` raised `StopIteration`.
+another entry True [1.801, 1.0, 1.308] 0.736 [[-0.62]] [[3.0]] True True
+csr float64 (1, 3) True True
+hess ValueError Whenever the gradient is estimated via finite-differences, we require the Hessian to be estimated using one of
+length ValueError The number of bounds is not compatible with the length of `x0`.
+type KeyError 'Constraint 0 has no type defined.'
+type 2 ValueError Unknown constraint type 'x'.
+no fun ValueError Constraint 0 has no function defined.
+not one TypeError Constraints must be a sequence of dictionaries.
+c jac ValueError `jac` must be either callable or one of ('2-point', '3-point', 'cs').
+c hess ValueError `hess` must be either callable,HessianUpdateStrategy or one of ('2-point', '3-point', 'cs').
+c both ValueError Whenever the Jacobian is estimated via finite-differences, we require the Hessian to be estimated using one of
+keep ValueError `x0` violates bound constraints.
+keep 2 ValueError `x0` is infeasible with respect to some inequality constraint with `keep_feasible` set to True.
+keep 3 ValueError `x0` is infeasible with respect to some inequality constraint with `keep_feasible` set to True.
+mixed ValueError All constraints must have the same kind of the Jacobian --- either all sparse or all dense. You can set the sp
+raises KeyError 'mine'
+raises in a constraint KeyError 'mine'
+`A` must have exactly two dimensions.
+`lb`, `ub`, and `keep_feasible` must be broadcastable to shape `A.shape[0:1]`
+`exception_strategy` must be 'skip_update' or 'damp_update'.
+`approx_type` must be 'hess' or 'inv_hess'.
+BFGS hess [[0.58577, 0.42985, 0.249357], [0.42985, 0.753923, 0.943782], [0.249357, 0.943782, 1.941794]] [1.264976, 2.127555, 3.134933]
+BFGS inv_hess [[0.232137, -0.204527, -0.067642], [-0.204527, 0.283116, 0.076562], [-0.067642, 0.076562, 0.076819]] [-0.040033, 0.155151, 0.085739]
+BFGS hess [[2.432911, -0.738749, 0.419302], [-0.738749, 1.358347, -0.190797], [0.419302, -0.190797, 1.181102]] [2.113464, 0.428801, 1.409607]
+BFGS inv_hess [[6.007179, -1.618741, -0.593131], [-1.618741, 0.845046, -0.365993], [-0.593131, -0.365993, 2.04357]] [3.795307, -1.139689, 1.084446]
+SR1 hess [[-1.138099, 0.619838, 1.201428], [0.619838, -0.323398, 0.158764], [1.201428, 0.158764, 1.07658]] [0.683168, 0.455205, 2.436773]
+SR1 inv_hess [[0.513921, -0.739672, -0.57769], [-0.739672, 0.102808, 0.254495], [-0.57769, 0.254495, 1.613601]] [-0.803441, -0.382369, 1.290406]
+SR1 hess [[-0.919545, -0.902052, 2.661397], [-0.902052, 1.366054, 1.685044], [2.661397, 1.685044, -16.578094]] [0.8398, 2.149047, -12.231653]
+SR1 inv_hess [[0.219591, 0.434277, 0.052863], [0.434277, -0.618021, 0.335234], [0.052863, 0.335234, 1.316478]] [0.70673, 0.151489, 1.704574]
+again with more room True True True
+calls refused after the start: 0 True
+fmincon, the documentation's linear inequality [[0.5022, 0.2489]] 1 {'ineqlin': [0.33]}
+fmincon, and an equality [[0.4149, 0.1701]] 1 {'eqlin': [0.41]}
+fmincon, bounds, an equality [[1.5, 3.5]] 1 {'eqlin': [1.0], 'upper': [2.0, 0.0]}
+fmincon, a disc [[-1.0], [-1.0]] 1 {'ineqnonlin': [0.5]}
+fmincon, a circle [[-1.0], [-1.0]] 1 {'eqnonlin': [0.5]}
+fmincon, no feasible point None -2 {}
+fmincon, unbounded None -3 {}

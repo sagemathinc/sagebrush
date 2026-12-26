@@ -1,0 +1,7 @@
+{
+ "engine/algo-certify-certify/src/lib.rs ::  :: pub use num::{q_from_f64, q_to_interval, Ctl, Error, Limits, Vector, Q}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

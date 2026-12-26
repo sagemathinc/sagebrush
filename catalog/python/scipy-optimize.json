@@ -284,5 +284,373 @@
       "optimization",
       "statistics"
     ]
+  },
+  {
+    "name": "scipy.optimize.newton_krylov",
+    "kind": "function",
+    "signature": "(F, xin, iter=None, rdiff=None, method='lgmres', inner_maxiter=20, inner_M=None, outer_k=10, verbose=False, maxiter=None, f_tol=None, f_rtol=None, x_tol=None, x_rtol=None, tol_norm=None, line_search='armijo', callback=None, **kw)",
+    "summary": "A root of a large system F(x) = 0 by Newton's method, from products with the Jacobian alone.",
+    "doc": "The linear systems are solved by GMRES with differences of F, so no matrix is formed. `inner_M` is a preconditioner, an approximate inverse of the Jacobian. It stops when the largest entry of |F| is at most `f_tol` (6e-6 by default) and the other tolerances given hold too; NoConvergence, with the last point, if that isn't reached.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.optimize import newton_krylov\nd = np.linspace(1, 3, 2000)\nx = newton_krylov(lambda x: d*x + 0.1*x**3 - 1, np.zeros(2000), f_tol=1e-10)\nx[[0, -1]].round(4)",
+        "expected": "array([0.9217, 0.3321])\n"
+      }
+    ],
+    "differs": [
+      "The steps are not SciPy's: x agrees within the tolerances asked for, and another root may be found where there are several.",
+      "Every search is globalized by step control, whatever `line_search` says; one that can't go on raises NoConvergence before `maxiter`.",
+      "Restarted GMRES in the place of LGMRES, so `outer_k` has no effect; the inner methods 'bicgstab', 'cgs', 'minres' and 'tfqmr' raise NotImplementedError.",
+      "A complex start raises NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.optimize.broyden1",
+      "scipy.optimize.anderson"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "nonlinear systems"
+    ]
+  },
+  {
+    "name": "scipy.optimize.broyden1",
+    "kind": "function",
+    "signature": "(F, xin, iter=None, alpha=None, reduction_method='restart', max_rank=None, verbose=False, maxiter=None, f_tol=None, f_rtol=None, x_tol=None, x_rtol=None, tol_norm=None, line_search='armijo', callback=None, **kw)",
+    "summary": "A root of a system F(x) = 0 by Broyden's good method.",
+    "doc": "The Jacobian is approximated from the steps taken; `max_rank` bounds the updates kept. It stops when the largest entry of |F| is at most `f_tol` (6e-6 by default) and the other tolerances given hold too; NoConvergence, with the last point, if that isn't reached.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.optimize import broyden1\nbroyden1(lambda x: [x[0] + x[1] - 3, x[0]*x[1] - 2], [0.5, 3], f_tol=1e-10).round(6)",
+        "expected": "array([1., 2.])\n"
+      }
+    ],
+    "differs": [
+      "The steps are not SciPy's: x agrees within the tolerances asked for, and another root may be found where there are several.",
+      "Every search is globalized by step control, whatever `line_search` says; one that can't go on raises NoConvergence before `maxiter`.",
+      "Without `max_rank`, up to 1000 variables, it starts from the Jacobian by differences; `alpha` has no effect, and every `reduction_method` restarts.",
+      "A complex start raises NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.optimize.newton_krylov",
+      "scipy.optimize.anderson"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "nonlinear systems"
+    ]
+  },
+  {
+    "name": "scipy.optimize.anderson",
+    "kind": "function",
+    "signature": "(F, xin, iter=None, alpha=None, w0=0.01, M=5, verbose=False, maxiter=None, f_tol=None, f_rtol=None, x_tol=None, x_rtol=None, tol_norm=None, line_search='armijo', callback=None, **kw)",
+    "summary": "A root of a system F(x) = 0 by Anderson mixing of the last M steps.",
+    "doc": "Useful for fixed points: for x = G(x) take F(x) = G(x) - x. It stops when the largest entry of |F| is at most `f_tol` (6e-6 by default) and the other tolerances given hold too; NoConvergence, with the last point, if that isn't reached.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.optimize import anderson\nanderson(lambda x: np.cos(x) - x, [0.0, 1.0], f_tol=1e-10).round(6)",
+        "expected": "array([0.739085, 0.739085])\n"
+      }
+    ],
+    "differs": [
+      "The steps are not SciPy's: x agrees within the tolerances asked for, and another root may be found where there are several.",
+      "`w0` has no effect: ill-conditioned steps are dropped instead. A search that can't go on raises NoConvergence before `maxiter`.",
+      "A complex start raises NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.optimize.newton_krylov",
+      "scipy.optimize.broyden1"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "nonlinear systems"
+    ]
+  },
+  {
+    "name": "scipy.optimize.NoConvergence",
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "The exception of newton_krylov, broyden1 and anderson when no root was found.",
+    "doc": "Its argument is the last point.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import NoConvergence, newton_krylov\ntry:\n    newton_krylov(lambda x: x**2 + 1, [1.0])\nexcept NoConvergence:\n    print('no root')",
+        "expected": "no root\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.newton_krylov",
+      "scipy.optimize.broyden1",
+      "scipy.optimize.anderson"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "nonlinear systems"
+    ]
+  },
+  {
+    "name": "scipy.optimize.linprog",
+    "kind": "function",
+    "signature": "(c, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(0, None), method='highs', callback=None, options=None, x0=None, integrality=None)",
+    "summary": "Solve a linear program: the least c @ x under linear inequalities, equations and bounds on x.",
+    "doc": "Minimizes $c^T x$ subject to $A_{ub} x \\le b_{ub}$, $A_{eq} x = b_{eq}$ and `bounds`, one (min, max) pair for all variables or one for each; None is no bound, and without `bounds` every variable is nonnegative. The matrices may be dense or `scipy.sparse`. `status` is 0 for an optimum, 1 for a limit reached, 2 infeasible, 3 unbounded, 4 numerical difficulties; `ineqlin`, `eqlin`, `lower` and `upper` hold the residuals and the sensitivities (`marginals`).",
+    "examples": [
+      {
+        "code": "from scipy.optimize import linprog\nr = linprog([-1, 4], A_ub=[[-3, 1], [1, 2]], b_ub=[6, 4], bounds=[(None, None), (-3, None)])\nprint(r.status, r.fun, r.x)\nprint(r.ineqlin.marginals.round(6) + 0)",
+        "expected": "0 -22.0 [10. -3.]\n[ 0. -1.]\n"
+      }
+    ],
+    "differs": [
+      "All of 'highs', 'highs-ds' and 'highs-ipm' run Sagebrush's own dual simplex method: iteration counts differ, and where several points are optimal x may be another of them.",
+      "integrality with method='highs' (integer variables) raises NotImplementedError, as do the methods 'simplex', 'revised simplex' and 'interior-point', which SciPy deprecates.",
+      "Problems whose coefficients span many orders of magnitude end with status 4 more often than SciPy's.",
+      "Tolerances above 1e-3 are taken as 1e-3."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear programming",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.milp",
+    "kind": "function",
+    "signature": "(c, *, integrality=None, bounds=None, constraints=None, options=None)",
+    "summary": "Minimizes c @ x under linear constraints and bounds, with some or all of x integers (mixed-integer linear programming).",
+    "doc": "`integrality` gives for each variable 0 (any number, the default), 1 (an integer), 2 (0 or within its bounds) or 3 (0 or an integer within them). `bounds` is a Bounds or `(lb, ub)`; without it every variable is at least 0. `constraints` is a LinearConstraint, `(A, lb, ub)` or a sequence of these; A may be sparse. `options`: `time_limit` in seconds, `node_limit`, `mip_rel_gap` (1e-4), `disp`, `presolve`. The result has `status` (0 optimal, 1 time limit, 2 infeasible, 3 unbounded, 4 other), `success`, `message`, `x`, `fun`, `mip_node_count`, `mip_dual_bound` and `mip_gap`; look at `status` before using `x`.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import milp, LinearConstraint\nr = milp([-5, -4, -3], integrality=1, bounds=(0, 3), constraints=LinearConstraint([[2, 3, 1], [4, 1, 2]], ub=[6, 11]))\nr.x, r.fun, r.message",
+        "expected": "(array([1., 0., 3.]), -14.0, 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')\n"
+      },
+      {
+        "code": "from scipy.optimize import milp\nr = milp([1, 1], integrality=1, constraints=([[2, 2]], 3, 3))\nr.status, r.x",
+        "expected": "(2, None)\n"
+      }
+    ],
+    "differs": [
+      "The solver is a branch and bound without cutting planes, not HiGHS: hard problems take longer, and node counts and gaps differ.",
+      "Where several points are optimal, x may be another one of them.",
+      "An unbounded problem with integers has status 3 where SciPy often says 4, 'unbounded or infeasible'.",
+      "Where the numbers of a problem are of too different sizes to prove an optimum, status is 4 and the message says so.",
+      "disp prints a short summary, not HiGHS's log, and presolve changes nothing."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.LinearConstraint",
+      "scipy.optimize.linear_sum_assignment"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization",
+      "integer programming"
+    ]
+  },
+  {
+    "name": "scipy.optimize.LinearConstraint",
+    "kind": "class",
+    "signature": "(A, lb=-inf, ub=inf, keep_feasible=False)",
+    "summary": "The constraint lb <= A x <= ub for minimize and milp; equal limits make an equation.",
+    "doc": "A is an array or a sparse array, a row for each constraint; lb and ub are numbers or one number a row, and an infinite one is no limit. `residual(x)` gives the distances from both sides, negative where a side is violated.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import LinearConstraint\nLinearConstraint([[1, 2]], 0, 4).residual([1, 1])",
+        "expected": "(array([3.]), array([1.]))\n"
+      }
+    ],
+    "differs": [
+      "differential_evolution refuses it with NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.optimize.minimize",
+      "scipy.optimize.NonlinearConstraint",
+      "scipy.optimize.milp"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.minimize",
+    "kind": "function",
+    "signature": "(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bounds=None, constraints=(), tol=None, callback=None, options=None)",
+    "summary": "A local minimum of a function of several variables, also under bounds and constraints.",
+    "doc": "`method` is 'BFGS' without bounds and constraints, 'L-BFGS-B' with bounds, 'SLSQP' with constraints. All of SciPy's methods are here. Bounds are taken by 'Nelder-Mead', 'L-BFGS-B', 'TNC', 'Powell', 'COBYLA', 'COBYQA', 'SLSQP' and 'trust-constr', constraints by 'COBYLA', 'SLSQP' and 'trust-constr': `LinearConstraint`, `NonlinearConstraint` and dicts `{'type': 'eq' or 'ineq', 'fun': ..., 'jac': ..., 'args': ...}`, one or a list; an 'ineq' holds where `fun(x) >= 0`. `multipliers` in SLSQP's result has a Lagrange multiplier for each value of the constraints, equations first; trust-constr has them in `v`.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import minimize\nf = lambda x: (x[0] - 1)**2 + (x[1] - 2.5)**2\nr = minimize(f, [2, 0], bounds=[(0, None), (0, None)], constraints={'type': 'ineq', 'fun': lambda x: x[0] - 2*x[1] + 2})\n(r.x.round(4), r.success)",
+        "expected": "(array([1.4, 1.7]), True)\n"
+      },
+      {
+        "code": "from scipy.optimize import minimize, NonlinearConstraint\nminimize(lambda x: x[0] + x[1], [1, 0], constraints=NonlinearConstraint(lambda x: x[0]**2 + x[1]**2, 2, 2)).x.round(4)",
+        "expected": "array([-1., -1.])\n"
+      },
+      {
+        "code": "from scipy.optimize import minimize, LinearConstraint\nr = minimize(lambda x: (x[0] - 3)**2 + (x[1] - 4)**2, [0, 0], method='trust-constr', constraints=LinearConstraint([1, 1], 5, 5), bounds=[(None, 1.5), (None, None)])\n(r.x.round(4), r.success)",
+        "expected": "(array([1.5, 3.5]), True)\n"
+      }
+    ],
+    "differs": [
+      "'COBYQA' with constraints raises NotImplementedError; 'COBYLA' takes them.",
+      "'Powell', 'COBYLA', 'COBYQA', 'TNC', 'SLSQP' and 'trust-constr' are Sagebrush's own programs: the minimum agrees within the tolerances, the iterates, `nit`, `nfev` and `njev` are others, and a problem with several local minima can end at another one.",
+      "SLSQP and trust-constr say success only where the first-order conditions for a minimum hold.",
+      "trust-constr is an interior point method: tr_radius, constr_penalty and barrier_tolerance are NaN. It keeps bounds throughout, moves a start outside them inside, and takes '2-point' differences of three points."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization"
+    ],
+    "see_also": [
+      "scipy.optimize.LinearConstraint",
+      "scipy.optimize.NonlinearConstraint",
+      "scipy.optimize.differential_evolution"
+    ]
+  },
+  {
+    "name": "scipy.optimize.fmin_slsqp",
+    "kind": "function",
+    "signature": "(func, x0, eqcons=(), f_eqcons=None, ieqcons=(), f_ieqcons=None, bounds=(), fprime=None, fprime_eqcons=None, fprime_ieqcons=None, args=(), iter=100, acc=1e-06, iprint=1, disp=None, full_output=0, epsilon=1.4901161193847656e-08, callback=None)",
+    "summary": "A minimum under bounds, equations and inequalities: the older form of minimize(method='SLSQP').",
+    "doc": "`eqcons` and `ieqcons` are lists of functions that have to be 0 and at least 0; `f_eqcons` and `f_ieqcons` give all values at once. With `full_output` the result is `(x, func(x), iterations, exit mode, message)`.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import fmin_slsqp\nfmin_slsqp(lambda x: x[0]**2 + x[1]**2, [2, 0], eqcons=[lambda x: x[0] + x[1] - 1], iprint=0).round(4)",
+        "expected": "array([0.5, 0.5])\n"
+      }
+    ],
+    "differs": [
+      "SLSQP is Sagebrush's own method for constraints (a filter SQP method with a trust region), not Kraft's: the iterates, `nit`, `nfev` and `njev` are others, and a problem with several local minima can end at another one."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.NonlinearConstraint",
+    "kind": "class",
+    "signature": "(fun, lb, ub, jac='2-point', hess=None, keep_feasible=False, finite_diff_rel_step=None, finite_diff_jac_sparsity=None)",
+    "summary": "The constraint lb <= fun(x) <= ub for minimize; equal bounds make an equation.",
+    "doc": "`jac` is a function that gives the Jacobian (an array or a sparse array) or a way to take differences; `hess(x, v)` gives the sum of the Hessians times v; without it (`BFGS()`) it is approximated.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import minimize, NonlinearConstraint\nr = minimize(lambda x: x[0] + x[1], [1, 0.5], method='trust-constr', constraints=NonlinearConstraint(lambda x: x[0]**2 + x[1]**2, 0, 2))\n(r.x.round(4), r.success)",
+        "expected": "(array([-1., -1.]), True)\n"
+      }
+    ],
+    "differs": [
+      "differential_evolution refuses it with NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.optimize.minimize",
+      "scipy.optimize.LinearConstraint"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.isotonic_regression",
+    "kind": "function",
+    "signature": "(y, *, weights=None, increasing=True)",
+    "summary": "The nondecreasing values nearest to y by weighted least squares, or nonincreasing ones with increasing=False.",
+    "doc": "Returns an OptimizeResult: x has the fitted values, blocks the index where each run of equal values starts (and the length of y last), weights the sum of the weights in each run. Weights must be positive.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import isotonic_regression\nres = isotonic_regression([1.5, 1.0, 4.0, 6.0, 5.0, 7.0])\nprint(res.x)\nprint(res.blocks)",
+        "expected": "[1.25 1.25 4.   5.5  5.5  7.  ]\n[0 2 3 5 6]\n"
+      },
+      {
+        "code": "from scipy.optimize import isotonic_regression\nisotonic_regression([1, 3, 2], weights=[1, 1, 3]).x",
+        "expected": "array([1.  , 2.25, 2.25])\n"
+      }
+    ],
+    "differs": [
+      "y or weights that are NaN or infinite raise ValueError, where SciPy gives values that need not be monotone.",
+      "Weights more than a factor of 1e200 apart raise ValueError.",
+      "Sums that overflow in SciPy (values near 1.8e308) give the right means here."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization",
+      "regression"
+    ]
+  },
+  {
+    "name": "scipy.optimize.nnls",
+    "kind": "function",
+    "signature": "(A, b, *, maxiter=None)",
+    "summary": "Nonnegative least squares: the x >= 0 for which the norm of A x - b is least, and that norm.",
+    "doc": "Returns `(x, rnorm)`. Coefficients that are zero are exactly zero. Where several x are equally good, one of them is returned. `maxiter` is the most variables that may be set free one after the other, and one more is a RuntimeError; by default there is no limit. A RuntimeWarning says so when rounding hides whether x is optimal, which rows or columns of very different size can cause. NaN and infinity raise ValueError.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import nnls\nx, rnorm = nnls([[1, 0], [1, 0], [0, 1]], [2, 1, 1])\n(x.round(4), round(rnorm, 4))",
+        "expected": "(array([1.5, 1. ]), 0.7071)\n"
+      },
+      {
+        "code": "from scipy.optimize import nnls\nnnls([[1, 0], [1, 0], [0, 1]], [-1, -1, -1])[0]",
+        "expected": "array([0., 0.])\n"
+      }
+    ],
+    "differs": [
+      "maxiter=None means no limit (SciPy's is 3 * n), and maxiter counts the variables set free, so a small limit may stop at another point than SciPy's."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.lsq_linear"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "least squares",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.lsq_linear",
+    "kind": "function",
+    "signature": "(A, b, bounds=(-inf, inf), method='trf', tol=1e-10, lsq_solver=None, lsmr_tol=None, max_iter=None, verbose=0, *, lsmr_maxiter=None)",
+    "summary": "Linear least squares with lower and upper bounds on the variables.",
+    "doc": "Minimizes $\\frac{1}{2}\\|Ax-b\\|^2$ with $lb \\le x \\le ub$. A is a matrix or a sparse array; `bounds` is a pair of numbers or arrays, or a `Bounds`. Returns an `OptimizeResult` with x, cost, fun ($Ax-b$), optimality, active_mask (-1 at the lower bound, 1 at the upper), nit, status, message, success and unbounded_sol. A variable on a bound equals the bound exactly.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import lsq_linear\nr = lsq_linear([[1, 0], [1, 1], [0, 2]], [1, 3, 5], bounds=(0, 2))\n(r.x.round(4), r.active_mask, r.success)",
+        "expected": "(array([1., 2.]), array([0, 1]), True)\n"
+      },
+      {
+        "code": "from scipy.optimize import lsq_linear\nlsq_linear([[1, 2], [3, 4]], [5, 11]).x.round(6)",
+        "expected": "array([1., 2.])\n"
+      }
+    ],
+    "differs": [
+      "Both methods find the solution itself by an active set method, so tol, lsmr_tol and lsmr_maxiter change nothing, nit counts the variables set free, and verbose=2 prints no table of iterations.",
+      "When max_iter is reached, x is a point within the bounds that is not optimal yet, but not SciPy's.",
+      "NaN and infinity in A or b raise ValueError; complex A or b raise TypeError; float32 data are solved in float64 and give float64.",
+      "unbounded_sol is None for a sparse A and with lsq_solver='lsmr'. A LinearOperator raises NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.optimize.nnls"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "least squares",
+      "optimization"
+    ]
   }
 ]

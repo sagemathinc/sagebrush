@@ -3,6 +3,8 @@ variables indexed by arbitrary keys, linear functions and constraints
 (also chained, 1 <= x + y <= 4), objectives, and an exact solver: a
 two-phase simplex method over the rationals (Bland's rule) for the linear
 relaxations, and branch and bound for the integer and binary variables.
+A program that takes the tableau long is handed to a kernel (engine/algo-certify-certify),
+which is as exact: the same optimum, and where several points have it perhaps another one.
 Values are floats by default and exact rationals for PPL.
 
 EXAMPLES::
@@ -1386,8 +1388,9 @@ class MixedIntegerLinearProgram:
                 if sizes.rows[r] is not None and len(a) == 1:
                     quotients[r] = [None if b is None else _F(float(b) / a[0]) for b in (l, h)]
             _presolve(rows, lo, hi, ints, sizes, quotients)
+        work = _Work()
         try:
-            best = _branch_and_bound(c, rows, lo, hi, ints, solver=self._solver, sizes=sizes)
+            best = _branch_and_bound(c, rows, lo, hi, ints, solver=self._solver, sizes=sizes, work=work)
         except _Unbounded:
             if self._highs:
                 # An unbounded relaxation does not prove integer feasibility:
@@ -1395,7 +1398,7 @@ class MixedIntegerLinearProgram:
                 status = "unbounded"
                 if ints:
                     try:
-                        point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, sizes=sizes)
+                        point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, sizes=sizes, work=work)
                     except MIPSolverException:
                         point = True
                     status = "infeasible" if point is None else "unbounded or infeasible"
@@ -1406,7 +1409,7 @@ class MixedIntegerLinearProgram:
                 status = "Solution is unbounded"
                 if ints:
                     try:
-                        if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver="ppl", sizes=sizes) is None:
+                        if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver="ppl", sizes=sizes, work=work) is None:
                             status = "There is no feasible solution"
                     except MIPSolverException:
                         status = "Solution is unbounded or infeasible"
@@ -1746,11 +1749,12 @@ def _round_relaxation(x, frac, rows, lo, hi, glpk_costs=None):
     return rounded
 
 
-def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs", sizes=None):
+def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs", sizes=None, work=None):
     """Maximize c.x subject to the rows (a, lower, upper) and the bounds,
     x_i integral for i in ints: (value, x) or None if infeasible. Rows and
     bounds with doubles (sizes) hold up to the noise of doubles."""
     best = [None]
+    work = work or _Work()
     glpk_costs = {i: c[i] for i in ints} if solver == "glpk" else None
     if sizes is None:
         sizes = _Sizes([None] * len(rows), [None] * len(lo), [None] * len(hi))
@@ -1762,7 +1766,7 @@ def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs", sizes
             # an unfinished search proves neither optimality nor infeasibility
             raise MIPSolverException("branch and bound stopped after %d nodes without finishing the search" % limit)
         l, h, sl, sh = stack.pop()
-        val, x = _lp_doubles(c, rows, l, h, _Sizes(sizes.rows, sl, sh))
+        val, x = _lp_doubles(c, rows, l, h, _Sizes(sizes.rows, sl, sh), work)
         if val is None:
             continue
         if best[0] is not None and val <= best[0][0]:
@@ -1853,7 +1857,7 @@ def _vertex(tight, x):
     return x, repeated
 
 
-def _lp_doubles(c, rows, lo, hi, sizes):
+def _lp_doubles(c, rows, lo, hi, sizes, work=None):
     """_lp where rows and bounds with doubles hold up to their noise: v and
     v/2 are rounded each for itself, so x <= v and y*(v/2) <= x may miss each
     other at y = 2 by a last bit, and a row and its double times 3.0 may cross
@@ -1861,7 +1865,8 @@ def _lp_doubles(c, rows, lo, hi, sizes):
     make it; then the optimum with the slack of _sides counts, at the point
     where the sides themselves meet that hold it, so x is v, not v and a bit.
     (With integer variables a branch may use the slack.)"""
-    val, x = _lp(c, rows, lo, hi)
+    work = work or _Work()
+    val, x = _lp(c, rows, lo, hi, work)
     if all(s is None for s in sizes.rows + sizes.lo + sizes.hi):
         return val, x
 
@@ -1870,12 +1875,14 @@ def _lp_doubles(c, rows, lo, hi, sizes):
     if val is not None and not _vertex([(a, b, d) for a, b, _, _, _, d in _sides(rows, lo, hi, sizes, x, True)
                                         if dot(a, x) == b], x)[1]:
         return val, x
+    if x is None:
+        x = _nearest(rows, lo, hi, work)
     for known in (True, False):
         sides = _sides(rows, lo, hi, sizes, x, known)
         try:
             top, y = _lp(c, [(a, None, b) if s > 0 else (a, b, None) for _, _, s, a, b, _ in sides],
                          [None if b is None else b - _noise(s) for b, s in zip(lo, sizes.lo)],
-                         [None if b is None else b + _noise(s) for b, s in zip(hi, sizes.hi)])
+                         [None if b is None else b + _noise(s) for b, s in zip(hi, sizes.hi)], work)
         except _Unbounded:
             if known:
                 continue
@@ -1897,11 +1904,75 @@ def _lp_doubles(c, rows, lo, hi, sizes):
     return dot(c, z), z
 
 
-def _lp(c, rows, lo, hi):
+class _Work:
+    """What the linear programs of one solve() have cost so far, in entries of
+    the tableau (a long fraction counts for several), and the kernel that takes
+    over from _PATIENCE on: loading it costs more than a small program does.
+    Without its files the tableau goes on. (Work is counted, not time, so that
+    a program always gives the same answer.)"""
+
+    def __init__(self):
+        self.spent, self.side, self.starts = 0, None, {}
+
+    def add(self, entries):
+        if self.spent is not None:
+            self.spent += entries
+            if self.spent > _PATIENCE:
+                raise _Slow
+
+    def load(self):
+        self.spent = None
+        try:
+            from _packs import certify_certify as _side
+        except (ImportError, RuntimeError):
+            return
+        self.side = _side
+
+    def exactly(self, c, rows, lo, hi):
+        """the kernel's result, or None if it isn't there or has no memory for this program"""
+        if self.side is None:
+            return None
+        # (an earlier branch's basis is a few steps from this one's)
+        shape = len(rows), len(c)
+        try:
+            r = self.side.maximize(c, rows, lo, hi, self.starts.get(shape))
+        except (MemoryError, RuntimeError):
+            self.side = None
+            return None
+        if r.status == "optimal":
+            self.starts[shape] = r.columns, r.rows
+        return r
+
+
+class _Slow(Exception):
+    pass
+
+
+_PATIENCE = 1000000   # (several times what loading the kernel costs)
+
+
+def _nearest(rows, lo, hi, work):
+    """The point within the bounds that breaks the rows least, in all."""
+    n, m = len(lo), len(rows)
+    if any(l is not None and h is not None and l > h for l, h in zip(lo, hi)):
+        return [l if l is not None else h if h is not None else _F(0) for l, h in zip(lo, hi)]
+    # (each row may be off by one variable up and one down)
+    off = [[_F((j == i) - (j == m + i)) for j in range(2 * m)] for i in range(m)]
+    return _lp([_F(0)] * n + [_F(-1)] * (2 * m), [(list(a) + e, l, u) for (a, l, u), e in zip(rows, off)],
+               list(lo) + [_F(0)] * (2 * m), list(hi) + [None] * (2 * m), work)[1][:n]
+
+
+def _lp(c, rows, lo, hi, work=None):
     """Maximize c.x subject to lower <= a.x <= upper for the rows and
-    lo <= x <= hi: (value, x) exactly; if infeasible (None, a point near by);
-    raises _Unbounded if unbounded."""
+    lo <= x <= hi: (value, x) exactly; if infeasible (None, a point near by,
+    or None for _nearest to find); raises _Unbounded if unbounded."""
     n = len(c)
+    work = work or _Work()
+    r = work.exactly(c, rows, lo, hi)
+    if r is not None:
+        if r.status == "unbounded":
+            raise _Unbounded()
+        return (-r.objective, r.x) if r.status == "optimal" else (None, None)
     if any(l is not None and h is not None and l > h for l, h in zip(lo, hi)):
         return None, [l if l is not None else h if h is not None else _F(0) for l, h in zip(lo, hi)]
     # substitute x_j = lo_j + y_j, x_j = hi_j - y_j, or y_j+ - y_j- (free)
@@ -1952,7 +2023,11 @@ def _lp(c, rows, lo, hi):
         const += c[j] * o
         for k, s in ys:
             cy[k] += s * c[j]
-    val, y = _simplex(cy, le, eq, m)
+    try:
+        val, y = _simplex(cy, le, eq, m, work)
+    except _Slow:
+        work.load()
+        return _lp(c, rows, lo, hi, work)
     x = []
     for j in range(n):
         ys, o = cols[j]
@@ -1962,7 +2037,7 @@ def _lp(c, rows, lo, hi):
     return val + const, x
 
 
-def _simplex(c, le, eq, m):
+def _simplex(c, le, eq, m, work):
     """Maximize c.y, y >= 0, subject to le (a.y <= b) and eq (a.y == b):
     two-phase simplex method with Bland's rule, exact: (value, y), or None
     and the y that breaks the rows least."""
@@ -2008,6 +2083,7 @@ def _simplex(c, le, eq, m):
                 f = T[i][pc]
                 Ti, Tp = T[i], T[pr]
                 T[i] = [a - f * b for a, b in zip(Ti, Tp)]
+                work.add(total * (1 + (f.numerator.bit_length() + f.denominator.bit_length()) // 64))
         basis[pr] = pc
 
     def run(cost, allowed):
@@ -2020,6 +2096,7 @@ def _simplex(c, le, eq, m):
                 if j not in allowed or j in basis:
                     continue
                 zj = sum((cb[i] * T[i][j] for i in range(nrows) if T[i][j] != 0), _F(0))
+                work.add(nrows)
                 if cost[j] - zj > 0:
                     enter = j
                     break

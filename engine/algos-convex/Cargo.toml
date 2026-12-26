@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+sagebrush_opt_transport = { path = "../algo-convex-transport", package = "sagebrush-algos-convex-transport" }
 
 [lints]
 workspace = true

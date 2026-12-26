@@ -3170,7 +3170,7 @@ disp display feval struct cell deal isfield whos exist clear jsonencode anynan a
 height width isStringScalar convertStringsToChars convertCharsToStrings
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
-pcg minres gmres bicgstab lsqr eigs subsref subsasgn containers.Map""".split())
+pcg minres gmres bicgstab lsqr eigs coneprog secondordercone quadprog subsref subsasgn containers.Map""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
 # (complex of sparse parts is sparse; the two validators ask whether the value is)

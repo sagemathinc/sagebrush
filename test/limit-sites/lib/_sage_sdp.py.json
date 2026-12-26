@@ -1,0 +1,92 @@
+{
+ "lib/_sage_sdp.py ::  :: _PARAMETERS = {\"show_progress\": False, \"maxiters\": None, \"abstol\": 1e-8, \"reltol\": 1e-8, \"feastol\": 1e-8, \"refinement\": 1} #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py ::  :: of real variables is maximized or minimized under linear matrix inequalities #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram :: sage: p = SemidefiniteProgram(maximization=False); x = p.new_variable() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.__init__ :: def __init__(self, solver=None, maximization=True, names=(), **kwds): #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.__init__ :: raise NotImplementedError(\"SemidefiniteProgram has one solver, of floating point numbers: leave out solver=%r\" % (solver,)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.__init__ :: raise NotImplementedError(\"semidefinite programs over %s are not supported: use base_ring=RDF\" % (ring,)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.__init__ :: self._max = bool(maximization) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.__repr__ :: return \"Semidefinite Program %s( %s, %s, %s )\" % ('\"%s\" ' % self._name if self._name else \"\", \"maximization\" if self._max else \"minimization\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.set_objective :: \"\"\"The function to maximize (or minimize); None: no objective. #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.set_problem_name :: Semidefinite Program \"Test program\" ( maximization, 0 variables, 0 constraints ) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.show :: Maximization: #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.show :: lines = [\"Maximization:\" if self._max else \"Minimization:\", \"  \" + text if text else \"\", \"Constraints:\"] #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.solve :: most = self.solver_parameter(\"maxiters\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.solve :: sage: p = SemidefiniteProgram(maximization=False); x = p.new_variable() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.solve :: sign = 1.0 if self._max else -1.0 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.solver_parameter :: if name == \"maxiters\" and not (int(value) == value and value > 0): #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.solver_parameter :: names of CVXOPT's options: show_progress, maxiters (None: no limit), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_sage_sdp.py :: SemidefiniteProgram.solver_parameter :: raise ValueError(\"maxiters must be a positive integer\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,32 @@
+{
+ "engine/algo-mip-mip-branch-bound/tests/known.rs :: knapsack_against_dynamic_programming :: assert_eq!((s.status, s.objective, s.proved), (Status::Optimal, -best[cap as usize], true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/known.rs :: knapsack_against_dynamic_programming :: let cap = (w.iter().sum::<f64>() / 2.0).floor(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/known.rs :: knapsack_against_dynamic_programming :: let mut best = vec![0.0f64; cap as usize + 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/known.rs :: knapsack_against_dynamic_programming :: let p = dense(&[w], &c, &[-INF], &[cap], &vec![0.0; n], &vec![1.0; n]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/known.rs :: parity :: assert_eq!((s.status, s.nodes, s.x.is_none()), (Status::Limit(Stop::Nodes), 300, true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/known.rs :: parity :: let s = run_with(&p, &[true; 2], &Options { node_limit: 300, ..exact() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -108,6 +108,7 @@ __all__ = [
     "rank",
     "dim",
     "MixedIntegerLinearProgram",
+    "SemidefiniteProgram",
     "codes",
     "channels",
     "LinearCode",

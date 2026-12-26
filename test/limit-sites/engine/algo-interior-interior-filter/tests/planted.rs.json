@@ -1,0 +1,7 @@
+{
+ "engine/algo-interior-interior-filter/tests/planted.rs :: known_solutions :: for (give, hess, tol) in [(Give::Second, HessianMode::Auto, 1e-7), (Give::First, HessianMode::Auto, 1e-7), (Give::First, HessianMode::Differences, 1e-7), (Give::First, HessianMode::LimitedBfgs(4), 1e-7), (Give::Values, HessianMode::Auto, 1e-7)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

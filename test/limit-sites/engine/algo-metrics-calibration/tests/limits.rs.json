@@ -1,0 +1,27 @@
+{
+ "engine/algo-metrics-calibration/tests/limits.rs :: bad_shapes_and_ranges_are_refused :: assert_eq!(t(&OK, usize::MAX, &[0, 1, 0], None, Kind::Logits), e); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/limits.rs :: curves_of_anything :: let good = n > 0 && y.len() == n && m > 0 && m < usize::MAX && p.iter().all(|p| (0.0..=1.0).contains(p)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/limits.rs :: curves_of_anything :: let m = [0, 1, 2, 7, 1000, usize::MAX][rng.below(6)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/limits.rs :: other_calls :: call!(\"one long row, softmax\", |c| t.predict(&x, n, Kind::Logits, c); x), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/limits.rs :: sigmoid_unchecked :: (\"one long row, softmax\", 24), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

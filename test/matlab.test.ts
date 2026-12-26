@@ -1015,8 +1015,9 @@ test("lsqnonneg reproduces its published examples, and its limit, problem struct
     "try, lsqnonneg([1 2; 3 4], [1; 2], optimset('Display', 'iter')), catch err, disp(err.message), end",
     "try, lsqnonneg([1 NaN; 3 4], [1; 2]), catch err, disp(err.message), end",
   ].join("\n")], { encoding: "utf8" });
-  assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "0.0000 0.6929 0.8315 0.6599 -0.3119 -0.3580 0.4130 1.0000 1.0000 -0.1506 -0.0000",
+  // (lambda is 0 there up to rounding, whose sign says nothing)
+  assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim().replace(/-0\.0000$/, "0.0000")), [
+    "0.0000 0.6929 0.8315 0.6599 -0.3119 -0.3580 0.4130 1.0000 1.0000 -0.1506 0.0000",
     "active-set", "Optimization terminated.", "0.9118 0.8315",
     "Optimization terminated.",
     "[0 1 1]", "lsqnonneg stopped: it reached the iteration limit of 1 before finishing.",

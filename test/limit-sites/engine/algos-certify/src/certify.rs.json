@@ -1,0 +1,37 @@
+{
+ "engine/algos-certify/src/certify.rs :: basis :: Outcome::PivotLimit { cols, rows } => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-certify/src/certify.rs :: basis :: largest: 3.0 * budget + 80.0 * entries + 150.0 * (n + m + 1.0) + 8.0 * limbs, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-certify/src/certify.rs :: basis :: let budget = bits / 8.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-certify/src/certify.rs :: basis :: let ctl = Ctl { limits: Limits { max_bits: bits as u64 }, cancel: &stop }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-certify/src/certify.rs :: basis :: let options = RepairOptions { max_pivots: if steps < 0.0 { usize::MAX } else { steps as usize }, bland_after: bland as usize }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-certify/src/certify.rs :: basis :: results: 6.0 * budget + 40.0 * (n + m + 8.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-certify/src/certify.rs :: basis :: work: 32.0 * budget + 600.0 * entries + 2000.0 * (n + m + 1.0) + 20.0 * limbs + 60.0 * sizes, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

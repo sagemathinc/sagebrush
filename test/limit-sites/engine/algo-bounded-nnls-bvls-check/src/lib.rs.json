@@ -1,0 +1,17 @@
+{
+ "engine/algo-bounded-nnls-bvls-check/src/lib.rs :: exact_sums :: s.add_product(f64::MAX, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls-check/src/lib.rs :: limits_are_sharp :: fn limits_are_sharp() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls-check/src/lib.rs :: wide_numbers :: assert_eq!((wide(5e-324).value(), wide(-f64::MAX).value(), wide(0.0).value()), (5e-324, -f64::MAX, 0.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

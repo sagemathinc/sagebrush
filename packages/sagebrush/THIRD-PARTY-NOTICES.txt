@@ -1137,7 +1137,11 @@ biology: nothing.
 
 boundary: nothing.
 
+bounded: nothing.
+
 causal: nothing.
+
+certify: nothing.
 
 charts: nothing.
 
@@ -1188,6 +1192,9 @@ descent:
   and the scale about zero of its `RLM`, as `m_estimator` and `mad` in `src/fit.rs`.
   `lib/_packs/descent_curve_fit.py` adapts `curve_fit` of SciPy 1.18.1's `scipy/optimize/_minpack_py.py` (its arguments, checks
   and messages): see the section SciPy.
+- `engine/algo-descent-derivative-free`: `_minimize_neldermead`, `_minimize_powell`, `_linesearch_powell`, `_line_for_search`, `bracket`, `Brent.optimize` and
+  `_minimize_scalar_bounded` of SciPy 1.18.1's `scipy/optimize/_optimize.py` (BSD-3-Clause, and the notice of Travis E.
+  Oliphant at that file's head, kept in the two source files), rewritten in Rust: see the section SciPy.
 - `engine/algo-descent-large-unconstrained`: The arguments, messages and return codes in `lib/_packs/descent_large_unconstrained.py` follow SciPy 1.18.1's
   `scipy/optimize/_trustregion_dogleg.py`, `_trustregion_krylov.py` and `_tnc.py` (BSD 3-Clause, see the section SciPy); the
   kernel adapts no code.
@@ -1226,6 +1233,11 @@ hypothesis: nothing.
 
 image: nothing.
 
+interior:
+- `engine/algo-interior-interior-filter`: The crate itself adapts nothing. Beside it, `lib/_packs/interior_interior_filter.py` has the arguments, checks, messages and result
+  fields of SciPy 1.18.1's `scipy/optimize/_trustregion_constr/minimize_trustregion_constr.py`, and `lib/scipy/optimize.py` the
+  classes of its `_constraints.py` and `_hessian_update_strategy.py` (BSD 3-Clause, the text under "SciPy" in NOTICE.md).
+
 interpolate:
 - `engine/algo-interpolate-bspline`: `_deBoor_D` and `norm_eq_lsq` of SciPy 1.18.0's `scipy/interpolate/src/__fitpack.cc` (BSD 3-Clause; `LICENSE-SCIPY.txt`), and
   `dgbtf2.f`, `dgbtrs.f`, `dpbtf2.f`, `dpbtrs.f` and `dtbsv.f` of LAPACK 3.12.0 (modified BSD; `LICENSE-LAPACK.txt`), rewritten in Rust.
@@ -1252,7 +1264,10 @@ linear: nothing.
 
 linmod: nothing.
 
-linprog: nothing.
+linprog:
+- `engine/algo-linprog-dual-simplex`: the choice of the pivot in the ratio test (`HEkkDualRow::chooseFinalLargeAlpha` and the pivot tolerance of `choosePossible`) and
+  the threshold for the edge weights (`kAcceptDseWeightThreshold`) follow HiGHS 1.16.1 (MIT, engine/algo-linprog-dual-simplex/LICENSE-HiGHS.txt).
+  SciPy's `linprog` (its checks of the arguments, messages and results): see the section SciPy.
 
 logits: nothing.
 
@@ -1270,12 +1285,19 @@ mathieu:
 mesh: nothing.
 
 metrics:
+- `engine/algo-metrics-calibration`: `percentile`, `_quantile`, `_get_indexes`, `_lerp` and `linspace` of NumPy 2.5.1's `numpy/lib/_function_base_impl.py`
+  and `numpy/_core/function_base.py` (BSD-3-Clause, LICENSE-NUMPY.txt): `percentile` and the edges in `src/curve.rs`,
+  and `check_curve` of `engine/algo-metrics-calibration-check`.
+  The arguments, checks and messages of SciPy 1.18.1's `isotonic_regression` (`scipy/optimize/_isotonic.py`), in
+  `lib/_packs/metrics_calibration.py`: see the section SciPy.
 - `engine/algo-metrics-rank-metrics`: The test `published` in `tests/values.rs` takes its inputs and printed digits from the examples in the documentation
   of scikit-learn 1.9.1's `sklearn/metrics/_ranking.py` and `_classification.py` (BSD-3-Clause; the licence is in
   `LICENSE-SCIKIT-LEARN.txt`). The code follows the conventions of `roc_curve`, `det_curve` and `roc_auc_score` there;
   no function is taken from them.
 
-mip: nothing.
+mip:
+- `engine/algo-mip-mip-branch-bound`: `milp` and its helpers in `lib/_packs/mip_mip_branch_bound.py` follow SciPy 1.18.1's `scipy/optimize/_milp.py` (BSD 3-Clause)
+  in the checks of the arguments, their messages and the fields of the result. The solver is not adapted from anything.
 
 mixed: nothing.
 
@@ -1296,7 +1318,10 @@ multivariate: nothing.
 
 neural: nothing.
 
-nonlinear: nothing.
+nonlinear:
+- `engine/algo-nonlinear-sqp-filter`: The kernel adapts nothing. Its Python side, `lib/_packs/nonlinear_sqp_filter.py`, follows SciPy 1.18.1's
+  `scipy/optimize/_slsqp_py.py` and `_constraints.py` in the arguments, checks, messages and results of `minimize(method='SLSQP')`,
+  as `lib/scipy/optimize.py` does in `NonlinearConstraint`, `LinearConstraint` and `fmin_slsqp` (BSD 3-Clause): see the section SciPy.
 
 normals: nothing.
 
@@ -1342,7 +1367,9 @@ polygons: nothing.
 
 power: nothing.
 
-quadprog: nothing.
+quadprog:
+- `engine/algo-quadprog-ipm`: The centrality correctors of the interior point iteration (`run` in `src/ipm.rs`) are adapted from HiGHS 1.16.1's
+  `highs/ipm/hipo/ipm/Solver.cpp` and `Parameters.h` (MIT, Copyright (c) 2026 HiGHS; LICENSE-HIGHS.txt).
 
 quadrature:
 - `engine/algo-quadrature-adaptive-gk`: `dqk21`, `dqk15i`, `dqelg`, `dqpsrt`, `dqagse`, `dqagie` and `dqagpe` of SciPy 1.18.1's `scipy/integrate/__quadpack.c`
@@ -1407,7 +1434,9 @@ signal: nothing.
 
 smooth: nothing.
 
-solvers: nothing.
+solvers:
+- `engine/algo-solvers-nonlinear-systems`: The solvers adapt nothing. Their Python side, `lib/_packs/solvers_nonlinear_systems.py`, follows SciPy 1.18.1's
+  `scipy/optimize/_nonlin.py` and `_root.py` (BSD 3-Clause) in its arguments, checks, messages and tests for the end.
 
 sparse: nothing.
 

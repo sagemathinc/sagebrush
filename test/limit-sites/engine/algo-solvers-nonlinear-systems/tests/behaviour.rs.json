@@ -1,0 +1,427 @@
+{
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs ::  :: Method::BroydenLimited, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: a_dogleg_whose_weights_were_huge_goes_on :: let s = solve(&mut p, &[50.0], &Options { max_iter: 1000, ..with(ALL[1]) }, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: a_limit_of_the_minimum_test :: fn a_limit_of_the_minimum_test() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: a_linear_system_takes_one_newton_step :: let s = solve(&mut linear(), &[8.0, -4.0], &Options { final_jacobian: false, trace_max: 1, ..with(ALL[0]) }, &mut never); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: a_maximum_between_two_zeros_is_no_minimum :: fn a_maximum_between_two_zeros_is_no_minimum() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: a_permuted_band_is_solved_as_a_band :: let o = Options { pattern: Pattern::new(n, ptr, rows).ok(), max_memory: 100_000_000, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: a_plain_step_out_of_the_domain_is_halved :: let o = FixedPointOptions { beta, max_iter: 1, ..FixedPointOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: a_trial_outside_the_domain_halves_the_factor :: let o = Options { max_iter: 1, ..with(ALL[0]) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: all_directions_are_tried_before_giving_up :: assert_eq!((s.status, s.iterations), (Status::IterationLimit, 70), \"{m:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: all_directions_are_tried_before_giving_up :: let o = Options { max_iter: 70, ..with(m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: an_accelerated_step_that_raises_the_residual_is_replaced :: let o = |max_iter| ScalarOptions { max_iter, ..ScalarOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: banded_patterns :: assert_eq!(Pattern::banded(3, usize::MAX, usize::MAX).unwrap().rows(), [0, 1, 2, 0, 1, 2, 0, 1, 2]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: banded_patterns :: for (n, l, u) in [(1 << 62, 0, 0), (usize::MAX, 0, 0), (1 << 33, 1 << 33, 1 << 33), (usize::MAX, usize::MAX, 0), (usize::MAX, 0, usize::MAX)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: cancel_is_asked_often_enough :: let o = Options { max_iter: 1, final_jacobian: false, ..with(Method::Broyden) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: f :: let o = Options { pattern, max_memory, max_iter: 3, ..with(m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: f :: let run = |m, pattern, max_memory| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: find_solutions_leaves_out_the_zeros_that_are_known :: let (mut calls, mut last) = (0, usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: fixed_point_options :: let o = FixedPointOptions { growth, max_iter: 3, tol_f: 0.0, ..FixedPointOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: fixed_point_options :: let o = FixedPointOptions { memory, max_condition, max_iter: 4, tol_f: 0.0, typx, ..FixedPointOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: fixed_point_options :: let run = |memory, max_condition, typx: f64| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: jacobian :: assert_eq!((s.status, s.iterations, s.trace[1].kind), (Status::IterationLimit, 1, StepKind::Dogleg), \"{s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: jacobian :: for (c, kind) in [(0.99 * limit, StepKind::Newton), (1.01 * limit, StepKind::Perturbed)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: jacobian :: for (n, limit) in [(2, 2.251799813685248e14), (100, 4.503599627370496e12), (300, 4.503599627370496e12)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: jacobian :: let o = Options { derivative: Derivative::User, max_iter: 1, pattern, ..with(ALL[0]) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: jacobian :: let o = Options { trust_factor: 1e161, auto_scale: false, max_iter: 1, ..with(Method::NewtonDogleg) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: jv :: let o = Options { derivative: Derivative::User, user_jv: true, max_iter: 1, lower, ..with(m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limited_broyden_starts_where_f_is_huge :: assert_eq!((s.status, s.iterations), (Status::IterationLimit, 1), \"{s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limited_broyden_starts_where_f_is_huge :: fn limited_broyden_starts_where_f_is_huge() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limited_broyden_starts_where_f_is_huge :: let s = solve(&mut p, &[50.0], &Options { max_iter: 1, ..with(ALL[3]) }, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limits_domains_and_stops :: assert!(s.status == Status::EvaluationLimit && s.counts.f <= 7); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limits_domains_and_stops :: assert!(s.status == Status::IterationLimit && s.iterations == 2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limits_domains_and_stops :: fn limits_domains_and_stops() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limits_domains_and_stops :: let o = Options { max_evals: 7, ..with(m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limits_domains_and_stops :: let s = solve(&mut { problem(0) }, &[-1.2, 1.0], &Options { max_iter: 2, ..with(m) }, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limits_of_wegstein :: fn limits_of_wegstein() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limits_of_wegstein :: let o = ScalarOptions { q_min, q_max, ..ScalarOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: limits_of_wegstein :: let run = |q_min, q_max| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: no_solution_gives_the_local_minimum :: assert_eq!(solve(&mut p, &[0.0], &o, &mut never).unwrap_err(), Error::Unsupported(\"the problem has no f_complex\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: precondition :: for (m, status) in [(Method::NewtonKrylov, Status::NonFinite), (Method::BroydenLimited, Status::LinearSolveFailed)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: precondition :: for m in [Method::NewtonKrylov, Method::BroydenLimited] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: products_from_the_other_side_and_short_complex_steps :: assert!(s.status == Status::IterationLimit && s.iterations == 1, \"{s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: products_from_the_other_side_and_short_complex_steps :: let s = solve(&mut p, &[1.0], &Options { max_iter: 1, ..with(Method::NewtonKrylov) }, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: scalar_statuses :: ScalarOptions { q_min: 1.0, q_max: 0.0, ..o.clone() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: scalar_statuses :: assert_eq!((s.status, s.x[0], s.iterations, s.counts.f), (Status::IterationLimit, 5.0, 5, 6)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: scalar_statuses :: let s = steffensen(&mut g, 0.0, &ScalarOptions { max_iter: 5, ..o.clone() }, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: scalar_steps_out_of_the_domain_are_halved :: assert_eq!((s.status, s.trace[1].kind, s.x[0] > 1e300), (Status::IterationLimit, StepKind::Plain, true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: scalar_steps_out_of_the_domain_are_halved :: assert_eq!((s.status, s.trace[2].kind, s.trace[2].control), (Status::IterationLimit, StepKind::Plain, 2f64.powi(-41))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: scalar_steps_out_of_the_domain_are_halved :: let o = FixedPointOptions { beta: 2f64.powi(-41), max_iter: 2, ..FixedPointOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: scalar_steps_out_of_the_domain_are_halved :: let s = f(&mut g, 0.0, &ScalarOptions { max_iter: 2, ..ScalarOptions::default() }, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: several_solutions_need_the_right_method :: assert!(matches!(find_solutions(&mut p, &[1.0], 2, &o, &mut never), Err(Error::Unsupported(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: texts_and_small_answers :: (Error::TooLarge, \"the workspace would exceed max_memory\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: texts_and_small_answers :: (Error::Unsupported(\"abc\"), \"not supported: abc\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: texts_and_small_answers :: let s = solve(&mut { problem(12) }, &[-1.0; 6], &with(Method::BroydenLimited), &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: (7, 2240 + 3920 + 784, Options { batch: usize::MAX, ..with(ALL[2]) }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: let mut run = |max_memory| solve(&mut p, &vec![0.0; n], &Options { max_memory, max_evals: 1, ..o.clone() }, &mut never).err(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: let o = FixedPointOptions { memory: 2, max_memory, ..FixedPointOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: let o = Options { max_memory, ..with(ALL[4]) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: let o = Options { pattern: pattern.clone(), max_memory, ..with(ALL[3]) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: let ok = if o.derivative == u { Some(Error::Unsupported(\"the problem has no jacobian\")) } else { None }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: let run = |max_memory| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: let run = |max_memory| { #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_bytes_of_every_method :: let run = |max_memory| { #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_defaults_are_those_of_the_documentation :: assert_eq!((o.deflation_power, o.deflation_shift, o.trace_max, o.max_memory), (2.0, 1.0, 1000, usize::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_defaults_are_those_of_the_documentation :: assert_eq!((o.eta0, o.eta_max, o.ew_gamma, o.ew_alpha), (0.5, 0.9, 0.9, 2.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_defaults_are_those_of_the_documentation :: assert_eq!((o.max_iter, o.max_evals, o.batch, o.broyden_restart, o.memory), (400, 1_000_000, 1, 0, 20)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_defaults_are_those_of_the_documentation :: assert_eq!((o.memory, o.beta, o.restart, o.max_condition, o.growth, o.delay), (5, 1.0, 0, 1e10, 10.0, 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_defaults_are_those_of_the_documentation :: assert_eq!((o.q_min, o.q_max), (f64::NEG_INFINITY, f64::INFINITY)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_defaults_are_those_of_the_documentation :: assert_eq!((o.tol_f, o.tol_x, o.max_iter, o.max_evals, o.trace_max, o.max_memory), (1e-10, 1e-16, 1000, 1_000_000, 1000, usize::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_defaults_are_those_of_the_documentation :: assert_eq!((o.tol_f, o.tol_x, o.max_iter, o.typx, o.trace_max), (1e-12, 1e-16, 200, 1.0, 1000)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_defaults_are_those_of_the_documentation :: assert_eq!((o.trust_factor, o.auto_scale, o.gmres_m, o.gmres_cycles, o.diagnose_max_n), (100.0, true, 30, 20, 200)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_options_of_the_minimum_test :: let s = run(&Options { diagnose_max_n: 0, ..with(*m) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_residual_that_deflation_asks_for :: assert_eq!((run(tol * 1.0001), run(tol * 0.9999)), (Status::Converged, Status::IterationLimit), \"{x}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_residual_that_deflation_asks_for :: let o = Options { deflate: vec![vec![0.0]], deflation_shift: shift, tol_f, max_iter: 0, ..with(ALL[0]) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_size_is_checked_before_the_colouring :: for (max_memory, questions) in [(1 << 20, 0), (1 << 21, 1)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: the_size_is_checked_before_the_colouring :: let o = Options { pattern: Pattern::banded(n, n, n).ok(), max_memory, ..with(*m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: trials_that_decide_between_two_statuses :: let s = f(&mut g, 0.0, &ScalarOptions { max_iter: 1, ..ScalarOptions::default() }, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: when_a_band_is_factorised_as_one :: let o = Options { pattern: Pattern::banded(n, 1, 1).ok(), max_memory: 10_000, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: wrong_input :: (usize::MAX, vec![0], vec![]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: wrong_input :: Options { eta_max: 1.0, ..d() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: wrong_input :: Options { use_preconditioner: true, ..with(Method::BroydenLimited) }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: wrong_input :: assert!(matches!(run(&x, Options { deflate: deflate.clone(), ..with(*m) }), Err(Error::Unsupported(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: wrong_input :: assert!(matches!(run(&x, b), Err(Error::Unsupported(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: wrong_input :: let narrow = Options { pattern: Some(wide), max_iter: 0, max_memory: 100_000_000, ..d() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: wrong_input :: let small = Options { max_memory: 100, ..d() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/behaviour.rs :: wrong_input :: let two = Options { max_memory: 1 << 31, ..d() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

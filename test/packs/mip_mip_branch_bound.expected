@@ -1,0 +1,64 @@
+integers 0 True -2.002 -2.002 0.0 [2.0, 2.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+numbers 0 True -2.8 None None [1.8, 2.8] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+True ['fun', 'message', 'mip_dual_bound', 'mip_gap', 'mip_node_count', 'status', 'success', 'x'] ['float', 'str', 'float', 'float', 'int', 'int', 'bool', 'ndarray'] float64 (2,)
+parity 2 False None None None True The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None) []
+no integer 2 False None None None True The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None) []
+crossed 2 False None None None True The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None) []
+crossed rows 2 False None None None True The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None) []
+unbounded 3 False None None None True The problem is unbounded. (HiGHS Status 10: model_status is Unbounded; primal_status is Feasible) []
+unbounded integers 3 False None None None True The problem is unbounded. (HiGHS Status 10: model_status is Unbounded; primal_status is Feasible) []
+NaN bound 2 False None None None True (HiGHS Status 2: Model error) []
+inf entry 2 False None None None True (HiGHS Status 2: Model error) []
+semi 2 0.0 0 True 0.0 0.0 0.0 [0.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+semi 2 1.0 0 True 2.5 2.5 0.0 [2.5, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+semi 2 inf 0 True 6.2 6.2 0.0 [4.5, 1.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+semi 3 0.0 0 True 0.0 0.0 0.0 [0.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+semi 3 1.0 0 True 3.0 3.0 0.0 [3.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+semi 3 inf 0 True 7.4 7.4 0.0 [4.0, 2.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+semi, negative 4 False None None None True (HiGHS Status 4: Solve error) []
+semi, one point 0 True 0.0 0.0 0.0 [0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+options None 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+options {} 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+options {'mip_rel_gap': 0} 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+options {'mip_rel_gap': -1} 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) ['OptimizeWarning']
+options {'time_limit': -1.0} 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) ['OptimizeWarning']
+options {'time_limit': 0} 1 False None None None True Time limit reached. (HiGHS Status 13: model_status is Time limit reached; primal_status is None) []
+options {'node_limit': 0} 4 False None None None True The HiGHS status code was not recognized. (HiGHS Status 16: model_status is Solution limit reached; primal_status is None) []
+options {'time_limit': 1000} 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+options {'node_limit': 2.5} TypeError
+options {'time_limit': 'a'} TypeError
+options {'presolve': False} 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+options {'presolve': 'no'} 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) ['OptimizeWarning']
+options {'colour': 1} 0 True -425.799742 -425.799742 0.0 False Optimization terminated successfully. (HiGHS Status 7: Optimal) ['RuntimeWarning', 'OptimizeWarning']
+options 3 TypeError
+wrong c ValueError `c` must be a one-dimensional array of finite numbers with at least one element.
+wrong c 2-D ValueError `c` must be a one-dimensional array of finite numbers with at least one element.
+wrong c NaN ValueError `c` must be a one-dimensional array of finite numbers with at least one element.
+wrong c text ValueError could not convert string to float: np.str_('a')
+wrong kind 4 ValueError `integrality` must contain integers 0-3 and be broadcastable to `c.shape`.
+wrong kinds ValueError `integrality` must contain integers 0-3 and be broadcastable to `c.shape`.
+wrong bounds ValueError `bounds` must be convertible into an instance of `scipy.optimize.Bounds`.
+wrong bounds' ValueError `bounds.lb` and `bounds.ub` must contain reals and be broadcastable to `c.shape`.
+wrong constraints ValueError `constraints` (or each element within `constraints`) must be convertible into an instance of `scipy.optimize.LinearConstraint`.
+wrong constraints' ValueError `constraints` (or each element within `constraints`) must be convertible into an instance of `scipy.optimize.LinearConstraint`.
+wrong shape ValueError The shape of `A` must be (len(b_l), len(c)).
+wrong sparse c ValueError `c` must be a dense array.
+empty 0 True -6.0 None None [0.0, 3.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+two 0 True 2.5 2.5 0.0 [0.5, 1.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+list 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+float32 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+int8 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+read-only 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+Fortran 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+strided 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+csr 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+coo, places twice 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization terminated successfully. (HiGHS Status 7: Optimal) []
+[(2, None), (0, 0.0), (0, -10.25), (0, -7.75), (0, -15.25), (0, -21.0), (2, None), (0, 0.0), (0, 4.5), (0, -1.25), (0, -5.25), (0, -19.0), (2, None), (0, -0.25), (0, -25.111111), (0, -9.5625), (0, 7.2), (0, -4.71875), (0, -12.25), (0, -19.25), (0, -7.5), (2, None), (0, 10.944444), (0, 0.0), (2, None), (0, 2.416667), (0, -16.25), (0, -14.3), (0, 0.5), (0, 1.25), (0, -3.0), (0, -14.5), (0, -63.5), (2, None), (2, None), (0, -5.833333), (0, -7.25), (0, -3.0), (0, 7.5), (2, None), (2, None), (0, -56.25), (2, None), (0, -38.5), (0, 1.75), (0, -2.5), (2, None), (0, -8.75), (2, None), (0, -39.5), (0, -11.0), (0, -21.35), (0, -30.75), (0, -5.25), (0, -2.25), (0, -0.5), (2, None), (0, -23.0), (2, None), (0, -9.0)]
+[[1. 2.]
+ [3. 4.]] [1. 1.] [5. 6.] [False False] (array([2., 6.]), array([ 2., -1.]))
+`A` must have exactly two dimensions.
+`lb`, `ub`, and `keep_feasible` must be broadcastable to shape `A.shape[0:1]`
+Constraint limits must be dense arrays.
+sizes True
+refused after the start: 0
+far True

@@ -1,0 +1,112 @@
+{
+ "engine/algo-linprog-basis-lu/tests/basis.rs ::  :: use lp_basis_lu::{BasisLu, ColMatrix, Error, Options, MAX_ROWS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: Options { rank_tol: 0.2, ..o }, Options { max_entries: 0, ..o }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: assert!(matches!(ColMatrix::new(MAX_ROWS + 1, 0, &[0], &[], &[]), Err(Error::TooLarge { .. }))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: assert_eq!((f(2), f(1)), (Ok(2), Err(Error::TooLarge { size: 2, limit: 1 }))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: assert_eq!(ColMatrix::new(2, 1, &[0, 1], &[2], &[1.0]).unwrap_err(), Error::IndexOutOfRange { index: 2, limit: 2 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: assert_eq!(f(&[0, 1], Options { max_entries: 1, ..o }), Err(Error::TooLarge { size: 2, limit: 1 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: assert_eq!(f(&[0, 3], o), Err(Error::IndexOutOfRange { index: 3, limit: 3 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: assert_eq!(f(&[0, usize::MAX], o), Err(Error::IndexOutOfRange { index: usize::MAX, limit: 3 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: assert_eq!(lu.ftran_sparse(&[5], &[1.0], NEVER), Err(Error::IndexOutOfRange { index: 5, limit: 2 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: assert_eq!(lu.update(2, &[0], &[1.0], NEVER), Err(Error::IndexOutOfRange { index: 2, limit: 2 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: for (n, p) in [(1, vec![]), (1, vec![0]), (1, vec![1, 1]), (1, vec![0, 2]), (2, vec![0, 9, 1]), (usize::MAX, vec![0, 1])] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: bad_input_gives_errors :: let f = |limit| BasisLu::factor(&z, &[0, 1], Options { max_entries: limit, ..o }, NEVER).map(|f| f.rank()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: cancelling_anywhere_is_clean :: let limit = Cell::new(usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: cancelling_anywhere_is_clean :: limit.set(stop); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: cancelling_anywhere_is_clean :: limit.set(stop); #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: cancelling_anywhere_is_clean :: polls.get() > limit.get() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: extreme_fuzz :: let pick = [5e-324, 1e-310, 1e-200, 1e-30, 1.0, -1.0, 3.0, 1e30, -1e200, 1.7e308, f64::MAX, 0.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: one_pivot_can_not_pass_the_entry_limit :: assert!(matches!(e, Err(Error::TooLarge { size, limit: l }) if l == limit && size <= limit + n + 2), \"{e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: one_pivot_can_not_pass_the_entry_limit :: fn one_pivot_can_not_pass_the_entry_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: one_pivot_can_not_pass_the_entry_limit :: for limit in [10_000, 100_000] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: one_pivot_can_not_pass_the_entry_limit :: let e = BasisLu::factor(&a, &all, Options { max_entries: 700_000, ..Options::default() }, &stop).map(|_| ()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-basis-lu/tests/basis.rs :: one_pivot_can_not_pass_the_entry_limit :: let e = BasisLu::factor(&a, &all, Options { max_entries: limit, ..Options::default() }, NEVER).map(|_| ()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

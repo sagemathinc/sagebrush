@@ -1,0 +1,3 @@
+the choice of the pivot in the ratio test (`HEkkDualRow::chooseFinalLargeAlpha` and the pivot tolerance of `choosePossible`) and
+the threshold for the edge weights (`kAcceptDseWeightThreshold`) follow HiGHS 1.16.1 (MIT, engine/algo-linprog-dual-simplex/LICENSE-HiGHS.txt).
+SciPy's `linprog` (its checks of the arguments, messages and results): see the section SciPy.

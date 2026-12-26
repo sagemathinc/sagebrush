@@ -15117,8 +15117,9 @@ _lazy_family("_matlab_extra", ("fread", "fwrite", "containers.Map", "keys", "val
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
 _lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogram", "sinc", "diric"))
 
-# (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox solvers fsolve, fminunc, lsqcurvefit and linprog)
-_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"))
+# (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox's solvers)
+_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "fmincon", "lsqcurvefit", "lsqlin", "linprog", "intlinprog",
+                               "quadprog", "coneprog", "secondordercone"))
 
 # (lib/_matlab_ode_stiff.py: the stiff ODE solvers)
 _lazy_family("_matlab_ode_stiff", ("ode15s", "ode23s"))

@@ -1,0 +1,27 @@
+{
+ "engine/algo-mip-mip-branch-bound/tests/refuse.rs :: numbers_at_the_end_of_the_range :: assert!(chk::point(&m, &[f64::MAX.next_down().next_down()], f64::MAX, 0.0).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/refuse.rs :: numbers_at_the_end_of_the_range :: chk::point(&m, &[f64::MAX.next_down()], f64::MAX, 0.0).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/refuse.rs :: numbers_at_the_end_of_the_range :: chk::point(&m, &[f64::MAX], f64::MAX, 0.0).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/refuse.rs :: numbers_at_the_end_of_the_range :: for v in [f64::MAX, -f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/tests/refuse.rs :: numbers_at_the_end_of_the_range :: let p = dense(&[], &[1.0], &[], &[], &[0.0], &[f64::MAX]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

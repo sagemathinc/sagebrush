@@ -69,6 +69,11 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
+ "lib/_matlab_funfun.py :: lsqnonneg_ :: found = _bounded.lsqnonneg(A, b, None if mi is None else maxit) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_funfun.py :: quad2d_ :: (100*eps), MaxFunEvals (2000 calls of fun, each with two 14-by-14 matrices) and Singular (true). The method is that #0": {
   "class": "none",
   "owner": "the packs' kernels",

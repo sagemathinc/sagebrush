@@ -14,6 +14,16 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
  },
+ "lib/_matlab_optim.py ::  :: \"LinearSolver\": \"auto\", \"MaxIterations\": 200.0, \"OptimalityTolerance\": 1e-8, \"StepTolerance\": 1e-12}, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py ::  :: \"MaxFunctionEvaluations\": 3000.0, \"MaxIterations\": 1000.0, \"OptimalityTolerance\": 1e-6, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_optim.py ::  :: \"MaxIterations\": \"10*(numberOfEqualities+numberOfInequalities+numberOfVariables)\", #0": {
   "class": "none",
   "owner": "matlab",
@@ -23,6 +33,21 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"MaxTime\": 7200.0, \"RelativeGapTolerance\": 1e-4}, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py ::  :: \"MaxTime\": _math.inf, \"OptimalityTolerance\": 1e-6}, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py ::  :: \"coneprog\": {\"ConstraintTolerance\": 1e-6, \"Display\": \"final\", \"LinearSolver\": \"auto\", \"MaxIterations\": 200.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py ::  :: \"evaluation limit.\\n\\n<stopping criteria details>\\n\") #0": {
   "class": "none",
@@ -38,6 +63,16 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: \"intlinprog\": {\"AbsoluteGapTolerance\": 1e-6, \"ConstraintTolerance\": 1e-6, \"Display\": \"iter\", \"MaxNodes\": 1e7, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py ::  :: \"lsqlin\": {\"Algorithm\": \"interior-point\", \"ConstraintTolerance\": 1e-8, \"Display\": \"final\", \"MaxIterations\": 200.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py ::  :: \"maxfunevals\": \"MaxFunctionEvaluations\", \"gradobj\": \"SpecifyObjectiveGradient\", #0": {
   "class": "none",
@@ -74,6 +109,16 @@
   "owner": "matlab",
   "reason": "numerical method: the rounding allowed in a constraint, against the size of its terms or 1, when linprog decides whether a feasible point exists; not a limit on a computation"
  },
+ "lib/_matlab_optim.py :: _large_lp :: def _large_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final): #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: _large_lp :: return matlab(c, Ai, bi, Ae, be, lo, hi, maxit, final) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_optim.py :: _pivot_loop :: \"\"\"the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's #0": {
   "class": "none",
   "owner": "matlab",
@@ -99,10 +144,25 @@
   "owner": "matlab",
   "reason": "numerical method: the rounding allowed in a bound, against the variable's size or 1, when linprog checks the answer of its second attempt; not a limit on a computation"
  },
- "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit): #0": {
+ "lib/_matlab_optim.py :: _sensitivity :: \"LowerLimit\", \"UpperLimit\", \"ObjectiveValueAtLowerLimit\", \"ObjectiveValueAtUpperLimit\", \"ObjectiveValueChangeRate\"))]) #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: _sensitivity :: _m.warning_(\"linprog: rounding may have decided some of the limits in the sensitivity output.\", note=True) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: _sensitivity :: structure of columns, since there are no tables here: s.EqualityRHS.LowerLimit reads the same\"\"\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, final): #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py :: _simplex :: status 0 optimal, 1 infeasible, 2 unbounded (x is then a point and a direction), 3 stopped at MaxIterations pivots. Each variable becomes nonnegative #0": {
   "class": "none",
@@ -118,6 +178,16 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: coneprog_ :: by secondordercone), A*x <= b, Aeq*x = beq and lb <= x <= ub. exitflag 1: optimal; 0: MaxIterations reached; -2: no #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: fmincon_ :: outside lb and ub. exitflag 1: the first-order conditions hold; 2: it can't go on, at a feasible point; 0: the limits; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
   "class": "none",
@@ -159,10 +229,15 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: linprog_ :: again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit) #0": {
+ "lib/_matlab_optim.py :: linprog_ :: again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit, final) #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: large = _large_lp(c, A1, b1, Ae, be, lo, hi, maxit if _user_set(options, \"MaxIterations\") else None, final) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py :: linprog_ :: maxit = _num(d, \"MaxIterations\", Ai.shape[0] + Ae.shape[0] + n) #0": {
   "class": "none",
@@ -174,10 +249,10 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: linprog_ :: status, x, y_rows, y_eq, red, it = _simplex(c, A1, b1, Ae, be, lo, hi, maxit) #0": {
+ "lib/_matlab_optim.py :: linprog_ :: status, x, y_rows, y_eq, red, it = large or _simplex(c, A1, b1, Ae, be, lo, hi, maxit, final) #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py :: linprog_ :: user = _user_set(options, \"MaxIterations\") #0": {
   "class": "none",
@@ -249,6 +324,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches numpy's minimum and maximum, which hold the iterate within the user's lb and ub, as lsqcurvefit's bounds require; not a limit on a computation"
  },
+ "lib/_matlab_optim.py :: lsqlin_ :: tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: a lower bound above an #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_optim.py :: optimoptions_ :: MaxFunEvals, GradObj, Jacobian) are accepted for the current ones\"\"\" #0": {
   "class": "none",
   "owner": "matlab",
@@ -258,5 +338,10 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: quadprog_ :: MaxIterations reached; -2: no feasible point; -3: unbounded; -6: not convex (the algorithm #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  }
 }

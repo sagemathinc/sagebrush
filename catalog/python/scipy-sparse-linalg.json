@@ -234,7 +234,7 @@
       }
     ],
     "differs": [
-      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+      "Real systems of 64 rows or more are solved by compiled code that refines and tests each solution, so the last digits can differ from SciPy's, which does neither. Smaller, complex, float32 and singular ones use sparse column elimination, which refuses sensitive pivot ties, general multiple minimum degree graphs and some expert options."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",

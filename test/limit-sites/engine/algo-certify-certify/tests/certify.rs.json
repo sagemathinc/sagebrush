@@ -1,0 +1,47 @@
+{
+ "engine/algo-certify-certify/tests/certify.rs :: floats_are_taken_exactly :: for x in [0.0, -0.0, 1.0, 0.1, -1.5e300, f64::MAX, f64::MIN_POSITIVE, tiny, -3.0 * tiny, 2f64.powi(-1022) - tiny, 6.02e23] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/tests/certify.rs :: fuzz_never_panics :: assert!(!matches!(a.outcome, Outcome::PivotLimit { .. })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/tests/certify.rs :: fuzz_never_panics :: if let Ok(a) = repair(&lp, &cs, &rs, RepairOptions { max_pivots: 200, bland_after: 3 }, &ctl()) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/tests/certify.rs :: limits_and_cancellation :: assert!(matches!(r.outcome, Outcome::PivotLimit { .. }) && r.pivots == 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/tests/certify.rs :: limits_and_cancellation :: fn limits_and_cancellation() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/tests/certify.rs :: limits_and_cancellation :: let c = Ctl { limits: Limits::default(), cancel: &cancel }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/tests/certify.rs :: limits_and_cancellation :: let r = repair(&lp, &vec![AtLower; n], &vec![Basic; n], RepairOptions { max_pivots: 1, bland_after: 0 }, &ctl()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/tests/certify.rs :: limits_and_cancellation :: small.limits = Limits { max_bits: 100 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/tests/certify.rs :: repair_asks_the_callback_for_every_fraction :: let c = Ctl { limits: Limits::default(), cancel: &count }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

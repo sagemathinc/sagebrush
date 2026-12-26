@@ -1,0 +1,12 @@
+{
+ "engine/algo-interior-interior-filter/tests/fmincon.rs :: other_flags :: assert_eq!(fmincon(Fmincon { max_function_evaluations: 9, ..make() }, &[-1.2, 1.0], &mut NoHooks).unwrap().exitflag, 0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/fmincon.rs :: other_flags :: assert_eq!(fmincon(Fmincon { max_iterations: 3, ..make() }, &[-1.2, 1.0], &mut NoHooks).unwrap().exitflag, 0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

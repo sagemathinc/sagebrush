@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-descent-derivative-free"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Derivative-free local minimisation: Nelder-Mead, pattern search, Powell, interpolation models"
+
+[lib]
+name = "sagebrush_dfo"
+
+[package.metadata.sagebrush]
+area = "descent"
+
+[lints]
+workspace = true

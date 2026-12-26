@@ -1,0 +1,22 @@
+{
+ "engine/algo-convex-transport/src/line.rs ::  :: use crate::{all_finite, exponent, fin, mix, points, power, root, sorted, sum, times_power, Cancel, Error, Sum, MAX_LEN}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/src/line.rs :: barycenter_1d :: if measures.len().max(measures.iter().map(|q| q.0.len()).fold(0, usize::max)) > MAX_LEN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/src/line.rs :: pair :: if x.len().max(y.len()) > MAX_LEN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/src/line.rs :: sliced :: if n.max(m) > MAX_LEN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

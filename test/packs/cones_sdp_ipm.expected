@@ -1,0 +1,34 @@
+eigenvalue 0 5.000000 confirmed True
+eigenvalue 1 -1.147114 confirmed True
+eigenvalue 2 -0.152887 confirmed True
+eigenvalue 3 -4.695465 confirmed True
+eigenvalue 4 -2.707663 confirmed True
+eigenvalue 5 -1.400182 confirmed True
+eigenvalue 6 -3.000000 confirmed True
+eigenvalue 7 0.772329 confirmed True
+eigenvalue 8 -2.093663 confirmed True
+eigenvalue 9 -3.458996 confirmed True
+eigenvalue 10 -2.952534 confirmed True
+eigenvalue 11 -2.891073 confirmed True
+linear program 0 7.000000 True
+linear program 1 52.533333 True
+linear program 2 82.000000 True
+linear program 3 3.916667 True
+linear program 4 11.142857 True
+linear program 5 72.500000 True
+linear program 6 6.000000 True
+linear program 7 83.000000 True
+linear program 8 no solution
+linear program 9 unbounded
+largest singular value 8.957947 confirmed
+Lovasz theta of the 7-gon 3.317667 confirmed
+the manual's first example 1.000000 warned
+without its third constraint 3.000000 warned
+an equation of matrices 8.000000 confirmed
+an equation and a matrix 0.329180 confirmed
+dependent matrices 1.658359 confirmed
+a free direction the objective is unbounded, or the constraints have no solution
+contradiction the constraints have no solution: the equations contradict each other
+a point outside the constraints have no solution
+no objective 0.000000 confirmed
+refused after the start: 0

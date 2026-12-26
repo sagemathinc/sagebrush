@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+nu_opt_nonlinear_systems = { path = "../algo-solvers-nonlinear-systems", package = "sagebrush-algos-solvers-nonlinear-systems" }
 
 [lints]
 workspace = true
