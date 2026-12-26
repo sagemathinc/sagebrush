@@ -2434,15 +2434,15 @@ class ValueObj:
     set_paren = None  # set_paren(args, x): v with v(args) = x
     set_braces = None  # set_braces(args, x): v with v{args} = x
     delete = None  # delete(args): v with v(args) = []
-    empty = None  # empty(): what v(args) = x starts from in a new variable
-    join = None  # join(vals, dim): a concatenation with v in it
-    operator = None  # operator(name, a, b), of every operator: v is a or b (b None for one operand; "colon": a is (start, step, stop))
+    empty = None  # empty(): what v(args) = x starts from
+    join = None  # join(vals, dim): [..., v, ...]
+    operator = None  # operator(name, a, b), every operator: v is a or b (b None: one operand; "colon": a is (start, step, stop))
     equal = None  # equal(other, nan_equal): isequal, isequaln
-    brief = None  # brief(in_cell): v as an element of a cell or a field of a structure
-    methods = ()  # the built-ins v.name(args) calls as name(v, args)
+    brief = None  # brief(in_cell): v in a cell or a structure
+    methods = ()  # the built-ins that v.name(args) calls
 
     def stored(self, name):
-        """whether v.name is a value although a method has the name (a column that a program named so)"""
+        """whether v.name is a value although a method has the name (a column named so)"""
         return False
 
 
@@ -4317,12 +4317,11 @@ def cs_select(base, path, name, ctx=None):
 
 
 def _cs_values(v, subs):
-    """cs_select of [v{subs}] = ... for a class with braces of its own: None where they are one value, else a tuple of
-    subscripts for each"""
+    """cs_select of [v{subs}] = ... for a class with its own braces: None for one value, else each one's subscripts"""
     try:
         n = len(v.braces(subs))
     except MatlabError:
-        # (places that aren't there yet: one for each subscript, below)
+        # (places not there yet: one for each subscript, below)
         n = None
     if n == 1:
         return None
@@ -9517,7 +9516,7 @@ def squeeze_(x):
     return reshape_(x, np.array([float(v) for v in nd]).reshape((len(nd), 1)))
 
 
-_DATE_CLASSES = ["datetime", "duration", "calendarDuration"]  # (and a class of elements that adds its name)
+_DATE_CLASSES = ["datetime", "duration", "calendarDuration"]  # (a class of elements adds its name)
 
 
 @_bs("permute")
@@ -15177,7 +15176,7 @@ def _lazy_builtin(module, name):
 
 
 _LAZY_FAMILIES = {}
-import _matlab_fn  # noqa: E402  (a file for each area of functions, and the classes of values with their own built-ins)
+import _matlab_fn  # noqa: E402  (a file for each area of functions, and classes of values)
 
 
 def _lazy_family(module, names):
