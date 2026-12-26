@@ -86,6 +86,7 @@ def bs(*names, sparse=False):
 
 
 _OVER = {}  # built-in -> [(class, function)]
+_COUNTS = {}  # built-in -> (the Builtin that has the versions, how many arguments it took before)
 
 
 def overload(cls, *names):
@@ -113,7 +114,12 @@ def overloads():
 
 
 def _put_before(m, b, versions):
-    old = m.Builtin(b.f, b.name, (b.lo, b.hi))
+    # (its own count of arguments: the sparse matrices' file can put a function of its own into b after the versions)
+    seen, counts = _COUNTS.get(b.name, (None, None))
+    if seen is not b:
+        counts = (b.lo, b.hi)
+        _COUNTS[b.name] = (b, counts)
+    old = m.Builtin(b.f, b.name, counts)
 
     def g(nargout, *args):
         for a in args:

@@ -6,13 +6,13 @@ import numpy as np
 
 import _matlab as m
 import _matlab_examples
-from _matlab_fn import bs, overload
+from _matlab_fn import bi, bs, overload
 
 
 class Grid(m.ValueObj):
     __slots__ = ("names", "cols")
     mclass = "grid"
-    methods = ("total",)
+    methods = ("total", "counts")
 
     def __init__(self, names, cols):
         self.names, self.cols = names, cols
@@ -97,6 +97,9 @@ class Grid(m.ValueObj):
     def equal(self, other, nan_equal):
         return type(other) is Grid and self.names == other.names and self.cols == other.cols
 
+    def stored(self, name):
+        return name in self.names
+
     def getprop(self, name):
         if name not in self.names:
             raise m._err("grid: no column %s." % name)
@@ -125,6 +128,15 @@ def total_(g, k=1.0):
     return k * sum(sum(c) for c in g.cols)
 
 
+@bi("counts")
+def counts_(nargout, g):
+    """counts(g) shows how many values g has, and gives none"""
+    if nargout > 0:
+        raise m._err("counts: no outputs allowed.")
+    m._write("%d values\n" % sum(map(len, g.cols)))
+    return m.NOVAL
+
+
 @overload(Grid, "sort", "rref", "jsonencode", "plot", "nnz")
 def named_(nargout, *args):
     return m.Char("grid's own, %d arguments, %d outputs" % (len(args), nargout))
@@ -150,6 +162,15 @@ CASES = [
      "     4\n     1    50\n"),
     ("built-ins of its own", "g = grid([1 2]); disp(sort(g)); disp(rref(g, 1)); disp(sort([3 1 2])); disp(rref([2 4])); disp(jsonencode(g)); disp(jsonencode([1 2])); s = sparse([0 1]); disp(nnz(g)); disp(nnz(s)); disp(sort([2 1])); disp(full(sort(s))); f = @sort; disp(f(g)); try, sort(), catch e, disp(e.identifier), end",
      "grid's own, 1 arguments, 1 outputs\ngrid's own, 2 arguments, 1 outputs\n     1     2     3\n     1     2\ngrid's own, 1 arguments, 1 outputs\n[1,2]\ngrid's own, 1 arguments, 1 outputs\n     1\n     1     2\n     0     1\ngrid's own, 1 arguments, 1 outputs\nMATLAB:minrhs\n"),
+    ("a list on the left", "g = grid([3; 4]); h = grid([5; 6]); [g{:, 1}] = h{:, 1}; disp(g.c1'); [g{1, :}, x] = deal(7, 8); disp([g.c1' x]); k = grid([1 2; 3 4]); [k{:, ':'}] = deal(1, 2, 3, 4); disp(k.c1'); disp(k.c2'); s.g = g; [s.g{:, 1}] = deal(0, 1); disp(s.g.c1'); g{1, ':'}(1) = 9; disp(g.c1')",
+     "     5     6\n     7     6     8\n     1     2\n     3     4\n     0     1\n     9     6\n"),
+    ("a stored value before a method, and a method without outputs", "g = grid([3; 4]); g.total = [7; 8]; disp(g.total'); disp(g.total(2)); [a] = g.total; disp(a'); disp(isprop(g, 'total')); h = grid(3); h.counts; h.counts(); counts(h); h.counts\nh.total\nh.total;",
+     "     7     8\n     8\n     7     8\n   1\n1 values\n1 values\n1 values\n1 values\n\nans =\n\n     3\n\n"),
+    ("every operator reaches the class", "g = grid(3); f = {@() +g, @() g.', @() g', @() g.^2, @() g^2, @() g.\\2, @() g\\2, @() ~g, @() g & 1, @() 1 | g, @() 2 .^ g, @() sparse(2) .^ g, @() sparse(1) & g, @() g == missing, @() missing .* g, @() power(g, 2), @() not(g)}; for k = 1:numel(f), try, f{k}(), catch e, disp(e.message), end, end",
+     "".join("grid: no %s.\n" % n for n in "uplus transpose ctranspose power mpower ldivide mldivide not and or power power and eq times power not".split())),
+    ("joining after a missing value or a sparse matrix", "g = grid(3); h = [missing g]; disp(h.c1); h = [sparse(1) g]; disp(h.c1); h = [missing; g]; disp(size(h)); disp(size([missing datetime(2024, 1, 1)]))", "     3\n     3\n     1     1\n     1     2\n"),
+    ("argument counts after sparse matrices are loaded", "g = grid(3); s = sparse(1); try, nnz(), catch e, disp(e.identifier), end, try, nnz(1, 2), catch e, disp(e.message), end, disp(nnz(g)); disp(nnz([1 0 2]))",
+     "MATLAB:minrhs\nnnz with 2 inputs is not supported in Sagebrush (it takes at most 1 here).\ngrid's own, 1 arguments, 1 outputs\n     2\n"),
     ("dates still go their own way", "d = [datetime(2024, 1, 2); datetime(2024, 1, 5)]; disp(days(d(2) - d(1))); d(3) = datetime(2025, 1, 1); disp(size(d)); disp(isequal(d, d)); disp(size([d; d])); disp(size(d(1):d(2)))",
      "     3\n     3     1\n   1\n     6     1\n     1     4\n"),
 ]

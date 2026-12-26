@@ -487,6 +487,9 @@ def _arr(v):
 def _vo_op(name, a, b):
     """an operator with a datetime, duration or calendarDuration operand: lib/_matlab_datetime.py's binop; with a missing
     one, the operator on the other operand's own missing value, and a comparison of two is false but for ~="""
+    for x in (a if type(a) is tuple else (a, b)):
+        if isinstance(x, ValueObj) and x.operator is not None:
+            return x.operator(name, a, b)
     if type(a) is Missing or type(b) is Missing:
         if name in ("eq", "ne", "lt", "le", "gt", "ge"):
             f = _B[name].call
@@ -505,11 +508,13 @@ def _vo_op(name, a, b):
         raise _err("Operator '%s' is not supported for operands of type 'missing'."
                    % {"plus": "+", "minus": "-", "times": ".*", "mtimes": "*", "rdivide": "./", "mrdivide": "/", "uminus": "-",
                       "power": ".^", "mpower": "^", "colon": ":"}.get(name, name))
-    for x in (a if type(a) is tuple else (a, b)):
-        if isinstance(x, ValueObj) and x.operator is not None:
-            return x.operator(name, a, b)
     import _matlab_datetime
     return _matlab_datetime.binop(name, a, b)
+
+
+def _own_op(a, b):
+    """whether an operand's class has its own operators (ValueObj.operator)"""
+    return isinstance(a, ValueObj) and a.operator is not None or isinstance(b, ValueObj) and b.operator is not None
 
 
 def _value_refusal(v):
@@ -1052,6 +1057,8 @@ def rdivide(a, b):
 
 
 def ldivide(a, b):
+    if _own_op(a, b):
+        return _vo_op("ldivide", a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("ldivide", a, b)
     return rdivide(b, a)
@@ -1080,6 +1087,8 @@ def power(a, b):
         if type(r) is complex:
             return r if r.imag != 0 else r.real
         return r
+    if _own_op(a, b):
+        return _vo_op("power", a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("power", a, b)
     return _elementwise(a, b, _pow, "power")
@@ -1637,6 +1646,8 @@ def _solve_finite(name, *vals, rows=1, cols=1):
 def mldivide(a, b):
     if type(a) is float and type(b) is float:
         return _scalar_div(b, a)
+    if _own_op(a, b):
+        return _vo_op("mldivide", a, b)
     if not _isscalar(a):
         _solve_finite("A linear solve (\\)", a, b, rows=_dims(a)[1], cols=_dims(b)[1])
     if type(a) is Sparse or type(b) is Sparse:
@@ -1671,6 +1682,8 @@ def mrdivide(a, b):
 def mpower(a, b):
     if type(a) is float and type(b) is float:
         return power(a, b)
+    if _own_op(a, b):
+        return _vo_op("mpower", a, b)
     if type(b) is Sparse and _isscalar(b) and not _isscalar(a):
         # (a sparse scalar exponent is its value: A^sparse(2) is A^2, with A^2's checks)
         b = _sp.full(b)
@@ -1827,6 +1840,8 @@ def uplus(a):
         return _box(a.a.copy())
     if t is np.ndarray:
         return a.copy() if a.dtype.kind != "b" else _box(a.astype(np.float64))
+    if _own_op(a, None):
+        return _vo_op("uplus", a, None)
     return cp(a)
 
 
@@ -1945,22 +1960,26 @@ def _logical_arr(v, name):
 
 
 def and_(a, b):
-    if type(a) is Sparse or type(b) is Sparse:
-        return _sp.binop("and", a, b)
     if type(a) is bool and type(b) is bool:
         return a and b
     if type(a) is float and type(b) is float and a == a and b == b:
         return a != 0.0 and b != 0.0
+    if _own_op(a, b):
+        return _vo_op("and", a, b)
+    if type(a) is Sparse or type(b) is Sparse:
+        return _sp.binop("and", a, b)
     return _box(_broadcast(lambda x, y: x & y, _logical_arr(a, "and"), _logical_arr(b, "and")))
 
 
 def or_(a, b):
-    if type(a) is Sparse or type(b) is Sparse:
-        return _sp.binop("or", a, b)
     if type(a) is bool and type(b) is bool:
         return a or b
     if type(a) is float and type(b) is float and a == a and b == b:
         return a != 0.0 or b != 0.0
+    if _own_op(a, b):
+        return _vo_op("or", a, b)
+    if type(a) is Sparse or type(b) is Sparse:
+        return _sp.binop("or", a, b)
     return _box(_broadcast(lambda x, y: x | y, _logical_arr(a, "or"), _logical_arr(b, "or")))
 
 
@@ -1974,6 +1993,8 @@ def not_(a):
         if a != a:
             raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
         return a == 0.0
+    if _own_op(a, None):
+        return _vo_op("not", a, None)
     return _box(~_logical_arr(a, "not"))
 
 
@@ -2057,6 +2078,8 @@ def _transposed(a):
     """a's rows as columns, whatever its class defines (rot90 and the others that only move elements)"""
     t = type(a)
     if isinstance(a, ValueObj):
+        if a.operator is not None and not hasattr(a, "a"):
+            return a.operator("transpose", a, None)
         # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
         d = a.shape
         if len(d) > 2:
@@ -2087,6 +2110,8 @@ def ctranspose(a, ctx=None):
     """a' (ctx: as transpose's)"""
     t = type(a)
     if isinstance(a, ValueObj):
+        if a.operator is not None and not hasattr(a, "a"):
+            return a.operator("ctranspose", a, None)
         # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
         d = a.shape
         if len(d) > 2:
@@ -2411,10 +2436,14 @@ class ValueObj:
     delete = None  # delete(args): v with v(args) = []
     empty = None  # empty(): what v(args) = x starts from in a new variable
     join = None  # join(vals, dim): a concatenation with v in it
-    operator = None  # operator(name, a, b): v is a or b (b None for one operand; "colon": a is (start, step, stop))
+    operator = None  # operator(name, a, b), of every operator: v is a or b (b None for one operand; "colon": a is (start, step, stop))
     equal = None  # equal(other, nan_equal): isequal, isequaln
     brief = None  # brief(in_cell): v as an element of a cell or a field of a structure
     methods = ()  # the built-ins v.name(args) calls as name(v, args)
+
+    def stored(self, name):
+        """whether v.name is a value although a method has the name (a column that a program named so)"""
+        return False
 
 
 class Missing(ValueObj):
@@ -2666,7 +2695,7 @@ def mfield(obj, name, ctx=None):
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
-    if (t is MapObj or isinstance(obj, ValueObj)) and name in obj.methods:
+    if (t is MapObj or isinstance(obj, ValueObj)) and _is_method(obj, name):
         # (m.isKey(k) is isKey(m, k))
         return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
     return field_b(obj, name)
@@ -2809,8 +2838,10 @@ def _is_method(obj, name):
     """whether obj.name is a method (a property of that name comes first), a class's static method or a namespace's
     function, which obj.name calls"""
     t = type(obj)
-    if t is MapObj or isinstance(obj, ValueObj):
+    if t is MapObj:
         return name in obj.methods
+    if isinstance(obj, ValueObj):
+        return name in obj.methods and not obj.stored(name)
     if t is Namespace:
         return type(obj.member(name)) in (Builtin, Function)
     cd = obj.cls if t is Obj or t is ObjArr else _CD_CTORS.get(obj) if t is Builtin else None
@@ -4126,9 +4157,16 @@ def field_cs(obj, name, ctx=None):
     raise _err("Dot indexing is not supported for variables of this type.", "MATLAB:structRefFromNonStruct")
 
 
+def field_0(obj, name, ctx=None):
+    """obj.name as a statement: the values, a method called for no output (field_cs)"""
+    if isinstance(obj, ValueObj) and _is_method(obj, name):
+        return [_B[name].call(0, [obj])]
+    return field_cs(obj, name, ctx)
+
+
 def field(obj, name):
     if isinstance(obj, ValueObj):
-        return _B[name].call(1, [obj]) if name in obj.methods else obj.getprop(name)
+        return _B[name].call(1, [obj]) if _is_method(obj, name) else obj.getprop(name)
     if type(obj) is Obj:
         return _cd().get(obj, name, None, True)
     if type(obj) is ObjArr:
@@ -4248,6 +4286,8 @@ def cs_select(base, path, name, ctx=None):
     there = cur is not None and not isinstance(cur, Undef)
     if not there or _isempty_double(cur):
         cur = None
+    if f is None and isinstance(cur, ValueObj) and cur.set_braces is not None:
+        return _cs_values(cur, list(_quoted_colons(subs)))
     if cur is not None and type(cur) is not (Struct if f is not None else Cell):
         return None
     if subs is None:
@@ -4274,6 +4314,32 @@ def cs_select(base, path, name, ctx=None):
         # (the first subscript changes fastest)
         out = [t + (x,) for x in v for t in out]
     return out
+
+
+def _cs_values(v, subs):
+    """cs_select of [v{subs}] = ... for a class with braces of its own: None where they are one value, else a tuple of
+    subscripts for each"""
+    try:
+        n = len(v.braces(subs))
+    except MatlabError:
+        # (places that aren't there yet: one for each subscript, below)
+        n = None
+    if n == 1:
+        return None
+    if all(a is COLON or _isnumlike(a) and type(a) is not Char for a in subs):
+        vecs = _cs_indices(subs, _dims(v))[1]
+        k = _prod([int(x.size) for x in vecs])
+        if n is None and k == 1:
+            return None
+        if n is None or n == k:
+            _cs_admit(k, "[v{...}] = ...")
+            out = [()]
+            for x in vecs:
+                out = [t + (y,) for y in (x + 1).astype(np.float64).tolist() for t in out]
+            return out if k else []
+    elif n is None:
+        return None
+    raise _err("Assigning a comma-separated list to %d values of a %s is not supported: assign them one by one." % (n, v.mclass))
 
 
 def cs_count(pos):
@@ -4332,7 +4398,7 @@ def cs_set(base, path, vals, pos, ctx=None):
     dims = (0, 0) if cur is None or isinstance(cur, Undef) or _isempty_double(cur) else _dims(cur)
     last = tuple(max(t[k] for t in pos) for k in range(len(pos[0])))
     have = [_prod(dims)] if len(last) == 1 else list(dims) + [1] * (len(last) - len(dims))
-    if any(a > b for a, b in zip(last, have)):
+    if not isinstance(cur, ValueObj) and any(a > b for a, b in zip(last, have)):
         # (grown once, to the last element, not one element at a time)
         base = put(base, at(last), _empty_double())
         cur = peek(base, prefix, ctx)
@@ -4507,7 +4573,7 @@ def _asg(cur, path, i, v):
         return _assign_paren(c, arg, Str(v.text()))
     if isinstance(c, ValueObj) and c.set_braces is not None:
         if not last:
-            inner = c.braces(arg)
+            inner = c.braces(_quoted_colons(arg))
             _one_base(len(inner), "b")
             v = _asg(inner[0], path, i + 1, v)
         return c.set_braces(_quoted_colons(arg), v)
@@ -5219,6 +5285,10 @@ def _cat(vals, dim, narrow=True, keep=None):
     result (vcat copies the rows narrow false leaves), but those of keep, the old value of the
     variable assigned (c = [c, x], src/matlab.ts), move to it, so that c does not grow by copying c"""
     for v in vals:
+        if type(v) is Sparse or type(v) is Missing:
+            own = next((x for x in vals if isinstance(x, ValueObj) and x.join is not None), None)
+            if own is not None:
+                return own.join(vals, dim)
         if type(v) is Sparse:
             r = _sp.cat(vals, dim)
             if r is not None:

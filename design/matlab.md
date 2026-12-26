@@ -1051,8 +1051,10 @@ that make its values. Nothing in the runtime names it, and nothing is loaded bef
   `Datetime` does; indexing, assignment, growth, joining and `isequal` then work by elements. With its name in
   `_matlab._DATE_CLASSES`, `reshape`, `permute` and the like do too.
 - Any other class gives the hooks it needs, listed in `ValueObj`: `paren`, `braces`, `set_paren`, `set_braces`, `delete`,
-  `empty`, `join`, `operator`, `equal`, `brief`, and `methods` (the functions that `v.name(args)` calls). An assignment changes and
-  returns the object itself: it is the variable's own copy.
+  `empty`, `join`, `operator`, `equal`, `brief`, and `methods` (the functions that `v.name(args)` calls; `stored(name)` says that a value the
+  program stored under such a name comes first). `operator` gets every operator by its function's name (`plus`, `power`, `and`,
+  `not`, `uplus`...), whatever the other operand is; of a class with elements the transposes move them instead. An assignment
+  changes and returns the object itself: it is the variable's own copy.
 - Built-ins that exist without the class (`sort`, `unique`, `plot`) get the class's version with
   `@overload(TheClass, "sort", "unique")`, a function of `(nargout, *args)`. They are untouched until the file is loaded.
 
