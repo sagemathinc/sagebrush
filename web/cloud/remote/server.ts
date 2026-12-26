@@ -2,7 +2,7 @@
 // have ended, and nothing passes through here to a computer any more.
 //
 //   GET  /remote/connect, /remote/activate   old addresses: one sentence that says where hosts are
-//   POST /api/remote/v1/challenge            404: a runner still installed somewhere stops for good on it (on any other
+//   any method on /api/remote/v1/challenge   404: a runner still installed somewhere stops for good on it (on any other
 //                                            refusal it would try again, up to once a minute, for as long as it is there)
 //   anything else under /api/remote/         410
 //

@@ -152,7 +152,7 @@ for (const [what, end] of [
   ok(await b.closed() === 4403, "one side leaving closes the other too");
 }
 for (const path of ["page", "peer", "anything"]) {
-  const r = await mf.dispatchFetch(`${SITE}/__relay/${path}?remote=rA1`, { headers: { upgrade: "websocket" } });
+  const r = await site(`/__relay/${path}?remote=rA1`, { headers: { upgrade: "websocket" } });
   ok(r.status === 410 && !r.webSocket, `an object admits nobody: /${path} (${r.status})`);
 }
 ok((await json(`/__account/lease?account=${A}`)).status === 410, "an account's allowance gives none");

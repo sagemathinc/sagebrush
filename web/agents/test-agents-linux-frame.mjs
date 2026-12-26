@@ -347,6 +347,15 @@ try {
   ok("LF-switch-clear", true, "the switch: the chat's session in the frame forgotten");
   const cx = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => o.text), efforts: [...e.options].map((o) => o.text) }; })()`);
   ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["Default (GPT-5.6 Codex)", "GPT-5.6 Codex"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Default (Medium)", "Low", "Medium", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
+  // (Codex on the person's own computer: a host, and this page has the window that adds one)
+  await ev(`(localStorage.setItem('sb-hosts-preview', '1'), window.__same = 1, document.getElementById('who').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+  await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === 'Codex').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg a.lp-link')`);
+  await ev(`(document.querySelector('.lp-dlg a.lp-link').click(), true)`);
+  await until(`[...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`).catch(() => {});
+  ok("LF-on-computer", await ev(`window.__same === 1 && !document.querySelector('.lp-dlg') && [...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`), "Codex on your computer: the window that adds a host, on this page", await ev(`[location.href, [...document.querySelectorAll('dialog[open] h3')].map((h) => h.textContent)]`));
+  await ev(`(localStorage.removeItem('sb-hosts-preview'), document.querySelector('dialog[open] .sb-close')?.click(), true)`);
   await say("carry on");
   await fUntil(`__f.seen.filter((m) => m.turn).length >= 5`);
   const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[4].turn)`));

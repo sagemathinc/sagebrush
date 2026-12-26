@@ -15,6 +15,7 @@ import type { LocalTurn } from "../../workspace/agent-chat/session";
 import type { MessagePictures } from "../../workspace/message-pictures";
 import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
+import { hostsOffered, openHostsDialog } from "./hosts";
 import { uiNext } from "./ui-flag";
 
 export type LinuxAgents = {
@@ -223,6 +224,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         const carryBox = switching ? el("input", { type: "checkbox", checked: true }) : null;
         here.onclick = () => { setAgent(id, aid); if (switching) opts.carry?.(!!carryBox?.checked); close(aid); };
         const there = el("a", { className: "lp-opt lp-link", href: ON_COMPUTER[aid] }, el("b", { textContent: `${a.short} on your computer` }), el("span", { textContent: aid === "claude" ? "Run Sagebrush's agent with Claude Code on your computer, and chat here." : "Add your computer as a host on the Agents page, and use Codex there." }));
+        // (this page has the way itself: its hosts' window, where it's offered)
+        there.onclick = (e: MouseEvent) => { if (aid !== "codex" || !hostsOffered()) return; e.preventDefault(); close(null); openHostsDialog(); };
         const why = el("details", { className: "lp-why" }, el("summary", { textContent: "Which should I choose?" }), ...WAYS_HELP.map(([t, x]) => el("p", {}, el("b", { textContent: t + ": " }), x)));
         const back = el("button", { type: "button", textContent: "← Back" });
         back.onclick = step1;
