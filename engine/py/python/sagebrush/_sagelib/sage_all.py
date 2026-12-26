@@ -500,7 +500,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, log2, e, I, oo, 
                         gen_legendre_P, bessel_I, chebyshev_T, chebyshev_U,
                         derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
                         desolve_rk4, piecewise, taylor, limit,
-                        lim, solve, expand, simplify,
+                        lim, solve, expand, simplify, _any_number,
                         fast_callable, find_root, find_local_minimum, find_local_maximum, latex, _py_number)
 i = I
 
@@ -5705,7 +5705,7 @@ _CONSTANTS = ("Expression", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElem
 
 def _binomial_order(n, k):
     from _sage_expr import _algebraic
-    value = _py_number(k._s) if isinstance(k, _Expr) and k.is_numeric() else k
+    value = _any_number(k._s) if isinstance(k, _Expr) and k.is_numeric() else k
     try:
         order = _int_value(value)
     except (TypeError, ValueError, OverflowError):
@@ -5726,7 +5726,7 @@ def _binomial_order(n, k):
             if not _algebraic(value) and hasattr(value, "_is_rational") and not value._is_rational():
                 raise ValueError("An algebraic binomial order must be an integer.") from None
             raise ValueError("Cannot coerce non-integral Algebraic Real %s to Integer" % value) from None
-        a = _py_number(n._s) if isinstance(n, _Expr) and n.is_numeric() else n
+        a = _any_number(n._s) if isinstance(n, _Expr) and n.is_numeric() else n
         real_pair = ((_real_kind(a) and (isinstance(value, _Fraction) or _real_kind(value)))
                      or (_real_kind(value) and isinstance(a, (int, _Fraction))))
         try:
@@ -5833,7 +5833,7 @@ def _binom_general(n, k):
             return complex(float(u), float(v))
         return n.parent()(_q(u), _q(v))
     if isinstance(k, _Expr) and order <= 0 and k.is_numeric():
-        value = _py_number(k._s)
+        value = _any_number(k._s)
         if _real_kind(value):
             if order < 0 and type(n).__name__ == "AlgebraicReal":
                 return _expr(value.parent()(0))
@@ -5846,7 +5846,7 @@ def _binom_general(n, k):
         if _real_kind(k) and (order < 0 or order == 0 and not n.is_numeric()):
             field = float if _real_kind(k) == "float" else k.parent()
             return _expr(field(int(order == 0)))
-        value = _py_number(n._s)
+        value = _any_number(n._s)
         if n._s.startswith("z"):
             return _binom_general(value, order)
         if value is not None:

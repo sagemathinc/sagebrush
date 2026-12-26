@@ -448,6 +448,13 @@ SR = _expr
 
 
 def _py_number(s):
+    """The Python value of an exact rational or a real float expression, or None: also for a number with an
+    imaginary part of its own kind (I, 1.0*I), which _any_number() reads."""
+    return None if s[:1] in ("z", "g", "h") else _any_number(s)
+
+
+def _any_number(s):
+    """The Python value of any numeric expression, or None."""
     if _atom(s) is not None:
         return _atom(s)
     tag = s[:1]
@@ -2246,7 +2253,7 @@ class Expression:
         if self._s.startswith(("f", "d", "m")):
             return bool(_py_number(self._s) > 0)
         if self._s.startswith(("g", "h", "w")):
-            z = _py_number(self._s)
+            z = _any_number(self._s)
             return bool(z.imag() == 0 and z.real() > 0)
         return self.is_real() and _is_positive(self, sage=True)
 
@@ -3694,7 +3701,7 @@ class Expression:
         if value is not None:
             return Expression(_atom_s(value.conjugate()))
         if self._s.startswith(("g", "h", "w")):
-            return _expr(_py_number(self._s).conjugate())
+            return _expr(_any_number(self._s).conjugate())
         if self._s.startswith("P"):
             base, exponent = self.operands()
             if _positive_base_complex_power(base, exponent):
@@ -6379,7 +6386,7 @@ def _is_real(e, sage=False):
     if _atom(e._s) is not None:
         return _atom(e._s)._is_real()
     if e.is_numeric():
-        q = _py_number(e._s)
+        q = _any_number(e._s)
         if e._s.startswith(("g", "h", "w")):
             return bool(q.imag() == 0)
         if e._s.startswith("d"):
@@ -6899,7 +6906,7 @@ def _function(name, numeric=None, cnumeric=None):
             if s in ("c+", "c-"):
                 return _expr(1 if s == "c+" else -1)
             if s.startswith(("f", "d", "m", "g", "h", "w")):
-                q = _py_number(s)
+                q = _any_number(s)
                 if s.startswith(("g", "h", "w")):
                     if q.imag() != 0:
                         return _one("fun", "@sgn", s)
