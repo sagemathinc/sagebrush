@@ -16,7 +16,7 @@ from .args import DOTS, Closure, Primitive, check_required, match
 from .eval import (NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _alias_frames,
                    _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _dot_index,
                    _Literal, _named, _Promise, force_arg)
-from .mem import reserve
+from .mem import Held, reserve
 from .statjoin import QUANTILE_BYTES, as_double, has_class, sort_strings
 from .parts import FUNCTIONS, OPS, PARTS
 from .unused import spelled
@@ -736,18 +736,21 @@ def force(value):
 
 
 def left_out(value):
-    """Whether an argument that isn't evaluated yet is one its caller left out and has no default for: missing() says
-    that it is missing here too, however many functions handed it on (observed, R 4.5.3)."""
+    """Whether an argument that isn't evaluated yet is one its caller left out and has no value for: missing() says
+    that it is missing here too, however many functions handed it on, also through a default that is such an argument
+    itself, and for a place beyond those `...` holds (observed, R 4.5.3)."""
     p, seen = getattr(value, "inner", None), set()
-    while isinstance(p, _Promise) and isinstance(p.expr, Sym) and p.env is not None and p not in seen:
+    while isinstance(p, _Promise) and isinstance(p.expr, Sym) and p.env is not None:
+        if p in seen:
+            return True                 # (a default that is itself: function(b = b))
         seen.add(p)
         name, frame, at = p.expr.name, p.env, _dot_index(p.expr.name)
         if at is None:
             p = frame.bindings.get(name)
-            if p is not MISSING and name in frame.missing:
-                return False            # (its default)
+        elif frame.dots is None:
+            return False                # (a function without `...`: an error)
         else:
-            p = frame.dots[at - 1][1] if frame.dots and 0 < at <= len(frame.dots) else None
+            p = frame.dots[at - 1][1] if 0 < at <= len(frame.dots) else MISSING
     return p is MISSING
 
 
