@@ -7,5 +7,5 @@ def load():
     return joined
 
 
-add("form", load, "clamp written twice mark mark<- settings hidden cell", methods="print.marked mark<-.marked summary.marked",
+add("form", load, "clamp written twice mark mark<- settings hidden cell forces shows idle", methods="print.marked mark<-.marked summary.marked",
     values="golden")

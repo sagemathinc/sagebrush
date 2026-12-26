@@ -2,8 +2,8 @@
 spread.py (var, sd, cov, cor) and median.py (median).  Nothing here computes a statistic.  The numbers in brackets in
 those files are the rows of rill-tests/basis/<function>/BASIS.md.
 
-- The helpers those files ask for are adapt.py's: a class test that reads lists too, as.double()'s numbers, sort()'s
-  order of strings.
+- The helpers those files ask for: a class test that reads lists too, as.double()'s numbers, sort()'s order of
+  strings.
 - The functions as Rill calls them (JOINED, which stats.ENTRIES holds), each file imported at its first call, under a
   reservation of the function's whole peak (design/rill.md §8.5), taken before anything is built.
 """
@@ -11,8 +11,45 @@ those files are the rows of rill-tests/basis/<function>/BASIS.md.
 import math
 
 from . import mem
-from .adapt import as_double, has_class, sort_strings  # (as_double, sort_strings: for the files above)
+from .eval import NotSupported
 from .values import NULL, PartNA, RList, RVector
+
+
+# ---------------------------------------------------------------- helpers
+
+def has_class(value, name):
+    """Whether value (a vector, a list, any R value) has this class."""
+    held = (getattr(value, "attrs", None) or {}).get("class")
+    return held is not None and name in held.data
+
+
+class _Heard:
+    """A session's ear for a conversion's warnings: whether one said that a string isn't a number."""
+    lost = False
+
+    def warn(self, message, call=None):
+        self.lost = True
+
+
+def as_double(value):
+    """(data, lost): as.double(value)'s elements, None for NA, and whether a string that isn't NA became NA.  The
+    caller reserves them."""
+    if value is NULL:
+        return [], False
+    if not isinstance(value, RVector):
+        raise NotSupported("as.double() of this kind of value")
+    from .access import _to
+    heard = _Heard()
+    return _to(value, "double", None, heard), heard.lost
+
+
+def sort_strings(strings):
+    """Strings (no NA) in sort()'s order, those the order doesn't tell apart as they came; their keys reserved while it
+    runs."""
+    from .collate import Sorting
+    n = len(strings)
+    with Sorting(lambda extra: mem.reserve(n, "list", (n, "character"), extra_bytes=extra), strings) as key:
+        return sorted(strings, key=key)
 
 
 # ---------------------------------------------------------------- what is reserved

@@ -27,7 +27,7 @@
 // _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._random_more is mod-numpy-random-more; numpy._geev_wasm is mod-numpy-geev-wasm;
 // matplotlib._colorbar is mod-matplotlib-colorbar;
 // fredapi, yfinance and _sbdata_live together are mod-live-data; each of Rill's parts, _rill/parts/<part>/, is
-// rill-<part>).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
+// rill-<part>, and what they share, _rill/adapt.py, rill-adapt).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
 // mode's start then; the manifest carries the packages' registry
@@ -95,7 +95,7 @@ const PATHLIB_FAMILY = new Set(["pathlib", "glob", "fnmatch", "stat", "ntpath", 
 const XML_FAMILY = new Set(["xml", "pyexpat"]);
 
 // (Rill's groups that aren't a part's: a part of one of these names would be merged into it)
-const RILL_GROUPS = new Set(["more", "dplyr", "data", "stats", "ggplot2"]);
+const RILL_GROUPS = new Set(["more", "dplyr", "data", "stats", "ggplot2", "adapt"]);
 
 /** the group of Rill's part in the folder `folder` (lib/_rill/parts/<folder>/) */
 export function partGroup(folder: string): string {
@@ -122,6 +122,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     // (var, sd, cov, cor and median, each imported at its first call: a group of their own, so rill-more's other users
     // don't fetch them)
     if (/^_rill\/(spread|median)\.py$/.test(path)) return "rill-stats";
+    // (what the parts share, imported at the first use of any part's name: a group of its own, for the same reason)
+    if (path === "_rill/adapt.py") return "rill-adapt";
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
