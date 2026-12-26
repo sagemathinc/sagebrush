@@ -242,3 +242,12 @@ for K in [QQ, GF(2), GF(3), GF(5), GF(37)]:
     print('  ', same(R, [(z^2+1)*(z^3+2)^2, y-z^2], g))
 R.<t,x,y> = GF(2)[]
 print(same(R, [x^2-t, y^2-t^3], [x^2+t, t*x+y]), same(R, [x^4+t, y^2+t*x^2], [x*y+t, x^3+y]))
+print(); print('## number fields, and p-th roots of coefficients in GF(q)')
+K = QuadraticField(5, 's'); s = K.gen(); R = K['x,y']; x,y = R.gens(); print(R)
+T('((x^2-5)^2, (y-x)^3)', lambda: list(R.ideal((x^2-5)^2, (y-x)^3).radical().groebner_basis()))
+T('((x-s)^2*(y-1), y^3-y^2)', lambda: list(R.ideal((x-s)^2*(y-1), y^3-y^2).radical().groebner_basis()))
+T('(x^2*y^3)', lambda: list(R.ideal(x^2*y^3).radical().gens()))
+K.<a> = GF(4); R.<x,y,t> = K[]; print(R)
+T('(x^2-a*t, y^2-t)', lambda: list(R.ideal(x^2-a*t, y^2-t).radical().gens()))
+K.<a> = GF(9); R.<x,y,t> = K[]; print(R)
+T('(x^3-a*t, y^3-(a+1)*t)', lambda: list(R.ideal(x^3-a*t, y^3-(a+1)*t).radical().gens()))

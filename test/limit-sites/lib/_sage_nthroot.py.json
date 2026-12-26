@@ -1,4 +1,9 @@
 {
+ "lib/_sage_nthroot.py :: _constant_root :: raise NotImplementedError(\"n-th roots in %r are not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "an unsupported kind of ring or ideal, not a cap"
+ },
  "lib/_sage_nthroot.py :: _floor_by_powers :: while _power_exceeds(t, n, m, k, P): #0": {
   "class": "none",
   "owner": "Sage-mode polynomials (roots and radicals)",
@@ -8,6 +13,11 @@
   "class": "none",
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "the name of a comparison of a power with a number, not a cap"
+ },
+ "lib/_sage_nthroot.py :: _fraction_root :: raise NotImplementedError(\"n-th roots in %r are not available in sagebrush yet\" % (f.parent(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "an unsupported kind of ring or ideal, not a cap"
  },
  "lib/_sage_nthroot.py :: _minimal_polynomial :: if 200 * size > limit: #0": {
   "class": "2",
@@ -46,11 +56,6 @@
   "class": "none",
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "the name of a comparison of a power with a number, not a cap"
- },
- "lib/_sage_nthroot.py :: fraction_root :: raise NotImplementedError(\"n-th roots in %r are not available in sagebrush yet\" % (f.parent(),)) #0": {
-  "class": "coverage",
-  "owner": "Sage-mode polynomials (roots and radicals)",
-  "reason": "an unsupported kind of ring or ideal, not a cap"
  },
  "lib/_sage_nthroot.py :: ideal_radical :: raise NotImplementedError(\"radical for an ideal over %r is not available in sagebrush yet\" % (R._base,)) #0": {
   "class": "coverage",

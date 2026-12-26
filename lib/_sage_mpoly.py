@@ -6427,7 +6427,8 @@ class MFraction:
     def __pow__(self, n):
         n, k = _exponent(self._num._ring, n)
         if k != 1:
-            return self.nth_root(k) ** n
+            import _sage_nthroot
+            return _sage_nthroot._fraction_root(self, k) ** n
         if n < 0:
             if not self._num:
                 raise ZeroDivisionError("fraction field element division by zero")

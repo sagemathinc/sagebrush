@@ -19,9 +19,6 @@ Rewritten from public sources:
   correctly rounded last bit, ACM TOMS 17 (1991);
 - the prose of Sage's reference manual, and printed answers of Sage 10.10."""
 
-import _sage_mpoly as _m
-from _sage_mpoly import MPolynomial, MPolynomialIdeal, MPolynomialRing as _MRing
-
 
 def _sa():
     import sage_all
@@ -49,6 +46,22 @@ def _positive(n):
     n = _whole(n)
     if n <= 0:
         raise ValueError("n (=%d) must be positive" % n)
+    return n
+
+
+def _cut(n):
+    """n cut to an integer that fits a C int, as the manual says of the roots
+    of numbers: 2.7 and 5/2 give 2."""
+    if n is None or isinstance(n, (str, bytes)):
+        raise TypeError("an integer is required")
+    if n != n:
+        raise ValueError("cannot convert NaN to an integer")
+    try:
+        n = int(n)
+    except OverflowError:
+        raise ValueError("cannot convert infinity to an integer") from None
+    if not -_C_INT <= n < _C_INT:
+        raise OverflowError("%d doesn't fit a C int" % n)
     return n
 
 
@@ -137,13 +150,13 @@ def poly_root(f, n):
         (4*x^2 - 20*x + 25, -2*x + 5)
     """
     n = _positive(n)
-    if n == 1 or not f:
-        return f
     R = f.parent()
     K = R.base_ring()
     p = int(R.characteristic())
     if not K.is_integral_domain():
         raise ValueError(_ZERO_DIVISORS)
+    if n == 1 or not f:
+        return f
     if p and not K.is_finite():
         raise NotImplementedError("n-th roots of polynomials over %r are not available in sagebrush yet" % (K,))
     d = f.degree()
@@ -229,7 +242,7 @@ def mpoly_root(f, n):
     squarefree decomposition.  The lowest coefficient (exponents compared
     from the last variable on, from the first for "invlex" and "neglex") is
     chosen as in poly_root, but the root of a
-    constant is always that of the ring of coefficients.
+    constant is always that of the ring of coefficients, whatever n is there.
 
     EXAMPLES::
 
@@ -237,12 +250,15 @@ def mpoly_root(f, n):
         sage: R.<x,y> = GF(3)[]; mpoly_root((x + 2*y + 1)^6, 6)  # sagebrush only
         x - y + 1
     """
-    n = _positive(n)
+    import _sage_mpoly as _m
     R = f._ring
-    if n == 1 or not f._d:
-        return f
+    if f.is_constant():
+        return R(_constant_root(R, f.constant_coefficient(), n))
+    n = _positive(n)
     if not R.is_integral_domain():
         raise ValueError(_ZERO_DIVISORS)
+    if n == 1:
+        return f
     s = 1 if R._order._name in ("invlex", "neglex") else -1
     if _m._is_poly_ring(R._base):
         k = R._n
@@ -251,7 +267,26 @@ def mpoly_root(f, n):
     return _mpoly_root(f, n, lambda e: e[::s])
 
 
+def _constant_root(R, c, n):
+    """The n-th root of the coefficient c of R in its own ring."""
+    import _sage_mpoly as _m
+    from _sage_mpoly_more import _inexact_root, _scalar_root
+    K = R._base
+    if _m._ring_kind(K) in ("real", "complex"):
+        n = _cut(n)
+        if n <= 0:
+            raise ValueError("n must be positive")
+        return c if n == 1 or not c else _inexact_root(K, c, n)
+    if _m._is_number_field(K):
+        n = _positive(n)
+        return c if n == 1 or not c else _scalar_root(R, R._dom._conv(c), n)
+    if not hasattr(c, "nth_root"):
+        raise NotImplementedError("n-th roots in %r are not available in sagebrush yet" % (K,))
+    return c.nth_root(_positive(n) if K is _sa().ZZ else n)
+
+
 def _mpoly_root(f, n, key):
+    import _sage_mpoly as _m
     from _sage_mpoly_more import _inexact_nth_root, _scalar_root
     R = f._ring
     dom, K = R._dom, R._base
@@ -259,7 +294,10 @@ def _mpoly_root(f, n, key):
     if any(a % n for a in lo) or any(a % n for a in hi):
         raise _no_power(n)
     if _m._ring_kind(K) in ("real", "complex"):
-        r = _inexact_nth_root(f, n, lo)
+        # (its recurrence orders the terms by the exponents from the last
+        # variable on, whatever R's order is, and begins with the lowest)
+        lo = min(f._d, key=lambda e: e[::-1])
+        r = None if any(a % n for a in lo) else _inexact_nth_root(f, n, lo)
         if r is None:
             raise _no_power(n)
         return r
@@ -268,7 +306,7 @@ def _mpoly_root(f, n, key):
     low = tuple(min(e[i] for e in f._d) for i in range(R._n))
     if any(a % n for a in low):
         raise _no_power(n)
-    r = MPolynomial(R, {tuple(a // n for a in low): dom.one})
+    r = _m.MPolynomial(R, {tuple(a // n for a in low): dom.one})
     if len(f._d) > 1:
         g = f._new({tuple(a - b for a, b in zip(e, low)): a for e, a in f._d.items()})
         for h, e in _layers(g):
@@ -290,6 +328,7 @@ def _mpoly_root(f, n, key):
 def _layers(f):
     """[(g, e)]: f is a constant times the product of the g^e, the g
     squarefree and coprime in pairs."""
+    import _sage_mpoly as _m
     if f.is_constant():
         return []
     if f._ring._dom.generic:
@@ -302,9 +341,10 @@ def _layers(f):
 def _unit_out(a, b):
     """a and b divided by the unit that makes b's lowest coefficient 1 (over
     ZZ positive); None when there is nothing to divide."""
+    import _sage_mpoly as _m
     R = a.parent()
     K = R.base_ring()
-    if isinstance(b, MPolynomial):
+    if isinstance(b, _m.MPolynomial):
         c = K(R._dom._out(b._d[min(b._d, key=lambda e: e[::-1])]))
     else:
         c = next(c for c in b.list() if c)
@@ -321,13 +361,32 @@ def fraction_root(f, n):
     over that of the denominator.  Where these have none, a unit common to
     the two may be in the way, as in (2*x^2)/(2*y^2).
 
+    In several variables a root without a denominator is a polynomial, over
+    QQ when f is over ZZ.
+
     EXAMPLES::
 
         sage: R.<x,y> = GF(5)[]; f = (2*x^2)/(2*(y + 1)^2)
         sage: from _sage_nthroot import fraction_root  # sagebrush only
         sage: fraction_root(f, 2)^2 == f  # sagebrush only
         True
+        sage: (x^4/(y + 1)^4).nth_root(4).parent() is R.fraction_field(), ((x + 1)^4/1).nth_root(4).parent() is R
+        (True, True)
     """
+    import _sage_mpoly as _m
+    r = _fraction_root(f, n)
+    s = r._den
+    if not isinstance(s, _m.MPolynomial) or not s.is_constant():
+        return r
+    R, QQ = s._ring, _sa().QQ
+    if R._base is _sa().ZZ:
+        return r._num.change_ring(QQ) * (1 / QQ(s.constant_coefficient()))
+    return r._num if s == 1 else r
+
+
+def _fraction_root(f, n):
+    """fraction_root in the field of f."""
+    import _sage_mpoly as _m
     n = _positive(n)
     if n == 1:
         return f
@@ -344,7 +403,7 @@ def fraction_root(f, n):
             r, s = t[0].nth_root(n), t[1].nth_root(n)
         except ValueError:
             raise e from None
-    if isinstance(s, MPolynomial) and s.is_constant() and s != 1 and s._ring._base.is_field():
+    if isinstance(s, _m.MPolynomial) and s.is_constant() and s != 1 and s._ring._base.is_field():
         r, s = r * s._ring(1 / s.constant_coefficient()), s._ring.one()
     return type(f)(r, s)
 
@@ -363,10 +422,11 @@ def fraction_power(f, e):
         sage: x = QQ['x'].gen(); (x^2/(x + 3)^4)^(3/2)
         x^3/(x^6 + 18*x^5 + 135*x^4 + 540*x^3 + 1215*x^2 + 1458*x + 729)
     """
+    import _sage_mpoly as _m
     K = f._num.parent().base_ring()
     sa = _sa()
     if K is sa.QQ or K is sa.ZZ:
-        return fraction_root(f, int(e.denominator())) ** int(e.numerator())
+        return _fraction_root(f, int(e.denominator())) ** int(e.numerator())
     kind = _m._ring_kind(K)
     if kind == "mod" and int(K.characteristic()) == 2:
         raise TypeError("Only integral powers defined.")
@@ -390,16 +450,19 @@ def _exact_integer_root(a, n):
 
 
 def rational_root(x, n):
-    """The n-th root of the rational number x, for n < 0 that of 1/x.
+    """The n-th root of the rational number x, for n < 0 that of 1/x; n is cut
+    to an integer.
 
     EXAMPLES::
 
         sage: (-27/64).nth_root(3), (16/81).nth_root(-4)
         (-3/4, 3/2)
+        sage: (16/81).nth_root(9/2)
+        2/3
     """
-    n = _whole(n)
-    if abs(n) >= _C_INT:
-        raise OverflowError("n must be less than 2^31 in absolute value")
+    n = _cut(n)
+    if n == -_C_INT:
+        raise ValueError("n (=%d) must be positive" % n)
     if n == 0:
         raise ValueError("n cannot be zero")
     a, b = int(x.numerator()), int(x.denominator())
@@ -512,7 +575,8 @@ def _compare(a, x, b, y):
 
 
 def real_number_root(x, n, algorithm=0):
-    """The n-th root of x in RR, correctly rounded; n is cut to an integer.
+    """The n-th root of x in its real field, rounded once in that field's way;
+    n is cut to an integer.
     algorithm must be a number, and has no other effect.
 
     EXAMPLES::
@@ -523,8 +587,6 @@ def real_number_root(x, n, algorithm=0):
     from _sage_lang import RealNumber, _rr_from_mp, _rr_mp
     n = _cut(n)
     _cut(algorithm)
-    if n >= _C_INT:
-        raise OverflowError("n must be less than 2^31")
     if n <= 0:
         raise ValueError("n must be positive")
     if x != x or n == 1:
@@ -534,29 +596,26 @@ def real_number_root(x, n, algorithm=0):
     if x == 0 or x + x == x:
         return x
     s, m, e = (int(a) for a in x.sign_mantissa_exponent())
+    if not isinstance(x, RealNumber):
+        from _sage_real import RealNumberMP
+        F = x.parent()
+        p, rnd = int(F.precision()), F.rounding_mode()
+        if s < 0:
+            rnd = {"RNDD": "RNDU", "RNDU": "RNDD"}.get(rnd, rnd)
+        m, e = real_root(m, e, p, n, rnd)
+        k = p - m.bit_length()
+        return RealNumberMP(F, s * (m << k if k >= 0 else m >> -k), e - k)
     m, e = real_root(m, e, 53, n)
     if -1000 < e < 900:
         return RealNumber(float(s * m) * 2.0 ** e)
     F = _rr_mp()
     return _rr_from_mp(F(s * m) * F(2) ** e)
 
-
-def _cut(n):
-    if n is None or isinstance(n, (str, bytes)):
-        raise TypeError("an integer is required")
-    if n != n:
-        raise ValueError("cannot convert NaN to an integer")
-    try:
-        return int(n)
-    except OverflowError:
-        raise ValueError("cannot convert infinity to an integer") from None
-
-
 # ------------------------------------------------------------------ the radical of an ideal
 
 def ideal_radical(I):
-    """The radical of an ideal over QQ or a finite field, by its reduced
-    Groebner basis for the order degrevlex, the smallest leading monomial
+    """The radical of an ideal over QQ, a number field or a finite field, by
+    its reduced Groebner basis for the order degrevlex, the smallest leading monomial
     first.
 
     EXAMPLES::
@@ -565,20 +624,27 @@ def ideal_radical(I):
         Ideal (y) of Multivariate Polynomial Ring in x, y over Rational Field
         sage: S.<s,t> = GF(2)[]; S.ideal(s^4 + t^6, s*t^3 + t^2).radical().gens()
         [t^3 + s^2, s*t^2 + t, s^2*t + s, s^3 + t^2]
+        sage: K.<w> = QuadraticField(-3); T.<x,y> = K[]; T.ideal((x^2 + 3)^2, (x - w)*y).radical().gens()
+        [x*y + (-w)*y, x^2 + 3]
     """
+    import _sage_mpoly as _m
     R = I._ring
     if not R._base.is_field():
         I._over_field("radical")
-    if _m._ring_kind(R._base) not in ("QQ", "mod", "ff") or not R._base.is_field():
+    if _m._ring_kind(R._base) not in ("QQ", "mod", "ff", "nf") or not R._base.is_field():
         raise NotImplementedError("radical for an ideal over %r is not available in sagebrush yet" % (R._base,))
-    S = R if R._order._name == "degrevlex" else _MRing(R._base, None, R._names, "degrevlex")
-    J = _radical([MPolynomial(S, g._d) for g in I._gens if g._d], S)
-    out = J._basis_ideal(J._groebner())
-    return MPolynomialIdeal(R, [MPolynomial(R, g._d) for g in out._gens if g._d])
+    S = R if R._order._name == "degrevlex" else _m.MPolynomialRing(R._base, None, R._names, "degrevlex")
+    J = _radical([_m.MPolynomial(S, g._d) for g in I._gens if g._d], S)
+    out = J._basis_ideal(J._groebner())._gens
+    if _m._ring_kind(R._base) == "nf":
+        # (times the least integer that clears the denominators)
+        out = [g * _sa().lcm([c.denominator() for c in g.coefficients()]) for g in out if g._d]
+    return _m.MPolynomialIdeal(R, [_m.MPolynomial(R, g._d) for g in out if g._d])
 
 
 def _ideal(gens, S):
-    return MPolynomialIdeal(S, [g for g in gens if g._d])
+    import _sage_mpoly as _m
+    return _m.MPolynomialIdeal(S, [g for g in gens if g._d])
 
 
 def _product_of_factors(f):
@@ -591,6 +657,7 @@ def _product_of_factors(f):
 
 def _radical(gens, S):
     """The radical of (gens) as an ideal of S, a ring in degrevlex order."""
+    import _sage_mpoly as _m
     J = _ideal(gens, S)
     G = list(J._groebner())
     if not G or G[0].is_constant():
@@ -649,14 +716,16 @@ def _cover(sets, k):
 def _lex_basis(G, order, S):
     """The reduced lexicographic basis of (G) for the variables in the given
     order, as polynomials of S."""
-    L = _MRing(S._base, None, tuple(S._names[i] for i in order), "lex")
+    import _sage_mpoly as _m
+    L = _m.MPolynomialRing(S._base, None, tuple(S._names[i] for i in order), "lex")
     back = sorted(range(S._n), key=lambda k: order[k])
-    return [MPolynomial(S, {tuple(e[k] for k in back): c for e, c in g._d.items()})
-            for g in _m.groebner_basis([MPolynomial(L, {tuple(e[i] for i in order): c for e, c in g._d.items()}) for g in G], L)]
+    return [_m.MPolynomial(S, {tuple(e[k] for k in back): c for e, c in g._d.items()})
+            for g in _m.groebner_basis([_m.MPolynomial(L, {tuple(e[i] for i in order): c for e, c in g._d.items()}) for g in G], L)]
 
 
 def _least_alone(B, i, others):
     """The element of B without the variables others, of least positive degree in x_i."""
+    import _sage_mpoly as _m
     return min((g for g in B if _m._deg(g, i) > 0 and not any(e[j] for e in g._d for j in others)), key=lambda g: _m._deg(g, i))
 
 
@@ -664,12 +733,13 @@ def _leading_denominator(B, rest):
     """The squarefree lcm f of the leading coefficients of B, a lexicographic
     basis with the variables rest first, as polynomials in rest: (B) : f^oo
     is the part of (B) over the field of fractions in the other variables."""
+    import _sage_mpoly as _m
     S = B[0]._ring
     lead = {}
     for g in B:
         at = lambda e: tuple(e[i] for i in rest)
         top = max(map(at, g._d))
-        c = MPolynomial(S, {tuple(0 if i in rest else a for i, a in enumerate(e)): c for e, c in g._d.items() if at(e) == top})
+        c = _m.MPolynomial(S, {tuple(0 if i in rest else a for i, a in enumerate(e)): c for e, c in g._d.items() if at(e) == top})
         if top not in lead or len(c._d) < len(lead[top]._d):
             lead[top] = c
     f = S.one()
@@ -683,6 +753,7 @@ def _leading_denominator(B, rest):
 def _minimal_polynomial(J, i):
     """The generator of J meet K[x_i], J of dimension 0: the first linear
     relation among the normal forms of 1, x_i, x_i^2, ..."""
+    import _sage_mpoly as _m
     S = J._ring
     K = S._base
     x = S.gen(i)
@@ -704,7 +775,7 @@ def _minimal_polynomial(J, i):
                         else:
                             a.pop(e, None)
         if not w:
-            return MPolynomial(S, {tuple(e if j == i else 0 for j in range(S._n)): S._dom._conv(c) for e, c in comb.items()})
+            return _m.MPolynomial(S, {tuple(e if j == i else 0 for j in range(S._n)): S._dom._conv(c) for e, c in comb.items()})
         piv = next(iter(w))
         c = 1 / w[piv]
         rows.append((piv, {e: c * y for e, y in w.items()}, {e: c * y for e, y in comb.items()}))
@@ -719,32 +790,34 @@ def _saturated(G, f, S):
     """(G) : f^oo.  With a variable h that makes everything homogeneous and
     z = f as the last one, the basis for degrevlex is divided by powers of
     z; then h = 1 and z = f."""
+    import _sage_mpoly as _m
     if f.is_constant():
         return _ideal(G, S)
-    T = _MRing(S._base, None, ("_h",) + S._names + ("_z",), "degrevlex")
+    T = _m.MPolynomialRing(S._base, None, ("_h",) + S._names + ("_z",), "degrevlex")
 
     def homogeneous(g):
         d = max(sum(e) for e in g._d)
-        return MPolynomial(T, {(d - sum(e),) + e + (0,): c for e, c in g._d.items()})
+        return _m.MPolynomial(T, {(d - sum(e),) + e + (0,): c for e, c in g._d.items()})
     d = max(sum(e) for e in f._d)
-    z = MPolynomial(T, {(d - 1,) + (0,) * S._n + (1,): S._dom.one})
+    z = _m.MPolynomial(T, {(d - 1,) + (0,) * S._n + (1,): S._dom.one})
     out = []
     for g in _m.groebner_basis([homogeneous(g) for g in G] + [z - homogeneous(f)], T):
         low = min(e[-1] for e in g._d)
         parts = {}
         for e, c in g._d.items():
             parts.setdefault(e[-1] - low, {})[e[1:-1]] = c
-        out.append(sum((MPolynomial(S, t) * f ** k for k, t in parts.items()), S.zero()))
+        out.append(sum((_m.MPolynomial(S, t) * f ** k for k, t in parts.items()), S.zero()))
     return _ideal(out, S)
 
 
 def _in_radical(g, J):
     """Whether a power of g is in J: 1 is in J + (1 - t g)."""
+    import _sage_mpoly as _m
     if not J.reduce(g)._d:
         return True
     S = J._ring
-    T = _MRing(S._base, None, S._names + ("_t",), "degrevlex")
-    lift = lambda f, k=0: MPolynomial(T, {e + (k,): c for e, c in f._d.items()})
+    T = _m.MPolynomialRing(S._base, None, S._names + ("_t",), "degrevlex")
+    lift = lambda f, k=0: _m.MPolynomial(T, {e + (k,): c for e, c in f._d.items()})
     B = _m.groebner_basis([lift(f) for f in J._groebner()] + [T.one() - lift(g, 1)], T)
     return B[0].is_constant()
 
@@ -753,16 +826,17 @@ def _frobenius_step(G, S):
     """The radical of (G) in characteristic p through the larger ideal of the
     g with g^p in (G): the polynomials in y_i = x_i^p of (G), the y_i renamed
     and the coefficients replaced by their p-th roots."""
+    import _sage_mpoly as _m
     n, p = S._n, int(S.characteristic())
     q = int(S._base.order())
-    L = _MRing(S._base, None, S._names + tuple("_y%d" % i for i in range(n)), "lex")
+    L = _m.MPolynomialRing(S._base, None, S._names + tuple("_y%d" % i for i in range(n)), "lex")
     o = (0,) * n
     unit = lambda i, k: tuple(k if j == i else 0 for j in range(n))
-    F = [MPolynomial(L, {e + o: c for e, c in g._d.items()}) for g in G]
-    F += [MPolynomial(L, {unit(i, p) + o: L._dom.one}) - MPolynomial(L, {o + unit(i, 1): L._dom.one}) for i in range(n)]
+    F = [_m.MPolynomial(L, {e + o: c for e, c in g._d.items()}) for g in G]
+    F += [_m.MPolynomial(L, {unit(i, p) + o: L._dom.one}) - _m.MPolynomial(L, {o + unit(i, 1): L._dom.one}) for i in range(n)]
     dom = S._dom
     root = (lambda c: c) if q == p else lambda c: dom._conv(S._base(dom._out(c)) ** (q // p))
-    B = [MPolynomial(S, {e[n:]: root(c) for e, c in g._d.items()})
+    B = [_m.MPolynomial(S, {e[n:]: root(c) for e, c in g._d.items()})
          for g in _m.groebner_basis(F, L) if not any(any(e[:n]) for e in g._d)]
     J = _ideal(G, S)
     if not any(J.reduce(g)._d for g in B):

@@ -508,7 +508,7 @@ x^2+t*y^2,t*x^2*y  ->  [x, t*y]
 x^2,x*y  -> ! NotImplementedError : ...
 x^2,y^2  -> ! NotImplementedError : ...
 x^2,y^2  -> ! NotImplementedError : ...
-x^2+1,y^2  -> ! NotImplementedError : ...
+x^2+1,y^2  ->  [y, x^2 + 1]
 Rational Field True True True True True
 Finite Field of size 2 True True True True True
 Finite Field of size 3 True True True True True
@@ -538,3 +538,13 @@ Finite Field of size 37 True
    True
    True
 True True
+
+## number fields, and p-th roots of coefficients in GF(q)
+Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 5 with s = 2.236067977499790?
+((x^2-5)^2, (y-x)^3)  ->  [y^2 - 5, x - y]  ::  <class 'list'>
+((x-s)^2*(y-1), y^3-y^2)  ->  [x*y - x + (-s)*y + s, y^2 - y]  ::  <class 'list'>
+(x^2*y^3)  ->  [x*y]  ::  <class 'list'>
+Multivariate Polynomial Ring in x, y, t over Finite Field in a of size 2^2
+(x^2-a*t, y^2-t)  ->  [x + (a + 1)*y, y^2 + t]  ::  <class 'list'>
+Multivariate Polynomial Ring in x, y, t over Finite Field in a of size 3^2
+(x^3-a*t, y^3-(a+1)*t)  ->  [x + a*y, y^3 + (-a - 1)*t]  ::  <class 'list'>
