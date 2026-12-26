@@ -35,9 +35,9 @@ import { DEFAULTS } from "../../../host/src/defaults.ts";
 import { answered, ask, dueAt, QUIET_BYTES, settled, share, told, windowOf, type Flow } from "../../../host/src/relay/marks.ts";
 import { Readers } from "../../../host/src/relay/readers.ts";
 import { acceptText, b64u, ID_RE, idOf, PIPE_RE, registerText, unb64u, verifySig } from "../../../host/src/relay/wire.ts";
-import { accountAllowed, MAX_TOKEN_HOSTS, tokenAccount, tokenById, type Ending, type HostRelayEnv } from "./tokens.ts";
+import { accountAllowed, MAX_TOKEN_HOSTS, sessionLive, tokenAccount, tokenById, type Ending, type HostRelayEnv } from "./tokens.ts";
 export type { HostRelayEnv };
-type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number } & { connectsPending: number; connectsPendingPerIp: number; hostsPending: number; heldFrames: number };
+type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number } & { connectsPending: number; connectsPendingPerIp: number; hostsPending: number; heldFrames: number; recheckMs: number; unsureMs: number; hostRecheckMs: number };
 export const HOST_RELAY_LIMITS: Limits = {
   ...DEFAULTS.relay,
   /** clients' sockets not yet admitted, at once (refused past it, 429; a same-site browser with a session isn't counted) */
@@ -48,12 +48,20 @@ export const HOST_RELAY_LIMITS: Limits = {
   hostsPending: 16,
   /** messages a pipe may hold before the host accepts (as well as heldBytes: an empty message counts here) */
   heldFrames: 256,
+  /** what admitted an open pipe (the browser's session or the client's token, and the host's token) is looked at again
+   *  this often at least: a pipe ends within it even if nobody told this object (recheck) */
+  recheckMs: 180_000,
+  /** …and a pipe whose admission couldn't be looked at for this long (the database away) ends */
+  unsureMs: 600_000,
+  /** a host's registration with no pipe open is looked at again this often: every pipe asked of it looks at its token
+   *  first, so meanwhile it admits nothing it shouldn't */
+  hostRecheckMs: 900_000,
 };
 
 // (`by`: the deadline of a socket that must say something (register, connect, accept) or of a pipe the host must take,
 // in ms; the alarm enforces it)
-type HostAtt = { k: "host"; state: "new" | "checking" | "registered" | "closed"; id: string; nonce: string; origin: string; by?: number; opened?: number; pub?: string; account?: string; tokenId?: string };
-type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; by?: number; ip?: string; session?: string; sid?: string; pipe?: string; account?: string; hostToken?: string; clientToken?: string; taken?: boolean; openedAt?: number; last?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number; rest?: Rest; reads?: { client?: boolean; host?: boolean }; flow?: { up: Flow; down: Flow }; owed?: number };
+type HostAtt = { k: "host"; state: "new" | "checking" | "registered" | "closed"; id: string; nonce: string; origin: string; by?: number; opened?: number; pub?: string; account?: string; tokenId?: string; seen?: number; tried?: number };
+type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; by?: number; ip?: string; session?: string; sid?: string; pipe?: string; account?: string; hostToken?: string; clientToken?: string; taken?: boolean; openedAt?: number; last?: number; seen?: number; tried?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number; rest?: Rest; reads?: { client?: boolean; host?: boolean }; flow?: { up: Flow; down: Flow }; owed?: number };
 type AcceptAtt = { k: "accept"; state: "new" | "taken" | "closed"; id: string; origin: string; by?: number; pipe: string; rest?: Rest; owed?: number };
 // (`reads`: the sides that say what they've read, `flow`: how much each way (host/src/relay/marks.ts); `owed`: what a side
 // hadn't said it read when this object closed it. A Worker's socket keeps that until its peer reads it or goes)
@@ -76,6 +84,8 @@ const waits = (ws: WebSocket) => (ws as { bufferedAmount?: number }).bufferedAmo
 const says = (ws: WebSocket) => (ws as { bufferedAmount?: number }).bufferedAmount !== undefined;
 /** what one way of a pipe has sent that its reader, if it takes part, hasn't said it read */
 const unproven = (a: ConnAtt, dir: "up" | "down") => (a.reads?.[dir === "up" ? "host" : "client"] ? (a[dir] ?? 0) - (a.flow?.[dir].read ?? 0) : 0);
+/** the browser's sign-in is due to be checked again: it connects again, and that request asks (server.ts signedIn) */
+const DUE = "checking your sign-in again: connect again";
 const SLOW = "too much waiting for a reader";
 /** how often one that still gets the rest of an ended pipe is looked at */
 const REST_MS = 500;
@@ -152,14 +162,57 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     return list.at(-1)?.n ?? null;
   }
 
-  /** What a self-hosted site ends itself (tokens.ts HostRelaySelf; nothing on Cloudflare calls this): the pipes a session
-   *  admitted (it signed out), or any session of an account (its password was reset), an account's registrations and
-   *  pipes (it was disabled), or all (the relay was turned off) */
+  /** What the site ends at once (server.ts endHostRelay, by /end; a self-hosted site itself, tokens.ts HostRelaySelf): the
+   *  pipes a session admitted (it signed out), those of several (signed out everywhere), or of any session of an account
+   *  (its password was reset), an account's registrations and pipes (it was disabled), or all (the relay was turned off) */
   async end(which: Ending, reason: string) {
-    const its = (a: Partial<ConnAtt>) => which === "all" || ("session" in which ? a.sid === which.session : "sessionsOf" in which ? a.session === which.sessionsOf : (a.account ?? a.session) === which.account);
+    const its = (a: Partial<ConnAtt>) => which === "all" || ("session" in which ? a.sid === which.session : "sessions" in which ? a.sid !== undefined && which.sessions.includes(a.sid) : "sessionsOf" in which ? a.session === which.sessionsOf : (a.account ?? a.session) === which.account);
     for (const w of [...this.live("host"), ...this.live("connect")]) { const a = this.att(w) as HostAtt | ConnAtt; if (its(a.k === "connect" ? a : { account: a.account })) await this.fail(w, a, 4403, reason); }
     // (after the waits above: a side may have closed by itself during them)
     for (const { w, r } of this.resting()) if (its(r)) this.drop(w);
+  }
+  /** When what admitted an open pipe, or a host's registration, is next looked at (`seen`: when it last was; `tried`: when
+   *  it last couldn't be); null: never (not admitted yet, or a self-hosted site, whose own process ends them: sessionEnd,
+   *  end). A look that failed is made again soon, and once more just as unsureMs is over */
+  lookAt(a: Att): number | null {
+    if (this.env.HOST_RELAY_SELF || a.k === "accept" || a.state !== (a.k === "host" ? "registered" : "open")) return null;
+    const seen = a.seen ?? 0, due = seen + (a.k === "host" ? this.L.hostRecheckMs : this.L.recheckMs);
+    if ((a.tried ?? 0) <= seen) return due;
+    const again = Math.max(due, a.tried! + this.L.recheckMs / 6), last = seen + this.L.unsureMs;
+    return a.k === "connect" && a.tried! < last ? Math.min(again, Math.max(due, last)) : again;
+  }
+  /** Every open pipe's admission is looked at again when recheckMs have passed since it last was (the alarm calls this, so
+   *  an object asleep, or a pipe that only receives, makes no difference): the exact session or token that admitted it, and
+   *  the host's token; a host's registration with it, or by itself every hostRecheckMs. One that's gone ends it; a session
+   *  whose sign-in is due to be checked ends its pipes with 4408, and the browser comes again; a pipe that can't be looked
+   *  at ends after unsureMs */
+  async recheck() {
+    const t = Date.now(), all = () => [...this.live("connect"), ...this.live("host")], at = (w: WebSocket) => this.lookAt(this.att(w)) ?? Infinity;
+    if (!all().some((w) => at(w) <= t)) return;
+    // (all that are at least half way there at once, each session and token asked about once)
+    const asked = new Map<string, Promise<boolean | "due" | null>>();
+    const ask = (key: string, f: () => Promise<boolean | "due">) => { let p = asked.get(key); if (!p) asked.set(key, (p = f().catch(() => null))); return p; };
+    const token = (id?: string) => ask(`t ${id}`, async () => !!(await tokenById(this.env, id)));
+    await Promise.all(all().filter((w) => at(w) <= t + this.L.recheckMs / 2).map(async (w) => {
+      const a = this.att(w) as HostAtt | ConnAtt;
+      if (a.k === "host") {
+        const its = await token(a.tokenId), now = this.att(w) as HostAtt;
+        if (now.state !== "registered") return;
+        if (its === false) await this.revoked(a.tokenId ?? "");
+        else this.set(w, { ...now, ...(its ? { seen: t } : { tried: t }) });
+        return;
+      }
+      const [who, host] = await Promise.all([a.session ? ask(`s ${a.sid}`, async () => a.sid !== undefined && accountAllowed(this.env, a.session!) && (await sessionLive(this.env, a.sid, a.session!))) : token(a.clientToken), token(a.hostToken)]);
+      if (this.att(w).state !== "open") return;
+      if (host === false) await this.revoked(a.hostToken ?? "");
+      const now = this.att(w) as ConnAtt;
+      if (now.state !== "open") return;
+      if (who === false) await this.endPipe(now.pipe!, 4403, a.session ? "not admitted: sign in" : "not admitted: the token was revoked");
+      else if (who === "due") await this.endPipe(now.pipe!, 4408, DUE);
+      else if (who && host) this.set(w, { ...now, seen: t });
+      else if (t - (now.seen ?? 0) >= this.L.unsureMs) await this.endPipe(now.pipe!, 4408, UNSURE);
+      else this.set(w, { ...now, tried: t });
+    }));
   }
   /** When the session behind a socket ends, in ms; null: it has ended; undefined: no session, or not a self-hosted site */
   sessionEnd(a: Pick<ConnAtt, "sid" | "session">): number | null | undefined { return a.sid === undefined ? undefined : this.env.HOST_RELAY_SELF?.sessionEnd(a.sid, a.session!); }
@@ -173,6 +226,11 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       // (the host's registration ends, and with it every pipe to it and every pipe the token admitted: a revoke stops
       // what's open too, not only new pipes)
       await this.revoked(url.searchParams.get("token") ?? "");
+      return new Response("ok");
+    }
+    if (url.pathname === "/end") {
+      const { which, reason } = (await req.json()) as { which: Ending; reason: string };
+      await this.end(which, reason);
       return new Response("ok");
     }
     if (url.pathname === "/drop-token") {
@@ -297,7 +355,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       // (an existing row, this host registered with it before, is written again: so a change means the check passed)
       const ins = await this.env.SHARE_DB!.prepare(`INSERT INTO relay_token_hosts (token_id, host, account_id) SELECT ?1, ?2, ?3
         WHERE EXISTS (SELECT 1 FROM relay_tokens WHERE id = ?1 AND account_id = ?3 AND revoked IS NULL)
-          AND NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?3 AND deleting IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?3 AND (deleting IS NOT NULL OR disabled IS NOT NULL))
           AND (SELECT COUNT(*) FROM relay_token_hosts WHERE token_id = ?1
             AND rowid < COALESCE((SELECT rowid FROM relay_token_hosts WHERE token_id = ?1 AND host = ?2), 9223372036854775807)) < ?4
         ON CONFLICT (token_id, host) DO UPDATE SET account_id = excluded.account_id`).bind(token.id, id, token.account, MAX_TOKEN_HOSTS).run();
@@ -322,7 +380,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (unsure) { await this.fail(ws, now2, 4408, UNSURE); return; }
     if (!still) { await this.fail(ws, now2, 4403, "not admitted: the token was revoked"); return; }
     for (const old of this.live("host")) if (old !== ws && this.att(old).state === "registered") { this.set(old, { ...(this.att(old) as HostAtt), state: "closed" }); close(old, 4409, "replaced by a newer registration"); }
-    this.set(ws, { ...a, state: "registered", by: undefined, pub: b64u(pub), account: who.account, tokenId: who.id });
+    this.set(ws, { ...a, state: "registered", by: undefined, pub: b64u(pub), account: who.account, tokenId: who.id, seen: Date.now() });
     ws.send(JSON.stringify({ t: "ok", id }));
     const t = Math.floor(Date.now() / 1000);
     this.ctx.waitUntil(this.env.SHARE_DB!.prepare("UPDATE relay_tokens SET last_used = ?1, last_host = ?2 WHERE id = ?3").bind(t, id, who.id).run().catch(() => {}));
@@ -364,13 +422,16 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (open >= this.L.pipesPerId) return no(4429, "too many pipes");
     if (!(await this.take())) return no(4430, "pipes opened too fast: try again shortly");
     // (the last wait before the pipe is open.  The host was registered before it, so it's in its token's list of hosts, and
-    // a revoke of the client's token, which asks every host its account's tokens list, reaches this object)
+    // a revoke of the client's token, or the end of its session, which asks every host its account's tokens list, reaches
+    // this object: either it finds the socket, or it came before this look, which then sees it)
     let live = true;
+    // (a socket the Worker opened without saying which session, during a deploy: it comes again)
+    if (a.session && !this.env.HOST_RELAY_SELF) { try { if (a.sid === undefined) unsure = true; else live = !!(await sessionLive(this.env, a.sid, a.session)); } catch { unsure = true; } }
     if (who.id) { try { live = !!(await tokenById(this.env, who.id)); } catch { unsure = true; } }
     now = this.att(ws) as ConnAtt;
     if (now.state !== "checking") { this.pre.delete(ws); return; }
     if (unsure) return no(4408, UNSURE);
-    if (!live) return no(4403, "not admitted: the token was revoked");
+    if (!live) return no(4403, who.id ? "not admitted: the token was revoked" : "not admitted: sign in");
     if (this.registered() !== h) return no(4404, "host not connected");
     // (on a self-hosted site: the session still live now, whatever happened since the Worker checked it)
     const end = this.sessionEnd(now);
@@ -379,7 +440,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     const t = Date.now();
     // (hostToken: the token of the registration it's admitted under, so that token's revoke ends it, whatever becomes of
     // that registration)
-    this.set(ws, { ...now, state: "open", by: t + this.L.acceptMs, pipe, account, hostToken: (this.att(h) as HostAtt).tokenId, taken: false, openedAt: t, last: t, up: 0, down: 0, reads: { client: r.reads === 1 }, flow: { up: { read: 0 }, down: { read: 0 } } });
+    this.set(ws, { ...now, state: "open", by: t + this.L.acceptMs, pipe, account, hostToken: (this.att(h) as HostAtt).tokenId, taken: false, openedAt: t, last: t, seen: t, up: 0, down: 0, reads: { client: r.reads === 1 }, flow: { up: { read: 0 }, down: { read: 0 } } });
     const pre = this.pre.get(ws);
     this.pre.delete(ws);
     if (pre?.msgs.length) await this.hold(ws, this.att(ws) as ConnAtt, pre.msgs);
@@ -387,7 +448,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     h.send(JSON.stringify({ t: "open", pipe }));
     // (a client's token is used by the pipe it opens, as a host's by its registration: written once a minute at most)
     if (who.id) { const s = Math.floor(t / 1000); this.ctx.waitUntil(this.env.SHARE_DB!.prepare("UPDATE relay_tokens SET last_used = ?1 WHERE id = ?2 AND (last_used IS NULL OR last_used <= ?1 - 60)").bind(s, who.id).run().catch(() => {})); }
-    await this.arm(Math.min(t + this.L.acceptMs, end ?? Infinity));
+    await this.arm(Math.min(t + this.L.acceptMs, t + this.L.recheckMs, end ?? Infinity));
   }
 
   async accept(ws: WebSocket, a: AcceptAtt, m: string | ArrayBuffer) {
@@ -609,6 +670,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   }
   /** Deadlines and idle pipes: what's due is closed, and the alarm is set for the next one due. */
   async alarm() {
+    await this.recheck();
     const now = Date.now();
     let next = Infinity;
     this.watched = Infinity;
@@ -627,6 +689,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       const end = a.k === "connect" && a.state === "open" ? this.sessionEnd(a) : undefined;
       if (end === null) { await this.endPipe((a as ConnAtt).pipe!, 4403, "not admitted: the session ended"); continue; }
       if (end !== undefined) next = Math.min(next, end);
+      // (when its admission is looked at again)
+      next = Math.min(next, this.lookAt(a) ?? Infinity);
       if (a.k === "connect" && a.state === "open" && a.taken) {
         const due = (a.last ?? now) + this.L.pipeIdleMs;
         if (due <= now) { await this.endPipe(a.pipe!, 4408, "idle"); continue; }

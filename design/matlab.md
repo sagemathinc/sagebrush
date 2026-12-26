@@ -984,6 +984,23 @@ since it compares against the committed outputs.
   - `spy`'s label is `nz = 5` (Octave: `nnz = 5`);
   - single sparse matrices are MATLAB's alone.
 
+- **Comma-separated lists:** `c{:}` or `s.f` with several values is an error
+  as an operand, a condition, or what `for`, `switch` and `case` take. The
+  page rules it out for all of these but the arithmetic operators, where
+  Octave refuses it. In a condition or a `switch`, Octave silently takes
+  the `else` or `otherwise` branch.
+
+**Open:** `nargin` inside an anonymous function. In
+`function r = f(a, b), g = @(varargin) nargin; r = g(1, 2, 3); end`, `f(1)`
+gives 1, the count of `f`; Octave gives 3, the anonymous function's. MATLAB's
+page speaks of the function being executed and doesn't name anonymous ones, so
+this stays until a page or a real script settles it.
+
+**Not checked:** the comparison of December 2026 with Octave and MATLAB's pages
+did not reach nested functions, `arguments` blocks, generated programs, or
+functions that call back a function they are given (the solvers, `cellfun`'s
+options). Differences may remain there.
+
 Where MATLAB's behaviour is not documented and no published output shows
 it, Sagebrush follows Octave, which aims at MATLAB compatibility. For
 example, `num2str` of an integer matrix with negative numbers: its columns
