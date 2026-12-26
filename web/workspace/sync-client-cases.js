@@ -5629,6 +5629,10 @@ async function s5SidebarLine() {
   const line = W.sidebarLine({ state: "offline", waiting: 2 }, now, { waiting: 3, stopped: 1 });
   check(line === "Offline: 2 changes and edits in 3 notebooks wait · 1 notebook can't sync" && W.sidebarLine({ state: "off", used: true }, now, { waiting: 3, stopped: 1 }) === "Sync off", "sidebar line: the notebooks' words while on, none when off: " + J(line));
   let state = "offline", reads = 0, answer = { ids: ["n1", "n2", "n3"], over: false };
+  const nbLine = (nb) => W.sidebarLine({ state: "synced", lastSynced: now }, now, nb), at = { waiting: 0, stopped: 0 };
+  const words = [nbLine({ ...at, waiting: 3, full: 1 }), nbLine({ ...at, behind: 1 }), nbLine({ ...at, behind: 2, unsure: 1 }), nbLine({ ...at, unsure: 1 }), nbLine({ ...at, waiting: 1, behind: 1 }), nbLine({ ...at, stopped: 1 }), nbLine({ ...at, unknown: true })];
+  check(J(words) === J(["Storage full: edits in 3 notebooks wait", "Edits made on another device before encryption aren't here yet. Open Sagebrush there once.", "Edits made on another device before encryption aren't here yet (2 notebooks). Open Sagebrush there once.", "Edits made on another device before encryption may not be here yet. Open Sagebrush there once.", "Syncing edits in 1 notebook…", "1 notebook can't sync · the rest synced · just now", "Notebooks not checked · files synced just now"]), "sidebar line: notebooks the server has no room for, and those that lack, or may lack, another device's edits: never Synced alone: " + J(words));
+  check(W.sidebarTitle({ state: "synced" }, { ...at, behind: 1 }).startsWith(words[1]) && /storage is full/.test(W.sidebarTitle({ state: "synced" }, { ...at, waiting: 1, full: 1 })) && W.sidebarTitle({ state: "synced" }, at) === undefined && /^1 notebook can't sync/.test(W.sidebarTitle({ state: "synced" }, { ...at, stopped: 1, behind: 1 })) && /isn't known/.test(W.sidebarTitle({ state: "synced" }, { ...at, unknown: true })), "sidebar line: its tooltip has the whole of it, as the line is cut short there");
   const fake = { view: () => ({ s: { state } }), stoppedDocs: () => ["n3"] };
   const read = async () => { reads++; if (answer === "fail") throw new Error("x"); return answer; };
   const r = {};
@@ -5638,6 +5642,14 @@ async function s5SidebarLine() {
   answer = "fail"; r.failed = await W.readNotebooks(fake, read);
   r.none = await W.readNotebooks({ view: () => ({ s: { state: "synced" } }), stoppedDocs: () => [] }, read);
   check(J(r.offline) === J({ waiting: 2, stopped: 1 }) && J(r.synced) === J({ waiting: 0, stopped: 1 }) && r.syncedReads === 0 && J(r.over) === J({ waiting: 0, stopped: 1, unknown: true }) && J(r.failed) === J({ waiting: 0, stopped: 1, unknown: true }) && r.none === undefined, "readNotebooks: offline counted less the stopped; synced reads nothing, the stopped said; over and failed unknown; nothing to say, none: " + J(r));
+  // (on a page that syncs notebooks' contents, synced is Files alone: the notebooks still going up are read, and said)
+  state = "synced"; answer = { ids: ["n1", "n3"], over: false };
+  let place;
+  const page = { ...fake, docPlace: () => "acct:1" }, read2 = async (p) => { place = p; return answer; };
+  const busy = await W.readNotebooks(page, read2), says = W.sidebarLine({ state: "synced", lastSynced: now }, now, busy);
+  answer = { ids: ["n3"], over: false };
+  const done = W.sidebarLine({ state: "synced", lastSynced: now }, now, await W.readNotebooks(page, read2));
+  check(place === "acct:1" && says === "1 notebook can't sync · Syncing edits in 1 notebook…" && done === "1 notebook can't sync · the rest synced · just now", "sidebar line: Files synced, notebooks still going up: not Synced until they are: " + J([says, done]));
   // (the Files sidebar, mounted: its line reads the owner's view and the notebooks; a stopped notebook is said there)
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "e"));
@@ -5707,7 +5719,7 @@ async function s5Notebooks() {
     off: W.foot({ state: "off" }, now, 1, { waiting: 1, stopped: 1 }),
     before: W.foot({ state: "offline", waiting: 1 }, now),
   };
-  check(words.both === "Offline: 2 changes and edits in 3 notebooks wait" && words.one === "Offline: edits in 1 notebook wait" && words.unknown === "Offline: 2 changes and notebook edits wait" && words.none === "Offline: 0 changes wait" && words.syncing === "Syncing 1 change and edits in 2 notebooks…" && words.stopped === "Synced · 1 notebook can't sync" && words.all === `Offline: 1 change and edits in 1 notebook wait · 2 notebooks can't sync · 2 changes couldn't sync (see "the server refused" below)` && words.off === "Sync off" && words.before === "Offline: 1 change wait" && !/patch/.test(J(words)), "notebooks: the foot's words: " + J(words));
+  check(words.both === "Offline: 2 changes and edits in 3 notebooks wait" && words.one === "Offline: edits in 1 notebook wait" && words.unknown === "Offline: 2 changes and notebook edits wait" && words.none === "Offline: 0 changes wait" && words.syncing === "Syncing 1 change and edits in 2 notebooks…" && words.stopped === "1 notebook can't sync · the rest synced" && words.all === `Offline: 1 change and edits in 1 notebook wait · 2 notebooks can't sync · 2 changes couldn't sync (see "the server refused" below)` && words.off === "Sync off" && words.before === "Offline: 1 change wait" && !/patch/.test(J(words)), "notebooks: the foot's words: " + J(words));
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "e"));
   const owner = W.SyncOwner.of(w), view = owner.view, stoppedDocs = owner.stoppedDocs;
@@ -5738,7 +5750,7 @@ async function s5Notebooks() {
     const over = await drawn("offline");
     answer = "fail";
     const failed = await drawn("offline");
-    check(off1 === "Sync is on: Offline: 2 changes and edits in 2 notebooks wait · 1 notebook can't sync" && r1 >= 1 && syn === "Sync is on: Synced · 1 notebook can't sync" && r2 === r1 && over === "Sync is on: Offline: 2 changes and notebook edits wait · 1 notebook can't sync" && failed === over, "notebooks: the panel's foot: offline counted less the stopped, synced read nothing, over and failed say \"notebook edits\": " + J({ off1, syn, over, failed, reads: [r1, r2] }));
+    check(off1 === "Sync is on: Offline: 2 changes and edits in 2 notebooks wait · 1 notebook can't sync" && r1 >= 1 && syn === "Sync is on: 1 notebook can't sync · the rest synced" && r2 === r1 && over === "Sync is on: Offline: 2 changes and notebook edits wait · 1 notebook can't sync" && failed === over, "notebooks: the panel's foot: offline counted less the stopped, synced read nothing, over and failed say \"notebook edits\": " + J({ off1, syn, over, failed, reads: [r1, r2] }));
   } finally {
     owner.view = view;
     owner.stoppedDocs = stoppedDocs;

@@ -57,6 +57,18 @@ export async function keptOut(tx: IDBTransaction, ns: string): Promise<Set<strin
   return out;
 }
 
+/** Whether notebook `id`'s contents stay off the account at `ns`: kept so (above), or deleted for good, by the account's
+ * list as this browser has read it.  An end-to-end encrypted account's server can't read that list, so it takes and serves
+ * a deleted notebook's document as any other: a browser that was offline then may still send it, once, before it reads
+ * that it is gone, and no other asks for it. (One this browser is making or bringing back is not gone.) */
+export async function offAccount(tx: IDBTransaction, ns: string, id: string): Promise<boolean> {
+  if ((await keptOut(tx, ns)).has(id)) return true;
+  const gp = genPrefix(ns, ((await req(tx.objectStore("meta").get(genKey(ns)))) as number | undefined) ?? 0);
+  if (!((await req(tx.objectStore("syncIndex").get([gp, id]))) as { gone?: true } | undefined)?.gone) return false;
+  const recs = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as { op: { op: string } }[];
+  return !recs.some((r) => ["adopt", "create", "restore", "duplicate"].includes(r.op.op));
+}
+
 // (the fields a notebook's record, and a cell of it, have before anyone does anything: another one is a change)
 const RECORD = new Set(["id", "name", "mode", "cells", "rev", "updated", "historyAutosaveId", "j", "hash", "unjournaled", "at", "from", "proof"]);
 const CELL = new Set(["id", "type", "code", "outputs", "n"]);
@@ -104,13 +116,14 @@ async function asMade(w: Workspace, e: Entry | undefined, first = false): Promis
   // edit taken back, or a run, left more)
   const hdb = await openHistoryDb();
   try {
-    const [own, synced, { slot }, { cursor }] = await inTx(hdb, "history", "readonly", (tx) => {
+    const [own, synced, { slot, wire }, { cursor }] = await inTx(hdb, "history", "readonly", (tx) => {
       const st = tx.objectStore("history"), count = (a: string, b: string) => req(st.count(IDBKeyRange.bound([a, ""], [b, "\uffff"])));
       return Promise.all([count(e.ref!, e.ref!), count(e.ref! + ":s", e.ref! + ":s\uffff"), readSync(st, e.ref!), readCursor(st, e.ref!)]);
-    }) as [number, number, { slot: any }, { cursor: unknown }];
+    }) as [number, number, { slot: any; wire: unknown }, { cursor: unknown }];
     // (the page's own first save may come after sync is turned on and before this look, and make that root: it is this
-    // browser's alone while its first client has claimed nothing, which comes before any send, and nothing was pulled)
-    const here = !synced || (slot?.gen === 1 && slot.claimed === null && cursor === null);
+    // browser's alone while its first client has claimed nothing, which comes before any send, nothing was pulled, and
+    // it goes as no other document (one that synced before: rows.js goesAs))
+    const here = !synced || (slot?.gen === 1 && slot.claimed === null && cursor === null && !wire);
     return own <= 1 && synced <= 1 && own + synced > 0 && (!first || here);
   } finally { hdb.close(); }
 }
