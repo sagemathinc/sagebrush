@@ -167,15 +167,20 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             raise ValueError(f"could not broadcast input array from shape ({n},) into shape {v0.shape}")
         if not v0.any():
             raise ArpackError(-9)
-    from ._arpack import iterate, _scores, _sort
+    from ._arpack import iterate, _scores, _sort, _start_vector
     _admit_work(16 * (4 * n * ncv + 8 * ncv * ncv + 6 * n), "Arnoldi iteration")
     dtype = np.dtype(A.dtype)
     if dtype.kind not in "fc":
         dtype = np.dtype(float)
+    # In single precision the projected problem of a nonsymmetric matrix is too inaccurate for its shifts, and an
+    # inverse can be wrong in every digit. So these are iterated in double precision, to the accuracy of the single one.
+    result, eps = dtype, np.finfo(dtype).eps
+    if dtype == np.float32 and not symmetric:
+        dtype = np.dtype(float)
     metric = None
     if sigma is None:
         if isinstance(A, LinearOperator):
-            op = A.matvec
+            op = A.matvec if dtype == result else lambda x: A.matvec(x.astype(result))
         else:
             op = lambda x: A @ x
     else:
@@ -201,14 +206,28 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
         else:
             op = solve
 
-    Q, z, v, r, it = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, v0,
-                             symmetric, rng, vectors, metric)
+    if dtype != result:
+        if v0 is None:
+            rng = np.random.default_rng(rng)
+            v0 = _start_vector(rng, n, dtype)
+        # An eigenvector that the start is exactly orthogonal to (a graph's, by its symmetry) is found through the
+        # rounding of single precision only: so the start gets an error of that size.
+        v0 = np.asarray(v0, dtype=dtype).reshape(n)
+        v0 = v0 + eps * abs(v0).max() * np.random.default_rng(0).uniform(-1., 1., n)
+    Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, v0,
+                                   symmetric, rng, vectors, eps, metric)
+    if dtype != result and not (done and len(z) >= k):
+        # Without the noise of single precision some restarts go round in a circle: again, one product further on.
+        Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, op(v0),
+                                       symmetric, rng, vectors, eps, metric)
+    # (a conjugate pair at the cut makes k+1 wanted: k of them alone are not enough, as in ARPACK)
     count = len(z)
+    done = done and count >= k
     w = _original(z, sigma, mode)
     # SEUPD sorts transformed results back into algebraic order. NEUPD
     # with vectors retains Schur block order, without them it uses the
     # final AUPD ranking. Never split a real conjugate block in AUPD.
-    if symmetric and (vectors or count < k or sigma is not None or which == "BE"):
+    if symmetric and (vectors or not done or sigma is not None or which == "BE"):
         idx = np.argsort(w)
     elif count > k:
         scores = _scores(_transform(w, sigma, mode), which, real)
@@ -220,7 +239,7 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
     else:
         idx = np.arange(count)
     w = w[idx]
-    if count and (vectors or count < k):
+    if count and (vectors or not done):
         # SEUPD applies the Q factor of the selected tridiagonal
         # eigenvectors. Purify shifted Ritz vectors with the residual.
         projected = v[:, idx]
@@ -235,7 +254,11 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
         if sigma is not None:
             denominator = z[idx] - 1. if mode == "buckling" else z[idx]
             v += np.outer(r, projected[-1] / denominator)
-    if count < k:
+    if dtype != result:
+        w = w.astype(np.complex64)
+        if count and (vectors or not done):
+            v = v.astype(np.complex64)
+    if not done:
         if not count:
             w, v = np.zeros(0), np.zeros((n, 0))
         raise ArpackNoConvergence(
