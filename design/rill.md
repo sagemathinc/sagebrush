@@ -223,6 +223,13 @@ environment; part 2), environments that aren't new.env()'s, the global one, base
 function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
 end at base or the empty environment.
 
+The search path for the parts (`sess.path`, envs.SearchPath): the environments between the global one and base, in
+search()'s order, each with its `.label`, a list a part may change. An environment put in or taken out counts at once,
+because lookups go through the list's own bindings (`Session.values`), one step for each environment; `<<-` changes the
+variable where it is found (observed, R 4.5.3). R's own packages stand in the list by label only, since Rill doesn't
+keep their names apart from base's: their names are refused, taking one out or moving it is refused, and so is a name
+that an environment behind one of them shares with R. A refused change leaves the list as it was.
+
 Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
 
 ## 6. Lazy loading and size (the hardening review)
@@ -396,6 +403,12 @@ A1 establishes the invariants below, with their pins, before A2 starts.
 - **A handler that raises an R error** stops that frame's remaining handlers, and the error replaces the frame's outcome, as R does. Its text and order are recorded from the oracle in A1.
 - **A second Stop during a handler** stops the remaining handlers, and Stop propagates. The interrupted frame's handlers are never resumed.
 - **State.** Variables bound before Stop are kept, as in the other modes.
+- **A part's exit code.** A part that keeps the exit code itself puts its record on the frame (`.on_exit`) and gives the session one generator, `leave_frame(sess, frame, passing)`. The evaluator runs it on its own stack when such a frame ends: at a normal return, `return()`, an R error, a jump, and at Stop, which goes on afterwards. `passing` says whether something goes on beyond the frame. `frame.exits`, the evaluator's own list, isn't run at Stop yet; a part's code is.
+- **Jumps.** `return()`, `break`, `next` and a part's `Jump` to a target of a running call are one kind of exception. The frames on the way are left as above, and a part's generator sees the jump at its `yield`, so that it can do its last work. This holds in every nested `evaluate()` too (`sess.apply()`, a replacement function, `mget()`): the frames there are left before the exception goes on. A part has to let a jump go on; if its call ends with a value although one was raised in it, the program is refused ("Sagebrush's R made a mistake: return() was lost in the call of f()"). Only a jump to the part's own target may end there. A jump to a call that is over is refused before any frame is left.
+- **Errors at a part's `yield`.** An R error on its way out is raised in each generator of a part it passes, at its `yield`, innermost first and in one order with `tryCatch()`'s handlers, after everything in between has been left. A generator that returns has made the error into its call's value, one that yields goes on, and one that raises sends that error outward. Rill's own generators are closed, as before. Stop and `NotSupported` are never raised there: they close the generator, so its `finally` runs.
+- **The running calls.** `sess.running` is a tuple of the frames of the program's functions that run, oldest first, a function that is evaluating an argument among them. It is made from the evaluator's stacks when it is asked for, so an ordinary call pays nothing. Rill's own functions have no frame, also where R's are closures (`mean(f())`), so a place in the tuple isn't always R's frame number.
+- **What a frame keeps for the parts.** `frame.args` and `frame.note` are let go when the call ends, however it ends, since a closure may keep the frame for long and a value the function has overwritten would stay with it. While the call runs they are kept only if a part is registered: nobody else can ask for them.
+- **A name for a function the user gave.** `Run(..., name=)` gives the formal the function came in under. An error in the function then says `Error in f :` and has `f` on the "Calls:" line, the name alone. The frame's call and a warning's stay the call the part gave.
 
 ### 8.3 Replacement is transactional
 
@@ -449,7 +462,7 @@ Every allocation or growth site follows one discipline, a real refusal in every 
 1. **Size first.** Lengths, dimension products and byte counts are computed in Python integers, which can't overflow, before anything is allocated. A product past the host's limits (`matrix(0, 2^31, 2^31)`) is refused at that point.
 2. **Charge the peak live storage** of the operation: the old value, the new or staging value, masks, index vectors, coercion temporaries and attributes. Per-element costs per storage kind (Python list of floats, NumPy array, strings) are measured per host in A1.
 3. **Reserve, then release.** The charge is reserved against the session's allowance before allocating, and released in `finally` when the operation's temporaries die.
-   - Where a host can't measure its memory (the browser's JavaScript heap today, as design/matlab.md records), Rill uses fixed, explicit caps instead: per object, per session and per operation's work. They are registered in the limits census and named in the refusal (`_memguard.memory_guard(..., fixed=True)` or `unmeasured=`).
+   - Where a host can't measure its memory (the browser's JavaScript heap today, as design/matlab.md records), Rill uses fixed, explicit caps instead: per object, per session and per operation's work. They are registered in the limits census and named in the refusal (`_memguard.memory_guard(..., fixed=True)` or `unmeasured=`). A program is read there up to 1,048,576 characters of source, which takes at most 0.7 GB; where memory is measured, 700 bytes a character must be free.
    - Native and Wasm allocations go through the engine's own ledger.
    - One reading of the host's memory serves the small reservations of a loop: for 1 MiB of them together, or 0.05 seconds. Each reservation the check applies to is compared with that reading less what is open and what was given back since; a refusal always rests on a reading just taken, and so does a reservation above 1 MiB and the next one checked after it. A reservation of up to 1 MiB with nothing else open isn't checked, as before (`_rill/mem.py`).
 4. **The message.** Refusals raise `SagebrushMemoryError` (lib/_memguard.py's one guard type). Rill maps it to R's own allocation-failure message, recorded from the oracle in A1, keeping Sagebrush's detail (need, allowance) on a following line.

@@ -24,4 +24,6 @@ The authors are AI models. They may have seen R's own code in training, and say 
 - **OUT**, **replaced**: a step that is no longer in the code. The row stays, so that the numbers keep their meaning.
 - **TASK.md**, **QUESTIONS.md**, **PROPOSALS.md**, **CHANGES.md**, the second readers' reports (`check/`, `report.md`), earlier versions (`previous/`) and the scripts named beside them are working papers that aren't kept here.
 
+`common/DIFFERENCES.md` belongs to no function: it names what the evaluator itself refuses, for all of them.
+
 Two files have other names here: `variance.py` is `spread.py`, and `quantile.py` is `quantiles.py`.
