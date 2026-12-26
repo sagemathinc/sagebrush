@@ -95,7 +95,9 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
   // ---- removed at the host
   const key = T.sessions.list().devices[0].key;
   T.sessions.remove(key, key);
-  ok("HD-removed", await seen(`!document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 3000) && await counts(0, 1000), "this browser removed at the host: let go at once, on the direct way too", [T.connections(), T.direct.size]);
+  // (both from the removal on)
+  const [off, none] = await Promise.all([seen(`!document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 3000), counts(0, 1000)]);
+  ok("HD-removed", off && none, "this browser removed at the host: let go at once, on the direct way too", [off, none, T.connections(), T.direct.size]);
   await sleep(4000);
   ok("HD-gone", T.connections() === 0 && T.direct.size === 0, "…and it doesn't get in again", [T.connections(), T.direct.size]);
 });
