@@ -502,7 +502,7 @@ def _matplotlib(line):
 
 
 
-# (%config: Jupyter's InlineBackend.figure_format(s), as the way figures are shown, lib/_graphics.py figures: 'svg'
+# (%config: Jupyter's InlineBackend.figure_format(s), as the way figures are shown, lib/_figures.py: 'svg'
 # is "svg", 'png' or 'retina' (or 'png2x') is "png", a PNG always being drawn at twice the size, and both are "both".
 # As IPython's: the value is evaluated in the notebook's namespace, and a format it can't show or another
 # configurable isn't an error, only said)
@@ -511,7 +511,7 @@ _FORMAT_NAMES = {"png": "png", "svg": "svg", "retina": "png", "png2x": "png"}
 
 def _config(line):
     import re
-    import _graphics
+    import _figures
     m = re.match(r"\s*Sagebrush\.compile_loops\s*(?:=\s*(.+?)\s*)?$", line, re.S)
     if m is not None:
         import _njit
@@ -539,7 +539,7 @@ def _config(line):
               % ", ".join(repr(n) for n in bad), file=sys.stderr)
         return
     kinds = {_FORMAT_NAMES[n.lower()] for n in names}
-    _graphics.figures("both" if len(kinds) == 2 else kinds.pop())
+    _figures.figures("both" if len(kinds) == 2 else kinds.pop())
 
 
 def _no_shell(line):

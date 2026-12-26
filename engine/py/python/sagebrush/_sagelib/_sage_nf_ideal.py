@@ -1432,11 +1432,8 @@ class IdealFactorization(_FactorizationOrder, list):
         False
         sage: L.<b> = NumberField(polygen(QQ, 'x')^3 - 2); F, G = L.ideal(2).factor(), L.ideal(b).factor(); F == G
         False
-        sage: try:
-        ....:     F < G
-        ....: except NotImplementedError:
-        ....:     print("no answer")
-        no answer
+        sage: F < G, G < F
+        (False, True)
     """
     def value(self):
         """Multiply the prime ideal powers.
@@ -1453,7 +1450,17 @@ class IdealFactorization(_FactorizationOrder, list):
             value *= P ** e
         return value
 
-    _latex_container = True  # (latex() writes it as a list, as before; not yet as Sage writes it)
+    def _latex_(self):
+        from _sage_poly import _latex_factorization
+        from _sage_expr import latex
+        powers = []
+        for ideal, exponent in self:
+            generators = ", ".join(str(latex(v)) for v in ideal.gens_reduced())
+            base = r"\left(%s\right)" % generators
+            if generators.startswith("-") and " + " not in generators and " - " not in generators:
+                base = "(%s)" % base
+            powers.append((base, exponent))
+        return _latex_factorization(powers) if powers else "1"
 
     def _order_ideals(self, other):
         """-1, 0 or 1: Sage 10.10 compares the ideals' Hermite forms row by row.
@@ -1465,7 +1472,11 @@ class IdealFactorization(_FactorizationOrder, list):
         if list(self) == list(other):
             return 0
         if any(e < 0 for F in (self, other) for _, e in F):
-            raise NotImplementedError("the order of fractional ideals that are not integral is not available in sagebrush yet")
+            import math
+            a, b = self.value(), other.value()
+            d = math.lcm(*(_denominator([x._c for x in I._rows()]) for I in (a, b) if hasattr(I, "_rows")))
+            K = (self or other)[0][0]._K
+            return K.ideal(d * a).factor()._order_ideals(K.ideal(d * b).factor())
 
         def key(F):
             least, m = {}, 1
@@ -1495,8 +1506,10 @@ def _hermite_rest(I, m):
     is the generator. Other fields are refused."""
     K = I._K
     index = K._nfdata()["index"]
+    if K.degree() != 2 and index == 1:
+        return tuple(tuple(x._c) for x in _lattice(K, I._rows(), lower=True))
     if K.degree() != 2 or K._f[1] and (index != 1 or abs(K._f[1]) != 1):
-        raise NotImplementedError("the order of two ideals with the same least integer is not available over %r in sagebrush yet" % (K,))
+        raise NotImplementedError("Cannot order ideals with the same least integer over %r. Compare their lattice bases explicitly." % K)
     x, y = _lattice(K, I._rows(), lower=True)[1]._c
     b = x + y * index / 2 if not K._f[1] and K.discriminant() % 2 else x
     return b % m, I.norm() / m
