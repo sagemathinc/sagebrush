@@ -1,0 +1,84 @@
+Rational Field | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Rational Field | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Rational Field | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Rational Field | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Rational Field | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Rational Field | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Integer Ring | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Integer Ring | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Integer Ring | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Integer Ring | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Integer Ring | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Integer Ring | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Finite Field of size 7 | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Finite Field of size 7 | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Finite Field in c of size 3^2 | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Finite Field in c of size 3^2 | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Finite Field in c of size 3^2 | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Finite Field in c of size 3^2 | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Finite Field in c of size 3^2 | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Finite Field in c of size 3^2 | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Ring of integers modulo 6 | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Ring of integers modulo 6 | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Ring of integers modulo 6 | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Ring of integers modulo 6 | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Ring of integers modulo 6 | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Ring of integers modulo 6 | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in d with defining polynomial t^3 - 2 | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in d with defining polynomial t^3 - 2 | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Number Field in d with defining polynomial t^3 - 2 | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in d with defining polynomial t^3 - 2 | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in d with defining polynomial t^3 - 2 | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Number Field in d with defining polynomial t^3 - 2 | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in l with defining polynomial t^2 - 7 over its base field | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in l with defining polynomial t^2 - 7 over its base field | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Number Field in l with defining polynomial t^2 - 7 over its base field | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in l with defining polynomial t^2 - 7 over its base field | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in l with defining polynomial t^2 - 7 over its base field | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Number Field in l with defining polynomial t^2 - 7 over its base field | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in m with defining polynomial t^2 - 11 over its base field | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in m with defining polynomial t^2 - 11 over its base field | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Number Field in m with defining polynomial t^2 - 11 over its base field | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in m with defining polynomial t^2 - 11 over its base field | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Number Field in m with defining polynomial t^2 - 11 over its base field | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Number Field in m with defining polynomial t^2 - 11 over its base field | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Algebraic Real Field | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Algebraic Real Field | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Algebraic Real Field | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Algebraic Real Field | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Algebraic Real Field | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Algebraic Real Field | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Symbolic Ring | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Symbolic Ring | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Symbolic Ring | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Symbolic Ring | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Symbolic Ring | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Symbolic Ring | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Univariate Polynomial Ring in u over Rational Field | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Univariate Polynomial Ring in u over Rational Field | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Univariate Polynomial Ring in u over Rational Field | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Univariate Polynomial Ring in u over Rational Field | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Univariate Polynomial Ring in u over Rational Field | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Univariate Polynomial Ring in u over Rational Field | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Multivariate Polynomial Ring in u, v over Rational Field | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Multivariate Polynomial Ring in u, v over Rational Field | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Multivariate Polynomial Ring in u, v over Rational Field | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Multivariate Polynomial Ring in u, v over Rational Field | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Multivariate Polynomial Ring in u, v over Rational Field | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Multivariate Polynomial Ring in u, v over Rational Field | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Power Series Ring in q over Rational Field | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Power Series Ring in q over Rational Field | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Power Series Ring in q over Rational Field | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Power Series Ring in q over Rational Field | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Power Series Ring in q over Rational Field | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Power Series Ring in q over Rational Field | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Univariate Polynomial Ring in w over Number Field in l with defining polynomial t^2 - 7 over its base field | zero None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Univariate Polynomial Ring in w over Number Field in l with defining polynomial t^2 - 7 over its base field | zero '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Univariate Polynomial Ring in w over Number Field in l with defining polynomial t^2 - 7 over its base field | zero {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Univariate Polynomial Ring in w over Number Field in l with defining polynomial t^2 - 7 over its base field | x + 1 None False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+Univariate Polynomial Ring in w over Number Field in l with defining polynomial t^2 - 7 over its base field | x + 1 '0' False False True TypeError TypeError TypeError - TypeError TypeError TypeError
+Univariate Polynomial Ring in w over Number Field in l with defining polynomial t^2 - 7 over its base field | x + 1 {} False False True TypeError TypeError TypeError TypeError TypeError TypeError TypeError

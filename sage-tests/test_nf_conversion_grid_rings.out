@@ -1,14 +1,14 @@
-FU I ValueError | False
-FU SR(I) ValueError | False
-FU 2I+1 ValueError | False
+FU I TypeError | False
+FU SR(I) TypeError | False
+FU 2I+1 TypeError | False
 FU sqrt5 s False False False | True
 FU sqrt-3 TypeError | False
 FU pi TypeError | False
 FU SR(2) 2 False False False | True
-FU Ix ValueError | False
-FU x+y NotImplementedError | NotImplementedError
+FU Ix TypeError | False
+FU x+y NotImplementedError | False
 FU s5x s*x False False False | True
-FU s-3y NotImplementedError | NotImplementedError
+FU s-3y TypeError | False
 FU AA2 2 False False False | True
 FU AA5r s False False False | True
 FU QI TypeError | False
@@ -96,9 +96,9 @@ FJU sqrt-3 TypeError | False
 FJU pi TypeError | False
 FJU SR(2) 2 False False False | True
 FJU Ix i*x False False False | True
-FJU x+y NotImplementedError | NotImplementedError
+FJU x+y NotImplementedError | False
 FJU s5x TypeError | False
-FJU s-3y NotImplementedError | NotImplementedError
+FJU s-3y NotImplementedError | False
 FJU AA2 2 False False False | False
 FJU AA5r TypeError | False
 FJU QI i False False False | True
@@ -163,7 +163,7 @@ FJQ P3 3 False False False | False
 FJQ B3 3 False False False | False
 FJQ Pcut TypeError | False
 FJQ q TypeError | False
-FJQ f (-1/2*i + 1/2) False False False | False
+FJQ f 1/(x + 1) False False False | False
 FJQ f3 3 False False False | False
 FJQ v (6*i + 5) False False False | False
 FJQ w (2*i + 1) False False False | False
@@ -179,16 +179,16 @@ FJQ r 2/3 False False False | True
 FJQ s2x TypeError | False
 FJQ px TypeError | False
 PS I ValueError | False
-PS SR(I) ValueError | False
+PS SR(I) TypeError | False
 PS 2I+1 ValueError | False
 PS sqrt5 s False False False | False
 PS sqrt-3 TypeError | False
 PS pi TypeError | False
 PS SR(2) 2 False False False | False
-PS Ix NotImplementedError | False
-PS x+y NotImplementedError | False
-PS s5x NotImplementedError | False
-PS s-3y NotImplementedError | False
+PS Ix TypeError | False
+PS x+y TypeError | False
+PS s5x TypeError | False
+PS s-3y TypeError | False
 PS AA2 2 False False False | False
 PS AA5r s False False False | False
 PS QI TypeError | False
@@ -221,8 +221,8 @@ PS point TypeError | False
 PS wide TypeError | False
 PS zero 0 True False False | False
 PS r 2/3 False False False | True
-PS s2x NotImplementedError | False
-PS px NotImplementedError | False
+PS s2x TypeError | False
+PS px TypeError | False
 JS I i False False False | True
 JS SR(I) i False False False | False
 JS 2I+1 2*i + 1 False False False | True
@@ -230,10 +230,10 @@ JS sqrt5 TypeError | False
 JS sqrt-3 TypeError | False
 JS pi TypeError | False
 JS SR(2) 2 False False False | False
-JS Ix NotImplementedError | False
-JS x+y NotImplementedError | False
-JS s5x NotImplementedError | False
-JS s-3y NotImplementedError | False
+JS Ix TypeError | False
+JS x+y TypeError | False
+JS s5x TypeError | False
+JS s-3y TypeError | False
 JS AA2 2 False False False | False
 JS AA5r TypeError | False
 JS QI i False False False | False
@@ -266,19 +266,19 @@ JS point TypeError | False
 JS wide TypeError | False
 JS zero 0 True False False | True
 JS r 2/3 False False False | True
-JS s2x NotImplementedError | False
-JS px NotImplementedError | False
+JS s2x TypeError | False
+JS px TypeError | False
 LS I ValueError | False
-LS SR(I) ValueError | False
+LS SR(I) TypeError | False
 LS 2I+1 ValueError | False
 LS sqrt5 s False False False | False
 LS sqrt-3 TypeError | False
 LS pi TypeError | False
 LS SR(2) 2 False False False | False
-LS Ix NotImplementedError | NotImplementedError
-LS x+y NotImplementedError | NotImplementedError
-LS s5x NotImplementedError | NotImplementedError
-LS s-3y NotImplementedError | NotImplementedError
+LS Ix TypeError | False
+LS x+y TypeError | False
+LS s5x TypeError | False
+LS s-3y TypeError | False
 LS AA2 2 False False False | True
 LS AA5r s False False False | True
 LS QI TypeError | False
@@ -311,8 +311,8 @@ LS point TypeError | False
 LS wide TypeError | False
 LS zero 0 True False False | False
 LS r 2/3 False False False | True
-LS s2x NotImplementedError | NotImplementedError
-LS px NotImplementedError | NotImplementedError
+LS s2x TypeError | False
+LS px TypeError | False
 LJ I i False False False | True
 LJ SR(I) i False False False | False
 LJ 2I+1 (2*i + 1) False False False | True
@@ -320,10 +320,10 @@ LJ sqrt5 TypeError | False
 LJ sqrt-3 TypeError | False
 LJ pi TypeError | False
 LJ SR(2) 2 False False False | False
-LJ Ix NotImplementedError | NotImplementedError
-LJ x+y NotImplementedError | NotImplementedError
-LJ s5x NotImplementedError | NotImplementedError
-LJ s-3y NotImplementedError | NotImplementedError
+LJ Ix TypeError | False
+LJ x+y TypeError | False
+LJ s5x TypeError | False
+LJ s-3y TypeError | False
 LJ AA2 2 False False False | False
 LJ AA5r TypeError | False
 LJ QI i False False False | True
@@ -356,8 +356,8 @@ LJ point TypeError | False
 LJ wide TypeError | False
 LJ zero 0 True False False | True
 LJ r 2/3 False False False | True
-LJ s2x NotImplementedError | NotImplementedError
-LJ px NotImplementedError | NotImplementedError
+LJ s2x TypeError | False
+LJ px TypeError | False
 Mat I ValueError | False
 Mat SR(I) TypeError | False
 Mat 2I+1 ValueError | False
@@ -365,10 +365,10 @@ Mat sqrt5 [s 0];[0 s] False False False | True
 Mat sqrt-3 TypeError | False
 Mat pi TypeError | False
 Mat SR(2) [2 0];[0 2] False False False | True
-Mat Ix NotImplementedError | NotImplementedError
-Mat x+y NotImplementedError | NotImplementedError
-Mat s5x NotImplementedError | NotImplementedError
-Mat s-3y NotImplementedError | NotImplementedError
+Mat Ix NotImplementedError | False
+Mat x+y NotImplementedError | False
+Mat s5x NotImplementedError | False
+Mat s-3y NotImplementedError | False
 Mat AA2 [2 0];[0 2] False False False | True
 Mat AA5r [s 0];[0 s] False False False | True
 Mat QI TypeError | False
@@ -401,8 +401,8 @@ Mat point TypeError | False
 Mat wide TypeError | False
 Mat zero [0 0];[0 0] True False False | False
 Mat r [2/3   0];[  0 2/3] False False False | True
-Mat s2x NotImplementedError | NotImplementedError
-Mat px TypeError | False
+Mat s2x NotImplementedError | False
+Mat px NotImplementedError | False
 JMat I [i 0];[0 i] False False False | True
 JMat SR(I) [i 0];[0 i] False False False | True
 JMat 2I+1 [2*i + 1       0];[      0 2*i + 1] False False False | True
@@ -410,10 +410,10 @@ JMat sqrt5 TypeError | False
 JMat sqrt-3 TypeError | False
 JMat pi TypeError | False
 JMat SR(2) [2 0];[0 2] False False False | True
-JMat Ix NotImplementedError | NotImplementedError
-JMat x+y NotImplementedError | NotImplementedError
-JMat s5x NotImplementedError | NotImplementedError
-JMat s-3y NotImplementedError | NotImplementedError
+JMat Ix NotImplementedError | False
+JMat x+y NotImplementedError | False
+JMat s5x NotImplementedError | False
+JMat s-3y NotImplementedError | False
 JMat AA2 [2 0];[0 2] False False False | False
 JMat AA5r TypeError | False
 JMat QI [i 0];[0 i] False False False | True
@@ -433,7 +433,7 @@ JMat P3 TypeError | False
 JMat B3 TypeError | False
 JMat Pcut TypeError | False
 JMat q TypeError | False
-JMat f [-1/2*i + 1/2            0];[           0 -1/2*i + 1/2] False False False | False
+JMat f TypeError | False
 JMat f3 [3 0];[0 3] False False False | False
 JMat v TypeError | False
 JMat w TypeError | False
@@ -446,8 +446,8 @@ JMat point TypeError | False
 JMat wide TypeError | False
 JMat zero [0 0];[0 0] True False False | True
 JMat r [2/3   0];[  0 2/3] False False False | True
-JMat s2x NotImplementedError | NotImplementedError
-JMat px TypeError | False
+JMat s2x NotImplementedError | False
+JMat px NotImplementedError | False
 Vec I TypeError | False
 Vec SR(I) TypeError | False
 Vec 2I+1 TypeError | False
@@ -572,7 +572,7 @@ Free f TypeError | False
 Free f3 TypeError | False
 Free v (5, 6) False False False | False
 Free w (1, 2) False False False | True
-Free mat TypeError | False
+Free mat ValueError | False
 Free None (0, 0) True False False | False
 Free text TypeError | False
 Free list (0, 0) True False False | False

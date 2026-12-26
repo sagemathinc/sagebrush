@@ -10,10 +10,13 @@
 
 **Conversions between fields**
 - A rational number lies in every number field: `CyclotomicField(8)(CyclotomicField(5)(3))` is 3 (Sage: TypeError), and `in` agrees.
-- In a tower, `T(V(t))` gives `t` back when the element has only a constant coordinate (Sage: TypeError).
+- In a tower an element goes down again, at every depth, when its upper coordinates are constant: with `L = D.extension(...)`, `D(L(d) + 1)` is `d + 1` and `L(d) in D` is True. Sage does it for some equations only and otherwise raises ValueError, TypeError or NotImplementedError. A coordinate that isn't constant is a ValueError, and `in` is False.
 - Residues are never lifted by arithmetic: `a^GF(5)(2)`, `divmod(a, GF(5)(2))` and `K['y'].gen() // GF(5)(2)` are TypeErrors.
-- p-adic numbers aren't turned into rational numbers: `K(Qp(5)(3))` is a TypeError.
 - Over an embedded field that doesn't contain it, a symbolic number is a ValueError. With an embedding given as a symbolic expression, or for `x^2 + 1` without one, the kind of error can differ from Sage's, and nothing is guessed.
+
+- A fraction in another variable is never evaluated at the generator of the field: `K(1/(z + 1))` is a TypeError (Sage puts the generator in for `z`).
+- `in` is False for an expression with a variable the ring doesn't have (Sage: NotImplementedError).
+- `None`, text, lists and tuples are operands of nothing: `K['x,y'](0) == None` is False also over a relative field.
 
 **Relative fields**
 - For nonmonic equations and for some steps above a relative field the absolute generator can be another one than Sage's. Its polynomial and both structure maps belong to the generator that is returned.

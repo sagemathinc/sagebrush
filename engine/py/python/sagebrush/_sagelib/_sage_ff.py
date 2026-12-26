@@ -5600,6 +5600,8 @@ class Polynomial_ff:
 
     # ---- arithmetic
     def _coerce(self, b):
+        if b is None or isinstance(b, (str, bytes, dict, set, frozenset)):
+            return None  # (R(None) is 0 when asked for; no operand becomes a number)
         R = self._ring
         nf = _sys.modules.get("_sage_nf")
         if nf is not None and nf._is_tower_field(R._base) and nf._residue_operand(b):

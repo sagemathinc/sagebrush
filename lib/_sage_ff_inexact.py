@@ -40,6 +40,8 @@ def sage_polynomial_class(B):
     without an embedding); None outside the families probed."""
     if _number_field(B):
         return SAGE_POLYNOMIAL_CLASSES[5]
+    if B.characteristic() == 0:
+        return None
     n, p = int(B.order()), int(B.characteristic())
     if n != p:
         return SAGE_POLYNOMIAL_CLASSES[4]

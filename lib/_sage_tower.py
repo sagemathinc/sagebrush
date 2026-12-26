@@ -477,6 +477,9 @@ class _TowerPolynomial:
         Explicit univariate conversion can rename generators. Arithmetic
         requires compatible variables and a common coefficient domain.
         """
+        if other is None or isinstance(other, (str, bytes, dict, set, frozenset)):
+            # (the ring reads '2', and None as 0, when asked; no operand becomes a number)
+            raise TypeError("unsupported operand type(s): %s and %s" % (type(self).__name__.lstrip("_"), type(other).__name__))
         R = self._ring
         if _is_series(other):
             import _sage_series_poly
