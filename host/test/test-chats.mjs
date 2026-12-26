@@ -19,7 +19,7 @@ import { VerbTable } from "../src/verbs.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, freePort, tempHome } from "./kit.mjs";
 
-const { ok, done } = check("chats");
+const { ok, done, part } = check("chats", { atOnce: 16 }); // (its parts mostly wait)
 const unhandled = [];
 process.on("unhandledRejection", (e) => unhandled.push(String(e?.message ?? e)));
 const home = tempHome();
@@ -45,6 +45,7 @@ const make = () => new Chats({
 });
 const finishedTurns = (l) => l.after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_finished");
 
+await part("the model", async () => {
 // ================= the model
 let C = make();
 const m = C.create("claude", "first");
@@ -257,10 +258,12 @@ C = new Chats({ dir, claude: { cwd: home, bin: () => join(STUBS, "claude"), mcp:
 ok(!C.get(x.id) && C.get(m.id) && logged.some((l) => l.includes(x.id) && /newer host/.test(l)), "a conversation whose log a newer host wrote: not opened (said in the log); the others are");
 ok(C.remove(m.id) === true && !C.get(m.id) && !existsSync(L3.dir) && readdirSync(join(dir, ".removed")).some((n) => n.startsWith(m.id)), "removing: gone from the list, its folder moved aside (not deleted)");
 C.stopAll();
+});
 
 // ================= what goes wrong (review round 1): a crash's cut line, removing a running conversation, choices and
 // a turn under way, all-or-nothing settings, storage that fails and comes back, and a catch-up page that fits
 {
+  await part("round 1: a cut line", async () => {
   // (1) a cut line is cut off on reopening, so later events start lines of their own and numbers are never reused
   const ld = join(home, "torn", "aaaaaaaaaaaaaaab");
   const meta = { id: "aaaaaaaaaaaaaaab", title: "", agent: "claude", created: 1, updated: 1, log: 1, session: randomUUID(), started: false };
@@ -273,6 +276,7 @@ C.stopAll();
   L2r.append("chat.message", { id: "e3", text: "three" });
   const L3r = new ConversationLog(ld);
   ok(L3r.last === 3 && L3r.after(0).map((e) => e.seq).join() === "1,2,3" && L3r.append("chat.message", { id: "e4", text: "four" }).seq === 4, "…events after it are kept on the next reopen, and numbering goes on from the last whole one (never reused)", L3r.after(0).map((e) => e.seq));
+  });
 
   const D = join(home, "chats-r1");
   const R = () => new Chats({
@@ -282,8 +286,9 @@ C.stopAll();
     account: () => ({ id: "default", configDir: join(home, "codex-home") }),
     log: () => {},
   });
-  let Q = R();
+  const Q = R();
 
+  await part("round 1: removed while running", async () => {
   // (2) removing a conversation while its turn runs: removed, and its turn ends without an unhandled error
   const a = Q.create("claude", "removed while running");
   Q.send(a.id, { id: "a1", text: "slow one" });
@@ -292,7 +297,10 @@ C.stopAll();
   ok(Q.remove(a.id) === true && !Q.get(a.id), "removing a conversation whose turn runs: removed");
   await sleep(2000);
   ok(unhandled.length === before2 && !Q.isRunning(a.id), "…its turn ends, with no unhandled error (nothing written into the moved folder)", unhandled.slice(before2));
+  Q.stopAll();
+  });
 
+  await part("round 1: choices", async () => {
   // (3) choices are fixed when a turn starts: a change applies from the next turn, even on a fresh Codex process
   const k3 = Q.create("codex", "choices");
   Q.set(k3.id, { model: "old", effort: "low" });
@@ -315,7 +323,10 @@ C.stopAll();
   ok(e9 && /running/.test(e9.message) && Q.get(k3.id).meta.agent === "codex", "another agent while a turn runs: refused by the model, the agent unchanged");
   ok(Q.set(k3.id, { agent: "codex", model: "gpt-x" }) === true, "…the same agent, with a new model, while it runs: accepted (it applies next turn)");
   await until(() => !Q.isRunning(k3.id));
+  Q.stopAll();
+  });
 
+  await part("round 1: storage", async () => {
   // (5) a send that couldn't be written isn't remembered: sending it again starts the turn
   const f5 = Q.create("claude", "storage");
   const f5dir = Q.get(f5.id).dir;
@@ -347,7 +358,10 @@ C.stopAll();
   chmodSync(join(f5dir, "live.jsonl"), 0o400);
   ok(await until(() => !Q.isRunning(f5.id), 6000), "events that can't be written end the turn (it doesn't run on unseen)");
   chmodSync(join(f5dir, "live.jsonl"), 0o600);
+  Q.stopAll();
+  });
 
+  await part("round 1: removal, a big page", async () => {
   // (7) a removal that fails leaves the conversation listed and whole, and can be retried
   const g7 = Q.create("claude", "removal fails");
   mkdirSync(join(D, ".removed"), { recursive: true });
@@ -368,6 +382,7 @@ C.stopAll();
   ok(rest[0].seq === page.at(-1).seq + 1, "…and asking again after the last one given goes on from there");
   ok(L8.after(0, 500, 10).length === 1, "…a page always holds at least one event");
   Q.stopAll();
+  });
 }
 
 // ================= what goes wrong (review round 2): a chunk in place whose live log couldn't be emptied, a chunk that
@@ -379,6 +394,7 @@ C.stopAll();
   };
   const seqs = (l) => l.after(0, 1e9).map((e) => e.seq).join();
 
+  await part("round 2: chunks", async () => {
   // (a) a chunk in place, but live.jsonl couldn't be emptied: nothing after it is lost, and no number is used twice
   {
     const { ld, L } = mk("aaaaaaaaaaaaaaac");
@@ -425,6 +441,7 @@ C.stopAll();
     L.append("chat.message", { id: "p2", text: "two" });
     ok(seqs(new ConversationLog(ld)) === "1,2", "a failed append, then the same event again: [1,2] on reopening");
   }
+  });
 
   const D = join(home, "chats-r2");
   const R = (dir = D) => new Chats({
@@ -441,13 +458,14 @@ C.stopAll();
   const receipts = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
   // (g) the list's order after a reopen follows the last event, even one whose meta wasn't written after it (Codex
   //     round 2, item 10: B updated, then an event in A, reopened: A first)
-  {
+  await part("round 2: the list's order", async () => {
     const { ld, L } = mk("aaaaaaaaaaaaaaag");
     const ev = L.append("chat.receipt", { id: "x", state: "queued" });
     ok(new ConversationLog(ld).meta.updated === ev.t && ev.t > 1, "a reopen takes the last event's time as the conversation's (the list puts it first), though its meta wasn't written after it");
-  }
+  });
 
   for (const agent of ["claude", "codex"]) {
+    await part(`round 2: ${agent}, stopped with a message queued`, async () => {
     // (d) queued, then the host stops (orderly, or a crash): the message is dropped with its receipt, and sending it
     //     again runs it
     for (const how of ["stopAll", "crash"]) {
@@ -470,11 +488,12 @@ C.stopAll();
       await until(() => !Q.isRunning(c.id));
       Q.stopAll();
     }
+    });
 
     // (e) the live log stops taking events during a reply with a message queued: the turn ends, the queued message is
     //     dropped (its receipt written once the log takes events again), and sending it again runs it; then a reopen
     //     holds every event
-    {
+    await part(`round 2: ${agent}, the log stops`, async () => {
       const Q = R();
       const c = Q.create(agent, "log stops");
       const L = Q.get(c.id);
@@ -496,10 +515,10 @@ C.stopAll();
       ok(seqs(snap) === seqs(L) && snap.after(0, 1e9).some((e) => e.params.id === "q4"), `${agent}: a reopen during the next turn holds every event, the last message too, each number once`, { disk: seqs(snap), mem: seqs(L) });
       await until(() => !Q.isRunning(c.id));
       Q.stopAll();
-    }
+    });
 
     // (f) a conversation with 499 events: the message that fills its chunk (which can't close) still runs, once
-    {
+    await part(`round 2: ${agent}, a full chunk`, async () => {
       const Q = R();
       const c = Q.create(agent, "full chunk");
       const L = Q.get(c.id);
@@ -514,7 +533,7 @@ C.stopAll();
       ok(L.after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.id === "f1").length === 1, "…logged once");
       await until(() => !Q.isRunning(c.id));
       Q.stopAll();
-    }
+    });
   }
 }
 
@@ -546,7 +565,7 @@ C.stopAll();
   // (each turn that answered `text`: once, it ran once)
   const answers = (l, text) => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)).map((e) => e.params.turn_id)).size;
   const receipts3 = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
-  for (const agent of ["claude", "codex"]) {
+  for (const agent of ["claude", "codex"]) await part(`round 3: ${agent}, a receipt fails`, async () => {
     for (const how of ["crash", "stopAll", "no restart"]) {
       const D3 = join(home, `r3-${agent}-${how.replace(" ", "-")}`);
       let Q = R3(D3);
@@ -594,12 +613,12 @@ C.stopAll();
       ok(Q2.send(c.id, { id: "w2", text: "after that" }) === "duplicate" && receipts3(Q2.get(c.id), "w2").length === n && receipts3(Q2.get(c.id), "w3").length === 0, "…reopened later: the answered message is a duplicate, no receipt added");
       Q2.stopAll();
     }
-  }
+  });
   // (round 4, item 13: a steer is recorded ("dispatching", synced) before the agent is given it, so it never runs twice:
   //  its record can't be written: not given, and the same id again runs it once; given, then the log fails: 'delivered',
   //  and the same id again is a duplicate; a crash between the record and the agent: not run again, and the reopened
   //  log says "possibly_delivered")
-  for (const agent of ["claude", "codex"]) {
+  for (const agent of ["claude", "codex"]) await part(`round 4: ${agent}, steers`, async () => {
     const D5 = join(home, `r4-${agent}`);
     const Q = R3(D5);
     let onSteer = null;
@@ -657,7 +676,7 @@ C.stopAll();
     Qc.stopAll();
     await until(() => !Q.isRunning(c.id));
     Q.stopAll();
-  }
+  });
 
   // (MCP branch round 3, item 13: a steer the turn can't take is never recorded as on its way: it's queued, its receipt
   //  synced, and runs once, also across an orderly restart. Codex's sequence: the steer sent while the driver can't take
@@ -667,9 +686,9 @@ C.stopAll();
   let fsizeOk = false;
   try { execFileSync("prlimit", ["--pid", pid, "--fsize=unlimited:"]); fsizeOk = true; } catch {}
   for (const agent of ["claude", "codex"]) {
-    for (const [what, restart] of [["can't take it", true], ["can't take it", false], ["refuses it", true], ["refuses it", false]]) {
+    for (const [what, restart] of [["can't take it", true], ["can't take it", false], ["refuses it", true], ["refuses it", false]]) await part(`a steer the turn ${what}: ${agent}, ${restart ? "restart" : "no restart"}`, async () => {
       const label = `${agent}, a steer the turn ${what}, ${restart ? "then an orderly restart" : "no restart"}`;
-      if (!fsizeOk) { ok(true, `${label}: skipped (needs prlimit for RLIMIT_FSIZE)`); continue; }
+      if (!fsizeOk) { ok(true, `${label}: skipped (needs prlimit for RLIMIT_FSIZE)`); return; }
       const D6 = join(home, `r5-${agent}-${what === "refuses it" ? "refused" : "cant"}-${restart ? "restart" : "live"}`);
       let Q = R3(D6);
       let mode = null;
@@ -700,12 +719,12 @@ C.stopAll();
       await until(() => !Q.isRunning(c.id));
       ok((what === "can't take it" ? again === "duplicate" : again === "started") && answered(L, "steer one") === 1, `…${restart ? "reopened, " : ""}the same id again: ${what === "can't take it" ? "a duplicate" : "taken"}, and it ran once`, { again, answers: answered(L, "steer one"), receipts: receipts3(L, "s1") });
       Q.stopAll();
-    }
+    });
   }
 
   // (a message that started a turn of its own whose turn logged nothing (a crash before it began): a restart drops it,
   //  and it can be sent again; one whose turn logged events stays a duplicate)
-  {
+  await part("round 3: a turn that never began", async () => {
     const id = "aaaaaaaaaaaaaaah", D4 = join(home, "r3-unsettled");
     const L4 = new ConversationLog(join(D4, id), { id, title: "", agent: "claude", created: 1, updated: 1, log: 1, session: randomUUID(), started: false });
     L4.append("chat.message", { id: "u1", author: "person", text: "ran", turn_id: "tA" });
@@ -717,11 +736,11 @@ C.stopAll();
     ok(Q.send(id, { id: "u1", text: "ran" }) === "duplicate" && Q.send(id, { id: "u3", text: "receipt lost" }) === "started", "…the one that ran is a duplicate; the other can be sent again");
     await until(() => !Q.isRunning(id));
     Q.stopAll();
-  }
+  });
 }
 
 // ================= the verbs, over the transport
-{
+await part("the verbs", async () => {
   const verbs = new VerbTable();
   const chats = make();
   const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: [] }, log: () => {} });
@@ -802,5 +821,5 @@ C.stopAll();
   client.close();
   C2.stopAll();
   T.stop();
-}
-done();
+});
+await done();
