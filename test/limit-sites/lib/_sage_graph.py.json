@@ -1,4 +1,13 @@
 {
+ "lib/_sage_graph.py ::  :: _TRIAL_LIMIT = 65536 #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "how far square factors are taken out of a radicand by trial division; a larger factor stays under the root, the value is exact, nothing is refused"
+ },
+ "lib/_sage_graph.py :: GenericGraph._fill :: raise NotImplementedError(\"graphs of the package %s cannot be read\" % (\"NetworkX\" if format == \"NX\" else format)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
  "lib/_sage_graph.py :: GenericGraph._from_matrix :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "Sage graphs",
@@ -34,12 +43,20 @@
   "owner": "Sage kernel",
   "reason": "Admit the enumeration or graph against a quarter of the session heap before allocation."
  },
+ "lib/_sage_graph.py :: GenericGraph.laplacian_matrix :: raise NotImplementedError(\"the Laplacian as an endomorphism (vertices=True)\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
  "lib/_sage_graph.py :: GenericGraph.relabel :: NotImplementedError: Non injective relabeling #0": {
   "class": "none",
   "owner": "Sage graphs",
   "reason": "text or an except clause: the docstring's example of the refusal below, no size is limited"
  },
  "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: GenericGraph.spanning_trees_count :: raise NotImplementedError(\"the weights' denominators are too large\") #0": {
   "class": "coverage",
   "owner": "Sage graphs"
  },
@@ -157,6 +174,15 @@
   "owner": "Sage graphs",
   "reason": "an option that isn't written yet: Sage's size=, the graphs with that many edges; the graphs on n vertices are given"
  },
+ "lib/_sage_graph.py :: _complex_bits :: except (AttributeError, TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _determinant :: raise NotImplementedError(\"the weights' denominators are too large\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
  "lib/_sage_graph.py :: _edge_weight :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "Sage graphs",
@@ -189,10 +215,53 @@
   },
   "owner": "Sage graphs"
  },
+ "lib/_sage_graph.py :: _is_fraction :: except (AttributeError, TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _normalized :: raise NotImplementedError(\"the normalized Laplacian matrix over %s (%s)\" % (ring, e)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _normalized_residues :: raise NotImplementedError(\"%d has no square root modulo %d\" % (d, n)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _normalized_residues :: raise NotImplementedError(\"the square root of %d modulo %d: no field for it (%s)\" % (d, n, e)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _polynomial_root :: raise NotImplementedError(\"square roots of polynomials over %s\" % (base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _polynomial_root :: raise NotImplementedError(\"square roots of polynomials over %s\" % (base,)) #1": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _real_bits :: except (AttributeError, TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
+ },
  "lib/_sage_graph.py :: _real_number :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "Sage graphs",
   "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _residue_root :: raise NotImplementedError(\"square roots modulo %d, which is no prime\" % n) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _ring_root :: raise NotImplementedError(\"square roots in %s\" % (ring,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _square_part :: while p <= _TRIAL_LIMIT and p * p <= n: #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "how far square factors are taken out of a radicand by trial division; a larger factor stays under the root, the value is exact, nothing is refused"
  },
  "lib/_sage_graph.py :: edge_coloring :: raise NotImplementedError(\"Vizing heuristic\") #0": {
   "class": "coverage",

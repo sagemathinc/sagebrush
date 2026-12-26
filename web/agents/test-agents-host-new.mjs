@@ -10,11 +10,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { inParts } from "./test-parts.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mine = await inParts(import.meta.url, 4, 35);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -97,7 +99,11 @@ try {
   const tab = async (q) => { const T = await attach(await (await fetch(`${cdp}/json/new?about:blank`, { method: "PUT" })).json()); if (q !== null) await T.go(q); return T; };
   const many = async (n, T, on, word) => { const ids = []; for (let i = 1; i <= n; i++) ids.push(await T.fresh(`${word}${i}.`, on)); await sleep(600); return ids; };
   /** One of the things that become of a tab; the tabs of it closed after, and nothing half written left. */
-  const part = async (name, f) => {
+  let nth = 0;
+  // (`k`: another number, for one that needs a case before it in its part)
+  const part = async (name, f, k = nth) => {
+    nth++;
+    if (!mine(k)) return;
     try { await f(); } catch (e) { ok(name, false, "it ran to its end", String(e?.stack ?? e).slice(0, 400)); }
     for (const T of [...tabs]) if (T !== K) await T.close();
     await K.ev(`(localStorage.removeItem("${NEW}"), localStorage.setItem("${DRAFTS}", "{}"), localStorage.removeItem("sb-host-early-v1"), true)`);
@@ -140,7 +146,8 @@ try {
     await sleep(1000);
     const has = [await D.list(), await N.list()].filter((l) => l.includes(a)).length;
     ok("HN-copy-left", has === 1, "a copy open and the first closed: the chat is in one tab", [await D.list(), await N.list()]);
-    if ((await N.list()).includes(a)) { await N.pick(a); ok("HN-copy-words", (await N.box()) === "copied words and more", "…with its last words", await N.box()); }
+    const X = (await N.list()).includes(a) ? N : D;
+    await X.pick(a); ok("HN-copy-words", (await X.box()) === "copied words and more", "…with its last words", await X.box());
   });
 
   // (a copy has the tab's own record as it was then: what the first did since counts)
@@ -162,12 +169,14 @@ try {
     const now = [await C.ev(`document.querySelector("#threads .thread.on").textContent`), await C.ev(`document.querySelector("#who").innerText`), await C.box()];
     ok("HN-copy-changed", /^Edited/.test(now[0]) && /Codex/.test(now[1]) && now[2] === "changed words", "copied, then renamed and given another agent in the first: closed, the copy has it as it was last", now);
   });
+  // (with HN-copy-sent before it, whose chats are on the host: else deleting the only one begins a new one, and the copy
+  //  keeps the deleted one's name in its tab as long as the first is open)
   await part("HN-copy-deleted", async () => {
     const A = await tab(), a = await A.fresh("words to delete"); await A.name(a, "a deleted name"); await sleep(500);
     const C = await A.copy(); await A.remove(a); await sleep(6000);
     const O = await tab(); await sleep(2500);
     ok("HN-copy-deleted", ![...await A.list(), ...await C.list(), ...await O.list()].includes(a) && !/a deleted name|words to delete/.test((await A.all()) + (await C.all())), "copied, and deleted in the first: it's in no tab, and nothing of it is kept", [await A.list(), await C.list(), await O.list()]);
-  });
+  }, 2);
 
   await part("HN-closed", async () => {
     const A = await tab(), a = await A.fresh("closed words"); await sleep(500); await A.close();
@@ -336,7 +345,7 @@ try {
     ok("HN-out", !/signed out (words|name|too)/.test(all) && !(await A.list()).includes(a) && !(await B.list()).includes(b), "a sign-out: nothing typed for a host's new chat, nor its name, in any tab, one that comes back later either", { a: await A.list(), b: await B.list(), left: /signed out (words|name|too)/.exec(all)?.[0] });
   });
 
-  ok("HN-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  if (mine(0) || exceptions.length) ok("HN-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } catch (e) {
