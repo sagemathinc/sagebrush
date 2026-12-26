@@ -10,7 +10,6 @@ remain exact. Actual build metadata is retained in the saved reference capture.
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import runpy
@@ -29,6 +28,13 @@ PINS = {'system': 'pandas', 'version': '3.1.0', 'numpy': '2.5.1',
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def child_optimize_flags():
+    # A child inherits PYTHONOPTIMIZE and takes the larger of its -O count and
+    # that value, as this process did, so -O repeated this process's effective
+    # level gives the child the same level: PYTHONOPTIMIZE=0 with -O, or -OO.
+    return ['-O'] * sys.flags.optimize
 
 
 def canonical(value):
@@ -174,7 +180,7 @@ def execute(args, fixture, evidence):
 
     def reference(name, setup):
         wrapper = SAFE_REFERENCE + setup + LIVE_RELEASE_CHECK + "\nsys.argv=[sys.argv[1],sys.argv[2],'--oracle']\nrunpy.run_path(sys.argv[0],run_name='__main__')\n"
-        flags = ['-O'] if sys.flags.optimize and not os.environ.get('PYTHONOPTIMIZE') else []
+        flags = child_optimize_flags()
         process = run_owned([args.python, *flags, '-c', wrapper, str(fixture/'record.py'),
                              str(fixture/'cases.json')], cwd=repo, timeout=40)
         (evidence/(name+'.json')).write_text(process.stdout)
