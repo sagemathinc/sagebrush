@@ -1128,6 +1128,26 @@ a `TypeError` in both.
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Ranges: no number before the end is lost, and list and iterator agree
+
+A range has the numbers start + k step before its end, and the end itself if a step comes within the tolerance (1/100000 step) of
+it. The count is exact, also where the end is as far past a number as the tolerance is wide. `[a,b..c]` and the iterator
+`(a,b..c)` give the same numbers.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `srange(0, 1.00001)` | `[0.000000000000000]` | `[0.000000000000000, 1.00000000000000]` |
+| `srange(0, 1.1, endpoint_tolerance=0.1)` | `[0.000000000000000]` | `[0.000000000000000, 1.00000000000000]` |
+| `list(ellipsis_iter(1, Ellipsis, 5, 9))` | `[1, 2, 3, 4, 5]` | `[1, 2, 3, 4, 5, 9]` |
+| `list(ellipsis_iter(1, 2, 3))` | `[1, 2]` | `[1, 2, 3]` |
+| `list(ellipsis_iter(2, Ellipsis, 2, Ellipsis, 4))` | `[2, 2, 3, 4]` | `[2, 3, 4]` |
+| `ellipsis_range(1, 2, oo)` | `[A positive finite number, A positive finite number, +Infinity]` | `[1, 2, +Infinity]` |
+| `ellipsis_range(1.0, Ellipsis, 3, 'x')` | `[1.00000000000000, 2.00000000000000, 3, 'x']` | `[1.00000000000000, 2.00000000000000, 3.00000000000000, 'x']` |
+| `ellipsis_range(QQbar(1/2), Ellipsis, 3)` | `ValueError` | `[1/2, 3/2, 5/2]` |
+| `ellipsis_range(1, Ellipsis, None)` | `[0, 1]` | `TypeError` |
+
+Pinned by `test/sage-deviations.test.ts`.
+
 ## The denominator of a symbolic matrix is least
 
 `matrix(SR, rows).denominator()` in Sage depends on how each entry is written, and on the order in which one run
