@@ -6,7 +6,8 @@
 // - Of what was sent, each is looked up in the volume's present snapshot, read afresh by a repository of its own: its list
 //   of chunks against the bytes here (cloud-core.ts holds), so nothing is downloaded again.
 // - Kept between page loads as the generation it was all looked at for, and what wasn't read back of it: at the end of each
-//   sync too, so that a pull's files count however soon the page is closed after it.
+//   sync too, and once its pull is done, so that a pull's files count however soon the page is closed after it, and
+//   whatever comes of what was still to be sent.
 import type { CloudClient } from "./cloud-client";
 import type { Bytes, Fetch, Repo } from "./cloud-core";
 import { sha256, volumeFetch, type BaseStore, type VolumeSync } from "./cloud-volume";
@@ -42,9 +43,9 @@ export class ReadBack {
   /** A pull wrote these bytes of the volume's at `path`. */
   async pulled(path: string, bytes: Bytes) { this.seen.set(path, await sha256(bytes)); this.keptAt = null; }
 
-  /** Kept for the next page as it is now, where a sync ended at `generation`. */
-  keep(generation: number) {
-    if (generation !== this.keptAt) this.save();
+  /** Kept for the next page as it is now. */
+  keep() {
+    if (this.seen.size && this.o.sync.agreed()?.generation !== this.keptAt) this.save();
   }
   private save() {
     const base = this.o.sync.agreed();

@@ -102,9 +102,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   // (a document's text's SHA-256 at its record's revision, by its identity: hashed once per change, not at every sync.
   //  The record is read again when its entry changed, and every docCheckMs: the notebook page saves without moving the
   //  entry's time (at most every 30 s), and such a save must not be missed)
-  const docSha = new Map<string, { entry: number; rev: string; at: number; sha: string }>();
-  // (the documents saved since their record was read, by their ref: read again though that was a moment ago)
-  const resaved = new Set<string>();
+  const docSha = new Map<string, { entry: number; rev: string; at: number; sha: string; saves: number }>();
+  // (how often each document was saved, as this page heard, by its ref: what was read before the last save doesn't count,
+  //  however late that read ends)
+  const saves = new Map<string, number>();
   const here = () => {
     if (ws.identity.workspace !== workspace || ws.identity.generation !== generation) throw new Error("this browser's workspace has changed");
     if (ws.quarantined) throw new Error("this browser's storage needs attention first (see Storage)");
@@ -127,12 +128,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const shaOf = async (e: Entry): Promise<string | null> => {
     if (e.remote && e.cloud) return tokenOf(e.cloud);
     if (e.kind === "file" && e.sha256) return e.sha256;
-    const k = identOf(e), was = e.kind === "file" ? undefined : docSha.get(k), now = Date.now();
+    const k = identOf(e), was = e.kind === "file" ? undefined : docSha.get(k), now = Date.now(), nth = (e.ref && saves.get(e.ref)) || 0;
     let s: string;
-    if (was && !(e.ref && resaved.has(e.ref)) && was.entry === e.updated && now >= was.at && now - was.at < MY_FILES_WS.docCheckMs) s = was.sha;
+    if (was && was.saves === nth && was.entry === e.updated && now >= was.at && now - was.at < MY_FILES_WS.docCheckMs) s = was.sha;
     else {
-      // (before the read: a save during it is looked at again)
-      if (e.ref) resaved.delete(e.ref);
       const c = (await ws.contents(e)) as { rev?: number; updated?: number } | undefined;
       if (c === undefined) return null;
       const rev = `${c.rev ?? ""} ${c.updated ?? ""}`;
@@ -142,7 +141,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (b === null) return null;
         s = await sha256(b);
       }
-      if (e.kind !== "file") docSha.set(k, { entry: e.updated, rev, at: now, sha: s });
+      if (e.kind !== "file") docSha.set(k, { entry: e.updated, rev, at: now, sha: s, saves: nth });
     }
     const rel = relOf(e.path), a = rel === null ? undefined : load<Aliases>("aliases")[rel];
     return a && a.local === s ? a.remote : s;
@@ -247,7 +246,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       return e && !e.missing ? shaOf(e) : null;
     },
     fresh() { docSha.clear(); },
-    saved(ref) { resaved.add(ref); },
+    saved(ref) { saves.set(ref, (saves.get(ref) ?? 0) + 1); },
     listed: (rel) => rel.normalize("NFC"),
     maxPath: MAX_PATH - 1, // (without its leading "/")
     refuses(rel) {
