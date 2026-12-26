@@ -2,7 +2,7 @@
 import sys
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import eigs
+from scipy.sparse.linalg import ArpackNoConvergence, eigs
 
 
 def check(name, a, limit, k, which, sigma=None):
@@ -26,7 +26,28 @@ check("plain", normal(4), 1e-13, 2, "LM")
 check("plain, shifted", normal(6), 1e-12, 2, "SR", 1.7)
 check("float32, shifted", normal(6, 25).astype(np.float32), 1e-5, 2, "LR", 1.7)
 
+
+def toeplitz(n, c):
+    d = np.diag(np.ones(n - 1), 1)
+    return (2 * np.eye(n) - d + c * d.T).astype(np.float32)
+
+
+check("float32, far from normal", toeplitz(30, .7), 1e-6, 2, "LM", 0)
+check("float32, close pairs", toeplitz(30, -.1), 1e-6, 2, "LM", 0)
+check("float32, close real values", toeplitz(40, -.35), 1e-6, 5, "LM", 0)
+check("float32, inverse near singular", toeplitz(30, -.1), 1e-6, 2, "LM", 1.7)
+
+# at the limit one of three wanted values has not converged: no answer, not a wrong one
+for vectors in (False, True):
+    try:
+        print(eigs(sp.csc_array(normal(1, 10)), k=2, which="SI", ncv=5, v0=np.ones(10), return_eigenvectors=vectors))
+    except ArpackNoConvergence as e:
+        w = np.linalg.eigvals(normal(1, 10))
+        print("no convergence", all(abs(w - x).min() < 1e-10 for x in e.eigenvalues), "ok")
+
 if "sagebrush" in sys.argv:
+    # (SciPy iterates in single precision here, and its residual is 2e-3)
+    check("float32, inverse of size 1e13", toeplitz(40, -.1), 1e-6, 2, "LM", 1.7)
     from scipy.sparse.linalg import _arpack
 
     def similar(name, shifts):

@@ -408,12 +408,17 @@ def _start(rng, n, dtype):
     return rng.uniform(-1., 1., n).astype(dtype)
 
 
-def iterate(op, n, dtype, k, which, ncv, limit, tol, v0, symmetric, rng, vectors, metric=None):
-    """SAUP2 / NAUP2. Return the basis, converged Ritz pairs and residual."""
+def iterate(op, n, dtype, k, which, ncv, limit, tol, v0, symmetric, rng, vectors, eps, metric=None):
+    """SAUP2 / NAUP2. Return the basis, converged Ritz pairs, the residual,
+    the iterations and whether all wanted pairs converged.
+
+    eps is the rounding unit of the problem's own dtype, for convergence.
+    A single precision problem may be iterated in double precision.
+    """
     real = dtype.kind != "c"
     Q = np.empty((n, ncv), dtype=dtype)
     H = np.zeros((ncv, ncv), dtype=dtype)
-    eps = np.finfo(H.real.dtype).eps
+    small = np.finfo(H.real.dtype).eps
     threshold = tol if tol > 0 else eps
     generator = np.random.default_rng(rng)
     if v0 is None:
@@ -488,15 +493,15 @@ def iterate(op, n, dtype, k, which, ncv, limit, tol, v0, symmetric, rng, vectors
         count = len(idx)
         if count == len(wanted) or it > limit:
             if real and not symmetric and count > 1:
-                if vectors or count < k:
-                    idx = _extract_order(H, z, idx, eps)
+                if vectors or count < len(wanted):
+                    idx = _extract_order(H, z, idx, small)
                 else:
-                    order = _schur_order(H, z, eps)
+                    order = _schur_order(H, z, small)
                     shifts, wanted = _select(z, bounds, k, which, real, symmetric, order)
                     idx = _values_only(shifts, wanted, z, bounds, which, eps)
             else:
                 idx.sort()
-            return Q, z[idx], v[:, idx], r, it
+            return Q, z[idx], v[:, idx], r, it, count == len(wanted)
 
         # Locked blocks cannot provide shifts. Retain additional Ritz
         # vectors as convergence proceeds to prevent stagnation.
@@ -512,7 +517,7 @@ def iterate(op, n, dtype, k, which, ncv, limit, tol, v0, symmetric, rng, vectors
         if not shifts:
             _unsupported("Arnoldi restart without usable shifts")
         apply = _lanczos_shifts if symmetric else _arnoldi_shifts
-        rot = apply(H, z[shifts], eps)
+        rot = apply(H, z[shifts], small)
         basis = Q @ rot[:, :keep+1]
         Q[:, :keep] = basis[:, :keep]
         r = rot[-1, keep-1] * r + H[keep, keep-1] * basis[:, keep]

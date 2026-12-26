@@ -1020,10 +1020,6 @@ class _Sparse:
         if isinstance(value, np.generic) and self.format != "coo":
             # (cast as an array is: an integer wraps)
             value = value.astype(self.dtype)
-        elif isinstance(value, complex) and self.format != "coo" and self.dtype.kind in "fiu":
-            # (a Python complex is refused, and the stored value kept)
-            raise TypeError("float() argument must be a string or a real number, not 'complex'" if self.dtype.kind == "f"
-                            else "int() argument must be a string, a bytes-like object or a real number, not 'complex'")
         if self.format == "lil":
             if (issparse(value) and len(key) == 2 and all(isinstance(k, slice) and k == slice(None) for k in key)
                     and value.shape == self.shape):
