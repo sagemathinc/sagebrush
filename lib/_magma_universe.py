@@ -853,7 +853,7 @@ def in_functions(x, F):
         if x.F._char != F._char:
             raise MagmaError("Arguments have no covering structure", "'in'", True)
         return True
-    if _int(x) or not F._char and (isinstance(x, (_Fraction, _sp.Polynomial))):
+    if _int(x) or not F._char and (isinstance(x, _Fraction) or isinstance(x, _sp.Polynomial) and F._accepts(x)):
         return True
     if F._char and _is_ff(x) and _ffwrap(x.parent()).n == 1 and _ffwrap(x.parent()).p == F._char:
         return True
