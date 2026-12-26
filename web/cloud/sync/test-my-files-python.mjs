@@ -58,6 +58,8 @@ try {
     const run = async (py) => {
       code = py;
       const n = answers.length + 1;
+      // (the composer is drawn anew as an answer ends)
+      await b.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`);
       if (!(await b.ev(`!!document.querySelector("#editor textarea")`))) {
         const [x, y] = await b.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });

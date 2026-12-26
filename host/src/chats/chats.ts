@@ -57,6 +57,7 @@ import { NOT_SIGNED_IN, type Account, type Emit, type Ended, type Turn } from ".
 import { b32lower } from "../relay/wire.ts";
 import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
+import { titleFrom } from "../../../web/workspace/agent-chat/title.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
 
 export type SendResult = "started" | "delivered" | "queued" | "duplicate" | "withdrawn";
@@ -118,7 +119,15 @@ const LIST_ASK = 300;
 /** What a chat without a title is called by: the first line of what was written that has words, cut to so many characters. */
 const NAME = 48;
 const firstLine = (text: string) => (text.split("\n").find((x) => x.trim()) ?? "").trim();
-const firstWords = (line: string) => [...line].slice(0, NAME).join("");
+/** The message a conversation is called by (`id`, `text`): the first of its person's that says what it's about, or, till
+ *  one does (`says`), the first. And that first one's line (`first`), which a page for an older host called it by. */
+type Naming = { id: string; text: string; says: boolean; first: string };
+/** `was`, with the next message its person wrote in it. */
+function naming(was: Naming | null, id: string, text: string): Naming | null {
+  if (was?.says || !text.trim()) return was;
+  const says = titleFrom(text).says;
+  return was && !says ? was : { id, text: text.slice(0, 8000), says, first: was?.first ?? firstLine(text) };
+}
 const cut = (s: string, max: number) => { const c = [...s]; return c.length > max ? c.slice(0, max - 1).join("") + "…" : s; };
 /** how long after it was sent a message that waited as the host stopped still runs at the next start, and one that waited
  *  for a sign-in once there's one; an older one is dropped (nobody expects it to run now) */
@@ -201,7 +210,7 @@ export class Chats {
   /** what each conversation without a title is called by: the first of the person's messages that was taken and stands (not
    *  one refused, dropped or taken back, nor an answer), and its words; null: none yet. Read from its log when first asked
    *  for and kept only here, so a message that goes takes its words with it */
-  private names = new Map<string, { id: string; line: string } | null>();
+  private names = new Map<string, Naming | null>();
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
   private turnOpts = new Map<string, { model?: string; effort?: string; mode?: string; folder?: string }>();
   /** what each conversation's agent waits for the person to allow, in the order asked: only here, never on disk (its
@@ -399,7 +408,7 @@ export class Chats {
     // (what it says is so now, whenever it can be written: nothing else is written before it, so a restart reads the same)
     this.questions.get(l.meta.id)?.apply({ t: Date.now(), method: "chat.receipt", params: r });
     this.owe(l, r);
-    if (r.state === "dropped" && this.names.get(l.meta.id)?.id === r.id) this.names.delete(l.meta.id);
+    if (r.state === "dropped" && this.names.get(l.meta.id)) this.names.delete(l.meta.id);
   }
   private owe(l: ConversationLog, r: Record<string, unknown>) {
     const o = this.owed.get(l.meta.id) ?? [];
@@ -541,30 +550,33 @@ export class Chats {
     return shown(meta);
   }
 
-  /** What a conversation is called: its title, or, given none, the first words its person wrote in it ("" before any). */
+  /** What a conversation is called: its title, or, given none, what its person's first messages say it's about (title.ts;
+   *  "" before any). */
   /** `clean`: what another conversation's agent is told it through (the known keys replaced). It has the whole line, before
    *  the cut, or a key that runs over the cut would be left there in part; so has a title that is such a cut line itself
    *  (a page for an older host stored it as one). */
   titleOf(chat: string, clean: (s: string) => string = (s) => s): string {
     const l = this.logs.get(chat), t = l?.meta.title;
     if (!l) return "";
-    const line = !t || t.length >= NAME ? this.named(l)?.line ?? "" : "";
-    return t && !line.startsWith(t) ? clean(t) : firstWords(clean(line));
+    const n = !t || t.length >= NAME || t.endsWith("…") ? this.named(l) : null;
+    if (t && !(n && (n.first.startsWith(t) || titleFrom(n.text).title === t))) return clean(t);
+    return n ? titleFrom(clean(n.text)).title : "";
   }
   private named(l: ConversationLog) {
     let n = this.names.get(l.meta.id);
     if (n !== undefined) return n;
-    const stand = new Map<unknown, string>(), gone = (r: Record<string, unknown>) => { if (r.state === "dropped") stand.delete(r.id); };
+    const stand = new Map<string, string>(), gone = (r: Record<string, unknown>) => { if (r.state === "dropped") stand.delete(String(r.id)); };
     try {
       for (const { method, params: p } of l.after(0, Number.MAX_SAFE_INTEGER)) {
         if (method === "chat.receipt") gone(p);
         // (sent again: its place is the last one's)
-        else if (method === "chat.message" && p.author === "person" && p.answers === undefined) { stand.delete(p.id); stand.set(p.id, firstLine(String(p.text))); }
+        else if (method === "chat.message" && p.author === "person" && p.answers === undefined) { stand.delete(String(p.id)); stand.set(String(p.id), String(p.text)); }
       }
     } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: its first message couldn't be read (${(e as Error).message})`); }
     for (const r of this.owed.get(l.meta.id) ?? []) gone(r);
-    const first = [...stand].find(([, line]) => line);
-    this.names.set(l.meta.id, (n = first ? { id: String(first[0]), line: first[1] } : null));
+    n = null;
+    for (const [id, text] of stand) if ((n = naming(n, id, text))?.says) break;
+    this.names.set(l.meta.id, n);
     return n;
   }
   private shown(l: ConversationLog): ChatMeta { return { ...shown(l.meta), title: this.titleOf(l.meta.id) }; }
@@ -691,7 +703,7 @@ export class Chats {
     if (owing) throw new Error(`the message wasn't taken: the conversation's log can't be written (${owing.message}); send it again`);
     const command = !m.from && !m.answers && l.meta.agent === "claude" && isCommand(text);
     // (known before this message is in the log: it names the conversation only once it's taken)
-    const bare = !m.from && !m.answers && !this.titleOf(chat), name = bare ? firstLine(text) : "";
+    const was = m.from || m.answers || l.meta.title ? null : this.named(l), name = m.from || m.answers || l.meta.title ? null : naming(was, m.id, text);
     const line = { id: m.id, author: m.from ? "agent" : "person", ...(m.from ? { from: m.from } : {}), text, ...(m.steer && !m.from ? { steer: true } : {}), ...(m.answers ? { answers: m.answers.id } : {}), ...(command ? { command } : {}) };
     const msg = msgOf(m.id, Date.now(), line, m.answers, m.context);
     // (a message that starts a turn of its own, or one with what waited, names it: its own line, synced, is what says it
@@ -702,7 +714,9 @@ export class Chats {
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
     seen.add(m.id);
     const r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
-    if (name) { this.names.set(chat, { id: m.id, line: name }); this.o.onList?.(); }
+    if (name !== was) { this.names.set(chat, name); this.o.onList?.(); }
+    // (a title kept of an older page's making may be given anew by it)
+    else if (l.meta.title) this.names.delete(chat);
     return r;
   }
   /** With no turn running, all that waits, in the order it was sent, and then `m`: first what a turn whose program couldn't

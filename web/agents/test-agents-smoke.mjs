@@ -93,7 +93,6 @@ try {
     }
     await sleep(300);
   };
-  /** A message sent through the composer (the editor focused, the text typed, Ctrl+Enter), and its turn waited out. */
   /** Words in the box of a first visit's own chat: in use then, so that New chat makes a second. */
   const use = async () => {
     await until(`!!document.querySelector("#editor .mb-block, #editor textarea")`, 5000);
@@ -103,7 +102,8 @@ try {
     await send("Input.insertText", { text: "kept words" });
     await sleep(200);
   };
-  const say = async (text, wait) => {
+  /** Words typed in the composer (the editor focused), not sent. */
+  const typed = async (text) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
@@ -111,6 +111,10 @@ try {
     await until(`!!document.querySelector('#editor textarea')`);
     await ev(`document.querySelector('#editor textarea').focus()`);
     await send("Input.insertText", { text });
+  };
+  /** A message sent through the composer (Shift+Enter), and its turn waited out. */
+  const say = async (text, wait) => {
+    await typed(text);
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
     await until(wait, 30000);
     await sleep(500); // (the chats' save, 300 ms after the last change)
@@ -466,6 +470,8 @@ try {
       const was = await ev(`location.search`);
       await click("#new");
       await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search) && location.search !== ${JSON.stringify(was)}`, 5000);
+      // (words in its box: an empty chat is listed only while it's shown)
+      await typed("words");
       return ev(`new URLSearchParams(location.search).get('chat')`);
     };
     const older = await newChat(), gone = await newChat();
@@ -620,7 +626,7 @@ try {
     };
     const rows = () => ev(`[...document.querySelectorAll("#threads .thread")].map((b) => b.dataset.thread)`);
     await use();
-    for (let k = 2; k <= 4; k++) { await click("#new"); await until(`document.querySelectorAll("#threads .thread").length >= ${k}`, 5000); await sleep(200); }
+    for (let k = 2; k <= 4; k++) { await click("#new"); await until(`document.querySelectorAll("#threads .thread").length >= ${k}`, 5000); await use(); } // (an empty chat is listed only while it's shown)
     const [a, b, c] = await rows();
     await keyed(b, "Rename");
     await send("Input.insertText", { text: "Named by key" });

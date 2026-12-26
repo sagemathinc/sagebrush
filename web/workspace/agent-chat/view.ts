@@ -5,6 +5,8 @@ import { messageKey } from "./preface";
 import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
+import { modelWords } from "./use-box";
+import { fileIcon, iconHtml, type IconName } from "../icons";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
 const cls = (v: unknown, xs: readonly string[]) => (typeof v === "string" && xs.includes(v) ? v : "other");
@@ -23,8 +25,9 @@ export interface TurnHooks {
   md(src: string): string;
   /** the same for a message of the person's own inside a turn, its lines kept as written; without it, md */
   said?(src: string): string;
-  /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, an empty code
-   *  chip isn't drawn, and the turn's speeds and cost are said. Absent: the view exactly as before. */
+  /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, finished tool
+   *  calls one after the other are one line, an empty code chip isn't drawn, and the turn's speeds and cost are said.
+   *  Absent: the view exactly as before. */
   next?: boolean;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
@@ -121,7 +124,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   return div;
 }
 
-const TOOL_ICON: Record<string, string> = { terminal: "▸", file: "📄", edit: "✎", subagent: "◇", diff: "±", image: "🖼" };
+const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image") };
 
 export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement {
   const div = document.createElement("div");
@@ -130,6 +133,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (data-k: a disclosure's key for keepDetails, below; the next UI's only)
   const k = (key: string) => (h.next ? ` data-k="${key}"` : "");
   const rows = new Set<string>(); // (the next UI: the calls drawn: one started again, an agent's retry, has its one row)
+  // (what may go into a line of steps, by its place in `parts`: a tool call that's over, or the thinking between two)
+  const steps: (ToolCall | "thinking" | undefined)[] = [];
   // (a thinking block's key: the event that began it (`at`); one kept from before has none, so its count among the
   //  turn's thinking blocks; never its place among all the parts, which moves when a steer revises the reply)
   let thinkN = 0;
@@ -140,6 +145,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       // (never an empty disclosure: one kept from before #1789 may have no text)
       if (!p.text.trim()) continue;
       thinkN++;
+      steps[parts.length] = "thinking";
       parts.push(`<details class="thinking"${k(`think:${typeof p.at === "number" ? p.at : `n${thinkN}`}`)}><summary>Thinking</summary><div>${esc(p.text.replace(/^\s*\n/, ""))}</div></details>`);
     } else if (p.kind === "prep") {
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
@@ -151,6 +157,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       if (h.next && rows.has(p.call)) continue;
       rows.add(p.call);
       const t = own(turn.tools, p.call);
+      if (t && t.status !== "running" && !leaves(t)) steps[parts.length] = t;
       if (t) parts.push(toolHtml(t, !!h.next, pi));
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
@@ -178,6 +185,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
     }
   }
+  if (h.next) foldSteps(parts, steps);
   // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
   const failed = turn.outcome === "error" || turn.outcome === "interrupted";
   const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
@@ -214,10 +222,12 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   //  (checked again here, as a thread kept from before may hold anything)
   const model = typeof turn.info?.model === "string" && /^[A-Za-z0-9._:\/@[\]-]{1,128}$/.test(turn.info.model) ? turn.info.model : undefined;
   const effort = typeof turn.info?.effort === "string" && /^[a-z0-9]{1,16}$/.test(turn.info.effort) ? turn.info.effort : undefined;
-  const info = [model, effort ? `thinking: ${effort}` : undefined].filter(Boolean).join(" · ");
+  const info = [h.next && model ? modelWords(model) : model, effort ? `thinking: ${effort}` : undefined].filter(Boolean).join(" · ");
+  // (the next UI: beside the name, no line of its own; the model's exact id in its title)
+  const beside = h.next && info ? ` <span class="who-info"${model ? ` title="${esc(model)}"` : ""}>${esc(info)}</span>` : "", under = info && !h.next ? `<div class="who-info">${esc(info)}</div>` : "";
   // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
   const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
-  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${tag ? " " + tag : ""}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}${retryLine}`;
+  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
   if (h.next) keepDetails(div, `${thread.id}|${turn.turn_id}`);
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-approve]")) {
     b.onclick = () => {
@@ -236,6 +246,31 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   return div;
 }
 
+/** Whether a call left something the person should see without opening anything: a file it changed or kept (the words are
+ *  the agents' own for it: host/src/agents/tools.ts, web/agents/om). */
+const CHANGES = /^(?:wrote|edited|copied|moved|trashed|write|edit|multiedit|notebookedit|copy|move|trash|diff|image)$/i;
+const leaves = (t: ToolCall) => !!t.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
+/** A length of time, in short: "0.9 s", "2 min 5 s". */
+const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
+/** The next UI: two or more finished calls one after the other, with any thinking between them, made one quiet line in
+ *  `parts` ("3 steps, 1 failed · 0.9 s") that opens to their rows. One alone is a line already. */
+function foldSteps(parts: string[], steps: (ToolCall | "thinking" | undefined)[]): void {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (typeof steps[i] !== "object") continue;
+    const end = i;
+    let from = i;
+    for (; i > 0 && steps[i - 1]; i--) if (typeof steps[i - 1] === "object") from = i - 1;
+    i = from;
+    const calls = steps.slice(from, end + 1).filter((x): x is ToolCall => typeof x === "object");
+    if (calls.length < 2) continue;
+    const n = (s: string) => calls.filter((t) => (s === "error" ? t.status === s : t.status !== "ok" && t.status !== "error")).length;
+    const bad = [[n("error"), "failed"], [n(""), "unknown"]].filter(([k]) => k).map(([k, w]) => `, <span class="bad">${k} ${w}</span>`).join("");
+    const ms = calls.reduce((sum, t) => sum + (count(t.duration_ms) ?? 0), 0);
+    // (its key is its first call's, which stays as more are added)
+    parts.splice(from, end + 1 - from, `<details class="steps" data-k="steps:${esc(String(calls[0].call))}"><summary>${calls.length} steps${bad}${ms ? ` · ${secs(ms)}` : ""}</summary>${parts.slice(from, end + 1).join("")}</details>`);
+  }
+}
+
 // What the person opened or closed in a turn, kept as the turn is drawn again (the next UI). A turn's node is rebuilt
 // whole whenever anything in it changes (a step starts, output streams, the turn ends), and when the person switches
 // chats and back; each disclosure in it (a tool's row, a thinking block, a card's text, the time and token lines) has a
@@ -245,7 +280,24 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
 const KEEP_MAX = 4000;
 const openChoice = new Map<string, boolean>();
 const scrollAt = new Map<string, number>();
+/** a line of steps the person closed: the rows that were in it then */
+const shutWith = new Map<string, Set<string>>();
 const remember = <V>(m: Map<string, V>, k: string, v: V) => { m.delete(k); m.set(k, v); if (m.size > KEEP_MAX) m.delete(m.keys().next().value!); };
+/** A line of steps, as the person left it. Its key is its first call's, and a call still running when the line was opened
+ *  can come before that one: so any of its calls' lines say how it is. It's open, too, if a row in it is one the person
+ *  opened, unless they closed the line with that row in it. */
+function stepsLine(det: HTMLElement, scope: string) {
+  const rows = [...det.querySelectorAll<HTMLElement>("details")].map((d) => d.dataset.k ?? ""), lines = rows.filter((k) => k.startsWith("tool:")).map((k) => `${scope}|steps:${k.slice(5)}`);
+  const said = lines.filter((k) => openChoice.has(k)), with_ = new Set(said.flatMap((k) => [...(shutWith.get(k) ?? [])]));
+  return {
+    was: said.some((k) => openChoice.get(k)) || rows.some((k) => openChoice.get(`${scope}|${k}`) && !with_.has(k)) || (said.length ? false : undefined),
+    choose(open: boolean) {
+      for (const k of lines) { openChoice.delete(k); shutWith.delete(k); }
+      remember(openChoice, lines[0], open);
+      if (!open) remember(shutWith, lines[0], new Set(rows));
+    },
+  };
+}
 /** Keep a node's disclosures as the person left them (see above): `scope` is the chat and turn. */
 export function keepDetails(root: HTMLElement, scope: string): void {
   // (one without a key of its own: its place among the turn's unkeyed ones, which only grow at the end)
@@ -253,11 +305,16 @@ export function keepDetails(root: HTMLElement, scope: string): void {
   for (const det of root.querySelectorAll<HTMLDetailsElement>("details")) {
     const key = `${scope}|${det.dataset.k ?? `d${n++}`}`;
     const def = det.open;
-    const was = openChoice.get(key);
+    const line = det.className === "steps" ? stepsLine(det, scope) : null, was = line ? line.was : openChoice.get(key);
+    const choose = line ? line.choose : (open: boolean) => remember(openChoice, key, open);
     if (was !== undefined && was !== det.open) det.open = was;
     // (only the person's toggles count: one from drawing it with its default isn't a choice)
-    det.addEventListener("toggle", () => { if (det.open !== def || openChoice.has(key)) remember(openChoice, key, det.open); });
-    det.querySelectorAll<HTMLElement>("pre").forEach((pre, i) => {
+    det.addEventListener("toggle", () => { if (det.open !== def || openChoice.has(key)) choose(det.open); });
+    // (known at the press itself, too: "toggle" comes a moment later, and a turn drawn again in between, as an answer
+    //  streams, would draw it as it was)
+    [...det.children].find((c) => c.tagName === "SUMMARY")?.addEventListener("click", (e) => { if (!e.defaultPrevented) choose(!det.open); });
+    // (its own, not those of the rows in a line of steps)
+    [...det.querySelectorAll<HTMLElement>("pre")].filter((pre) => pre.closest("details") === det).forEach((pre, i) => {
       const sk = `${key}|${i}`;
       const top = scrollAt.get(sk);
       // (only the person's scrolling of the one in the page counts: not a node's that was taken out (its scroll goes to
@@ -273,7 +330,7 @@ export function keepDetails(root: HTMLElement, scope: string): void {
   }
 }
 /** Forget what the person opened (tests). */
-export function forgetDetails(): void { openChoice.clear(); scrollAt.clear(); }
+export function forgetDetails(): void { openChoice.clear(); scrollAt.clear(); shutWith.clear(); }
 
 /** A card's buttons: a web card's three (for this turn, this request, Deny), two, or Deny alone, as it was admitted;
  *  any other card's Allow and Deny. Deny is set apart (att-deny), so on a phone it stands alone below the others. */
@@ -291,7 +348,9 @@ const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: 
 const doing = (name: string) => { const [first] = name.split(" ", 1); return Object.hasOwn(DOING, first) ? DOING[first] + name.slice(first.length) : name; };
 export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
-  const state = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
+  const mark = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
+  // (the next UI: one mark a row, what kind of step it was or, while it runs or if it failed, that)
+  const state = !next ? `${mark}<span class="ti">${icon}</span>` : t.status === "ok" ? `<span class="ti">${icon}</span>` : mark;
   // (the next UI: a Python call without a line of its own says its code's; no empty code chip, which drew as a dash:
   //  "Ran Python —")
   const ran = next ? toolInput(t.tool, t.name, t.input) : undefined;
@@ -304,14 +363,15 @@ export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
   const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (open while it runs, so its output streams in view; closed once it's done)
-  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
+  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }
 
-export function artifactIcon(a: Artifact) {
-  return a.kind === "markdown" ? "📝" : a.kind === "diff" ? "±" : a.kind === "notebook" ? "📓" : a.kind === "board" ? "▦" : "⌨";
-}
+const isText = (a: Artifact) => a.kind === "code" && /\.(txt|log|csv|tsv)$/i.test(a.path ?? a.title);
+export const artifactIconName = (a: Artifact): IconName => (a.kind === "markdown" ? "document" : a.kind === "diff" ? "diff" : a.kind === "notebook" ? "notebook" : a.kind === "board" ? "board" : isText(a) ? "file" : a.path && fileIcon(a.path) !== "file" ? fileIcon(a.path) : "code");
+/** …as HTML */
+export const artifactIcon = (a: Artifact): string => iconHtml(artifactIconName(a));
 export function artifactLabel(a: Artifact) {
-  return a.kind === "markdown" ? "Document" : a.kind === "diff" ? "Changes" : a.kind === "notebook" ? "Notebook" : a.kind === "board" ? "Board" : /\.pdf$/i.test(a.path ?? "") ? "PDF" : `Code${langOf(a.lang) ? ` · ${esc(langOf(a.lang)!)}` : ""}`;
+  return a.kind === "markdown" ? "Document" : a.kind === "diff" ? "Changes" : a.kind === "notebook" ? "Notebook" : a.kind === "board" ? "Board" : /\.pdf$/i.test(a.path ?? "") ? "PDF" : isText(a) ? "Text" : `Code${langOf(a.lang) ? ` · ${esc(langOf(a.lang)!)}` : ""}`;
 }
 
 /** The largest table a diff here makes, in (removed-side lines × added-side lines) of its changed middle: the notebook

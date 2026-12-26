@@ -260,6 +260,10 @@ export interface RunPlace {
 export interface Thread extends RunPlace {
   id: string;
   title: string;
+  /** the title is the person's (title.ts: the page never gives the chat another) */
+  named?: true;
+  /** the title the page gave it (title.ts): with another one, the person named it */
+  made?: string;
   /** pinned by the person: listed under Pinned, above the recent chats */
   pinned?: boolean;
   /** the project it's listed in (agents/page/projects.ts), by its id */

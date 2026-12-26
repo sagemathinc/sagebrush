@@ -13,6 +13,7 @@ import { type Download, leftWords, type Moved, saveBlob } from "./place-download
 import { byTree, sortTree } from "./name-order";
 import { copyPath, extAt } from "./copy-name";
 import { FILES_AT_KEY, FILES_BIG_KEY as BIGS, FILES_KEEP_KEY as KEEP, FILES_OPEN_KEY as OPEN, FILES_RECENT_KEY as RECENT, FILES_SEEN_KEY as SEEN } from "./hostlink/sign-out";
+import { fileIcon, icon, isIcon } from "./icons";
 
 export type HostState = "connected" | "connecting" | "offline";
 export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number; mtime?: number; target?: string;
@@ -23,8 +24,9 @@ export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number;
 /** What a change is meant for: the entry of this id, holding these bytes (locations.ts Expect); another there, refused. */
 export type Expected = { id?: string; sha256?: string };
 /** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
- *  how it is (`state`, and its line's words), its icon, and whether the person can change files there. */
-export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now, or not all right (its line says what) */ slow?: boolean; /** what an empty one says instead of "(empty)" */ none?: string; icon?: string; writable: boolean; kind?: string; /** what it takes where it's stored, in few words ("12 MB used"), and what that counts */ used?: { text: string; title: string };
+ *  how it is (`state`, and its line's words; `quiet`: all is as it should be, so a dot says it, with the words in its
+ *  title), its icon (one of icons.ts's, or a character), and whether the person can change files there. */
+export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; quiet?: boolean; /** connected, but not answering just now, or not all right (its line says what) */ slow?: boolean; /** what an empty one says instead of "(empty)" */ none?: string; icon?: string; writable: boolean; kind?: string; /** what it takes where it's stored, in few words ("12 MB used"), and what that counts */ used?: { text: string; title: string };
   /** its files are its saved copy's now (locations.ts `copied`): listed and opened, though it's offline */
   copied?: boolean };
 /** A file or folder of a place, as the tree names it: its place's key and its path there. */
@@ -813,7 +815,11 @@ export function createFiles(hooks: TreeHooks) {
   }
   const statusOf = (r: Row): string => placeOf(r.place)?.pl.line ?? "";
   const addrOf = (r: Row): TreeAddr => ({ place: r.place, path: r.path || "/" });
-  const iconOf = (r: Row) => (r.kind === "trash" ? "🗑" : r.kind === "place" ? placeOf(r.place)?.pl.icon ?? "🖥" : r.kind === "dir" ? (open.has(r.key) ? "📂" : "📁") : r.kind === "link" ? "↪" : /\.ipynb$/i.test(r.name) ? "📓" : /\.(png|jpe?g|gif|webp|svg)$/i.test(r.name) ? "🖼" : /\.tex$/i.test(r.name) ? "∑" : /\.space\.json$/i.test(r.name) ? "🪐" : /\.board\.json$/i.test(r.name) ? "▦" : "📄");
+  const iconOf = (r: Row): Node => {
+    if (r.kind !== "place") return icon(r.kind === "trash" ? "trash" : r.kind === "dir" ? (open.has(r.key) ? "folder-open" : "folder") : r.kind === "link" ? "link" : fileIcon(r.name));
+    const own = placeOf(r.place)?.pl.icon ?? "computer";
+    return isIcon(own) ? icon(own) : document.createTextNode(own);
+  };
 
   // (redrawn once a frame at most, as listings arrive)
   let frame = 0;
@@ -892,7 +898,7 @@ export function createFiles(hooks: TreeHooks) {
     for (let e: HTMLElement | null = root?.parentElement ?? null; e; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === "auto" || o === "scroll") { scrollEl = e; break; } }
     return scrollEl ?? (document.scrollingElement as HTMLElement) ?? document.body;
   };
-  const heightOf = (r: Row) => heights.get(r.key) ?? (r.kind === "place" ? rowH + 24 : r.status || r.lock ? rowH + 16 : rowH);
+  const heightOf = (r: Row) => heights.get(r.key) ?? (r.kind === "place" ? rowH + (placeOf(r.place)?.pl.quiet ? 6 : 24) : r.status || r.lock ? rowH + 16 : rowH);
   function measureTops() {
     const n = rows.length;
     if (tops.length !== n + 1) tops = new Float64Array(n + 1);
@@ -925,7 +931,7 @@ export function createFiles(hooks: TreeHooks) {
   /** What a row is drawn from: drawn again only when that changed (its selection is set on it, not redrawn). */
   const sigOf = (r: Row) => [r.key, r.name, r.kind, r.off ? 1 : 0, r.size, r.depth, r.path, r.target ?? "", r.count ?? "", r.editing?.n ?? "", r.pending ? 1 : 0, r.pendingWhat ?? "", r.action?.label ?? "", open.has(r.key) ? 1 : 0,
     clip?.cut && clip.items.some((x) => k(x.place, x.path) === r.key) ? 1 : 0, r.shown ? 1 : 0, readOnly.has(r.place) ? 1 : 0, r.entry ? `${r.entry.id ?? ""}\u0004${stateWords(r.entry)}\u0004${r.entry.error ?? ""}\u0004${r.entry.pinned ? 1 : 0}` : "",
-    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.copied ? 1 : 0, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0, placeOf(r.place)?.pl.used?.text ?? ""].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
+    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.copied ? 1 : 0, placeOf(r.place)?.pl.quiet ? 1 : 0, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0, placeOf(r.place)?.pl.used?.text ?? ""].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
   /** The rows in view drawn (the elements of those drawn the same kept), the spacers sized; the folders' pages in view
    *  asked for. */
   function paint(again = 0, hadFocus?: boolean, wasChanged = false) {
@@ -1041,7 +1047,9 @@ export function createFiles(hooks: TreeHooks) {
     }
     if (r.action) { const b = el("button", "ft-link", r.action.label); b.type = "button"; b.onclick = (e) => { e.stopPropagation(); r.action!.run(); }; d.append(el("span", "ft-caret"), el("span", "ft-name", r.name + " "), b); return d; }
     const caret = el("span", "ft-caret", r.kind === "dir" || r.kind === "place" ? (open.has(r.key) ? "▾" : "▸") : "");
-    d.append(caret, el("span", "ft-ic", r.kind === "note" ? "" : iconOf(r)));
+    const ic = el("span", "ft-ic");
+    if (r.kind !== "note") ic.append(iconOf(r));
+    d.append(caret, ic);
     if (r.editing) {
       const inp = Object.assign(el("input", "ft-input"), { value: r.editing.kind === "rename" ? r.name : r.editing.initial ?? "", placeholder: r.editing.kind === "folder" ? "New folder's name" : "New file's name" }) as HTMLInputElement;
       inp.setAttribute("aria-label", inp.placeholder);
@@ -1065,15 +1073,17 @@ export function createFiles(hooks: TreeHooks) {
       const used = placeOf(r.place)?.pl.used;
       if (used) d.append(Object.assign(el("span", "ft-root", used.text), { title: used.title }));
       const acts = el("span", "ft-acts");
-      const act = (t: string, title: string, f: () => void) => { const b = el("button", "ft-act", t); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.tabIndex = -1; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
+      const act = (t: string | Node, title: string, f: () => void) => { const b = el("button", "ft-act"); b.append(t); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.tabIndex = -1; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
       const plus = act("＋", `${newWords()} (in the folder selected here)`, () => newMenu(plusTarget(r), plus));
       plus.setAttribute("aria-haspopup", "menu"); plus.classList.add("ft-plus");
       // (a place the person can't change files in (Cloud, for now): no "+", no upload)
-      if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
+      if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act(icon("folder-new"), "New folder", () => startNew(plusTarget(r), "folder")), act(icon("upload"), "Upload", () => pickUpload(plusTarget(r))));
       d.append(acts);
-      // (its dot and its words beside its name, on the same line: a host that goes away or comes back moves no row)
+      // (as it should be: a dot after its name says so, in words to a pointer or a screen reader. Else those words too, on
+      //  the same line: a host that goes away or comes back moves no row)
       const pl = placeOf(r.place)?.pl, dot = el("span", `ft-dot ${pl?.copied ? "off" : pl?.state === "connected" ? (pl.slow ? "wait" : "on") : pl?.state === "connecting" ? "wait" : "off"}`);
-      const st = el("span", `ft-status${r.off ? " off" : ""}`, statusOf(r)); st.title = statusOf(r); name.after(dot, st);
+      if (pl?.quiet) { dot.title = statusOf(r); dot.setAttribute("role", "img"); dot.setAttribute("aria-label", statusOf(r)); name.after(dot); }
+      else { const st = el("span", `ft-status${r.off ? " off" : ""}`, statusOf(r)); st.title = statusOf(r); name.after(dot, st); }
     }
     // (every folder (a host's, one in Cloud, My files, a subfolder): its own "+", on hover or focus (William, Dec 19:
     //  "there's no way to make a new file on a host")), the same New menu, into that folder
@@ -1121,7 +1131,7 @@ export function createFiles(hooks: TreeHooks) {
     if (r.kind === "place") { /* (its "+" and its line: above) */ }
     else if (r.lock) {
       // (a host's folder in Cloud: a lock (its own key), and its line)
-      const lk = el("span", "ft-lock", "🔒"); lk.title = r.lock; lk.setAttribute("aria-label", r.lock);
+      const lk = el("span", "ft-lock"); lk.append(icon("lock")); lk.setAttribute("role", "img"); lk.title = r.lock; lk.setAttribute("aria-label", r.lock);
       name.after(lk); d.title = r.lock;
       d.append(el("div", `ft-status${r.off ? " off" : ""}`, r.status ?? ""));
     } else if (r.pending) { d.title = `${r.name} · ${r.pendingWhat ?? "being made"}…`; if (r.pendingWhat) d.append(el("span", "ft-pending", `${r.pendingWhat}…`)); }

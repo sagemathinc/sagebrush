@@ -438,6 +438,16 @@ export function unsentOnHosts(): Map<string, string> {
   for (const e of readEarly().sort((a, b) => a.at - b.at)) if (e.chat && ours(e)) { const t = all.get(e.chat) ?? ""; all.set(e.chat, t.trim() ? below(t, [e.text]) : e.text); }
   return new Map([...all].filter(([id, t]) => ofHost(id) && !!t.trim()));
 }
+/** Whether there is any: asked as the list is drawn, on every piece of an answer, so the kept drafts are read again only
+ *  once they've changed. */
+export function hasDraft(id: string): boolean {
+  if (draftOf === id || waits(id) || draftsPending.has(id)) return !!unsentIn(id).trim();
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(DRAFTS); } catch {}
+  if (raw !== written.raw) written = { raw, ids: new Set(Object.entries(readDrafts()).flatMap(([k, t]) => (t.trim() ? [k] : []))) };
+  return written.ids.has(id);
+}
+let written: { raw: string | null; ids: Set<string> } = { raw: null, ids: new Set() };
 /** Another text there, kept at once. */
 export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** What's there with `gone` characters taken out at `at`, or `words` put there: in the box what the person is writing goes on. */

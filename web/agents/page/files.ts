@@ -576,7 +576,7 @@ type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab", tab?: TabHow, into?
 let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
-const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.kind === CLOUD_PLACE ? "☁" : "🖥");
+const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : loc.kind === CLOUD_PLACE ? "mine" : "computer");
 /** a host that's connected, but hasn't answered just now (page/host-live.ts) */
 const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
 // (a place's line: whether it's live, and whether the person changes files there from here)
@@ -589,6 +589,8 @@ function placeLine(loc: FileLocation): string {
   const saving = loc.kind === "machine" ? driveLine(loc.id.slice("machine:".length)) : null;
   return saving ?? (loc.writable() ? "connected" : "read only here");
 }
+/** the lines that say a place is as it should be: a dot is enough */
+const QUIET = new Set(["connected", "on this device"]);
 // (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
 const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
 /** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
@@ -674,14 +676,14 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
   // (the hosts first, this browser's files last, whichever was known first: the same order after a reload)
   const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;
-  // (this browser's files, where My files is on: "☁ My files", its status line; the same files, the same place id, so
+  // (this browser's files, where My files is on: "My files", its status line; the same files, the same place id, so
   //  every address and open file stays as it was: this browser's storage is My files' copy, never a place of its own.
   //  Offline it stays usable (local first): only its line says offline)
   // (…its dot is green only while its files are in Cloud, or on their way there; "(empty)" is said only of what Cloud was asked for)
   const WAITS = new Set(["starting", "locked", "offline", "error", "missing", "compaction", "other-account"]);
   const places = (): TreePlace[] => locations().sort((a, b) => rank(a) - rank(b)).map((loc) => {
     const mine = loc.id === "browser" ? myFilesView() : null;
-    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeWords(mine.used)} used`, title: `My files takes ${sizeWords(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeWords(mine.used)} used`, title: `My files takes ${sizeWords(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
   });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);

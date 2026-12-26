@@ -38,8 +38,9 @@ import { submit as sendNow } from "./send";
 import { forgetPlace, placeCame, toPlace } from "./read-place";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { afterReload, before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, notOpened, openedDraft, page, putDraft, setUnlisted, setUnsent, addUnsent, changeUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
+import { afterReload, before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, hasDraft, holdNew, left as closed, notOpened, openedDraft, page, putDraft, setUnlisted, setUnsent, addUnsent, changeUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { listPlace, renderSidebar } from "./sidebar";
+import { betterTitle, titleFrom } from "../../workspace/agent-chat/title";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { LINUX_PROTO, delegateUi, draftOf, editor, hosts, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import type { TabArt } from "./tabs";
@@ -590,8 +591,8 @@ function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS
 const tagsOf = (c: ChatSummary) => (Array.isArray(c.tags) ? c.tags.filter((t) => typeof t === "string") : undefined);
 /** Its title: its host names one given none by the first words its person wrote in it. One from before that doesn't: then by
  *  them here, where this page has them. */
-const titleOf = (c: ChatSummary) => c.title || firstWords(hostOf(c.id)?.chats.firstOf(c.id)?.text ?? "") || "New chat";
-const firstWords = (text: string) => [...(text.split("\n").find((x) => x.trim()) ?? "").trim()].slice(0, 48).join("");
+const titleOf = (c: ChatSummary) => c.title || byFirst(hostOf(c.id)?.chats.firstOf(c.id)?.text ?? "") || "New chat";
+const byFirst = (text: string) => (text.trim() ? titleFrom(text).title : "");
 function leave(to?: string) { if (to && session.chat(to)) state.current = to; else { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; } if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
 
 const keeping = new Map<string, { timer: ReturnType<typeof setTimeout>; now: () => void }>();
@@ -794,7 +795,10 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
     if (mode === "sent" && r0.running() && !(runs && installOf(runs))) { const e = await l.chats.interrupt(id, undefined, place); if (e) return failed(e); }
     mine = false;
     const r = await l.chats.send(id, text, { steer: mode === "steer", turn, id: mid, mark: at, place });
-    if ("failed" in r) failed(r.failed);
+    if ("failed" in r) return failed(r.failed);
+    // (a chat called by its greeting, now that more is said in it: as in this browser. Not taken by the host: as it was)
+    const t = l.chats.thread(id), c = summaryOf(id), better = t && c?.title ? betterTitle(t, c.title) : null;
+    if (better) await l.chats.set(id, { title: better });
   })().finally(() => { free(); if (mine) l.chats.notSent(place); });
   return true;
 }
@@ -940,7 +944,7 @@ async function first(d: Draft, text: string) {
   d.making = true;
   if (d.sent?.text !== text) d.sent = { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, text };
   t.entries.push({ kind: "user", id: d.sent.id, text, mode: "sent", time: Date.now() });
-  if (!d.named) t.title = firstWords(text);
+  if (!d.named) t.title = titleFrom(text).title;
   const at = ++sends, free = hold(was, text, d.sent.id);
   came.delete(was);
   const undo = (why: string | null) => { d.making = false; t.entries = []; if (!d.named) t.title = "New chat"; if (state.current === was) renderAll(); back(was, text, at); keepDrafts(); if (why && updatesOf(l.link).holds()) void once(l, was, text, "sent"); else if (why) toast(`Not sent: ${why}`, 6000); };
@@ -1361,7 +1365,10 @@ const hostAgents: import("./state").HostAgents = {
       const its = [...drafts.values()].filter((d) => d.host === l.record.id), made = new Set(its.map((d) => d.made));
       // (one being made there now is in the list once, though its host has it already)
       const making = (c: ChatSummary) => its.some((d) => d.making && (d.made ? d.made === c.id : !c.last && (c.title === d.thread.title || (!c.title && !d.named))));
-      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
+      // (one there that no one has written in or named, with no file open beside it, isn't listed but as the one shown, as
+      //  in this browser)
+      const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
+      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, updated: Infinity, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });

@@ -105,7 +105,7 @@ try {
 
   // ---- a place's heading: its dot beside its name, its buttons on the same line, and nothing below moves as they show
   {
-    const AT = () => `(() => { const r = ${placeRow()}, t = (q) => { const b = r.querySelector(q).getBoundingClientRect(); return { y: b.top + b.height / 2, w: b.width, right: b.right }; }, n = r.querySelector(".ft-name"); return { h: r.getBoundingClientRect().height, right: r.getBoundingClientRect().right, name: t(".ft-name"), dot: t(".ft-dot"), acts: t(".ft-acts"), said: r.querySelector(".ft-status").textContent, cut: n.scrollWidth > n.clientWidth }; })()`, at = () => ev(AT());
+    const AT = () => `(() => { const r = ${placeRow()}, t = (q) => { const b = r.querySelector(q).getBoundingClientRect(); return { y: b.top + b.height / 2, w: b.width, right: b.right }; }, n = r.querySelector(".ft-name"); return { h: r.getBoundingClientRect().height, right: r.getBoundingClientRect().right, name: t(".ft-name"), dot: t(".ft-dot"), acts: t(".ft-acts"), said: r.querySelector(".ft-dot").getAttribute("aria-label"), cut: n.scrollWidth > n.clientWidth }; })()`, at = () => ev(AT());
     const inLine = (a, h) => a.h === h && a.acts.w > 40 && Math.abs(a.dot.y - a.name.y) < 4 && Math.abs(a.acts.y - a.name.y) < 4 && a.acts.right <= a.right;
     await ev(`(document.activeElement?.blur(), true)`);
     const still = await at();
@@ -123,6 +123,8 @@ try {
     const r = await ev(`(() => { const d = document.createElement("div"); d.className = "turn"; d.innerHTML = '<div class="who"><span class="avatar">*</span>Claude <span class="who-info">custom_instruction_model_v2_with_an_even_longer_name_than_that_which_no_phone_shows_on_one_line · thinking: low</span></div>'; document.getElementById("log").append(d); const b = d.querySelector(".who-info").getBoundingClientRect(); d.remove(); return { right: b.right, w: b.width }; })()`);
     ok("FT-phone-model", r.w > 100 && r.right <= 390, "a model's long id breaks within the phone's width", r);
     await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+    // (beside a mouse and a touch screen both: by its rule, as a page can't be given both here)
+    ok("FT-touch-plus", await ev(`[...document.styleSheets].flatMap((s) => [...s.cssRules]).some((x) => x.conditionText === "(any-pointer: coarse)" && [...x.cssRules].some((y) => /tnew-host/.test(y.selectorText) && y.style.opacity === "1"))`), "a section's + always shows where there's a touch screen, also beside a mouse");
   }
 
   // ---- the New menu: its nine items, each with the extension it makes

@@ -42,6 +42,7 @@ check(/Code · python/.test(artifactLabel(t.artifacts[1])) && artifactLabel(t.ar
 
 // ---- a thread kept from before (localStorage), never through apply: the view checks and escapes on its own
 const kept = { kind: "code", id: "k", title: "k", lang: HOSTILE, body: "" };
+check(artifactLabel({ kind: "code", title: "a.txt", path: "/a.txt" }) === "Text" && artifactLabel({ kind: "code", title: "a.txt.py", path: "/a.txt.py" }) === "Code", "a plain text file's card says Text");
 check(!bad(artifactLabel(kept)) && artifactLabel(kept) === "Code", "a kept artifact with a hostile language: its label shows none (as text, never markup)", artifactLabel(kept));
 check(!bad(artifactLabel({ ...kept, lang: "<b>x" })) && artifactLabel({ ...kept, lang: "c++" }) === "Code · c++", "…a language with markup characters isn't a name; c++ is", [artifactLabel({ ...kept, lang: "<b>x" }), artifactLabel({ ...kept, lang: "c++" })]);
 const tool = toolHtml({ call: "x", tool: "terminal", name: "sh", summary: "ls", status: HOSTILE, output: "" });
@@ -224,6 +225,10 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   te("i1", { type: "turn_info", model: HOSTILE, effort: "Very High" });
   check(info("i1") === "claude-opus-5-5 · thinking: low", "W3: malformed fields change nothing", info("i1"));
   check(modelWords("claude-sonnet-4-5-20250929") === "Sonnet 4.5" && modelWords("gpt-6.3-astra") === "GPT-6.3-Astra" && modelWords("gpt-6") === "GPT-6" && ["gpt-oss-120b", "claude-opus", "claude-3-5-sonnet", "claude-opus-5-6[1m]", "x/claude-opus-5-6"].every((m) => modelWords(m) === m), "a model by the name people know it by, any other id as it is");
+  {
+    const next = turnNode(th, th.entries.find((e) => e.kind === "turn" && e.turn_id === "i1"), { ...hooks, next: true }).innerHTML;
+    check(/<span class="who-info" title="claude-opus-5-5">Opus 5\.5 · thinking: low<\/span>/.test(next) && !/<div class="who-info">/.test(next), "W3: the next UI: the model by its name beside the agent's, its exact id in the title", next.slice(0, 400));
+  }
   te("i2", { type: "turn_started" });
   check(info("i2") === null, "W3: a new turn shows nothing until its own turn_info (nothing carried over)");
   te("i2", { type: "turn_info", effort: "medium" });
@@ -443,7 +448,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   globalThis.requestAnimationFrame = (f) => frames.push(f);
   const draw = () => {
     const on = {}, pre = { scrollTop: 0, isConnected: true, addEventListener: (n, f) => (on[n] = f) };
-    keepDetails({ querySelectorAll: () => [{ dataset: { k: "tool:c" }, open: true, addEventListener() {}, querySelectorAll: () => [pre] }] }, "scroll|u");
+    const det = { dataset: { k: "tool:c" }, className: "tool", children: [], open: true, addEventListener() {}, querySelectorAll: () => [pre] };
+    pre.closest = () => det;
+    keepDetails({ querySelectorAll: () => [det] }, "scroll|u");
     return { pre, scroll: (y) => { pre.scrollTop = y; on.scroll(); } };
   };
   draw().scroll(120);
@@ -471,6 +478,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   const h1 = toolHtml(tp.tools.k1, true);
   check(/data-k="tool:k1"/.test(h1) && /<pre class="in">import re\n/.test(h1) && h1.indexOf('class="in"') < h1.indexOf('class="out"') && !/<img/i.test(h1), "an opened Python row: its code (leading blank lines dropped, escaped), then its output; keyed by its call", h1);
   check(/Running Python/.test(toolHtml(tp.tools.k2, true)) && /Ran Python/.test(h1) && /Ran Python/.test(toolHtml(tp.tools.k2)) && /Edited/.test(toolHtml({ call: "e", tool: "edit", name: "Edited", summary: "a.py", status: "unknown" }, true)), "a step says what it's doing while it runs, then what it did", toolHtml(tp.tools.k2, true));
+  check((h1.match(/class="(?:ok|bad|ti|spinner)"/g) ?? []).length === 1 && /class="ok">✓<\/span><span class="ti"/.test(toolHtml(tp.tools.k1)), "one mark a row; without `next`, the tick and the kind, as before", h1);
   check(!/<code>/.test(toolHtml(tp.tools.k2, true)) && /<code><\/code>/.test(toolHtml(tp.tools.k2)), "an empty code chip: not drawn in the next UI; drawn as before without it");
   // (a model getting ready: one card, replaced in place, never in Thinking; its ready time not counted as the turn's)
   e3({ type: "model_prep", state: "download", text: "Downloading Qwen" + HOSTILE, done: 1.43e9, total: 2.39e9 });

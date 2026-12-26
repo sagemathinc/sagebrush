@@ -984,8 +984,12 @@ await part("chats without a title", async () => {
   C.send(u.id, { id: "u1", text: `\n  ${"é𝕏".repeat(40)} \nand more` });
   const named = title(u);
   C.send(u.id, { id: "u2", text: "something else" }); C.send(t.id, { id: "u3", text: "hello" });
-  ok(agents === "" && named === "é𝕏".repeat(24) && told.at(-1).includes(named) && listing().includes(named), "named by the first line its person writes, not by an agent's; and told", [agents, named]);
+  ok(agents === "" && named === `${"é𝕏".repeat(23)}é…` && told.at(-1).includes(named) && listing().includes(named), "named by the first line its person writes, not by an agent's; and told", [agents, named]);
   ok(title(u) === named && title(t) === "its own", "…once; and one with a title keeps it", [title(u), title(t)]);
+  const g = C.create("claude");
+  C.send(g.id, { id: "g1", text: "hi" }); const hi = title(g);
+  C.send(g.id, { id: "g2", text: "# Factor 91, please" }); C.send(g.id, { id: "g3", text: "and 93" });
+  ok(hi === "hi" && title(g) === "Factor 91, please" && told.at(-1).includes("Factor 91, please"), "begun with a greeting: called by the first message that says more", [hi, title(g)]);
   C.set(u.id, { title: "mine" }); const mine = title(u); C.set(u.id, { title: "" });
   ok(mine === "mine" && title(u) === named, "a title given goes before it, and cleared, it's called by its first words again", [mine, title(u)]);
 

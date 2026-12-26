@@ -11,6 +11,9 @@ import { current, isRunning, save, session, state } from "./session";
 import { forgetPlacesOf } from "./may-use";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
+import { hasDraft } from "./drafts";
+import { filesOnWay } from "./md-composer";
+import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
@@ -19,6 +22,7 @@ import { newChatMenu } from "./host-agents";
 import { projectMenu, projectWindow } from "./projects";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { focusBack } from "../../workspace/focus-back";
+import { icon } from "../../workspace/icons";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
@@ -96,8 +100,15 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   row.replaceWith(input);
   input.focus(); input.select();
   let done = false;
-  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v && v !== t.title) { t.title = v; if (hostAgents?.thread(t.id)) hostAgents.rename(t.id, v); else save(); } input.remove(); sidebarKey = ""; renderSidebar(); };
-  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); byKey(t.id); } else if (e.key === "Escape") { e.preventDefault(); finish(false); byKey(t.id); } else if (e.key === "Tab") { /* (on from the row, either way) */ finish(true); focusRow(t.id); } };
+  // (`said`: Enter, which gives the chat the name even if it's the one it has)
+  const finish = (keep: boolean, said = false) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim().slice(0, 120), on = !!hostAgents?.thread(t.id);
+    if (keep && v && (v !== t.title || (said && !on && !t.named))) { t.title = v; if (on) hostAgents!.rename(t.id, v); else { t.named = true; delete t.made; save(); } }
+    input.remove(); sidebarKey = ""; renderSidebar();
+  };
+  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true, true); byKey(t.id); } else if (e.key === "Escape") { e.preventDefault(); finish(false); byKey(t.id); } else if (e.key === "Tab") { /* (on from the row, either way) */ finish(true); focusRow(t.id); } };
   input.onblur = () => finish(true);
 }
 async function deleteThread(t: Thread) {
@@ -189,6 +200,9 @@ function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
   for (const t of state.threads) add(listedHere(t), { t, at: "this browser", last: t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity });
   return projectNames().filter((p) => !p.gone || its.has(p.id)).map((p) => ({ id: p.id, name: p.name, its: (its.get(p.id) ?? []).sort((a, b) => Number(!!b.t.pinned) - Number(!!a.t.pinned) || (b.last === a.last ? 0 : b.last - a.last)) }));
 }
+/** A chat with nothing in it: no message, nothing typed for it or attached, no file open beside it, and neither named nor
+ *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
+const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
@@ -197,8 +211,9 @@ export function renderSidebar() {
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
+  const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts);
-  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
+  const key = JSON.stringify([state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -207,7 +222,7 @@ export function renderSidebar() {
   const seen = !!on && inSight(on, list);
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
-  const all = [...state.threads].reverse().filter((t) => !listedHere(t)), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
+  const all = [...chats].reverse().filter((t) => !listedHere(t)), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
   const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
   const mine = () => { if (pinned.length) { group("Pinned"); pinned.forEach((t) => row(t)); group("Recent"); } rest.forEach((t) => row(t)); };
   // (the next UI, with projects or paired hosts: a section for each project, for each host with its chats that are in none,
@@ -339,7 +354,7 @@ export function renderSidebar() {
       a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(t, more, a, undefined, !!on); } });
       longPress(wrap, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
     }
-    if (t.pinned) wrap.append(Object.assign(document.createElement("span"), { className: "tpin", textContent: "📌", title: "Pinned" }));
+    if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); wrap.append(pin); }
     wrap.prepend(a);
     wrap.append(more);
     list.append(wrap);

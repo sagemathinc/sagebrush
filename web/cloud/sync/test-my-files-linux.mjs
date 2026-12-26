@@ -89,6 +89,8 @@ try {
     await b.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && !!document.getElementById("lp-term-btn") && (${PLACE})?.line === "saved"`, 60000);
     /** The person sends a message, whose turn does `steps`: what each was answered. */
     const send = async (steps) => {
+      // (the composer is drawn anew as an answer ends)
+      await b.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`);
       if (!(await b.ev(`!!document.querySelector("#editor textarea")`))) {
         const [x, y] = await b.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });

@@ -11,6 +11,8 @@
 
 import { type Phrase, written } from "./spoken";
 
+import { icon } from "../workspace/icons";
+
 export const DICTATION_COPY = {
   start: "Dictate",
   stop: "Stop dictating and add the words to the message",
@@ -62,7 +64,8 @@ export function mountDictation(h: DictationHost) {
   const Ctor = ((globalThis as any).SpeechRecognition ?? (globalThis as any).webkitSpeechRecognition) as (new () => Recognition) | undefined;
   if (!Ctor) return { finish() {}, available: false };
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}) => Object.assign(document.createElement(tag), props);
-  const btn = el("button", { id: "mic", type: "button", title: DICTATION_COPY.title, textContent: "🎤" });
+  const btn = el("button", { id: "mic", type: "button", title: DICTATION_COPY.title });
+  btn.append(icon("mic"));
   btn.setAttribute("aria-label", DICTATION_COPY.start);
   btn.setAttribute("aria-pressed", "false");
   // (asked next to the mic, before anything is heard: where the voice goes, Turn on or Not now)
