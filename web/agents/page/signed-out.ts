@@ -70,9 +70,10 @@ async function ask(ms: number, behind = false) {
   } finally { asking = false; }
 }
 /** What is open over the page, or said at its foot, may name a computer or a file of one: as the chats go all of it is
- *  closed, whatever it is, and what their going has said is not. */
-function closeAll() {
-  for (const d of document.querySelectorAll("dialog")) { if (d.open) d.close(); if (!d.id) d.remove(); }
+ *  closed, whatever it is, and what their going has said is not. `link`: but for the question whether to pair with a link
+ *  just opened, which is for whoever is here, signed in or not. */
+function closeAll(link = false) {
+  for (const d of document.querySelectorAll("dialog")) { if (link && d.querySelector("#sb-pair-t")) continue; if (d.open) d.close(); if (!d.id) d.remove(); }
   for (const m of document.querySelectorAll(".tmenu")) m.remove();
   hushToasts(HUSH_MS);
 }
@@ -148,7 +149,7 @@ function follow() {
     const had = hasGlobal();
     // (what was typed first: it goes with the chats. Also with nothing else here: a window may have words in it)
     keepTyped();
-    closeAll();
+    closeAll(!had && !hostsHidden());
     shutGlobal();
     const any = letGoOfHosts() || had;
     draw();

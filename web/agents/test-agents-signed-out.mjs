@@ -419,9 +419,12 @@ try {
   // (Remember stays where it is as this browser's notes come: a click on it doesn't land beside it)
   who = "acct-1"; await N.go("&home"); await sleep(1500); await note();
   await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`);
-  await N.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__at = new Set(); { const look = () => { const b = document.querySelector('dialog.win [data-key="keep new"]'); if (b) window.__at.add(Math.round(b.getBoundingClientRect().y)); requestAnimationFrame(look); }; requestAnimationFrame(look); }` });
-  await note(false); await sleep(2500);
-  ok(await N.ev(`window.__at.size === 1 && document.querySelector('${W("replaces new")}').options.length > 1`), "Remember doesn't move as this browser's notes come", await N.ev("[...window.__at]"));
+  await note(false); await seen(N, `document.querySelector('${W("replaces new")}')?.options.length > 1`, 8000);
+  const AT = `Math.round(document.querySelector('${W("keep new")}').getBoundingClientRect().y)`, y1 = await N.ev(AT);
+  // (of this kind there's none to be put in the place of, as while they aren't read yet)
+  await N.ev(`(() => { const e = document.querySelector('${W("kind new")}'); e.value = "fact"; e.dispatchEvent(new Event("change")); return true; })()`); await sleep(300);
+  const y2 = await N.ev(AT), l2 = await N.ev(`document.querySelector('${W("replaces new")}')?.options.length`);
+  ok(y1 === y2 && l2 === 1, "Remember stays where it is, with notes that it could replace or none (they are read a moment after the window opens)", { y1, y2, l2 });
   await N.ev(`(${MEM}.close(), sessionStorage.removeItem("sb-host-note-drafts-v1"), true)`);
   // (nobody's any more: the page isn't loaded again, opens the copy for whoever is here, and has nothing to ask the site)
   await N.go("&home"); await R.go("&home"); who = "acct-1"; await P.go("&home");
