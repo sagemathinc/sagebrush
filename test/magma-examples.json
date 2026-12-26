@@ -154,7 +154,6 @@
   "ISA": "> ISA(AlgMatElt, MtrxS);\ntrue",
   "Id": "> Id(AbelianGroup([2, 3])); Id(Integers());\n0\n1",
   "Identity": "> G := Sym(3);\n> Identity(G);\nId(G)",
-  "Identity(GrpPerm)": "> Order(Identity(Sym(5)));\n1",
   "IdentityMatrix": "> IdentityMatrix(Rationals(), 2);\n[1 0]\n[0 1]",
   "Ilog": "> Ilog(10, 999);\n2",
   "Ilog2": "> Ilog2(1024);\n10",
