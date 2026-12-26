@@ -1,5 +1,9 @@
 """Finitely generated abelian groups and finite matrix groups."""
 
+import operator as _operator
+import sys as _sys
+from fractions import Fraction as _Fraction
+
 
 def _admit(what, size):
     from _capacity import heap_figure
@@ -9,11 +13,160 @@ def _admit(what, size):
         raise memory_guard(what, size, budget, "one group")
 
 
-class AbelianGroup:
-    """A product of cyclic factors, with order zero denoting an infinite factor."""
+def _watched(elements, what, size, count=None):
+    """The elements, one at a time, stopping while memory is left when the
+    caller keeps them all.  size is about the bytes one element takes, count
+    their number when it is known and finite.
 
-    def __init__(self, n, gens_orders=None, names="f"):
-        from _sage_poly import ring_names
+    Listing a group that cannot fit must end in a MemoryError, but a loop
+    that drops each element needs no memory.  So with less than a quarter of
+    the memory left, the memory in use must not go on growing.  Near the limit
+    the figure counts garbage that is not yet collected, which comes and goes,
+    so what counts is the growth over the least figure seen.
+    """
+    from _capacity import capacity, heap_figure
+    total = heap_figure()
+    if count is not None and count * size <= total // 4:
+        yield from elements
+        return
+    collected = getattr(_sys, "_sagebrush_heap_used", None)
+    step = max(1, (total >> 7) // size)
+    held = None
+    for i, x in enumerate(elements):
+        if i % step == 0:
+            free = capacity()["bytes"]
+            if free is None or free >= total // 4:
+                held = None
+            else:
+                used = collected() if collected else total - free
+                held = used if held is None else min(held, used)
+                if used - held > total // 12:
+                    from _memguard import memory_guard
+                    limit = total // 4 * 3
+                    raise memory_guard(what, max((count or 0) * size, used + step * size, limit + 1), limit, "one group")
+        yield x
+
+
+class _Recent:
+    """The values used most recently, by key: at least the last `limit`
+    bytes of them, and at most about twice that.
+
+    Weak references would not bound this: in JavaScript a weak reference
+    keeps its target alive until the running program returns.  Two
+    generations make both steps independent of the number of values.
+    """
+
+    def __init__(self, limit):
+        self.limit, self.total, self.new, self.old = limit, 0, {}, {}
+
+    def get(self, key):
+        found = self.new.get(key)
+        if found is None:
+            found = self.old.get(key)
+            if found is None:
+                return None
+            self.put(key, *found)
+        return found[0]
+
+    def put(self, key, value, size):
+        self.new[key] = value, size
+        self.total += size
+        if self.total > self.limit:
+            self.old, self.new, self.total = self.new, {}, 0
+
+
+def _position(i):
+    """The integer i as an index; real numbers are refused, as in Sage."""
+    if isinstance(i, _Fraction) and i.denominator == 1:
+        return int(i.numerator)
+    return _operator.index(i)
+
+
+def _random_integer():
+    """An integer, of any size but usually small, with a random sign."""
+    from sage_all import randint
+    n = 0
+    while randint(0, 5):
+        n += 1
+    return n if randint(0, 1) else -n
+
+
+def _generator_names(names, n):
+    """The n names given as 'x' (x0, x1, ...), 'xy', 'x,y', a list or a tuple."""
+    if not isinstance(names, (str, list, tuple)):
+        raise AssertionError("names must be a string, a list or a tuple")
+    if isinstance(names, str):
+        if "," in names:
+            out = names.split(",")
+        elif n == 0:
+            return ()
+        elif n == 1:
+            out = [names]
+        elif len(names) == n and names.isalpha() and len(set(names)) == n:
+            # A compact name splits into letters only if they are distinct.
+            out = list(names)
+        else:
+            out = [names + str(i) for i in range(n)]
+    else:
+        out = names
+    if isinstance(names, str) and "," not in names:
+        out = [str(x) for x in out]
+    else:
+        out = [str(x).strip() for x in out]
+    seen = set()
+    for x in out:
+        if not x:
+            raise ValueError("variable name must be nonempty")
+        if not x.replace("_", "").isalnum():
+            raise ValueError("variable name %r is not alphanumeric" % x)
+        if not x[0].isalpha():
+            raise ValueError("variable name %r does not start with a letter" % x)
+        if x in seen:
+            raise ValueError("variable name %r appears more than once" % x)
+        seen.add(x)
+    if len(out) != n:
+        raise IndexError("the number of names must equal the number of generators")
+    return tuple(out)
+
+
+def _invariant_factors(orders):
+    """The d_1 | d_2 | ... (none 1) of a product of cyclic groups, 0 for Z.
+
+    Z/a x Z/b is Z/gcd(a,b) x Z/lcm(a,b), by the Chinese remainder theorem.
+    """
+    from math import gcd
+    chain = []  # each entry divides the next one
+    for m in orders:
+        if m < 2:
+            continue
+        # Insert m from the top: the lcm stays and the gcd moves down.
+        for i in reversed(range(len(chain))):
+            g = gcd(chain[i], m)
+            chain[i], m = chain[i] // g * m, g
+            if m == 1:
+                break
+        if m > 1:
+            chain.insert(0, m)
+    return tuple(chain) + (0,) * sum(m == 0 for m in orders)
+
+
+_abelian_groups = _Recent(1 << 25)
+
+
+class AbelianGroup:
+    """A product of cyclic factors, with order zero denoting an infinite factor.
+
+    EXAMPLES::
+
+        sage: A = AbelianGroup([4,6], names='ab'); A
+        Multiplicative Abelian group isomorphic to C4 x C6
+        sage: A.elementary_divisors(), A([5,-3]).order()
+        ((2, 12), 4)
+        sage: A is AbelianGroup(2, [4,6], names='ab')
+        True
+    """
+
+    def __new__(cls, n, gens_orders=None, names="f"):
         from sage_all import _int_value
         if isinstance(n, (tuple, list)):
             if gens_orders is not None:
@@ -21,34 +174,53 @@ class AbelianGroup:
             gens_orders, n = n, len(n)
         n = _int_value(n)
         orders = tuple(_int_value(x) for x in (gens_orders or ()))
-        if n < len(orders) or any(x < 0 for x in orders):
-            raise ValueError("invalid generator orders for AbelianGroup")
+        if n < len(orders):
+            raise ValueError("%d generator orders given for %d generators" % (len(orders), n))
+        if any(x < 0 for x in orders):
+            raise ValueError("generator orders must be nonnegative")
         _admit("AbelianGroup generators", n * 128)
-        self._orders = (0,) * (n - len(orders)) + orders
-        if isinstance(names, (list, tuple)) and len(names) < n:
-            raise IndexError("list index out of range")  # (too few names given as a list, as Sage's)
-        self._name_key = tuple(names) if isinstance(names, list) else names
-        # A compact name splits into letters only if they are distinct.
-        if isinstance(names, str) and len(names) == n and names.isalpha() and len(set(names)) < n:
-            names = ["%s%d" % (names, i) for i in range(n)]  # (a repeated-letter prefix indexed: aa0, aa1)
-        self._names = ring_names(names, n)
-        if len(self._names) != n:
-            raise ValueError("incorrect number of generator names")
-        seen = set()
-        for name in self._names:
-            if name in seen:
-                raise ValueError("variable name %r appears more than once" % name)
-            seen.add(name)
+        orders = (0,) * (n - len(orders)) + orders
+        key = tuple(names) if isinstance(names, list) else names
+        checked = _generator_names(names, n)
+        # One parent for each presentation: factors in order, names as given.
+        try:
+            found = _abelian_groups.get((orders, key))
+        except TypeError:  # (an unhashable name)
+            key = checked
+            found = _abelian_groups.get((orders, key))
+        if found is None:
+            found = object.__new__(cls)
+            found._orders, found._name_key, found._names = orders, key, checked
+            _abelian_groups.put((orders, key), found, 1000 + 200 * n + sum(m.bit_length() for m in orders) // 8)
+        return found
 
     def __eq__(self, other):
-        return (isinstance(other, AbelianGroup) and self._orders == other._orders
-                and self._name_key == other._name_key)
+        if isinstance(other, _AbelianSubgroup):
+            return other == self
+        return self is other or (isinstance(other, AbelianGroup) and self._orders == other._orders
+                                 and self._name_key == other._name_key)
+
+    def __hash__(self):
+        return hash((self._orders, self._name_key))
+
+    def __reduce__(self):
+        names = self._name_key
+        return AbelianGroup, (len(self._orders), self._orders, names)
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
 
     def __repr__(self):
         if not self._orders:
             return "Trivial Abelian group"
         return "Multiplicative Abelian group isomorphic to " + " x ".join(
             "C%d" % m if m else "Z" for m in self._orders)
+
+    def _latex_(self):
+        return "$\\mathrm{AbelianGroup}( %d, %r )$" % (len(self._orders), self._orders)
 
     def order(self):
         from sage_all import Integer, Infinity
@@ -57,16 +229,647 @@ class AbelianGroup:
 
     cardinality = order
 
+    def __len__(self):
+        if 0 in self._orders:
+            raise NotImplementedError("group must be finite")
+        return int(self.order())
+
+    def __bool__(self):
+        return not self.is_trivial()
+
+    def ngens(self):
+        from sage_all import Integer
+        return Integer(len(self._orders))
+
     def gen(self, i=0):
         if not 0 <= i < len(self._orders):
             raise IndexError("generator index out of range")
-        return _AbelianElement(self, {i: 1})
+        return _AbelianElement(self, {_position(i): 1})
 
     def gens(self):
         return tuple(self.gen(i) for i in range(len(self._orders)))
 
+    def variable_names(self):
+        return self._names
+
+    def variable_name(self):
+        return self._names[0]
+
+    def gens_dict(self):
+        return dict(zip(self._names, self.gens()))
+
     def one(self):
         return _AbelianElement(self, {})
+
+    identity = one
+
+    def an_element(self):
+        return _AbelianElement(self, {i: 1 for i in range(len(self._orders))})
+
+    def random_element(self):
+        from sage_all import randint
+        return _AbelianElement(self, {i: int(randint(0, m - 1)) if m else _random_integer()
+                                      for i, m in enumerate(self._orders)})
+
+    def gens_orders(self):
+        from sage_all import Integer
+        return tuple(Integer(m) for m in self._orders)
+
+    invariants = gens_orders
+
+    def elementary_divisors(self):
+        """The invariant factors, each dividing the next, then 0 for each Z.
+
+        EXAMPLES::
+
+            sage: AbelianGroup([12,18,20]).elementary_divisors()
+            (2, 12, 180)
+        """
+        from sage_all import Integer
+        return tuple(Integer(d) for d in _invariant_factors(self._orders))
+
+    def exponent(self):
+        from math import lcm
+        from sage_all import Integer
+        return Integer(0 if 0 in self._orders else lcm(*self._orders))
+
+    def is_finite(self):
+        return 0 not in self._orders
+
+    def is_trivial(self):
+        return all(m == 1 for m in self._orders)
+
+    def is_cyclic(self):
+        return len(_invariant_factors(self._orders)) <= 1
+
+    def is_abelian(self):
+        return True
+
+    is_commutative = is_abelian
+
+    # --- subgroups
+    def _ambient_lattice(self):
+        """(the ambient group, the lattice of exponent vectors of the elements)."""
+        one = [[int(i == j) for j in range(len(self._orders))] for i in range(len(self._orders))]
+        return self, _Lattice(self._orders, one)
+
+    def subgroup(self, gens):
+        """The subgroup generated by the given elements.
+
+        EXAMPLES::
+
+            sage: A = AbelianGroup([4,6]); f0, f1 = A.gens()
+            sage: H = A.subgroup([f0*f1^2]); H
+            Multiplicative Abelian subgroup isomorphic to C3 x C4 generated by {f0*f1^2}
+            sage: H.order(), f1^2 in H, f1 in H
+            (12, True, False)
+        """
+        return _AbelianSubgroup(self, gens)
+
+    def is_subgroup(self, other):
+        """Whether this group is contained in other."""
+        if self is other:
+            return True
+        if not isinstance(other, AbelianGroup):
+            return False
+        if not self.gens():
+            return True  # (without generators: in every group, as in Sage)
+        G, L = self._ambient_lattice()
+        H, M = other._ambient_lattice()
+        return G == H and all(v in M for v in L.rows)
+
+    def __le__(self, other):
+        return self.is_subgroup(other) if isinstance(other, AbelianGroup) else NotImplemented
+
+    def __ge__(self, other):
+        return other.is_subgroup(self) if isinstance(other, AbelianGroup) else NotImplemented
+
+    def __lt__(self, other):
+        return self != other and self.is_subgroup(other) if isinstance(other, AbelianGroup) else NotImplemented
+
+    def __gt__(self, other):
+        return self != other and other.is_subgroup(self) if isinstance(other, AbelianGroup) else NotImplemented
+
+    def torsion_subgroup(self, n=None):
+        """The elements of finite order, or those of order dividing n."""
+        from math import gcd
+        if n is not None:
+            from sage_all import _int_value
+            n = _int_value(n)
+            if n < 1:
+                raise ValueError("n must be a positive integer")
+        return self.subgroup([_AbelianElement(self, {i: 1 if n is None else m // gcd(m, n)})
+                              for i, m in enumerate(self._orders) if m])
+
+    def subgroups(self):
+        """All the subgroups of a finite group.
+
+        They correspond to the lattices between the relation lattice and
+        Z^n, listed by Hermite normal form, one column after the other.
+        """
+        if 0 in self._orders:
+            raise ValueError("group must be finite")
+        if self.is_trivial():
+            return [self]
+        n = len(self._orders)
+        _admit("Subgroups of an AbelianGroup", int(self.number_of_subgroups()) * (1500 + 200 * n * n))
+        out = []
+        for rows in _intermediate_lattices(self._orders):
+            # A row in the span of the later ones, or of the others, is redundant.
+            kept = [v for v in rows if any(e % m for e, m in zip(v, self._orders))]
+            for v in list(reversed(kept)):
+                others = [w for w in kept if w is not v]
+                if v in _Lattice(self._orders, others):
+                    kept = others
+            out.append(self.subgroup([_AbelianElement(self, dict(enumerate(v))) for v in kept]))
+        return out
+
+    def number_of_subgroups(self, order=None):
+        """The number of subgroups, or of those of the given order.
+
+        For a p-group of type lam the subgroups of type mu number
+        prod_j p^(mu'_(j+1) (lam'_j - mu'_j)) [lam'_j - mu'_(j+1), mu'_j - mu'_(j+1)]_p
+        with conjugate partitions (L. M. Butler, Subgroup lattices and
+        symmetric functions, Mem. Amer. Math. Soc. 539 (1994), section 1).
+
+        EXAMPLES::
+
+            sage: AbelianGroup([4,6]).number_of_subgroups(), AbelianGroup([2,4]).number_of_subgroups(order=2)
+            (16, 3)
+        """
+        from sage_all import Integer, Infinity, _int_value, factor
+        if order is not None:
+            order = _int_value(order)
+            if order < 1:
+                raise ValueError("subgroups order must be positive or None")
+        elif 0 in self._orders:
+            return Infinity
+        types = {}
+        for m in self._orders:
+            if m > 1:
+                for q, e in factor(m):
+                    types.setdefault(int(q), []).append(int(e))
+        total = 1
+        for q, lam in types.items():
+            counts = _p_subgroup_counts(q, lam)
+            if order is None:
+                total *= sum(counts)
+            else:
+                v = 0
+                while order % q == 0:
+                    order, v = order // q, v + 1
+                total *= counts[v] if v < len(counts) else 0
+        return Integer(total if order in (None, 1) else 0)
+
+    def quotient(self, other):
+        raise NotImplementedError("quotients of an AbelianGroup")
+
+    def is_isomorphic(self, other):
+        """Whether other is a group isomorphic to this one."""
+        if isinstance(other, AbelianGroup):
+            return _invariant_factors(self._orders) == _invariant_factors(other._orders)
+        from sage_permgroup import PermutationGroup
+        if isinstance(other, _MatrixParent):
+            raise NotImplementedError("isomorphism of an AbelianGroup with a matrix group")
+        if not isinstance(other, PermutationGroup):
+            return False
+        if not self.is_finite() or not other.is_abelian() or self.order() != other.order():
+            return False
+        # In an abelian group the exponent is the least common multiple of
+        # the orders of the generators, and the group is cyclic when that is
+        # its order.
+        from math import lcm
+        exponent = lcm(*[int(g.order()) for g in other.gens()])
+        if exponent != self.exponent():
+            return False
+        if exponent == self.order():
+            return True
+        return self.permutation_group().is_isomorphic(other)
+
+    def permutation_group(self):
+        """An isomorphic permutation group: a disjoint cycle for each
+        primary cyclic factor, the shortest first.
+
+        EXAMPLES::
+
+            sage: AbelianGroup([4,6]).permutation_group()
+            Permutation Group with generators [(1,2), (3,4,5), (6,7,8,9)]
+        """
+        from sage_permgroup import PermutationGroup
+        if 0 in self._orders:
+            raise TypeError("Abelian group must be finite")
+        orders = _prime_power_orders(self._orders)
+        _admit("Permutation group of an AbelianGroup", sum(orders) * (len(orders) + 1) * 64)
+        gens, start = [], 1
+        for m in orders:
+            gens.append(tuple(range(start, start + m)))
+            start += m
+        return PermutationGroup([[g] for g in gens] or [()], canonicalize=False)
+
+    def __call__(self, x):
+        """The element with the given exponents, one for each generator.
+
+        EXAMPLES::
+
+            sage: A = AbelianGroup([4,6], names='ab')
+            sage: A([5,-3]), A(1)
+            (a*b^3, 1)
+        """
+        if isinstance(x, _AbelianElement):
+            if x._group == self:
+                return x
+            raise TypeError("the element belongs to another group")
+        try:
+            n = len(x)
+        except TypeError:
+            try:
+                if x == 1:
+                    return self.one()
+            except Exception:
+                pass
+            raise TypeError("no conversion of %r to an element of this group" % (x,)) from None
+        if n != len(self._orders):
+            raise IndexError("argument length (= %d) must be %d" % (n, len(self._orders)))
+        return _AbelianElement(self, {i: _exponent(e, m) for i, (e, m) in enumerate(zip(x, self._orders))})
+
+    def __contains__(self, x):
+        return isinstance(x, _AbelianElement) and x._group == self
+
+    def list(self):
+        if 0 in self._orders:
+            raise NotImplementedError("group must be finite")
+        _admit("AbelianGroup enumeration", int(self.order()) * (256 + 64 * len(self._orders)))
+        return tuple(self)
+
+    def __getitem__(self, i):
+        """An element of the list, or the list of those in a slice."""
+        elements = self.list()
+        if isinstance(i, slice):
+            return list(elements[i])
+        i = _position(i)
+        if i >= len(elements):
+            raise ValueError("the index is not below the order of the group")
+        return elements[i]
+
+    def __iter__(self):
+        """The elements: exponent vectors in lexicographic order, or for an
+        infinite group by total index, each infinite factor being indexed as
+        0, 1, -1, 2, -2, ..."""
+        return _watched(self._elements(), "Keeping the elements of this AbelianGroup",
+                        256 + 64 * len(self._orders), None if 0 in self._orders else int(self.order()))
+
+    def _elements(self):
+        orders = self._orders
+        n = len(orders)
+        if 0 not in orders:
+            exps = [0] * n
+            while True:
+                yield _AbelianElement(self, {i: e for i, e in enumerate(exps) if e})
+                i = n - 1
+                while i >= 0 and exps[i] == orders[i] - 1:
+                    exps[i] = 0
+                    i -= 1
+                if i < 0:
+                    return
+                exps[i] += 1
+        # room[i]: the largest total index of the factors from i on.
+        room = [0] * (n + 1)
+        for i in reversed(range(n)):
+            room[i] = None if not orders[i] or room[i + 1] is None else room[i + 1] + orders[i] - 1
+
+        def vectors(i, total):
+            if i == n:
+                yield ()
+                return
+            m, rest = orders[i], room[i + 1]
+            for k in range(min(total, m - 1) if m else total, -1, -1):
+                if rest is not None and total - k > rest:
+                    break
+                for v in vectors(i + 1, total - k):
+                    yield (k,) + v
+
+        total = 0
+        while True:
+            for v in vectors(0, total):
+                yield _AbelianElement(self, {i: k if orders[i] else ((k + 1) // 2 if k % 2 else -(k // 2))
+                                             for i, k in enumerate(v) if k})
+            total += 1
+
+
+class _Lattice:
+    """The lattice in Z^n spanned by some vectors and by m_i e_i, for the
+    orders m_i: the exponent vectors of a subgroup of prod Z/m_i.  rows is
+    its Hermite normal form (H. Cohen, A Course in Computational Algebraic
+    Number Theory, 2.4.2)."""
+
+    def __init__(self, orders, vectors):
+        self.orders = orders
+        n = len(orders)
+        work = [list(v) for v in vectors] + [[m * (i == j) for j in range(n)] for i, m in enumerate(orders) if m]
+        self.rows, self.pivots = [], []
+        for j in range(n):
+            pivot = None
+            rest = []
+            for v in work:
+                if not v[j]:
+                    rest.append(v)
+                    continue
+                while pivot is not None and v[j]:
+                    q = pivot[j] // v[j]
+                    pivot, v = v, [x - q * y for x, y in zip(pivot, v)]
+                if pivot is None:
+                    pivot = v
+                elif any(v):
+                    rest.append(v)
+            # Coordinates to the right may be kept modulo their orders.
+            work = [[x % m if m and i > j else x for i, (x, m) in enumerate(zip(v, orders))] for v in rest]
+            work = [v for v in work if any(v)] + [[m * (i == k) for k in range(n)]
+                                                  for i, m in enumerate(orders) if m and i > j]
+            if pivot is None:
+                continue
+            if pivot[j] < 0:
+                pivot = [-x for x in pivot]
+            self.rows.append(pivot)
+            self.pivots.append(j)
+        for k, j in enumerate(self.pivots):
+            for i in range(k):
+                q = self.rows[i][j] // self.rows[k][j]
+                if q:
+                    self.rows[i] = [x - q * y for x, y in zip(self.rows[i], self.rows[k])]
+
+    def coordinates(self, v):
+        """The coefficients of v on the rows, or None when v is not in the lattice."""
+        v, out = list(v), []
+        for row, j in zip(self.rows, self.pivots):
+            q, rest = divmod(v[j], row[j])
+            if rest:
+                return None
+            v = [x - q * y for x, y in zip(v, row)]
+            out.append(q)
+        return None if any(v) else out
+
+    def __contains__(self, v):
+        return self.coordinates(v) is not None
+
+    def divisors(self):
+        """The invariant factors of the lattice modulo the relations."""
+        from sage_all import ZZ, matrix
+        r = len(self.rows)
+        relations = [self.coordinates([m * (i == j) for j in range(len(self.orders))])
+                     for i, m in enumerate(self.orders) if m]
+        if not relations or not r:
+            return (0,) * r
+        d = [abs(int(x)) for x in matrix(ZZ, relations).elementary_divisors()]
+        d = [x for x in d if x]
+        return tuple(x for x in sorted(d) if x > 1) + (0,) * (r - len(d))
+
+
+def _intermediate_lattices(orders):
+    """The Hermite normal forms of the lattices containing prod m_i Z."""
+    from math import gcd
+    from sage_all import divisors
+    n = len(orders)
+
+    def grow(rows):
+        k = len(rows)
+        if k == n:
+            yield [tuple(v) for v in rows]
+            return
+        m = orders[k]
+        for d in map(int, divisors(m)):
+            for column in fill(rows, k, d):
+                yield from grow([v + [c] for v, c in zip(rows, column)] + [[0] * k + [d]])
+
+    def fill(rows, k, d):
+        # Entries above the pivot d, from the top; each relation m_i e_i must
+        # stay in the lattice.  m_i e_i involves only the rows from i on, so
+        # the entries are solved for from the bottom, one congruence each.
+        columns = [()]
+        for i in reversed(range(k)):
+            v = [orders[i] * (i == j) for j in range(k)]
+            c = []
+            for j in range(k):
+                q = v[j] // rows[j][j]
+                v = [x - q * y for x, y in zip(v, rows[j])]
+                c.append(q)
+            g = gcd(c[i], d)
+            unit = pow(c[i] // g, -1, d // g)
+            found = []
+            for column in columns:
+                b = -sum(q * x for q, x in zip(c[i + 1:], column))
+                if b % g == 0:
+                    x = b // g * unit % (d // g)
+                    found.extend((y,) + column for y in range(x, d, d // g))
+            columns = found
+        return sorted(columns)
+
+    return grow([])
+
+
+def _p_subgroup_counts(p, lam):
+    """The numbers of subgroups of order p^0, p^1, ... in the abelian p-group of type lam."""
+    lam = [sum(e > j for e in lam) for j in range(max(lam))]  # conjugate
+
+    def binomial(n, k):
+        a = b = 1
+        for i in range(k):
+            a, b = a * (p**(n - i) - 1), b * (p**(i + 1) - 1)
+        return a // b
+
+    # table[c]: counts by size, summed over the columns after j, when
+    # column j of mu has c boxes.
+    table = {0: {0: 1}}
+    for h in reversed(lam):
+        new = {}
+        for c in range(h + 1):
+            row = {}
+            for below, sizes in table.items():
+                if below <= c:
+                    f = p**(below * (h - c)) * binomial(h - below, c - below)
+                    for size, count in sizes.items():
+                        row[size + c] = row.get(size + c, 0) + f * count
+            new[c] = row
+        table = new
+    out = [0] * (sum(lam) + 1)
+    for sizes in table.values():
+        for size, count in sizes.items():
+            out[size] += count
+    return out
+
+
+class _AbelianSubgroup(AbelianGroup):
+    """The subgroup of an AbelianGroup generated by some of its elements.
+
+    Its elements are elements of the ambient group."""
+
+    def __new__(cls, ambient, gens):
+        ambient, lattice = ambient._ambient_lattice()[0], ambient
+        gens = tuple(gens)
+        for g in gens:
+            if not isinstance(g, _AbelianElement) or g not in lattice:
+                raise TypeError("subgroup generators must belong to the given group")
+        gens = tuple(g for g in gens if not g.is_one())
+        H = object.__new__(cls)
+        H._ambient, H._given = ambient, gens
+        H._lattice = _Lattice(ambient._orders, [g._vector() for g in gens])
+        H._divisors = H._lattice.divisors()
+        H._orders = _prime_power_orders(H._divisors)
+        H._name_key, H._names = "f", _generator_names("f", len(H._orders))
+        return H
+
+    def _ambient_lattice(self):
+        return self._ambient, self._lattice
+
+    def __reduce__(self):
+        return _AbelianSubgroup, (self._ambient, self._given)
+
+    def __eq__(self, other):
+        if not isinstance(other, AbelianGroup):
+            return False
+        G, L = other._ambient_lattice()
+        return self is other or (G == self._ambient and L.rows == self._lattice.rows)
+
+    def __hash__(self):
+        # (the whole ambient group is equal to it as a subgroup)
+        if self._ambient.is_subgroup(self):
+            return hash(self._ambient)
+        return hash((self._ambient, tuple(map(tuple, self._lattice.rows))))
+
+    equals = __eq__
+
+    def ambient_group(self):
+        return self._ambient
+
+    def __repr__(self):
+        if not self._given:
+            return "Trivial Abelian subgroup"
+        return "Multiplicative Abelian subgroup isomorphic to %s generated by {%s}" % (
+            " x ".join("C%d" % m if m else "Z" for m in self._orders), ", ".join(map(str, self._given)))
+
+    def gens(self):
+        return self._given
+
+    # The inherited methods number the cyclic factors of the subgroup, not
+    # those of the ambient group.
+    def torsion_subgroup(self, n=None):
+        if self == self._ambient:
+            return self._ambient.torsion_subgroup(n)
+        raise NotImplementedError("torsion_subgroup of a proper subgroup")
+
+    def subgroups(self):
+        if 0 in self._orders:
+            raise ValueError("group must be finite")
+        if 0 in self._ambient._orders:
+            raise NotImplementedError("subgroups of a finite subgroup of an infinite group")
+        return [H for H in self._ambient.subgroups() if H <= self]
+
+    def ngens(self):
+        from sage_all import Integer
+        return Integer(len(self._given))
+
+    def gen(self, i=0):
+        return self._given[_position(i)]
+
+    def gens_dict(self):
+        return {str(g): g for g in self._given}
+
+    def one(self):
+        return self._ambient.one()
+
+    identity = one
+
+    def an_element(self):
+        x = self.one()
+        for g in self._given:
+            x = x * g
+        return x
+
+    def random_element(self):
+        from sage_all import randint
+        x = self.one()
+        for row, j in zip(self._lattice.rows, self._lattice.pivots):
+            m = self._ambient._orders[j]
+            e = int(randint(0, m // row[j] - 1)) if m else _random_integer()
+            x = x * _AbelianElement(self._ambient, {i: e * c for i, c in enumerate(row)})
+        return x
+
+    def __contains__(self, x):
+        return x in self._ambient and x._vector() in self._lattice
+
+    def __call__(self, x):
+        x = self._ambient(x)
+        if x not in self:
+            raise TypeError("%s is not in the subgroup" % x)
+        return x
+
+    def __iter__(self):
+        """The elements, in the order of the ambient group."""
+        if 0 in self._orders:
+            return (x for x in self._ambient if x in self)
+        return _watched(self._elements(), "Keeping the elements of this subgroup",
+                        256 + 64 * len(self._ambient._orders), int(self.order()))
+
+    def _elements(self):
+        # The pivot coordinates are chosen in turn, each increasing through
+        # its residue class modulo the pivot.  A row whose pivot is the order
+        # of its factor leaves no choice.  (A finite subgroup has no row with
+        # a pivot at an infinite factor.)
+        orders = self._ambient._orders
+        rows = [(row, j, orders[j] // row[j]) for row, j in zip(self._lattice.rows, self._lattice.pivots)
+                if row[j] != orders[j]]
+
+        def add(v, c, row):
+            return [(x + c * y) % m if m else x + c * y for x, y, m in zip(v, row, orders)]
+
+        chosen, counts = [], []  # the partial sum after each row
+        while True:
+            for row, j, _ in rows[len(chosen):]:
+                v = chosen[-1] if chosen else [0] * len(orders)
+                chosen.append(add(v, -(v[j] // row[j]), row))
+                counts.append(1)
+            yield _AbelianElement(self._ambient, dict(enumerate(chosen[-1])) if chosen else {})
+            while chosen and counts[-1] == rows[len(chosen) - 1][2]:
+                chosen.pop()
+                counts.pop()
+            if not chosen:
+                return
+            chosen[-1] = add(chosen[-1], 1, rows[len(chosen) - 1][0])
+            counts[-1] += 1
+
+
+def _prime_power_orders(divisors):
+    """The orders of the primary cyclic factors, increasing, then 0 for each Z."""
+    from sage_all import factor
+    return tuple(sorted(int(p)**int(e) for d in divisors if d for p, e in factor(d))
+                 ) + (0,) * sum(d == 0 for d in divisors)
+
+
+def _exponent(e, m):
+    """The integer e, or the rational e modulo m when its denominator is a
+    unit, or the residue e when m divides its modulus."""
+    from sage_all import _int_value
+    if e is None or m and isinstance(e, str):
+        raise TypeError("%r is not an integer" % (e,))
+    if m:
+        P = getattr(e, "parent", None)
+        P = P() if callable(P) else None
+        n = P.characteristic() if hasattr(P, "characteristic") else 0
+        if n:
+            if P.order() != n:
+                raise TypeError("%s has no exponent modulo %d" % (e, m))
+            if n % m:
+                raise ArithmeticError("a residue modulo %d is not one modulo %d" % (n, m))
+            return int(e)
+        d = getattr(e, "denominator", None)
+        d = d() if callable(d) else d
+        if d is not None and d != 1 and hasattr(e, "numerator") and not isinstance(e, float):
+            num = e.numerator
+            num = int(num() if callable(num) else num)
+            try:
+                return num * pow(int(d), -1, m)
+            except ValueError:
+                raise ZeroDivisionError("%d is not invertible modulo %d" % (int(d), m)) from None
+    return _int_value(e)
 
 
 class _AbelianElement:
@@ -83,6 +886,34 @@ class _AbelianElement:
     def parent(self):
         return self._group
 
+    def _vector(self):
+        return [self._exponents.get(i, 0) for i in range(len(self._group._orders))]
+
+    def exponents(self):
+        from sage_all import Integer
+        return tuple(Integer(self._exponents.get(i, 0)) for i in range(len(self._group._orders)))
+
+    def list(self):
+        return list(self.exponents())
+
+    def order(self):
+        from math import gcd, lcm
+        from sage_all import Integer, Infinity
+        m = 1
+        for i, e in self._exponents.items():
+            n = self._group._orders[i]
+            if not n:
+                return Infinity
+            m = lcm(m, n // gcd(n, e))
+        return Integer(m)
+
+    multiplicative_order = order
+
+    def is_one(self):
+        return not self._exponents
+
+    is_trivial = is_one
+
     def __repr__(self):
         return "*".join(self._group._names[i] + ("" if e == 1 else "^%d" % e)
                         for i, e in sorted(self._exponents.items())) or "1"
@@ -90,6 +921,31 @@ class _AbelianElement:
     def __eq__(self, other):
         return (isinstance(other, _AbelianElement) and self._group == other._group
                 and self._exponents == other._exponents)
+
+    def __hash__(self):
+        return hash(frozenset(self._exponents.items()))
+
+    def _compare(self, other, test):
+        # Lexicographic on exponent vectors.
+        if not isinstance(other, _AbelianElement) or self._group != other._group:
+            return NotImplemented
+        for i in sorted(set(self._exponents) | set(other._exponents)):
+            a, b = self._exponents.get(i, 0), other._exponents.get(i, 0)
+            if a != b:
+                return test(a, b)
+        return test(0, 0)
+
+    def __lt__(self, other):
+        return self._compare(other, lambda a, b: a < b)
+
+    def __le__(self, other):
+        return self._compare(other, lambda a, b: a <= b)
+
+    def __gt__(self, other):
+        return self._compare(other, lambda a, b: a > b)
+
+    def __ge__(self, other):
+        return self._compare(other, lambda a, b: a >= b)
 
     def __mul__(self, other):
         if not isinstance(other, _AbelianElement) or other._group != self._group:
@@ -99,10 +955,29 @@ class _AbelianElement:
             exps[i] = exps.get(i, 0) + e
         return _AbelianElement(self._group, exps)
 
+    def __truediv__(self, other):
+        if not isinstance(other, _AbelianElement) or other._group != self._group:
+            return NotImplemented
+        return self * ~other
+
+    def __invert__(self):
+        return self ** -1
+
+    inverse = __invert__
+
     def __pow__(self, n):
         from sage_all import _int_value
+        if n is None or isinstance(n, (str, _AbelianElement)):
+            raise TypeError("the exponent must be an integer")
         n = _int_value(n)
         return _AbelianElement(self._group, {i: n * e for i, e in self._exponents.items()})
+
+    def powers(self, n):
+        """The powers with exponents 0, ..., n - 1."""
+        n = _position(n)
+        if n < 0:
+            raise ValueError("the number of powers must not be negative")
+        return [self ** i for i in range(n)]
 
 
 def _field(K):
