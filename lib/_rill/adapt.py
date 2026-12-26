@@ -808,7 +808,10 @@ binding = lookup
 
 def assign(env, name, value):
     _bindings(env, "a variable")
-    seen = _here()[0].rill
+    seen, call = _here()
+    seen = seen.rill
+    if env is EMPTY_ENV:
+        raise RError("cannot assign values in the empty environment", call)
     value = value.inner if isinstance(value, Promise) else value
     if env.frame is None and seen.scopes:
         raise NotSupported("setting a global variable inside with()")
@@ -828,7 +831,9 @@ def unbind(env, name):
 
 def parent_of(env):
     """The next environment out; the empty one after base's."""
-    if env is GLOBAL_ENV or env is EMPTY_ENV:
+    if env is EMPTY_ENV:
+        raise RError("the empty environment has no parent", _here()[1])
+    if env is GLOBAL_ENV:
         raise NotSupported("the parent of this environment")
     return EMPTY_ENV if env is BASE_ENV else _env(env.frame.parent)
 

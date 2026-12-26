@@ -388,6 +388,17 @@ check("formal arguments", lambda: [(A.type_of(v), A.length_of(v)) for v in forma
 caught = sess.evaluate(A.parse("tryCatch(stop('x'), error = function(e) e)")[0])
 check("a condition's type", lambda: A.type_of(caught), "list")
 check("a condition's length", lambda: A.length_of(caught), "NotSupported: length() of this kind of value")
+from _rill.values import EMPTY_ENV
+own = RVector("double", [1.0])
+for what, use, want in (
+        ("assign", lambda e: A.assign(e, "x", own), "RError: cannot assign values in the empty environment"),
+        ("parent_of", A.parent_of, "RError: the empty environment has no parent"), ("names_in", A.names_in, []),
+        ("lookup", lambda e: A.lookup(e, "x"), None), ("length_of", A.length_of, 0), ("type_of", A.type_of, "environment")):
+    check("the empty environment: " + what, lambda: use(EMPTY_ENV), want)
+for what, use in (("assign", lambda e: A.assign(e, "x", own)), ("names_in", A.names_in), ("lookup", lambda e: A.lookup(e, "x"))):
+    check("base's environment: " + what, lambda: str(shown(use(A.BASE_ENV))), "NotSupported: " + {
+        "assign": "a variable", "lookup": "a variable", "names_in": "the names"}[what] + " of this environment")
+check("base's environment: parent_of", lambda: A.parent_of(A.BASE_ENV) is EMPTY_ENV, True)
 check("base's environment", lambda: A.type_of(A.BASE_ENV), "environment")
 check("the length of base's environment", lambda: A.length_of(A.BASE_ENV), "NotSupported: length() of base's environment")
 check("an argument not evaluated", lambda: A.type_of(A._promised(sess, A.LazyArg(A.Name("q")))),
