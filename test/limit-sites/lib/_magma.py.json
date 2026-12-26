@@ -412,6 +412,11 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
+ "lib/_magma.py :: _MPairUniverse._magma_coerce :: if budget is None: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "which error a coercion into a product gives: the caller's allowance is only passed on"
+ },
  "lib/_magma.py :: _MPairUniverse._magma_coerce :: y = self.coerce(x, budget) #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -452,6 +457,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
+ },
+ "lib/_magma.py :: _MPairUniverse.coerce :: y = R.coerce(v, budget) if isinstance(R, _MPairUniverse) else _member_of(R, v) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "passes the caller's allowance on to a product inside the product"
  },
  "lib/_magma.py :: _MPairUniverse.coerce :: y = v if v is _NOCOERCE else _ff_into(R, v, budget) if isinstance(R, _MFinField) else v if isinstance(R, _MModSpace) else _coerce_struct(v, R) #0": {
   "class": "none",
@@ -672,7 +682,7 @@
   "explained": true,
   "owner": "Magma compatibility",
   "reason": "the same walk counts the entries of vectors as it does those of matrices"
-  },
+ },
  "lib/_magma.py :: _ff_promote :: paid = _ff_collection_budget(U, xs, where) #0": {
   "class": "none",
   "owner": "Magma compatibility",
