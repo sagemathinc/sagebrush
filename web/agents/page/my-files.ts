@@ -63,6 +63,7 @@ async function opened(): Promise<boolean> {
   // (…once it can be: My files still opening, and this browser's files its copy)
   opening: () => { const b = filesBound(); return mf?.sync || !uiNext() || b === null || lockedFor(b) ? null : opened(); },
   signOut: (unsent: number | null, leave?: () => Promise<boolean>) => (mf?.sync && ui ? ui.signOut(unsent, leave) : null),
+  begun: async () => (await ui?.begun()) ?? false,
   close: () => { mf?.stop(); workspace?.close(); },
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };

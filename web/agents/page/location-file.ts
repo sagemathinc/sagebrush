@@ -324,7 +324,7 @@ function writeKeptNow(k: string, v: Kept | null) {
 //  browser on a reload (the paired agent's reconnect after a reload was lost with one always present), so a page with
 //  nothing unwritten has none, exactly as before)
 const unsavedDocs = new Map<() => boolean, string>(); // (each with its file's key)
-const onlyRuns = new WeakMap<() => boolean, () => boolean>(); // (a notebook's: all that's unsaved is what its host's cells write)
+const onlyRuns = new WeakMap<() => boolean, () => boolean>(); // (a notebook's: all that's unsaved is what its cells wrote)
 const onLeave = (ev: BeforeUnloadEvent) => { if (![...unsavedDocs.keys()].some((f) => f() && !onlyRuns.get(f)?.())) return; ev.preventDefault(); ev.returnValue = ""; };
 let guarding = false;
 // (text left waiting with a tab whose chat was left while its place wasn't connected: it still asks first)
@@ -497,8 +497,8 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     let letGo = false;
     let at = loc;
     // (its text for after the page is closed: written out only when it's kept, not at each key)
-    // (what its host's cells write is no loss: it comes again from there)
-    const nbKept = (): Kept | null => { const v = nb.onlyRuns() ? null : nbNow(); return v && { ...v, as: "notebook" }; };
+    // (what its host's cells still write is no loss: it comes again from there. What they wrote is kept till it's saved)
+    const nbKept = (): Kept | null => { const v = nb.comesAgain() ? null : nbNow(); return v && { ...v, as: "notebook" }; };
     const keepNb = () => { if (!nb.unsaved()) put(null); else if (takes || !handed.has(key)) keepFile(key, nbKept); };
     let old = !!before?.old;
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, ...(old ? { old } : {}) } : null);

@@ -126,6 +126,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");
+      h.code = () => { const b = (frame.contentWindow as { sagebrushBoard?: { tab: string; kernel(): "" | "running" | "idle"; stop(): void } } | null)?.sagebrushBoard; return b ? { state: b.kernel(), stop: b.stop, tab: b.tab } : null; };
       // (and closing asks the same: a frame taken away takes what it was still saving with it)
       h.release = async () => {
         if (await h.leave!()) return { ok: true };

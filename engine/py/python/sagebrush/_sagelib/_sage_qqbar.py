@@ -598,6 +598,9 @@ class _AlgebraicField(_ParentMethods):
             sage: AA[['y']]
             Power Series Ring in y over Algebraic Real Field
         """
+        if isinstance(names, list):
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -2582,7 +2585,9 @@ def _equals_dyadic(q, c):
         return False
     # (by size first: the exact value of RR(2)^(10^9) has 10^9 bits)
     k = q.numerator.bit_length() + q.denominator.bit_length() + 2
-    if abs(c) > 2 ** k or c != 0 and abs(c) < _F(1, 2 ** k):
+    if c == 0:
+        return q == 0
+    if abs(c) > 2 ** k or abs(c) * 2 ** k < 1:
         return False
     return _F(c.exact_rational()) == q
 

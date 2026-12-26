@@ -19,18 +19,28 @@ export type Proc = {
   since: number;
   /** the tab's JS heap in bytes, where the browser says (Chromium) */
   heap?: number;
+  /** its interpreter, once something ran in it; `key`: which, for endPresence; `end`: what that does now (none: it can't
+   *  be ended from elsewhere) */
+  kernel?: { state: "running" | "idle"; key: string; end?: KernelEnd };
 };
+/** the running cell stopped; a fresh interpreter in its place; its interpreter ended */
+export type KernelEnd = "Stop" | "Restart" | "Shut down";
 
 const CHANNEL = "sagebrush-ps";
 export const TAB = Math.random().toString(16).slice(2, 6);
 
-/** Answers queries with `describe()` (this page's processes); returns a stop function. */
-export function answerPresence(describe: () => Proc[] | Promise<Proc[]>): () => void {
+/** Answers queries with `describe()` (this page's processes), and what another tab asks to end with `end`, true if that's
+ *  what it did: asked for what its interpreter was as it was listed, which may have changed since. Returns a stop function. */
+export function answerPresence(describe: () => Proc[] | Promise<Proc[]>, end?: (key: string, how: KernelEnd) => boolean): () => void {
   if (typeof BroadcastChannel !== "function") return () => {};
   const ch = new BroadcastChannel(CHANNEL);
   ch.onmessage = async (e) => {
     const m = e.data;
     if (!m || typeof m.q !== "string" || m.from === TAB) return;
+    if (m.end !== undefined) {
+      if (m.end === TAB && typeof m.key === "string") { let done = false; try { done = !!end?.(m.key, m.how); } catch {} ch.postMessage({ a: m.q, from: TAB, done }); }
+      return;
+    }
     try {
       ch.postMessage({ a: m.q, from: TAB, procs: await describe() });
     } catch {}
@@ -55,6 +65,17 @@ export async function gatherPresence(local: () => Proc[] | Promise<Proc[]>, ms =
   await new Promise((r) => setTimeout(r, ms));
   ch.close();
   return { procs, tabs: tabs.size };
+}
+
+/** `how` done to the interpreter `key` of tab `tab`; false: it isn't there any more, or is no longer as it was listed. */
+export function endPresence(tab: string, key: string, how: KernelEnd, ms = 3000): Promise<boolean> {
+  if (typeof BroadcastChannel !== "function") return Promise.resolve(false);
+  const ch = new BroadcastChannel(CHANNEL), q = Math.random().toString(36).slice(2);
+  return new Promise<boolean>((done) => {
+    const t = setTimeout(() => done(false), ms);
+    ch.onmessage = (e) => { if (e.data?.a === q && e.data.from === tab) { clearTimeout(t); done(e.data.done === true); } };
+    ch.postMessage({ q, from: TAB, end: tab, key, how });
+  }).finally(() => ch.close());
 }
 
 const pad = (s: string, n: number) => (s.length >= n ? s : s + " ".repeat(n - s.length));

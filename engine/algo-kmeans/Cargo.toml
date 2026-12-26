@@ -1,0 +1,12 @@
+[package]
+name = "kmeans"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "k-means by Lloyd's and Elkan's algorithms with identical results, and greedy k-means++ seeding from given draws"
+
+[dev-dependencies]
+kmeans-check = { path = "../algo-kmeans-check" }
+
+[lints]
+workspace = true

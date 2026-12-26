@@ -3,7 +3,11 @@ sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
 import sage_all as _sa
-from sage_all import (GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Fraction, _Polynomial, _QQ, _Expr, _c_long, _integral_real, _math, _poly_like, _q, _real_kind, _symbolic, binomial, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x, xgcd)
+from sage_all import (ComplexField, Factorization, GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Expr, _Fraction,
+                      _Polynomial, _QQ, _c_long, _complex_kind, _inexact, _integral_real, _math, _poly_like, _q,
+                      _real_kind, _symbolic, _xgcd_int, binomial, crt, digits, e, factor, factorial, gamma,
+                      inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prime_range, prod,
+                      sign, sum, valuation, x, xgcd)
 
 def is_pseudoprime(n):
     """Whether n passes the probable prime test.
@@ -1566,6 +1570,140 @@ def _sigma_reciprocal(m, k):
     return Rational._from_coprime_ints(num, den)
 
 
+def _factor_limit(n, limit):
+    """factor(n, limit=L): the primes up to L with their powers, and the cofactor left whole
+    (factor(98, limit=2) is 2 * 49)."""
+    if limit <= 0:
+        raise ValueError("bound must be positive")
+    rest, out = abs(n), []
+    limit = max(limit, 5)  # (2, 3 and 5 are always tried, as Sage: factor(35, limit=2) is 5 * 7)
+    small = min(limit, 1 << 20)
+    for p in prime_range(min(small, _math.isqrt(rest)) + 1):
+        if p * p > rest:
+            break
+        e = 0
+        while rest % p == 0:
+            rest //= p
+            e += 1
+        if e:
+            out.append((p, e))
+    if limit > small and rest > small * small and not is_prime(rest):
+        # (a limit past 2^20: the primes up to it, from the full factorization of what is left)
+        F, rest = factor(rest), 1
+        for p, e in F:
+            if p <= limit:
+                out.append((p, e))
+            else:
+                rest *= p ** e
+    # (the cofactor, or the last prime)
+    return Factorization(out + ([(rest, 1)] if rest > 1 else []), -1 if n < 0 else 1)
+
+
+def _inexact_field(args):
+    """The real or complex field where numbers meet, as Sage's coercion finds it: the coarsest of their
+    fields, the first of several (RealField(3) with RDF, RR(6) with RDF(9)), and complex when one of them
+    is.  Integers, rationals and algebraic numbers go into it; nothing else does (Sage's gcd and lcm with a
+    symbolic constant are in SR)."""
+    from _sage_rdf import RDF, CDF
+    fields, cx = [], False
+    for a in args:
+        kind = _real_kind(a)
+        if kind is not None:
+            fields.append((RDF if kind in ("float", "rdf") else parent(a), 1))
+        elif _complex_kind(a):
+            cx = True
+            fields.append((CDF if type(a) is complex or type(a).__name__ == "ComplexDoubleElement" else parent(a), 0))
+        elif type(a).__name__ == "AlgebraicNumber":
+            cx = True
+        elif not isinstance(a, (int, _Fraction)) and type(a).__name__ != "AlgebraicReal":
+            other = next((b for b in args if _inexact(b)), args[0])
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (parent(other), parent(a)))
+    if not fields:  # (elements of AA beside rational numbers: gcd(AA(6), 4) is 2)
+        import _sage_qqbar
+        return _sage_qqbar.AA
+    # (a complex field before a real one of its precision: RR(6) with CDF(3) is in CDF)
+    K, real = min(fields, key=lambda t: (int(t[0].precision()), t[1]))
+    if cx and real:
+        K = CDF if K is RDF else ComplexField(int(K.precision()))
+    return K
+
+
+def _inexact_fold(args, op):
+    K = _inexact_field(args)
+    args = [K(a) for a in args]
+    r = args[0] if len(args) > 1 else op(args[0], args[0])
+    for a in args[1:]:
+        r = op(r, a)
+    return r
+
+
+def _integral_reals(a, b):
+    """The integers a and b are, in the real field where they meet, or None."""
+    if _complex_kind(a) or not (a - a == 0 and b - b == 0 and a == a.floor() and b == b.floor()):
+        return None
+    return int(a.floor()), int(b.floor())
+
+
+def _xgcd_field(K, a, b):
+    """xgcd in a field: the unit 1 = (1/a)*a, or (1/b)*b when a is 0."""
+    if a != 0:
+        return K(1), 1 / a, K(0)
+    return (K(1), K(0), 1 / b) if b != 0 else (K(0), K(0), K(0))
+
+
+def _xgcd_inexact(a, b):
+    """xgcd in a real or complex field, as Sage's: real integers have the integers' xgcd (gcd(-2.0, 4.0)
+    is 2.0); otherwise the field's."""
+    K = _inexact_field((a, b))
+    a, b = K(a), K(b)
+    z = _integral_reals(a, b)
+    return _xgcd_field(K, a, b) if z is None else tuple(K(t) for t in _xgcd_int(*z))
+
+
+def _lcm_inexact(a, b):
+    K = _inexact_field((a, b))
+    a, b = K(a), K(b)
+    if a - a != 0 or b - b != 0:
+        raise ValueError("lcm of an infinite or undefined number")
+    z = _integral_reals(a, b)
+    if z is not None:
+        return K(_math.lcm(*z))
+    return K(0) if a == 0 or b == 0 else K(1)
+
+
+def _edge_log(x, base):
+    """log(x)/log(base) as Sage divides them, the base in x's field, where one of the two is not a finite
+    nonzero real number: x = 0, 1, +infinity or NaN, or the base 0, 1, infinite, negative (a complex
+    quotient) or NaN.  None otherwise.
+
+    EXAMPLES::
+
+        sage: RR(0).log(1/2), RR(1).log(1), RR(2).log(0), RR(0).log(-2)
+        (+infinity, NaN, -0.000000000000000, -infinity + +infinity*I)
+    """
+    from _sage_real import RealField_, _complex_mp_field, _complex_result
+    R = x._R
+    if x._special == "nan":
+        return x._nan()
+    b = R(base)
+    if b._special == "nan":
+        return x._nan()
+    if b._special == "-inf" or not b._special and b._m < 0:
+        C = _complex_mp_field(R._prec)
+        if b._special:
+            return _complex_result(R._prec, C._R(x._nan()), C._R(x._nan()))
+        if not x._special and x == 1:
+            return _complex_result(R._prec, C._R(0), C._R(0))
+        # lx / (lb + pi*I) = lx (lb - pi*I) / (lb^2 + pi^2), rounded once
+        W = RealField_(R._prec + 40)
+        lx, lb = (R(x).log() if x._special or x._m == 0 else W(x).log()), W(-b).log()
+        lx, d = W(lx), lb * lb + W.pi() * W.pi()
+        return _complex_result(R._prec, lx * (lb / d), -(lx * (W.pi() / d)))
+    if x._special or x._m == 0 or x == 1 or b._special or b._m == 0 or b == 1:
+        return x.log() / b.log()
+    return None
+
+
 # ------------------------------------------------------------------ residues
 # gcd, lcm, xgcd, valuation and the functions of an integer's factorization
 # at an element of GF(q) or Z/nZ.  Such an element belongs to its own ring: a
@@ -1588,6 +1726,14 @@ def _residue_meet(a, b):
         R = _vector_pushout(A.base_ring() if polys[0] else A, B.base_ring() if polys[1] else B)
     except NotImplementedError:
         R = None
+    if R is None and not any(polys):
+        # (GF(4) and GF(8) meet in GF(64), GF(5) and the Laurent series over it in their field)
+        try:
+            R = _sa.parent(a + b)
+        except (TypeError, ArithmeticError, NotImplementedError):
+            return None, a, b
+        if type(R).__name__ == "SeriesRing_" and R.is_field():
+            return R, R(a), R(b)
     if R is None or not _mod_ring(R):
         return None, a, b
     if polys[0] and polys[1] and A.variable_name() != B.variable_name():
@@ -1643,6 +1789,8 @@ def residue_gcd(a, b):
     R, x, y = _residue_meet(a, b)
     if R is None:
         raise _no_common_parent(a, b)
+    if type(R).__name__ == "SeriesRing_":
+        return R(1 if x or y else 0)
     if hasattr(x, "gcd"):
         try:
             return x.gcd(y)
@@ -1681,7 +1829,7 @@ def residue_lcm(a, b):
     except TypeError:
         R = None
     if R is not None:
-        if hasattr(x, "lcm"):
+        if hasattr(x, "lcm") and type(R).__name__ != "SeriesRing_":
             return x.lcm(y)
         if R.is_field() and not _in_z_mod_n(x):
             return R(1 if x and y else 0)
@@ -1731,7 +1879,7 @@ def residue_xgcd(a, b):
     R, x, y = _residue_meet(a, b)
     if R is None:
         raise _no_common_parent(a, b)
-    if hasattr(x, "xgcd"):
+    if hasattr(x, "xgcd") and type(R).__name__ != "SeriesRing_":
         return x.xgcd(y)
     if not R.is_field():
         raise AttributeError("%r object has no attribute 'xgcd'" % type(x).__name__)

@@ -28,7 +28,7 @@
 //     and after a restart (msgOf); what no line says is in waiting.json (log.ts).
 //   - Removing a conversation stops its agent and moves its folder aside (.removed/), never deleting it outright.
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver, type ClaudeOptions } from "../agents/claude.ts";
 import { CLAUDE_MODELS, claudeLine, claudeModel } from "../agents/claude-models.ts";
@@ -42,6 +42,7 @@ import { agentName, type ChatAgent } from "../agents/programs.ts";
 import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driver.ts";
 import type { Account, Emit, Ended, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
+import { filesIn, openFolder } from "../state-file.ts";
 import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
@@ -172,7 +173,7 @@ export class Chats {
   readonly openModels: OpenModelDriver | null;
 
   constructor(private o: ChatsOptions) {
-    mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+    openFolder(o.dir, o.log);
     const meta = (chat: string) => this.logs.get(chat)?.meta;
     this.claude = new ClaudeDriver({
       ...o.claude,
@@ -192,7 +193,7 @@ export class Chats {
       temps: () => o.folders?.temps() ?? { slashTmp: false, tmpdir: false },
     });
     this.openModels = o.open ? new OpenModelDriver({ ...o.open, dir: (chat) => join(o.dir, chat), opts: (chat) => this.optsOf(chat) }) : null;
-    for (const name of readdirSync(o.dir)) {
+    for (const name of filesIn(o.dir)) {
       if (!CHAT_ID_RE.test(name)) continue;
       try { this.open(new ConversationLog(join(o.dir, name))); }
       catch (e) { o.log?.(`[chats] ${name}: not opened: ${(e as Error).message}`); }

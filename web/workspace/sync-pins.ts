@@ -59,6 +59,31 @@ export const SYNC_STORES = ["pending", "pins", "meta", "htokens", "hmeta"];
 /** The stores release needs: a pin kept apart has a version, an orphan has bytes, an owner has its pending record. */
 export const RELEASE_STORES = ["pending", "pins", "meta", "versions", "versionBytes", "prunable", "entries", "fileBytes"];
 
+/** The stores syncView reads, besides those. */
+export const VIEW_READ = ["ops", "outbox", "syncIndex"];
+/** What a deletion for good of `taken` here says it was made on: the sync namespace in use, and how far in its log what the
+ * person sees goes (`view`): not a large move still being applied, nor what a rebuild read whose view isn't done, nor another
+ * device's text for one of these files that waits behind a change of this device's own (as from there: what came after it is said to be
+ * unread too, which only keeps too much). */
+export async function syncView(tx: IDBTransaction, taken: Entry[]): Promise<Pick<Op, "view" | "viewNs">> {
+  const meta = tx.objectStore("meta"), get = (k: string) => req(meta.get(k)), ns = ((await get("sync:current")) as { ns?: string } | undefined)?.ns;
+  if (!ns) return {};
+  let view = ((await get(`sync:${ns}:cursor`)) as number | undefined) ?? 0;
+  const pass = (await get(`sync:${ns}:pass`)) as { phase: string; shown?: number } | undefined, gen = `${ns}#${(await get(`sync:${ns}:indexGen`)) ?? 0}`, device = ns.split(":")[2];
+  if (pass?.phase === "view") view = Math.min(view, pass.shown ?? 0);
+  else if (await get(`sync:${ns}:replay`)) view = Math.max(0, view - 1);
+  let unscanned: Op[] | undefined;
+  for (const e of taken) if (e.kind === "file" && e.fid) {
+    const r = (await req(tx.objectStore("syncIndex").get([gen, e.fid]))) as { sha256?: string; wrote?: readonly [number, string, ...unknown[]] } | undefined;
+    if (!r?.sha256 || r.sha256 === e.sha256 || !r.wrote || r.wrote[1] === device) continue;
+    // (the one a change here was made from: seen)
+    unscanned ??= (await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(((await get(`sync:${ns}:scanned`)) as number | undefined) ?? 0, true)))) as Op[];
+    const own = [await pendingOf(tx, e.fid), await req(tx.objectStore("outbox").index("byIdent").getAll([ns, e.fid])), unscanned.filter((o) => o.fid === e.fid)];
+    if (!JSON.stringify(own).includes(r.sha256)) view = Math.min(view, r.wrote[0] - 1);
+  }
+  return { viewNs: ns, view };
+}
+
 type Storage = { fileBytes: string } | { version: number };
 export type Pin = { id: string; seq: number; path: string; sha256: string; size: number; epoch: number; storage: Storage; skey: string; orphan?: boolean; owner?: { ns: string; dseq: number } };
 /** A namespace's own pending state for an identity. */

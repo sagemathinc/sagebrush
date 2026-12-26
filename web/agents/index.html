@@ -1026,8 +1026,10 @@
   /* (a notebook's toolbar: the notebook page's, web/notebook-bar.ts's styles; kept in view as the notebook scrolls) */
   .hnb-bar.sbnb-bar { padding: 6px 2px; margin: 0; z-index: 5; }
   /* (under it: where it runs, the kernel's state, saved or not) */
-  .hnb-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
-  .hnb-where { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } .hnb-saved { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .hnb-line { container-type: inline-size; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  .hnb-where { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } .hnb-saved { flex: 1 1 150px; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+  /* (a narrow pane: where it runs has a line of its own, so its words, longer while its host is reconnected to, move nothing) */
+  @container (max-width: 560px) { .hnb-where { flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
   .hnb .hnb-b { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
   .hnb .hnb-kstate { font: inherit; font-size: 12px; line-height: 1.5; display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
   .hnb-kstate::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #9aa09b; flex: none; }

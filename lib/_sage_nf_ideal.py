@@ -1195,7 +1195,7 @@ class _ResidueField:
                 pivot = next((j for j, a in enumerate(v) if a), None)
                 if pivot is None:
                     if i == f:
-                        self._root = g
+                        self._gen_lift = g
                         if f == 1:
                             super().__init__(p, field_repr=True)
                             self._prime = True
@@ -1368,7 +1368,7 @@ class _ResidueField:
         O = self._P._K.maximal_order()
         if self.degree() == 1:
             return O(int(y))
-        return O(sum((int(c) * self._root ** i for i, c in enumerate(y.list())), self._P._K(0)))
+        return O(sum((int(c) * self._gen_lift ** i for i, c in enumerate(y.list())), self._P._K(0)))
 
 
 class _ResidueMap:
@@ -1432,11 +1432,8 @@ class IdealFactorization(_FactorizationOrder, list):
         False
         sage: L.<b> = NumberField(polygen(QQ, 'x')^3 - 2); F, G = L.ideal(2).factor(), L.ideal(b).factor(); F == G
         False
-        sage: try:
-        ....:     F < G
-        ....: except NotImplementedError:
-        ....:     print("no answer")
-        no answer
+        sage: F < G, G < F
+        (False, True)
     """
     def value(self):
         """Multiply the prime ideal powers.

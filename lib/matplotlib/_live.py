@@ -369,6 +369,11 @@ class ContourSet(_Mappable):
 
     _ready = False
 
+    def set_clip_on(self, b):
+        """Whether the bands are cut at the Axes' edges, as matplotlib's."""
+        from matplotlib.pyplot import _clip
+        _clip([self._prim], b)
+
     def __init__(self, levels, cmap, colors, extend, alpha, norm=None, log=None):
         import numpy as np
         # (levels: an ndarray, as matplotlib's; _L the same floats, for drawing)
