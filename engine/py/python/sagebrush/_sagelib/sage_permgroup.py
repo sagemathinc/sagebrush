@@ -3110,6 +3110,25 @@ def _standard(name, n, cls, text, gens=None):
     return group
 
 
+def _on_points(name, n, cls, text):
+    """The symmetric or alternating group of a degree n, or on the points of a list n."""
+    labels = None
+    if not isinstance(n, (str, bytes, bytearray, memoryview)) and hasattr(n, "__iter__"):
+        if isinstance(n, (set, frozenset)):
+            raise TypeError("the points of %s %s group need an order: give a list, not a %s"
+                            % ("a" if name == "symmetric" else "an", name, type(n).__name__))
+        labels = list(_given_domain(n))
+        n = len(labels)
+    n = _named_degree(n, double=True)
+    if labels is not None and labels != list(range(1, n+1)):
+        # A relabelled group is changed after it is built, so it never
+        # shares the cached group on 1..n.
+        G = _named(name, n, cls, text % n)
+        G._set_domain(labels)
+        return G
+    return _standard(name, n, cls, text % n)
+
+
 class _Named(PermutationGroup):
     def __repr__(self):
         return self._text
@@ -3126,21 +3145,7 @@ class SymmetricGroup(_Named):
         120
     """
     def __new__(cls, n):
-        labels = None
-        if not isinstance(n, (str, bytes, bytearray, memoryview)) and hasattr(n, "__iter__"):
-            if isinstance(n, (set, frozenset)):
-                raise TypeError("the points of a symmetric group need an order: give a list, not a %s" % type(n).__name__)
-            labels = list(_given_domain(n))
-            n = len(labels)
-        n = _named_degree(n, double=True)
-        text = "Symmetric group of order %d! as a permutation group" % n
-        if labels is not None and labels != list(range(1, n+1)):
-            # A relabelled group is changed after it is built, so it never
-            # shares the cached group on 1..n.
-            G = _named("symmetric", n, cls, text)
-            G._set_domain(labels)
-            return G
-        return _standard("symmetric", n, cls, text)
+        return _on_points("symmetric", n, cls, "Symmetric group of order %d! as a permutation group")
 
     def __init__(self, n):
         pass
@@ -3228,16 +3233,17 @@ class _SymmetricClass(_ClassOrbit):
 
 
 class AlternatingGroup(_Named):
-    """The alternating group on n points.
+    """The alternating group on n points, or on the points of a list.
 
     EXAMPLES::
 
         sage: AlternatingGroup(5), AlternatingGroup(5).order()
         (Alternating group of order 5!/2 as a permutation group, 60)
+        sage: AlternatingGroup([2, 3, 5, 7]).gens()
+        ((2,3,5), (3,5,7))
     """
     def __new__(cls, n):
-        n = _named_degree(n, double=True)
-        return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % n)
+        return _on_points("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group")
 
     def __init__(self, n):
         pass
@@ -3249,16 +3255,9 @@ class AlternatingGroup(_Named):
         n = self._n
         if n < 4:
             return super().gens()[:1]
-        return (self(tuple(range(1, n + n%2))), self((n-2, n-1, n)))
-
-    def an_element(self):
-        n = self._n
-        if n < 3:
-            return self.identity()
         # The longest odd initial cycle, then the final three-cycle.
-        length = n if n % 2 else n - 1
-        g = self(tuple(range(1, length + 1)), check=False)
-        return g if n == 3 else g * self((n - 2, n - 1, n), check=False)
+        m = n - 1 + n % 2
+        return (self._elt([*range(1, m), 0, *range(m, n)]), self._elt([*range(n-3), n-2, n-1, n-3]))
 
 
 class CyclicPermutationGroup(_Named):
