@@ -20,7 +20,7 @@ setExtKnown((name) => {
   if (k === undefined) { k = /^(?:left|right|middle)$/.test(name) || ["", "{a}", "{a}{b}", "("].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
   return k;
 });
-import { boxPackage, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
+import { boxPackage, mayLoadAms, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { symbolCommands } from "./mathsymbols.mjs";
@@ -801,7 +801,7 @@ class Renderer {
             const cs = (this.mCs ??= new Map()), c = this.mCur;
             if (!cs.has(nm)) cs.set(nm, c ? (c.file ? { at: c.at, file: c.file.file, fline: c.file.line } : { at: c.at }) : null);
             if (nm.startsWith("\u0001")) { s += nm.slice(1); break; }
-            if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
+            if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = nm; break; }
             if (nm === "tag" && row) row.tag = true;
             if (nm === "par") break;
             if (nm === "nocite") { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); i = j; break; }
@@ -894,6 +894,7 @@ class Renderer {
     //  proof's end and check says so. After a formula in the text: after it. Outside a proof: nothing. KaTeX never sees
     //  \qedhere itself)
     let after = "";
+    if (/\\(arabic|alph|Alph|roman|Roman)/.test(src)) src = this.tagSrc(src);
     if (src.includes("qedhere") && /\\qedhere(?![A-Za-z@])/.test(src)) {
       const re = /\\qedhere(?![A-Za-z@])/g;
       if (!this.qed || this.qed.here) src = src.replace(re, "");
@@ -950,6 +951,8 @@ class Renderer {
     }
     let v = n.from === undefined ? n.v : this.ctrVal(n.from);
     if (v === undefined) return;
+    // (in a row of amsmath's, whose number is counted at its end: the number before it, stepped already here)
+    if (this.eqEnd) { if (n.from === "equation") v--; if (n.name === "equation" && !n.add) v++; }
     if (n.add) { if (n.name === "page" && this.ctr.page === undefined) return; v += this.ctrVal(n.name) ?? 0; }
     if ((Object.hasOwn(this.ctr, n.name) && !Object.hasOwn(this.thms, n.name)) || n.name === "page") this.ctr[n.name] = v;
     // (a theorem's own counter, numbered here; one that shares another's has none, as LaTeX's \newtheorem{b}[a])
@@ -1013,7 +1016,7 @@ class Renderer {
           for (let k = i + 1; k <= j && k < nodes.length; k++) { const x = nodes[k]; if (x.p !== undefined) this.lastPos = x.p; if (x.fp !== undefined) this.lastFile = x.fp; }
           i = j; break;
         }
-        case "g": { const t0 = this.target, e0 = this.listSt; this.group(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); this.listSt = e0; break; }
+        case "g": { const t0 = this.target, e0 = this.listSt, fk = this.floatKind; this.group(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); this.listSt = e0; this.floatKind = fk; break; }
         case "fmt":
           // (an \edef's counter, footnote@3: its value where it was defined)
           n.tpl?.replace(/(\w+)@\d+(?=[ }]|$)/g, (m, c) => { if (!Object.hasOwn(this.ctr, m) && Object.hasOwn(this.ctr, c)) this.ctr[m] = this.ctr[c]; });
@@ -1076,7 +1079,7 @@ class Renderer {
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
         //  (one beside the .tex, or not yet looked for by the host: "quietpackage" too: the document's own, or maybe)
         case "lists": this.needLists = true; break;
-        case "pkg": if (n.names.includes("amsthm")) this.amsthm = true;
+        case "pkg": this.amsEq ||= mayLoadAms("pkg", n.names); if (n.names.includes("amsthm")) this.amsthm = true;
           if (n.names.includes("enumitem") || n.names.includes("enumerate")) this.needLists = true;
           if (/(^|,)\s*shortlabels\s*(,|$)/.test(n.opt ?? "")) this.loads.add("opt:shortlabels");
           for (const name of n.names) { this.loads.add("pkg:" + name); for (const p of impliedBy("pkg", name)) this.loads.add("pkg:" + p); }
@@ -1095,7 +1098,7 @@ class Renderer {
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
         case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
           if (FM_CLASS.test(n.cls)) { if (frontmatter) this.fm = this.fmKind(n.cls); else this.needFrontmatter = true; }
-          this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); if (this.book) this.subs.chapter = [...(n.cls === "amsbook" ? [] : ["equation"]), "figure", "table", "footnote", "lstlisting", "listing"]; this.secnumdepth = depthOf(n.cls);
+          if (mayLoadAms("cls", n.cls, n.opt)) this.amsEq = true; this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); if (this.book) this.subs.chapter = [...(n.cls === "amsbook" ? [] : ["equation"]), "figure", "table", "footnote", "lstlisting", "listing"]; this.secnumdepth = depthOf(n.cls);
           // (classes that load amsthm themselves, as pdflatex's theorem heads show ("Claim 1."): the AMS classes, acmart,
           //  elsarticle, and beamer unless [noamsthm]; revtex4-2 and llncs don't ("Claim 1"))
           if (/^(ams(art|book|proc)|acmart|elsarticle)$/.test(n.cls) || (n.cls === "beamer" && !/(^|,)\s*noamsthm\s*(,|$)/.test(this.clsOpt))) this.amsthm = true;
@@ -1201,7 +1204,7 @@ class Renderer {
     flow.block('<div class="dmath"' + (id && ' id="' + id + '"') + ">" + this.math(src, true) + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
   }
-  eqNumber() { this.stepCtr("equation"); return this.eqText(); }
+  eqNumber(end) { if (end) this.ctr.equation = step(this.ctr.equation || 0); else this.stepCtr("equation"); return this.eqText(); }
   eqText() { return this.ctrText("equation"); }
   // (an equation's, a float's or a footnote's number now, not stepped: the document's own format's (evalFmt), or
   //  LaTeX's; it may hold TeX, numHtml)
@@ -1606,11 +1609,21 @@ class Renderer {
     } else { for (const key of own) this.labels.delete(key); this.labelKeys.length = had; this.carried = own[own.length - 1] ?? k; }
     this.target = before;
   }
+  // (a row's number once it has been read: \setcounter{equation}{7} in it changes it, and the row's labels' in amsmath's)
+  // (row: the counters within equation are 0 again where amsmath steps it, at the end of a row that has a number)
+  reNum(num, end, had, id, row) {
+    this.eqEnd = false; if (end && num !== null && !row.nonum && !row.tag) this.resets("equation");
+    const now = num === null ? num : this.eqText();
+    if (now !== num && end) { this.setTarget(now, id, "equation"); for (const k of this.labelKeys.slice(had)) this.labels.set(k, Object.assign({}, this.labels.get(k), this.target)); }
+    return now;
+  }
   // (a tagged row's source with the numbers in its tag filled in: the equation's, the one before this row's, and any other
   //  counter's, \theparentequation's)
   tagSrc(src, num) {
     return src.replace(/\\(arabic|alph|Alph|roman|Roman)\s*(?:\{\s*([A-Za-z@]+)\s*\}|equation(?![A-Za-z]))/g, (m, f, c = "equation") => {
-      const n = c === "equation" ? (this.ctr.equation ?? 0) - (num ? 1 : 0) : this.ctrVal(c);
+      const n = c === "equation" ? (this.ctr.equation ?? 0) - (num ? 1 : 0) : this.ctrVal(c), L = /\{\s/.test(m) && this.enumOf(c);
+      // (\theenumi, told by its space: the item's label, where that is plain text)
+      if (L?.ref) { const t = htmlPlain(this.theOf(L)); return /^[\w\s().:*,-]*$/.test(t) ? "\\text{" + t + "}" : m; }
       return n === undefined ? m : n <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", n);
     });
   }
@@ -1629,13 +1642,18 @@ class Renderer {
       const id = this.nid("eq");
       let num = null;
       const before = this.target, had = this.labelKeys.length;
-      if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
-      let src = this.mathStr(n.kids, row);
+      const multi = base === "multline";
+      if (numbered) { num = this.eqNumber(multi); this.setTarget(num, id, "equation"); this.eqEnd = multi; }
+      let src = this.mathStr(n.kids, row); num = this.reNum(num, multi, had, id, row);
+      if (!multi && row.nonum === "nonumber" && !this.amsEq) row.nonum = false;
       this.rowLabels(base, row, num, had, before, before, id);
       // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
       //  display's own citations keep their order; and the label target after the display is the one before it)
-      if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, base === "multline"); }
-      if (base === "multline") src = "\\begin{gathered}" + src + "\\end{gathered}";
+      // (equation's own number in it; in its tag the one before, which it goes back to)
+      const at = row.tag && !multi ? src.search(/\\tag(?![A-Za-z])/) : 0;
+      src = this.tagSrc(src.slice(0, at)) + this.tagSrc(src.slice(at), (multi || row.tag) && num);
+      if (row.tag) this.tagLabels(src, had, id, before, multi);
+      if (multi) src = "\\begin{gathered}" + src + "\\end{gathered}";
       if (row.nonum || row.tag) { if (num !== null) this.ctr.equation--; num = null; }
       flow.par();
       flow.block('<div class="dmath" id="' + id + '">' + this.math(src + (num ? "\\tag{" + num + "}" : ""), true) + "</div>");
@@ -1653,14 +1671,15 @@ class Renderer {
       // (a row with nothing in it, after a \\ before \end{align}, is numbered too)
       const empty = rows.length < 2 && r.every((x) => this.isSp(x));
       const before = this.target, had = this.labelKeys.length;
-      const c0 = { ...this.ctr };
-      if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
-      this.rowHad = had; let src = this.mathStr(r, row); this.rowHad = undefined;
+      const end = base !== "eqnarray";
+      if (numbered && !empty) { num = this.eqNumber(end); this.setTarget(num, id, "equation"); this.eqEnd = end; }
+      this.rowHad = had; let src = this.mathStr(r, row); this.rowHad = undefined; num = this.reNum(num, end, had, id, row);
       if (!empty) this.rowLabels(base, row, num, had, before, start, id);
-      if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, true); }
+      src = this.tagSrc(src, end && num);
+      if (row.tag) this.tagLabels(src, had, id, before, true);
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       // (a row without a number resets nothing; an eqnarray's has stepped its counter all the same)
-      if (row.nonum || row.tag) { if (num !== null) { this.ctr.equation--; if (base !== "eqnarray") for (const c in c0) this.ctr[c] ||= c0[c]; } num = null; }
+      if (row.nonum || row.tag) { if (num !== null) this.ctr.equation--; num = null; }
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
     }
     const envName = base === "gather" ? "gather*" : base === "alignat" ? "align*" : base === "flalign" ? "align*" : "align*";
