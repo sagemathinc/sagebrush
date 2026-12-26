@@ -1528,8 +1528,16 @@ def _float_base(A, B, C, a=(), b=()):
         (Real Field with 53 bits of precision, Real Double Field)
         sage: (x + z).base_ring(), (x + u).base_ring(), (u + x).base_ring()
         (Real Double Field, Real Field with 53 bits of precision, Real Double Field)
+        sage: x = RealField(30, rnd='RNDD')['x,y'].gen(); (x + RR(1)/3), (x + RR(1)).base_ring()
+        (x + 0.33333333, Real Field with 30 bits of precision and rounding RNDD)
     """
     double = lambda K: "Double" in type(K).__name__
+    if C is not None and _ring_kind(A) == _ring_kind(B) == "real":
+        from _sage_rpoly import _coarser, _info, _meet_scalar, _rounding
+        if _rounding(A) != "RNDN" or _rounding(B) != "RNDN":
+            # (with its rounding: as with a number where the one ring holds the other's variables)
+            a, b = set(a), set(b)
+            return C if a == b else _meet_scalar(A, _info(B), B) if b < a else _meet_scalar(B, _info(A), A) if a < b else _coarser(A, B)
     if C is None or double(A) == double(B) or not {_ring_kind(A), _ring_kind(B)} <= {"real", "complex"}:
         return C
     a, b = set(a), set(b)
@@ -2700,6 +2708,11 @@ class MPolynomial:
                 # (by a number or by t in ZZ[t][x, y]: over the ring that has its inverse, QQ[t], Frac(ZZ[t]))
                 k = N[0].base_ring()
                 return self * (1 / o if _number_parent(o) is not _sa().ZZ else k(o) ** -1 if k.characteristic() else _sa().QQ(1) / o)
+            if scalar and isinstance(t[0], MPolynomial) and _ring_kind(t[0]._ring._base) in ("real", "complex"):
+                from _sage_rpoly import _reciprocal
+                c = _reciprocal(o)
+                if c is not None:
+                    return t[0] * t[0]._ring(t[0]._ring._base(c))
             if t[0] is not self:
                 return t[0] / (t[1].constant_coefficient() if scalar and isinstance(t[1], MPolynomial) else t[1])
             o = t[1]
@@ -6371,6 +6384,13 @@ class MFraction:
         (-2*x1*x2 + x0 + x1)/(x1 + x2)
         sage: h(1, 2, 3)
         -9/5
+
+    Over a real or complex field nothing is cancelled, as in Sage::
+
+        sage: x, y = RR['x,y'].gens(); (x/3 + y)/(x/7 + 1), (x*y)/(2*x), (x^2 - y^2)/(x - y)
+        ((0.333333333333333*x + y)/(0.142857142857143*x + 1.00000000000000), x*y/(2.00000000000000*x), (x^2 - y^2)/(x - y))
+        sage: q = y/(2*x); q + 1/x, q - q + x, (q*x).parent() == q.parent()
+        ((x*y + 2.00000000000000*x)/(2.00000000000000*x^2), x, True)
     """
 
     __slots__ = ("_num", "_den")
@@ -6420,7 +6440,7 @@ class MFraction:
         return bool(self._num)
 
     def __repr__(self):
-        if self._den == 1:
+        if self._den == 1 or not self._num._d:
             return repr(self._num)
         # as Sage: parentheses unless atomic (a numerator without + or -,
         # a denominator without + - * /)
@@ -6440,7 +6460,7 @@ class MFraction:
             (\\frac{u^{10}}{v^{15}}, \\frac{u + 1}{u v^{10}}, \\frac{-u}{v})
         """
         from _sage_expr import latex
-        if self._den == 1:
+        if self._den == 1 or not self._num._d:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
@@ -6480,6 +6500,8 @@ class MFraction:
         a, b = t
         if not isinstance(a, MFraction):
             return a + b
+        if _ring_kind(a._num._ring._base) in ("real", "complex") and not (a._num._d and b._num._d):
+            return a if a._num._d else b  # (nothing is cancelled there: 0/(2.0*x) + x is x)
         return MFraction(a._num * b._den + b._num * a._den, a._den * b._den)
 
     def __radd__(self, o):
