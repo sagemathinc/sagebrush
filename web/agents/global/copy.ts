@@ -6,7 +6,7 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, versioned, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
 import { openShares, spent } from "../../../host/src/global/shares";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
@@ -86,8 +86,8 @@ export async function openCopy(o: CopyOptions) {
   async function letGo(notes?: Iterable<string>): Promise<number> {
     const old = (x: Kept[]) => oldVersions(x).filter((k) => !onlyHere(k)), threads: [string, string[]][] = [];
     const l = notes ? [...new Set(notes)].flatMap((of) => old(about.get(of) ?? [])) : [...about].flatMap(([of, x]) => {
-      if (x[0].rec.kind === "note") return old(x);
       const o = overOf(x, hadFor);
+      if (versioned(x[0].rec.kind) && o.length < x.length) return old(x);
       if (!o.length || !o.every((k) => rows.get(k.id)?.there)) return [];
       threads.push([of, o.map((k) => k.id)]);
       return o;
@@ -116,7 +116,7 @@ export async function openCopy(o: CopyOptions) {
     if (words && count < most + words) return null;
     if (count >= most || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
     if (isSigned(r.by) && keys.has(r.by.key)) return null;
-    if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
+    if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (versioned(r.kind) ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
     return null;
   }
   /** Room in a host's share: the oldest it brought that says nothing any more goes. False: there is none. */
@@ -150,7 +150,7 @@ export async function openCopy(o: CopyOptions) {
       if (gone.has(id)) { if (last) got.had++; else went.push([at, x]); return; }
       if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); return; }
       // (a version of a note that a later one here stands for)
-      const here = c.rec.kind === "note" ? about.get(c.rec.of) : undefined;
+      const here = versioned(c.rec.kind) ? about.get(c.rec.of) : undefined;
       if (here && oldVersions([...here, { id, rec: c.rec, person: false, since: 0, from }]).some((k) => k.id === id)) { got.had++; return; }
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec);
       if (no) { got.refused.push({ at, id, ...no }); return; }
@@ -170,7 +170,7 @@ export async function openCopy(o: CopyOptions) {
     if (add.length) try { await o.db.put(add.filter((r) => rows.has(r.id)), back.map(([of]) => of)); } catch (e) { for (const r of add) drop(r); for (const b of back) gone.add(...b); tell([], false); throw e; }
     settle();
     // (a tab that can't clear out now does it later)
-    if (add.length) { await letGo(add.filter((r) => r.rec.kind === "note").map((r) => r.rec.of)).catch(() => {}); tell(got.took); }
+    if (add.length) { await letGo(add.filter((r) => versioned(r.rec.kind)).map((r) => r.rec.of)).catch(() => {}); tell(got.took); }
     return got;
   }
   type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };
@@ -191,7 +191,7 @@ export async function openCopy(o: CopyOptions) {
     if (over) throw new Error("signed out");
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
-    if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); const kept = new Map(rows1.map((r) => [r.id, all.get(r.id)!])); await letGo(rows1.filter((r) => r.rec.kind === "note").map((r) => r.rec.of)).catch(() => {}); tell(rows1.map((r) => r.id)); return out.map((r) => ("why" in r ? r : kept.get(r.id)!)); }
+    if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); const kept = new Map(rows1.map((r) => [r.id, all.get(r.id)!])); await letGo(rows1.filter((r) => versioned(r.rec.kind)).map((r) => r.rec.of)).catch(() => {}); tell(rows1.map((r) => r.id)); return out.map((r) => ("why" in r ? r : kept.get(r.id)!)); }
     return out.map((r) => ("why" in r ? r : all.get(r.id)!));
   }
   async function make(kind: Rec["kind"], of: string, data: object, by: Make["by"]): Promise<Kept> {

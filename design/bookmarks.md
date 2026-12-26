@@ -23,14 +23,14 @@ Whatever is gone, or on a computer that's off, still shows its lines and says so
 - **To add to the store:** copies clear out older versions of notes only. `mark` and `seen` need that too (the last version stays, and one no host has yet), in the page and in hosts, or each rewriting would stay for good. `seen` older than a year goes.
 - A host from before this refuses the new kinds. It must be updated to carry them.
 
-**Agents.** They're told nothing of either: no tool, nothing in what they start with, and `memory_search` doesn't look there. **That is not a lock.** On your computers these records are plain files, as your notes are, and an agent that runs commands as you could read them.
+**Agents.** One tool, `find_bookmark`, searches bookmarks and history, for when the person asks for something of theirs: a few lines a result, with its address, quoted as material. Its description says to use it only then. Agents are told nothing of either by themselves: not in what they start with, nor by `memory_search`. An open model gets it only by a switch of its own, off at first, as for the other chats. On your computers these records are plain files, as your notes are: an agent that runs commands as you could read them without the tool.
 
 **Not in the first version:** folders, notes on a bookmark, sharing, places inside a PDF or a text file, the classic page.
 
-**Built in this order:** the record kinds; messages and chats, and the page; files and whiteboards; cells; History.
+**Built in this order:** the record kinds; messages and chats, and the page; files and whiteboards; cells; History; the agents' tool.
 
 **Decided by the person** (Dec 26): history is of all their devices, with a setting to show only this one, "just like web browsers like chrome do. And recent shouldn't be too recent": taken to mean that it goes back far.
 
 Bookmarks are one list, with no folders.
 
-**Still asked:** whether an agent you ask may search your bookmarks. The first version has no tool for it either way.
+An agent may search both, bookmarks and history, when asked.

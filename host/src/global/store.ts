@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { everTheirs, wordRoom } from "./hostword.ts";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, isSigned, type Kept, type Lived, livedAt, notGiven, oldVersions, overOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, versioned, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
 import { openShares, spent } from "./shares.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
@@ -108,8 +108,8 @@ export function openGlobal(o: GlobalOptions) {
   function clear(): number {
     setBack();
     age = livedAt(age, now());
-    const l = [...about.values()].flatMap((l) => overOf(l, hadFor)), threads = new Map<string, string[]>();
-    for (const k of l) if (k.rec.kind !== "note") { const ids = threads.get(k.rec.of); if (ids) ids.push(k.id); else threads.set(k.rec.of, [k.id]); }
+    // (all there is of one: it's over, and known for it. Else only older versions of what stays)
+    const over = [...about].map(([of, all]) => ({ of, all, go: overOf(all, hadFor) })), l = over.flatMap((x) => x.go), threads = over.filter((x) => x.go.length && x.go.length === x.all.length).map((x): [string, string[]] => [x.of, x.go.map((k) => k.id)]);
     for (const [of, ids] of threads) gone.add(of, ids);
     // (before anything goes: a thread that is here is none that went, whatever that says)
     try { writeState(agesAt, AGES, { ...age, had: Object.fromEntries(had), gone: gone.list() }); } catch (e) { log(`[global] how long each record has been here couldn't be saved: ${(e as Error).message}`); }
@@ -179,7 +179,7 @@ export function openGlobal(o: GlobalOptions) {
     if (more && all.size < most + more) return null;
     if (all.size >= most || bytes + len > COPY_BYTES) return "this copy holds the records it can";
     const l = about.get(r.of) ?? [];
-    if (!person && l.filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return "there are too many versions of that already";
+    if (!person && l.filter((k) => !k.person).length + with1 >= (versioned(r.kind) ? VERSIONS_MAX : THREAD_MAX)) return "there are too many versions of that already";
     return null;
   }
 
@@ -198,7 +198,7 @@ export function openGlobal(o: GlobalOptions) {
       if (roomed.has(id)) return no("it went from here, to make room");
       if (gone.has(id)) { went.push({ x, at, id }); return; }
       // (a version of a note that a later one here stands for)
-      const here = c.rec.kind === "note" ? about.get(c.rec.of) : undefined;
+      const here = versioned(c.rec.kind) ? about.get(c.rec.of) : undefined;
       if (here && (!isSigned(c.rec.by) || signedRight(c.rec)) && oldVersions([...here, { id, rec: c.rec, person: false, since: 0, from: from ?? "elsewhere" }]).some((k) => k.id === id)) { got.had++; return; }
       if (isSigned(c.rec.by) && !signedRight(c.rec)) return no("its signature is wrong");
       const t = JSON.stringify(c.rec), person = isSigned(c.rec.by) && keys.has(c.rec.by.key), why = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? "it contains what looks like a credential" : full(c.rec, person, bytesOf(t), 0, ever);
@@ -217,7 +217,7 @@ export function openGlobal(o: GlobalOptions) {
     // (of a thread that went: had, unless something else in it came along)
     for (const w of went) if (gone.has(w.id)) got.had++; else one(w.x, w.at);
     const turned = came.length ? settle() : [];
-    for (const of of new Set(came.filter((k) => k.rec.kind === "note").map((k) => k.rec.of))) let_go(oldVersions(about.get(of) ?? []));
+    for (const of of new Set(came.filter((k) => versioned(k.rec.kind)).map((k) => k.rec.of))) let_go(oldVersions(about.get(of) ?? []));
     tell([...came.flatMap((k) => all.get(k.id) ?? []), ...turned.filter((k) => !got.took.includes(k.id))]);
     return got;
   }
@@ -243,7 +243,7 @@ export function openGlobal(o: GlobalOptions) {
    *  none. */
   function make(kind: Rec["kind"], of: string, data: object, by: Said, since = now(), no?: (why: string) => void): Kept | null {
     const k = made(kind, of, data, by, since, [], no);
-    if (k && !all.has(k.id)) { save(k); if (kind === "note") let_go(oldVersions(about.get(of) ?? [])); tell([k]); }
+    if (k && !all.has(k.id)) { save(k); if (versioned(kind)) let_go(oldVersions(about.get(of) ?? [])); tell([k]); }
     return k;
   }
   /** …checked, and not kept yet. `with1`: those about the same to be kept with it. */

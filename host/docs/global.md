@@ -73,6 +73,10 @@ A project is a **tag** with an id that never changes (`pj-` and 16 letters) and 
 
 Notes and threads of a project stay on the host they were written on, as every tag's. Its agents on several hosts write to each other with messages, and to `global`.
 
+## Bookmarks and history
+
+Two kinds, only ever signed by a browser of the person's ([design/bookmarks.md](../../design/bookmarks.md)). `mark`: a bookmark, one for each thing (`of`: a hash of its address), with a few lines of it; taken off, a version with `gone` and none of its words. `seen`: what was opened in one browser in one week. A copy from before these kinds refuses them, so a host has to be updated to carry them.
+
 ## Agents in the page
 
 They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
@@ -150,6 +154,8 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 | | Kept |
 |---|---|
 | A note | the last two versions by each one who wrote any (an undo goes back to the one before), and of a browser's the last two that say whose words they are. So the version in force always stays |
+| A bookmark | the last version by each browser that set or removed it |
+| A browser's week of history | the last version, for a year after it came |
 | A thread that was ended | 14 days after the last word in it |
 | Any other thread | 60 days after the last word in it |
 | A thread in which the person said something they haven't ended or withdrawn (one that was to hold until a day, too) | for good |
