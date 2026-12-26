@@ -354,7 +354,7 @@ try {
   await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === 'Codex').click(), true)`);
   await until(`!!document.querySelector('.lp-dlg a.lp-link')`);
   await ev(`(document.querySelector('.lp-dlg a.lp-link').click(), true)`);
-  await until(`[...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`).catch(() => {});
+  await until(`[...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`).catch(notYet);
   ok("LF-on-computer", await ev(`window.__same === 1 && !document.querySelector('.lp-dlg') && [...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`), "Codex on your computer: the window that adds a host, on this page", await ev(`[location.href, [...document.querySelectorAll('dialog[open] h3')].map((h) => h.textContent)]`));
   await ev(`(localStorage.removeItem('sb-hosts-preview'), document.querySelector('dialog[open] .sb-close')?.click(), true)`);
   await say("carry on");
