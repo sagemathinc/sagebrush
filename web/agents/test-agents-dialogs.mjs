@@ -3,6 +3,7 @@
 // page moves for one, and it keeps its place; its main button is the one green; its words can be read (contrast);
 // Escape closes it, and the keyboard is back where it was opened from. SHOTS=dir keeps a picture of each.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-dialogs.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -84,7 +85,7 @@ try {
   await check("DG-agent-menu", "Agent and model…, from it", [[row, "right"], [item(".tmenu", "/Agent and model/")]], ".thread", { main: 1 });
   await check("DG-agent", "the header's agent", [[$(WHO)]], WHO, { main: 1 });
   await check("DG-host", "a host's page", [[$("#threads .thost .thost-name")]], ".thost-name", { main: 1 });
-  await check("DG-may", "What it may do…", [[$("#attach-add")], [item("#plus-menu", "/What it may/")]], "#attach-add", { words: 125 });
+  await check("DG-may", "What it may do…", [[$("#attach-add")], [item("#plus-menu", "/What it may/")]], "#attach-add", { words: 130 });
   await check("DG-mic", "the microphone's question", [[$("#mic")]], "#mic", { main: 1, words: 25 });
   await check("DG-account", "Account…", [[$(ACC)], [item(".sbacct-menu", "/^Account/")]], ACC, { main: 1 });
   await check("DG-out", "Sign out", [[$(ACC)], [item(".sbacct-menu", "/^Sign out/")]], ACC, { main: 1 });

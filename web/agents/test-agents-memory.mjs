@@ -115,9 +115,11 @@ try {
   const at = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   //  (a list drawn anew between the look and the click can put something else there: such a click is caught before it does
   //   anything, and made again)
+  /** …once it stays there: a list that's still filling moves its rows */
+  const settled = async (q) => { let p = await at(q); for (let i = 0, was; p && i < 50 && String(was) !== String(p); i++) { was = p; await sleep(40); p = await at(q); } return p; };
   const mouse = async (q) => {
     for (let i = 0; i < 20; i++) {
-      const p = await at(q);
+      const p = await settled(q);
       if (!p) return false;
       await ev(`(window.aim?.abort(), window.aim = new AbortController(), window.hit = null, window.addEventListener("click", (e) => { window.aim.abort(); window.hit = !!document.querySelector(${JSON.stringify(q)})?.contains(e.target); if (!window.hit) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true, signal: window.aim.signal }), true)`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });

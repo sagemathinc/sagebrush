@@ -232,10 +232,12 @@ try {
     const named = `[...document.querySelectorAll("dialog, #toast:not([hidden])")].some((d) => /lab box/.test(d.innerText + d.textContent))`;
     ok("PL-out-had", await A.seen(`!!document.querySelector(${J(NEXT)}) && ${named}`), "paired in the classic page, signed in: it says so, with the host's name", await A.ev(`document.querySelector("dialog[open]")?.innerText`));
     A.me = null;
-    await B.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), true)`);
+    await B.ev(`(window.stillHere = true, document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(), true)`);
     ok("PL-out", await A.seen(`localStorage.getItem("sb-hosts-v1") === null && !document.querySelector(${J(NEXT)}) && !${named}`, 5000), "signed out in another tab: the name is gone from this one", await A.ev(`[localStorage.getItem("sb-hosts-v1"), document.querySelector("dialog")?.textContent]`));
 
-    // (a link of a host this browser knows: asked about by its name)
+    // (a link of a host this browser knows: asked about by its name. The other tab loads itself again as it's signed out:
+    //  sent elsewhere in the middle of that, the browser may never answer)
+    await B.until(`!window.stillHere && document.readyState === "complete"`);
     await B.go("/agents/?speed=20&ui=next");
     A.me = B.me = { name: "Ada", email: "ada@example.com", account_id: "acct-1" };
     await fresh(A);

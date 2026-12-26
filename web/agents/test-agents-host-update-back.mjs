@@ -4,10 +4,12 @@
 // another chat, or while the host is away. Its words are in the box at once; the host, once it's back, never runs that one;
 // and sent again from the box the words run once.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-update-back.mjs
+import "../own-home.mjs";
 import { layout, linkVersion } from "../../host/src/release/upgrade.ts";
 import { check, until } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
 import { at, dir, end, H, hold, letGo, release, set, site } from "./host-update-kit.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const { ok, done } = check("agents-host-update-back");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,6 +18,7 @@ const J = JSON.stringify;
 const B = await browser({ args: ["--window-size=1280,900"] });
 try {
   const P = await B.tab();
+  await plainBox(P.send);
   const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
   const click = (sel) => P.ev(`(document.querySelector(${J(sel)})?.click(), true)`);
   const ID = H.transport.keys.id, heading = `#threads .thost[data-key="host:${ID}"]`, on = `!!document.querySelector("#threads .thost .conn.on")`;

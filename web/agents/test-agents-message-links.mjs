@@ -5,6 +5,7 @@
 // said to be; what it names shows beside it as plain text; an address that isn't one draws as its words; Copy link makes
 // a web address that opens at the message, that a composer sends as it is and the agent's find_message reads.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-message-links.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";

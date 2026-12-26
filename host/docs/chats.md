@@ -43,7 +43,8 @@ conversations open as usual.
   turn had ended by itself just before.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own. The last event of a turn that was
-  cut off says who by: `ended`, `{by: "person" | "host" | "program", why}` ([agents.md](agents.md)).
+  cut off says who by: `ended`, `{by: "person" | "host" | "program", why}` ([agents.md](agents.md)); `"nobody"`, written at the next start, of one the host
+  was killed in.
 
 Every event carries its conversation's id.
 
@@ -86,7 +87,7 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
 If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
 
-**Interrupting** ends the running turn and drops what was queued.
+**Interrupting** ends the running turn and drops what was queued; also what a host that dies just then had not dropped yet.
 
 **When the host stops, or is killed,** the turn that ran is ended in its log with an error, `host_stopped` (as the host
 stops, or at its next start), and never runs again by itself. What never ran does, at the next start, in its order and

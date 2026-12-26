@@ -147,10 +147,14 @@ for (const agent of ["claude", "codex"]) {
 
   // ---- Stop, step by step: on disk before what waited is dropped, or the turn ended
   { const T = await running(); C.send(id, { id: "behind", text: "a question", from: "helper" });
+    C.send(id, { id: "own", text: "and then this" }); C.send(id, { id: "on-it", text: "on that", steer: true });
     const at = `${name}-stop`; let first = null;
     heard = (e) => { first ??= e; if (e.method === "chat.stop") cpSync(join(home, name), join(home, at), { recursive: true }); };
     C.interrupt(id, T); heard = () => {}; await idle(); await next("so");
     const was = name, C1 = C; name = at; C = open(name);
+    { const k = given(agent).length; C.resume(); await sleep(300); const last = ends().at(-1);
+      ok(!C.isRunning(id) && given(agent).length === k && last.outcome === "interrupted" && last.ended?.by === "person" && !evs().some((e) => e.params.turn_id === T && e.params.event?.code === "host_stopped") && evs().some((e) => e.params.id === "own" && e.params.state === "dropped"),
+        `${agent}: …its turn ends as the person's, and nothing they had sent before the Stop runs at the next start`, [C.isRunning(id), given(agent).slice(k), last, evs().slice(-6).map((e) => e.params)]); }
     t = await woken("it's five");
     ok(first?.method === "chat.stop" && HELD("your last turn")(t) && evs().some((e) => e.params.id === "behind" && e.params.state === "dropped"), `${agent}: the host killed just as a Stop is written: it stands, and what waited doesn't run`, [first, t]);
     C.stopAll(); await idle(); name = was; C = C1; }

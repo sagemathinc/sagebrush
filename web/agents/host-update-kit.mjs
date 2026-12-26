@@ -2,6 +2,7 @@
 // An assembled host (host/src/main.ts) with its real updater and admin (host/src/release), installed in a folder of the
 // test's own at 0.1.3; its service is this file, which starts whatever bin/current is when the host exits. Its releases
 // are signed here (`release`), in a folder served to it; and the site its page is on.
+import "../own-home.mjs";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";

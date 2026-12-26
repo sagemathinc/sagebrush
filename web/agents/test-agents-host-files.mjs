@@ -11,7 +11,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
 import "../own-home.mjs";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
+import { chmodSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -957,7 +957,8 @@ try {
   ok("HF-rename-reload", await seen(`/second third fourth/.test(${artText}) && /plan\\.txt/.test(${tabs})`, 20000), "…a reload: open still, by its new name", await ev(artText));
 
   // ---- a reload: the Files list where it was scrolled to
-  if (!(await ev(`!!${row("notes.txt")}`))) await press(row("proj/"));
+  // (the folder, open before, is opened again by the page: pressed only if it isn't, for a press then would close it)
+  if (!(await seen(`!!${row("plan.txt")}`, 10000))) await press(row("proj/"));
   for (let i = 10; i < 60; i++) writeFileSync(join(home, "proj", `list${i}.txt`), "x");
   await until(`!!${row("list59.txt")}`, 15000);
   const scroller = `document.querySelector("#side-files-body .ft-scroll")`;

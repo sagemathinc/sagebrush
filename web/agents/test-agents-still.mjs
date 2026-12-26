@@ -4,6 +4,7 @@
 // output that grows. The page loading, a chat answering, a notebook running, files arriving, a host going away and
 // coming back, dictation, a window opening.
 //   node scripts/build-cli.mjs && SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-still.mjs
+import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

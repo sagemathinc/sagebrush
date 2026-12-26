@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,7 +70,7 @@ export async function frozenHost(suite) {
     const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
     const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
     await send("Runtime.enable");
-    await send("Page.enable");
+    await send("Page.enable"); await plainBox(send);
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     const go = async (url) => {
       await send("Page.navigate", { url });
@@ -126,7 +127,9 @@ export async function frozenHost(suite) {
 
     const withdrawn = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "chat.receipt" && e.params.reason === "withdrawn").length;
     const count = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
-    const settled = () => until(turns(count()), 20000).then(() => sleep(300));
+    // (counted only once the host runs nothing and has nothing waiting: a message said behind a running turn has its own yet to come)
+    const idle = async () => { for (const t = Date.now(); Date.now() - t < 20000; await sleep(50)) { const c = H.chats.list().find((x) => x.id === A); if (!c.running && !c.queued) return; } throw new Error("timeout: the host still runs something"); };
+    const settled = () => idle().then(() => until(turns(count()), 20000)).then(() => sleep(300));
     const connected = () => until(`!!document.querySelector("#threads .thost .conn.on")`, 60000);
     await suite({ ok, sleep, origin, H, held, thaw, send, ev, until, seen, go, text, log, click, enter, box, say, turns, type, inBox, said, row, press, inDoubt, once, A, watch, withdrawn, count, settled, connected, cdpPort, drafts }, line);
     ok("HZ-errors", !exceptions.length, "no errors on the page", exceptions);

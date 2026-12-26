@@ -9,6 +9,8 @@ import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
+import { picturesOf } from "./pictures";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
 import { fileOf as fileOfHost, hostKey, renderArtifacts, type Host } from "./pane";
@@ -505,7 +507,13 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
   // (the hosts first, this browser's files last, whichever was known first: the same order after a reload)
   const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;
-  const places = (): TreePlace[] => locations().sort((a, b) => rank(a) - rank(b)).map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" }));
+  // (this browser's files, where My files is on: "☁ My files", its status line; the same files, the same place id, so
+  //  every address and open file stays as it was: this browser's storage is My files' copy, never a place of its own.
+  //  Offline it stays usable (local first): only its line says offline)
+  const places = (): TreePlace[] => locations().sort((a, b) => rank(a) - rank(b)).map((loc) => {
+    const mine = loc.id === "browser" ? myFilesView() : null;
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine ? "connected" : loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind };
+  });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
   //  view keeps what a refused save left as a copy, as its close does)

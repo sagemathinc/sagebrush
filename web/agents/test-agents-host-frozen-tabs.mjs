@@ -2,6 +2,7 @@
 // A connection to a host that freezes, and the same message is in several tabs (host-frozen-kit.mjs): taken back in one,
 // it's so in all, and none sends it; one too old to go by itself is given back in one box.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-frozen-tabs.mjs
+import "../own-home.mjs";
 import { frozenHost } from "./host-frozen-kit.mjs";
 
 await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, seen, go, log, enter, box, say, turns, inBox, said, row, press, inDoubt, once, A, withdrawn, count, connected, cdpPort }, line) => {

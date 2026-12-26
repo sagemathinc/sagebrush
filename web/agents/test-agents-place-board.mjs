@@ -7,6 +7,7 @@
 // isn't a board, a reload with unsaved work; and the pane's one name for it, not the board page's own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-place-board.mjs
 //   (SHOTS=<folder>: screenshots there)
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

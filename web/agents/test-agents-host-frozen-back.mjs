@@ -3,6 +3,7 @@
 // never runs, though the frozen line delivers it, and its words are in the box once, beside another tab's; guidance goes
 // into the turn it was for, or is the person's again.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-frozen-back.mjs
+import "../own-home.mjs";
 import { rmSync, writeFileSync } from "node:fs";
 import { frozenHost } from "./host-frozen-kit.mjs";
 
@@ -34,17 +35,18 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     await ev(`(() => { const k = "sagebrush-agents-drafts-v1", d = JSON.parse(localStorage.getItem(k) ?? "{}"); d[${JSON.stringify(A)}] = "typed in another tab"; localStorage.setItem(k, JSON.stringify(d)); return true; })()`);
     await press(words, "Take back");
     await until(`${inBox}.includes(${JSON.stringify(words)})`, 9000);
+    // (the caret stays in a paragraph of its own under them)
     await box();
     await ev(`(() => { const t = document.querySelector("#editor textarea"); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
-    await send("Input.insertText", { text: ", and more" });
+    await send("Input.insertText", { text: "and more" });
     await sleep(600);
-    ok("HZ-beside", (await drafts())[A] === "typed in another tab" && (await ev(`localStorage.getItem("sb-host-early-v1") ?? ""`)).includes(`${words}, and more`), "taken back while another tab has a draft in that chat: that one stays, and these words are kept beside it", { drafts: await drafts(), early: await ev(`localStorage.getItem("sb-host-early-v1")`) });
+    ok("HZ-beside", (await drafts())[A] === "typed in another tab" && (await ev(`localStorage.getItem("sb-host-early-v1") ?? ""`)).includes(JSON.stringify(`${words}\n\nand more`)), "taken back while another tab has a draft in that chat: that one stays, and these words are kept beside it", { drafts: await drafts(), early: await ev(`localStorage.getItem("sb-host-early-v1")`) });
     held.splice(0);
     await go(`${origin}/agents/?speed=20&chat=${A}`);
-    await seen(`${inBox}.includes("typed in another tab") && ${inBox}.includes(${JSON.stringify(`${words}, and more`)})`, 8000);
+    await seen(`${inBox}.includes("typed in another tab") && ${inBox}.includes(${JSON.stringify(`${words}\n\nand more`)})`, 8000);
     thaw(); await connected(); await sleep(1500);
     const now = await ev(inBox);
-    ok("HZ-beside-once", (await times()) === 1 && now.includes("typed in another tab") && now.includes(`${words}, and more`) && !once(words), "…and the page loaded again: both are in the box, the message's words once", { box: now, sent: await ev(`localStorage.getItem("sb-host-sent-v1")`) });
+    ok("HZ-beside-once", (await times()) === 1 && now.includes("typed in another tab") && now.includes(`${words}\n\nand more`) && !once(words), "…and the page loaded again: both are in the box, the message's words once", { box: now, sent: await ev(`localStorage.getItem("sb-host-sent-v1")`) });
     await box(); await enter();
     ok("HZ-beside-again", await seen(turns(n + 1), 15000) && said(A).filter((x) => x.includes(words)).length === 1, "…sent now, it runs once", said(A).slice(-2));
   }

@@ -189,7 +189,7 @@ try {
   await box(); await wideBox("240px"); await sleep(300);
   const cut = [await ev(clipped)];
   // (what the header's tooltip and the box say of the host, each moment it's looked at)
-  await ev(`(() => { const said = window.__said = new Set(); window.__saying = setInterval(() => { const who = document.querySelector("#who"), w = /connecting…/.test(who.textContent) ? "connecting" : /not connected/.test(who.textContent) ? "not connected" : "on", h = ${hint}; if (!h) return; said.add([w, /: connecting…$/.test(who.title) ? "connecting" : /: not connected$/.test(who.title) ? "not connected" : "on", h.includes("(connecting)") ? "connecting" : h.includes("(not connected)") ? "not connected" : "on"].join("|")); }, 10); return true; })()`);
+  await ev(`(() => { const said = window.__said = new Set(); window.__saying = setInterval(() => { const who = document.querySelector("#who"), w = who.querySelector(".conn.wait") ? "connecting" : /not connected/.test(who.textContent) ? "not connected" : "on", h = ${hint}; if (!h) return; said.add([w, /: connecting…$/.test(who.title) ? "connecting" : /: not connected$/.test(who.title) ? "not connected" : "on", h.includes("(connecting)") ? "connecting" : h.includes("(not connected)") ? "not connected" : "on"].join("|")); }, 10); return true; })()`);
   H.stop();
   ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /not connected/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
   ok("HC-told-off", await seen(`${told}.endsWith("lab box: not connected.")`, 3000), "…and a screen reader is told so", await ev(told));
@@ -280,7 +280,8 @@ try {
   }
 
   // ---- the host dead in the middle of a reply (its log as it was then, as kill -9 or a power cut leaves it), and back
-  const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button.retry")`, CUT = "The host stopped while this ran, so the reply was cut off.";
+  const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button[data-retry]")`, CUT = "The host stopped while this ran, so the reply was cut off.";
+  const upTo = await ev(`document.querySelectorAll("#log .turn").length`);
   await say("slow cut off");
   await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`);
   const folder = H.chats.get(id).dir, then = join(home, "as-it-was");
@@ -292,11 +293,11 @@ try {
   await click("#threads .thost .thost-name"); // (reached at once, not when it's next tried)
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 25000);
   await ev(`(document.querySelector("dialog.host-page-dlg")?.close(), true)`);
-  ok("HC-cut", await seen(`${last}.innerText.includes(${JSON.stringify(CUT)}) && !/Error|Working|Interrupted/.test(${last}.innerText) && ${retry}?.textContent === "Retry" && ${turns(6)}`), "the host died in the middle of a reply: the reply says it was cut off, never at work, with Retry", await ev(`${last}.innerText`));
+  ok("HC-cut", await seen(`${last}.innerText.includes(${JSON.stringify(CUT)}) && !/Error|Working|Interrupted/.test(${last}.innerText) && ${retry}?.textContent === "Retry" && !!${last}.querySelector("[data-dont]") && ${turns(upTo + 1)}`), "the host died in the middle of a reply: the reply says it was cut off, never at work, with Retry and Don't go on", await ev(`${last}.innerText`));
   await box(); await send("Input.insertText", { text: "still typing" });
   const [x, y] = await ev(`(() => { const b = ${retry}; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
-  ok("HC-retry", await seen(`${turns(7)} && /slow cut off/.test(${last}.innerText) && !document.querySelector("#log button.retry")`, 15000) && (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "slow cut off").length === 2, "Retry sends that message again, once for a double press, and it's answered", await ev(log));
+  ok("HC-retry", await seen(`${turns(upTo + 2)} && /slow cut off/.test(${last}.innerText) && !document.querySelector("#log button[data-retry]")`, 15000) && (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "slow cut off").length === 2, "Retry sends that message again, once for a double press, and it's answered", await ev(log));
   ok("HC-retry-box", await ev(`/still typing/.test(${text("#editor")})`), "…what's being written stays in the box", await ev(text("#editor")));
   await box(); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: "" });
 

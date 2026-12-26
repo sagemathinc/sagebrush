@@ -10,6 +10,7 @@ import { startHost } from "../../host/src/main.ts";
 import { openAdmission } from "../../host/src/relay/admission.ts";
 import { startRelay } from "../../host/src/relay/relay.ts";
 import { slowWay } from "./slow-way.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,7 +56,7 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], relayHost = "1
     const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr); };
     globalThis.look = () => ev(`[document.body.innerText.slice(0, 900), document.querySelector('dialog[open]')?.innerText ?? '', document.querySelector('#host-term')?.innerText ?? ''].join(' -- ')`);
     await send("Runtime.enable");
-    await send("Page.enable");
+    await send("Page.enable"); await plainBox(send);
     await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`); await sleep(300); };
     const D = "document.querySelector('#host-term')";

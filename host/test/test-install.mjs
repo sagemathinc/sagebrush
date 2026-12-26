@@ -512,6 +512,9 @@ for (const how of ["stopped", "killed", "an update now"]) {
   const q = l().queued, had = H.chats.interrupt(a.id, first);
   ok(!!first && q === 1 && had === true && l().queued === 1 && l().cut?.by === "person", "a Stop for an earlier turn leaves what waits behind a later one", [first, q, had, l()]);
   H.stop();
+  fresh(); H = start("i13"); await sleep(300);
+  ok(l().queued === 1 && !receipts(H, a.id, "m3").some((x) => x.startsWith("dropped")), "…and so does the next start", [l(), receipts(H, a.id, "m3")]);
+  H.stop();
 }
 {
   // (Stop while it waits, and the host gone as soon as what waited behind it is dropped)
