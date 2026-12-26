@@ -522,9 +522,11 @@ def _to_s(v):
     if isinstance(v, complex):
         # (an element of CC stays one with imaginary part 0: it meets RDF as CC)
         return "g%s,%s;" % (_bits(v.real), _bits(v.imag))
+    if type(v).__name__ == "_SeriesPolynomial":
+        return None
     if type(v).__name__ == "FractionFieldElement":
         R = v._num.parent()
-        if R.characteristic() or R.base_ring() is SR_parent:
+        if R.characteristic() or R.base_ring() is SR_parent or type(v._num).__name__ == "_SeriesPolynomial":
             return None  # (no symbolic form; over SR the ring's variable is not the symbol)
         return (_expr(v._num) / _expr(v._den))._s
     if _is_poly(v):

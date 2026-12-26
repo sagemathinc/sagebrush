@@ -64,10 +64,45 @@
   "class": "coverage",
   "owner": "Sage graphs"
  },
+ "lib/_sage_graph.py :: Graph._distance_search :: raise NotImplementedError(\"distance algorithm %r\" % algorithm) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph._distance_search :: raise NotImplementedError(\"single-source distances with negative undirected edge weights\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph._distance_search :: raise ValueError(\"negative edge weights are unsupported by DHV\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph._extreme_distance :: name = \"diameter\" if which is max else \"radius\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
+ },
  "lib/_sage_graph.py :: Graph._single_edges :: raise NotImplementedError(\"this method does not support multiple edges yet\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "These graph algorithms take simple graphs; parallel edges are refused, not merged."
+ },
+ "lib/_sage_graph.py :: Graph.automorphism_group :: raise NotImplementedError(\"bliss automorphism backend is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.clique_number :: raise NotImplementedError(\"clique number algorithm or solver\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.diameter :: return self._extreme_distance(max, False, by_weight, algorithm, weight_function, check_weight) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
  },
  "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"explicit edge connectivity algorithm\") #0": {
   "class": "coverage",
@@ -84,10 +119,20 @@
   "owner": "Sage graphs",
   "reason": "an option that isn't written yet: Sage's other algorithms for a Hamiltonian cycle; the default gives one"
  },
+ "lib/_sage_graph.py :: Graph.has_perfect_matching :: raise NotImplementedError(\"matching solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
  "lib/_sage_graph.py :: Graph.independent_set :: \"\"\"A maximum independent set or its cardinality.\"\"\" #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The docstring describes the optimisation objective."
+ },
+ "lib/_sage_graph.py :: Graph.is_hamiltonian :: raise NotImplementedError(\"Hamiltonian cycle solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
  },
  "lib/_sage_graph.py :: Graph.is_planar :: raise NotImplementedError(\"a Kuratowski subgraph is not available in sagebrush yet\") #0": {
   "class": "coverage",
@@ -108,6 +153,21 @@
   "class": "coverage",
   "owner": "Sage graphs",
   "reason": "an option that isn't written yet: Sage's other algorithms for a spanning tree; the default gives one of the same weight"
+ },
+ "lib/_sage_graph.py :: Graph.periphery :: return self._extreme_distance(max, True, by_weight, algorithm, weight_function, check_weight) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
+ },
+ "lib/_sage_graph.py :: Graph.vertex_connectivity :: raise NotImplementedError(\"vertex connectivity solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.vertex_cover :: raise NotImplementedError(\"vertex cover solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
  },
  "lib/_sage_graph.py :: _GraphGenerators.__call__ :: raise NotImplementedError(\"the graphs of a given size are not available in sagebrush yet\") #0": {
   "class": "coverage",

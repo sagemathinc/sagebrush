@@ -1,0 +1,9 @@
+Algebra of Permutation Group with generators [('a','c')] over Rational Field
+[(), ('a','c')]
+('a','c')
+(('a','c'),)
+2
+('a','c') ('a','c') -()
+Algebra of Permutation Group with generators [(0,1), (0,1,2)] over Rational Field
+['(0,1)', '(0,1,2)'] ['()', '(0,1)', '(0,1,2)', '(0,2)', '(0,2,1)', '(1,2)'] 3
+() + 3*(4,5,6) + 3*(4,6,5)
