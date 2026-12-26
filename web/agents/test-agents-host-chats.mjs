@@ -206,8 +206,8 @@ try {
   ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
 
   // ---- where it was being read, after a reload: also when this browser kept nothing of the chat, and the host sends it
-  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 360, deviceScaleFactor: 1, mobile: false });
-  await ev(`(() => { const l = document.querySelector("#log"); l.scrollTop = Math.min(200, l.scrollHeight - l.clientHeight - 120); return true; })()`); await sleep(400);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 360, deviceScaleFactor: 1, mobile: false }); await sleep(300); // (at its end till then, it goes there once more as the window is lower)
+  await ev(`(document.querySelector("#log").scrollTop = 200, true)`); await sleep(400);
   const readAt = () => ev(`(() => { const l = document.querySelector("#log"), top = l.getBoundingClientRect().top, all = [...l.querySelectorAll(".user, .turn")], i = all.findIndex((e) => e.getBoundingClientRect().bottom > top); return [i, Math.round(all[i]?.getBoundingClientRect().top - top), l.scrollHeight - l.clientHeight - l.scrollTop > 80]; })()`), readWas = await readAt();
   const backAt = async () => { let r; for (let i = 0; i < 160; i++) { r = await readAt(); if (r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3) { await sleep(700); r = await readAt(); return r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3; } await sleep(50); } return r; };
   await go(await ev("location.href"));
