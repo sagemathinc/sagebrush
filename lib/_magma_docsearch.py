@@ -20,8 +20,9 @@ import sys as _sys
 TABLE = {
     "Vector": (["matrices"], "A row vector over the integers or the rationals, which a matrix multiplies on the right."),
     "Solution": (["matrices"], "The vector v with v * A = w, for a matrix A and a vector w."),
-    "VectorSpace": (["matrices"], "The full vector space of degree n over the rationals or a prime field; V.i is its i-th unit vector, V![...] a vector."),
-    "KSpace": (["matrices"], "The full vector space of degree n over the rationals or a prime field (the same as VectorSpace)."),
+    "VectorSpace": (["matrices"], "The full vector space of degree n over a finite field or the rationals. V.i is its i-th unit vector."),
+    "KMatrixSpace": (["matrices"], "The full space of m by n matrices over a finite field, of dimension m*n."),
+    "KSpace": (["matrices"], "The full vector space of degree n over a finite field or the rationals (the same as VectorSpace)."),
     "RSpace": (["matrices"], "The full space of row vectors of degree n over the integers (or over the rationals)."),
     "Generators": (["matrices", "number fields"], "The unit vectors of a full vector space or the generators of a prime ideal in its order."),
     "Zero": (["structures"], "The zero of the integers, the rationals or a full vector space."),
@@ -56,6 +57,13 @@ TABLE = {
     "IsAbelian": (["structures"], "Whether a permutation group or an abelian group is abelian."),
     "IsSolvable": (["structures"], "Whether a permutation group is solvable."),
     "DerivedSubgroup": (["structures"], "The commutator subgroup of a permutation group."),
+    "SymmetricGroup": (["structures"], "The symmetric group on 1 .. n, also written Sym(n)."),
+    "SylowSubgroup": (["structures"], "A subgroup of order the largest power of the prime p dividing the group order."),
+    "Normalizer": (["structures"], "The elements of G that conjugate its subgroup H to itself."),
+    "Center": (["structures"], "The subgroup of elements commuting with every element of G."),
+    "DirectProduct": (["structures"], "The direct product of two permutation groups acting on disjoint sets of points."),
+    "NormalSubgroups": (["structures"], "The normal subgroups of G, for counting with #."),
+    "Subgroups": (["structures"], "The subgroups of G up to conjugacy, for counting with #."),
     "Ngens": (["structures"], "The number of generators of a permutation group or an abelian group."),
     "ConjugacyClasses": (["structures"], "The conjugacy classes of a symmetric group: tuples <order, length, representative>, printed as a table."),
     "IsIsomorphic": (["structures"], "Whether two quadratic fields, or the symmetric and dihedral groups, are isomorphic (the isomorphism itself is not given)."),
@@ -171,7 +179,7 @@ TABLE = {
     "Monomials": (["polynomials"], "The monomials of f in descending lexicographic order, each with coefficient one."),
     "LeadingTerm": (["polynomials"], "The first term of a nonzero multivariate polynomial in lexicographic order, including its coefficient."),
     "GroebnerBasis": (["polynomials"], "The reduced lexicographic Gröbner basis of the polynomial ideal I."),
-    "Degree": (["polynomials"], "The degree of a polynomial, using total degree in several variables."),
+    "Degree": (["polynomials", "finite fields"], "The degree of a polynomial (total degree in several variables) or field. Degree(E, k) gives the degree over the subfield k."),
     "Coefficients": (["polynomials"], "The coefficients in ascending degree for one variable, or nonzero coefficients in descending lexicographic order for several variables."),
     "Coefficient": (["polynomials"], "The coefficient of x^i in a polynomial."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
@@ -185,7 +193,7 @@ TABLE = {
     "Resultant": (["polynomials"], "The resultant of two polynomials."),
     "IsIrreducible": (["polynomials"], "Whether a polynomial is irreducible."),
     "Roots": (["polynomials"], "The roots of a polynomial with their multiplicities."),
-    # rational function fields (R0a)
+    # rational function fields
     "FunctionField": (["function fields"], "The univariate rational function field over a supported constant ring or field."),
     "RationalFunctionField": (["function fields"], "The univariate rational function field over a supported constant ring or field: the same as FunctionField."),
     "FieldOfFractions": (["function fields"], "The fraction field of a univariate polynomial ring over the integers, rationals or a prime field."),
@@ -196,7 +204,7 @@ TABLE = {
     # modular forms and modular symbols
     "Gamma0": (["modular forms"], "The congruence subgroup Gamma_0(N)."),
     "ModularSymbols": (["modular forms"], "A space of modular symbols of level N, weight k and sign."),
-    "Dimension": (["modular forms"], "The dimension of a space of modular symbols or modular forms."),
+    "Dimension": (["matrices", "modular forms"], "The dimension of a vector space, a matrix space or a space of modular symbols or forms."),
     "CuspidalSubspace": (["modular forms"], "The cuspidal part of a space of modular symbols."),
     "NewSubspace": (["modular forms"], "The new part of a space of modular symbols."),
     "HeckePolynomial": (["modular forms"], "The characteristic polynomial of the Hecke operator T_p on a space."),
@@ -230,7 +238,7 @@ TABLE = {
     "Generator": (["finite fields"], "The generator F.1 of a finite field over its prime field (1 for GF(p) itself)."),
     "ChangeRing": (["polynomials", "finite fields"], "A univariate polynomial ring, or one of its polynomials, over another ring: the integers, the rationals or a finite field."),
     "RootsInSplittingField": (["finite fields", "polynomials"], "The roots of a polynomial over a finite field in its splitting field, with multiplicities, and that field."),
-    "DefiningPolynomial": (["finite fields"], "The defining (Conway) polynomial of a finite field, or the minimal polynomial of F.1 over a subfield."),
+    "DefiningPolynomial": (["finite fields"], "The defining polynomial of a finite field, or the minimal polynomial of F.1 over a subfield."),
     "IsSubfield": (["finite fields"], "Whether one finite field is a subfield of another."),
     "Embed": (["finite fields"], "Checks that one finite field embeds in another (Sagebrush's finite fields are already embedded)."),
     "Root": (["finite fields"], "A k-th root of a finite field element, where it is determined."),
@@ -390,6 +398,10 @@ true""",
 > V := VectorSpace(Rationals(), 3);
 > V![1, 2, 3] + V.2;
 (1 3 3)""",
+    "KMatrixSpace": """\
+> M := KMatrixSpace(GF(7), 2, 3); M; Dimension(M);
+Full KMatrixSpace of 2 by 3 matrices over GF(7)
+6""",
     "KSpace": """\
 > K := KSpace(Rationals(), 2);
 > K;
@@ -1108,6 +1120,13 @@ true""",
     "DerivedSubgroup": """\
 > #DerivedSubgroup(Sym(4));
 12""",
+    "SymmetricGroup": "> G := SymmetricGroup(4); #G;\n24",
+    "SylowSubgroup": "> G := SymmetricGroup(4); S := SylowSubgroup(G, 2); #S;\n8",
+    "Normalizer": "> G := SymmetricGroup(4); N := Normalizer(G, sub<G | G!(1,2,3)>); #N;\n6",
+    "Center": "> G := SymmetricGroup(4); Order(Center(G));\n1",
+    "DirectProduct": "> D := DirectProduct(CyclicGroup(2), CyclicGroup(3)); #D;\n6",
+    "NormalSubgroups": "> G := SymmetricGroup(4); #NormalSubgroups(G);\n4",
+    "Subgroups": "> #Subgroups(Sym(3));\n4",
     "Ngens": """\
 > G := PermutationGroup<4 | (1,2,3,4), (1,3)>;
 > Ngens(G);
@@ -1362,6 +1381,8 @@ SIGNATURES = {
     "Sym": {
         "RngIntElt": ("The symmetric group on 1 .. n; i^p is the image of i under a permutation p.",
                       "> G := Sym(3);\n> p := G!(1, 2, 3);\n> [i^p : i in [1..3]];\n[ 2, 3, 1 ]"),
+        "SetEnum": ("All permutations of the given set, which must be {1..n} with n positive.",
+                    "> Sym({1,2,3});\nSymmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3"),
     },
     "Alt": {
         "RngIntElt": ("The alternating group on 1 .. n.", "> Order(Alt(5));\n60"),
@@ -1395,6 +1416,29 @@ SIGNATURES = {
     },
     "DerivedSubgroup": {
         "GrpPerm": ("The subgroup generated by the commutators (its generators are Sagebrush's own).", "> #DerivedSubgroup(Alt(5));\n60"),
+    },
+    "SymmetricGroup": {
+        "RngIntElt": ("The symmetric group on 1 .. n, also written Sym(n).", "> G := SymmetricGroup(4); #G;\n24"),
+        "SetEnum": ("All permutations of the given set, which must be {1..n} with n positive.",
+                    "> SymmetricGroup({1,2,3});\nSymmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3"),
+    },
+    "SylowSubgroup": {
+        "GrpPerm, RngIntElt": ("A subgroup of order the largest power of the prime p dividing the group order.", "> G := SymmetricGroup(4); S := SylowSubgroup(G, 2); #S;\n8"),
+    },
+    "Normalizer": {
+        "GrpPerm, GrpPerm": ("The elements of G that conjugate its subgroup H to itself.", "> G := SymmetricGroup(4); N := Normalizer(G, sub<G | G!(1,2,3)>); #N;\n6"),
+    },
+    "Center": {
+        "GrpPerm": ("The subgroup of elements commuting with every element of G.", "> G := SymmetricGroup(4); Order(Center(G));\n1"),
+    },
+    "DirectProduct": {
+        "GrpPerm, GrpPerm": ("The direct product of two permutation groups acting on disjoint sets of points.", "> D := DirectProduct(CyclicGroup(2), CyclicGroup(3)); #D;\n6"),
+    },
+    "NormalSubgroups": {
+        "GrpPerm": ("The normal subgroups of G, for counting with #.", "> G := SymmetricGroup(4); #NormalSubgroups(G);\n4"),
+    },
+    "Subgroups": {
+        "GrpPerm": ("The subgroups of G up to conjugacy, for counting with #.", "> #Subgroups(Sym(3));\n4"),
     },
     "Ngens": {
         "GrpPerm": ("The number of the group's generators.", "> Ngens(Alt(4));\n2"),
@@ -1456,7 +1500,7 @@ LANGUAGE = [
      "a notebook cell stops at its first error"),
     ("maps", "map< A -> B | x :-> e >, pmap< >, hom< > by a rule (with an inverse rule), a graph of pairs or arrows; f(x), x @ f, y @@ f, composition f * g"),
     ("polynomials", "P<x,y> := PolynomialRing(R, 2) over the rationals, integers or a prime field, and ideals ideal< P | f, g >"),
-    ("constructors", "name< ... >: those not implemented yet raise a clear error"),
+    ("constructors", "ext<F | n> extends a finite field by degree n. In ext<GF(p) | f>, f is irreducible of degree at least two over GF(p)."),
 ]
 
 

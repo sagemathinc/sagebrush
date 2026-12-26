@@ -15,9 +15,12 @@ import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
 import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
-import { ASK_MS, b64u, connectHost, hello, socketUrl } from "./host-client.ts";
+import { ASK_MS, b64u, connectHost, hello, portOf, socketUrl } from "./host-client.ts";
 import { askNote, loopbackState, whyNot } from "./loopback.ts";
-import { forgetHost, hostRecords, openHost, pairFromLink } from "./hosts.ts";
+import { DirectSocket, offerDirect, openDirect } from "./direct.ts";
+import { directOf, sdpOf } from "../../../host/src/link/direct-offer.ts";
+import { forgetHost, hostRecords, keepPort, openHost, pairFromLink } from "./hosts.ts";
+import { startRelay } from "../../../host/src/relay/relay.ts";
 import { forgetHosts, linkEpoch } from "./sign-out.ts";
 import { hostReleasesFrom, installLine, maySite, releaseFolder } from "./install-line.ts";
 import { compare, losses, plain, readStatus, troubleWords, versionWords } from "./host-update.ts";
@@ -254,14 +257,191 @@ const opts = { device, relays: [], storage, token: async () => CLIENT_TOKEN, nam
   ok(!again.ok, "the code works once: another browser can't pair with it again", again);
 }
 const rec = hostRecords(storage)[0];
+// ---- a direct connection (direct.ts), with a stand-in for the browser's WebRTC whose other end is this host's own channel
+{
+  const made = [], fake = { delay: 0 };
+  class Channel {
+    bufferedAmount = 0; bufferedAmountLowThreshold = 0; sent = []; closed = false; h = null;
+    send(m) { if (this.closed) throw new Error("closed"); this.sent.push(m); this.h?.message(typeof m === "string" ? m : new Uint8Array(m)); }
+    close() { this.closed = true; this.h?.closed(); this.h = null; }
+  }
+  class Peer {
+    connectionState = "new"; iceGatheringState = "complete"; localDescription = null; sctp = null;
+    constructor(c) { this.config = c; made.push(this); }
+    createDataChannel() { return (this.dc = new Channel()); }
+    async createOffer() { return { type: "offer" }; }
+    async setLocalDescription() { this.localDescription = { sdp: sdpOf("offer", side).replace("10.9.9.9", "0a1b2c3d-0000-4000-8000-000000000000.local") }; }
+    async setRemoteDescription(d) { this.remote = d; setTimeout(() => this.dc.onopen?.(), 5); }
+    close() { this.closed = true; this.dc.closed = true; }
+  }
+  const side = { ufrag: "abcd", pwd: "x".repeat(24), fingerprint: Array(32).fill("AB").join(":"), candidates: [{ ip: "10.9.9.9", port: 5000, priority: 9, type: "host" }, { ip: "203.0.113.9", port: 6000, priority: 5, type: "srflx" }] };
+  const was = globalThis.RTCPeerConnection;
+  const socket = () => { const pc = new Peer({}), dc = pc.createDataChannel(), s = new DirectSocket(pc, dc), said = []; s.onclose = (c) => said.push(c); s.onmessage = (e) => said.push(e.data); return { pc, dc, s, said }; };
+  {
+    const { dc, s } = socket(), big = new Uint8Array(60_000);
+    const send = dc.send; dc.send = function (m) { this.bufferedAmount += m.length; send.call(this, m); };
+    for (let i = 0; i < 100; i++) { const m = big.slice(); m[0] = i; s.send(m); };
+    const first = dc.sent.length;
+    for (let i = 0; i < 20; i++) { dc.bufferedAmount = 0; dc.onbufferedamountlow(); }
+    ok(first < 20 && dc.sent.length === 100 && dc.sent.every((m, i) => m[0] === i), "a direct connection: what's too much for the browser at once waits, and goes in order", [first, dc.sent.length]);
+    s.close();
+  }
+  {
+    const a = socket(); a.dc.onmessage({ data: JSON.stringify({ close: [4403, "this device was removed"] }) });
+    const b = socket(); b.pc.connectionState = "failed"; b.pc.onconnectionstatechange();
+    const c = socket(); c.dc.onmessage({ data: "?" });
+    const d = socket(); d.s.onclose = null; d.dc.onclose(); const late = []; d.s.onclose = (x) => late.push(x.code); d.s.begin();
+    ok(a.said[0]?.code === 4403 && a.said[0].reason === "this device was removed" && a.pc.closed && b.said[0]?.code === 1006 && c.said[0]?.code === 1006 && late.join() === "1006" && [a, b, c].every((x) => x.said.length === 1), "…the host's last word is why it closed; without one it broke, also before anybody listened", [a.said, b.said, c.said, late]);
+  }
+  {
+    const x = socket(); let n = 0; x.s.onquiet = () => n++;
+    x.s.send(new Uint8Array(1)); await new Promise((r) => setTimeout(r, 500)); x.dc.onmessage({ data: new ArrayBuffer(1) });
+    await new Promise((r) => setTimeout(r, 1500));
+    const heard = n; x.s.send(new Uint8Array(1)); await new Promise((r) => setTimeout(r, 1300));
+    ok(heard === 0 && n === 1, "…nothing heard for a while after something was sent: it's asked about, and not when something was", [heard, n]);
+    x.pc.connectionState = "disconnected"; x.pc.onconnectionstatechange();
+    ok(n === 2, "…and as the browser loses the other side");
+    x.s.close();
+  }
+  // (the host's side of the stand-in: its own channel, by the handlers of its loopback way in)
+  const over = await openHost(rec, opts);
+  ok(directOf({ result: { direct: "on" } }) === "on" && directOf({ result: { direct: "local" } }) === "local" && directOf({ result: { direct: "yes" } }) === null && directOf(over.hello) === null, "a host that says nothing of direct connections takes none", over.hello);
+  globalThis.RTCPeerConnection = Peer;
+  const offers = [];
+  const relay = (answer, ms = 0) => ({ get trip() { return { ms: 200, at: 0 }; }, alive: async () => true, call: async (m, p) => { if (m === "link.offer") { offers.push(p); await new Promise((r) => setTimeout(r, ms)); return answer; } return over.client.call(m, p); } });
+  const yes = { result: side };
+  // (as the channel opens, its other end is a socket to the host's own port)
+  Peer.prototype.setRemoteDescription = async function (d) {
+    this.remote = d;
+    const ws = new WebSocket(`ws://127.0.0.1:${H.loopbackPort}/sagebrush`); ws.binaryType = "arraybuffer";
+    const dc = this.dc;
+    dc.h = { message: (m) => setTimeout(() => ws.readyState === 1 && ws.send(m), fake.delay), closed: () => ws.close() };
+    ws.onmessage = (e) => dc.onmessage?.({ data: e.data });
+    ws.onopen = () => dc.onopen?.();
+  };
+  const d = await openDirect(rec, relay(yes), "on", { device: opts.device });
+  ok(d?.hello.result?.paired === "known" && (await d.client.call("chat.echo", { text: "x" })).result?.said === "x", "…one that does: the same channel over it, this browser known by its own key", d);
+  ok(offers[0].candidates.length === 1 && offers[0].candidates[0].ip === "203.0.113.9" && !JSON.stringify(offers[0]).includes(".local"), "…offered without the browser's names for its own addresses", offers[0]);
+  ok(made.at(-1).config.iceServers.length === 1 && /^a=candidate:1 1 udp 9 10\.9\.9\.9 5000 typ host\r$/m.test(made.at(-1).remote.sdp), "…and the host's addresses in a description of this browser's own making", made.at(-1).remote);
+  d.client.close();
+  const l = await openDirect(rec, relay(yes), "local", { device: opts.device });
+  ok(!!l && made.at(-1).config.iceServers.length === 0, "…\"local\": nobody else is asked for an address");
+  l?.client.close();
+  {
+    const c = (ip) => ({ ip, port: 5001, priority: 9, type: "host" }), all = { result: { ...side, candidates: [c("10.9.9.9"), c("203.0.113.9"), c("fd00::9"), c("2001:470::9")] } };
+    const to = async (mode) => { (await openDirect(rec, relay(all), mode, { device: opts.device }))?.client.close(); return [...made.at(-1).remote.sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+)/gm)].map((m) => m[1]).join(); };
+    const near = await to("local"), any = await to("on");
+    ok(near === "10.9.9.9,fd00::9" && any === "10.9.9.9,203.0.113.9,fd00::9,2001:470::9", "…and this browser goes to no address but a private network's", [near, any]);
+  }
+  // (closed by the other side while the relay is still being asked how long it takes)
+  {
+    const r = relay(yes), { call } = r; let asked = 0;
+    r.call = async (m, p) => { if (m === "ping" && ++asked === 2) { await new Promise((f) => setTimeout(f, 400)); made.at(-1).dc.onclose(); await new Promise((f) => setTimeout(f, 50)); } return call(m, p); };
+    ok((await openDirect(rec, r, "on", { device: opts.device })) === null && asked === 3, "…one that closed while it was compared with the relay isn't used", asked);
+  }
+  fake.delay = 300;
+  ok((await openDirect(rec, relay(yes), "on", { device: opts.device })) === null && made.at(-1).closed, "…one that's slower than the relay isn't used");
+  fake.delay = 0;
+  for (const [answer, what] of [[{ error: { code: -32001, message: "too many offers" } }, "refused"], [{ result: { ...side, ufrag: "a\r\nb" } }, "not an answer"], [{ timeout: true }, "without an answer"]])
+    ok((await openDirect(rec, relay(answer), "on", { device: opts.device })) === null && made.at(-1).closed, `…${what}: none, and nothing left open`);
+  const other = await openDirect({ ...rec, key: b64u(x25519.getPublicKey(x25519.utils.randomSecretKey())) }, relay(yes), "on", { device: opts.device });
+  ok(other === null && made.at(-1).closed, "…what answers there without the host's pinned key: none");
+  {
+    const c = (ip, port = 5000) => ({ ip, port, priority: 9, type: "host" });
+    const g = await openDirect(rec, relay({ result: { ...side, candidates: [c("127.0.0.1"), c("169.254.169.254"), c("::1"), c("fe80::1"), c("224.0.0.251"), c("10.9.9.9", 53), c("10.9.9.9", 5001), c("203.0.113.9", 6000)] } }), "on", { device: opts.device });
+    const to = [...made.at(-1).remote.sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+ \d+)/gm)].map((m) => m[1]).join();
+    ok(to === "10.9.9.9 5001,203.0.113.9 6000", "…of what a host gives, this browser goes to no address or port that the host wouldn't go to", to);
+    g?.client.close();
+  }
+  // (a browser that asks the person before it goes to an address of their network: seen by what it lists)
+  {
+    const perms = navigator.permissions; let may = "prompt", lists = [];
+    const query = (v) => Object.defineProperty(navigator, "permissions", { configurable: true, value: v });
+    query({ query: async ({ name }) => { if (name !== "local-network") throw new TypeError(name); return { state: may }; } });
+    Peer.prototype.getStats = async () => new Map(lists.map((address, i) => [i, { type: "remote-candidate", address }]));
+    const six = { ip: "fd00::9", port: 5001, priority: 8, type: "host" }, all = { result: { ...side, candidates: [...side.candidates, six] } };
+    const given = async (answer = all) => { (await openDirect(rec, relay(answer), "on", { device: opts.device }))?.client.close(); return [...made.at(-1).remote.sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+)/gm)].map((m) => m[1]).join(); };
+    lists = ["203.0.113.9", "10.9.9.9"]; await given();
+    lists = []; await given({ result: { ...side, candidates: [six] } });
+    lists = [undefined]; await given();
+    may = undefined; query({ query: async () => { throw new TypeError("unknown"); } }); lists = []; await given();
+    query({ query: async () => ({ state: may }) }); may = "prompt";
+    const before = await given(); // (…and here it lists none of them)
+    const after = await given(); may = "granted"; const allowed = await given(); may = "denied"; const no = await given();
+    ok(before === "10.9.9.9,203.0.113.9,fd00::9", "…a browser that lists the host's address, one with no IPv6, and one that doesn't say: given all of them each time", before);
+    ok(after === "203.0.113.9" && no === after && allowed === before, "…one that kept them back: no address of a private network is given again, until the person has allowed it", { after, allowed, no });
+    delete Peer.prototype.getStats; query(perms);
+  }
+  globalThis.RTCPeerConnection = undefined;
+  ok((await openDirect(rec, relay(yes), "on", { device: opts.device })) === null, "…a browser without WebRTC: none");
+  globalThis.RTCPeerConnection = was;
+  over.client.close();
+}
+// ---- a relay that takes no new connection just now (4430): asked again soon, and nothing said to the person
+{
+  const port = await freePort(), url = `ws://127.0.0.1:${port}`, R = startRelay({ origin: url, port, admit: () => ({ account: "a" }), limits: { pipeOpenBurst: 1, pipeOpensPerMinute: 60 } });
+  const H2 = startTransport({ stateDir: join(home, "soon"), verbs: new VerbTable(), host: { name: "soon" }, relay: { url }, log: () => {} });
+  await until(() => H2.link.up, 10_000);
+  const codes = [], seen = async (a, o) => { const c = await connectHost(a, o); codes.push(c.failed?.code ?? "open"); return c; };
+  const st = memStorage(), so = { device: await deviceKey(memStore()), relays: [], storage: st, connect: seen }, link = () => readPairing(pairingUrl("https://sagebrush.example", H2.pairing().query)).pairing;
+  const p = await pairFromLink(link(), so), o = p.ok ? await openHost(p.record, so) : {};
+  ok("client" in o && codes.join() === "open,4430,open", "opened again too soon after it was closed: a second later it's open", [p.message, o.failed, codes]);
+  o.client?.close(); codes.length = 0;
+  const again = await pairFromLink(link(), { ...so, device: await deviceKey(memStore()), storage: memStorage() });
+  ok(again.ok && codes.join() === "4430,open", "…and so for a pairing", [again.message, codes]);
+  let n = 0; const never = async () => (n++, { failed: { code: 4430, reason: "pipes opened too fast: try again shortly" } });
+  const t0 = Date.now(), no = await openHost(p.record, { ...so, connect: never }), took = Date.now() - t0;
+  ok(n === 3 && took < 3500 && no.failed === "new connections to it have to wait a moment" && !no.refused, "…always too soon: three times in all, then that's said in plain words, and the page may try again", [n, took, no]);
+  const ac = new AbortController(), t1 = Date.now(); setTimeout(() => ac.abort(), 100);
+  const off = await pairFromLink(link(), { ...so, storage: memStorage(), connect: never, signal: ac.signal });
+  ok(!off.ok && /cancelled/.test(off.message) && Date.now() - t1 < 600 && n === 4, "…cancelled while it waits: over at once, and not asked again", [off.message, Date.now() - t1, n]);
+  H2.stop?.(); await R.stop?.();
+}
 {
   const o = await openHost(rec, opts);
   ok("client" in o && o.hello.result?.paired === "known", "reconnecting by the device key alone, through the relay", o);
+  ok("relay" in o.way && portOf(o.hello)?.port === H.loopbackPort && !portOf(o.hello).refused, "…it says which way it came, and the host its own port", { way: o.way, hello: o.hello });
+  ok([{ port: 0 }, { port: 22 }, { port: 70000 }, { port: "80" }, { port: 1.5 }, null, 7].every((loopback) => portOf({ result: { loopback } }) === null) && portOf({}) === null, "…a port that isn't one is none");
+  {
+    const s = memStorage(), old = { ...rec, port: undefined };
+    s.setItem("sb-hosts-v1", JSON.stringify([old, { ...rec, id: "b".repeat(26) }]));
+    const learned = keepPort(rec.id, rec.key, 4321, s), twice = keepPort(rec.id, rec.key, 4321, s), moved = keepPort(rec.id, rec.key, 4322, s);
+    const other = keepPort(rec.id, "A".repeat(43), 99, s), gone = keepPort("c".repeat(26), rec.key, 99, s), odd = keepPort(rec.id, rec.key, 70000, s), l = hostRecords(s);
+    ok(learned && !twice && moved && !other && !gone && !odd && l.length === 2 && l.find((r) => r.id === rec.id).port === 4322 && l.find((r) => r.id !== rec.id).port === rec.port, "the port a host says is kept in its record, a new one too; never for another key, a forgotten host, or a number that isn't a port", l);
+  }
+  ok(o.client.trip === undefined && o.client.waiting === 0, "no round trip is known before one was measured");
+  await o.client.call("chat.echo", { text: "slow" });
+  ok(o.client.trip === undefined, "…and a call that may take its time says nothing of it");
+  for (let i = 0; i < 3; i++) await o.client.call("ping", {});
+  ok(o.client.trip?.ms > 0 && o.client.trip.ms < 1000 && performance.now() - o.client.trip.at < 1000, "…a ping does", o.client.trip);
   const list = await o.client.call("device.list");
   ok(list.result?.devices?.some((d) => d.current && d.name === "test browser" && d.kind === "browser"), "the host lists this browser, kind browser, by its name", list.result);
   ok((await o.client.call("chat.echo", { text: "hi" })).result?.said === "hi", "and a call goes through");
   o.client.close();
   const ways = [], seenBy = (a, o) => { ways.push("port" in a.way ? "port" : "relay"); return connectHost(a, o); }, may = async () => "granted";
+  // (a page that may reach this device without asking: the host's own port first; not there, or not this host's: the relay)
+  const direct = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: may });
+  ok(!!direct.client && ways.join() === "port", "a host on this device, where the browser won't ask: reached by its port, not through the relay", ways);
+  direct.client?.close(); ways.length = 0;
+  // (which relays the site allows is asked of the site, which may not answer: only once it comes to the relay)
+  let asked1 = 0;
+  const relays = async () => { asked1++; return opts.relays; };
+  const near = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, relays, connect: seenBy, loopback: may });
+  ok(!!near.client && ways.join() === "port" && asked1 === 0, "…and the site isn't asked for its relays first", { ways, asked1 });
+  near.client?.close(); ways.length = 0;
+  const over1 = await openHost(rec, { ...opts, relays, connect: seenBy }), none = await openHost({ ...rec, port: undefined, relay: "wss://far.example" }, { ...opts, relays: async () => ["wss://other.example"], connect: seenBy });
+  ok(!!over1.client && "failed" in none && ways.join() === "relay" && asked1 === 1, "…it is for the relay, and one that it doesn't allow isn't dialed", { ways, asked1, none });
+  over1.client?.close(); ways.length = 0;
+  const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  for (const port of [await freePort(), silent.port]) {
+    const t0 = Date.now(), far = await openHost({ ...rec, port }, { ...opts, connect: seenBy, loopback: may });
+    ok(!!far.client && ways.join() === "port,relay" && Date.now() - t0 < 4000, "…it isn't on this device (nothing at that port, or something that never answers): the relay, soon", { ways, ms: Date.now() - t0 });
+    far.client?.close(); ways.length = 0;
+  }
+  silent.stop(true);
+  const asks = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: async () => "prompt" });
+  ok(!!asks.client && ways.join() === "relay", "…where the browser would ask the person: the relay first, as ever", ways);
+  asks.client?.close(); ways.length = 0;
   // (tried by the page itself, nobody having asked for it: the person isn't asked about this device either)
   const asked = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: async () => "prompt", quiet: true });
   ok("failed" in asked && !ways.length, "tried by the page itself: no way in that the browser would ask the person about", { ways, asked });
@@ -526,7 +706,14 @@ dead.stop(true);
   const a = r0 ? await openHost(r0, so) : {}, b = r0 ? await openHost({ ...r0, relay: undefined, port: H.loopbackPort }, so) : {};
   ok("client" in a && "client" in b, "S: two connections to the host open", { paired, a, b });
   const e0 = linkEpoch();
+  // (and an attempt at a direct one, which no connection has yet)
+  const pcs = [], had = globalThis.RTCPeerConnection;
+  globalThis.RTCPeerConnection = class { iceGatheringState = "complete"; localDescription = null; constructor() { pcs.push(this); } createDataChannel() { return { close() {} }; } async createOffer() {} async setLocalDescription() { this.localDescription = { sdp: sdpOf("offer", { ufrag: "abcd", pwd: "x".repeat(24), fingerprint: Array(32).fill("AB").join(":"), candidates: [] }) }; } close() { this.closed = true; } };
+  void offerDirect({ call: () => new Promise(() => {}) }, "local");
+  await new Promise((r) => setTimeout(r, 20));
   await forgetHosts();
+  globalThis.RTCPeerConnection = had;
+  ok(pcs.length === 1 && pcs[0].closed, "S: …and gives up a direct one that was being made");
   const ends = await within(Promise.all([a.client.closed, b.client.closed]), 2000);
   ok(Array.isArray(ends) && ends.every((c) => c.reason === "signed out") && linkEpoch() > e0, "S: forgetHosts closes both at once", ends);
   ok((await a.client.call("chat.echo", { text: "hi" })).closed?.reason === "signed out", "S: …and a call on one answers closed, never reaching the host");

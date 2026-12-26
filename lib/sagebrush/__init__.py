@@ -14,7 +14,7 @@ accepted and ignored).
 
 from . import modsym, ap, mf, poly, nf, linalg
 # (how figures are shown, in every language: "auto", "svg", "png" or "both"; MATLAB's and Magma's sagebrush_figures)
-from _graphics import figures
+from _figures import figures
 
 __all__ = ["modsym", "ap", "mf", "poly", "nf", "linalg", "capabilities", "limit", "stop_points", "progress_snapshot",
            "figures", "engine_info"]

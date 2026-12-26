@@ -36,15 +36,16 @@ def GroupAlgebra(G, R=ZZ):
     from _sage_ff import IntegerModRing_
     if not isinstance(G, PermutationGroup):
         raise NotImplementedError("expected a finite permutation group")
-    if G._labels is not None:
-        # The basis is written in the points 1..n.
-        raise NotImplementedError("group algebra of a permutation group on a domain other than 1..n")
+    if G._labels is not None and type(G) not in (_Generated, _Subgroup):
+        # The bases of the named groups are written in the points 1..n.
+        raise NotImplementedError("group algebra of a named permutation group on a domain other than 1..n")
     if R not in (ZZ, QQ, CC, _RR()) and not (isinstance(R, IntegerModRing_) and R.is_prime_field()):
         raise NotImplementedError("unsupported coefficient ring")
     # Symmetric group algebras are distinct even when the underlying
     # permutation group is equal to an explicitly generated one.
-    # Equality of permutation groups also ignores fixed points (S0 == S1).
-    key = (G._n if isinstance(G, SymmetricGroup) else None, G, R)
+    # Equality of permutation groups also ignores fixed points (S0 == S1)
+    # and the labels of the points.
+    key = (G._n if isinstance(G, SymmetricGroup) else None, G._labels, G, R)
     A = _parents.get(key)
     if A is None:
         A = _Algebra(G, R)
@@ -99,7 +100,7 @@ def _transversals(G):
                     reps.append(h*g)
         factors.append(reps)
         size += len(reps)
-        H = H.stabilizer(i+1)
+        H = H.stabilizer(H._point(i))
     return factors
 
 
@@ -393,7 +394,7 @@ class _Algebra:
             if isinstance(x, list) and not isinstance(x[0], tuple) and len(x) > self._G._n:
                 raise TypeError("too many permutation images")
         try:
-            if isinstance(x, str):
+            if isinstance(x, str) and self._G._labels is None:
                 # Check singleton cycles before the permutation constructor
                 # trims trailing fixed points or allocates an image vector.
                 x = _parse_cycles(x)

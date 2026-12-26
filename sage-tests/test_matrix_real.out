@@ -1,0 +1,136 @@
+T60: 2 x 2 over Real Field with 2 bits of precision
+  sage: det: 4.0
+  wrong: []
+T61: 2 x 2 over Real Field with 2 bits of precision
+  sage: det: -4.0
+  wrong: []
+T62: 2 x 2 over Real Field with 53 bits of precision
+  sage: det: 0.000000000000000
+  sage: inverse: ZeroDivisionError
+  sage: solve_right: (1.00000000000000, 0.000000000000000)
+  wrong: []
+T63: 2 x 2 over Real Field with 53 bits of precision
+  sage: det: 0.000000000000000
+  wrong: []
+T64: 2 x 2 over Real Field with 53 bits of precision
+  sage: det: -1.00000000000000
+  sage: inverse: [    -1.00000000000000      1.00000000000000]
+      [     1.00000000000000 -1.00000000000000e-20]
+  sage: solve_right: (1.00000000000000, 1.00000000000000)
+  wrong: []
+T65: 2 x 2 over Real Field with 53 bits of precision
+  sage: det: 1.00000000000000e-400
+  sage: inverse: [1.00000000000000e200    0.000000000000000]
+      [   0.000000000000000 1.00000000000000e200]
+  sage: solve_right: (1.00000000000000e200, 2.00000000000000e200)
+  wrong: []
+T66: 4 x 4 over Real Field with 53 bits of precision
+  wrong: []
+T67: 6 x 6 over Real Field with 200 bits of precision
+  wrong: []
+T68: 2 x 2 over Real Field with 100 bits of precision
+  sage: det: 1.0000000000000000000000000000
+  sage: solve_right: (2.0000000000000000000000000000, -1.0000000000000000000000000000)
+  wrong: []
+T69: 2 x 2 over Real Field with 100 bits of precision
+  sage: det: 9.0000000000000000000000000000
+  sage: inverse: [ 0.33333333333333333333333333333 -0.11111111111111111111111111111]
+      [ 0.00000000000000000000000000000  0.33333333333333333333333333333]
+  sage: solve_right: (0.11111111111111111111111111111, 0.66666666666666666666666666667)
+  wrong: []
+T70: 3 x 3 over Real Field with 53 bits of precision
+  sage: det: 0.000000000000000
+  sage: inverse: ZeroDivisionError
+  sage: solve_right: (-0.333333333333333, 0.666666666666667, 0.000000000000000)
+  wrong: []
+T71: 3 x 3 over Real Field with 20 bits of precision
+  wrong: []
+T72: 4 x 3 over Real Field with 53 bits of precision
+  sage: det: ValueError
+  sage: inverse: ArithmeticError
+  sage: solve_right: (3.44444444444444, 1.11111111111111, -1.55555555555556)
+  wrong: []
+T73: 2 x 3 over Real Field with 100 bits of precision
+  sage: det: ValueError
+  sage: inverse: ArithmeticError
+  sage: solve_right: (-0.33333333333333333333333333333, 0.66666666666666666666666666667, 0.00000000000000000000000000000)
+  wrong: []
+T74: 2 x 2 over Complex Field with 100 bits of precision
+  sage: det: -2.0000000000000000000000000000 + 4.0000000000000000000000000000*I
+  sage: inverse: [-0.40000000000000000000000000000 - 0.80000000000000000000000000000*I  0.20000000000000000000000000000 + 0.40000000000000000000000000000*I]
+      [ 0.30000000000000000000000000000 + 0.60000000000000000000000000000*I  0.10000000000000000000000000000 - 0.30000000000000000000000000000*I]
+  wrong: []
+T75: 2 x 2 over Complex Field with 53 bits of precision
+  sage: det: 0.000000000000000
+  sage: inverse: ZeroDivisionError
+  sage: solve_right: (-1.00000000000000*I, 0.000000000000000)
+  wrong: []
+T76: 3 x 3 over Complex Field with 200 bits of precision
+  sage: det: 2.6666666666666666666666666666666666666666666666666666666667 + 0.52380952380952380952380952380952380952380952380952380952381*I
+  wrong: []
+T77: 2 x 2 over Real Field with 53 bits of precision
+  sage: det: NaN
+  NaN: NaN ValueError ValueError
+k/10: 4.16333634234434e-18 []
+2 bits: [0.50, -0.19, -0.19, 0.38]
+RNDZ: [0.37500000000000000000000000000, -0.12500000000000000000000000000, -0.12500000000000000000000000000, 0.37500000000000000000000000000] 8.0000000000000000000000000000
+no negative zero: [1.00000000000000, 0.000000000000000, 0.000000000000000, -1.00000000000000]
+infinity: +infinity ValueError
+ValueError True
+sage: (1.00000000000000, 0.000000000000000)
+sage: [Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 20 bits of precision, Real Field with 53 bits of precision, Complex Field with 60 bits of precision, Complex Field with 53 bits of precision, Real Double Field, Complex Double Field]
+sage: [Complex Field with 30 bits of precision, Complex Field with 20 bits of precision, Complex Field with 30 bits of precision, Complex Field with 20 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+sage: Real Field with 70 bits of precision
+sage: ['ValueError', 'TypeError', 'TypeError', 'TypeError', 'AttributeError', 'TypeError']
+sage: (2, 0) 1.00000000000000 (0, 0)
+sage: ValueError ArithmeticError (0.000000000000000, 0.000000000000000, 0.000000000000000)
+sage: False [0.250000000000000] [0.250000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000]
+Real Field with 2 bits of precision matrices: 28 wrong: []
+Real Field with 10 bits of precision matrices: 28 wrong: []
+Real Field with 53 bits of precision matrices: 28 wrong: []
+Real Field with 100 bits of precision matrices: 28 wrong: []
+Real Field with 300 bits of precision matrices: 28 wrong: []
+Real Field with 40 bits of precision and rounding RNDU matrices: 28 wrong: []
+Real Field with 40 bits of precision and rounding RNDD matrices: 28 wrong: []
+Real Field with 40 bits of precision and rounding RNDZ matrices: 28 wrong: []
+Complex Field with 53 bits of precision matrices: 27 wrong: []
+Complex Field with 2 bits of precision matrices: 27 wrong: []
+Complex Field with 100 bits of precision matrices: 27 wrong: []
+eigenvalues over Real Field with 2 bits of precision [(0, True), (0, True), (0, True), (0, True), (0, True)]
+eigenvalues over Real Field with 20 bits of precision [(0, True), (0, True), (0, True), (0, True), (0, True)]
+eigenvalues over Real Field with 53 bits of precision [(0, True), (0, True), (0, True), (0, True), (0, True)]
+eigenvalues over Real Field with 100 bits of precision [(0, True), (0, True), (0, True), (0, True), (0, True)]
+exactly imaginary: [-0.333333333333333315*I, 0.333333333333333315*I, -3.00000000000000000*I, 3.00000000000000000*I]
+a tie: [1.00000000000000000, 1.00000000000000000] [1.00000000000000000, 1.00000000000000000]
+repeated: [2.00000000000000000, 2.00000000000000000, 5.00000000000000000] ValueError
+tiny entries: [(1.00000000000000, [(1.00000000000000, 0.000000000000000)], 1), (2.00000000000000, [(1.00000000000000e-200, 1.00000000000000)], 1)]
+sage: over Q(I): ((1.00000000000000*I), (0.25000000000000000000000000000*I))
+sage: over Q(z5): ((0.309016994374947 + 0.951056516295154*I), [0.309016994374947 + 0.951056516295154*I                        1.00000000000000])
+sage: over Q(sqrt(2)): (1.4142136)
+sage: no embedding: TypeError
+sage: size: (900, 900)
+sage: 0 = 0: ((), ())
+1 = 0: ValueError
+a column 1 = 0: ValueError
+sage: det [+Infinity, 1, 1, 1]: [+infinity, +infinity]
+sage: det [1, 1, 1, +Infinity]: [+infinity, +infinity]
+sage: det [-Infinity, 1, 1, 1]: [-infinity, -infinity]
+sage: det [1, +Infinity, 1, 1]: [-infinity, -infinity]
+sage: det [+Infinity, +Infinity, 1, 1]: [NaN, NaN]
+sage: det [+Infinity, 1, 1, 0]: [NaN, NaN]
+sage: det [+Infinity, 1, 1, +Infinity]: [+infinity, +infinity]
+sage: det [NaN, 1, 1, 1]: [NaN, NaN]
+eigenmatrix, RNDN True True True
+eigenmatrix, RNDU True True True
+eigenmatrix, RNDD True True True
+eigenmatrix, RNDZ True True True
+eigenvalues, two modes: [-0.618033988749894848, 1.61803398874989485] [-0.618033988749894848, 1.61803398874989485]
+exponents beyond 2^53: True True
+2^100000: True True True True True True
+2^300000: True True True True True True
+2^1000000000000: True True True True True True
+2^100000: True True True True True True
+2^300000: True True True True True True
+2^1000000000000: True True True True True True
+graded: 20 True True

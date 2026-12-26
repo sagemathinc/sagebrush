@@ -514,3 +514,6 @@ def spectrogram_(nargout, x, *args):
     if want_ps:
         out.append(_out(ps))
     return out[:nargout] if nargout > 1 else out[0]
+
+
+_m._lazy_loaded(__name__)

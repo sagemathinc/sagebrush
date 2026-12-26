@@ -3,8 +3,9 @@
 // Read and write (page/may-use.ts, which the agents' tools ask); for a chat on a host, what its agent there may do
 // (`hostUse`, host-agents.ts). Every choice applies as it's made. Nothing here stands under the message box, and the
 // words an agent writes never reach this module.
+import { focusBack } from "../../workspace/focus-back";
 import { locations, onLocations } from "../../workspace/locations";
-import { hooks } from "./hooks";
+import { hooks, type MayUseRow } from "./hooks";
 import { canChange, chosen, isForNew, least, LEVELS, MINE, onMayUse, placesOf, setPlace, useForNew, type Level } from "./may-use";
 
 const WORDS: Record<Level, string> = { off: "Off", read: "Read", write: "Read and write" };
@@ -47,7 +48,7 @@ dialog.use-dlg::backdrop { background: rgba(20,20,15,.3); }
 .use-dlg .use-x:hover { background: var(--side); color: var(--ink); }
 .use-dlg .use-x:focus-visible, .use-dlg .use-new:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
 .use-dlg .use-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 18px; }
-.use-dlg fieldset { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin: 0; padding: 7px 0; border: 0; border-top: 1px solid var(--line); min-height: 48px; }
+.use-dlg fieldset, .use-dlg .use-tick { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin: 0; padding: 7px 0; border: 0; border-top: 1px solid var(--line); min-height: 48px; }
 .use-dlg fieldset.use-all { font-weight: 600; }
 .use-dlg fieldset > legend { float: left; padding: 0; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .use-dlg legend small { color: var(--muted); font-weight: 400; margin-left: 2px; }
@@ -64,6 +65,7 @@ dialog.use-dlg::backdrop { background: rgba(20,20,15,.3); }
 .use-dlg .use-pick label { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; cursor: pointer; }
 .use-dlg .use-pick input { width: 16px; height: 16px; margin: 0; flex: none; position: relative; top: 2px; accent-color: var(--accent2); }
 .use-dlg .use-pick small { display: block; color: var(--muted); font-size: 13px; }
+.use-dlg .use-tick { cursor: pointer; } .use-dlg .use-tick input { width: 18px; height: 18px; margin: 0 4px; flex: none; }
 .use-dlg .use-row { clear: both; display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .use-dlg .use-row > .use-at, .use-dlg .use-row > input { flex: 1; min-width: 0; overflow-wrap: anywhere; font: inherit; width: auto; height: auto; top: 0; }
 .use-dlg .use-row > input { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
@@ -72,6 +74,7 @@ dialog.use-dlg [hidden] { display: none !important; }
 .use-dlg .use-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px 14px; border-top: 1px solid var(--line); min-height: 34px; }
 .use-dlg .use-new { font: inherit; font-size: 13.5px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; flex: none; }
 .use-dlg .use-new[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.use-dlg .use-more { flex: none; padding: 0 18px 4px; }
 .use-dlg .use-said { color: var(--muted); font-size: 13px; text-align: right; }
 @media (max-width: 640px) {
   dialog.use-dlg { width: 100vw; max-width: 100vw; max-height: 85dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; border-left: 0; border-right: 0; border-bottom: 0; }
@@ -131,6 +134,21 @@ function sheet(title: string, closed: () => void) {
   return { d, list, foot };
 }
 
+const extra = (chat: string): MayUseRow[] => hooks.mayUse.filter((r) => r.shows?.(chat) ?? true);
+/** The rows other parts of the page add (hooks.ts mayUse), each on or off. */
+function ticks(chat: string, into: HTMLElement): () => void {
+  const xs = extra(chat).map((r) => {
+    const i = el("input", { type: "checkbox" });
+    // (one that couldn't be kept shows as it still is)
+    i.onchange = () => { r.set(chat, i.checked); i.checked = r.on(chat); };
+    into.append(el("label", { className: "use-tick" }, el("span", { textContent: r.label }), i));
+    return () => { i.checked = r.on(chat); };
+  });
+  const show = () => { for (const f of xs) f(); };
+  show();
+  return show;
+}
+
 /** What a chat's agents in this browser may use, place by place. */
 function placesSheet(chat: string, closed: () => void) {
   const said = el("span", { className: "use-said" });
@@ -142,6 +160,7 @@ function placesSheet(chat: string, closed: () => void) {
   const known = () => rows().map((r) => r.id);
   const show = () => {
     for (const f of shows) f();
+    showMore();
     const same = isForNew(chat, known());
     fresh.setAttribute("aria-disabled", String(same));
     fresh.textContent = same ? "Used for new chats" : "Use for new chats";
@@ -164,6 +183,9 @@ function placesSheet(chat: string, closed: () => void) {
   };
   fresh.onclick = () => { if (fresh.getAttribute("aria-disabled") === "true") return; const ok = useForNew(chat, hooks.chats()); say(ok); show(); };
   s.foot.append(fresh, said);
+  // (the rows after "Use for new chats", which is the places' alone)
+  const more = el("div", { className: "use-more" }), showMore = ticks(chat, more);
+  if (more.childElementCount) s.d.append(more);
   const offs = [onLocations(draw), onMayUse(draw)];
   draw();
   s.d.showModal();
@@ -220,7 +242,7 @@ export function mountPlus(button: HTMLButtonElement, d: PlusDeps) {
       menu!.append(b);
     };
     item("Attach files…", "", d.attach);
-    const back = () => button.focus();
+    const back = () => focusBack(() => button);
     if (host) item("What it may do…", host.words, () => hostSheet(chat, host, back));
     else item("What it may use…", placesWords(chat), () => placesSheet(chat, back));
     button.after(menu);

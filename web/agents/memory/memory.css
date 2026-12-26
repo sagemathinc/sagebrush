@@ -27,6 +27,9 @@
 .win .mem-field :is(input, textarea) { width: 100%; }
 .win .mem-field textarea { resize: vertical; }
 .win .mem-picks { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.win .mem-picks > * { min-width: 0; max-width: 100%; }
+/* (as wide whatever it lists: the notes come a moment after the window opens, and Remember stays where it is) */
+.win .mem-picks select[data-key="replaces new"] { width: 22em; text-overflow: ellipsis; }
 .win .mem-log { border-top: 1px solid var(--line); padding: 10px 0; }
 .win .mem-log:first-child { border-top: 0; }
 .win .mem-log > div:first-child { display: flex; align-items: baseline; gap: 10px; }
@@ -41,4 +44,6 @@
 .win .mem-write .me { box-sizing: border-box; min-height: 9em; max-height: 45vh; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); --fg: var(--ink); --dim: var(--muted); --dim2: var(--muted); }
 .win .mem-write .me-on { outline: 2px solid var(--accent); outline-offset: -1px; }
 .win .mem-write .me-c { min-height: 7.5em; }
+.win .mem-keep { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; }
+.win .mem-refused { margin: 0 0 8px; padding-left: 20px; max-height: 30vh; overflow-y: auto; overflow-wrap: anywhere; } .win .mem-why { color: var(--muted); }
 .win .mem-write { margin: 8px 0; }

@@ -97,6 +97,20 @@ try {
   await a.reload();
   ok((await last(a)) === idA, "tab 1 reloaded: A still");
 
+  // another tab holds the workspace's lock for long: tab 1 still opens its notebook, without waiting for it
+  await b.reload();
+  await a.ev("sagebrush.notebook.saved().then(() => (window.beforeLoad = true))");
+  await b.ev("new Promise((held) => void __sbTestWs.locked(() => new Promise((r) => { window.release = r; held(true); })))");
+  const from = Date.now();
+  await a.send("Page.reload");
+  const opened = await a.until("!window.beforeLoad && window.sagebrush?.kernel?.ready && document.querySelectorAll('#cells .cell').length > 0", 40000).catch(() => false);
+  const took = ((Date.now() - from) / 1000).toFixed(1), held = await a.ev("typeof __sbTestWs === 'undefined'");
+  ok(opened && (await a.shown()) === "# A", `tab 1 reloaded while tab 2 holds the lock: ${opened ? "A" : "nothing opened"} (${took} s)`);
+  ok(held, "...the lock held all the while");
+  await b.ev("release(), true");
+  await a.up();
+  ok((await a.shown()) === "# A", "the lock let go: A still");
+
   // a tab's notebook gone meanwhile: the one opened last, and no error.  In Trash, then deleted for good
   await b.reload();
   const pathA = await pathOf(b, idA), pathR = await pathOf(b, idR);

@@ -1,0 +1,9 @@
+[package]
+name = "linkage"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND Python-2.0"
+description = "Agglomerative clustering with SciPy's linkage matrix, cuts, cophenetic distances, optimal leaf order"
+
+[lints]
+workspace = true

@@ -2299,7 +2299,7 @@ def frange3(a, d, b):
     return columns(colon(a, d, b)) if v is None else _colon_iter(*v)
 
 
-def columns(v):
+def columns(v, ctx=None):
     """the values a for loop takes: the columns of v, its own copy (src/matlab.ts: the body may change the variable)"""
     t = type(v)
     if t is float or t is bool or t is complex:
@@ -2319,17 +2319,14 @@ def columns(v):
             col = flat[j * r:(j + 1) * r].reshape((1, r)).copy()
             yield Char(col) if t is Char else _box(col)
         return
+    if t is Obj or t is ObjArr:
+        _cd().guard(v.cls, "subsref", ctx)
     if t is Cell or t is Struct or t is StrArr or t is ObjArr or isinstance(v, ValueObj):
         for j in range(ncol):
             yield v._like(v.a[j * r:(j + 1) * r], (r, 1))
         return
     if t is Sparse:
         yield from _sp.columns(v)
-        return
-    if isinstance(v, ValueObj):
-        # (for d = t1:t2, a value class's range or array)
-        for j in range(ncol):
-            yield v._like(v.a[j * r:(j + 1) * r].copy(), (r, 1))
         return
     yield v
 
@@ -2649,7 +2646,7 @@ def mfield(obj, name, ctx=None):
         return _cd().get(obj, name, ctx, False)
     if t is ObjArr:
         if name in obj.cls.props or name in obj.cls.consts:
-            _one_base(len(obj.a), "f")
+            _cd().one_base(obj, ctx)
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
@@ -2662,7 +2659,7 @@ def mfield(obj, name, ctx=None):
 def cfield_b(obj, name, ctx):
     """cfield as the base of a further index (field_b)"""
     if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
-        _one_base(len(obj.a), "f")
+        _cd().one_base(obj, ctx)
     return field_b(obj, name) if type(obj) in (Struct, HandleArr) else cfield(obj, name, ctx)
 
 
@@ -2924,13 +2921,13 @@ class Function:
 def jit(fun, tree, names, look):
     """The function fun was marked %#jit: its calls go through the compiler (src/jit/matlab-dispatch.ts), which runs
     fun.f where it has no code for them. tree: its syntax tree, names: the Python names of its file's functions, both
-    JSON; look(name): the function a name in it is."""
+    JSON (None: the mark before gave them, or the tree says why there is no code); look(name): the function a name in it is."""
     import _mjit
 
     def builtin(name):
         return look(name) is _B.get(name, _MISS)
 
-    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names, builtin, _jit_admit)
+    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names or "", builtin, _jit_admit)
 
 
 def _jit_admit(need):
@@ -3886,9 +3883,11 @@ def _quoted_colons(args):
     return args
 
 
-def index(obj, args):
-    """obj(args)"""
+def index(obj, args, own=False):
+    """obj(args) (own: the built-in way, whatever its class)"""
     t = type(obj)
+    if (t is Obj or t is ObjArr) and not own:
+        _cd().guard(obj.cls, "subsref")
     if t is Obj:
         # (one object: obj(1) is itself; obj([1 1 1]) an array of it)
         if _cd()._ones(args):
@@ -4014,6 +4013,8 @@ def brace_cs(obj, args):
         return [Missing((1, 1)) if s is None else Char(s) for s in ([r.s] if type(r) is Str else r.a)]
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
+    if t is Obj or t is ObjArr:
+        _cd().guard(obj.cls, "subsref")
     raise _err("Brace indexing is not supported for variables of this type.", "MATLAB:cellRefFromNonCell")
 
 
@@ -4053,7 +4054,7 @@ def field_b(obj, name):
             return field(obj, name)  # (its error)
         _one_base(len(obj.a), "f")
     elif type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
-        _one_base(len(obj.a), "f")
+        _cd().one_base(obj)
     return field(obj, name)
 
 
@@ -4067,6 +4068,7 @@ def field_cs(obj, name, ctx=None):
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
+        _cd().guard(obj.cls, "subsref", ctx)
         if name not in obj.cls.props and name not in obj.cls.consts:
             # (a method, called once with the array)
             return [_cd().get_array(obj, name, ctx, True)]
@@ -4134,24 +4136,25 @@ def cs_list(*vals):
 
 
 def cs_one(vals, kind):
-    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
-    a list of several values is MATLAB's error, as its comma-separated-lists page words
-    it for a brace list, not the list's first value"""
-    if len(vals) == 1:
-        return vals[0]
-    if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
-               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+    """the one value of c{...} or s.f where only one is allowed"""
+    return vals[0] if len(vals) == 1 else _cd().not_one(vals, kind)
+
+
+def brace_one(obj, args):
+    """c{args} where only one value is allowed: an operand, a condition, what for, switch and case take"""
+    if type(obj) is Cell and len(args) == 1 and type(args[0]) is float:
+        a0 = args[0]
+        k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
+        if k == a0:
+            return obj.a[k - 1]
+    return cs_one(brace_cs(obj, args), "brace")
 
 
 def field_one(obj, name, ctx=None):
-    """obj.name where only one value is allowed (an operand of && or ||): a property of an
-    object or struct array is a comma-separated list, one value an element (cs_one), but a
-    method of an object array is called once, with the whole array, as obj.name is anywhere"""
-    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
-        return _cd().get_array(obj, name, ctx, True)
-    return cs_one(field_cs(obj, name, ctx), "dot")
+    """obj.name where only one value is allowed"""
+    if type(obj) is Struct and len(obj.a) == 1 and name in obj.a[0]:
+        return obj.a[0][name]
+    return _cd().field_one(obj, name, ctx)
 
 # ------------------------------------------------------------------ assignment
 
@@ -4176,7 +4179,7 @@ def peek(base, path, ctx=None):
             if type(cur) in (Builtin, Function, Namespace, MapObj) or type(cur) is Struct and arg not in cur.fields:
                 return None
         try:
-            cur = field(cur, arg) if kind == "f" else index(cur, arg) if kind == "p" else brace(cur, arg)
+            cur = field(cur, arg) if kind == "f" else index(cur, arg, True) if kind == "p" else brace(cur, arg)
         except MatlabError:
             return None
     return cur
@@ -4220,6 +4223,8 @@ def cs_select(base, path, name, ctx=None):
     output that an ordinary assignment stores. ctx: the class whose method this is"""
     prefix, subs, f = _cs_split(path)
     cur = peek(base, prefix, ctx)
+    if type(cur) is Obj or type(cur) is ObjArr:
+        _cd().guard(cur.cls, "subsasgn", ctx)
     there = cur is not None and not isinstance(cur, Undef)
     if not there or _isempty_double(cur):
         cur = None
@@ -4359,6 +4364,8 @@ def _new_field(name):
 def _asg(cur, path, i, v):
     kind, arg = path[i]
     last = i == len(path) - 1
+    if type(cur) is Obj or type(cur) is ObjArr:
+        _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
     if kind == "f" and type(cur) is Obj:
         return _cd().set_member(cur, arg, path, i, v, *_CD_CTX)
     if kind == "f" and isinstance(cur, ValueObj):
@@ -4434,7 +4441,7 @@ def _asg(cur, path, i, v):
             if cur is None:
                 arg = [1.0 if a is COLON else a for a in arg]
         try:
-            inner = index(cur, arg) if cur is not None else None
+            inner = index(cur, arg, True) if cur is not None else None
         except MatlabError:
             inner = None
         if inner is not None and _isempty_double(inner):
@@ -4709,6 +4716,8 @@ def _assign_paren(cur, args, v, brace=False):
         elif (tv is Obj or tv is ObjArr) and (cur is None or isinstance(cur, Undef) or _isempty_double(cur)):
             # (objects into a new variable, or into []: an empty array of their class first)
             cur = ObjArr(v.cls, [], (0, 0))
+        if type(cur) is ObjArr:
+            _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
     return _assign_paren_any(cur, args, v, brace)
 
 
@@ -6642,9 +6651,9 @@ def sagebrush_figures_(mode=None):
     default: an SVG, unless it would be over 1 MiB, then a PNG drawn at twice the size, said under it), 'svg', 'png'
     (drawn at twice the size, sharp on a high-density screen) or 'both'; 'reset', the default again.  Without an
     argument, the current one."""
-    import _graphics
+    import _figures
     # (a char vector 'png' or a string "png")
-    m = _graphics.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
+    m = _figures.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
     return Char(m)
 
 
@@ -12048,10 +12057,9 @@ def _size_key(d):
 
 def _element(a, k):
     t = type(a)
-    if t is ObjArr:
-        return a.a[k]
-    if t is Obj:
-        return a
+    if t is Obj or t is ObjArr:
+        _cd().guard(a.cls, "subsref")
+        return a if t is Obj else a.a[k]
     if t is Cell:
         return Cell([a.a[k]], (1, 1))
     if t is Struct:
@@ -15044,96 +15052,6 @@ def perms_(v):
     return _box(out) if out.dtype == np.float64 else out
 
 
-# (the most multiply-adds one xcorr may do, lengths times lags, and the most lags)
-_XCORR_WORK = 20_000_000
-_XCORR_LAGS_MAX = 1_000_000
-
-
-
-@_bi("xcorr")
-def xcorr_(nargout, x, *args):
-    """xcorr as its page describes for vectors: r(m) = sum over n of x(n+m) conj(y(n)), the
-    shorter vector padded with zeros, at lags -maxlag..maxlag (N - 1 by default, N the
-    longer length), with scaleopt 'none', 'biased' (r/N), 'unbiased' (r/(N - |m|)) or
-    'normalized' (or 'coeff': r over the zero-lag autocorrelations' geometric mean, so an
-    autocorrelation is 1 at lag 0); [r, lags] gives the lags too. r is oriented as x"""
-    args = list(args)
-    scale = "none"
-    if args and _istext(args[-1]):
-        scale = _text(args.pop()).lower()
-        scale = {"coeff": "normalized"}.get(scale, scale)
-        if scale not in ("none", "biased", "unbiased", "normalized"):
-            raise _err("xcorr: scaleopt must be 'none', 'biased', 'unbiased' or 'normalized'.")
-    y = None
-    maxlag = None
-    if args and _numel(args[0]) > 1 or (args and len(args) == 2):
-        y = args.pop(0)
-    if args:
-        maxlag = _int_arg(args.pop(0), "maximum lag")
-        if maxlag < 0:
-            raise _err("xcorr: the maximum lag must be a nonnegative integer.")
-    if args:
-        raise _err("xcorr: too many input arguments.")
-    for v in (x, y):
-        if v is None:
-            continue
-        c = class_(v)
-        if c not in ("double", "single", "logical"):
-            raise _err("xcorr of %s input is not supported; it takes double or single vectors." % c)
-        d = _dims(v)
-        if len(d) > 2 or (d[0] > 1 and d[1] > 1):
-            raise _err("xcorr of a matrix (the correlations of all its columns) is not supported in Sagebrush; give it vectors.")
-    X = _farr(x).reshape(-1).astype(np.complex128 if _farr(x).dtype.kind == "c" else np.float64)
-    Y = X if y is None else _farr(y).reshape(-1)
-    if Y.dtype.kind == "c" and X.dtype.kind != "c":
-        X = X.astype(np.complex128)
-    N = max(X.size, Y.size)
-    if scale != "none" and y is not None and X.size != Y.size:
-        raise _err("xcorr: with scaleopt '%s', x and y must have the same length." % scale)
-    if N == 0:
-        raise _err("xcorr of empty vectors is not supported in Sagebrush.")
-    L = N - 1 if maxlag is None else maxlag
-    if 2 * L + 1 > _XCORR_LAGS_MAX:
-        raise _err("xcorr at %d lags is not supported in Sagebrush: at most %d." % (2 * L + 1, _XCORR_LAGS_MAX))
-    if N * (2 * min(L, N) + 1) > _XCORR_WORK:
-        raise _err("xcorr of vectors of %d elements is not supported in Sagebrush: too much work." % N)
-    Xp = np.concatenate([X, np.zeros(N - X.size, dtype=X.dtype)])
-    Yp = np.concatenate([Y, np.zeros(N - Y.size, dtype=Y.dtype)])
-    if scale == "normalized":
-        # (normalized: x and y each scaled by its largest magnitude first, so that the
-        # scale cancels exactly and the energies can't overflow or underflow)
-        sx = float(np.max(np.abs(Xp)))
-        sy = float(np.max(np.abs(Yp)))
-        if sx == 0 or sy == 0 or not (_math.isfinite(sx) and _math.isfinite(sy)):
-            raise _err("xcorr: 'normalized' needs vectors that are finite and not all zero.")
-        Xp = Xp / sx
-        Yp = Yp / sy
-    cplx = Xp.dtype.kind == "c" or Yp.dtype.kind == "c"
-    out = np.zeros(2 * L + 1, dtype=np.complex128 if cplx else np.float64)
-    for j, m in enumerate(range(-L, L + 1)):
-        if abs(m) >= N:
-            continue
-        if m >= 0:
-            s_ = np.sum(Xp[m:] * np.conj(Yp[:N - m]))
-        else:
-            s_ = np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
-        out[j] = s_
-    if scale == "biased":
-        out = out / N
-    elif scale == "unbiased":
-        lags_abs = np.abs(np.arange(-L, L + 1))
-        out = np.where(lags_abs < N, out / np.maximum(N - lags_abs, 1), 0)
-    elif scale == "normalized":
-        out = out / _math.sqrt(float(np.sum(np.abs(Xp) ** 2)) * float(np.sum(np.abs(Yp) ** 2)))
-    if out.dtype.kind == "c" and not np.any(out.imag):
-        out = out.real
-    cls = "single" if "single" in (class_(x), class_(y) if y is not None else "double") else "double"
-    col = _dims(x)[1] == 1 and _dims(x)[0] > 1
-    r = _finish(out.reshape((1, -1)) if col else out.reshape((-1, 1)), cls)
-    lags = _box(np.arange(-L, L + 1, dtype=np.float64).reshape((-1, 1)))
-    return [r, lags] if nargout >= 2 else r
-
-
 def _lazy_builtin(module, name):
     """a built-in that lives in a lazily loaded module: the first call imports it, which registers the real
     built-in over this stub, and is then that built-in's"""
@@ -15174,42 +15092,36 @@ for _n in ("addpath", "rmpath", "genpath", "path", "pkg", "import"):
 
 
 # (lib/_matlab_numeric_more.py: not imported by MATLAB mode's start, so in the lazy matlab-more chunk)
-for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart",
-           "vecnorm", "dec2base", "residue", "validatestring", "isoutlier", "rmoutliers", "paddata",
-           "trimdata", "resize", "allfinite"):
-    _B[_n] = _lazy_builtin("_matlab_numeric_more", _n)
+_lazy_family("_matlab_numeric_more", (
+    "rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart", "vecnorm", "dec2base", "residue",
+    "validatestring", "isoutlier", "rmoutliers", "paddata", "trimdata", "resize", "allfinite"))
 
 # (lib/_matlab_everyday.py: lazy too)
-for _n in ("atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr",
-           "polyarea", "inpolygon", "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes",
-           "pagetranspose", "pagectranspose", "swapbytes", "rgb2hsv", "hsv2rgb"):
-    _B[_n] = _lazy_builtin("_matlab_everyday", _n)
+_lazy_family("_matlab_everyday", (
+    "atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr", "polyarea", "inpolygon",
+    "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes", "pagetranspose", "pagectranspose",
+    "swapbytes", "rgb2hsv", "hsv2rgb"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
     _B[_n] = _lazy_builtin("_matlab_krylov", _n)
 
 # (lib/_matlab_json.py: jsonencode and jsondecode, lazy too)
-for _n in ("jsonencode", "jsondecode"):
-    _B[_n] = _lazy_builtin("_matlab_json", _n)
+_lazy_family("_matlab_json", ("jsonencode", "jsondecode"))
 
 # (lib/_matlab_extra.py: fread and fwrite, containers.Map and its functions, and the elementary, text and file
 # functions after them; lazy too)
-for _n in ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
-           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"):
-    _B[_n] = _lazy_builtin("_matlab_extra", _n)
+_lazy_family("_matlab_extra", ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
+           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"))
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
-for _n in ("hamming", "hann", "freqz", "pwelch", "spectrogram"):
-    _B[_n] = _lazy_builtin("_matlab_signal", _n)
+_lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogram"))
 
 # (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox solvers fsolve, fminunc, lsqcurvefit and linprog)
-for _n in ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"):
-    _B[_n] = _lazy_builtin("_matlab_optim", _n)
+_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"))
 
 # (lib/_matlab_ode_stiff.py: the stiff ODE solvers)
-for _n in ("ode15s", "ode23s"):
-    _B[_n] = _lazy_builtin("_matlab_ode_stiff", _n)
+_lazy_family("_matlab_ode_stiff", ("ode15s", "ode23s"))
 
 
 def _keep_single(name, data=(0,), keep=()):
@@ -15531,7 +15443,7 @@ import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
 # (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
 # imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
 _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
-           "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing",
+           "normalize", "rescale", "xcorr", "zscore", "smoothdata", "fillmissing", "rmmissing",
            "missing", "ismissing", "anymissing", "standardizeMissing", "curl", "divergence",
            "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
            "maxk", "mink"))

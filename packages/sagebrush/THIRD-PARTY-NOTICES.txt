@@ -12,6 +12,9 @@ Copyright (c) 2001 Python Software Foundation. See
 
 - `lib/`: standard-library modules copied unchanged from CPython 3.14, each
   marked "Copied unchanged from CPython 3.14" in its first line.
+- `engine/algo-linkage/src/cut.rs` (`up` and the loop of `cut_last_merges`) and `verify_cut` in
+  `engine/algo-linkage-check`: the heap of CPython 3.14.10's `Lib/heapq.py`, rewritten in Rust (the PSF License's
+  clause 3 on derivative works).
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
 - `lib/_io_text.py`: CPython 3.14.10's `Lib/_pyio.py` `TextIOWrapper`, `BufferedReader`, `BufferedWriter` and
@@ -201,7 +204,8 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ### NumPy (BSD 3-Clause)
 
-`lib/matplotlib/pyplot.py` (`_linspace_edges` and `_uniform_bin`, a histogram's equal bins, from
+`engine/algo-diffevol/src/stats.rs` (`sum`, from the pairwise summation in
+`numpy/_core/src/umath/loops_utils.h.src`), `lib/matplotlib/pyplot.py` (`_linspace_edges` and `_uniform_bin`, a histogram's equal bins, from
 `linspace` in `numpy/_core/function_base.py` and `histogram` in `numpy/lib/_histograms_impl.py`; and
 `_pairwise_sum`, a sum as NumPy's, from its pairwise summation in `numpy/_core/src/umath/loops_utils.h.src`),
 `lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
@@ -418,6 +422,14 @@ Motorola, Inc, under the same BSD 3-Clause terms.
 `lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
 for argument handling, normalization and errors. `test/scipy_fft_examples.py`
 adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
+
+`lib/scipy/cluster/hierarchy.py` adapts SciPy 1.18.1's `scipy/cluster/hierarchy`
+(argument checks, messages, `ClusterNode` and the MATLAB conversions), and the kernel
+`engine/algo-linkage` its `_hierarchy.pyx`, `_structures.pxi` and
+`_hierarchy_distance_update.pxi`. `lib/scipy/_differentialevolution.py` and the kernel
+`engine/algo-diffevol` adapt `scipy/optimize/_differentialevolution.py`: the rules, the order
+of the random draws and of the floating-point operations. Each kernel's PROVENANCE.md names
+the functions; the licenses are in its folder.
 
 `lib/scipy/ndimage.py` follows SciPy 1.18.1 (`scipy/ndimage`), including its
 filter accumulation order, distance transforms and spline recursions. The
@@ -1057,6 +1069,11 @@ under contract No. W-7405-Eng-48. LLNL states that ODEPACK's solvers
 
 ### scikit-learn (BSD 3-Clause)
 
+`engine/algo-kmeans` follows the steps of scikit-learn 1.9.1's `sklearn/cluster/_kmeans.py`
+and `_k_means_common.pyx` (the stop rules, the relocation of empty clusters, greedy
+k-means++), and one function of `engine/algo-linkage` its `sklearn/cluster/_agglomerative.py`
+(the numbering of flat clusters); their PROVENANCE.md files name the functions.
+
 `engine/skltree` (`src/rng.rs`, `src/sort.rs`, `src/partition.rs`, and the
 tree code that builds on them) ports scikit-learn 1.9.1's C-level tree code
 line by line, to preserve scikit-learn's random draws, sorting order and
@@ -1415,7 +1432,8 @@ LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) 
 `src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
 DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
 DLAPY2, DLARTG, IPARMQ) from the reference LAPACK 3.12.1 Fortran sources (tag v3.12.1) to Rust and TypeScript, for
-the eigenvalues of a general real matrix in the order NumPy gives them. Its license:
+the eigenvalues of a general real matrix in the order NumPy gives them; and, for a symmetric matrix of up to 25
+rows, DSYEVD's path there (DSYTD2, DSTEQR, DLAEV2 and DORMTR). Its license:
 
     Copyright (c) 1992-2023 The University of Tennessee and The University
                             of Tennessee Research Foundation.  All rights
@@ -1507,6 +1525,37 @@ x86-64 `dnrm2` (`kernel/x86_64/nrm2.S`, github.com/OpenMathLib/OpenBLAS): its or
     documentation are those of the authors and should not be
     interpreted as representing official policies, either expressed
     or implied, of The University of Texas at Austin.
+
+### OpenBLAS: dsymv (BSD, The OpenBLAS Project)
+
+`symv` in `src/runtime/numpy_linalg.ts` does the operations of OpenBLAS's x86-64 `dsymv`
+(`kernel/x86_64/dsymv_L.c` and `dsymv_U.c`, github.com/OpenMathLib/OpenBLAS) in its order, four columns at a time
+from the lower triangle. Its license:
+
+    Copyright (c) 2013, The OpenBLAS Project
+    All rights reserved.
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+    1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+    2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+    3. Neither the name of the OpenBLAS project nor the names of
+    its contributors may be used to endorse or promote products
+    derived from this software without specific prior written permission.
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+    AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+    ARE DISCLAIMED. IN NO EVENT SHALL THE OPENBLAS PROJECT OR CONTRIBUTORS BE
+    LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+    SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+    OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+    USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### smalljac (used with the author's permission)
 

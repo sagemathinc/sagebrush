@@ -22,7 +22,7 @@
   const json = (k) => { try { const s = get(k), v = s && s.length <= 4e6 ? JSON.parse(s) : null; return v && typeof v === "object" ? v : null; } catch { return null; } };
   const num = (v, lo, hi) => (typeof v === "number" && v >= lo && v <= hi ? v : null), pos = (k) => { const v = Number(get(k)); return Number.isFinite(v) && v > 0 ? v : null; };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), $ = (s) => document.querySelector(s);
-  // (the next UI: chats-early.js, put into the page before this one, has decided it as page/ui-flag.ts does)
+  // (the new page, or the old one: chats-early.js, put into the page before this one, has decided it as page/ui-flag.ts does)
   const raw = get(KEY), next = window.__sbNext === true;
   const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
 
@@ -119,9 +119,15 @@
     for (const id of ["side-agents", "side-files"]) if (get(`sb-side-${id}`) === "0") { $(`#${id}`).classList.remove("open"); $(`#${id} .sec-h`).setAttribute("aria-expanded", "false"); }
     const high = pos("sb-side-agents-h");
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
-    // (Board, if a host of theirs had one: page/board.ts)
-    if (S.board === true) { F.board = true; $("#side-board").hidden = false; }
-    if (S.memory === true && known.size) { F.memory = true; $("#side-memory").hidden = false; }
+    // (there for everybody, every host's: page/board.ts, page/memory.ts)
+    $("#side-board").hidden = $("#side-memory").hidden = false;
+    // (Home as the page will have it: the 3D view's two buttons where the build says this site has it (web/build.ts), but
+    //  where the page said it has none, and Add a host where the site has a host's installer, or this browser a host:
+    //  page/hosts.ts)
+    const space = ($("#home").dataset["3d"] || "").split(" ");
+    if ((space.includes("*") || space.includes(location.hostname)) && !S.flat && !window.__SAGEBRUSH_LOCAL__ && window.__SB_DESKTOP_APP__ !== true) for (const b of document.querySelectorAll('#home [data-home="space"], #home [data-home="explore3d"]')) b.hidden = false;
+    const add = $("#sb-hosts-home"), at = (add.dataset.at || "").split(" ");
+    add.hidden = !(at.includes("*") || at.includes(location.hostname) || known.size || get("sb-hosts-preview") === "1");
     try { chats(list); } catch { list.replaceChildren(); }
     if (here && S.w === innerWidth) { const t = num(S.topH, 0, 400); if (t) $("main > .top").style.minHeight = `${t}px`; }
     if (same) { try { head(); talk(log); } catch { clear(log); } }
@@ -239,7 +245,7 @@
     if (F.over || !(e.target instanceof Element)) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
-    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #chat-close");
+    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
     if (b?.id === "send") return send();
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
