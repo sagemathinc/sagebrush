@@ -1,0 +1,540 @@
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in z over Rational Field | z
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | z
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Power Series Ring in y over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | TypeError
+Power Series Ring in x over Power Series Ring in y over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | TypeError
+Laurent Series Ring in x over Power Series Ring in y over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | TypeError
+Power Series Ring in x over Laurent Series Ring in y over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | TypeError
+Laurent Series Ring in x over Laurent Series Ring in y over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Power Series Ring in y over Rational Field | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | TypeError
+Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in y over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in x over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Power Series Ring in y over Rational Field | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Multivariate Polynomial Ring in z, y over Rational Field | TypeError
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | Multivariate Polynomial Ring in x, y over Rational Field | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Power Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Power Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Laurent Series Ring in x over Laurent Series Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Laurent Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Laurent Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | z
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | z
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | TypeError
+Power Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | TypeError
+Laurent Series Ring in x over Power Series Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | TypeError
+Power Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | TypeError
+Laurent Series Ring in x over Laurent Series Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | TypeError
+Power Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Integer Ring | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in y over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in w over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in w over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Power Series Ring in y over Finite Field of size 5 | y
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Power Series Ring in y over Univariate Polynomial Ring in z over Finite Field of size 5 | x
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in z, y over Finite Field of size 5 | TypeError
+Laurent Series Ring in x over Univariate Polynomial Ring in y over Finite Field of size 5 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | x

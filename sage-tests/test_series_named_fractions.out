@@ -1,0 +1,412 @@
+x == X/Y -> False False True
+x == X/1 -> False False True
+x == Y/Y -> False False True
+x == 1/2 -> False False True
+1+x == X/Y -> False False True
+1+x == X/1 -> False False True
+1+x == Y/Y -> False False True
+1+x == 1/2 -> False False True
+R(1) == X/Y -> False False True
+R(1) == X/1 -> False False True
+R(1) == Y/Y -> False False True
+R(1) == 1/2 -> False False True
+x+O(x^3) == X/Y -> False False True
+x+O(x^3) == X/1 -> False False True
+x+O(x^3) == Y/Y -> False False True
+x+O(x^3) == 1/2 -> False False True
+L z == X/Y -> False False True
+L z == X/1 -> False False True
+L z == Y/Y -> False False True
+L z == 1/2 -> False False True
+L 1/z == X/Y -> False False True
+L 1/z == X/1 -> False False True
+L 1/z == Y/Y -> False False True
+L 1/z == 1/2 -> False False True
+L(1) == X/Y -> False False True
+L(1) == X/1 -> False False True
+L(1) == Y/Y -> False False True
+L(1) == 1/2 -> False False True
+T X == X -> True True False
+T X == 1/X -> False False True
+T X == X/Y -> False False True
+T X == 1 -> False False True
+T X == X^2/X -> True True False
+T 1 == X -> False False True
+T 1 == 1/X -> False False True
+T 1 == X/Y -> False False True
+T 1 == 1 -> True True False
+T 1 == X^2/X -> False False True
+LL X == X -> True True False
+LL X == 1/X -> False False True
+LL X == X/Y -> False False True
+LL X == 1 -> False False True
+LL X == X^2/X -> True True False
+LL 1/X == X -> False False True
+LL 1/X == 1/X -> True True False
+LL 1/X == X/Y -> False False True
+LL 1/X == 1 -> False False True
+LL 1/X == X^2/X -> False False True
+a+Zmod(3)(4) -> a + 1 a True False
+a+Zmod(6)(4) -> a + 1 a True False
+a+Zmod(9)(4) -> a + 1 a True False
+a+Zmod(4)(4) -> TypeError
+T X F X == -> True True False False
+T X F X/Y == -> False False True True
+T X F 1 == -> False False True True
+T X F 0 == -> False False True True
+T X B X == -> True True False False
+T X B 1 == -> False False True True
+T X G X == -> True True False False
+T X G 1/(1+X) == -> False False True True
+T X A X == -> True True False False
+T X H 1 == -> False False True True
+T X H Y/Z == -> False False True True
+T X C 1 == -> False False True True
+T 1+X F X == -> False False True True
+T 1+X F X/Y == -> False False True True
+T 1+X F 1 == -> False False True True
+T 1+X F 0 == -> False False True True
+T 1+X B X == -> False False True True
+T 1+X B 1 == -> False False True True
+T 1+X G X == -> False False True True
+T 1+X G 1/(1+X) == -> False False True True
+T 1+X A X == -> False False True True
+T 1+X H 1 == -> False False True True
+T 1+X H Y/Z == -> False False True True
+T 1+X C 1 == -> False False True True
+T 1 F X == -> False False True True
+T 1 F X/Y == -> False False True True
+T 1 F 1 == -> True True False False
+T 1 F 0 == -> False False True True
+T 1 B X == -> False False True True
+T 1 B 1 == -> True True False False
+T 1 G X == -> False False True True
+T 1 G 1/(1+X) == -> False False True True
+T 1 A X == -> False False True True
+T 1 H 1 == -> False False True True
+T 1 H Y/Z == -> False False True True
+T 1 C 1 == -> False False True True
+T 0 F X == -> False False True True
+T 0 F X/Y == -> False False True True
+T 0 F 1 == -> False False True True
+T 0 F 0 == -> True True False False
+T 0 B X == -> False False True True
+T 0 B 1 == -> False False True True
+T 0 G X == -> False False True True
+T 0 G 1/(1+X) == -> False False True True
+T 0 A X == -> False False True True
+T 0 H 1 == -> False False True True
+T 0 H Y/Z == -> False False True True
+T 0 C 1 == -> False False True True
+T X+O4 F X == -> True True False False
+T X+O4 F X/Y == -> False False True True
+T X+O4 F 1 == -> False False True True
+T X+O4 F 0 == -> False False True True
+T X+O4 B X == -> True True False False
+T X+O4 B 1 == -> False False True True
+T X+O4 G X == -> True True False False
+T X+O4 G 1/(1+X) == -> False False True True
+T X+O4 A X == -> True True False False
+T X+O4 H 1 == -> False False True True
+T X+O4 H Y/Z == -> False False True True
+T X+O4 C 1 == -> False False True True
+L X F X == -> True True False False
+L X F X/Y == -> False False True True
+L X F 1 == -> False False True True
+L X F 0 == -> False False True True
+L X B X == -> False False True True
+L X B 1 == -> False False True True
+L X G X == -> True True False False
+L X G 1/(1+X) == -> False False True True
+L X A X == -> True True False False
+L X H 1 == -> False False True True
+L X H Y/Z == -> False False True True
+L X C 1 == -> False False True True
+L 1+X F X == -> False False True True
+L 1+X F X/Y == -> False False True True
+L 1+X F 1 == -> False False True True
+L 1+X F 0 == -> False False True True
+L 1+X B X == -> False False True True
+L 1+X B 1 == -> False False True True
+L 1+X G X == -> False False True True
+L 1+X G 1/(1+X) == -> False False True True
+L 1+X A X == -> False False True True
+L 1+X H 1 == -> False False True True
+L 1+X H Y/Z == -> False False True True
+L 1+X C 1 == -> False False True True
+L 1 F X == -> False False True True
+L 1 F X/Y == -> False False True True
+L 1 F 1 == -> True True False False
+L 1 F 0 == -> False False True True
+L 1 B X == -> False False True True
+L 1 B 1 == -> False False True True
+L 1 G X == -> False False True True
+L 1 G 1/(1+X) == -> False False True True
+L 1 A X == -> False False True True
+L 1 H 1 == -> False False True True
+L 1 H Y/Z == -> False False True True
+L 1 C 1 == -> False False True True
+L 0 F X == -> False False True True
+L 0 F X/Y == -> False False True True
+L 0 F 1 == -> False False True True
+L 0 F 0 == -> True True False False
+L 0 B X == -> False False True True
+L 0 B 1 == -> False False True True
+L 0 G X == -> False False True True
+L 0 G 1/(1+X) == -> False False True True
+L 0 A X == -> False False True True
+L 0 H 1 == -> False False True True
+L 0 H Y/Z == -> False False True True
+L 0 C 1 == -> False False True True
+L X+O4 F X == -> True True False False
+L X+O4 F X/Y == -> False False True True
+L X+O4 F 1 == -> False False True True
+L X+O4 F 0 == -> False False True True
+L X+O4 B X == -> False False True True
+L X+O4 B 1 == -> False False True True
+L X+O4 G X == -> True True False False
+L X+O4 G 1/(1+X) == -> False False True True
+L X+O4 A X == -> True True False False
+L X+O4 H 1 == -> False False True True
+L X+O4 H Y/Z == -> False False True True
+L X+O4 C 1 == -> False False True True
+TY X F X == -> True True False False
+TY X F X/Y == -> False False True True
+TY X F 1 == -> False False True True
+TY X F 0 == -> False False True True
+TY X B X == -> False False True True
+TY X B 1 == -> False False True True
+TY X G X == -> True True False False
+TY X G 1/(1+X) == -> False False True True
+TY X A X == -> True True False False
+TY X H 1 == -> False False True True
+TY X H Y/Z == -> False False True True
+TY X C 1 == -> False False True True
+TY 1+X F X == -> False False True True
+TY 1+X F X/Y == -> False False True True
+TY 1+X F 1 == -> False False True True
+TY 1+X F 0 == -> False False True True
+TY 1+X B X == -> False False True True
+TY 1+X B 1 == -> False False True True
+TY 1+X G X == -> False False True True
+TY 1+X G 1/(1+X) == -> False False True True
+TY 1+X A X == -> False False True True
+TY 1+X H 1 == -> False False True True
+TY 1+X H Y/Z == -> False False True True
+TY 1+X C 1 == -> False False True True
+TY 1 F X == -> False False True True
+TY 1 F X/Y == -> False False True True
+TY 1 F 1 == -> True True False False
+TY 1 F 0 == -> False False True True
+TY 1 B X == -> False False True True
+TY 1 B 1 == -> False False True True
+TY 1 G X == -> False False True True
+TY 1 G 1/(1+X) == -> False False True True
+TY 1 A X == -> False False True True
+TY 1 H 1 == -> False False True True
+TY 1 H Y/Z == -> False False True True
+TY 1 C 1 == -> False False True True
+TY 0 F X == -> False False True True
+TY 0 F X/Y == -> False False True True
+TY 0 F 1 == -> False False True True
+TY 0 F 0 == -> True True False False
+TY 0 B X == -> False False True True
+TY 0 B 1 == -> False False True True
+TY 0 G X == -> False False True True
+TY 0 G 1/(1+X) == -> False False True True
+TY 0 A X == -> False False True True
+TY 0 H 1 == -> False False True True
+TY 0 H Y/Z == -> False False True True
+TY 0 C 1 == -> False False True True
+TY X+O4 F X == -> True True False False
+TY X+O4 F X/Y == -> False False True True
+TY X+O4 F 1 == -> False False True True
+TY X+O4 F 0 == -> False False True True
+TY X+O4 B X == -> False False True True
+TY X+O4 B 1 == -> False False True True
+TY X+O4 G X == -> True True False False
+TY X+O4 G 1/(1+X) == -> False False True True
+TY X+O4 A X == -> True True False False
+TY X+O4 H 1 == -> False False True True
+TY X+O4 H Y/Z == -> False False True True
+TY X+O4 C 1 == -> False False True True
+LY X F X == -> True True False False
+LY X F X/Y == -> False False True True
+LY X F 1 == -> False False True True
+LY X F 0 == -> False False True True
+LY X B X == -> False False True True
+LY X B 1 == -> False False True True
+LY X G X == -> True True False False
+LY X G 1/(1+X) == -> False False True True
+LY X A X == -> True True False False
+LY X H 1 == -> False False True True
+LY X H Y/Z == -> False False True True
+LY X C 1 == -> False False True True
+LY 1+X F X == -> False False True True
+LY 1+X F X/Y == -> False False True True
+LY 1+X F 1 == -> False False True True
+LY 1+X F 0 == -> False False True True
+LY 1+X B X == -> False False True True
+LY 1+X B 1 == -> False False True True
+LY 1+X G X == -> False False True True
+LY 1+X G 1/(1+X) == -> False False True True
+LY 1+X A X == -> False False True True
+LY 1+X H 1 == -> False False True True
+LY 1+X H Y/Z == -> False False True True
+LY 1+X C 1 == -> False False True True
+LY 1 F X == -> False False True True
+LY 1 F X/Y == -> False False True True
+LY 1 F 1 == -> True True False False
+LY 1 F 0 == -> False False True True
+LY 1 B X == -> False False True True
+LY 1 B 1 == -> True True False False
+LY 1 G X == -> False False True True
+LY 1 G 1/(1+X) == -> False False True True
+LY 1 A X == -> False False True True
+LY 1 H 1 == -> False False True True
+LY 1 H Y/Z == -> False False True True
+LY 1 C 1 == -> False False True True
+LY 0 F X == -> False False True True
+LY 0 F X/Y == -> False False True True
+LY 0 F 1 == -> False False True True
+LY 0 F 0 == -> True True False False
+LY 0 B X == -> False False True True
+LY 0 B 1 == -> False False True True
+LY 0 G X == -> False False True True
+LY 0 G 1/(1+X) == -> False False True True
+LY 0 A X == -> False False True True
+LY 0 H 1 == -> False False True True
+LY 0 H Y/Z == -> False False True True
+LY 0 C 1 == -> False False True True
+LY X+O4 F X == -> True True False False
+LY X+O4 F X/Y == -> False False True True
+LY X+O4 F 1 == -> False False True True
+LY X+O4 F 0 == -> False False True True
+LY X+O4 B X == -> False False True True
+LY X+O4 B 1 == -> False False True True
+LY X+O4 G X == -> True True False False
+LY X+O4 G 1/(1+X) == -> False False True True
+LY X+O4 A X == -> True True False False
+LY X+O4 H 1 == -> False False True True
+LY X+O4 H Y/Z == -> False False True True
+LY X+O4 C 1 == -> False False True True
+LFY X F X == -> True True False False
+LFY X F X/Y == -> False False True True
+LFY X F 1 == -> False False True True
+LFY X F 0 == -> False False True True
+LFY X B X == -> True True False False
+LFY X B 1 == -> False False True True
+LFY X G X == -> True True False False
+LFY X G 1/(1+X) == -> False False True True
+LFY X A X == -> True True False False
+LFY X H 1 == -> False False True True
+LFY X H Y/Z == -> False False True True
+LFY X C 1 == -> False False True True
+LFY 1+X F X == -> False False True True
+LFY 1+X F X/Y == -> False False True True
+LFY 1+X F 1 == -> False False True True
+LFY 1+X F 0 == -> False False True True
+LFY 1+X B X == -> False False True True
+LFY 1+X B 1 == -> False False True True
+LFY 1+X G X == -> False False True True
+LFY 1+X G 1/(1+X) == -> False False True True
+LFY 1+X A X == -> False False True True
+LFY 1+X H 1 == -> False False True True
+LFY 1+X H Y/Z == -> False False True True
+LFY 1+X C 1 == -> False False True True
+LFY 1 F X == -> False False True True
+LFY 1 F X/Y == -> False False True True
+LFY 1 F 1 == -> True True False False
+LFY 1 F 0 == -> False False True True
+LFY 1 B X == -> False False True True
+LFY 1 B 1 == -> True True False False
+LFY 1 G X == -> False False True True
+LFY 1 G 1/(1+X) == -> False False True True
+LFY 1 A X == -> False False True True
+LFY 1 H 1 == -> False False True True
+LFY 1 H Y/Z == -> False False True True
+LFY 1 C 1 == -> False False True True
+LFY 0 F X == -> False False True True
+LFY 0 F X/Y == -> False False True True
+LFY 0 F 1 == -> False False True True
+LFY 0 F 0 == -> True True False False
+LFY 0 B X == -> False False True True
+LFY 0 B 1 == -> False False True True
+LFY 0 G X == -> False False True True
+LFY 0 G 1/(1+X) == -> False False True True
+LFY 0 A X == -> False False True True
+LFY 0 H 1 == -> False False True True
+LFY 0 H Y/Z == -> False False True True
+LFY 0 C 1 == -> False False True True
+LFY X+O4 F X == -> True True False False
+LFY X+O4 F X/Y == -> False False True True
+LFY X+O4 F 1 == -> False False True True
+LFY X+O4 F 0 == -> False False True True
+LFY X+O4 B X == -> True True False False
+LFY X+O4 B 1 == -> False False True True
+LFY X+O4 G X == -> True True False False
+LFY X+O4 G 1/(1+X) == -> False False True True
+LFY X+O4 A X == -> True True False False
+LFY X+O4 H 1 == -> False False True True
+LFY X+O4 H Y/Z == -> False False True True
+LFY X+O4 C 1 == -> False False True True
+TFY X F X == -> True True False False
+TFY X F X/Y == -> False False True True
+TFY X F 1 == -> False False True True
+TFY X F 0 == -> False False True True
+TFY X B X == -> True True False False
+TFY X B 1 == -> False False True True
+TFY X G X == -> True True False False
+TFY X G 1/(1+X) == -> False False True True
+TFY X A X == -> True True False False
+TFY X H 1 == -> False False True True
+TFY X H Y/Z == -> False False True True
+TFY X C 1 == -> False False True True
+TFY 1+X F X == -> False False True True
+TFY 1+X F X/Y == -> False False True True
+TFY 1+X F 1 == -> False False True True
+TFY 1+X F 0 == -> False False True True
+TFY 1+X B X == -> False False True True
+TFY 1+X B 1 == -> False False True True
+TFY 1+X G X == -> False False True True
+TFY 1+X G 1/(1+X) == -> False False True True
+TFY 1+X A X == -> False False True True
+TFY 1+X H 1 == -> False False True True
+TFY 1+X H Y/Z == -> False False True True
+TFY 1+X C 1 == -> False False True True
+TFY 1 F X == -> False False True True
+TFY 1 F X/Y == -> False False True True
+TFY 1 F 1 == -> True True False False
+TFY 1 F 0 == -> False False True True
+TFY 1 B X == -> False False True True
+TFY 1 B 1 == -> True True False False
+TFY 1 G X == -> False False True True
+TFY 1 G 1/(1+X) == -> False False True True
+TFY 1 A X == -> False False True True
+TFY 1 H 1 == -> False False True True
+TFY 1 H Y/Z == -> False False True True
+TFY 1 C 1 == -> False False True True
+TFY 0 F X == -> False False True True
+TFY 0 F X/Y == -> False False True True
+TFY 0 F 1 == -> False False True True
+TFY 0 F 0 == -> True True False False
+TFY 0 B X == -> False False True True
+TFY 0 B 1 == -> False False True True
+TFY 0 G X == -> False False True True
+TFY 0 G 1/(1+X) == -> False False True True
+TFY 0 A X == -> False False True True
+TFY 0 H 1 == -> False False True True
+TFY 0 H Y/Z == -> False False True True
+TFY 0 C 1 == -> False False True True
+TFY X+O4 F X == -> True True False False
+TFY X+O4 F X/Y == -> False False True True
+TFY X+O4 F 1 == -> False False True True
+TFY X+O4 F 0 == -> False False True True
+TFY X+O4 B X == -> True True False False
+TFY X+O4 B 1 == -> False False True True
+TFY X+O4 G X == -> True True False False
+TFY X+O4 G 1/(1+X) == -> False False True True
+TFY X+O4 A X == -> True True False False
+TFY X+O4 H 1 == -> False False True True
+TFY X+O4 H Y/Z == -> False False True True
+TFY X+O4 C 1 == -> False False True True

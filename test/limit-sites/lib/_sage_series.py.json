@@ -1,4 +1,9 @@
 {
+ "lib/_sage_series.py ::  :: _REFUSED = \"unsupported operand parent(s)\" #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "the text of a TypeError for operands without a common ring; refuses nothing for size"
+ },
  "lib/_sage_series.py :: PowerSeriesRing :: raise NotImplementedError(\"multivariate power series rings are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "series rings",
@@ -34,20 +39,10 @@
   "owner": "power series",
   "reason": "the memory guard of exp and log of a power series: the estimated bytes of p coefficients against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
- "lib/_sage_series.py :: Series._common_target :: raise TypeError(\"unsupported operand parent(s): '%r' and 'Rational Field'\" % (self._R,)) #0": {
-  "class": "none",
-  "owner": "sage kernel",
-  "reason": "a TypeError for a series and an operand whose coefficient rings have no common parent (Sage's coercion refusal); refuses nothing for size"
- },
- "lib/_sage_series.py :: Series._common_target :: raise TypeError(\"unsupported operand parent(s): '%r' and 'Rational Field'\" % (self._R,)) #1": {
-  "class": "none",
-  "owner": "sage kernel",
-  "reason": "a TypeError for operands without a common parent (Sage's coercion refusal); refuses nothing for size"
- },
- "lib/_sage_series.py :: Series._meet :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, self._R, o._R)) #0": {
-  "class": "none",
-  "owner": "sage kernel",
-  "reason": "a TypeError for operands without a common parent (Sage's coercion refusal); refuses nothing for size"
+ "lib/_sage_series.py :: Series._common_target :: raise NotImplementedError(\"intervals as coefficients of series in the coefficients of %r are not available in sagebrush yet\" % (self._R,)) from None #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a series with intervals over nested series isn't available yet (an unsupported feature, not a cap)"
  },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
@@ -69,6 +64,15 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a series and an element of another ring with no common parent (Sage's coercion refusal, as probed: another variable, GF(p) with QQ, Laurent and power series' own rules); refuses nothing for size"
  },
+ "lib/_sage_series.py :: Series._refusal :: return TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op.removeprefix(\"r\"), a, b)) #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a TypeError for operands without a common ring (a coercion refusal, as Sage's); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: Series._residue_base :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op or \"+\").lstrip(\"r\"), self._R, S)) #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_series.py :: Series._residue_target :: TypeError: unsupported operand parent(s) for +: 'Power Series Ring in t over Rational Field' and 'Power Series Ring in t over Finite Field of size 7' #0": {
   "class": "none",
   "owner": "series rings",
@@ -84,6 +88,11 @@
   "owner": "series rings",
   "reason": "Laurent series slicing is not available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: Series._target_base :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op or \"+\").lstrip(\"r\"), self._R, o.parent() if hasattr(o, \"parent\") else S0)) #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a TypeError for a series and a number, series or vector over a ring with no common parent (GF(5)[[t]] with QQ[[t]], QQ[[t]] with a vector over GF(5)), as in Sage; not a cap"
+ },
  "lib/_sage_series.py :: Series._target_base :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, o.parent())) #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -98,6 +107,11 @@
   "class": "none",
   "owner": "Sage arithmetic",
   "reason": "Sage's type error for an exact zero series."
+ },
+ "lib/_sage_series.py :: Series.inverse :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a fraction field that isn't available yet (an unsupported feature, not a cap)"
  },
  "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"all roots not implemented over a non-integral domain\") #0": {
   "class": "coverage",
@@ -144,14 +158,69 @@
   "owner": "power series",
   "reason": "the memory guard of a series' dense coefficient list (a dict of exponents): its slots against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
+ "lib/_sage_series.py :: _beside_vector.g :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "an equality that the common ring can't decide is asked of the numerators; else the refusal is passed on; refuses nothing itself"
+ },
+ "lib/_sage_series.py :: _characteristic_zero :: except (TypeError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "where a value or a ring isn't available, the comparison goes on another way; refuses nothing for size"
+ },
  "lib/_sage_series.py :: _first_counted :: raise NotImplementedError(\"LaurentSeriesRing with a count of 0 is not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "series rings",
   "reason": "LaurentSeriesRing with a count of 0 (Sage makes a ring that cannot print itself, L39): refused rather than guessed; not a cap"
  },
+ "lib/_sage_series.py :: _inner_variable :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "where describe() doesn't know the coefficients, the name of the variable alone decides; nothing is refused here"
+ },
+ "lib/_sage_series.py :: _knows :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "the variables of a ring that describe() doesn't know aren't asked for: the common ring decides, and refuses there if it has to"
+ },
+ "lib/_sage_series.py :: _series_multiple :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (a, b)) #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a TypeError for a series and a number, series or vector over a ring with no common parent (GF(5)[[t]] with QQ[[t]], QQ[[t]] with a vector over GF(5)), as in Sage; not a cap"
+ },
  "lib/_sage_series.py :: _series_ring_from_list :: raise NotImplementedError(\"multivariate power series rings are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "an unsupported case, not a cap: K[['x', 'y']] is a multivariate power series ring in Sage; refused here rather than a ring in x alone (the extra names were dropped before)"
+ },
+ "lib/_sage_series.py :: _stays :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a test whether the values stay in the ring; its caller takes the common ring otherwise; refuses nothing for size"
+ },
+ "lib/_sage_series.py :: _vector_scaled :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (a, b)) #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a TypeError for operands without a common ring (a coercion refusal, as Sage's); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: _vector_series_op :: raise NotImplementedError(\"the operation %s of vectors of series is not available in sagebrush yet\" % op) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "an operation of vectors of series that isn't available yet (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series.py :: _vector_series_op :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ({\"dot\": \"*\"}.get(op, op), u.parent(), v.parent())) #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a TypeError for operands without a common ring (a coercion refusal, as Sage's); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: _vector_series_op :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ({\"dot\": \"*\"}.get(op, op), u.parent(), v.parent())) #1": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a TypeError for operands without a common ring (a coercion refusal, as Sage's); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: _vectors_equal :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "where a value or a ring isn't available, the comparison goes on another way; refuses nothing for size"
  }
 }

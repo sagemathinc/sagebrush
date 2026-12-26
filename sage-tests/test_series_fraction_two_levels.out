@@ -1,0 +1,32 @@
+True True False False False False False False
+2*y | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+2*y | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y - x | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+-y + x | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y^2 + y*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y^2 + y*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+(y + x)*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+((x + 1)*y + x)/(y + 1) + (1/(y + 1))*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y + x + t + O(t^2) | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+True True False
+2*y | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+0 | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+x*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y + x + (y + x)*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+True True
+t^-1 + y | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+x*t^-1 | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+-t^-1 + y | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+True True
+0 | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+y + y*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+True True False False
+2*y | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+0 | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+x | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+x/y + x/y*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+(y^2 + x)/y | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+True True
+2*x | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field
+y + x*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Rational Field
+x + y*t
