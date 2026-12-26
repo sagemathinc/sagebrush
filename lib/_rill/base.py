@@ -1273,7 +1273,7 @@ def _print_factor(sess, v, opts):
         # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
         err.frames = [Shortened("<Anonymous> ... print.factor"), "as.character", "as.character.factor"]
         raise
-    if "dim" in v.attrs:
+    if "dim" in v.attrs and v.data:             # (without values: factor(), R 4.5.3)
         # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
         # levels, R 4.5.3)
         from .mat import dims, print_matrix

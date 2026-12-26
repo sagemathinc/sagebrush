@@ -283,7 +283,8 @@ def r_t(sess, call, args):
             raise NotSupported("t() of a time series with a further class")
         kept.pop("tsp"), kept.pop("class", None)
     labels = _labels(x, 2)
-    with reserve(len(x.data), "list" if isinstance(x, RList) else x.type):
+    grown = len(x.data) // 8 + (shape[1] if shape is not None and len(shape) == 2 else 0)     # (the list as it grows, a row)
+    with reserve(len(x.data), "list" if isinstance(x, RList) else x.type, (grown, "list")):
         if shape is not None and len(shape) == 2:
             data, turned = _turned(x.data, shape[0]), [shape[1], shape[0]]
             if labels:
@@ -789,7 +790,7 @@ def _triangle(lower):
         shape = _shape(x)
         rows, cols = shape if shape is not None and len(shape) == 2 else _tall(x)   # [G2]
         out = []
-        with reserve(rows * cols, "logical"):
+        with reserve(rows * cols, "logical", (rows * cols // 8 + 2 * rows, "list")):   # (the list as it grows, a column)
             for j in range(cols):                                                     # [G1]
                 above = min(rows, j + (diag != lower))        # cells of this column before the triangle's border
                 out += [not lower] * above + [lower] * (rows - above)

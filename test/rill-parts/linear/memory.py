@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from peaks import V, done, measure  # noqa: E402
 
+from _rill.adapt import RError  # noqa: E402
 from _rill.parts.linear import joined  # noqa: E402
 
 rnd = random.Random(5)
@@ -50,7 +51,18 @@ for n in (60, 132):
 singular = heavy(60)
 singular.data[:60] = singular.data[60:120]
 measure("det, singular", call["det"], [("x", singular)])
-measure("solve, singular", call["solve"], [("a", singular)], may_fail=True)
+
+
+def stopped(*given):
+    """solve() up to its error."""
+    try:
+        call["solve"](*given)
+    except RError:
+        return
+    raise AssertionError("solve() of a singular matrix gave a value")
+
+
+measure("solve, singular", stopped, [("a", singular)])
 z = heavy(40, complex_)
 measure("solve, complex", call["solve"], [("a", V.RVector("complex", list(map(complex, z.data)), z.attrs))])
 big = matrix(400)

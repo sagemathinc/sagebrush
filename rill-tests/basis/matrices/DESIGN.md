@@ -27,7 +27,8 @@ three walks over such a grid:
 ## Bounds
 | Function | Time | Memory beyond the result |
 |---|---|---|
-| matrix, t, row, col, triangles, slice.index | O(cells) | O(1) slices |
+| matrix, row, col, slice.index | O(cells) | O(1) slices |
+| t, triangles | O(cells) | one slice, and an eighth of the result: the list it grows in |
 | rowSums and kin | O(cells) | one slice |
 | products | O(r*n*c) in the engine | copies of the two operands |
 | kronecker | O(cells of the result) | two operands of the result's size, one index list |

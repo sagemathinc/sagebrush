@@ -84,7 +84,7 @@ class Session:
 adapt._RUNNING.append((adapt.view(Session()), Lang(sym("f"), [])))
 
 
-def measure(label, function, args, may_fail=False):
+def measure(label, function, args):
     """Runs function(args) twice, the second time measured: its peak must stay within the reservation."""
     call = Lang(sym("f"), [])
     for again in (False, True):
@@ -92,11 +92,7 @@ def measure(label, function, args, may_fail=False):
             gc.collect()
             _peak[0] = 0
             tracemalloc.start()
-        try:
-            function(Session(), call, args)
-        except Exception:
-            if not may_fail:
-                raise
+        function(Session(), call, args)
     got = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     if "-v" in sys.argv:

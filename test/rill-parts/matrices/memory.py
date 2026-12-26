@@ -39,18 +39,19 @@ for kind, x in data.items():
     if kind == "text":
         continue
     for op in ("%*%", "crossprod", "tcrossprod"):
-        measure(op + " " + kind, f[op], [(None, m), (None, m)], may_fail=True)
-        measure(op + " with a vector " + kind, f[op], [(None, m), (None, few)], may_fail=True)
-    measure("tcrossprod of a vector " + kind, f["tcrossprod"], [(None, few)], may_fail=True)
+        measure(op + " " + kind, f[op], [(None, m), (None, m)])
+        side = grid(few, 1, N) if op == "tcrossprod" else few
+        measure(op + " with a vector " + kind, f[op], [(None, m), (None, side)])
+    measure("tcrossprod of a vector " + kind, f["tcrossprod"], [(None, few)])
     small = grid(V.RVector(x.type, x.data[:100]), 10, 10)
-    measure("%x% " + kind, f["%x%"], [("X", small), ("Y", small)], may_fail=True)
+    measure("%x% " + kind, f["%x%"], [("X", small), ("Y", small)])
     for name in ("rowSums", "colSums", "rowMeans", "colMeans"):
-        measure(name + " " + kind, f[name], [("x", m)], may_fail=True)
-        measure(name + ", na.rm, " + kind, f[name], [("x", m), ("na.rm", yes)], may_fail=True)
+        measure(name + " " + kind, f[name], [("x", m)])
+        measure(name + ", na.rm, " + kind, f[name], [("x", m), ("na.rm", yes)])
         flat = grid(x, 4, size // 4) if name[0] == "r" else grid(x, size // 4, 4)
-        measure(name + " of long ones " + kind, f[name], [("x", flat), ("na.rm", yes)], may_fail=True)
+        measure(name + " of long ones " + kind, f[name], [("x", flat), ("na.rm", yes)])
         flat = grid(x, size // 4, 4) if name[0] == "r" else grid(x, 4, size // 4)
-        measure(name + " of many " + kind, f[name], [("x", flat)], may_fail=True)
+        measure(name + " of many " + kind, f[name], [("x", flat)])
 m = V.RVector("double", data["doubles"].data, named)
 for name in ("lower.tri", "upper.tri"):
     measure(name, f[name], [("x", m)])
@@ -58,5 +59,10 @@ for name in ("row", "col"):
     measure(name, f[name], [("x", m)])
     measure(name + ", factor", f[name], [("x", m), ("as.factor", yes)])
     measure(name + ", factor of many", f[name], [("x", grid(m, size, 1) if name == "row" else grid(m, 1, size)), ("as.factor", yes)])
+# (large ones: the list the result grows in, and a row or a column beside it)
+for dim in ((600, 600), (100, 10000), (250000, 4)):
+    x = V.RVector("logical", [i % 3 == 0 for i in range(dim[0] * dim[1])], {"dim": ints(*dim)})
+    for name in ("t", "lower.tri", "upper.tri"):
+        measure("%s %d x %d" % (name, *dim), f[name], [("x", x)])
 measure("slice.index", f["slice.index"], [("x", m), ("MARGIN", ints(1, 2))])
 done()

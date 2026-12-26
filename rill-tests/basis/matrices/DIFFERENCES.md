@@ -32,6 +32,7 @@ What goes with these functions and isn't theirs is refused elsewhere: `m[lower.t
 - A program that defines its own method of as.matrix(), length() or dim() for one of the classes in KNOWN_CLASSES (or of dim() for any class) gets the standard behaviour here.
 - Complex sums and means with NA beside plain numbers: ours is Rill's one missing complex value. R keeps the sum of the other imaginary parts, so `Im(rowSums(matrix(c(1+2i, NA), 1)))` is 2 there and NA here (obs x.2). is.na(), is.nan(), Re() and print() agree. Products have NA in both parts in R too.
 - The warning for a third argument of a product is in our own words.
+- `kronecker(1:2, 1:2, "*", FALSE, {cat("extra "); 1})`: the same error on both sides; ours reads the further argument first, R doesn't.
 - Texts of some errors for wrong types are our own.
 
 ## Cases of CASES.md not given

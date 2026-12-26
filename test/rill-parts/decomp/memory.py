@@ -42,8 +42,10 @@ for kind, x in {"square": square, "tall": tall, "wide": wide, "text": text, "dat
             measure("%s %s" % (name, k), f[name], [(first, q), (second, y)])
             measure("%s %s, many columns" % (name, k), f[name], [(first, q), (second, ys)])
         for name in ("qr.Q", "qr.R", "qr.X"):
-            measure("%s %s" % (name, k), f[name], [("qr", q)], may_fail=True)
-            measure("%s %s, complete" % (name, k), f[name], [("qr", q), ("complete", yes)], may_fail=True)
+            # (a wide matrix whose columns were exchanged has to give them all)
+            more = [("ncol", ints(n))] if name == "qr.X" and kind == "wide" and o else []
+            measure("%s %s" % (name, k), f[name], [("qr", q)] + more)
+            measure("%s %s, complete" % (name, k), f[name], [("qr", q), ("complete", yes)] + more)
     if kind != "text":
         measure("svd " + kind, f["svd"], [("x", x)])
         measure("svd %s, all of u" % kind, f["svd"], [("x", x), ("nu", ints(m)), ("nv", ints(n))])
