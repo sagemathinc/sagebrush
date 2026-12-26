@@ -849,7 +849,10 @@ export class MyFiles {
     if (this.stopped) return;
     if (this.clearing) return this.clearing.alone();
     // (what that one read back is known here before this one's first sync moves on from there)
-    this.read?.known();
+    const { turn, read } = this;
+    await read?.takeOver().catch((e) => console.warn("my files: read back", e));
+    if (this.stopped || this.turn !== turn || this.read !== read) return;
+    if (this.clearing) return this.clearing.alone();
     // (taken over from another tab: what that one last said stands until this one finds otherwise)
     const said = this.view.state === "saved" || this.view.state === "waiting";
     this.set({ holder: true, ...(this.online() ? (said ? {} : { state: "syncing" as const }) : { state: "offline" as const }) });

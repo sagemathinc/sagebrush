@@ -946,6 +946,8 @@ try {
     // (another tab takes the sync over, and there is more to pull)
     await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
     const w = await devices[1].tab(); await open(w, origins[1].origin + "/"); await w.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`);
+    await w.until(`!!mf.sync`, 20000);
+    await w.ev(`(mf.recount = () => {}, true)`); // (it hasn't looked at the sync's record since that one wrote it last)
     await a.ev(`put("/wipe/more.txt", "one more")`); await trySend(a); await trySend(g);
     await g.ev(`(mf.stop(), true)`);
     await w.until(`view().holder`, 20000);

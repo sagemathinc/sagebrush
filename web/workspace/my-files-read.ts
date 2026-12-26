@@ -24,7 +24,7 @@ export class ReadBack {
 
   constructor(private readonly o: { sync: VolumeSync; files: Copy; client: CloudClient; store: BaseStore | null; open(): Promise<Repo> }) {}
   /** What this browser has read back so far, whichever tab did, as it's kept. */
-  known() {
+  private known() {
     const base = this.o.sync.agreed(), kept = this.kept();
     if (base && kept?.generation === base.generation) {
       const not = new Set(kept.not);
@@ -36,8 +36,17 @@ export class ReadBack {
   async caughtUp(): Promise<void> {
     for (let i = 0; i < 20; i++) {
       await new Promise((r) => setTimeout(r, 50));
+      await this.o.sync.fresh();
       if (this.kept()?.generation === this.o.sync.agreed()?.generation) return;
     }
+  }
+  /** This tab syncs from now on: what the one before it read back is known here, before a sync moves on from there. The
+   *  sync's record is read first, as that tab left it; this page may see what it kept beside it a moment later. */
+  async takeOver(): Promise<void> {
+    await this.o.sync.fresh();
+    const kept = this.kept();
+    if (kept && kept.generation !== this.o.sync.agreed()?.generation) await this.caughtUp();
+    this.known();
   }
   // (beside the sync's own record, whose generation it names: another workspace's copy of the volume read back other files)
   private key() { return `sagebrush-myfiles-read:${this.o.sync.baseKey()}`; }
