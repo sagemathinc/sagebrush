@@ -132,7 +132,8 @@ def _scalar_names(result, names):
     return names
 
 
-def _simplify(result, scalar_names=True):
+def _simplify(result, scalar_names=True, agreed=False):
+    """agreed: rows get names only if every result has the same (apply()); else the first one's (sapply())."""
     from .base import coerce_elt
     n = len(result)
     if not n:
@@ -161,7 +162,10 @@ def _simplify(result, scalar_names=True):
                 names = _scalar_names(result, names)
             return RVector(out_type, data, _names(names))
         from .mat import _make
-        return _make(out_type, data, width, n, names_of(first), names)
+        rows = names_of(first)
+        if agreed and rows is not None and any(names_of(v) is None or names_of(v).data != rows.data for v in result.data):
+            rows = None
+        return _make(out_type, data, width, n, rows, names)
 
 
 def _iterate(sess, call, args, name, callback=None):
@@ -467,7 +471,14 @@ def _apply(sess, call, vals, extra):
             out.append((yield _invoke(target, [(None, part)], extra)))
         setting = vals.get("simplify")
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
-        result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
+        result = RList(out, _names(names))
+        if simplified and all(v is NULL or isinstance(v, RVector) and not v.data for v in out):
+            # (results without a value: one vector without a value, or NULL, R 4.5.3)
+            types = [v.type for v in out if v is not NULL]
+            return RVector(max(types, key=RANK.__getitem__), []) if types else NULL
+        if simplified and not any(isinstance(v, RList) for v in out):
+            # (lists stay as they are, R 4.5.3)
+            result = _simplify(result, scalar_names=False, agreed=True)
         if len(margin) == 2:
             # (x's dimnames are kept even when both parts are NULL, R 4.5.3: apply(matrix(1:4, 2, dimnames =
             # list(NULL)), c(1, 2), f) has dimnames list(NULL, NULL))
