@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { wasmCore } from "./cloud-core-wasm.ts";
+import { keepParts } from "./cloud-volume.ts";
 
 const [mode, dir] = process.argv.slice(2);
 if (!["write", "read"].includes(mode) || !dir) throw new Error("usage: test-cloud-core-interop.mjs write|read DIR");
@@ -48,6 +49,28 @@ if (mode === "write") {
   }
   objects.delete(pack.key);
   ok(await kindOf(repo.read(head, "f1", fetch)) === "MissingBlob", "a missing pack is MissingBlob");
+  // Files read one after another, as a new device does: the snapshot, their pack and their folders' lists are asked for once.
+  {
+    const repo = await wasmCore.open(config, key, PASS), objects = new Map(), names = Array.from({ length: 120 }, (_, i) => `a/b/d${i % 12}/f${i}`);
+    let asked = 0, bytes = 0, x = 1;
+    const fetch = async (k) => { if (!objects.has(k)) throw missing(); asked++; bytes += objects.get(k).length; return objects.get(k); };
+    const text = names.map((_, i) => Uint8Array.from({ length: i % 2 ? 9000 : 20 }, () => (x = (x * 48271) % 2147483647) & 255));
+    const s = await repo.edit(null, names.map((path, i) => ({ path, bytes: text[i], mtime_ms: i })), fetch, { device: "", time_ms: 3 });
+    for (const o of s.objects) objects.set(o.key, o.bytes);
+    await repo.loadIndex(s.index, fetch);
+    const head = await repo.snapshot(s.snapshot, fetch), packs = s.objects.filter((o) => o.role === "data"), size = packs.reduce((n, o) => n + o.bytes.length, 0);
+    const all = async (f, list = names) => { asked = bytes = 0; for (const [i, p] of list.entries()) if (!same(await repo.read(head, p, f), text[i])) return -1; return asked; };
+    const kept = keepParts(fetch), n = await all(kept);
+    ok(size > 1 << 19 && n === packs.length + 1 && bytes < size + 1000, `${names.length} files, ${size} bytes in ${packs.length} packs: ${n} requests, ${bytes} bytes`);
+    ok(await all(kept) === 0, "…again: none");
+    kept.clear();
+    ok(await all(kept) === n, "…and once let go of, all are asked for anew");
+    ok(await all(keepParts(fetch, 1 << 16), names.slice(0, 8)) > n, "…with little room, right as well");
+    // (what is kept can't be spoilt by who was given it)
+    const k = packs[0].key, first = await kept(k);
+    first.fill(0);
+    ok(same(await kept(k), objects.get(k)), "what is given out is a copy");
+  }
   objects.set(pack.key, good);
   ok(same(await repo.read(head, "f1", fetch), files[1].bytes), "the restored pack reads again");
   // (the repository on disk for rustic, and the files it must restore)
