@@ -2001,6 +2001,7 @@ class Polynomial_padic:
         """The exponent of the lowest term not zero (+Infinity for none);
         with val_of_var, the variable's valuation, the least of v(c_i) +
         i val_of_var over the coefficients (an inexact zero O(p^n) counting n).
+        val_of_var is a real number: a polynomial there is a TypeError.
 
         EXAMPLES::
 
@@ -2008,6 +2009,10 @@ class Polynomial_padic:
             sage: f = 25 + 5*y + y^2
             sage: f.valuation(), f.valuation(5), f.valuation(1/2), (y^3 + 5*y).valuation(), P(0).valuation()
             (0, 2, 1, 1, +Infinity)
+            sage: f.valuation(y)
+            Traceback (most recent call last):
+            ...
+            TypeError: the valuation of the variable is a real number, not an element of Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 20
         """
         if val_of_var is None:
             for i, c in enumerate(self._c):
@@ -2015,8 +2020,30 @@ class Polynomial_padic:
                     return _sa().Integer(i)
             return _sa().infinity
         I = _sa().Integer
-        vs = [I(c.valuation()) + I(i) * val_of_var for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
-        return min(vs) if vs else _sa().infinity
+        terms = [(i, c.valuation()) for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
+        if not terms:
+            return _sa().infinity
+        # (an allow list: multiples of polynomials, fractions, series, residues and p-adic numbers can be formed and
+        # even compared, but they are no valuations)
+        T, number = type(val_of_var), True
+        if T.__module__ == "numpy":
+            if hasattr(T, "__index__"):
+                # (as an int: a product in np.int8 overflows)
+                val_of_var = val_of_var.__index__()
+            number = isinstance(val_of_var, int) or isinstance(val_of_var, float)
+        elif isinstance(val_of_var, complex) or T.__name__ in ("ComplexNumberMP", "_WideComplex", "ComplexDoubleElement"):
+            number = complex(val_of_var).imag == 0
+        elif T.__name__ == "Expression":
+            # (x and I can't be compared with a number)
+            try:
+                float(val_of_var)
+            except TypeError:
+                number = False
+        elif not isinstance(val_of_var, (int, float, _sa()._Fraction)):
+            number = T.__name__ in ("RealNumberMP", "_RealLiteralMP", "RealIntervalElement", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElement")
+        if not number:
+            raise TypeError("the valuation of the variable is a real number, not an element of %s" % (_sa().parent(val_of_var),))
+        return min(I(v) + I(i) * val_of_var for i, v in terms)
 
     def pseudo_quo_rem(self, other):
         """(Q, R) with d^e self = Q other + R, d the leading coefficient of

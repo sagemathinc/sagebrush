@@ -1,6 +1,7 @@
 """Exact algebraic constants inside symbolic expressions: their arithmetic, text, substitution, images in radicals,
 and the relations that hold one.  Loaded only when an expression meets such a constant (lib/_sage_expr.py _call)."""
 
+import re as _re
 from fractions import Fraction as _Fraction
 
 from _sage_expr import (Expression, I, SR, _AlgebraicWire, _FLIPPED, _ObjectExpression, _REL_NEG, _REL_OPS,
@@ -140,104 +141,116 @@ def _atom_text(s):
     value = _atom(s)
     if value is not None:
         return str(value._q()) if value._is_rational() else str(value)
-    tag, *args = _call("operator", s)
-    if tag == "pow" and _atom(args[1]) is not None and _atom(args[1])._is_rational():
-        return str(Expression(_rational_powers(s)))
-    if tag in ("add", "mul"):
-        for t in args:
-            if _atom(t) is not None:
-                a = _atom_text(t)
-                rest = [u for u in args if u != t]
-                b = _fold(tag, rest)
-                text = str(Expression(b))
-                if tag == "add":
-                    return text + (" - " + a[1:] if a.startswith("-") else " + " + a)
-                if " + " in a or " - " in a:
-                    a = "-(" + str(-_atom(t)) + ")" if a.startswith("-") else "(" + a + ")"
-                if b.startswith("A"):
-                    text = "(" + text + ")"
-                elif text.startswith("-"):
-                    a, text = a[1:] if a.startswith("-") else "-" + a, text[1:]
-                return a + (text[1:] if text.startswith("1/") else "*" + text)
+    s = _rational_powers(s)
     text = _engine("str", s)[0]
-    for t in sorted(args, key=len, reverse=True):
-        if isinstance(t, _AlgebraicWire):
-            v = _atom_text(t)
-            if (_atom(t) is not None and (tag.startswith("rel:") or tag == "pow" and "sqrt(" not in text)
-                    and (" " in v or "*" in v or "/" in v or v.startswith("-"))):
-                v = "(" + v + ")"
-            raw = _engine("str", t)[0]
-            if raw.startswith("1/") and raw not in text:
-                raw, v = raw[1:], v[1:]
-            text = text.replace(raw, v)
-    return _placed(text, s, "str").replace(" + -", " - ")
+    return _placed(text, s, "str") if isinstance(s, _AlgebraicWire) else text
+
+
+_PLAIN = r"(?:[0-9.]+\??(?:e[+-]?[0-9]+\??)?|[Ii])"     # a number that needs no brackets anywhere
+_PIECES = _re.compile(r"(?P<open>\\left\s*(?:\\[A-Za-z]+|.)|[({\[])|(?P<close>\\right\s*(?:\\[A-Za-z]+|.)|[)}\]])"
+                      r"|(?P<op>\\(?:neq|leq|geq)(?![A-Za-z])|[=<>!]=|[=<>]|,)|\\,|\\[A-Za-z]+|\\.|(?<![0-9.]e)(?P<sign>[+-])|.", _re.S)
 
 
 def _placed(text, s, op):
-    """The text of s from the engine's, with the parts it still names by a private name written as numbers: 1/(x + b)^2 in a
-    product is (x + b)^(-2) by itself, so its part x + b is looked for, and at last each number by its neighbours."""
-    left = [(k, _engine(op, k)[0]) for k in s.atoms]
-    queue = [] if op == "latex" else [s]
-    while queue and any(raw in text for _, raw in left):
-        for t in sorted(_call("operator", queue.pop(0))[1:], key=len, reverse=True):
-            if isinstance(t, _AlgebraicWire) and _atom(t) is None:
-                raw = _engine(op, t)[0]
-                if raw in text:
-                    v = _atom_text(t)
-                    if "(" + raw + ")" not in text and (" " in v) != (" " in raw):
-                        v = "(" + v + ")"
-                    text = text.replace(raw, v)
-                else:
-                    queue.append(t)
-    for key, raw in left:
-        if raw not in text:
-            continue
-        show = latex if op == "latex" else str
-        number = str(show(s.atoms[key]))
-        pieces = text.split(raw)
-        text = pieces[0]
-        for after in pieces[1:]:
-            v, before = number, text.rstrip()
-            alone = not before or before.endswith(("(", "[", "{", ",", "+", "=", "<", ">", "\\neq", "\\leq", "\\geq"))
-            minus = before.endswith("-") and before != text
-            if op == "latex":
-                then = after.lstrip()
-                ends = not then or then.startswith((")", "]", "}", ",", "+", "-", "=", "<", ">", "\\right", "\\neq", "\\leq", "\\geq"))
-                tight = not alone or not ends
-            else:
-                tight = after.startswith(("^", "*", "/")) or before.endswith(("^", "*", "/", "-"))
-            compound = " + " in v or " - " in v
-            if minus and not compound and v.startswith("-") and not after.startswith("^"):
-                text, v, tight = before[:-1] + "+ ", v[1:], False
-            # (in LaTeX a product is written side by side: its number comes first)
-            i = _product_start(before) if op == "latex" and not alone and not before.endswith(("-", "^")) else len(before)
-            if tight and (compound or v.startswith("-") and not (alone and before[-1:] != "+")):
-                if op == "latex" and v.startswith("-") and not after.startswith("^") and before[:i].rstrip()[-1:] not in ("-", "^"):
-                    v = "-\\left(%s\\right)" % latex(-s.atoms[key])
-                else:
-                    v = ("\\left(%s\\right)" if op == "latex" else "(%s)") % v
-            if i < len(before):
-                text, v = before[:i] + v + " \\, " + before[i:], ""
-            if op == "latex" and not ends and not after.startswith("^"):
-                after = " \\, " + then.removeprefix("\\, ")
-            text += v + after
+    """The engine's text of s, where every number has a private name, with the numbers written in.
+
+    A number is a whole term, a factor or beside a power or a fraction bar, by the operators and brackets around its name.  It
+    gets brackets unless it needs none: as a whole term, as a plain positive number, or as a factor that is itself a product.
+    A factor goes to the front of its product, a power stays where it is."""
+    tex = op == "latex"
+    show, gap = (latex, " \\, ") if tex else (_atom_text, "*")
+    factor = _re.compile(_PLAIN + (r"(?: i)?|\\frac\{\d+\}\{\d+\}" if tex else r"(?:\*I)?|\d+/\d+"))
+    coefficient = _re.compile(r"(?:\d+|\\frac\{\d+\}\{\d+\}) \\, " if tex else r"\d+(?:/\d+)?\*")
+    marks = {}
+    for i, key in enumerate(s.atoms):
+        marks[chr(0xF0000 + i)] = s.atoms[key], key
+        text = text.replace(_engine(op, key)[0], chr(0xF0000 + i))
+
+    def number(value, always=False, where=factor):
+        v = str(show(value if tex else _atom_s(value)))
+        return v if where.fullmatch(v) and not always else ("\\left(%s\\right)" if tex else "(%s)") % v
+
+    plain = _re.compile(_PLAIN)
+    while (at := max(text.rfind(m) for m in marks)) >= 0:
+        value = marks[text[at]][0]
+        # the product around the name: from `start` (after `sign`) to `end`
+        stack, sign, start, end, last, side = [], None, 0, None, len(text), False
+        for m in _PIECES.finditer(text):
+            if m["open"]:
+                stack.append((sign, start))
+                if m.start() < at:
+                    sign, start = None, m.end()
+            elif m["close"]:
+                if stack == [None]:
+                    last = m.start()
+                    break
+                if stack:
+                    before = stack.pop()
+                    if before is not None and m.start() < at:
+                        sign, start = before
+            elif m["op"] or m["sign"]:
+                if m.start() < at:
+                    sign, start = m if m["sign"] else None, m.end()
+                    side = bool(m["op"]) and m["op"] != ","
+                elif stack == [None]:
+                    end = m.start() if end is None else end
+                    if m["op"]:                            # (the sum ends here)
+                        last = m.start()
+                        side = side or m["op"] != ","
+                        break
+            if m.start() == at:
+                stack = [None]                             # (what opens from here on closes before the product ends)
+        end = last if end is None else end
+        start += len(text[start:at]) - len(text[start:at].lstrip())
+        head, tail = text[start:at], text[at + 1:end]
+        negative = str(show(value if tex else _atom_s(value))).startswith("-")
+        if not head and not tail.strip():                  # a whole term
+            v = str(show(value if tex else _atom_s(value)))
+            if sign and sign["sign"] == "-" and not (negative and " " not in v):
+                v = number(value, " " in v or negative)
+                negative = False
+            elif side and end == last and not sign and (" " in v or "*" in v or tex and negative):
+                v = number(value, True)                    # (one side of a relation)
+            if end < last:
+                # (a sum's number comes last)
+                gone = len(text[:at]) if sign is None else sign.start()
+                minus = (sign is not None and sign["sign"] == "-") != negative
+                others, space = text[end:last].rstrip(), text[len(text[:last].rstrip()):last]
+                if sign is None or text[sign.end():sign.end() + 1] != " ":
+                    others = others.removeprefix("+ ").replace("- ", "-", 1) if others[:1] == "-" else others.removeprefix("+ ")
+                text = text[:gone] + others + (" - " if minus else " + ") + (v[1:] if negative else v) + space + text[last:]
+                continue
+            if sign and negative:
+                v = v[1:]
+        elif tail.startswith("^") or head.endswith(("^", "/")):
+            v, sign = number(value, where=plain), None
+            if tex and head and not head.endswith("\\, "):
+                v = "\\, " + v
+        else:
+            front = coefficient.match(text, start, at)
+            if front:
+                sign, negative, start = None, False, front.end()
+            if negative:
+                value = -value
+            v = number(value, tex and negative and not (sign and sign["sign"] == "-"))
+            if negative and not sign:
+                v = "-" + v
+            head = text[start:at]
+            if head:
+                head = head[:-1] if not tex else head.rstrip().removesuffix("\\,").rstrip()
+                v += gap + head
+            elif tex and tail.strip() and not tail.startswith(" \\, "):
+                tail = " \\," + tail if tail.startswith(" ") else gap + tail
+            at = start
+        rest = tail + text[end:]
+        if sign and negative:
+            # (a sum's sign, or that at the beginning, takes in the number's)
+            i, unary = sign.start(), text[sign.end():sign.end() + 1] != " "
+            flipped = "+" if sign["sign"] == "-" else "-"
+            text = text[:i] + ("" if unary and flipped == "+" else flipped) + text[i + 1:at] + v + rest
+        else:
+            text = text[:at] + v + rest
     return text
-
-
-def _product_start(text):
-    """Where the last product of a LaTeX text begins."""
-    depth = 0
-    for i in range(len(text) - 1, -1, -1):
-        c = text[i]
-        depth += (c in ")}]") - (c in "({[")
-        if depth < 0 or not depth and c in "+-=<>,":
-            break
-        if not depth and text.startswith(("\\neq", "\\leq", "\\geq"), i):
-            i += 3
-            break
-    else:
-        return 0
-    return i + 1 + (text[i + 1:i + 2] == " ")
 
 
 # rewritten from public sources: Sage 10.10 printed answers, DECISIONS-10 §§2–4
@@ -367,7 +380,7 @@ def _algebraic_call(op, args):
         if not isinstance(args[0], _AlgebraicWire):
             return result
         if op == "latex":
-            return [_placed(result[0], args[0], op).replace(" + -", " - ")]
+            return [_placed(result[0], args[0], op)]
         return [_reduce_atoms(_with_atoms(result[0], args[0].atoms)), *result[1:]]
     atoms = _atoms_in(args)
     result = [_with_atoms(t, atoms) for t in _engine(op, *args)]

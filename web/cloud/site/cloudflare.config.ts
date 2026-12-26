@@ -157,8 +157,7 @@ export default defineConfig({
               // label), no secret of its own, so no deploy workflow change; who may enroll: reviewed here, never a
               // secret, as sync's test accounts are.  REMOTE_ACCOUNTS: the end-to-end check's synthetic account, and
               // the owner's Sagebrush account on DEV (the id DEV's WorkOS sign-in gave it): comma-separated, as
-              // web/cloud/remote/server.ts allowed() reads it; web/cloud/site/test-remote-accounts.mjs checks who may
-              // enroll and who may not)
+              // the routes read it; they have ended (web/cloud/remote/server.ts), and nothing reads it now)
               REMOTE_CHAL_DERIVE: bindings.text("session-hkdf-v1"),
               REMOTE_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
               // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): its objects, one per host; the WebSockets one

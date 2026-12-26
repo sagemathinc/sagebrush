@@ -315,9 +315,9 @@ const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
   /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
-  // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
-  // (web/notebook/test-pair-runner.mjs), and what it imports)
-  /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
+  // (the page's own modules that test_pairing.py's remote tests run under bun: the page's proofs,
+  // engine/py/remote_test_signer.mjs)
+  /^web\/notebook\/remote-client\.js$/,
   /^src\/wave-policy\.ts$/,
   // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
   /^bench\/core\//,
@@ -356,6 +356,9 @@ const optionalPaths = [/^optional\//, /^\.github\/workflows\/optional\.yml$/];
 const workflowOrBuild = matches(workflowOrBuildPaths);
 const runtime = matches(runtimePaths);
 const webChange = matches(webPaths);
+// (the released agent's recorded package, which web/workspace/test-agent-release.mjs compares the page's verbs and
+// permission digest with, in web-runner: that job, and none of the page's browser groups)
+const releasedAgent = matches([/^engine\/py\/fixtures\/sagebrush-agent[^/]*$/]);
 const modeChange = matches(modePaths);
 // (the CPython package's own Python, its sources under engine/py/python/ and its tests engine/py/test_*.py, is
 // built and run by engine-cpython (cpythonPaths), plus checks when named there:
@@ -380,7 +383,7 @@ const fallback = files.some((file) => !knownPaths.some((pattern) => pattern.test
 // is the unknown-path fallback, which selects checks already)
 const benchLockInputPaths = [/^engine\/(?:.*\/)?Cargo\.toml$/, /^bench\/(?:.*\/)?Cargo\.(?:toml|lock)$/];
 const node = full || workflowOrBuild || runtime || webChange || matches(numericCorpusPaths) || checksPythonTest || matches(benchLockInputPaths) || fallback;
-const web = full || workflowOrBuild || runtime || webChange || fallback;
+const web = full || workflowOrBuild || runtime || webChange || releasedAgent || fallback;
 const modes = full || workflowOrBuild || runtime || modeChange || fallback;
 const engineSmoke = full || workflowOrBuild || engineChange || fallback;
 // (every run that isn't a pull request builds: a master push publishes its own build, a track/** push uses its
@@ -508,7 +511,7 @@ const webMatrix = WEB_BUCKETS
   .map(([name, groups]) => ({ name, groups: groups.filter((g) => webGroups.includes(g)).join(" ") }))
   .filter((job) => job.groups);
 // (web-runner: the runner, the workspace, the board frame and the notebook's merges)
-const webRunner = web && (webRuntime || inArea("board") || inArea("workspace") || suiteJobs.has("web-runner"));
+const webRunner = web && (webRuntime || inArea("board") || inArea("workspace") || releasedAgent || suiteJobs.has("web-runner"));
 const webWorkspace = web && (allWeb || inArea("workspace"));
 const webExport = webWorkspace || (web && suiteJobs.has("web-export"));
 const webLookalike = webWorkspace || (web && suiteJobs.has("web-lookalike"));

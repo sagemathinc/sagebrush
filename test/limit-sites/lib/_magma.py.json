@@ -160,6 +160,11 @@
   "owner": "Magma compatibility",
   "reason": "Admit the sequence length before materializing a range as separate return values"
  },
+ "lib/_magma.py :: Factorial :: raise _arg_error(\"Factorial\", \"Argument 1 (%d) is too large\" % n) #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Magma 2.18-5's own error for n >= 2^30, in its words"
+ },
  "lib/_magma.py :: FourDescent :: except NotImplementedError as e: #0": {
   "class": "coverage",
   "owner": "elliptic curves/descent"
