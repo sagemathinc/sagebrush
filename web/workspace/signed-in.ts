@@ -104,9 +104,9 @@ const setDoubt = (d: Doubt | null) => { put(DOUBT_KEY, d && JSON.stringify(d)); 
 export async function doubtHere(id: string, asked: number): Promise<void> {
   if (!olderThanKnown(asked) || signedInHere() === (await accountHash(id))) setDoubt({ id, asked });
 }
-/** Whether what is `owner`'s here is out of sight for that: another account was read, and no answer to what was asked since
- *  has come (which ends it: setSignedInHere, nothing else does). */
-export const doubted = (owner: string): boolean => { const d = doubt(); return !!d && d.id !== owner; };
+/** Whether what is `owner`'s here is out of sight for that: another account was read, and no answer has come to what was asked
+ *  since. (When it was asked counts, never when it came: one asked for before may come late.) */
+export const doubted = (owner: string): boolean => { const d = doubt(); return !!d && d.id !== owner && lastAsked() <= d.asked; };
 /** A time kept here that is later than now is from before the clock was set back: it makes no answer out of date. */
 const past = (t: number, now: number): number => (t <= now ? t : 0);
 const lastRead = (now = Date.now()): number => past(turns().at(-1)?.read ?? 0, now);
