@@ -269,7 +269,7 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   fill(COPY_MAX, (i) => said("note", nid(i), note({ description: `n${i}` })));
   const P = await again(), wrote = await tries(() => P.copy.make("note", nid(COPY_MAX), note({ description: "One more" }), "person")), came = await P.copy.add([said("note", nid(COPY_MAX), note({ description: "x" }))], "hostA"), no = await tries(() => P.copy.vouch(X.key, false));
   ok(P.copy.ids().length === COPY_MAX + 1 && /holds the records it can/.test(wrote) && came.refused.length === 1 && no === "yes", "a full copy: nothing more is written or taken, but a browser is still said not to be the person's", [P.copy.ids().length, wrote, came, no]);
-  fill(WORDS_MAX - 1, (i) => ({ v: 2, kind: "browser", of: X.key, after: [], n: i + 2, by: { key: P0.key.key }, data: { mine: false }, sig: "A".repeat(86) }));
+  fill(WORDS_MAX - 1, (i) => ({ v: 2, kind: "browser", of: X.key, after: [], n: i + 9, by: { key: P0.key.key }, data: { mine: false }, sig: "A".repeat(86) }));
   const Q = await again();
   ok(Q.copy.ids().length === COPY_MAX + WORDS_MAX && /holds the records it can/.test(await tries(() => Q.copy.vouch(X.key, true))), `…of those ${WORDS_MAX}`, Q.copy.ids().length);
 }

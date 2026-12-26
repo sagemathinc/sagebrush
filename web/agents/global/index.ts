@@ -1,7 +1,7 @@
 // The global memory's and board's part of the page (/agents/global.js, loaded by page/global.ts): the copy, what carries it to the
 // person's hosts, and what answers the window and the agents.
 import { signKey } from "../../workspace/hostlink/sign-key";
-import { isSigned } from "../../../host/src/global/records";
+import { inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
 import { openCarry } from "./carry";
 import { openCopy } from "./copy";
@@ -27,10 +27,14 @@ export async function openGlobal() {
     /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
     here() {
-      const l = [...copy.rows()].map((r) => ({ from: r.from, at: r.since ?? r.got, ...r.rec })).filter((r) => !r.from && (r.kind === "note" || r.kind === "post")).sort((a, b) => Number(isSigned(b.by)) - Number(isSigned(a.by)) || b.at - a.at);
-      const each = new Map<string, (typeof l)[number]>();
-      for (const r of l) { const k = `${r.of} ${r.data.post ?? ""}`; if (!each.has(k)) each.set(k, r); }
-      const all = [...each.values()], notes = all.filter((r) => r.kind === "note").length;
+      const l = [...copy.rows()].map((r) => ({ from: r.from, at: r.since ?? r.got, id: r.id, ...r.rec })).filter((r) => !r.from && (r.kind === "note" || r.kind === "post"));
+      const each = new Map<string, (typeof l)[number]>(), signed = (r: { by: Rec["by"] }) => Number(isSigned(r.by));
+      // (of each its latest version, as its records say: a signed one if there is any)
+      for (const r of l) {
+        const k = `${r.of} ${r.data.post ?? ""}`, was = each.get(k);
+        if (!was || signed(r) > signed(was) || (signed(r) === signed(was) && inOrder([copy.get(was.id)!, copy.get(r.id)!])[1].id === r.id)) each.set(k, r);
+      }
+      const all = [...each.values()].sort((a, b) => signed(b) - signed(a) || b.at - a.at), notes = all.filter((r) => r.kind === "note").length;
       return { notes, posts: all.length - notes, words: all.map((r) => (r.kind === "note" ? String(r.data.description) : [r.data.title, String(r.data.text).trim()].filter(Boolean).join(": "))) };
     },
     /** The person says that what was written here is theirs: also what a key this browser had before signed. */

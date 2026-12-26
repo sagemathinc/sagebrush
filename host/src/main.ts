@@ -228,10 +228,12 @@ export function startHost(o: HostOptions) {
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
+  let placed: ReturnType<typeof openGlobal>["place"] | undefined, shared: ((id: string) => boolean) | undefined;
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
   // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
   const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });
   const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], known: knownSecrets, log });
+  placed = global.place;
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
@@ -241,7 +243,7 @@ export function startHost(o: HostOptions) {
   const hostKeys = loadKeys(o.dir, log);
   const person = withSigned(openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log }), global);
   const globalBoard = bridgeBoard({ global, board: () => board, me: globalMe, log });
-  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
   globalBoard.start();
   const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
@@ -344,7 +346,8 @@ export function startHost(o: HostOptions) {
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
-    registerMemoryVerbs(verbs, memory, globalNotes.has);
+    shared = globalNotes.shared;
+    registerMemoryVerbs(verbs, memory, globalNotes.has, globalNotes.trouble);
     registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }) });
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
@@ -459,7 +462,7 @@ export function startHost(o: HostOptions) {
   const t = transport!, c = chats!;
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
-  const garden = makeGardener({ mem: memory, checker, log });
+  const garden = makeGardener({ mem: memory, checker, log, place: global.place });
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {

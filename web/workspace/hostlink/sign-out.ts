@@ -422,7 +422,9 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
   const p = leaving(), was = ownerNow();
   // (its own deletion was done, and nobody has been seen signed in since: what's written for all agents, and on no host, was
   //  written signed out. It stays, and the next one to sign in is asked whose it is)
-  const since = was === null && p?.gone && (await onlyHere()) && (await keepOnlyHere());
+  const since = was === null && !!p?.gone && (await onlyHere());
+  // (not known, as the storage gives no answer: nothing goes, and it's asked again)
+  if (since === null || (since && !(await keepOnlyHere()))) return false;
   if (stamp() !== at) return "changed";
   // (another tab has done it: what is here now was paired since)
   if (p || (from !== undefined && was !== null)) {
@@ -462,10 +464,14 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   if (stamp() !== at) return "changed";
   // (a sign-out begun: whose the hosts were, till it's over)
   const p = leaving(), kept = ownerNow(), was = kept ?? (p?.of || null), other = was !== null && was !== id;
+  // (its deletion was done, so what's written for all agents, and on no host, was written signed out: as in `settled`)
+  const since = kept === null && !!p?.gone && !copyWaits() && (await onlyHere());
+  if (since === null || (since && !(await keepOnlyHere()))) return false;
+  if (stamp() !== at) return "changed";
   if (other) {
     forgetNow(id);
     const now = stamp();
-    if (!(await deleteAll(true))) return false;
+    if (!(await deleteAll(true, since || undefined))) return false;
     if (stamp() !== now) return "changed";
   }
   // (what waits for one account goes as another one is here)
@@ -477,14 +483,15 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
     copySettled();
   }
   // (none known before: what was written here till now, nobody was signed in for)
-  if (was === null && links.unmarked?.waits) links.unmarked.id = id;
-  else if (was === null && !copyWaits() && links.unmarked?.id !== id) {
+  const nobodys = was === null || since;
+  if (nobodys && links.unmarked?.waits) links.unmarked.id = id;
+  else if (nobodys && !copyWaits() && links.unmarked?.id !== id) {
     // (a full storage: it waits in this page all the same, and no owner is kept either, so the next page asks again)
     try { localStorage.setItem(COPY_WHOSE, "1"); } catch { links.unmarked = { id, waits: true }; }
     try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
-  if (kept !== id && !(was === null && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
+  if (kept !== id && !(nobodys && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
   if (of === id) try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
   links.kept = { id, at: Date.now() };

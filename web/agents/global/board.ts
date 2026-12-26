@@ -7,6 +7,7 @@
 //   - What an agent of this page posts is stamped with this browser and its chat, whatever its call says.
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../../../host/src/board/kept";
 import { cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "../../../host/src/board/words";
+import { everywhere } from "../../../host/src/global/everywhere";
 import { boardOf, CLAIM_MS, type GBy, type GPost, type GThread, type Kept, type PostData } from "../../../host/src/global/records";
 import type { R } from "../../../host/src/memory/read";
 import { hasCredential } from "../../../host/src/secrets";
@@ -62,18 +63,20 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   const waiting = (t: GThread) => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !same(q.by, p.by)));
   const holds = (p: GPost) => p.by === "person" && !p.ended && (p.until === undefined || p.until > now());
   const list = (states: readonly State[] = SHOW.open) => [...all().values()].filter((t) => states.includes(stateOf(t))).sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : -1));
+  /** …in the order every copy has them in, as an agent is given them; the latest first */
+  const latest = (l: GThread[]) => everywhere([...l].sort((a, b) => a.updated - b.updated || (a.id < b.id ? -1 : 1)), (t) => copy.place(t.id)?.[1], (t) => t.id).reverse();
   const memory = { all: () => [...notes.all().values()], get: (id: string) => notes.get(id) };
   const kept = (p: GPost) => (p.decided ? keptNote(memory, p) : undefined);
   function search(query: string): { thread: GThread; post: GPost }[] {
     const q = [...words(query)].slice(0, 20), hits: { thread: GThread; post: GPost; score: number }[] = [];
     if (!q.length) return [];
-    for (const t of all().values()) {
+    for (const t of latest([...all().values()])) {
       const title = t.title.toLowerCase(), left = new Set(q.filter((w) => !title.includes(w)));
       let best = t.posts[0], most = 0;
       for (const p of t.posts) { const x = p.text.toLowerCase(), n = q.filter((w) => x.includes(w)); for (const w of n) left.delete(w); if (n.length > most) { most = n.length; best = p; } }
       if (!left.size) hits.push({ thread: t, post: best, score: q.filter((w) => title.includes(w)).length });
     }
-    return hits.sort((a, b) => b.score - a.score || b.thread.updated - a.thread.updated);
+    return hits.sort((a, b) => b.score - a.score);
   }
   function badWords(text: unknown, title?: unknown): string | null {
     if (typeof text !== "string" || !text.trim()) return "a post needs a text";
@@ -109,7 +112,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     if (t && t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one`);
     const title = t ? undefined : line(i.title!);
     // (sent again as its answer was lost: the one there is)
-    for (const x of t ? [t] : all().values()) { const p = x.posts.find((q) => q.by === "person" && !q.ended && q.text === i.text && now() - (at2(x.id, q.id) ?? q.at) < AGAIN_MS && q.until === i.until); if (p && (t || x.title === title)) return { ok: true, t: x, p }; }
+    for (const x of t ? [t] : all().values()) { const p = x.posts.find((q) => q.by === "person" && !q.ended && q.text === i.text && copy.tick() - (at2(x.id, q.id) ?? 0) < AGAIN_MS && q.until === i.until); if (p && (t || x.title === title)) return { ok: true, t: x, p }; }
     const id = t?.id ?? newId("t"), post = newId("p");
     await copy.make("post", id, { post, ...(title ? { title } : {}), kind: "note", text: i.text, ...(i.until !== undefined ? { until: i.until } : {}) } satisfies PostData, "person");
     return { ok: true, ...findPost(post, id)! };
@@ -127,6 +130,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   const done = (id: string, is: boolean) => guarded<{ t: GThread }>(async () => {
     if (!get(id)) return no("there's no such thread");
     if (!!get(id)!.done !== is) await copy.make("done", id, is ? {} : { open: true }, "person");
+    if (!!get(id)!.done !== is) return no("it changed as you pressed: look again");
     return { ok: true, t: get(id)! };
   });
   /** What the person makes of a rule an agent suggests: kept, it's a decision of theirs in memory (host/src/verbs/board.ts). */
@@ -203,7 +207,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     const c = t.claim, mine = !!c && isMine(c.by, chat), why = tooMany(chat);
     if (why) return no(why);
     if (release ? !mine : c && !mine) return no(release ? "it isn't claimed by you" : `${named(c!.by, chat)} has it (their claim lapses ${until(c!.until)} unless they post): reply there, or take something else`);
-    await copy.make("claim", t.id, release ? { release: true } : {}, { conversation: chat });
+    await copy.make("claim", t.id, release ? { release: true } : mine ? { on: true } : {}, { conversation: chat });
     return { ok: true, ...(release ? {} : { until: get(t.id)!.claim?.until ?? now() + CLAIM_MS }) };
   });
   const agentDone = (chat: string, id: unknown, text: unknown) => guarded<{ t: GThread }>(async () => {
@@ -216,6 +220,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     // (both or neither: tried again, the result would be there twice)
     const by = { conversation: chat }, [made] = await copy.makeAll([{ kind: "post", of: t.id, data: { post: newId("p"), kind: "note", text: text as string } satisfies PostData, by }, { kind: "done", of: t.id, data: {}, by }], true);
     if ("why" in made) throw new Error(made.why);
+    if (!get(t.id)!.done) return no("your result is there, but the thread didn't end: read it (board_read)");
     return { ok: true, t: get(t.id)! };
   });
 
@@ -266,7 +271,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
         if (a.before !== undefined) return err("board_read: before goes with thread");
         const show = (a.show as string | undefined) ?? "open";
         if (!Object.hasOwn(SHOW, show)) return err("board_read: show is one of open, unclaimed, done, quiet, all");
-        const l = list(SHOW[show]), what = show === "all" ? "" : `${show} `;
+        const l = latest(list(SHOW[show])), what = show === "all" ? "" : `${show} `;
         return { text: l.length ? `The message board's ${what}threads (${QUOTED}):\n${l.slice(0, LISTED).map((t) => `- ${head(t, chat)}`).join("\n")}${l.length > LISTED ? `\n(the latest ${LISTED} of ${l.length}: board_search finds the others)` : ""}` : `There are no ${what}threads on the message board.` };
       }
     }
@@ -293,7 +298,8 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     }
     if (anew) for (const id of Object.keys(had)) had[id] = 0;
     let left = INSTRUCTIONS_BUDGET, later = 0;
-    for (const { t, p } of [...ts.values()].flatMap((t) => t.posts.filter((p) => holds(p) && had[p.id] !== p.version && own.get(p.id)?.t.id === t.id).map((p) => ({ t, p }))).sort((a, b) => a.p.at - b.p.at)) {
+    const due = [...ts.values()].flatMap((t) => t.posts.filter((p) => holds(p) && had[p.id] !== p.version && own.get(p.id)?.t.id === t.id).map((p) => ({ t, p })));
+    for (const { t, p } of everywhere(due, (x) => copy.place(`${x.t.id} ${x.p.id}`)?.[0], (x) => x.p.id)) {
       const s = `- ${p.id}, in thread ${t.id}${t.posts[0].by === "person" ? ` ${JSON.stringify(line(t.title))}` : " (an agent started it: board_read shows what this answers)"}, ${age(p.at)}, ${FOR}${ends(p)}${had[p.id] ? " (CHANGED: this replaces what you were given)" : had[p.id] === 0 ? " (you may have had this before: don't do again what you've done)" : ""}:\n${quoted(p.text)}`;
       if (now1.length && s.length > left) { later++; continue; }
       left -= s.length; had[p.id] = p.version; now1.push(s);
@@ -309,13 +315,13 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
    *  there's no room for comes with the next message.) */
   function afresh(chat: string): string { const s = forMessage(chat, true); started(chat, true); return s.trim(); }
   function news(chat: string, from: number | undefined): string {
-    if (from === undefined) { const l = list(); return l.length ? block(l.slice(0, DIGEST_LINES).map((t) => head(t, chat)), l.length - DIGEST_LINES, "The message board now") : ""; }
-    const ls: { mine: boolean; at: number; text: string }[] = [];
-    for (const t of all().values()) {
+    if (from === undefined) { const l = latest(list()); return l.length ? block(l.slice(0, DIGEST_LINES).map((t) => head(t, chat)), l.length - DIGEST_LINES, "The message board now") : ""; }
+    const ls: { mine: boolean; text: string }[] = [];
+    for (const t of latest([...all().values()])) {
       const after = Math.max(from, read.get(chat)?.get(t.id) ?? 0), fresh = t.posts.filter((p) => (at2(t.id, p.id) ?? 0) > after && p.by !== "person" && !isMine(p.by, chat)), last = fresh.at(-1);
-      if (last) ls.push({ mine: t.posts.some((p) => isMine(p.by, chat)) || (!!t.claim && isMine(t.claim.by, chat)), at: last.at, text: `${head(t, chat)}\n  ${fresh.length === 1 ? "" : `${fresh.length} new posts, the last by `}${named(last.by, chat)}: ${few(last.text)}` });
+      if (last) ls.push({ mine: t.posts.some((p) => isMine(p.by, chat)) || (!!t.claim && isMine(t.claim.by, chat)), text: `${head(t, chat)}\n  ${fresh.length === 1 ? "" : `${fresh.length} new posts, the last by `}${named(last.by, chat)}: ${few(last.text)}` });
     }
-    ls.sort((a, b) => Number(b.mine) - Number(a.mine) || b.at - a.at);
+    ls.sort((a, b) => Number(b.mine) - Number(a.mine));
     return ls.length ? block(ls.slice(0, DIGEST_LINES).map((l) => l.text), ls.length - DIGEST_LINES, "New on the message board since the last message") : "";
   }
   /** That message's turn began, so what it was given counts as told; or it didn't, and the next one brings it. */

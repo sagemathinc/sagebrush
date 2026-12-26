@@ -1,0 +1,106 @@
+// A host's notes for every host beside the records of them (host/src/global/memory.ts): those from before there were
+// records, as it starts once, again, or stopped in the middle; a disk that takes no more; one that can't be a record; a
+// handoff; and an upload with both kinds undone.
+//   bun host/test/test-global-start.mjs
+// ci: checks.1 order=63 runner=bun
+import { chmodSync, cpSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { bridgeMemory } from "../src/global/memory.ts";
+import { openGlobal } from "../src/global/store.ts";
+import { openMemory } from "../src/memory/store.ts";
+import { check, tempHome } from "./kit.mjs";
+
+const { ok, done } = check("global-start");
+const home = tempHome(), macKey = new Uint8Array(32).fill(3), P = { by: "person" }, a = { by: "agent", conversation: "a".repeat(16) }, b = { by: "agent", conversation: "b".repeat(16) };
+/** The host's memory with its records, as main.ts opens them; `spoil` is given the records first. */
+function start(dir, spoil) {
+  const logs = [], log = (s) => logs.push(s);
+  let bridge;
+  const memory = openMemory({ dir: join(dir, "memory"), host: "lite", macKey, log, place: (id) => global.place(id), shared: (id) => bridge?.shared(id) ?? true, handleExists: () => true, mayHandOff: () => true }), global = openGlobal({ dir: join(dir, "global"), macKey, signers: () => [], log });
+  spoil?.(global);
+  bridge = bridgeMemory({ global, memory, me: () => ({ host: "hosth000", name: "lite" }), log });
+  return { memory, global, bridge, logs };
+}
+const state = (s) => JSON.stringify([...s.memory.all()].sort((x, y) => (x.id < y.id ? -1 : 1)).map((n) => [n.id, n.description, n.body, n.provenance, n.author.by, !!n.pinned, !!n.approved, !!n.archived, n.superseded_by ?? null, n.scope]));
+const copied = (from, name) => { cpSync(from, join(home, name), { recursive: true }); return join(home, name); };
+const full = () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+
+// ================= from before there were records
+const base = join(home, "base"), N = {};
+{
+  // (without records, a host said itself what replaces what)
+  const M = openMemory({ dir: join(base, "memory"), host: "lite", macKey, shared: () => false }), w = (x, who) => { const r = M.write({ scope: "global", body: "", ...x }, who); if (!r.ok) throw new Error(r.why); return r.note.id; }, c = (id, x) => { const r = M.change(id, x, P); if (!r.ok) throw new Error(r.why); };
+  N.pinned = w({ kind: "decision", description: "Pinned by the person", body: "Use blue." }, P); c(N.pinned, { pinned: true });
+  N.first = w({ kind: "decision", description: "Tabs" }, P); N.second = w({ kind: "decision", description: "Spaces", replaces: N.first }, P);
+  N.guide = w({ kind: "brief", name: "guide", description: "A guide", body: "original" }, a); c(N.guide, { approve: true });
+  N.newer = w({ kind: "brief", name: "guide", description: "A guide", body: "replacement", replaces: N.guide }, P);
+  N.hidden = w({ kind: "fact", description: "Hidden" }, a); c(N.hidden, { archived: true });
+  N.here = M.write({ kind: "decision", scope: "host", description: "This host only", body: "" }, P).note.id; c(N.here, { pinned: true });
+  for (let i = 0; i < 20; i++) w({ kind: "fact", description: `Fact ${i}` }, i % 2 ? P : a);
+}
+const one = start(copied(base, "one")), want = state(one), s = new Set(["global", "host"]);
+{
+  const n = (k) => one.memory.get(N[k]);
+  const away = (k) => !!(n(k).archived || n(k).superseded_by);
+  ok(away("first") && !away("second") && away("guide") && !away("newer") && away("hidden") && !one.memory.index(s, a).includes("Tabs"), "one that was replaced on this host stays away: its agents aren't given both", [["first", "second", "guide", "newer", "hidden"].map(away), one.memory.index(s, a)]);
+  ok(!n("pinned").pinned && n("pinned").provenance === "relayed" && !one.memory.standing(s).includes("Pinned by the person") && one.memory.standing(s).includes("This host only") && n("here").pinned, "one pinned here is no pin on every host till they say so there; this host's own stays pinned");
+  ok([1, 2].every(() => state(start(join(home, "one"))) === want), "started again, twice: the same");
+  const differs = [];
+  for (let stop = 0; stop < 27; stop += 2) {
+    const d = copied(base, `stop${stop}`);
+    let i = 0;
+    const make = (mk) => (...x) => { if (i++ >= stop) throw Object.assign(new Error("stopped"), { stop: true }); return mk(...x); };
+    start(d, (g) => { g.make = make(g.make); });
+    if (state(start(d)) !== want) differs.push(stop);
+  }
+  ok(!differs.length, "stopped at any note of them: the next start ends the same", differs);
+}
+
+// ================= a disk that takes no more
+{
+  const d = copied(base, "full"), S = start(d, (g) => { g.make = full; });
+  ok(S.memory.all().length === one.memory.all().length && /26 notes for every host are on that one only/.test(S.bridge.trouble()) && S.logs.filter((x) => /until its disk takes them/.test(x)).length === 1, "a full disk: the host starts with all its notes, says it once in its log, and in the page", [S.memory.all().length, S.bridge.trouble(), S.logs]);
+  ok(state(start(d)) === want, "…and the next start with room ends as if there had been");
+  if (process.getuid?.() !== 0) {
+    const r = copied(base, "locked"), L = start(r, () => chmodSync(join(r, "global", "records"), 0o500));
+    ok(L.memory.all().length === one.memory.all().length && L.bridge.trouble(), "a folder that can't be written: it starts too", L.logs);
+    chmodSync(join(r, "global", "records"), 0o700);
+    ok(state(start(r)) === want, "…and the next start puts it right");
+  }
+  let no = false;
+  const R = start(copied(base, "while"), (g) => { const mk = g.make; g.make = (...x) => (no ? full() : mk(...x)); });
+  no = true; const w1 = R.memory.write({ kind: "fact", scope: "global", description: "Written with no room", body: "" }, a), was = R.bridge.trouble(), none = R.global.of(w1.note.id).length;
+  no = false; R.memory.write({ kind: "fact", scope: "global", description: "Written with room again", body: "" }, a);
+  ok(w1.ok && /it couldn't be saved/.test(w1.warn) && /a note for every host is on that one only/.test(was) && !none && R.global.of(w1.note.id).length === 1 && R.bridge.trouble() === null, "written while there's no room: kept, with a word of it; and shared with the next one there is room for", [w1.warn, was, none, R.bridge.trouble()]);
+}
+
+// ================= what isn't in a record
+{
+  const S = start(join(home, "own")), M = S.memory, conv = "c".repeat(16), ant = { ...a, handle: "ant" }, given = (m) => m.forTurn(conv, "ship", s, { handle: "bee" });
+  const one1 = M.write({ kind: "handoff", scope: "global", to: "bee", description: "Ship Monday", body: "" }, ant), two = M.write({ kind: "handoff", scope: "global", to: "bee", description: "Ship Tuesday", body: "", replaces: one1.note?.id }, ant);
+  ok(two.ok && !two.warn && given(M).includes("Ship Tuesday") && !given(M).includes("Ship Monday") && !given(start(join(home, "own")).memory).includes("Ship Monday"), "a handoff written anew: only the newer one is given, after a start too", [one1, two]);
+  // (as large as a note may be, but not as a record: this host's alone)
+  const large = { kind: "lesson", scope: "global", body: "\u4e2d".repeat(15_900), triggers: Array.from({ length: 10 }, (_, i) => `${i}${"\u4e2d".repeat(59)}`) };
+  const big = M.write({ ...large, description: "Too large, one" }, a), small = M.write({ kind: "lesson", scope: "global", description: "Smaller", body: "", triggers: ["x"], replaces: big.note.id }, a);
+  ok(/the others don't get it/.test(big.warn) && !S.global.of(big.note.id).length && small.ok && !small.warn && M.get(big.note.id).superseded_by === small.note.id, "one too large for the others, written anew by its agent: replaced here, as no record can say it", [big.warn, small.warn]);
+  const big2 = M.write({ ...large, description: "Too large, two", triggers: large.triggers.map((x) => `b${x.slice(0, 58)}`) }, a), other = M.write({ kind: "lesson", scope: "global", description: "Smaller two", body: "", triggers: ["y"], replaces: big2.note.id }, b);
+  ok(other.ok && /is on this host only/.test(other.warn) && /ask them to hide it/.test(other.warn) && !/once the person confirms/.test(other.warn), "…by another agent: it's told what the person can do, not of a confirmation there is none for", other.warn);
+  const T = start(join(home, "own")).memory;
+  ok([1, 2].every(() => { const m = start(join(home, "own")).memory; return m.get(big.note.id).archived && !m.get(big2.note.id).archived && !m.get(small.note.id).superseded_by; }), "…and so after a start, and another", [T.get(big.note.id), T.get(big2.note.id)].map((x) => [x.archived, x.superseded_by]));
+}
+
+// ================= an upload from before, with notes of both kinds
+{
+  const d = join(home, "upload"), M = openMemory({ dir: join(d, "memory"), host: "lite", macKey }), r = await M.importNotes([{ kind: "fact", scope: "host", description: "For this host", body: "" }], {}), h = r.made[0];
+  // (such an upload can't be made any more: the log's entry as it was then)
+  const g = M.write({ kind: "fact", scope: "global", description: "For every host", body: "" }, P).note.id, log = join(d, "memory", "changes.json"), was = JSON.parse(readFileSync(log, "utf8")), of = (x) => (Array.isArray(x) ? x : Object.values(x).find(Array.isArray));
+  of(was).find((e) => e.id === r.entry).changes.push({ id: g, before: null, after: M.get(g) });
+  writeFileSync(log, JSON.stringify(was));
+  const S = start(d), u = await S.memory.undoImport(r.entry);
+  ok(u.ok && S.memory.get(h).archived && !S.memory.get(g).archived && /1 of its notes is for every host/.test(u.warn), "undone: this host's is put away, and it says that the other is hidden under Every host", u);
+  of(was).find((e) => e.id === r.entry).changes.shift();
+  writeFileSync(log, JSON.stringify(was));
+  const v = await start(d).memory.undoImport(r.entry);
+  ok(!v.ok && /under Every host/.test(v.why), "…with none of this host's left in it: refused, with where to do it", v);
+}
+done();

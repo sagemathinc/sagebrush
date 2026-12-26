@@ -4,6 +4,7 @@
 //   bun host/test/test-global-clocks.mjs [seed]
 // ci: checks.1 order=62 runner=bun
 import { webcrypto } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { idOf, openGlobal } from "../src/global/store.ts";
 import { afterOf, boardOf, CLAIM_MS, currentOf, inOrder, isSigned, notesOf, textOf, tips, trustedKeys } from "../src/global/records.ts";
@@ -70,8 +71,8 @@ async function round(seed) {
   out.order = [...ofs.note, ...ofs.th].every((of) => { const l = inOrder(now.filter((k) => k.rec.of === of)); return l.every((k, i) => l.slice(i + 1).every((x) => !before(k).has(x.id))); });
   out.last = ofs.note.every((of) => { const l = now.filter((k) => k.rec.of === of), c = currentOf(l), mine = l.filter((k) => k.person); return !mine.length || (c.person && mine.every((k) => !before(k).has(c.id))); });
   out.ends = [...boardOf(now, -Infinity)].every(([of, t]) => {
-    const l = now.filter((k) => k.rec.of === of), said = l.filter((k) => k.person && k.rec.kind === "post"), firsts = [...new Set(said.map((k) => k.rec.data.post))].map((p) => inOrder(said.filter((k) => k.rec.data.post === p))[0]), opens = l.filter((k) => k.person && k.rec.kind === "done" && k.rec.data.open);
-    const holds = l.some((k) => k.rec.kind === "done" && !k.rec.data.open && (k.person || !isSigned(k.rec.by)) && [...firsts, ...opens].every((p) => before(k).has(p.id)));
+    const l = now.filter((k) => k.rec.of === of), said = l.filter((k) => k.person && k.rec.kind === "post"), words = [...new Set(said.map((k) => k.rec.data.post))].map((p) => inOrder(said.filter((k) => k.rec.data.post === p))).map((v) => (v.at(-1).rec.data.ended ? v[0] : v.at(-1))), opens = l.filter((k) => k.person && k.rec.kind === "done" && k.rec.data.open);
+    const holds = l.some((k) => k.rec.kind === "done" && !k.rec.data.open && (k.person || !isSigned(k.rec.by)) && [...words, ...opens].every((p) => before(k).has(p.id)));
     return holds === !!t.done && (!t.done || !t.claim);
   });
   return out;
@@ -121,6 +122,25 @@ all((x) => x.ends, "a thread is done where an end comes after all the person sai
   await put("done", { open: true });
   ok(claim && later && later.rec.after.length === 16 && boardOf(G.all(), T0).get(of) && !boardOf(G.all(), T0).get(of).done, "sixty posts that say they're the last don't keep the person from opening it again");
   G.make("claim", of, {}, b); ok(boardOf(G.all(), T0).get(of).claim?.by.conversation === b.conversation, "…nor an agent from claiming it then", tips(G.of(of)).length);
+}
+// ---- numbers, names and what a file says
+{
+  const p = await browser(), q = await browser(), who = (host, conversation = "a") => ({ host, name: `the ${host}`, conversation: conversation.repeat(16) }), of = "mfqz1234-00000021", rec = (n, by, after = [], d = `n${n}`) => ({ v: 2, kind: "note", of, after, n, by, data: { kind: "fact", description: d, body: "" } });
+  const dir = join(home, "nums"), open = () => openGlobal({ dir, macKey: new Uint8Array(32).fill(7), signers: () => [p.key], now: () => T0 }), G = open();
+  // (what it names hasn't come: its own number says where it goes)
+  const early = rec(3, who("hostA")), late = rec(9, who("hostA"), ["f".repeat(40)]);
+  G.add([late, early]);
+  ok(inOrder([...G.of(of)]).map((k) => k.rec.n).join() === "3,9" && G.make("note", of, { kind: "fact", description: "next", body: "" }, who("hostB")).rec.n === 10, "one that names what never came goes by its number, and the next one made is above all of them");
+  // (a version by the person, among agents' and those of a browser nobody knows)
+  const mine = await p.sign(rec(4, { key: p.key }, [], "mine")), theirs = await q.sign(rec(20, { key: q.key }, [], "not known"));
+  G.add([mine, theirs]);
+  const l = G.of(of), a = afterOf("note", { key: p.key }, l), b = afterOf("note", who("hostA"), l), kind = (id) => { const k = G.get(id); return isSigned(k.rec.by) ? (k.person ? "mine" : "unknown") : k.rec.by.host; };
+  ok(a.after.map(kind).join() === "mine,unknown" && b.after.map(kind)[0] === "hostA" && b.after.every((id) => !isSigned(G.get(id).rec.by)), "what the person says of a note names their own version first, and none of an agent's; an agent's names its own first, and none that's signed", [a.after.map(kind), b.after.map(kind)]);
+  G.add([{ ...rec(5, who("hostC")) }], "hostA", [-7 * D]);
+  ok([...G.all()].every((k) => k.since <= T0), "one that is said to be younger than nothing has come now");
+  const files = join(dir, "records"), f = readdirSync(files)[0], x = JSON.parse(readFileSync(join(files, f), "utf8")), n = G.count();
+  writeFileSync(join(files, f), JSON.stringify({ ...x, since: x.since - D }));
+  ok(open().count() === n - 1, "a file of the host's with another time in it isn't one it wrote: left out");
 }
 // ---- a browser taken back
 {

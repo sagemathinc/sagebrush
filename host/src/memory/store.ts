@@ -33,7 +33,7 @@ import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
-import { BRIEF_NAME, byAge, cutLine, DESC_MAX, EVERY, fingerprintOf, HANDLE_RE, ID_RE, IMPORT_MAX, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
+import { BRIEF_NAME, cutLine, DESC_MAX, EVERY, fingerprintOf, forEvery, HANDLE_RE, ID_RE, IMPORT_MAX, inTurn, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, type Places, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
 export * from "./read.ts";
 
@@ -126,7 +126,7 @@ export function dec(text: string): Note | null {
   for (const k of ["replaces", "superseded_by"] as const) if (n[k] !== undefined && (typeof n[k] !== "string" || !ID_RE.test(n[k]!))) return null;
   for (const k of ["pinned", "archived", "private", "claims", "imported", "signed"] as const) if (n[k] !== undefined && typeof n[k] !== "boolean") return null;
   if (n.upload !== undefined && (typeof n.upload !== "string" || !/^[0-9a-z]{1,40}$/.test(n.upload))) return null;
-  if (n.beside !== undefined && (!Array.isArray(n.beside) || !n.beside.every((b) => b && okStr(b.description, DESC_MAX) && okStr(b.body, NOTE_MAX) && Number.isFinite(b.at) && (b.archived === undefined || b.archived === true)))) return null;
+  if (n.beside !== undefined && (!Array.isArray(n.beside) || !n.beside.every((b) => b && okStr(b.description, DESC_MAX) && okStr(b.body, NOTE_MAX) && (b.triggers === undefined || (Array.isArray(b.triggers) && b.triggers.every((t) => okStr(t, 60)))) && Number.isFinite(b.at) && (b.archived === undefined || b.archived === true)))) return null;
   if (n.mac !== undefined && (typeof n.mac !== "string" || !/^[0-9a-f]{64}$/.test(n.mac))) return null;
   if (n.to !== undefined && (typeof n.to !== "string" || !HANDLE_RE.test(n.to))) return null;
   if (n.from !== undefined && (typeof n.from !== "string" || !HANDLE_RE.test(n.from))) return null;
@@ -183,6 +183,10 @@ export type MemoryOptions = {
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): a note carrying one is
    *  refused; one shorter than 16 characters is masked in its text */
   known?: () => readonly string[];
+  /** whether a note for every host is on the others too, or can be (global/memory.ts): not one that's too large for that */
+  shared?: (id: string) => boolean;
+  /** where a note for every host stands among them (global/store.ts, place) */
+  place?: Places;
   /** whether a handle names an agent the person has (a handoff's `to`) */
   handleExists?: (handle: string) => boolean;
   /** whether an agent's conversation may hand off to a handle (it has a handle and they share a tag: messages.ts) */
@@ -205,6 +209,8 @@ export function openMemory(o: MemoryOptions) {
   const macOk = (n: Note) => { if (!o.macKey) return true; if (!n.mac) return false; const a = Buffer.from(macOf(n), "hex"), b = Buffer.from(n.mac, "hex"); return a.length === b.length && timingSafeEqual(a, b); };
   mkdirSync(notesDir, { recursive: true, mode: 0o700 });
   const notes = new Map<string, Note>();
+  /** whether a note is this host's alone, so what replaces it is said here: else the records say it */
+  const here = (n: Note) => !forEvery(n) || o.shared?.(n.id) === false;
   for (const f of readdirSync(notesDir)) {
     if (!f.endsWith(".md")) continue;
     const id = f.slice(0, -3);
@@ -219,7 +225,7 @@ export function openMemory(o: MemoryOptions) {
   for (const n of [...notes.values()]) {
     const old = n.replaces ? notes.get(n.replaces) : undefined;
     const by: Who = n.author.by === "person" ? { by: "person" } : { by: "agent", conversation: n.source?.conversation ?? "" };
-    if (old && old.scope !== "global" && !n.untrusted && !old.superseded_by && supersedesAtOnce(old, by)) {
+    if (old && !forEvery(old) && !n.untrusted && !old.superseded_by && supersedesAtOnce(old, by)) {
       try { save(supersededBy(old, n.id, now())); } catch (e) { log(`[memory] ${old.id} couldn't be marked superseded: ${(e as Error).message}`); }
     }
   }
@@ -329,7 +335,7 @@ export function openMemory(o: MemoryOptions) {
     if (input.private !== undefined && typeof input.private !== "boolean") return { ok: false, why: "private is true or false" };
     let replaces = typeof input.replaces === "string" ? input.replaces : undefined;
     if (kind === "brief") {
-      replaces ??= [...notes.values()].filter((x) => x.kind === "brief" && x.name === name && x.scope === scope && !x.superseded_by && !x.archived).sort(byAge).at(-1)?.id;
+      replaces ??= inTurn([...notes.values()].filter((x) => x.kind === "brief" && x.name === name && x.scope === scope && !x.superseded_by && !x.archived), o.place).at(-1)?.id;
     }
     let to: string | undefined;
     if (kind === "handoff") {
@@ -392,10 +398,11 @@ export function openMemory(o: MemoryOptions) {
     // (the note it replaces stays, marked superseded: never deleted. A confirmed one is superseded by a relayed one only
     //  once the person confirms it. Of those for every host the records say it (global/memory.ts), and have by now)
     if (old && !notes.get(old.id)!.superseded_by) {
-      if (old.scope !== "global" && supersedesAtOnce(old, who)) {
+      if (here(old) && supersedesAtOnce(old, who)) {
         try { const o2 = supersededBy(old, n.id, t); if (save(o2)) warns.push(`in the note it replaces, ${MASKED}`); tell(o2); }
         catch (e) { warns.push(`the note it replaces couldn't be marked yet (${(e as Error).message}); it will be at the host's next start`); }
-      } else warns.push(`it replaces ${old.id} only once the person confirms it${supersedesAtOnce(old, who) ? "" : ` (that note is ${old.author.by === "person" ? "the person's" : old.provenance === "confirmed" || old.pinned || old.approved ? "one the person vouched for" : old.edits?.length ? "one the person edited" : "another conversation's"})`}`);
+      } else if (forEvery(old) && here(old)) warns.push(`${old.id} is on this host only, so the person can't confirm there that this replaces it: ask them to hide it in the Memory window`);
+      else warns.push(`it replaces ${old.id} only once the person confirms it${supersedesAtOnce(old, who) ? "" : ` (that note is ${old.author.by === "person" ? "the person's" : old.provenance === "confirmed" || old.pinned || old.approved ? "one the person vouched for" : old.edits?.length ? "one the person edited" : "another conversation's"})`}`);
     }
     if (kind === "lesson" && !triggers.length) warns.push("it has no triggers, so it's found by search but not shown at the moment it matters; give triggers (a command, or edit:<part of a path>) with replaces to add them");
     if (kind === "task" && !n.pr) warns.push("a task note with no pr isn't tied to its work; give pr: {repo, number} with replaces");
@@ -500,29 +507,32 @@ export function openMemory(o: MemoryOptions) {
   /** An upload undone: what it made is put away, but for what was changed since, which is the person's now. A little at a
    *  time, so the host goes on with its other work however many there are. One that stopped midway goes on when it's
    *  undone again. */
-  async function undoImport(id: string): Promise<R<{ entry: LogEntry }>> {
+  async function undoImport(id: string): Promise<R<{ entry: LogEntry; warn?: string }>> {
     let e = history.find((x) => x.id === id);
     if (!e || e.action !== "import") return { ok: false, why: `no upload ${id.slice(0, 40)} in the log` };
     if (e.undone) return { ok: false, why: "it was already undone" };
     if (undoing.has(id)) return { ok: false, why: "it's being undone now" };
     undoing.add(id);
     const changes: LogEntry["changes"] = [], breath = breather();
-    let stopped = "";
+    let stopped = "", pages = 0;
     try {
       // (a last part of the upload may come meanwhile: it's read again each time)
       for (let at = 0; at < e.changes.length; at++, await breath(), e = history.find((x) => x.id === id) ?? e) {
         const c = e.changes[at], n = notes.get(c.id);
-        if (!n || n.archived || n.version !== c.after?.version) continue;
+        if (!n || n.archived) continue;
+        // (only the page has the person's word on these)
+        if (!here(n)) { pages++; continue; }
+        if (n.version !== c.after?.version) continue;
         const after = { ...n, archived: true, version: n.version + 1, updated: now() };
         try { save(after); } catch (err) { stopped = (err as Error).message; break; }
         // (the notes themselves are in their files, and an undo isn't undone: only which they were)
         changes.push({ id: c.id, before: null, after: null });
         tell(after);
       }
-      if (!changes.length) return { ok: false, why: stopped ? `it couldn't be saved: ${stopped}` : "every note of it was changed or put away since" };
+      if (!changes.length) return { ok: false, why: stopped ? `it couldn't be saved: ${stopped}` : pages ? EVERY : "every note of it was changed or put away since" };
       const entry: LogEntry = { id: `c-${randomBytes(6).toString("hex")}`, at: now(), action: "undo", summary: `undid: ${e.summary}`, changes, undoes: id };
       try { writeLog([...history.map((x) => (x.id === id && !stopped ? { ...x, undone: now() } : x)), entry]); } catch (err) { log(`[memory] an undo wasn't written to the log: ${(err as Error).message}`); }
-      return stopped ? { ok: false, why: `${changes.length} of its notes are put away, the rest couldn't be saved: ${stopped}. Undo it again to go on` } : { ok: true, entry };
+      return stopped ? { ok: false, why: `${changes.length} of its notes are put away, the rest couldn't be saved: ${stopped}. Undo it again to go on` } : { ok: true, entry, ...(pages ? { warn: `${pages} of its notes ${pages === 1 ? "is" : "are"} for every host: hide ${pages === 1 ? "it" : "them"} under Every host` } : {}) };
     } finally { undoing.delete(id); }
   }
   /** Notes from a file the person chose. What a file says of who confirmed or approved a note is the person's word only
@@ -656,7 +666,7 @@ export function openMemory(o: MemoryOptions) {
   }
 
   const reader = openReader({
-    all: () => [...notes.values()], now, fingerprint,
+    all: () => [...notes.values()], now, fingerprint, place: o.place,
     checks: { line: (c, results) => scrubCredentials(renderCheck(c, results?.get(checkKey(c)) ?? o.checker?.last(c), "  ", o.showPath), low), refresh: (cs) => o.checker?.refresh(cs) },
     shown,
   });
@@ -674,7 +684,7 @@ export function openMemory(o: MemoryOptions) {
     /** Notes, and entries of the change log, as whoever reads them is shown them. All that's given here otherwise (get,
      *  all, changes, onChange, what a change made) is as it's kept, for the host itself. */
     shown: fresh(shown), shownAll: fresh((l: readonly Note[]) => l.map(shown)), shownEntries: fresh((l: readonly LogEntry[]) => l.map(shownEntry)),
-    get: (id: string) => notes.get(id),
+    get: (id: string) => notes.get(id), place: (id: string) => o.place?.(id),
     /** the gardener's rewrites (memory/gardener.ts), through the change log, undone exactly like the person's edits */
     garden: (summary: string, changes: LogEntry["changes"], key: string) => apply({ action: "garden", by: "gardener", summary, changes, key }),
     all: () => [...notes.values()],

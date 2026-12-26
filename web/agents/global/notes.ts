@@ -3,7 +3,7 @@
 // memory window's verbs, answered here as a host answers them. For the agents in this page: tools.ts.
 //   - The person's word is signed here, by what they press in the page; an agent's never is.
 //   - Undo needs no log of its own: the versions of a note are all here, and one is put back as a new version.
-import { byAge, cutLine, DESC_MAX, fingerprintOf, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, sameTriggers, triggersOf, wordsOf } from "../../../host/src/memory/read";
+import { cutLine, DESC_MAX, fingerprintOf, inTurn, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, sameTriggers, triggersOf, wordsOf } from "../../../host/src/memory/read";
 import { agentOf, currentOf, dataOf, inOrder, isSigned, type Kept, type NoteData, notesOf } from "../../../host/src/global/records";
 import { hasCredential } from "../../../host/src/secrets";
 import { type Copy, hashOf } from "./copy";
@@ -19,7 +19,7 @@ export const newId = (t: number) => `${t.toString(36)}-${Array.from(crypto.getRa
 export function openNotes(copy: Copy, now: () => number = Date.now) {
   let seen = -1, notes = new Map<string, Note>();
   const all = () => { if (seen !== copy.rev) { notes = notesOf(copy.all()); seen = copy.rev; } return notes; };
-  const reader = openReader({ all: () => [...all().values()], now, fingerprint: (n) => hashOf(fingerprintOf(n)) });
+  const reader = openReader({ all: () => [...all().values()], now, fingerprint: (n) => hashOf(fingerprintOf(n)), place: copy.place });
   const no = (why: string) => ({ ok: false as const, why });
   /** The person's next version of a note, signed. */
   const sign = (n: Note) => copy.make("note", n.id, dataOf(n, true, now(), agentOf(copy.of(n.id))), "person");
@@ -34,7 +34,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     for (const k of ["checks", "pr", "private", "to"]) if (input[k] !== undefined) return no(`${k} is for a note on a host: the page can't look things up there`);
     if (hasCredential(JSON.stringify([description, body, w.name, triggers]))) return no(SECRET);
     const m = all(), cur = [...m.values()].filter((n) => !n.archived && !reader.replaced(n));
-    const replaces = typeof input.replaces === "string" && input.replaces ? input.replaces : kind === "brief" ? cur.filter((n) => n.kind === "brief" && n.name === w.name).sort(byAge).at(-1)?.id : undefined, old = replaces ? m.get(replaces) : undefined;
+    const replaces = typeof input.replaces === "string" && input.replaces ? input.replaces : kind === "brief" ? inTurn(cur.filter((n) => n.kind === "brief" && n.name === w.name), copy.place).at(-1)?.id : undefined, old = replaces ? m.get(replaces) : undefined;
     if (replaces && !old) return no(`no note ${replaces.slice(0, 40)} to replace`);
     if (old && old.kind !== kind) return no(`a new version keeps its note's kind (${old.kind})`);
     const dup = cur.find((n) => n.kind === kind && n.id !== replaces && n.description.toLowerCase() === description.toLowerCase());
@@ -121,7 +121,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   });
   const upload = openUpload(copy, { all, noteAt }, now);
   return {
-    ...reader, all, get: (id: string) => all().get(id), write, edit, change,
+    ...reader, all, get: (id: string) => all().get(id), place: copy.place, write, edit, change,
     archive,
     changes, undo,
     importNotes: upload.importNotes, confirmAll: upload.confirmAll, uploadedHere: upload.uploadedHere,

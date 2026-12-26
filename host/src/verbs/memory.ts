@@ -71,7 +71,7 @@ const deviceOf = (ctx: CallContext | undefined) => { const p = ctx?.peer, c = ct
 const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? undefined : int0(o, "version", 1, Number.MAX_SAFE_INTEGER));
 
 /** shared: whether a note is on every host, and in the page (global/memory.ts) */
-export function registerMemoryVerbs(t: VerbTable, mem: Memory, shared: (id: string) => boolean = () => false) {
+export function registerMemoryVerbs(t: VerbTable, mem: Memory, shared: (id: string) => boolean = () => false, trouble: () => string | null = () => null) {
   /** Refused if the note isn't the version the person read any more, or is for every host. */
   const asRead = (id: string, version: number | undefined, hide = false) => { const n = mem.get(id); if (n && version !== undefined && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); if (n && forEvery(n) && !(hide && !shared(id))) refused(EVERY); };
   t.register({
@@ -86,12 +86,13 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, shared: (id: stri
       const every = mem.all(), all = every.filter((n) => (p.archived || !n.archived) && n.id > p.after && n.updated >= p.since).sort((a, b) => (a.id < b.id ? -1 : 1));
       const notes = [];
       let bytes = 0;
-      for (const n of mem.shownAll(all.slice(0, p.max))) {
+      for (const n0 of mem.shownAll(all.slice(0, p.max))) {
+        const at = mem.place(n0.id)?.[0], n = at === undefined ? n0 : { ...n0, place: at };
         const k = JSON.stringify(n).length;
         if (notes.length && bytes + k > PAGE_BYTES) break;
         notes.push(n); bytes += k;
       }
-      return { notes, more: notes.length < all.length, count: every.length, versions: every.reduce((x, n) => x + n.version, 0) };
+      return { notes, more: notes.length < all.length, count: every.length, versions: every.reduce((x, n) => x + n.version, 0), ...(trouble() ? { trouble: trouble() } : {}) };
     },
   });
   t.register({
@@ -121,7 +122,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, shared: (id: stri
   t.register({
     name: "memory.undo",
     params: (raw) => { const e = str(obj(raw), "entry", { max: 40 }); if (!/^c-[0-9a-f]{12}$/.test(e)) refused("entry: a change log entry's id"); return { entry: e }; },
-    handler: async (p) => { if (mem.changes().find((x) => x.id === p.entry)?.changes.some((c) => forEvery(mem.get(c.id) ?? {}))) refused(EVERY); const r: R<{ entry: LogEntry; warn?: string }> = mem.isImport(p.entry) ? await mem.undoImport(p.entry) : mem.undo(p.entry); return r.ok ? { entry: mem.shownEntries([r.entry])[0], ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: async (p) => { if (!mem.isImport(p.entry) && mem.changes().find((x) => x.id === p.entry)?.changes.some((c) => forEvery(mem.get(c.id) ?? {}))) refused(EVERY); const r: R<{ entry: LogEntry; warn?: string }> = mem.isImport(p.entry) ? await mem.undoImport(p.entry) : mem.undo(p.entry); return r.ok ? { entry: mem.shownEntries([r.entry])[0], ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.import",

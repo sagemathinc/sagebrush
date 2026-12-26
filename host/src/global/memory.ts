@@ -4,7 +4,7 @@
 //   - Only a browser's signature is the person's word. So they change such a note in the page, never through one host
 //     (verbs/memory.ts), and a file of this host's that says they confirmed one is an agent's note, which waits for them.
 //   - Not in a record: a note's checks and its PR (they'd be looked up with another host's sign-in), and handoffs.
-import { type Note, OWN_WORD } from "../memory/read.ts";
+import { inTurn, type Note, OWN_WORD } from "../memory/read.ts";
 import type { Memory } from "../memory/store.ts";
 import { agentOf, currentOf, dataOf, type Kept, notesOf, type Said } from "./records.ts";
 import type { Global } from "./store.ts";
@@ -41,6 +41,10 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
       }
     } finally { adopting = was; }
   }
+  /** notes whose record the disk didn't take (full, say): made with the next one it does take, or at the next start */
+  const left = new Set<string>();
+  let told = false;
+  const again = () => { for (const id of [...left]) { const n = memory.get(id); if (!n) left.delete(id); else { put(n); if (left.has(id)) return; } } told = false; };
   /** A note of this host's as a record, if there's anything new in it; or why it can't be one. */
   function put(n: Note): string | undefined {
     if (!mine(n)) return;
@@ -49,10 +53,16 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     const was = agentOf(l), conv = n.source?.conversation, me = o.me();
     const by: Said = was && was.host === me.host ? was : { ...me, ...(conv && /^[\w.-]{1,100}$/.test(conv) ? { conversation: conv } : {}), ...(n.from ? { handle: n.from } : {}) };
     let no: string | undefined;
-    global.make("note", n.id, dataOf(n, false, n.updated), by, n.updated, (why) => { no = why; });
+    try { global.make("note", n.id, dataOf(n, false, n.updated), by, n.updated, (why) => { no = why; }); } catch (e) {
+      left.add(n.id);
+      if (!told) log(`[global] notes for every host stay on this one until its disk takes them: ${(e as Error).message}`);
+      told = true;
+      return `it couldn't be saved: ${(e as Error).message}`;
+    }
+    left.delete(n.id);
     return no;
   }
-  memory.onChange((n) => { if (adopting || !mine(n)) return; const why = put(n); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
+  memory.onChange((n) => { if (adopting || !mine(n)) return; const why = put(n); if (left.size && !left.has(n.id)) again(); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
   global.onChange((came) => {
     link(came);
     if (came.some((k) => k.rec.kind === "browser")) return sync();
@@ -60,8 +70,11 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     if (ids.length) sync(ids);
   });
   link(global.all());
-  // (as the host starts: what was written before there were records, or as it stopped)
-  for (const n of memory.all()) if (mine(n) && !global.of(n.id).length) {
+  // (as the host starts: what was written before there were records, or as it stopped.
+  //  In the order they were written. One that was replaced here is put away: what replaced it is only an agent's word
+  //  now, and both would count)
+  for (const n0 of inTurn(memory.all())) if (mine(n0) && !global.of(n0.id).length) {
+    const n: Note = n0.superseded_by ? { ...n0, archived: true } : n0;
     // (also where it can't be a record: too large, say)
     adopting = true;
     try { memory.adopt(byAgent(n)); } catch (e) { log(`[global] ${n.id}: ${(e as Error).message}`); } finally { adopting = false; }
@@ -71,5 +84,9 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   return {
     /** Whether there's a record of a note, so the page has it too. */
     has: (id: string) => global.of(id).length > 0,
+    /** …or will be, once the disk takes it. */
+    shared: (id: string) => left.has(id) || global.of(id).length > 0,
+    /** what keeps this host from taking part in what's for every host, for the person; or null */
+    trouble: () => (left.size ? `${left.size === 1 ? "a note" : `${left.size} notes`} for every host ${left.size === 1 ? "is" : "are"} on that one only, as its disk took no more (it's full, or can't be written)` : null),
   };
 }
