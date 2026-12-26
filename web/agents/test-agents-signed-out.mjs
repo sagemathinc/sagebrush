@@ -1,4 +1,4 @@
-// ci: web-hosts.1 order=51 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=7 runner=bun chrome
 // Signed out while the Agents page is open (page/signed-out.ts), in headless Chrome on the built page, with a real host
 // (host/src/main.ts, stand-ins for its agents) and this test's answer for who is signed in: the page says so by itself,
 // the host's chats are nowhere in it, in any tab nor in one opened then, its connections are closed, and nothing is
