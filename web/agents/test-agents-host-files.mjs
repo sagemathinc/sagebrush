@@ -659,6 +659,20 @@ try {
 
       const inProj = async (P, name) => { if (!(await P.until(`!!${row(name)}`, 4000).catch(notYet))) await P.press(row("proj/")); await P.until(`!!${row(name)}`, 15000); };
       const forget = (name) => ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("${name}")).forEach((k) => localStorage.removeItem(k)), true)`);
+      // (a page just loaded shows an open folder's rows from before: they stay there while its host is asked for them again)
+      {
+        const X = await anotherTab(); await inProj(X, "notes.txt"); await sleep(1500); await X.die();
+        const call0 = VerbTable.prototype.call; let held = 0;
+        VerbTable.prototype.call = async function (name, raw, ctx) { if (name === "fs.list" || name === "fs.page") { held++; await sleep(600); } return call0.call(this, name, raw, ctx); };
+        try {
+          const Y = await anotherTab(`{ const has = () => [...document.querySelectorAll("#side-files-body .ft-row")].some((r) => (r.dataset.path ?? "").endsWith("/proj/notes.txt")); window.had = 0; window.gone = 0; setInterval(() => { if (has()) had++; else if (had) gone++; }, 10); }`);
+          for (let i = 0; i < 60 && held < 2; i++) await sleep(100);
+          await sleep(1500);
+          const [had, gone] = await Y.ev("[had, gone]");
+          await Y.die();
+          ok("HF-rows-stay", held >= 2 && had > 50 && gone === 0, "a page just loaded: an open folder's files stay in the tree while its host lists them again", { held, had, gone });
+        } finally { VerbTable.prototype.call = call0; }
+      }
       // (renamed to a kind whose view can't take the text, and back while a copy's name is still being looked for: every one
       //  is taken, each asked for on a slow line)
       {

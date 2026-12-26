@@ -735,8 +735,11 @@ export function createFiles(hooks: TreeHooks) {
 
   function entriesOf(place: string, path: string, off: boolean): Entry[] | "loading" | { error: string } | null {
     const l = lists.get(k(place, path));
-    if (off || !l) { const kk = kept.lists[k(place, path)]; return kk ? kk.entries : off ? null : "loading"; }
-    return l === "loading" ? "loading" : "error" in l ? l : l.entries;
+    const kk = kept.lists[k(place, path)];
+    if (off || !l) return kk ? kk.entries : off ? null : "loading";
+    // (what's known of it from before stays until its list is here; a large one says how much it's loading)
+    if (l === "loading") return kk?.entries.length && !bigSeen[k(place, path)] ? kk.entries : l;
+    return "error" in l ? l : l.entries;
   }
   function buildRows(): Row[] {
     const out: Row[] = [];
