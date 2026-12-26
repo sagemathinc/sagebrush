@@ -104,6 +104,16 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
+ "lib/_matlab_optim.py :: _simplex :: if np.all(np.isfinite(zr)) and np.max(off(np.maximum(zr, 0.0))) < np.max(off(zs)): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.maximum, which keeps a nonnegative variable's rounding at 0; not a limit"
+ },
+ "lib/_matlab_optim.py :: _simplex :: off = lambda z: np.abs(M @ z - rhs) / np.maximum(np.abs(M) @ np.abs(z) + np.abs(rhs), 1e-300) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.maximum, which keeps a divisor from being 0; not a limit"
+ },
  "lib/_matlab_optim.py :: _simplex :: status 0 optimal, 1 infeasible, 2 unbounded (x is then a point and a direction), 3 stopped at MaxIterations pivots. Each variable becomes nonnegative #0": {
   "class": "none",
   "owner": "matlab",
@@ -118,6 +128,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _simplex :: zs = np.maximum(zr, 0.0) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.maximum, which keeps a nonnegative variable's rounding at 0; not a limit"
  },
  "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
   "class": "none",
