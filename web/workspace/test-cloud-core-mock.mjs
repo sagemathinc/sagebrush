@@ -97,9 +97,24 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
       b.put(back);
       await repo.loadIndex(back.index, b.fetch);
       ok(dec.decode(await repo.read(await repo.snapshot(back.snapshot, b.fetch), "back", b.fetch)) === "xxx", "a file of an earlier snapshot, gone since");
-      ok(await kindOf(edit([{ ...to("z", "a"), of: "0".repeat(64) }])) === "MissingBlob", "of a snapshot that isn't there: MissingBlob");
+      ok((await kindOf(edit([{ ...to("z", "a"), of: "0".repeat(64) }]))) === "MissingBlob" && (await kindOf(edit([{ ...to("z", "a"), of: "missing" }]))) === "MissingBlob", "of a snapshot that isn't there: MissingBlob");
+      // (one whose packs only its own index names, which isn't loaded: the file would be one nobody can read)
+      await repo.loadIndex(back.index.filter((i) => !one.index.includes(i)), b.fetch);
+      const old = [{ ...to("again", "old/x"), of: one.snapshot }];
+      ok((await kindOf(edit(old, { id: back.snapshot }))) === "MissingBlob", "a file of an earlier snapshot whose index isn't loaded: refused");
+      await repo.loadIndex(back.index, b.fetch);
+      const again = await edit(old, { id: back.snapshot });
+      b.put(again);
+      const fresh = await core.openWithKey(made.config, made.key);
+      await fresh.loadIndex(again.index, b.fetch);
+      ok(dec.decode(await fresh.read(await fresh.snapshot(again.snapshot, b.fetch), "again", b.fetch)) === "xxx", "…with it loaded: taken, and a fresh reader reads it");
+      // (what else an object of the caller's has isn't sent)
+      const more = await edit([{ ...to("moved", "a"), write: false }, del("a")], { id: one.snapshot });
+      b.put(more);
+      await repo.loadIndex(more.index, b.fetch);
+      ok(dec.decode(await repo.read(await repo.snapshot(more.snapshot, b.fetch), "moved", b.fetch)) === "A", "a change with a field of another's: only the known ones count");
       const bad = [];
-      for (const c of [[to("z", "none")], [to("z", "old")], [to("z", "a/b")], [to("z", "../a")], [{ ...to("z", "a"), bytes: enc.encode("z") }]]) bad.push(await kindOf(edit(c)));
+      for (const c of [[to("z", "none")], [to("z", "old")], [to("z", "a/b")], [to("z", "../a")], [{ ...to("z", "a/"), of: "0".repeat(64) }], [{ ...to("z", "a"), of: "0".repeat(64), bytes: enc.encode("z") }], [{ ...to("z", "a"), bytes: enc.encode("z") }]]) bad.push(await kindOf(edit(c)));
       bad.push(await kindOf(edit([to("z", "a")], null)));
       ok(bad.every((k) => k === "Unsupported"), `what isn't a file of the base is refused: ${bad}`);
     }
@@ -119,6 +134,25 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
       const packs = new Set(w.objects.filter((o) => o.role === "data").map((o) => o.key));
       const sizes = [...packs].filter((k) => asked.includes(k)).map((k) => b.m.get(k)?.length ?? 0);
       ok(sizes.every((n) => n < 1024 * 1024), "without fetching its contents", sizes);
+    }
+    // (several index files made one: read by it alone as by them all)
+    {
+      const w = await core.openWithKey(made.config, made.key), snaps = [];
+      let at = null, index = [];
+      for (let i = 0; i < 5; i++) {
+        const st = await w.edit(at, [{ path: `m${i}`, bytes: enc.encode(`text ${i}`), mtime_ms: i }], b.fetch, { device: "dev-a", time_ms: i + 1 });
+        b.put(st); index = st.index; at = await w.snapshot(st.snapshot, b.fetch); snaps.push(at);
+      }
+      const bytes = await w.mergeIndex(index.slice(0, 4), b.fetch), id = await sha256(bytes);
+      const loaded = await w.edit(at, [{ path: "m0", bytes: enc.encode("text 4"), mtime_ms: 9 }], b.fetch, { device: "dev-a", time_ms: 9 });
+      ok(index.length === 5 && index.every((x, i) => loaded.index[i] === x), "index files made one: what is loaded stays as it is");
+      const reader = await core.openWithKey(made.config, made.key);
+      const fetch = async (key, range) => (key === `index/${id}` ? bytes : index.slice(0, 4).some((x) => key.endsWith(x)) ? Promise.reject(Object.assign(new Error("gone"), { status: 404 })) : b.fetch(key, range));
+      await reader.loadIndex([index[4], id], fetch);
+      let good = true;
+      for (const [n, sn] of snaps.entries()) for (let i = 0; i <= n; i++) good &&= dec.decode(await reader.read(sn, `m${i}`, fetch)) === `text ${i}`;
+      ok(good, "…and every version is read by the one, the others gone");
+      ok(await kindOf(reader.mergeIndex([index[4], index[0]], fetch)) === "MissingBlob", "…one that isn't there is MissingBlob");
     }
     ok(await kindOf(core.openWithKey(made.config, made.key.slice(0, 63))) === "BadKey", "a key of another length is BadKey");
     const flipped = made.key.slice(); flipped[0] ^= 1;

@@ -109,9 +109,8 @@ function endOnExit() {
   for (const s of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(s, () => process.exit(128 + constants.signals[s]));
 }
 
-/** The variables the agent isn't given: those that send it to another endpoint or provider (ENDPOINT_VARS in
- *  engine/py/python/sagebrush/remote/agent_runtime.py; test-real-smoke.mjs checks that each is here), and an API key or
- *  token used in place of the account Claude Code is signed in to. */
+/** The variables the agent isn't given: those that send it to another endpoint or provider (test-real-smoke.mjs
+ *  checks that each is here), and an API key or token used in place of the account Claude Code is signed in to. */
 const NOT_GIVEN = ["ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL",
   "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "OPENAI_BASE_URL", "OPENAI_API_BASE",
   "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];

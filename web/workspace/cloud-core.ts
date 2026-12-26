@@ -25,8 +25,8 @@ export interface Change {
   path: string; // "/"-separated, relative to the volume root, no leading "/"
   bytes: Bytes | null;
   /** A file of the snapshot `of` (absent: the base, whatever this batch does to the file) whose contents, time and mode
-   *  `path` is to have; `bytes` is null then. None of its data is fetched or sent. No such file there is Unsupported, no
-   *  such snapshot MissingBlob, and nothing is staged. */
+   *  `path` is to have; `bytes` is null then. None of its data is fetched or sent. No such file there is Unsupported; no
+   *  such snapshot, or one whose index isn't loaded here (loadIndex, with the base's), MissingBlob; nothing is staged then. */
   from?: string;
   of?: string;
   mtime_ms: number; // an integer (negative is before 1970); a fraction is Unsupported
@@ -75,6 +75,8 @@ export interface Repo {
   /** Replaces the loaded index with these files. A successful edit() adds its own new index file to the loaded set, so a
    *  next edit() on the same repo keeps naming it; call loadIndex with HEAD's list after any push that didn't commit. */
   loadIndex(indexIds: string[], fetch: Fetch): Promise<void>;
+  /** One index file that says what all of these say, for HEAD to name in their place. What is loaded stays as it is. */
+  mergeIndex(indexIds: string[], fetch: Fetch): Promise<Bytes>;
   snapshot(id: string, fetch: Fetch): Promise<Snapshot>;
   list(snap: Snapshot, dir: string, fetch: Fetch): Promise<Node[]>;
   read(snap: Snapshot, path: string, fetch: Fetch): Promise<Bytes>;

@@ -49,7 +49,7 @@
    "class": "EXEMPT",
    "why": "ops only (dropVersions logged, with the view it was asked in, read from meta): no source row changed"
   },
-  "workspace/api.ts|1|const gone: Entry[] = await inTx(this.ws, withSync(...RELEASE_STORES, \"entries\", \"ops\", \"fileBytes\", \"trash\"), \"readwrite\", async (tx) => {": {
+  "workspace/api.ts|1|const gone: Entry[] = await inTx(this.ws, withSync(...RELEASE_STORES, ...VIEW_READ, \"entries\", \"ops\", \"fileBytes\", \"trash\"), \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "emptyTrash: log() per entry removed; its bytes released in the same transaction"
   },
@@ -57,15 +57,15 @@
    "class": "TOKEN",
    "why": "a board's row deleted on purge: boardRowWrite(null)"
   },
-  "workspace/api.ts|2|await inTx(this.ws, withSync(\"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
+  "workspace/api.ts|1|await inTx(this.ws, withSync(...VIEW_READ, \"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "remove: log()"
   },
-  "workspace/api.ts|3|await inTx(this.ws, withSync(\"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
+  "workspace/api.ts|2|await inTx(this.ws, withSync(...VIEW_READ, \"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "forget: log()"
   },
-  "workspace/api.ts|4|await inTx(this.ws, withSync(\"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
+  "workspace/api.ts|2|await inTx(this.ws, withSync(\"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "releaseKept: a first visit's notebook begins to sync, its create with log()"
   },
@@ -185,11 +185,11 @@
    "class": "READ-ONLY",
    "why": "the rebuild's capture: entries READ into its journal, never written"
   },
-  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\", \"syncIndex\", \"outbox\", \"fileBytes\", \"versions\", \"versionBytes\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
-   "why": "the rebuild's done: D11 control rows only (RW, MAPS, queue) in entries, no entry row"
+   "why": "the rebuild's done: D11 control rows only (RW, MAPS, queue) in entries, no entry row; the bytes only read, for a conflict's text kept in meta (sync-nocopy.ts)"
   },
-  "workspace/sync-rebuild.ts|1|return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "a rebuild's view page: applyView, each change with logServer()"
   },
@@ -197,7 +197,7 @@
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes (no entry names them) deleted"
   },
-  "workspace/sync-rebuild.ts|2|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "the announce's ack: the D11 RW reservation row only"
   },
@@ -213,7 +213,7 @@
    "class": "EXEMPT",
    "why": "a replay's plan dropped: D11 control rows only (RW, MAPS, queue)"
   },
-  "workspace/sync-replay.ts|1|await inTx(w.ws, META, \"readwrite\", async (tx) => { tx.objectStore(META).put(n, markerKey(ns)); });": {
+  "workspace/sync-replay.ts|1|await inTx(w.ws, META, \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",
    "why": "meta only (the replay's marker)"
   },
@@ -277,6 +277,14 @@
    "class": "TOKEN",
    "why": "a confirmed page applied through applyView: each change with logServer()"
   },
+  "workspace/sync-confirmed.ts|1|const v = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
+   "class": "TOKEN",
+   "why": "what a view couldn't place, applied again through applyView: each change with logServer()"
+  },
+  "workspace/sync-client.ts|1|return inTx(this.w.ws, META, \"readwrite\", (tx) => unplaced(tx.objectStore(META), ns));": {
+   "class": "NOT-SOURCE",
+   "why": "meta only"
+  },
   "workspace/sync-client.ts|1|await inTx(this.w.ws, META, \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",
    "why": "meta only"
@@ -313,7 +321,7 @@
    "class": "EXEMPT",
    "why": "finalize: fetchFailed recorded on the entry, content unchanged"
   },
-  "workspace/sync-fetch.ts|1|await w.locked(() => inTx(w.ws, [\"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-fetch.ts|2|await w.locked(() => inTx(w.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "noteFetchFailed: fetchFailed recorded on the entry, content unchanged"
   },
@@ -420,6 +428,38 @@
   "workspace/hostlink/device-key.ts|1|try { await req(db.transaction(STORE, \"readwrite\").objectStore(STORE).delete(ID)); } finally { db.close(); }": {
    "class": "NOT-SOURCE",
    "why": "the pairing key's one record removed from that database: no source store"
+  },
+  "workspace/hostlink/sign-key.ts|1|try { return await run(db.transaction(STORE, \"readwrite\").objectStore(STORE)); } finally { db.close(); }": {
+   "class": "NOT-SOURCE",
+   "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
+  },
+  "workspace/contents.ts|1|const done = await inTx(ws.ws, withSync(\"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "place: files of My files listed without their contents: none here to have a version of (install notes the token when they come)"
+  },
+  "workspace/contents.ts|1|for (let i = 0; i < changes.length; i += AT_ONCE) out.push(...(await ws.locked(() => inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "mark: what an entry says of the volume, its contents unchanged"
+  },
+  "workspace/contents.ts|1|out.push(...(await inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "unlist: entries whose contents aren't here, no longer listed: no content"
+  },
+  "workspace/contents.ts|1|out.push(...(await inTx(ws.ws, [\"entries\", \"fileBytes\", \"meta\", \"pins\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "letGo: a file's bytes leave this browser, the volume having the same ones: what the file is stays as it was, and its versions stay"
+  },
+  "workspace/contents.ts|1|const next = await inTx(ws.ws, found.kind === \"board\" ? withBoard(\"meta\") : [\"entries\", \"fileBytes\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "install: the contents of a file listed without them, as the volume has them (no file is while MY_FILES.listOnly is off, as here; the part that turns it on notes their token with them)"
+  },
+  "cloud/sync/marks-page.js|1|const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction(\"entries\", \"readwrite\"); f(tx.objectStore(\"entries\")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });": {
+   "class": "EXEMPT",
+   "why": "the page of a test (test-cloud-marks-page.mjs): an entry as an older build would leave it, on a workspace of its own"
+  },
+  "workspace/my-files-other.ts|1|const after = await inTx(w.ws, [\"meta\", \"entries\"], \"readwrite\", async (tx) => {": {
+   "class": "READ-ONLY",
+   "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; entries only read (which files are here, and what is still on its way)"
   }
  }
 }

@@ -103,6 +103,13 @@ class MockRepo implements Repo {
   private snaps = new Map<string, Loaded>();
 
   async loadIndex(indexIds: string[], fetch: Fetch): Promise<void> {
+    this.index = await this.blobs(indexIds, fetch);
+    this.indexIds = [...indexIds];
+  }
+  async mergeIndex(indexIds: string[], fetch: Fetch): Promise<Bytes> {
+    return json({ blobs: Object.fromEntries(await this.blobs(indexIds, fetch)) });
+  }
+  private async blobs(indexIds: string[], fetch: Fetch): Promise<Map<string, string>> {
     const next = new Map<string, string>();
     for (const id of indexIds) {
       const file = parseJson(await fetchChecked(fetch, `index/${id}`), `index/${id}`) as { blobs?: unknown } | null;
@@ -113,8 +120,7 @@ class MockRepo implements Repo {
         next.set(blob, pack);
       }
     }
-    this.index = next;
-    this.indexIds = [...indexIds];
+    return next;
   }
 
   private async load(id: string, fetch: Fetch): Promise<Loaded> {
@@ -208,8 +214,12 @@ class MockRepo implements Repo {
     // (what each `from` names, in the base: before anything is changed)
     const moved = new Map<string, Entry>();
     for (const c of last.values()) if (c.from !== undefined) {
+      if (c.bytes !== null) throw new CoreError("Unsupported", `${c.path}: both bytes and another file's`);
+      if (!validPath(c.from)) throw new CoreError("Unsupported", `no path ${c.from}`);
       const e = (c.of === undefined ? tree : (await this.load(c.of, fetch)).tree).get(c.from);
-      if (c.bytes !== null || !e) throw new CoreError("Unsupported", `${c.path}: ${e ? "both bytes and another file's" : `no file ${c.from}`}`);
+      if (!e) throw new CoreError("Unsupported", `${c.path}: no file ${c.from}`);
+      // (an earlier snapshot's file, in packs only its own index names)
+      if (e.blobs.some((b) => !this.index.has(b))) throw new CoreError("MissingBlob", `${c.path}: ${c.from}'s contents aren't in the index loaded here`);
       moved.set(c.path, { ...e, blobs: [...e.blobs] });
     }
     const isDir = (p: string) => { for (const q of tree.keys()) if (q.startsWith(p + "/")) return true; return false; };

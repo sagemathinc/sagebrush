@@ -22,9 +22,9 @@ const POST_MS = 30_000;
 const WHO_MS = 10_000;
 
 export const TITLE = "Sign out everywhere";
-export const INTRO = "This signs you out in every browser, including this one. Files already in a browser stay there.";
+export const INTRO = "This signs you out in every browser, including this one. This browser removes its copies of your computers' chats, and is no longer paired with them. Other browsers keep their copies: to remove them, open the Agents page in that browser and choose “Remove these chats from this browser”. Files already in a browser stay on that computer.";
 /** (the other browsers' pairings aren't this browser's to end, nor known here) */
-export const PAIRED = "If your other browsers are paired with computers of yours, they stay paired. To end that, forget those computers in each of those browsers.";
+export const PAIRED = "If your other browsers are paired with computers of yours, they stay paired. Through this site they can't reach them until you sign in there again. A browser that is connected to a computer directly, on that same computer, stays connected until you choose Remove for it in the computer's window. A program that uses a relay token stays connected until you revoke the token.";
 export const CHECKING = "Command-line devices, if you have any, stay signed in. Checking for them…";
 export const STAY = "These command-line devices stay signed in:";
 export const GO_TOO = "These command-line devices will be signed out too:";

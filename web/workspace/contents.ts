@@ -52,20 +52,20 @@ async function placeSome(ws: Workspace, vid: string, files: { path: string; mark
     const told: Op[] = [];
     const done = await inTx(ws.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
       const ev = await fenceCheck(tx, files.map((f) => f.path)), st = tx.objectStore("entries"), t = Date.now();
-      const folders = new Set<string>(["/"]), full = new Map<string, number>(), maxEntries = listMost(ws.limits.maxEntries), maxFolderEntries = listMost(ws.limits.maxFolderEntries);
+      const maxEntries = listMost(ws.limits.maxEntries), maxFolderEntries = listMost(ws.limits.maxFolderEntries);
+      const folders = new Set<string>(["/"]), full = new Map<string, number>(), counted = new Set<string>();
       let total: number | null = null;
-      const room = async (folder: string): Promise<"full" | "all" | null> => {
+      // (one more in `up`)
+      const more = (up: string) => { if (total !== null) total++; if (full.has(up)) full.set(up, full.get(up)! + 1); };
+      const inside = async (folder: string) => ((await req(st.getAllKeys(subtree(folder)))) as string[]).filter((k) => k.indexOf("/", folder === "/" ? 1 : folder.length + 1) === -1).length;
+      // (whether there is no room for one more in `folder`, `n` in all)
+      const lacks = async (folder: string, n: number): Promise<"full" | "all" | null> => {
         total ??= await ev.count();
-        if (total + 1 > maxEntries) return "all";
-        if (!full.has(folder)) {
-          let n = folder === "/" ? total : await req(st.count(subtree(folder)));
-          if (n + files.length > maxFolderEntries) n = ((await req(st.getAllKeys(subtree(folder)))) as string[]).filter((k) => k.indexOf("/", folder === "/" ? 1 : folder.length + 1) === -1).length;
-          full.set(folder, n);
-        }
-        if (full.get(folder)! + 1 > maxFolderEntries) return "full";
-        full.set(folder, full.get(folder)! + 1);
-        total++;
-        return null;
+        if (total + n > maxEntries) return "all";
+        if (!full.has(folder)) full.set(folder, folder === "/" ? total : await req(st.count(subtree(folder))));
+        // (counted with all that is in its folders until it matters)
+        if (full.get(folder)! >= maxFolderEntries && !counted.has(folder)) { full.set(folder, await inside(folder)); counted.add(folder); }
+        return full.get(folder)! >= maxFolderEntries ? "full" : null;
       };
       const done: Placed[] = [];
       for (const { path, mark, now } of files) {
@@ -79,17 +79,22 @@ async function placeSome(ws: Workspace, vid: string, files: { path: string; mark
           continue;
         }
         if (e) { done.push(false); continue; }
-        // (a folder of its path that isn't there takes a place too: the first of them, in the one above it)
-        const folder = parentOf(path);
-        let first = "";
-        for (let f = folder; !folders.has(f) && !(await req(st.get(f))); f = parentOf(f)) first = f;
-        const no = (first && (await room(parentOf(first)))) || (await room(folder));
+        // (each folder of its path that isn't there takes a place too, the first of them in the one above it)
+        const folder = parentOf(path), make: string[] = [];
+        for (let f = folder; !folders.has(f) && !(await req(st.get(f))); f = parentOf(f)) make.push(f);
+        const no = await lacks(make.length ? parentOf(make.at(-1)!) : folder, make.length + 1);
         if (no) { done.push(no); continue; }
-        if (!folders.has(folder)) { await ws.folders(tx, folder, told); folders.add(folder); }
+        if (!folders.has(folder)) {
+          const from = told.length;
+          await ws.folders(tx, folder, told);
+          for (const { path: f } of told.slice(from)) more(parentOf(f));
+          folders.add(folder);
+        }
         await ws.lookalike(st, path);
         const kind = kindOf(path), id = newIdent(kind);
         const next: Entry = { path, kind, created: when(mark, t), updated: when(mark, t), size: mark.size, ...(kind === "file" ? { ref: path, fid: id, rev: 0, migrated: true } : { ref: id }), ident: id, nkey: nkeyOf(path), remote: true, cloud };
         st.put(next);
+        more(folder);
         told.push(changed(next, "adopt"));
         done.push(true);
       }
@@ -171,7 +176,7 @@ export async function letGo(ws: Workspace, vid: string, files: { path: string; s
         const st = tx.objectStore("entries"), done: boolean[] = [];
         for (const { path, sha, mark } of some) {
           const e: Entry | undefined = await req(st.get(path));
-          const is = !!e && e.kind === "file" && !!e.migrated && !!e.fid && e.sha256 === sha && !e.remote && !e.missing && !e.cloud && !e.trashed && !within(path, TRASH) && !(await pinOfCurrent(tx, e.fid, sha));
+          const is = !!e && e.kind === "file" && !!e.migrated && e.blob === undefined && !!e.fid && e.sha256 === sha && !e.remote && !e.missing && !e.cloud && !e.trashed && !within(path, TRASH) && !(await pinOfCurrent(tx, e.fid, sha));
           if (is) {
             const { sha256: _, ...rest } = e, next: Entry = { ...rest, remote: true, cloud: { vid, ...mark, size: e.size ?? 0 } };
             tx.objectStore("fileBytes").delete(e.fid!);
@@ -195,8 +200,10 @@ export type Doc = { content: unknown; text: (record: unknown) => Uint8Array };
 /** `bytes`, read from the volume for the file `id` when it had the mark `was`, are its contents here from now on, if it
  *  still has that mark, wherever it is by now, in Trash too. Whether they are. The mark stays, with what they are, until the
  *  sync has them in its record. `doc`: a notebook's or a board's, read from those bytes. */
-export async function install(ws: Workspace, id: string, was: Mark, bytes: Uint8Array, doc?: Doc): Promise<boolean> {
-  const sha = await sha256Hex(bytes);
+export async function install(ws: Workspace, id: string, was: Mark, given: Uint8Array, doc?: Doc): Promise<boolean> {
+  if (given.length > ws.limits.maxFileBytes) throw new WorkspaceError("limit", `a file is at most ${ws.limits.maxFileBytes} bytes`);
+  // (its own copy: what the caller does with the buffer meanwhile isn't the file's)
+  const bytes = given.slice(), sha = await sha256Hex(bytes);
   return ws.locked(async () => {
     const find = async (tx: IDBTransaction): Promise<Entry | null> => {
       const e = await (await entriesOf(tx)).byIdent(id);

@@ -6,7 +6,8 @@
 // - Of what was sent, each is looked up in the volume's present snapshot, read afresh by a repository of its own: its list
 //   of chunks against the bytes here (cloud-core.ts holds), so nothing is downloaded again.
 // - Kept between page loads as the generation it was all looked at for, and what wasn't read back of it: at the end of each
-//   sync too, so that a pull's files count however soon the page is closed after it.
+//   sync too, and once its pull is done, so that a pull's files count however soon the page is closed after it, and
+//   whatever comes of what was still to be sent.
 import type { CloudClient } from "./cloud-client";
 import type { Bytes, Fetch, Repo } from "./cloud-core";
 import { sha256, volumeFetch, type BaseStore, type VolumeSync } from "./cloud-volume";
@@ -30,6 +31,14 @@ export class ReadBack {
       for (const [p, sha] of Object.entries(base.files)) if (!not.has(p)) this.seen.set(p, sha);
     }
   }
+  /** Once what another tab kept just before it let go is seen here too: a page sees another's storage a moment late. Not
+   *  waited for longer than a second, for that tab may have been closed before it kept anything. */
+  async caughtUp(): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      if (this.kept()?.generation === this.o.sync.agreed()?.generation) return;
+    }
+  }
   // (beside the sync's own record, whose generation it names: another workspace's copy of the volume read back other files)
   private key() { return `sagebrush-myfiles-read:${this.o.sync.baseKey()}`; }
   private kept(): Kept | null {
@@ -42,9 +51,9 @@ export class ReadBack {
   /** A pull wrote these bytes of the volume's at `path`. */
   async pulled(path: string, bytes: Bytes) { this.seen.set(path, await sha256(bytes)); this.keptAt = null; }
 
-  /** Kept for the next page as it is now, where a sync ended at `generation`. */
-  keep(generation: number) {
-    if (generation !== this.keptAt) this.save();
+  /** Kept for the next page as it is now. */
+  keep() {
+    if (this.seen.size && this.o.sync.agreed()?.generation !== this.keptAt) this.save();
   }
   private save() {
     const base = this.o.sync.agreed();

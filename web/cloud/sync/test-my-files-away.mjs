@@ -61,7 +61,7 @@ let source = null;
 m.BRING.chunk = async () => ({ bringFile: (ws, e, progress) => (fetches.push(e.path), m.bringFrom(ws, e, async (_ws, vid) => {
   const client = new m.CloudClient("");
   client.account = await m.accountHash(${J(A)});
-  source ??= testKeys(${J(A)}, m.core).open(vid).then(({ repo }) => ({ client, repo: { ...repo, read: async (...x) => { const b = await repo.read(...x); const g = gate; if (g) await g(); return b; } }, index: null }));
+  source ??= testKeys(${J(A)}, m.core).open(vid).then(({ repo }) => ({ client, repo: { loadIndex: repo.loadIndex.bind(repo), snapshot: repo.snapshot.bind(repo), read: async (...x) => { const b = await repo.read(...x); const g = gate; if (g) await g(); return b; } }, index: null }));
   return source.catch((x) => { source = null; throw x; });
 }, progress)) });
 window.boot = async (name, { listOnly = false, max = 0 } = {}) => {

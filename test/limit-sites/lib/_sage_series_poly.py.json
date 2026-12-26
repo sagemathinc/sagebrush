@@ -1,0 +1,52 @@
+{
+ "lib/_sage_series_poly.py :: _SeriesPolynomial.__eq__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "no common ring here: the two are not equal; refuses nothing for size"
+ },
+ "lib/_sage_series_poly.py :: _SeriesPolynomial.factor :: NotImplementedError: the factorization of a polynomial over Power Series Ring in x over Rational Field is not implemented #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a doctest's printed error: a missing feature, no size bound"
+ },
+ "lib/_sage_series_poly.py :: _SeriesPolynomial.gcd :: NotImplementedError: this gcd over Power Series Ring in x over Rational Field is not implemented #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a doctest's printed error: a missing feature, no size bound"
+ },
+ "lib/_sage_series_poly.py :: _SeriesPolynomial.gcd :: NotImplementedError: this gcd over Power Series Ring in x over Rational Field is not implemented #1": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a doctest's printed error: a missing feature, no size bound"
+ },
+ "lib/_sage_series_poly.py :: _SeriesPolynomial.gcd :: refused = NotImplementedError(\"this gcd over %r is not implemented\" % S) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a method that polynomials over a ring of series don't have here: a missing feature, no size bound"
+ },
+ "lib/_sage_series_poly.py :: _SeriesPolynomialRing.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "no element of the ring equals it here: it is not in the ring; refuses nothing for size"
+ },
+ "lib/_sage_series_poly.py :: _SeriesPolynomialRing._is_coefficient :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "it has no common ring with the coefficients: it is no coefficient; refuses nothing for size"
+ },
+ "lib/_sage_series_poly.py :: _common :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "no common ring here: a TypeError, as Sage's; refuses nothing for size"
+ },
+ "lib/_sage_series_poly.py :: _join :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "the generators' own sum has no rule: the field that acts on the other is tried next; refuses nothing for size"
+ },
+ "lib/_sage_series_poly.py :: _refuse.refused :: raise NotImplementedError(\"%s of a polynomial over %r is not implemented\" % (what, self.base_ring())) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a method that polynomials over a ring of series don't have here: a missing feature, no size bound"
+ }
+}

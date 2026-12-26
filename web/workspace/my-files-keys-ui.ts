@@ -9,8 +9,9 @@
 // - A recovery code is shown once, on a sheet to print or save, and is never kept here.
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
+import { canSayYes, type Shown } from "./my-files-other";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
-import { DOWNLOAD_MAX, download, leftWords, saveBlob } from "./place-download";
+import { download, leftWords, saveBlob } from "./place-download";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
 
 export const KEYS_UI = {
@@ -22,7 +23,7 @@ export const KEYS_UI = {
   listMs: 8000,
   /** a removal's last step tried again this often while its dialog is open */
   finishMs: 5000,
-  /** files listed one by one, of those that can only be copied */
+  /** files listed at a time, of those that can only be copied */
   rows: 200,
 };
 
@@ -63,6 +64,8 @@ dialog.mfk label.mfk-tick { display: flex; gap: 8px; align-items: baseline; marg
 type Button = { label: string; primary?: boolean; title?: string };
 /** One dialog, its content changed as a flow goes on. Escape is its Cancel where it has one. */
 class Box {
+  private static made = 0;
+  readonly n = ++Box.made;
   readonly el: HTMLDialogElement;
   private readonly title = h("h3", { tabIndex: -1 });
   private readonly body = h("div");
@@ -151,8 +154,8 @@ type How = "chosen" | "auto" | "here";
 
 export class KeysUI {
   private box: Box | null = null;
-  /** the last dialog there was */
-  private last: Box | null = null;
+  /** the last dialog there was, by its number: kept itself, what was typed in it would be too */
+  private last = 0;
   /** the last dialog gone, its lock too */
   private ended: Promise<void> = Promise.resolve();
   private readonly subs = new Set<() => void>();
@@ -175,6 +178,8 @@ export class KeysUI {
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
   private changed() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
 
+  private shown(b: Box): Box { this.last = b.n; return (this.box = b); }
+
   /** What waits for the person, for the top of Files. */
   notice(): Notice | null {
     const v = this.mf.view, act = (label: string, run: () => void, title?: string) => ({ label, run, primary: true, ...(title ? { title } : {}) });
@@ -190,6 +195,7 @@ export class KeysUI {
       case "gone": return say("gone", "The keys of your files are gone from the server, so nothing is synced. Every file here is kept.");
       case "refused": return say("refused", "This browser can't check your keys, so nothing is synced. Every file here is kept.", act("Reload", () => location.reload()));
     }
+    if (v.state === "other-sync") return say("other", !v.other?.on ? "This browser has files of an earlier sync." : v.other.otherAccount ? "This browser's files are synced with another account, and only while it is signed in." : "This browser's files are synced by the notebook page.", act("Use My files here instead…", () => void this.useHere()));
     const d = this.keys.current;
     if (!d) return null;
     if (this.keys.unfinished === "sign_in") return say("unfinished", "Removing a browser isn't finished: sign in again first.", act("Finish", () => void this.finish()));
@@ -224,7 +230,7 @@ export class KeysUI {
     if (going) {
       if (!going.closed) return;
       await this.ended;
-      if (this.box || this.last !== going) return; // (another one was shown since)
+      if (this.box || this.last !== going.n) return; // (another one was shown since)
     }
     let ended = () => {};
     this.ended = new Promise((r) => { ended = r; });
@@ -233,7 +239,7 @@ export class KeysUI {
   private async run(title: string, f: (b: Box) => Promise<void>, how: How): Promise<void> {
     const run = async (f: (b: Box) => Promise<void>) => {
       if (this.box) return;
-      const b = (this.box = this.last = new Box(title));
+      const b = this.shown(new Box(title));
       try { await f(b); } catch (e) {
         if (codeOf(e) !== "cancelled") {
           console.warn("my files: keys", e);
@@ -257,6 +263,47 @@ export class KeysUI {
     const KEY = ASKED + v.need;
     try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, "1"); } catch {}
     void f();
+  }
+
+  // ---- in a browser whose files the notebook page syncs
+  useHere(): Promise<void> {
+    return this.flow("Use My files here?", async (b) => {
+      const no = "Cancel", yes = "Use My files here", files = (n: number, one: string, many: string) => `${n} file${n === 1 ? ` ${one}` : `s ${many}`}`;
+      const closed = new Promise<null>((r) => b.stop.signal.addEventListener("abort", () => r(null), { once: true }));
+      for (;;) {
+        // (what is still coming is counted again while this is open; drawn again only when it isn't as shown any more: a yes is
+        //  for what this shows as it's pressed)
+        let said = "", choose: (shown: Shown | null) => void = () => {};
+        const chosen = new Promise<Shown | null>((r) => { choose = r; });
+        const draw = (shown: Shown | null) => {
+          if (!shown || said === JSON.stringify(shown)) return;
+          said = JSON.stringify(shown);
+          const o = shown.other;
+          b.say(!canSayYes(o) ? [
+            p(o.half === "stuck" ? `A folder's move isn't finished in this browser, and doesn't get on. Reload ${o.on ? "the notebook page" : "this page"}, then try again.`
+              : !o.coming ? "The notebook page is still moving your files here. Open it until that's done, then try again." : `${files(o.coming, "isn't", "aren't")} in this browser yet. Open the notebook page until ${o.coming === 1 ? "it is" : "they are"}, then try again.`),
+          ] : [
+            p("Your files here stay in this browser, and only here until you move them to Cloud."),
+            ...(o.on ? [p(`The notebook page stops syncing them in this browser${o.otherAccount ? " (to another account)" : ""}.`)] : []),
+            p("Nothing on the server is deleted."),
+            ...(o.away ? [p(`${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
+          ], !canSayYes(o) ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
+        };
+        draw(await this.mf.lookOther());
+        if (!said) return void (await this.mf.unlock()); // (none there any more)
+        const again = setInterval(() => void this.mf.lookOther().then(draw, () => {}), KEYS_UI.pollMs);
+        let what: Shown | null = null;
+        try { what = await Promise.race([chosen, closed]); } finally { clearInterval(again); }
+        if (!what) return;
+        b.say([p("Opening My files…")], [], true);
+        const v = await this.mf.useHere(what);
+        // (it changed meanwhile: asked again, as it is now)
+        if (v?.state === "other-sync" && !b.closed) continue;
+        const next = v?.state === "locked" ? { setup: () => this.setUp(), approve: () => this.approve() }[v.need as "setup"] : undefined;
+        if (next) void this.ended.then(next);
+        return;
+      }
+    });
   }
 
   // ---- the first browser
@@ -430,7 +477,7 @@ export class KeysUI {
     for (let why = ""; ; ) {
       if (b.over) throw cancelled();
       // (closed with a sign-in given up: it comes back)
-      if (b.closed) b = this.box = this.last = new Box("Your other browsers");
+      if (b.closed) b = this.shown(new Box("Your other browsers"));
       b.name("Your other browsers");
       let listed = false;
       try {
@@ -504,16 +551,28 @@ export class KeysUI {
         [{ label: "Cancel", primary: true }, { label: "Show my files" }])) === "Cancel") return;
       b.say([p("Opening your files…")], [{ label: "Cancel", run: () => b.close() }]);
       try {
-        const loc = await this.keys.older(), all = await loc.walk("/", { ...DOWNLOAD_MAX, bytes: Infinity }, { signal: b.stop.signal });
+        const loc = await this.keys.older(), all = await loc.walk("/", { files: Infinity, folders: Infinity, bytes: Infinity }, { signal: b.stop.signal });
         b.name("Your files, to copy");
+        // (each of them can be had by itself, however many there are)
+        const find = h("input", { type: "text", placeholder: "Find a file", ariaLabel: "Find a file", spellcheck: false }) as HTMLInputElement;
+        const list = h("div", { className: "mfk-list" }), more = h("button", { type: "button" });
+        let most = KEYS_UI.rows, save = (_: string) => {};
+        const row = (f: { path: string; mtime_ms: number }) => h("div", { className: "mfk-row" }, h("b", { textContent: f.path.slice(1) }), h("small", { textContent: new Date(f.mtime_ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) }),
+          h("button", { type: "button", textContent: "Save", ariaLabel: `Save ${f.path.slice(1)}`, onclick: () => save(f.path) }));
+        const show = () => {
+          const like = find.value.trim().toLowerCase(), those = like ? all.files.filter((f) => f.path.slice(1).toLowerCase().includes(like)) : all.files, left = those.length - most;
+          list.replaceChildren(...(those.length ? those.slice(0, most).map(row) : [p("There are none.")]), ...(left > 0 ? [more] : []));
+          more.textContent = `Show more (${left.toLocaleString("en")})`;
+        };
+        find.oninput = () => { most = KEYS_UI.rows; show(); };
+        more.onclick = () => { most += KEYS_UI.rows; show(); };
+        show();
         for (let said = ""; ; ) {
           let pick: string | null = null;
           const next = await new Promise<string>((done, no) => {
-            const rows = all.files.slice(0, KEYS_UI.rows).map((f) => h("div", { className: "mfk-row" }, h("b", { textContent: f.path.slice(1) }), h("small", { textContent: new Date(f.mtime_ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) }),
-              h("button", { type: "button", textContent: "Save", ariaLabel: `Save ${f.path.slice(1)}`, onclick: () => { pick = f.path; done("Save"); } })));
-            const more = all.files.length - rows.length;
-            b.ask([...(rows.length ? [h("div", { className: "mfk-list" }, ...rows)] : [p("There are none.")]), ...(more ? [p(`And ${more.toLocaleString("en")} more: Save all has them.`)] : []), ...(said ? [p(said)] : [])],
-              [{ label: "Close" }, ...(rows.length ? [{ label: "Save all", primary: true }] : [])]).then(done, no);
+            save = (path) => { pick = path; done("Save"); };
+            b.ask([...(all.files.length > KEYS_UI.rows ? [h("p", {}, find)] : []), list, ...(said ? [p(said)] : [])],
+              [{ label: "Close" }, ...(all.files.length ? [{ label: "Save all", primary: true }] : [])]).then(done, no);
           });
           if (next === "Close") return;
           b.say([p("Reading…")], [{ label: "Cancel", run: () => b.close() }]);
@@ -524,6 +583,7 @@ export class KeysUI {
             wide = codeOf(e) === "too_large";
             return null;
           });
+          if (b.closed) throw cancelled();
           if (got) saveBlob(got);
           said = wide ? (pick ? "That file is too large to save here." : "That's too much to save at once. Save the files one by one.") : !got ? "That couldn't be read. Try again, or save the files one by one." : leftWords(got.left) ? `Saved without ${leftWords(got.left)}.` : "Saved.";
         }
@@ -649,8 +709,12 @@ export class KeysUI {
         if (next === "Close") return;
         if (next === "New recovery code") return await this.replaceCode(b, d);
         const x = pick! as { id: string; name: string; about: string };
+        // (whether an earlier removal waits for it: known only once looked for)
+        b.say([p("One moment…")], [{ label: "Close", run: () => b.close() }]);
+        await this.keys.finish().catch((e) => console.warn("my files: keys", e));
+        const waits = this.keys.unfinished === "unseen" || this.keys.unfinished === "failed";
         b.name(`Remove “${x.name}”?`);
-        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(this.keys.unfinished === "unseen" ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
+        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
         await b.signedIn("Removing it…", () => this.drop(d, x.id));
         await this.lastStep(b);
         said = this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`;
@@ -751,14 +815,15 @@ export class KeysUI {
     }, "here");
   }
 
+  /** Whether something begun here may still make this browser one of the account's (a sign-out doesn't wait long for it). */
+  begun(): Promise<boolean> { return Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]); }
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
    *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). */
   async signOut(unsent: number | null, leave?: () => Promise<boolean>): Promise<boolean> {
     let out = false;
     await this.flow("Sign out?", async (b) => {
       const forget = h("input", { type: "checkbox" }) as HTMLInputElement;
-      // (a sign-out doesn't wait for this)
-      const begun = await Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]);
+      const begun = await this.begun();
       const waits = unsent === null ? [p("It isn't known whether all your changes in My files have reached Cloud yet. Any that haven't stay in this browser and go up the next time you're signed in here.")]
         : unsent ? [p(`${unsent} change${unsent === 1 ? "" : "s"} in My files ${unsent === 1 ? "hasn't" : "haven't"} reached Cloud yet. ${unsent === 1 ? "It stays" : "They stay"} in this browser and ${unsent === 1 ? "goes" : "go"} up the next time you're signed in here.`)] : [];
       if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."),

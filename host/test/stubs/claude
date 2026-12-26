@@ -16,6 +16,8 @@
 //   "think …"   a thinking block before the text ("think twice": two, one message each, as Claude Code sends them)
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
 //   "sh CMD"    a Bash tool call that runs CMD in its folder and waits for it, then the command's output as its result
+//   "shbg CMD"  CMD begun and left running, as a background task. Each command has a session of its own, as Claude
+//               Code gives it one, and goes on when this program is ended
 //   "eat everything"  it takes memory until it's ended for it
 //   "/model M"  the process runs on M from then on (as Claude Code's own /model command does), and says so
 //   "ask C"     it wants to run the command C ("touch P" makes the file P), as its permission mode has it: does it, asks
@@ -29,6 +31,7 @@
 // (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
 // --resume needs that transcript to be there. With $STUB_REQUESTS set, each message handled appends a line there,
 // {model, text}: the model its request would have been sent with.
+import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -141,10 +144,13 @@ async function handle(given) {
     const r = how === "asklater" || how === "askbehind" ? "later" : how === "asklong" ? await want("x".repeat(120_000)) : how === "askhold" ? (await Promise.all([1, 2, 3].map((k) => want(`${c}${k}`)))).join("; ") : await want(c, how === "askcancel");
     out({ type: "assistant", message: { id: `${id}a`, content: [{ type: "text", text: `asked: ${r}` }] } });
   }
+  if (rest.startsWith("shbg ")) spawn("sh", ["-c", rest.slice(5)], { stdio: "ignore", detached: true }).unref();
   if (rest.startsWith("sh ")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: rest.slice(3) } }] } });
-    const p = Bun.spawn(["sh", "-c", rest.slice(3)], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    const said = await new Response(p.stdout).text() + await new Response(p.stderr).text(), code = await p.exited;
+    const p = spawn("sh", ["-c", rest.slice(3)], { stdio: ["ignore", "pipe", "pipe"], detached: true }), over = new Promise((r) => p.on("close", (c, sig) => r(sig ? 137 : c)));
+    let so = "", se = "";
+    p.stdout.on("data", (b) => (so += b)); p.stderr.on("data", (b) => (se += b));
+    const code = await over, said = so + se;
     // (as Claude Code gives a command that failed)
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, ...(code ? { is_error: true } : {}), content: code ? `Exit code ${code}\n${said}` : said }] } });
   }

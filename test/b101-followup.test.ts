@@ -61,6 +61,7 @@ print(C(12)(C(8).gen()^2), C(20)(C(30).gen()^3), C(3)(C(4)(-1)), C(3)(DirichletG
 print(len({C(3).gen(), C(6).gen()^2, C(12).gen()^4, C(12).gen()}))
 `, "zeta12^3 zeta20^2 -1 -1\n2"],
   // Where Sage 10.10 raises, or orders or rounds otherwise: sage-tests/test_cyclotomic_numbers.deviations.md.
+  // (the last line: by real part, then imaginary part, as QQbar: design/sage-deviations.md)
   ["rational values are ordered and exponentiated as numbers", `
 c, K, z = DirichletGroup(3).gen(), CyclotomicField(5), CyclotomicField(4).gen()
 print(c(2) < 1, sorted(c(n) for n in range(6)), max(c.values()), K(-3/2) < 1)
@@ -73,7 +74,7 @@ print(K.gen() < 1, K.gen() > 1)
 sqrt(3) I 0 True I + 3
 zeta4*t/(t + 1) zeta4*t/(t + 1) 1/e I*sqrt(3/2)
 2*I zeta4 50
-False True`],
+True False`],
   ["a field without an embedding has no arithmetic with SR or real numbers", `
 v = NumberField(polygen(QQ)^3 - 2, 'u')(3)
 print(QQ(v), RR(v), v == RealField(100)(3))

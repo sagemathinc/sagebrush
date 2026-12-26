@@ -1,6 +1,6 @@
 // A file of My files that is in Cloud, not on this device, fetched as it is opened (Workspace.read, write and duplicate ask;
-// so do the pages that open one by its record). Each once at a time in a page, however many ask. What fetches is in the
-// Cloud chunk (bring-from.ts), loaded when it is first needed.
+// so do the pages that open one by its record). Each once at a time in a page, however many ask; two tabs that ask at the same
+// time each fetch it. What fetches is in the Cloud chunk (bring-from.ts), loaded when it is first needed.
 //
 // While it takes longer than a moment, a card over the page's lower corner says which file and how far it is: over what is
 // there, so nothing moves. It says too when a file couldn't be had, with a way to try again.
