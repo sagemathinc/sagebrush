@@ -686,20 +686,23 @@ export function volumeFetch(client: CloudClient, vid: string): Fetch {
   };
 }
 
-/** `many`: so many index files of about one size are made one; `max`: none is made bigger than that (bytes) */
-export const INDEX = { many: 8, max: 16 << 20 };
-/** Which index files are made one: where there are INDEX.many within a fourfold of each other, those and all smaller ones.
- *  What is made is bigger than what it was made of by that much, so each change is written again only some five times until
- *  it is in one of the biggest, which stay, however many pushes there are and however big the volume. `now`: any, if there
- *  is no other way. */
-export function small(files: { id: string; size: number }[], now = false): string[] {
-  const of = (f: { size: number }) => Math.floor(Math.log2(f.size) / 2), n = new Map<number, number>(), out: string[] = [];
-  const some = files.filter((f) => f.size <= INDEX.max / 2).sort((a, b) => a.size - b.size);
-  for (const f of some) n.set(of(f), (n.get(of(f)) ?? 0) + 1);
-  const upTo = now ? Infinity : Math.max(...[...n].filter(([, k]) => k >= INDEX.many).map(([t]) => t));
+/** `many`: so many index files of about one size are made one; `max`: none is made bigger than that (bytes): four minutes'
+ *  upload at 150 kbit/s; `slow`: …where an upload of one failed */
+export const INDEX = { many: 8, max: 4 << 20, slow: 1 << 18 };
+/** Which index files are made one, the smallest first: where there are INDEX.many within a fourfold of each other, those and
+ *  all smaller ones. What is made is more than twice as big as any of them, so each change is written again only a few times
+ *  until it is in one of the biggest, which stay, however many pushes there are and however big the volume. `now`: any, if
+ *  there is no other way; `max`: how many bytes they are together. */
+export function small(files: { id: string; size: number }[], now = false, max = INDEX.max): string[] {
+  const some = files.filter((f) => f.size <= max / 2).sort((a, b) => a.size - b.size), out: string[] = [];
+  let upTo = now ? some.length : 0;
+  for (let i = 0, j = 0; i < some.length && !now; i++) {
+    while (j < some.length && some[j].size <= 4 * some[i].size) j++;
+    if (j - i >= INDEX.many) upTo = j;
+  }
   let sum = 0;
-  for (const f of some) {
-    if (of(f) > upTo || sum + f.size > INDEX.max) break;
+  for (const f of some.slice(0, upTo)) {
+    if (sum + f.size > max) break;
     out.push(f.id);
     sum += f.size;
   }
@@ -745,6 +748,11 @@ export class VolumeSync {
   private kept = new Map<string, Bytes>();
   /** the files left only in the volume for being unreadable here were tried again: once by this page (a newer one may take them) */
   private retried = false;
+  /** how many bytes of index files are made one at most (fewer) */
+  private most = INDEX.max;
+  private merged: { of: string; bytes: Bytes } | null = null;
+  /** …and it was said that they couldn't be */
+  private unmerged = false;
 
   constructor(readonly files: Files, o: VolumeOptions) {
     this.o = o;
@@ -1598,8 +1606,20 @@ export class VolumeSync {
     staged.objects.push(...fewer.made);
     const inBatch = new Set(batch.map((c) => c.path));
     const sent: Sent = { snapshot: staged.snapshot, on: head.snapshot, files: Object.assign(Object.create(null), Object.fromEntries(Object.entries(pushed).filter(([p]) => inBatch.has(p)))) };
-    const generation = await this.push(head.generation, staged, () => journal.send(sent));
+    let generation: number | "moved";
+    try {
+      generation = await this.push(head.generation, staged, () => journal.send(sent));
+    } catch (e) {
+      // (it may be the index file, more than this connection takes, that the change waits for: sent without it, where HEAD has
+      //  room, and with small ones from then on)
+      if (!fewer.made.length || e instanceof Moved) throw e;
+      if (head.index.length >= MAX_INDEX_FILES || this.most === 0) throw e;
+      this.most = 0;
+      return "moved";
+    }
+    if (this.most === 0) this.most = INDEX.slow;
     if (generation === "moved") return "moved";
+    this.merged = null;
     const deferred = new Set(changes.filter((c) => !inBatch.has(c.path)).map((c) => c.path));
     for (const [p, sha] of Object.entries(pushed)) {
       if (deferred.has(p)) continue;
@@ -1618,15 +1638,29 @@ export class VolumeSync {
    *  of before. */
   private async fewer(repo: Repo, index: string[]): Promise<{ gone: number; made: Staged["objects"] }> {
     const none = { gone: 0, made: [] };
-    const ones = new Set(small(index.map((id) => ({ id, size: this.kept.get(`index/${id}`)?.length ?? Infinity })), index.length >= MAX_INDEX_FILES));
-    if (!ones.size) return none;
+    const files = index.map((id) => ({ id, size: this.kept.get(`index/${id}`)?.length ?? Infinity })), full = index.length >= MAX_INDEX_FILES;
     try {
-      const bytes = await repo.mergeIndex(index.filter((id) => ones.has(id)), this.fetch), sha = await sha256(bytes), key = `index/${sha}`;
-      this.kept.set(key, bytes);
-      await repo.loadIndex([...index.filter((id) => !ones.has(id)), sha], this.fetch);
-      return { gone: ones.size - 1, made: [{ key, bytes, sha256: sha, role: "index" }] };
+      // (at the limit the change waits for it: a small one, unless there are none)
+      for (let max = full && small(files, full, INDEX.slow).length ? INDEX.slow : full ? INDEX.max : this.most; ; ) {
+        const l = small(files, full, max), ones = new Set(l), of = l.join();
+        if (!l.length) return none;
+        // (as it was made for a push that didn't land)
+        const bytes = this.merged?.of === of ? this.merged.bytes : await repo.mergeIndex(l, this.fetch).catch((e) => { if (e instanceof CoreError && e.kind === "TooLarge") return null; throw e; });
+        // (they were packed, by another program, and are longer as one: fewer of them, now and from then on)
+        if (!bytes || bytes.length > INDEX.max) {
+          max = Math.floor(files.reduce((n, f) => (ones.has(f.id) ? n + f.size : n), 0) / 2);
+          if (!full) this.most = max;
+          continue;
+        }
+        this.merged = { of, bytes };
+        const sha = await sha256(bytes), key = `index/${sha}`;
+        this.kept.set(key, bytes);
+        await repo.loadIndex([...index.filter((id) => !ones.has(id)), sha], this.fetch);
+        return { gone: ones.size - 1, made: [{ key, bytes, sha256: sha, role: "index" }] };
+      }
     } catch (e) {
-      console.warn("cloud: the index files made fewer:", e);
+      if (!this.unmerged) console.warn("cloud: the index files made fewer:", e);
+      this.unmerged = true;
       return none;
     }
   }

@@ -1097,21 +1097,23 @@ try {
       let all = true;
       for (const [i, h] of heads.entries()) all &&= (await reads(h)) === i + 1;
       ok(all, "…and each version ever is read whole by the HEAD of its time: nothing it names is gone");
-      // (two at the same moment, both about to make them fewer)
-      await a.sync(); await b.sync();
-      while ((await client1.head(v)).index.length < 4) { fa.put("more.txt", "more " + Math.random()); await a.sync(); }
-      await b.sync();
-      let go; const wait = new Promise((r) => (go = r)), there = Promise.withResolvers();
-      const slow = await open(fa, client1, "dev-a", { store: a.store, hooks: { beforeCommit: async () => { there.resolve(); await wait; } } });
+      // (two at the same moment, both making them fewer)
+      const due = async () => { const h = await client1.head(v); return small(await Promise.all(h.index.map(async (id) => ({ id, size: (await client1.read(v, "index", id)).length })))).length > 0; };
+      const until = async () => { while (!(await due())) { fa.put("more.txt", "more " + Math.random()); await a.sync(); } await b.sync(); };
+      await a.sync(); await until();
+      let go; const wait = new Promise((r) => (go = r)), there = Promise.withResolvers(), merged = { a: 0, b: 0 };
+      const count = async (who) => { const repo = await VolumeSync.open(client1, mockCore, v, pass), merge = repo.mergeIndex.bind(repo); repo.mergeIndex = async (...x) => { const got = await merge(...x); merged[who]++; return got; }; return repo; };
+      const slow = await open(fa, client1, "dev-a", { store: a.store, repo: await count("a"), hooks: { beforeCommit: async () => { there.resolve(); await wait; } } });
+      const quick = await open(fb, client2, "dev-b", { store: b.store, repo: await count("b") });
       const g0 = (await client1.head(v)).generation;
       fa.put("both-a.txt", "a's"); fb.put("both-b.txt", "b's");
       const first = slow.sync(); await there.promise;
-      const second = await b.sync(); go();
+      const second = await quick.sync(); go();
       const late = await first, h2 = await client1.head(v);
       await b.sync();
-      ok(second.state === "idle" && late.state === "idle" && h2.generation === g0 + 2 && fa.text("both-b.txt") === "b's" && fb.text("both-a.txt") === "a's" && (await reads(h2)) === fa.files.size, "two devices at the same moment: one commits, the other looks again, and both changes are there: " + JSON.stringify([second.state, late.state, h2.index.length]));
+      ok(merged.a >= 1 && merged.b === 1 && second.state === "idle" && late.state === "idle" && h2.generation === g0 + 2 && fa.text("both-b.txt") === "b's" && fb.text("both-a.txt") === "a's" && (await reads(h2)) === fa.files.size, "two devices at the same moment, each with index files made one: one commits, the other looks again, and both changes are there: " + JSON.stringify([merged, second.state, late.state, h2.index.length]));
       // (closed between the upload and the commit)
-      while ((await client1.head(v)).index.length < 4) { fa.put("more.txt", "more " + Math.random()); await a.sync(); }
+      await a.sync(); await until();
       const was = await client1.head(v);
       const cut = await open(fa, client1, "dev-a", { store: a.store, hooks: { beforeCommit: async () => { throw new Error("closed (test)"); } } });
       fa.put("cut.txt", "cut");
@@ -1135,6 +1137,26 @@ try {
       ok(full === 1000 && r.state === "idle" && h.index.length < 10 && other.names() === fs.names() && other.text("f49.txt") === "text 999", `a volume of ${full} index files, then one change: it goes up, ${h.index.length} left, and a new device has everything: ` + JSON.stringify(r).slice(0, 100));
     } finally { INDEX.many = many; }
   }
+  // (never in the way of a change: the made one doesn't get up, on a slow line say; or comes out longer than one may be)
+  for (const [what, most, long] of [["the made one never gets up", 800, 0], ["no small one either", 1, 0], ["they come out long", Infinity, 9], ["…where HEAD has no more room", Infinity, 200]]) {
+    const was = { ...INDEX }, base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fs = memFiles(), tried = [], made = new Set();
+    try {
+      INDEX.many = Infinity; // (index files that nobody made fewer yet)
+      const start = new VolumeSync(fs, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-a", store: memStore() });
+      const n = long === 200 ? 1000 : 40;
+      for (let i = 0; i < n; i++) { fs.put(`f${i % 20}.txt`, `text ${i}`); await start.sync(); }
+      Object.assign(INDEX, { many: 8, max: 100_000, slow: 800 });
+      const repo = await VolumeSync.open(base, mockCore, v, pass), merge = repo.mergeIndex.bind(repo);
+      repo.mergeIndex = async (ids, f) => { const b = await merge(ids, f), out = ids.length > long && long ? enc.encode(dec.decode(b) + " ".repeat(INDEX.max)) : b; tried.push(ids.length); made.add(await sha256(out)); return out; };
+      const client = { ...base, putObject: async (vid, push, name, b) => { if (made.has(name) && b.length > most) throw new CloudError(408, "timeout", "too slow"); return base.putObject(vid, push, name, b); } };
+      const s = new VolumeSync(fs, { vid: v, client, repo, device: "dev-a", store: memStore() }), states = [];
+      await s.sync();
+      for (let i = 0; i < 4; i++) { fs.put("small.txt", "abc" + i); states.push((await s.sync()).state); }
+      const h = await base.head(), other = memFiles();
+      await new VolumeSync(other, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+      ok(states.join() === "idle,idle,idle,idle" && h.generation === n + 4 && tried.length > 1 && other.text("small.txt") === "abc3" && other.names() === fs.names() && (most === 1 ? h.index.length === n + 4 : h.index.length < n), `index files made fewer never keep a change back: ${what}: each of four goes up; made of ${tried.join()}; ${n} index files, now ${h.index.length}`);
+    } finally { Object.assign(INDEX, was); }
+  }
   // (which ones: never a big one for a few small, nor again and again)
   {
     const pushes = (start, n, each = () => 900) => {
@@ -1147,9 +1169,11 @@ try {
       return { times: Math.round(sent / own * 10) / 10 + 1, most, biggest };
     };
     let x = 7; const any = () => { x = (x * 48271) % 2147483647; return 300 + Math.floor(2 ** ((x % 1000) / 80)); };
-    const all = [pushes([], 1000), pushes([], 10000), pushes([15e6], 10000), pushes(Array(40).fill(15e6), 10000), pushes([], 10000, any), pushes(Array(40).fill(3e6), 10000)];
-    // (the last: 120 MB that are there in 40 files, each sent again once, beside 9 MB of new ones)
-    ok(all.every((r, i) => r.times < (i < 5 ? 8 : 20) && r.biggest <= INDEX.max && r.most < 90) && all[1].most < 40, "1,000 and 10,000 pushes: each change's index entries sent a few times in all, in a big volume too, and never many files: " + JSON.stringify(all));
+    const sized = (l) => small(l.map((size, i) => ({ id: String(i), size }))).length;
+    ok(sized([548, 548, 548, 548, 1226, 1226, 1226, 1226]) === 8 && sized([500, 500, 500, 500, 2100, 2100, 2100, 2100]) === 0 && sized([10, 548, 548, 548, 548, 1226, 1226, 1226, 1226, 9000]) === 9 && sized(Array(7).fill(500)) === 0, "eight index files within a fourfold are made one, with all smaller ones, wherever that fourfold begins");
+    const all = [pushes([], 1000), pushes([], 10000), pushes([4e6], 10000), pushes(Array(100).fill(4e6), 10000), pushes([], 10000, any), pushes(Array(60).fill(1e6), 10000)];
+    // (the last: 60 MB that are there in 60 files, each sent again once, beside 9 MB of new ones)
+    ok(all.every((r, i) => r.times < (i < 5 ? 8 : 20) && r.biggest <= INDEX.max && r.most < 150) && all[1].most < 40, "1,000 and 10,000 pushes: each change's index entries sent a few times in all, in a big volume too, and never many files: " + JSON.stringify(all));
   }
 
   // ---- never empty: a volume that's gone, a HEAD that can't be read, a corrupted object
