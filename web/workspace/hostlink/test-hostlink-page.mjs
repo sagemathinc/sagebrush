@@ -202,7 +202,7 @@ try {
     ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "P-1: a pairing link: the person is asked first");
     const d = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg").textContent, href: location.href, kept: localStorage.getItem("sb-hosts-v1") })`);
     ok(!d.href.includes(code) && !/pair=|key=/.test(d.href), "P-2: the code left the address bar before anything else (as the page loaded)", d.href);
-    ok(/only use a pairing link from your host's own terminal or panel/i.test(d.text) && /never use one that someone sent you/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
+    ok(/only use a pairing link from your host's own terminal or panel/i.test(d.text) && /one that someone sent you would give them your browser/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
     ok(d.kept === null, "P-4: nothing paired before the person says so");
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-yes").click()`);
     ok(await seen(P, `!!localStorage.getItem("sb-hosts-v1")`, 10_000), "P-5: Pair: the page pairs through the relay with the host's code");
@@ -263,7 +263,7 @@ try {
     // (closed, as at S-0 below)
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     meAnswer = null;
-    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /put it in SB_RELAY_TOKEN in that terminal first/.test(own) && !/read -rs/.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: where a token goes is said, ../../agents/test-agents-relay-tokens.mjs)", own);
+    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /Put your relay token in SB_RELAY_TOKEN there first/.test(own) && !/read -rs/.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: where a token goes is said, ../../agents/test-agents-relay-tokens.mjs)", own);
     await P.ev(`localStorage.removeItem("sb-ui")`);
     ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
   }
@@ -287,7 +287,7 @@ try {
     // (the records alone gone from the storage and back, as another tab's change of them, with no word of a sign-out)
     const recs = await A.ev(`localStorage.getItem("sb-hosts-v1")`);
     await A.ev(`localStorage.removeItem("sb-hosts-v1")`);
-    ok(await seen(T, `/isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-0: …and follows the records: gone in another tab, gone from the list");
+    ok(await seen(T, `/^Add a host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-0: …and follows the records: gone in another tab, gone from the list");
     await A.ev(`localStorage.setItem("sb-hosts-v1", ${JSON.stringify(recs)})`);
     ok(await seen(T, `/lab box/.test(document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")?.textContent ?? "")`, 5000), "S-0: …and back");
     // (other hosts come and go in the other tab, with a Forget under way here (its key's look-up unanswered), and the focus)
@@ -318,21 +318,21 @@ try {
     // (Sign out, from the account menu)
     ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-1: the account menu, signed in");
     const n = A.loads;
-    await A.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); })()`);
+    await A.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(); })()`);
     await settle(A, n);
     ok(logouts === 1 && A.loads > n, "S-1: Sign out asks the server to sign out, and the page reloads", { logouts });
     const after = await A.ev(`(async () => ({ kept: localStorage.getItem("sb-hosts-v1"), records: h.records().length, db: await h.hasDeviceDb() }))()`);
     ok(after.kept === null && after.records === 0 && after.db === false, "S-2: signed out, this browser keeps no host records (no pinned host keys) and no device key", after);
     // (the second tab: its link closed, its list emptied, by the sign-out in the first)
     ok(await seen(T, `h.ended()[0]?.reason === "signed out"`, 5000), "S-3: the second tab's open link to the host is closed", await T.ev(`h.ended()`));
-    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts", await T.ev(`document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent`));
+    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /^Add a host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts", await T.ev(`document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent`));
     ok((await T.ev(`h.records().length`)) === 0, "S-3: …and it finds no records either");
     // (a tab that hears of the sign-out before its own view of the storage has it: its list is drawn from the old view, and
     //  again once the storage says so)
     const late = await T.ev(`(async () => {
       h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })});
       const kept = localStorage.getItem("sb-hosts-v1"), real = Storage.prototype.getItem, d = document.querySelector("dialog.sb-hosts-dlg[open]");
-      const settled = async () => { for (let i = 0; i < 100 && /Looking/.test(d.textContent); i++) await new Promise((r) => setTimeout(r, 50)); return /isn't paired/.test(d.textContent) ? "none" : d.querySelector(".sb-hosts-list").textContent; };
+      const settled = async () => { for (let i = 0; i < 100 && /Looking/.test(d.textContent); i++) await new Promise((r) => setTimeout(r, 50)); return /^Add a host/.test(d.textContent) ? "none" : d.querySelector(".sb-hosts-list").textContent; };
       localStorage.removeItem("sb-hosts-v1");
       Storage.prototype.getItem = function (k) { return k === "sb-hosts-v1" ? kept : real.call(this, k); };
       try { o.hear(); await settled(); } finally { Storage.prototype.getItem = real; }
@@ -346,7 +346,7 @@ try {
     const m = A.loads; await A.send("Page.reload", {}); await settle(A, m);
     ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-4: signed in again");
     await A.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
-    ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`h.records().length`)) === 0, "S-4: …and the Hosts list shows no hosts");
+    ok(await seen(A, `/^Add a host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`h.records().length`)) === 0, "S-4: …and the Hosts list shows no hosts");
     // (even with the old record put back, as someone who copied it might: this browser's key is a new one, and the
     //  host refuses it)
     ok((await A.ev(`h.plant(${JSON.stringify(old)})`)) === true, "S-5: the old record put back by hand");
@@ -355,7 +355,7 @@ try {
     await A.ev(`h.forget()`);
     ok(A.errors.length === 0 && T.errors.length === 0, "S-6: no exceptions in either tab through the sign-out", [A.errors, T.errors]);
   }
-  const signOut = (P) => P.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); })()`);
+  const signOut = (P) => P.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(); })()`);
   // ---- a sign-in that ends by itself, and then somebody else signs in here (ownerSeen)
   {
     const YES = `document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes")`, owner = (P) => P.ev(`localStorage.getItem("sb-hosts-owner")`);
@@ -989,7 +989,7 @@ try {
     const who = fails ? ".sbacct-btn" : ".sbacct-in";
     ok(await seen(A, `!!document.querySelector("${who}")`, 5000), `${say}: the page shows the account ${fails ? "still signed in" : "signed out"}`);
     await A.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
-    ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`localStorage.getItem("sb-hosts-v1")`)) === null && (await A.ev(`t.kept()`)) === null, `${say}: …and no hosts, every record and the key gone`);
+    ok(await seen(A, `/^Add a host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`localStorage.getItem("sb-hosts-v1")`)) === null && (await A.ev(`t.kept()`)) === null, `${say}: …and no hosts, every record and the key gone`);
     // (closed: an open one asks the site anew when another tab says who is signed in, a closed one never, and S-0 below
     //  counts what is asked)
     await A.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);

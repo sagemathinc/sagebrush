@@ -40,6 +40,10 @@ const CUT_MS = 2000;
  *  again, and reads what it missed. */
 const WAITS_MAX = 4 * MAX_TEXT;
 
+/** Why nobody reaches this host over its relay now, in words that follow "the relay at …". token: a relay token of the
+ *  person's is what's missing; down: it's the relay that doesn't answer, not this host that's refused. */
+export type RelayOff = { why: string; token?: boolean; down?: boolean };
+
 export type RelayLinkOptions = {
   relay: string;
   keys: HostKeys;
@@ -59,7 +63,7 @@ export function relayLink(o: RelayLinkOptions) {
   if (o.token && !tokenGoesSafely(o.relay))
     throw new Error(`not sending the sign-in token to ${origin}: it would cross the network unencrypted. Use a wss: or https: relay (plain ws: is only for this machine)`);
   const pipes = new Set<WebSocket>();
-  let up = false, stopped = false, state = "connecting", control: WebSocket | null = null;
+  let up = false, stopped = false, state = "connecting", off: RelayOff | null = null, control: WebSocket | null = null;
   let wake: (() => void) | null = null, timer: ReturnType<typeof setTimeout> | undefined;
 
   function pipe(id: string) {
@@ -99,20 +103,21 @@ export function relayLink(o: RelayLinkOptions) {
         let m: any; try { m = JSON.parse(String(e.data)); } catch { return; }
         if (m?.t === "challenge" && typeof m.nonce === "string" && !up)
           ws.send(JSON.stringify({ t: "register", pub: b64u(keys.signPub), sig: keys.sign(registerText(origin, m.nonce)), ...(o.token ? { token: o.token } : {}) }));
-        else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); }
+        else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; off = null; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); }
         else if (m?.t === "open" && up && typeof m.pipe === "string" && PIPE_RE.test(m.pipe)) pipe(m.pipe);
       };
       const c = await closed;
       if (control === ws) control = null;
+      off = up ? null : { why: "can't be reached", down: true };
       if (up) o.log(`the relay connection closed (${c.code}${c.reason ? " " + c.reason : ""}); reconnecting`);
       up = false;
       if (stopped) break;
       // (another process registered this same host: it wins, and this one stops trying)
-      if (c.code === 4409) { state = "replaced"; o.log("another process registered this host at the relay: this one stopped using it"); return; }
-      if (c.code === 4403) { state = "not admitted"; o.log("the relay didn't admit this host: sign in (its token), then it tries again"); backoff = Math.max(backoff, 30_000); }
+      if (c.code === 4409) { state = "replaced"; off = { why: "has this same host from another process, so it sends nobody to this one" }; o.log("another process registered this host at the relay: this one stopped using it"); return; }
+      if (c.code === 4403) { state = "not admitted"; off = { why: o.token ? "doesn't take this host's relay token" : "refuses this host: it has no relay token", token: true }; o.log("the relay didn't admit this host: sign in (its token), then it tries again"); backoff = Math.max(backoff, 30_000); }
       // (said by the relay itself: too many hosts with this token)
-      else if (c.code === 4429) { state = "refused"; o.log(`the relay refused this host: ${c.reason || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
-      else if (c.code === 4401) { state = "refused"; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
+      else if (c.code === 4429) { state = "refused"; off = { why: `refuses this host: ${c.reason || "too many hosts"}` }; o.log(`the relay refused this host: ${c.reason || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
+      else if (c.code === 4401) { state = "refused"; off = { why: "refuses this host's signature: it may have another address of its own" }; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
       else state = "connecting";
       // (stop() clears the wait, so a stopped link leaves no timer behind and the process can exit)
       await new Promise<void>((r) => { wake = r; timer = setTimeout(r, backoff); });
@@ -123,6 +128,9 @@ export function relayLink(o: RelayLinkOptions) {
   return {
     get up() { return up; },
     get state() { return state; },
+    /** null: the host is reached over it, or that isn't known yet (known waits till it is, at most `ms`) */
+    get off() { return off; },
+    async known(ms: number) { for (const end = Date.now() + ms; !up && !off && !stopped && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50)); },
     stop() {
       stopped = true; clearTimeout(timer); wake?.();
       try { control?.close(1000); } catch {}

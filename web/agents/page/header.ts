@@ -47,13 +47,15 @@ export function renderHeader() {
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
-  who.title = on ? `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}` : "";
+  if (on) who.title = `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
+  if (!waits && !on) who.title = "";
   if (waits) {
     // (as it is)
   } else if (on) {
-    whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" ? `on ${on.host}` : `on ${on.host}: ${on.words}`);
+    // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
+    whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`);
   } else if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {
@@ -108,7 +110,7 @@ export function renderHeader() {
   if (uiNext() && !live()) {
     const p = Object.assign(document.createElement("p"), { className: "who-connect" });
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect sagebrush-agent…", title: "For an agent you run in a terminal on this device" });
-    b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#connect").click(); };
+    b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#who").focus(); $("#connect").click(); };
     if (workspace) p.append(b);
     $("#who-info").append(p);
   }

@@ -53,6 +53,7 @@ const stub = createServer((req, res) => {
     notes.push(/\[Sagebrush: [\s\S]*\]$/.exec(users.at(-1) ?? "")?.[0] ?? "");
     if (/CREDIT/.test(last)) { res.writeHead(402, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 1024 tokens, but can only afford 3. To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit" } })); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
+    if (/CUT/.test(last)) { res.write(chunk({ role: "assistant", content: "half of an" })); await sleep(300); return void res.destroy(); }
     if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
     // ("WRITE name": the model writes that file in the working folder it was told of, then answers)
     const w = /WRITE (\S+)$/.exec(last), dir = /Your working folder is (browser:\/Agents\/[^:]*?)\/?(?:[:.] )/.exec(body)?.[1];
@@ -134,6 +135,7 @@ try {
   await open("&ui=next", SETUP);
   ok("OM-offer", await ev(`(document.getElementById('who').click(), true)`) && await until(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use')`), "the header's popover offers an open model in this browser");
   await ev(`(document.querySelector('#who-info .om-who-use').click(), true)`);
+  ok("OM-offer-closed", await ev(`document.getElementById('who-info').hidden && document.getElementById('who').getAttribute('aria-expanded') === "false"`), "…chosen there, the popover is closed, and the chat's name says so");
   await until(`!!document.querySelector('.om-dlg .om-item')`);
   const ids = await ev(`[...document.querySelectorAll('.om-dlg .om-item')].map((d) => d.dataset.id)`);
   ok("OM-picker", ids.includes("tiny/agent-1b") && !ids.some((x) => /:batch$/.test(x)), "the picker lists OpenRouter's catalogue, no Batch-API-only entry", ids);
@@ -218,6 +220,18 @@ try {
   const told3 = told(), id3 = await artIds();
   ok("OM-clear-left", told0 === "kept.md" && told1 === "", "Clear context: a file of the old folder open beside the chat isn't told to the model any more", { told0, told1 });
   ok("OM-clear-again", told2 === "kept.md" && told3 === "plain.csv" && id3.some((x) => x.startsWith("loc:")), "…opened again from Files, its tab there already or not: told", { told2, told3, id2, id3 });
+
+  // ---- an answer that never ended: said in words, what came of it kept
+  const lastTurn = `[...document.querySelectorAll('#log .turn')].at(-1).innerText`;
+  await say("CUT here", `/before the answer was done/.test(${lastTurn}) && ${idle}`);
+  const cut = await ev(lastTurn);
+  ok("OM-cut", /half of an/.test(cut) && /The connection to the model was lost before the answer was done\./.test(cut) && !/network error|Failed to fetch/i.test(cut) && /Retry/.test(cut), "the connection lost in the middle: said so, what had come kept, Retry", cut);
+  await say("SLOW at the reload", `/thinking slowly/.test(${lastTurn})`);
+  await send("Page.reload"); await sleep(300);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && /SLOW at the reload/.test(document.getElementById('log').innerText)`);
+  await sleep(500);
+  const re = await ev(lastTurn);
+  ok("OM-cut-reload", /thinking slowly/.test(re) && !/network error|Failed to fetch|Error:/i.test(re) && /Retry/.test(re), "…or the page reloaded meanwhile: no error of the browser's, Retry", re);
 
   // ---- stop using it, while a turn runs: the turn stopped at once, and its transcript never saved back
   await say("SLOW once more", `/thinking slowly/.test(document.getElementById('log').innerText.split('SLOW once more').at(-1))`);

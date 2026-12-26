@@ -16,15 +16,23 @@
 // - The install layout (service.ts lays it out): <dir>/versions/<v>/sagebrush-host, and <dir>/bin/current (what the
 //   service runs) and <dir>/bin/previous, links to those, each switched atomically (a new link renamed over the old).
 // - An upgrade (admin.ts) drains (no new turns; the running ones end, or with "now" are interrupted), switches current,
-//   writes <dir>/upgrade-pending.json {from, to, attempts, at} and exits with RESTART_CODE for the service to start the
-//   new one. At each start (startupCheck, before the host loads) the pending upgrade's attempts go up; the host being up
-//   (listening, its verbs ready: markHealthy) ends it. A start past MAX_ATTEMPTS switches back to `from`, with a note.
+//   writes <dir>/upgrade-pending.json {from, to, attempts, waits, at} and exits with RESTART_CODE for the service to start
+//   the new one. That's on trial until it has been up for a while (listening, its verbs ready: markHealthy). Each start is
+//   counted before the program runs, by what the service runs (starter.ts), and a start past MAX_ATTEMPTS runs `from`
+//   again instead, whatever is wrong with the new one: `from` then writes the note (startupCheck). Started some other way
+//   (a supervisor that runs bin/current itself), the new version counts its own starts, and switches back itself.
+// - State files the new version brought up to a newer format while on trial, which `from` couldn't read: each is copied to
+//   <dir>/state/before-<from> first (keepOlder), and they're put back, with the newer ones kept in <dir>/state/newer-<to>
+//   (restoreOlder): by the new version itself before it switches back, since `from` may be a version from before there were
+//   copies, and by `from` at its start, for what's left. Once the trial is over the copies go: a rollback after that is
+//   the person's.
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { readState, writeState, type StateFormat } from "../state-file.ts";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { isChannel, isKey, type Channel } from "./key.ts";
+import { MAX_ATTEMPTS, PUT_BACK_STARTS, STARTER_ENV } from "./starter.ts";
 
 /** The exit code that asks the service (systemd's Restart=always, launchd's KeepAlive, the Docker entrypoint's loop) to
  *  start the host again. */
@@ -193,7 +201,7 @@ export function verifyManifest(bytes: Uint8Array, sig: string, keys: Keys, runni
 // ---- the install layout
 export const layout = (dir: string) => ({
   bin: join(dir, "bin"), current: join(dir, "bin", "current"), previous: join(dir, "bin", "previous"), versions: join(dir, "versions"),
-  pending: join(dir, "upgrade-pending.json"), note: join(dir, "upgrade-note.json"), admin: join(dir, "state", "admin.json"),
+  start: join(dir, "bin", "start"), pending: join(dir, "upgrade-pending.json"), starts: join(dir, "upgrade-starts"), note: join(dir, "upgrade-note.json"), admin: join(dir, "state", "admin.json"),
 });
 export const exeOf = (dir: string, v: string) => join(dir, "versions", v, EXE);
 const LINK_RE = new RegExp(`(?:^|/)versions/([^/]+)/${EXE}$`);
@@ -247,7 +255,11 @@ export function switchTo(dir: string, v: string): { from: string | null; to: str
 
 // ---- a pending upgrade, its health, and the note the person sees
 export type Pending = {
-  from: string; to: string; attempts: number; at: number;
+  from: string; to: string; at: number;
+  /** the starts the new version counted itself (one the starter counts: starts()) */
+  attempts: number;
+  /** the process that waits for something outside its version (trialWaits), or 0: the starter doesn't take it for hung */
+  waits?: number;
   /** why the last start failed, when the host could say (startFailed) */
   why?: string;
 };
@@ -255,12 +267,72 @@ export type Note = { kind: "upgraded" | "rolled-back" | "failed"; from: string; 
 const readJson = <T>(f: string): T | null => { try { return JSON.parse(readFileSync(f, "utf8")) as T; } catch { return null; } };
 const writeJson = (f: string, v: unknown) => {
   mkdirSync(join(f, ".."), { recursive: true, mode: 0o700 });
-  const tmp = `${f}.tmp-${randomBytes(4).toString("hex")}`;
-  writeFileSync(tmp, JSON.stringify(v, null, 1) + "\n", { mode: 0o600 });
-  renameSync(tmp, f);
+  writeFileAtomic(f, JSON.stringify(v, null, 1) + "\n");
 };
 export const readPending = (dir: string) => readJson<Pending>(layout(dir).pending);
 export const writePending = (dir: string, p: Pending) => writeJson(layout(dir).pending, p);
+/** The starts of version `to` the starter counted (starter.ts), and that number set. */
+export function starts(dir: string, to: string): number {
+  try { return readFileSync(layout(dir).starts, "utf8").split("\n").filter((l) => l === to).length; } catch { return 0; }
+}
+const setStarts = (dir: string, to: string, n: number) => writeFileAtomic(layout(dir).starts, `${to}\n`.repeat(Math.max(0, n)));
+/** Just before bin/current goes from `from` to `to`: `to` is on trial from here on. */
+export function beginTrial(dir: string, from: string, to: string) {
+  const p = readPending(dir), good = p?.to === from && typeof p.from === "string" && VERSION_RE.test(p.from) && p.from !== to && existsSync(exeOf(dir, p.from));
+  rmSync(layout(dir).starts, { force: true });
+  // (`from` still on trial itself: a failure goes back to the last version known to work)
+  writePending(dir, { from: good ? p.from : from, to, attempts: 0, waits: 0, at: Date.now() });
+}
+/** The trial is over: whatever comes next, nothing goes back by itself. (The record first: without it no start is counted,
+ *  and copies left by a power cut go at the next start) */
+export function endTrial(dir: string) {
+  rmSync(layout(dir).pending, { force: true });
+  rmSync(layout(dir).starts, { force: true });
+  for (const n of copiesIn(dir)) rmSync(join(dir, "state", n), { recursive: true, force: true });
+}
+/** Is `running` still on trial here? */
+export const onTrial = (dir: string, running: string) => readPending(dir)?.to === running;
+
+// ---- the state files a version on trial brings up to its own formats
+const copiesIn = (dir: string) => { try { return readdirSync(join(dir, "state")).filter((n) => n.startsWith("before-") && VERSION_RE.test(n.slice(7))); } catch { return []; } };
+/** The format version a state file has (0: from before they had one), or null: it can't be told. */
+const formatOf = (f: string): number | null => { try { const d = JSON.parse(readFileSync(f, "utf8")); return d && typeof d === "object" && Object.hasOwn(d, "v") ? (Number.isSafeInteger(d.v) ? d.v : null) : 0; } catch { return null; } };
+/** `path`, at format version `v`, is about to be brought up by `running`: while that's on trial, a copy is kept for the
+ *  version it came from. */
+export function keepOlder(dir: string, running: string, path: string, v: number) {
+  const p = readPending(dir), rel = relative(dir, path);
+  if (p?.to !== running || typeof p.from !== "string" || !VERSION_RE.test(p.from) || !rel || rel.startsWith("..") || isAbsolute(rel)) return;
+  const to = join(dir, "state", `before-${p.from}`, rel), had = existsSync(to) ? formatOf(to) : null;
+  // (one from a version in between, itself never known to work: the oldest is the one `from` can read)
+  if (had !== null && had < v) return;
+  mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
+  writeFileAtomic(to, readFileSync(path, "utf8"));
+}
+/** `running` runs again after another version's trial, or is about to: each state file that one brought up is put back as
+ *  `running` had it, the newer one kept beside it, never lost. How many can't be now: each is said, and tried again at the
+ *  next start. */
+export function restoreOlder(dir: string, running: string, log?: (s: string) => void): number {
+  const at = join(dir, "state", `before-${running}`);
+  if (!existsSync(at)) return 0;
+  const p = readPending(dir), of = p && p.to !== running ? p.to : p?.from, aside = join(dir, "state", `newer-${typeof of === "string" && VERSION_RE.test(of) ? of : "unknown"}`);
+  let n = 0, left = 0;
+  for (const e of readdirSync(at, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile() || e.name.endsWith(".tmp")) continue;
+    const old = join(e.parentPath, e.name), rel = relative(at, old), path = join(dir, rel);
+    try {
+      // (gone since: what the person deleted stays deleted. Never brought up after all: it's the same, or newer)
+      const now = existsSync(path) ? formatOf(path) : -1, was = formatOf(old);
+      if (was === null || (now !== null && now <= was)) { rmSync(old); continue; }
+      mkdirSync(dirname(join(aside, rel)), { recursive: true, mode: 0o700 });
+      writeFileAtomic(join(aside, rel), readFileSync(path, "utf8"));
+      renameSync(old, path);
+      n++;
+    } catch (err: any) { left++; log?.(`[upgrade] ${path} couldn't be put back as ${running} had it: ${err?.message ?? err}`); }
+  }
+  if (!left) rmSync(at, { recursive: true, force: true });
+  if (n) log?.(`[upgrade] ${n} file(s) put back as ${running} had them; the newer ones are in ${aside}`);
+  return left;
+}
 export const readNote = (dir: string) => readJson<Note>(layout(dir).note);
 export const writeNote = (dir: string, n: Note) => writeJson(layout(dir).note, n);
 // (the versions rolled back here because they didn't come up healthy: never offered again, however many there are)
@@ -281,31 +353,52 @@ export function addFailed(dir: string, v: string) {
   mkdirSync(join(dir, "state"), { recursive: true, mode: 0o700 });
   writeState(failedFile(dir), FAILED, [...have, v]);
 }
-/** How many starts a new version gets to come up healthy; the next one rolls it back. */
-export const MAX_ATTEMPTS = 2;
-export type Startup = { action: "none" } | { action: "trial"; attempts: number } | { action: "rolled-back"; from: string; to: string };
-/** At the start of the host, before anything else: a pending upgrade to this version counts one more attempt; one more
- *  than MAX_ATTEMPTS switches bin/current back to the version it came from (the caller exits for the service to start
- *  that), with a note. A pending upgrade to another version is over (it was rolled back, or never switched). */
-export function startupCheck(dir: string, running: string): Startup {
-  const p = readPending(dir);
-  if (!p) return { action: "none" };
-  if (p.to !== running) { try { unlinkSync(layout(dir).pending); } catch {} return { action: "none" }; }
-  const attempts = (Number.isSafeInteger(p.attempts) ? p.attempts : 0) + 1;
-  if (attempts <= MAX_ATTEMPTS) { writePending(dir, { ...p, attempts }); return { action: "trial", attempts }; }
-  try { unlinkSync(layout(dir).pending); } catch {}
-  if (typeof p.from !== "string" || !VERSION_RE.test(p.from) || !existsSync(exeOf(dir, p.from))) {
-    writeNote(dir, { kind: "failed", from: String(p.from), to: p.to, at: Date.now(), text: `the upgrade to ${p.to} didn't come up healthy, and ${p.from} isn't there to go back to` });
+export { MAX_ATTEMPTS };
+export type Startup = { action: "none" } | { action: "trial"; attempts: number } | { action: "again" } | { action: "rolled-back"; from: string; to: string } | { action: "back"; to: string };
+/** At the start of the host, before anything else. A pending upgrade to this version: one more start of its trial (counted
+ *  by the starter already, or here); one more than MAX_ATTEMPTS switches bin/current back to the version it came from (the
+ *  caller exits for the service to start that), with a note, once the state files it brought up are as that one had them
+ *  ("again": one can't be put back yet, so the caller exits for another start to try). A pending upgrade from this version to another one is over: it
+ *  was never switched, or the starter went back from it ("back": the note is written here). */
+export function startupCheck(dir: string, running: string, log?: (s: string) => void): Startup {
+  restoreOlder(dir, running, log);
+  const p = readPending(dir), counted = !!process.env[STARTER_ENV];
+  if (!p) {
+    // (a trial that was over just before a power cut: its copies are of no use any more)
+    for (const n of copiesIn(dir)) if (n !== `before-${running}`) rmSync(join(dir, "state", n), { recursive: true, force: true });
     return { action: "none" };
   }
+  if (p.to !== running) {
+    const failed = p.from === running && typeof p.to === "string" && VERSION_RE.test(p.to) && Math.max(starts(dir, p.to), Number(p.attempts) || 0) >= MAX_ATTEMPTS;
+    if (failed) wentBack(dir, p);
+    try { unlinkSync(layout(dir).pending); } catch {}
+    rmSync(layout(dir).starts, { force: true });
+    return failed ? { action: "back", to: p.to } : { action: "none" };
+  }
+  const attempts = counted ? starts(dir, running) : (Number.isSafeInteger(p.attempts) ? p.attempts : 0) + 1;
+  if (attempts <= MAX_ATTEMPTS) { writePending(dir, { ...p, attempts: counted ? 0 : attempts, waits: 0 }); return { action: "trial", attempts }; }
+  if (typeof p.from !== "string" || !VERSION_RE.test(p.from) || !existsSync(exeOf(dir, p.from))) {
+    writeNote(dir, { kind: "failed", from: String(p.from), to: p.to, at: Date.now(), text: `the upgrade to ${p.to} didn't come up healthy, and ${p.from} isn't there to go back to` });
+    endTrial(dir);
+    return { action: "none" };
+  }
+  // (before the switch: `from` may be a version that puts nothing back itself. Not for good, though: a file that never can
+  //  be keeps nobody from the rest)
+  if (restoreOlder(dir, p.from, log) && attempts <= MAX_ATTEMPTS + PUT_BACK_STARTS) { if (!counted) writePending(dir, { ...p, attempts }); return { action: "again" }; }
+  switchTo(dir, p.from);
+  wentBack(dir, p);
+  try { unlinkSync(layout(dir).pending); } catch {}
+  rmSync(layout(dir).starts, { force: true });
+  return { action: "rolled-back", from: p.from, to: p.to };
+}
+/** The upgrade in `p` failed, and p.from runs again: remembered, with a note. */
+function wentBack(dir: string, p: Pending) {
   // (a failed-releases file this host can't read is left as it is; the rollback still happens, and the note says the
   //  failure wasn't recorded)
   let unrecorded = "";
   try { addFailed(dir, p.to); } catch (e: any) { unrecorded = ` (not recorded as failed: ${e?.message ?? e})`; }
-  switchTo(dir, p.from);
   const why = typeof p.why === "string" && p.why ? `: ${p.why}` : ` (it started ${MAX_ATTEMPTS} times without coming up; its log says more)`;
   writeNote(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed${why}; rolled back to ${p.from}${unrecorded}. ${p.to} isn't offered again by itself; running install.sh again installs it anyway` });
-  return { action: "rolled-back", from: p.from, to: p.to };
 }
 const onPending = (dir: string, running: string, f: (p: Pending) => Pending) => {
   // (a record that can't be written, on a full disk say, is left as it was: never a reason of its own not to start)
@@ -315,12 +408,25 @@ const onPending = (dir: string, running: string, f: (p: Pending) => Pending) => 
 export const startFailed = (dir: string, running: string, why: string) => onPending(dir, running, (p) => ({ ...p, why: why.replace(/\s+/g, " ").trim().slice(0, 300) }));
 /** The host waits for something outside its version (its port, say: main.ts): this start isn't counted while it does, and
  *  is again (`waiting` false) once it goes on. */
-export const trialWaits = (dir: string, running: string, waiting: boolean) => onPending(dir, running, (p) => ({ ...p, attempts: Math.max(0, p.attempts + (waiting ? -1 : 1)) }));
-/** The host is up: a pending upgrade to this version succeeded. */
-export function markHealthy(dir: string, running: string): boolean {
+export const trialWaits = (dir: string, running: string, waiting: boolean) => { recount(dir, running, waiting ? -1 : 1); onPending(dir, running, (p) => ({ ...p, waits: waiting ? process.pid : 0 })); };
+/** One start of a version on trial more, or fewer (-1: it was stopped, or restarted, as it should be: not a failed one). */
+export const recount = (dir: string, running: string, by: 1 | -1) => onPending(dir, running, (p) => {
+  if (!process.env[STARTER_ENV]) return { ...p, attempts: Math.max(0, p.attempts + by) };
+  setStarts(dir, running, starts(dir, running) + by);
+  return p;
+});
+/** How long a new version has to stay up before its trial is over: one that fails some seconds after it came up is gone
+ *  back from too (starter.ts TRIAL_SECONDS covers both). */
+export const SETTLE_MS = 30_000;
+/** The same for a trial of another length (SB_TRIAL_SECONDS, in tests). */
+export const settleMs = () => (/^\d{1,4}$/.test(process.env.SB_TRIAL_SECONDS ?? "") ? Math.min(SETTLE_MS, Number(process.env.SB_TRIAL_SECONDS) * 250) : SETTLE_MS);
+/** The host is up: a pending upgrade to this version succeeded, and its trial ends once it has stayed up for `afterMs`;
+ *  then `over` is called (at once, if it isn't on trial). */
+export function markHealthy(dir: string, running: string, afterMs = 0, over?: () => void): boolean {
   const p = readPending(dir);
-  if (!p || p.to !== running) return false;
-  try { unlinkSync(layout(dir).pending); } catch {}
+  if (!p || p.to !== running) { over?.(); return false; }
+  const end = () => { if (onTrial(dir, running)) endTrial(dir); over?.(); };
+  if (afterMs > 0) setTimeout(() => { try { end(); } catch {} }, afterMs); else end();
   writeNote(dir, { kind: "upgraded", from: p.from, to: p.to, at: Date.now(), text: compareVersions(p.to, p.from) > 0 ? `upgraded from ${p.from} to ${p.to}` : `rolled back from ${p.from} to ${p.to}` });
   return true;
 }

@@ -43,6 +43,7 @@ import { registerKernelVerbs } from "./verbs/kernel.ts";
 import { Drive, type DriveOptions } from "./drive/drive.ts";
 import { registerDriveVerbs } from "./verbs/drive.ts";
 import { placeOf } from "./address.ts";
+import { beforeMigration } from "./state-file.ts";
 import { agentPaths } from "./files/agent-path.ts";
 import { protectHost } from "./share.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
@@ -57,8 +58,9 @@ import { awayFrom, command, linkText, userName } from "./release/advice.ts";
 import { plain } from "./release/ask.ts";
 import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
 import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts";
-import { readConfig, relayTokenFile } from "./release/service.ts";
-import { RESTART_CODE, Updater, markHealthy, readFailed, readNote, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
+import { relayOrigin } from "./relay/wire.ts";
+import { readConfig, relayTokenFile, useStarter } from "./release/service.ts";
+import { RESTART_CODE, Updater, endTrial, keepOlder, markHealthy, onTrial, readFailed, readNote, recount, settleMs, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
 import { registerAccountVerbs } from "./verbs/accounts.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
@@ -119,7 +121,7 @@ export type HostOptions = {
   server?: ServerCommand;
   /** upgrades (release/): the admin endpoint, and the updater when there's an update URL (a function: asked at each
    *  check, so a new address is used without a restart) */
-  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel | (() => Channel | null); service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
+  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel | (() => Channel | null); service?: boolean; exit?: (code: number) => void; checkAfterMs?: number; /** a new version's trial ends now */ trialOver?: () => void };
   /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
@@ -172,6 +174,7 @@ export function startHost(o: HostOptions) {
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
   const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
+  const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
@@ -275,6 +278,11 @@ export function startHost(o: HostOptions) {
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
+  /** A new pairing link, and whether its relay brings anyone here, as far as that's known now (link.known). */
+  const pairAnswer = (t: ReturnType<typeof startTransport>) => {
+    const { link, expires } = pairingLink(t), off = t.link?.off;
+    return { link, expires, relay: !!o.relay, port: t.loopbackPort, ...(off ? { off: { at: relayOrigin(o.relay!.url), why: off.why, token: !!off.token, down: !!off.down } } : {}) };
+  };
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
   let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, drive: Drive | null = null;
@@ -324,7 +332,7 @@ export function startHost(o: HostOptions) {
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats, modelChoices({ codexBin: bin("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work), () => chatIndex);
+    registerChatVerbs(verbs, chats, modelChoices({ codexBin: binSoon("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work), () => chatIndex);
     registerAccountVerbs(verbs, accounts, log);
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
@@ -365,7 +373,8 @@ export function startHost(o: HostOptions) {
     });
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, index: () => (chatIndex?.ready ? chatIndex : null), handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
-    registerXchatTools(tools, xchat);
+    // (an open model's agent reads other chats only by the person's choice for that model)
+    registerXchatTools(tools, xchat, (chat) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); });
     registerXchatVerbs(verbs, xchat);
     memory.onChange((note) => transport?.notify("memory.note", { note: memory.shown(note) }));
     global.onChange((came) => transport?.notify("global.new", { ids: came.length > 200 ? [] : came.map((k) => k.id) }));
@@ -416,7 +425,7 @@ export function startHost(o: HostOptions) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
-        pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
+        pair: async () => { const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
         browsers: () => transport?.sessions.list().devices ?? null,
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };
@@ -442,7 +451,7 @@ export function startHost(o: HostOptions) {
     }
     // (each on its own: one that fails doesn't keep the other running)
     const removed = (key: string) => { for (const its of [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
-    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, onDeviceRemoved: removed });
+    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, sessions: { beforeRemove: o.release?.trialOver }, onDeviceRemoved: removed });
   } catch (e) {
     try { terms?.stop(); } catch {}
     try { drive?.close(); } catch {}
@@ -461,6 +470,8 @@ export function startHost(o: HostOptions) {
   const t = transport!, c = chats!;
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
+  // (which programs are here: asked now, so the first message needn't wait for it)
+  for (const k of AGENT_KINDS) void programs.findAsync(k).catch(() => {});
   const garden = makeGardener({ mem: memory, checker, log });
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
@@ -468,12 +479,15 @@ export function startHost(o: HostOptions) {
     transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, global, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
+    pairAnswer: () => pairAnswer(t),
     stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); endpoint.stop(); },
   };
 }
 
 /** How often a host that waits for its port tries again, and says again that it waits. */
 const RETRY_MS = 3000, SAY_MS = 3_600_000;
+/** How long a pairing link waits for the relay to take this host, or refuse it, so that what's said with it is so. */
+const RELAY_SAYS_MS = 5000;
 
 /** `sagebrush-host [run]`: the host in this terminal, or under its service (service.ts). Before anything else, a pending
  *  upgrade is counted (release/upgrade.ts startupCheck), and one that never came up healthy is rolled back. */
@@ -481,12 +495,15 @@ export async function runHost(argv: string[]) {
   protectHost((s) => console.log(s));
   // (a pending upgrade counted first, before the options are even read: every failed start counts)
   const service = !!process.env.SB_HOST_SERVICE, dir = dirOf(argv);
-  const start = startupCheck(dir, VERSION);
+  const start = startupCheck(dir, VERSION, (s) => console.log(s));
   if (start.action === "rolled-back") {
     console.log(`[upgrade] ${readNote(dir)?.text ?? `${start.to} didn't come up healthy: back to ${start.from}`}${service ? " (restarting)" : " (start the host again)"}`);
     process.exit(service ? RESTART_CODE : 1);
   }
+  if (start.action === "again") { console.log(`[upgrade] ${VERSION} didn't come up healthy, and can't yet put back what the version before it needs: trying again`); process.exit(service ? RESTART_CODE : 1); }
+  if (start.action === "back") console.log(`[upgrade] ${readNote(dir)?.text}`);
   if (start.action === "trial") console.log(`[upgrade] ${VERSION}: start ${start.attempts} after the upgrade`);
+  beforeMigration((path, from) => keepOlder(dir, VERSION, path, from));
   const v = (() => {
     try { return runOptions(argv); }
     catch (e: any) { startFailed(dir, VERSION, String(e?.message ?? e)); console.error(`sagebrush-host: ${e?.message ?? e}`); process.exit(2); }
@@ -504,6 +521,8 @@ export async function runHost(argv: string[]) {
   // (the relay's sign-in token: the environment, else the file install keeps it in; never the command line)
   let token = process.env.SB_RELAY_TOKEN?.trim() || undefined;
   if (!token && existsSync(relayTokenFile(dir))) token = readFileSync(relayTokenFile(dir), "utf8").trim() || undefined;
+  // (stopped or restarted as asked, once it was up: not a start of a new version that failed)
+  const asked = () => { if (host) recount(dir, VERSION, -1); };
   const options: HostOptions = {
     dir,
     name: (v.name ?? hostname()).slice(0, 80),
@@ -513,7 +532,7 @@ export async function runHost(argv: string[]) {
     openModels: { strict: v.strict || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site,
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
-    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel, service },
+    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel, service, exit: (code) => { asked(); process.exit(code); }, trialOver: () => { if (onTrial(dir, VERSION)) endTrial(dir); } },
   };
   const other = siteNotAllowed(v);
   if (other) console.error(`[loopback] ${other} (--site) isn't one of the pages that may connect over loopback (${v.origins.join(" ")}): over loopback its page is refused. To allow it, give --origin=${other} too`);
@@ -533,7 +552,7 @@ export async function runHost(argv: string[]) {
     } catch (e: any) { return { why: String(e?.message ?? e) }; }
   };
   let host: ReturnType<typeof startHost> | null = null, waits: { why: string; said: number; admin: Admin } | null = null;
-  const stop = () => { waits?.admin.stop(); host?.stop(); process.exit(0); };
+  const stop = () => { asked(); waits?.admin.stop(); host?.stop(); process.exit(0); };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   while (!host) {
@@ -568,10 +587,14 @@ export async function runHost(argv: string[]) {
   console.log(`Sagebrush agent host ${VERSION} "${host.transport.keys.id}" is running${port ? ` (loopback port ${port})` : ""}.`);
   if (service) console.log(`For a link that pairs a browser with it:\n  ${command(dir, "pair")}`);
   else {
-    console.log(linkText({ link: host.pairingLink().link, relay: !!options.relay, port }, { dir, away: awayFrom(), user: userName() }));
+    await host.transport.link?.known(RELAY_SAYS_MS);
+    console.log(linkText(host.pairAnswer(), { dir, away: awayFrom(), user: userName() }));
     console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
   }
-  if (markHealthy(dir, VERSION)) console.log(`[upgrade] ${readNote(dir)?.text}`);
+  // (only once this version's own trial is over: it counted its starts itself, and it's the one that can put back what the
+  //  version before it needs)
+  const starter = () => { if (service) try { if (useStarter(dir)) console.log("[upgrade] the service now runs bin/start, which goes back from a new version that doesn't start"); } catch (e: any) { console.error(`[upgrade] the service still runs bin/current itself: ${e?.message ?? e}`); } };
+  if (markHealthy(dir, VERSION, settleMs(), starter)) console.log(`[upgrade] ${readNote(dir)?.text}`);
   return host;
 }
 

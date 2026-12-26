@@ -62,6 +62,8 @@ export type DocEvents = {
   /** the person's text now, where the view tells it late (a notebook's cells): asked before anything is decided on it;
    *  null: as told last */
   typed?(): string | null;
+  /** what's shown is the file as the place itself has it: while that only gives its saved copy, an older one, it stays */
+  live?: true;
   /** the state changed: the page draws its words and buttons from state() */
   state(): void;
 };
@@ -134,6 +136,7 @@ export class LocationDoc {
   private reading = 0;
   private unread = false; // (a read was dropped or not made for it: made once it's known where the file is)
   private held: Promise<void> | null = null;
+  private ofCopy = false; // (read last from the place's saved copy, not the place itself)
   private go: (() => void) | null = null;
   /** (…and it was: not read since) */
   private renamed = false;
@@ -146,6 +149,8 @@ export class LocationDoc {
   writable(): boolean { return this.loc.writable() && this.st.kind !== "gone" && (this.base !== null || this.draft !== null); }
   /** whether an edit made now is kept here (the version it's made over is known): else a view takes none */
   holds(): boolean { return this.base !== null || this.draft !== null; }
+  /** whether what's shown was read from the place's saved copy */
+  copied(): boolean { return this.ofCopy; }
   /** whether it can't be written only for now: its place isn't connected; what's typed meanwhile is kept, and saved then */
   waits(): boolean { return this.st.kind !== "gone" && (this.base !== null || this.draft !== null) && !this.loc.writable() && this.loc.status() !== "online"; }
   /** the person's text now */
@@ -197,7 +202,7 @@ export class LocationDoc {
     this.hear();
     const f = dec(r.bytes);
     // (`saved` is what both sides began with, and nothing else of ours may be in theirs)
-    const known = this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.disputed === null;
+    const known = this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.base.sha !== this.disputed;
     const unsure = this.unknown || this.sent.length > 0;
     // (the version the person's text came from: by its name before too)
     const same = f !== null && (r.sha256 === this.baseSha() || (this.renamed && this.base !== null && this.disputed === null && !this.draft && f.text === this.saved));
@@ -303,6 +308,7 @@ export class LocationDoc {
     const r = await within(this.loc.read(this.path), this.base ? Math.max(READ_MS, 4 * this.readMs) : OPEN_MS, this.path);
     waits();
     this.readMs = Math.max(this.readMs, Date.now() - t);
+    this.ofCopy = !!r.copied;
     this.form ??= dec(r.bytes); // (text put back over a file not read till now: written with its line endings)
     return r;
   }
@@ -533,7 +539,7 @@ export class LocationDoc {
     // (opening, already asking, or maybe our own write: looked at once that's over)
     if (this.st.kind === "loading" || this.st.kind === "conflict" || this.writing || this.held || this.ev.composing?.()) { this.recheck = true; return; }
     // (a saved copy says nothing about what the person hasn't saved: fetch())
-    if (this.unsaved() && this.loc.copied?.()) return;
+    if ((this.unsaved() || (this.ev.live && this.base && !this.ofCopy)) && this.loc.copied?.()) return;
     // (away: the location may be back)
     if (this.st.kind === "away") { await this.read(); return; }
     const before = this.done, no = ++this.checkNo;

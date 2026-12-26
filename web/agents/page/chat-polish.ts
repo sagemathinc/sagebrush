@@ -49,21 +49,27 @@ function messageOf(t: Thread, turn: Turn): UserEntry | null {
   return one;
 }
 /** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's, or a later
- *  turn, has moved on), where the chat's agent runs in this page; with "another model" where that agent is an open
- *  model. */
+ *  turn, has moved on), where the chat's agent runs in this page, or on a host that's connected; with "another model"
+ *  where that agent is an open model in this page. */
 export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: string } | null {
+  if (!uiNext()) return null;
+  const onHost = !!hostAgents?.has(t.id);
   // (an agent's program that couldn't be installed on its host: the host has the message, and runs it once it is)
-  if (uiNext() && hostAgents?.has(t.id)) return installOf(turn) === "failed" && !turn.parts.some((p) => p.kind === "prep" && p.back) && t.entries.findLast((e) => e.kind === "turn") === turn ? { other: false, words: "Try again" } : null;
-  if (!uiNext() || !session.canRetry(t) || !messageOf(t, turn)) return null;
+  if (onHost && installOf(turn) === "failed") return !turn.parts.some((p) => p.kind === "prep" && p.back) && t.entries.findLast((e) => e.kind === "turn") === turn ? { other: false, words: "Try again" } : null;
+  const e = messageOf(t, turn);
+  // (an answer to a question isn't said again without it: the question is open again if its agent never had it)
+  if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || asks(e))) return null;
-  return { other: hasOpenModel(t.id) };
+  return { other: !onHost && hasOpenModel(t.id) };
 }
-/** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. */
+/** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its
+ *  chats' logs: there it's a message like any other, below. */
 export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
-  if (hostAgents?.has(t.id)) return hostAgents.retry(t.id, turn.turn_id);
+  if (hostAgents?.has(t.id) && installOf(turn) === "failed") return hostAgents.retry(t.id, turn.turn_id);
   const e = messageOf(t, turn);
   if (!e || !retryableOf(t, turn)) return;
+  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, e.text);
   if (other) {
     const was = (t as OMThread).openModel;
     await chooseOpenModel(t);

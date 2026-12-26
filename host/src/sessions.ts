@@ -74,6 +74,8 @@ export type SessionsOptions = {
   addTtlMs?: number;
   maxDevices?: number;
   onChange?: (e: SessionEvent) => void;
+  /** a device is about to be removed: no older copy of the file may ever come back (release/upgrade.ts endTrial) */
+  beforeRemove?: () => void;
 };
 
 export class DeviceError extends Error {}
@@ -100,7 +102,7 @@ export class Sessions {
   private wrong = 0;
   private locked = false;
   private pending = new Map<string, { fingerprint: string; expires: number; by: string; name: string; kind: ClientKind }>();
-  readonly o: Required<Omit<SessionsOptions, "onChange">> & Pick<SessionsOptions, "onChange">;
+  readonly o: Required<Omit<SessionsOptions, "onChange" | "beforeRemove">> & Pick<SessionsOptions, "onChange" | "beforeRemove">;
 
   constructor(o: SessionsOptions) {
     const D = DEFAULTS;
@@ -242,6 +244,7 @@ export class Sessions {
     const was = this.devices.has(key) || this.pending.has(key);
     const devices = new Map(this.devices); devices.delete(key);
     const removed = new Set(this.removed); removed.delete(key); removed.add(key);
+    this.o.beforeRemove?.();
     this.commit(devices, removed);
     this.pending.delete(key);
     this.emit({ type: "removed", key });

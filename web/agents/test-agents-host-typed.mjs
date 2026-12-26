@@ -394,6 +394,15 @@ try {
   await go(`${origin}/agents/?speed=20&ui=next&chat=${A}`);
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
 
+  // ---- a button of the list gone to with the keyboard before the page has started: the keyboard stays there
+  {
+    const src = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const t = setInterval(() => { const b = document.querySelector("#threads .thread-more"); if (b) { window.wentTo = true; b.focus(); clearInterval(t); } }, 1); })()` });
+    await go(`${origin}/agents/?speed=20&ui=next&chat=${A}`);
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(1000);
+    ok("HT-focus-early", await ev(`window.wentTo && !!document.activeElement?.matches("#threads button")`), "a button of the list gone to while the page starts: the keyboard is still in the list", await ev(`[window.wentTo, document.activeElement?.outerHTML.slice(0, 200)]`));
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: src.identifier });
+  }
+
   // ---- the keyboard's place in the list, as it's drawn anew
   await ev(`(document.querySelector('#threads .thread[data-thread="${A}"]').closest(".trow").querySelector(".thread-more").focus(), true)`);
   H.chats.set(B, { title: "named on the host" }); H.transport.notify("chat.list", { chats: H.chats.list() });

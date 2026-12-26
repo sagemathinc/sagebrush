@@ -603,7 +603,7 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
 {
   const g = linuxGrant();
   const names = g.tools.map((t) => t.name);
-  ok(JSON.stringify(names) === JSON.stringify([...FILE_TOOLS.map((t) => t.name), "run_notebook", "run_file", "latex_build"]), "the grant: exactly the address file tools and the three run verbs", names);
+  ok(JSON.stringify(names) === JSON.stringify([...FILE_TOOLS.map((t) => t.name), "find_message", "run_notebook", "run_file", "latex_build"]), "the grant: exactly the address file tools, the one that looks in its own chat and the three run verbs", names);
   ok(!names.some((n) => /^workspace_|shell|exec|term|key/.test(n)), "  ...no workspace verbs, shell, exec, terminal or keys");
   ok(g.tools.every((t) => /^[a-z][a-z0-9_]{0,63}$/.test(t.name) && t.inputSchema.type === "object" && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && JSON.stringify(g).length < 64 << 10 && g.instructions.length <= 16384, "  ...each a plain name and a closed object schema, within the frame's bounds");
   const more = linuxGrant({ tools: GLOBAL_TOOLS, instruction: ` ${GLOBAL_INSTRUCTION}` });

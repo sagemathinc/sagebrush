@@ -24,6 +24,7 @@ import { Database, type Statement } from "bun:sqlite";
 import { mkdirSync, rmSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { apply, newThread, type Thread, type Turn } from "../../../web/workspace/agent-chat/events.ts";
+import { partKey } from "../../../web/workspace/message-link.ts";
 import { fieldsOf, matcher, matches, snippet, type Field, type SearchOptions } from "../../../web/workspace/agent-chat/search.ts";
 import { CREDENTIAL, scrubCredentials, scrubPieces } from "../secrets.ts";
 import { INVISIBLE_SRC } from "../checks/checks.ts";
@@ -725,6 +726,20 @@ export class ChatIndex {
     // (removed meanwhile: not found)
     const left = hits.filter((h) => this.o.get(h.conversation)), unread = this.unread(one ? [a.conversation!] : this.o.ids());
     return { hits: left, more: !whole || cut.size > 0, cut: [...cut].filter((id) => this.o.get(id)), ...(reading ? { reading } : {}), ...(unread.length ? { unread } : {}) };
+  }
+
+  /** Where a message is in its conversation's log: the event that has the person's message `entry` (sent again: the last),
+   *  or the first of the turn `entry`, or of the message of that turn whose id has the digest `part`
+   *  (web/workspace/message-link.ts). null: it isn't in the index. */
+  seqOf(conversation: string, entry: string, part?: string): number | null {
+    const c = this.chats.get(conversation);
+    if (!c || !this.db) return null;
+    try {
+      if (part === undefined) return this.unit(c, USER, entry, "", true)?.spans.at(-1) ?? this.turn(c, entry)?.first ?? null;
+      const open = [...c.units.values()].filter((u) => u.kind === SAID && u.entry === entry).map((u) => ({ key: u.key, first: u.spans[0] }));
+      const kept = (this.st("SELECT key, spans FROM units WHERE chat = ? AND kind = ? AND entry = ?").all(c.n, SAID, plain(entry)) as { key: string; spans: string }[]).map((r) => ({ key: r.key, first: nums(r.spans)[0] }));
+      return [...open, ...kept].find((u) => partKey(u.key) === part)?.first ?? null;
+    } catch (e) { this.trouble(e, "couldn't be read"); return null; }
   }
 
   /** The agents' search (xchat.ts): the texts of their reading that hold the query (any case), newest first, but not the

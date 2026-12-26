@@ -164,7 +164,8 @@ export interface Artifact {
 // A turn's parts in arrival order: what the page lays out top to bottom.
 export type Part =
   | { kind: "thinking"; text: string; at?: number }
-  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean }
+  // (`time`: when it was begun, in a chat of a host's, whose log says so; else only its turn's start is known)
+  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean; time?: number }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
   | { kind: "artifact"; id: string }
@@ -278,6 +279,8 @@ export interface Thread extends RunPlace {
   reader?: import("./reader-model").ReaderState;
 }
 
+/** What the line of a chat given to another agent says when that agent got what was said before; without it, it didn't. */
+export const GIVEN_SO_FAR = "which was given the conversation so far";
 /** A line put in a chat's log ("Context cleared"): above the messages still `waiting` in the queue, which are answered
  *  after it; never above a turn. */
 export function putMarker(entries: (UserEntry | Turn)[], marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {
@@ -411,8 +414,8 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
 });
 /** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
  *  credit used up or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
- *  what to do); any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_provider") ? message : `Error: ${message}`);
+ *  what to do), and a reply cut off by its host's stop, as they are; any other as "Error: " and its text. */
+export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_provider" || code === "host_stopped" || code === "connection") ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {

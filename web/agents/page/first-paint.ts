@@ -10,16 +10,17 @@
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
-import { fileMode } from "./home";
 import { space3dHere } from "./files";
+import { fileMode } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
+import { lastOpen, renderArtifacts } from "./pane";
 import { placeAt, toPlace } from "./read-place";
-import { loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
+import { drawAbove, loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
-import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, pageAgent } from "./state";
+import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** What first-paint.js leaves on the window. */
@@ -78,6 +79,7 @@ function takeChat() {
   log.removeAttribute("aria-busy");
   renderThread();
   document.body.classList.remove("first-chat");
+  if (!end && at) drawAbove(at.dataset.was!);
   const now = !end && at ? renderedNode(at.dataset.was!) : null;
   if (now) placeAt(at!.dataset.was!, y - top);
   // (left further up, and gone to its end since: its end; else where it was read in this tab (read-place.ts), or its end)
@@ -183,9 +185,14 @@ let drew = false;
 /** The page's first drawing, before anything it waits for (its files, its agents): the chat list and the chat. */
 export function firstDraw() {
   if (!F?.next || !uiNext()) {
-    // (the classic page after all: nothing of the first paint stays in it)
+    // (the classic page after all: nothing of the first paint stays in it, its layout neither)
     if (F) { F.over = true; held = false; F.box?.remove(); for (const n of document.querySelectorAll("#log > .first-was")) n.remove(); }
-    if (F?.next) for (const id of ["side-board", "side-memory"]) $(`#${id}`).hidden = true;
+    if (F?.next) {
+      document.body.classList.remove("file-main", "home-empty", "board-on", "has-artifact", "fullscreen", "first-chat");
+      for (const id of ["side-board", "side-memory"]) $(`#${id}`).hidden = true;
+    }
+    // (nor a record: where no choice of UI is kept, first-paint.js takes one for the next UI's)
+    if (!uiNext()) drop();
     return;
   }
   ids = state.threads.map((t) => t.id); // (those the record may name: one deleted from here on is at once in none)
@@ -223,15 +230,39 @@ export async function firstDone(offered: Promise<unknown> | null, settled: () =>
   if (F) F.over = F.done = true;
   if (F?.next && uiNext() && !fresh) void takeNew(state.current);
   document.body.classList.remove("first");
+  void letPane();
   if (offered) await offered.catch(() => {});
   settling = false;
   settled();
   // (the room kept for what comes under the box, and the header's: theirs from here on)
-  for (const e of [$("#editor"), $(".composer-wrap"), $("main > .top")]) e.style.minHeight = "";
+  for (const e of [$("#editor"), $(".composer-wrap")]) e.style.minHeight = "";
+  void letTop();
   sendEarly();
   soLong();
   ready = true;
   soon();
+}
+
+/** The header's room, till its host's chat says its model again (known once the host is connected): in a narrow window that
+ *  puts its buttons on a second row, and the chat under them would go up and down. */
+async function letTop() {
+  const id = state.current, waits = () => { const on = state.current === id ? hostAgents?.label(id) : null; return !!on && !on.model && (on.state === "on" || on.words === "connecting…"); };
+  for (const t0 = Date.now(); Date.now() - t0 < 3000 && waits(); ) await new Promise((r) => setTimeout(r, 30));
+  requestAnimationFrame(() => { $("main > .top").style.minHeight = ""; });
+}
+/** The pane beside the chat, open as the page was left: it stays, empty, till what's kept of a host's chat (its files too)
+ *  has been read, so the chat has its width from the first frame (page/pane.ts asks; `file`: it has one to show). */
+let paneWas = !!F?.next && !!F.chat && is("has-artifact");
+export function paneHeld(file: boolean) {
+  if (file || fileMode || state.current !== F?.chat) paneWas = false;
+  return paneWas;
+}
+async function letPane() {
+  for (const t0 = Date.now(); paneWas && Date.now() - t0 < 3000 && hostAgents?.keptUnread(state.current); ) await new Promise((r) => setTimeout(r, 30));
+  if (!paneWas) return;
+  paneWas = false;
+  if (openArtifact === null) setOpenArtifact(lastOpen(current()));
+  renderArtifacts();
 }
 
 // ---- the record

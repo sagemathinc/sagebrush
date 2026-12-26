@@ -419,7 +419,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(all === WHO + `<details class="tool ok"><summary><span class="ok">✓</span><span class="ti">▸</span><code>ls</code><span class="meta">1.5 s</span></summary><pre class="out">a</pre></details><div class="attention open" data-attention="q" data-instance=""><div class="att-title">⚠ Allow?</div><details class="att-detail"><summary>All of the request</summary><pre>d</pre></details><div class="att-state">No answer</div></div><div class="status done"><details class="meta"><summary>3 tokens</summary><span>New input: 1 · Output: 2</span></details></div>`, "RV-2: classic: a tool, a prompt and the token line, exactly as before", all);
   // (item 12)
   const [, py] = run("py", start, { type: "tool_call_started", call: "c", tool: "run_python", name: "Ran Python", summary: "", input: "\n# example\nprint(1)" });
-  check(/Ran Python <code>print\(1\)<\/code>/.test(toolHtml(py.tools.c, true)) && /Ran Python <code><\/code>/.test(toolHtml(py.tools.c)), "RV-12: a Python call without a summary: its code's line (classic as before)", toolHtml(py.tools.c, true));
+  check(/Running Python <code>print\(1\)<\/code>/.test(toolHtml(py.tools.c, true)) && /Ran Python <code><\/code>/.test(toolHtml(py.tools.c)), "RV-12: a Python call without a summary: its code's line (classic as before)", toolHtml(py.tools.c, true));
   // (item 13)
   const dl = { type: "model_prep", state: "download", text: "Downloading", total: 1000000000, frac: 0.4 };
   const [pth, pt] = run("pr", start, dl);
@@ -468,6 +468,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tp.tools.k1.input === "\nimport re\n" + HOSTILE && tp.tools.k2.input === undefined && tp.tools.k3.input.length === TOOL_INPUT_MAX, "apply: a tool's input kept when it's a string, capped", { k2: tp.tools.k2.input, k3: tp.tools.k3.input?.length });
   const h1 = toolHtml(tp.tools.k1, true);
   check(/data-k="tool:k1"/.test(h1) && /<pre class="in">import re\n/.test(h1) && h1.indexOf('class="in"') < h1.indexOf('class="out"') && !/<img/i.test(h1), "an opened Python row: its code (leading blank lines dropped, escaped), then its output; keyed by its call", h1);
+  check(/Running Python/.test(toolHtml(tp.tools.k2, true)) && /Ran Python/.test(h1) && /Ran Python/.test(toolHtml(tp.tools.k2)) && /Edited/.test(toolHtml({ call: "e", tool: "edit", name: "Edited", summary: "a.py", status: "unknown" }, true)), "a step says what it's doing while it runs, then what it did", toolHtml(tp.tools.k2, true));
   check(!/<code>/.test(toolHtml(tp.tools.k2, true)) && /<code><\/code>/.test(toolHtml(tp.tools.k2)), "an empty code chip: not drawn in the next UI; drawn as before without it");
   // (a model getting ready: one card, replaced in place, never in Thinking; its ready time not counted as the turn's)
   e3({ type: "model_prep", state: "download", text: "Downloading Qwen" + HOSTILE, done: 1.43e9, total: 2.39e9 });
@@ -552,7 +553,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/<svg class="pi-mark"/.test(html) && /data-agent="open"/.test(html) && !/<svg class="pi-mark"/.test(turnNode(th, t, hooks).innerHTML), "an open model in this tab: Pi's mark (the next UI); classic: ✳ as before");
   t.agent = "Claude";
   check(!/pi-mark/.test(next()), "Claude: ✳, never Pi's mark");
-  check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider", true) === "No provider" && errorLine("model", "x", true) === "Error: x", "a key's used-up credit and no provider: in their own words, not \"Error: \"");
+  check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider", true) === "No provider" && errorLine("model", "x", true) === "Error: x" && errorLine("connection", "It was cut off", true) === "It was cut off", "a key's used-up credit and no provider: in their own words, not \"Error: \"");
   check(turnNode(th, t, hooks).innerHTML.includes("Error: Your OpenRouter key is out of credit") && errorLine("no_provider", "No provider") === "Error: No provider", "classic: both said as before, after \"Error: \"", turnNode(th, t, hooks).innerHTML);
   // (an open model's "seems stuck" question: its own buttons' words, and what it says once answered)
   const q = newThread("t-q", "T"); let qs = 0; const qe = (x) => apply(q, { seq: ++qs, turn_id: "q", ...x }, 1000);

@@ -43,7 +43,8 @@ conversations open as usual.
   turn had ended by itself just before.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own. The last event of a turn that was
-  cut off says who by: `ended`, `{by: "person" | "host" | "program", why}` ([agents.md](agents.md)).
+  cut off says who by: `ended`, `{by: "person" | "host" | "program", why}` ([agents.md](agents.md)); `"nobody"`, written at the next start, of one the host
+  was killed in.
 
 Every event carries its conversation's id.
 
@@ -89,15 +90,22 @@ on where no client can see it, and what was queued behind it is dropped (`storag
 **Interrupting** ends the running turn and drops what was queued. The commands the turn began are ended too (`SIGKILL`),
 with what they started. What goes on: a command an earlier turn left running; what a command started in a session of its
 own (`setsid`, a service), with all under that; and, when the list of processes couldn't be read as the turn began, every
-command. When the host stops, what was queued is dropped
-(`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`), and
-so is a logged message that was never accepted (no receipt, or its own turn logged nothing).
+command. Dropped too is what a host that dies just then had not dropped yet.
+
+**When the host stops, or is killed,** the turn that ran is ended in its log with an error, `host_stopped` (as the host
+stops, or at its next start), and never runs again by itself. What never ran does, at the next start, in its order and
+once: what was queued, a message whose own turn hadn't begun, and a steer that turn's agent isn't known to have had
+(`delivered`, no `read`). Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
+(`messages`, their ids); from there on they ran. Dropped at the start (`restart`), so it can be sent again: a message sent
+more than a day ago (but for what waits behind a turn that goes on, below), and one that was never accepted (neither a
+receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
+If it's then given up, or fails, and the host goes on, so does what waited.
 
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
 same messages, in their order, each with what was open beside the chat when it was sent, on the model and thinking
-level the turn started with. That last, which no event says, is in the conversation's `waiting.json` (readable by the
-host's user only) for as long as the turn waits, or until it's tried again; it's never in the log. If the install
+level the turn started with. What was open, for a queued message too, and that choice are said by no event: they're in the
+conversation's `waiting.json` (readable by the host's user only) for as long as something waits; never in the log. If the install
 fails, the messages wait: `chat.retry` tries the turn again (an answer too, while its question is still open), and the
 person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held.
 **Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but
@@ -151,6 +159,7 @@ chat.list {}                                                -> {chats: [meta + l
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
+chat.place {conversation, entry, part?}                     -> {seq}   (the event a message began with: a link to one; null: not found)
 chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}

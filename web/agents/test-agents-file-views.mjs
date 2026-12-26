@@ -14,6 +14,10 @@
 // - This browser's files as the prototype has its own: a single click a preview tab, also for a file whose tab was closed
 //   beside the chat (its artifact kept there); a .tex with its source and PDF side by side, File ▾ and no Terminal, beside
 //   a chat as in Home; a notebook's toolbar flush with the pane.
+// - ✎ Edit on a Markdown file: the caret in it at once, its words where they were, the block being written not cut off;
+// - the Files list stays where it's scrolled to when a place that was away is back;
+// - a 3D view under the same head as any file; a whiteboard's own bar without the site's name or "Untitled" for one;
+// - a PDF drawn in the pane, a newer version of it in place of the old one once it's drawn.
 // The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
@@ -174,9 +178,9 @@ try {
   // (a board of the machine's: the board frame (an opaque origin), its document posted to it; anything binary: its size and
   //  Download)
   await press(row("plan.board.json"));
-  await until(`/\\/frame\\/board\\/$/.test(${shown}?.querySelector('iframe.board-frame')?.src ?? "")`, 10000);
-  await until(`/Shown live from the file/.test(${shown}.querySelector('.place-head .saved')?.textContent ?? "")`, 10000);
-  ok("FV-board", true, "a place's board: the board frame, shown live from the file");
+  await until(`/\\/frame\\/board\\/\\?/.test(${shown}?.querySelector('iframe.board-frame')?.src ?? "")`, 10000);
+  await until(`/^Saved/.test(${shown}.querySelector('.place-head .saved')?.textContent ?? "")`, 10000);
+  ok("FV-board", (await ev(`window.__testLoc.text("/plan.board.json")`)) === FILES["/plan.board.json"], "a place's board: the board frame, its file as it was (test-agents-place-board edits it)");
   await sleep(1500);
   await shot("12g-board-beside-chat");
   await press(row("data.bin"));
@@ -260,6 +264,20 @@ try {
   const inset = await ev(`(() => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), hnb = h.querySelector('.hnb'); return { pad: hnb ? getComputedStyle(hnb).paddingLeft : null, dx: bar ? Math.round(bar.getBoundingClientRect().left - h.getBoundingClientRect().left) : null }; })()`);
   ok("FV-nb-flush", inset.pad === "0px" && inset.dx === 0, "This browser's notebook beside a chat: its toolbar flush with the pane's left edge", inset);
 
+  // (its toolbar stays as the notebook is scrolled, over the cells; back at the top it's where it was)
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Long.ipynb", new TextEncoder().encode(${JSON.stringify(nb(Array.from({ length: 40 }, (_, i) => ["l" + i, "x" + i + " = " + i])))})); return true; })()`);
+  await until(`!!${row("Long.ipynb", "browser")}`, 10000);
+  await press(row("Long.ipynb", "browser"));
+  await until(`${shown}?.querySelectorAll('.nb-root .cell').length === 40 && !!${shown}.querySelector('[data-nb=runall]')`, 20000);
+  const stays = await ev(`(async () => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), top = () => Math.round(bar.getBoundingClientRect().top - h.getBoundingClientRect().top), first = top(), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); h.scrollTop = 900; await frame(); const b = h.querySelector('[data-nb=runall]').getBoundingClientRect(), r = { first, scrolled: h.scrollTop, top: top(), shadow: bar.classList.contains('stuck'), hit: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.dataset?.nb }; h.scrollTop = 0; await frame(); return { ...r, back: top(), flat: !bar.classList.contains('stuck') }; })()`);
+  ok("FV-nb-bar-stays", stays.scrolled >= 800 && stays.top === 0 && stays.hit === "runall" && stays.shadow && stays.back === stays.first && stays.flat, "a long notebook scrolled down: its toolbar stays at the top of the pane, over the cells", stays);
+  await press(row("Mine.ipynb", "browser"));
+  await until(`${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3"`, 20000);
+
+  // (what's in it starts where the file's name does, and ends where the head's buttons do)
+  const edges = await ev(`(() => { const h = ${shown}, l = (s) => Math.round(h.querySelector(s).getBoundingClientRect().left), bar = h.querySelector('.hnb-bar').getBoundingClientRect(), last = [...h.querySelectorAll('.hnb-bar > *')].filter((e) => e.offsetParent).at(-1).getBoundingClientRect(); return { name: l('.place-name'), run: Math.min(l('[data-nb=runall]')), where: l('.hnb-where'), right: Math.round(bar.right - last.right) }; })()`);
+  ok("FV-nb-edges", Math.abs(edges.run - edges.name) <= 1 && Math.abs(edges.where - edges.name) <= 1 && edges.right >= 17, "…and what's in it in line with the file's name", edges);
+
   // (This browser's files from the tree, as another place's: a single click a preview tab (in italics) that the next
   //  single click replaces, a double click or an edit keeps it; a tab closed beside the chat (its artifact kept with the
   //  chat, #1792) and its file clicked again: a preview again, in the preview tab's place, not a kept tab beside it)
@@ -338,6 +356,12 @@ try {
     await sleep(2500);
     const there = await cellsNow(), file = await ev(`JSON.parse(__testLoc.text("/There.ipynb")).cells.map((c) => (c.outputs ?? []).map((o) => [].concat(o.text ?? o.evalue ?? "?").join("")).join("")).join("")`);
     ok("FV-octave-elsewhere", word && ran === "SAVED-o1\nSAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n" && there.map((c) => c.out).join("") === "SAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n" && file === "SAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n", "a machine's GNU Octave notebook: Run and Run all refused, said, a cell deleted; every other saved output kept, in the page and in the file", { word, ran, there, file });
+    // (more tabs than a narrow window holds)
+    await size(300);
+    const inSight = async (name) => { await press(`[...document.querySelectorAll('#artifacts .pane-head [data-tab]')].find((t) => t.textContent.includes(${JSON.stringify(name)}))`); await until(onTab(name), 10000); return ev(`(() => { const b = document.querySelector('#artifacts .tabs'), r = b.getBoundingClientRect(), t = b.querySelector('.tab-wrap.on').getBoundingClientRect(), x = b.querySelector('.tab-wrap.on .tab-x').getBoundingClientRect(); return { more: b.scrollWidth > b.clientWidth, whole: t.left >= r.left - 1 && x.right <= r.right + 1, bar: [r.left, r.right], tab: [t.left, x.right] }; })()`); };
+    const first = await inSight("Mine.ipynb"), last = await inSight("There.ipynb");
+    ok("FV-tab-in-sight", last.more && last.whole && first.whole, "more tabs than fit: the one shown is all in sight, its ✕ too", { first, last });
+    await size(1400);
     await press(`document.querySelector('#artifacts .pane-head [data-tab="/Mine.ipynb"]')`);
     await until(`${onTab("Mine.ipynb")} && !!${shown}?.querySelector('[data-nb=runall]')`, 10000);
   }
@@ -360,6 +384,87 @@ try {
   await sleep(1500);
   await shot("17-tex-in-home");
   ok("FV-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  {
+  // ---- what a file's view may not do: cut text off, say what isn't so, or jump
+  await fresh(1440, "&ui=next");
+  await register();
+  const pdf = (words) => {
+    const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>", `<< /Length ${30 + words.length} >>\nstream\nBT /F1 24 Tf 40 100 Td (${words}) Tj ET\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+    let out = "%PDF-1.4\n";
+    const at = objs.map((o, i) => { const a = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return a; }), x = out.length;
+    return out + `xref\n0 6\n0000000000 65535 f \n${at.map((a) => String(a).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  };
+  // (more of its files than the Files list holds; it can go away, and come back)
+  await ev(`(() => {
+    const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], loc = R.registered.get("machine:test"), T = window.__testLoc, enc = new TextEncoder(), subs = new Set();
+    for (let i = 10; i < 50; i++) T.files.set("/z" + i + ".txt", { b: enc.encode("file " + i + "\\n"), v: 1 });
+    T.files.set("/words.md", { b: enc.encode("# Words\\n\\nSome of them.\\n"), v: 1 });
+    T.files.set("/doc.pdf", { b: enc.encode(${JSON.stringify(pdf("One"))}), v: 1 });
+    const { read, list, versions, onChange } = loc, away = () => { if (T.away) throw Object.assign(new Error("Can't reach it"), { code: "offline" }); };
+    R.registered.set(loc.id, Object.assign({ ...loc }, {
+      status: () => (T.away ? "offline" : "online"), writable: () => !T.away,
+      onChange: (cb, p) => { subs.add(cb); const off = onChange(cb, p); return () => { subs.delete(cb); off(); }; },
+      async read(p) { away(); return read(p); },
+      async list(d) { away(); return list(d); }, async versions(ps) { away(); return versions(ps); },
+      async reach() { return !T.away; },
+    }));
+    T.go = (off) => { T.away = off; for (const f of [...R.watchers]) f(); for (const f of [...subs]) f(); };
+    T.go(false);
+    return true;
+  })()`);
+  await until(`!!${row("words.md")}`, 10000);
+
+  // (a PDF: page 2 of it, then a newer version: at page 2 still, the old pages shown until it's drawn)
+  const pages = `${shown}?.querySelector('.host-pages')`, onPage = `${pages}?.querySelector('.sbpdf-bar')?.textContent ?? ""`;
+  await press(row("doc.pdf"));
+  ok("FV-pdf", await until(`!!${pages}?.querySelector('canvas')?.width && /Page 1 of 2/.test(${onPage})`, 20000).catch(() => false), "a place's PDF: its pages drawn in the pane", await ev(`${shown}?.textContent.slice(0, 200)`));
+  await press(`[...${pages}.querySelectorAll('button')].find((b) => /Next/.test(b.textContent))`);
+  await until(`/Page 2 of 2/.test(${onPage})`, 10000);
+  await ev(`(() => { window.__old = ${pages}; window.__bare = 0; new MutationObserver(() => { if (!${pages}) window.__bare++; }).observe(${shown}, { childList: true, subtree: true }); window.__testLoc.theirs("/doc.pdf", ${JSON.stringify(pdf("Two words"))}); return true; })()`);
+  ok("FV-pdf-newer", await until(`!!${pages} && ${pages} !== window.__old && !window.__old.isConnected && /Page 2 of 2/.test(${onPage})`, 20000).catch(() => false) && (await ev(`window.__bare`)) === 0, "…written again: the new one in its place, at the same page, the old one shown till then", await ev(`[window.__bare, ${onPage}]`));
+  await ev(`(window.__testLoc.theirs("/doc.pdf", "%PDF-1.4 half"), true)`);
+  await sleep(1500);
+  ok("FV-pdf-half", /Page 2 of 2/.test(await ev(onPage)), "…half written: the pages before it stay", await ev(`${shown}?.textContent.slice(0, 200)`));
+  ok("FV-pdf-half-said", /newest version can't be shown/.test(await ev(`${shown}?.querySelector('.place-head')?.textContent ?? ""`)), "…and it's said that they are", await ev(`${shown}?.querySelector('.place-head')?.textContent`));
+  // (gone while a version of it is still being drawn (its worker held here till then): that one isn't put over the reason;
+  //  back again: its pages, where they were)
+  await ev(`(() => { const W = window.Worker; window.__held = []; window.Worker = class extends W { postMessage(...a) { if (window.__held) window.__held.push(() => super.postMessage(...a)); else super.postMessage(...a); } }; window.__testLoc.theirs("/doc.pdf", ${JSON.stringify(pdf("Three"))}); return true; })()`);
+  await until(`window.__held.length > 0`, 10000);
+  await ev(`(() => { const T = window.__testLoc, f = T.files.get("/doc.pdf"); T.files.delete("/doc.pdf"); T.go(false); window.__back = () => { T.files.set("/doc.pdf", f); T.go(false); }; return true; })()`);
+  const lost = await until(`/Couldn't read it/.test(${shown}?.textContent ?? "")`, 10000).catch(() => false);
+  await ev(`(() => { const h = window.__held; window.__held = null; for (const f of h) f(); return true; })()`);
+  await sleep(1500);
+  ok("FV-pdf-gone", !!lost && await ev(`/Couldn't read it/.test(${shown}?.textContent ?? "") && !${pages}`), "a PDF gone while its new version is being drawn: said, its pages not put back over that", await ev(`${shown}?.textContent.slice(0, 200)`));
+  await ev(`(window.__back(), true)`);
+  ok("FV-pdf-back", await until(`!!${pages}?.querySelector('canvas')?.width && /Page 2 of 2/.test(${onPage})`, 20000).catch(() => false), "…there again: its pages, at the page it was at", await ev(`${shown}?.textContent.slice(0, 200)`));
+
+  // (the place away: the list stays where it is when the place is back)
+  await until(`!!${row("doc.pdf")}`, 10000);
+  const list = `(() => { let e = ${row("words.md")} ?? ${row("z20.txt")}; while (e && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement; return e; })()`;
+  await ev(`(window.__list = ${list}, window.__list.scrollTop = 300, window.__testLoc.go(true), true)`);
+  await until(`${row("z20.txt")}?.classList.contains("off") || /offline/i.test(document.querySelector("#side-files-body").textContent)`, 5000).catch(() => {});
+  await ev(`(${row("z20.txt")}.focus(), true)`);
+  const before = await ev(`window.__list.scrollTop`);
+  await ev(`(window.__testLoc.go(false), true)`);
+  await until(`!${row("z20.txt")}?.classList.contains("off")`, 5000);
+  await sleep(700);
+  ok("FV-back-still", before > 100 && (await ev(`window.__list.scrollTop`)) === before, "…back: the Files list where it was scrolled to", { before, now: await ev(`window.__list.scrollTop`) });
+
+  // (a 3D view: its file's head as any file's)
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.space.json", new TextEncoder().encode(JSON.stringify({ format: "sagebrush-space", version: 1, title: "", nodes: [], edges: [] }))); return true; })()`);
+  await until(`!!${row("Mine.space.json", "browser")}`, 10000);
+  await press(row("Mine.space.json", "browser"));
+  ok("FV-3d-head", await until(`${shown}?.querySelector('.space-frame') && ${shown}.querySelector('.place-head .place-name')?.textContent === "Mine.space.json" && !!${shown}.querySelector('.place-head .place-copy') && !${shown}.querySelector('.file-path:not(.place-head)')`, 15000).catch(() => false), "a 3D view: its name, place and Copy address over it, as any file's", await ev(`${shown}?.innerHTML.slice(0, 300)`));
+
+  // (a whiteboard of this browser's: the pane has the site's name and the file's, its own bar neither again)
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.board.json", new TextEncoder().encode(JSON.stringify({ format: "sagebrush-board", version: 1, title: "Untitled board", nodes: [], edges: [] }))); return true; })()`);
+  await until(`!!${row("Mine.board.json", "browser")}`, 10000);
+  await press(row("Mine.board.json", "browser"));
+  const own = `(() => { const d = ${shown}?.querySelector(".board-frame")?.contentDocument, at = (k) => d?.querySelector('#board [data-sbb="' + k + '"]'), vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility === "visible"; return { there: !!at("title") && !!at("home"), brand: vis(at("home")), title: vis(at("title")) && at("title").textContent.trim() }; })()`;
+  ok("FV-board-bar", await until(`((b) => b.there && !b.brand && (!b.title || b.title === "Mine"))(${own})`, 20000).catch(() => false), "a whiteboard in the pane: no second brand, no \"Untitled\" for a name", await ev(own));
+  ok("FV-views-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  }
 
   // ---- a Markdown file: read, and edited where it's read
   await fresh(1440, "&ui=next");
@@ -474,7 +579,7 @@ try {
   await size(390, 800); await sleep(200);
   for (const n of ["words.md", "notes.ipynb", "code.py"]) {
     await ev(`(document.body.classList.remove("nav-open"), true)`); await press(row(n)); await until(`${shown}?.querySelector('.place-name')?.textContent === ${JSON.stringify(n)}`, 5000).catch(() => {}); await sleep(300);
-    const head = await ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), c = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth).at(-1).getBoundingClientRect(); return { copy: h.querySelector('.place-copy').offsetWidth, h: r.height, right: innerWidth - c.right, name: h.querySelector('.place-name').getBoundingClientRect().width, over: h.scrollWidth - h.clientWidth, w: r.width }; })()`);
+    const head = await ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), c = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth).at(-1).getBoundingClientRect(); return { copy: h.querySelector('.place-copy').offsetWidth, h: r.height, right: h.parentElement.getBoundingClientRect().left + h.parentElement.clientWidth - c.right, name: h.querySelector('.place-name').getBoundingClientRect().width, over: h.scrollWidth - h.clientWidth, w: r.width }; })()`);
     ok("FV-head-phone", head.w > 300 && head.h < 40 && head.copy > 0 && head.copy < 40 && head.right >= 0 && head.right < 24 && head.name > 40 && head.over <= 0, `${n} at a phone's width: its head is one line, its buttons at the right`, head);
   }
   await size(1440);

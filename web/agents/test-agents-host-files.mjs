@@ -109,6 +109,8 @@ try {
   const top = await names();
   ok("HF-top", top.includes("proj") && top.includes("work") && !top.some((x) => /sagebrush-host/.test(x)), "its entries: the home folder's, never the host's own folder", top);
   ok("HF-label", await ev(`[...document.querySelectorAll('#side-files-body *')].some((el) => el.children.length === 0 && el.textContent === "lab box")`), "the node is named for the host");
+  const places = await ev(`[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].map((r) => r.dataset.place)`);
+  ok("HF-order", places[0] === LOC && places.length > 1 && !places.slice(1).some((p) => p.startsWith("machine:")), "…above this browser's own files, just paired as after a reload", places);
   await press(row("proj/"));
   ok("HF-deep", await seen(`!!${row("notes.txt")} && !!${row("sub/")}`), "a host folder opens in place", await names());
 
@@ -924,6 +926,57 @@ try {
   const made = () => H.chats.list().find((c) => /about this file/.test(c.title));
   ok("HF-first-made", await (async () => { for (let i = 0; i < 100 && !made(); i++) await sleep(100); return !!made(); })() && await seen(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(made()?.id ?? "")}`, 10000), "the first message makes the chat on the host", await ev("location.href"));
   ok("HF-first-file", await seen(`/second third/.test(${artText})`, 10000), "…the file open beside it still is", await ev(artText));
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-first-reload", await seen(`/second third/.test(${artText})`, 10000), "…and after a reload at once", await ev(artText));
+
+  // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
+  //      opens again after a reload
+  if (!(await ev(`!!${row("notes.txt")}`))) await press(row("proj/"));
+  await until(`!!${row("notes.txt")}`, 10000);
+  await ev(`(${row("notes.txt")}.focus(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+  await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+  await sleep(80);
+  await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); i.focus(); i.select(); return true; })()`);
+  await send("Input.insertText", { text: "plan.txt" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  const newFile = join(home, "proj", "plan.txt"), tabs = `[...document.querySelectorAll('#artifacts [role="tab"], #artifacts .art-tab, #artifacts .file-path')].map((t) => t.textContent).join(" | ")`;
+  ok("HF-rename-tab", await seen(`!!${row("plan.txt")} && /plan\\.txt/.test(${tabs}) && !/notes\\.txt/.test(${tabs})`, 10000), "renamed in the tree: the open file's tab has its new name", await ev(tabs));
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
+  if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
+  await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await send("Input.insertText", { text: " fourth" });
+  const newHas = async (re, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (re.test(readFileSync(newFile, "utf8"))) return true; } catch {} await sleep(100); } return false; };
+  ok("HF-rename-saved", await newHas(/second third fourth$/) && !existsSync(file), "…typed on: saved to it, and nothing made under the old name", { there: existsSync(file), said: await ev(savedWord) });
+  await sleep(500);
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-rename-reload", await seen(`/second third fourth/.test(${artText}) && /plan\\.txt/.test(${tabs})`, 20000), "…a reload: open still, by its new name", await ev(artText));
+
+  // ---- a reload: the Files list where it was scrolled to
+  // (the folder, open before, is opened again by the page: pressed only if it isn't, for a press then would close it)
+  if (!(await seen(`!!${row("plan.txt")}`, 10000))) await press(row("proj/"));
+  for (let i = 10; i < 60; i++) writeFileSync(join(home, "proj", `list${i}.txt`), "x");
+  await until(`!!${row("list59.txt")}`, 15000);
+  const scroller = `document.querySelector("#side-files-body .ft-scroll")`;
+  /** the row at the list's top, and where it is */
+  const atTop = () => ev(`(() => { const y = ${scroller}.getBoundingClientRect().top, r = [...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.getBoundingClientRect().bottom > y); return r && [r.dataset.path, Math.round(r.getBoundingClientRect().top - y)]; })()`);
+  await ev(`(${scroller}.scrollTop = ${row("list30.txt")}.getBoundingClientRect().top - ${scroller}.getBoundingClientRect().top + ${scroller}.scrollTop + 7, true)`);
+  await sleep(200);
+  const top0 = await atTop();
+  await send("Page.reload");
+  await sleep(500);
+  await seen(`!!${row("list59.txt")}`, 20000);
+  let top1 = null;
+  for (let i = 0; i < 40 && JSON.stringify(top1) !== JSON.stringify(top0); i++) { await sleep(100); top1 = await atTop(); }
+  await sleep(1500);
+  ok("HF-reload-scroll", top0?.[0] === "/proj/list30.txt" && JSON.stringify(await atTop()) === JSON.stringify(top0), "…and the Files list is scrolled to where it was", { top0, now: await atTop() });
+  for (let i = 10; i < 60; i++) rmSync(join(home, "proj", `list${i}.txt`));
+  await until(`!${row("list59.txt")}`, 15000);
 
   // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
   //      opens again after a reload
@@ -989,7 +1042,7 @@ try {
   await sleep(1500);
   const stillPaired = `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.id === ${JSON.stringify(H.transport.keys.id)})`;
   ok("HF-classic", (await ev(stillPaired)) && (await ev(`[...document.querySelectorAll('#side-files-body *')].filter((x) => /^machine:/.test(x.dataset.place ?? x.dataset.location ?? "")).length`)) === 0, "the classic UI, with a host paired: no host node in its Files");
-  await ev(`(localStorage.setItem("sb-ui", "next"), localStorage.removeItem("sb-hosts-preview"), true)`);
+  await ev(`(localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "0"), true)`);
   await go(`${origin}/agents/?speed=20`);
   ok("HF-no-switch", (await ev(stillPaired)) && await seen(`!!${row("proj/")}`, 15000), "the next UI without the hosts preview, with a host paired: its node is there (a paired host is shown; the switch only offers the way to add a first one)");
 

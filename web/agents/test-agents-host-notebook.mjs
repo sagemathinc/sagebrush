@@ -217,7 +217,7 @@ try {
   const interrupt = H.kernels.interrupt;
   H.kernels.interrupt = () => new Promise(() => {});
   await ev(`(${cell("long")}.querySelector('.runb').click(), __cut(true), true)`);
-  await until(`/reconnecting/.test(${word("hnb-where")})`, 10000);
+  await until(`/reconnecting/.test(${word("hnb-link")})`, 10000);
   await sleep(2500);
   H.kernels.interrupt = interrupt;
   await ev(`__cut(false)`);
@@ -253,7 +253,7 @@ try {
   await run("ticks");
   await until(`/t3;/.test(${out("ticks")})`, 10000);
   await ev(`__cut(true)`);
-  ok("HN-drop-said", await seen(`/reconnecting to lab box/.test(${word("hnb-where")})`, 10000), "the connection dropped while a cell runs: said", await ev(word("hnb-where")));
+  ok("HN-drop-said", await seen(`/reconnecting to lab box/.test(${word("hnb-link")})`, 10000), "the connection dropped while a cell runs: said", await ev(word("hnb-link")));
   await shot("away");
   await sleep(3000);
   await ev(`__cut(false)`);
@@ -261,7 +261,7 @@ try {
   ok("HN-drop-kept", await seen(`${out("ticks")}.trim() === ${JSON.stringify(ticks)} && ${idle("ticks")}`, 40000), "…back again: all it printed is there, once", await ev(out("ticks")));
   // (run while it's away: it waits, then runs once)
   await ev(`__cut(true)`);
-  await until(`/reconnecting/.test(${word("hnb-where")})`, 10000);
+  await until(`/reconnecting/.test(${word("hnb-link")})`, 10000);
   await run("where");
   await sleep(500);
   await ev(`__cut(false)`);

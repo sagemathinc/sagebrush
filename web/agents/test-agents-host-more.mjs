@@ -137,8 +137,12 @@ try {
   const long = `start ${"word ".repeat(14_000)}end`, toastSays = text("#toast");
   await say(long);
   ok("HM-too-long", await seen(`/This message has 70,009 characters; at most 64,000 can be sent\\./.test(${toastSays})`, 5000) && said(A).length === 1 && /start/.test(await ev(`document.querySelector("#editor textarea")?.value ?? ${inBox}`)), "a message too long: how long it is and may be is said, and it stays in its box", { toast: await ev(toastSays), said: said(A).length });
+  await ev(`(document.querySelector("#toast .toast-act").focus(), true)`);
   await click("#toast .toast-act");
   ok("HM-too-long-file", await seen(`/^File: [^\\n]*message\\.md\`?$/.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message.md"), "utf8") === long, "…and attached as a file by one press, its line in the box instead", (await ev(inBox)).slice(0, 200));
+  await seen(`!!document.activeElement?.closest("#editor")`, 3000);
+  await send("Input.insertText", { text: " and this" });
+  ok("HM-too-long-go-on", await seen(`/message\\.md\\S* and this$/.test(${inBox}.trim())`, 3000), "…the keyboard in the box after it: what's typed goes on from there", (await ev(inBox)).slice(0, 200));
   await empty();
   // (blanks at its end: the same)
   const blanks = "word ".repeat(12_801), fileLine = /^File: [^\n]*message[^\n]*\.md`?$/;
@@ -167,6 +171,13 @@ try {
     ok("HM-too-long-left", await seen(`/message/.test(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")[${JSON.stringify(L)}] ?? "")`, 12000) && (await ev(onPage)).includes(L), "a new chat left while its message becomes a file: it's still in the list, the file's line in its box", { on: await ev(onPage), d: (await drafts())[L] });
     if ((await ev(onPage)).includes(L)) { await pick(L); await empty(); }
     await pick(A);
+  }
+
+  // ---- a long message sent from the chat's end: the end stays in view, with its reply
+  {
+    const below = `(() => { const l = document.querySelector("#log"); return Math.round(l.scrollHeight - l.scrollTop - l.clientHeight); })()`, long = (n) => `${n}\n\n${"A long paragraph of many words. ".repeat(60)}`;
+    for (const n of ["first", "second"]) { const k = await ev(`document.querySelectorAll("#log .turn").length`); await say(long(n)); await until(turns(k + 1), 15000); await sleep(300); }
+    ok("HM-long-seen", (await ev(below)) < 5 && (await ev(`document.querySelector("#log").scrollHeight > document.querySelector("#log").clientHeight + 200`)), "a long message sent: the end of the chat is in view, with the reply", { below: await ev(below) });
   }
 
   // ---- a model the host refuses: the message never runs with another

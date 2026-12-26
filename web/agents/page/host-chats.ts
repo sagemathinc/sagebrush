@@ -83,7 +83,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
       back: (c, words) => { givenBack(`${record.id}:${c}`, (l) => [...l, words]); L.redraw(); },
       landed: (c, words) => { givenBack(`${record.id}:${c}`, (l) => l.filter((_, i) => i !== l.indexOf(words))); L.redraw(); },
       unsent: () => toast(`Your message never reached ${record.name}: it's back in its chat's box.`, 8000),
-      begun: () => toast(toldWords(record.name, "begun"), 8000),
+      begun: (_c, _t, _theirs, was) => toast(toldWords(record.name, was), 8000),
       old: () => toast(toldWords(record.name, "old"), 8000),
     });
     link.notify.add((method, params) => L.chats.notify(method, params));

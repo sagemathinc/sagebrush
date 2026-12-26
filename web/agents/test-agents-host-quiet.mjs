@@ -90,8 +90,8 @@ try {
   const look = (on) => ev(`(window.__hidden = ${!on}, document.dispatchEvent(new Event("visibilitychange")), true)`);
   const ON = `!!document.querySelector("#threads .thost .conn.on")`, OFF = `!!document.querySelector("#threads .thost .conn") && !document.querySelector("#threads .thost .conn.on")`;
   const pairing = () => `${origin}/agents/#${H.transport.pairing().query.replace(/port=\d+/, `port=${line.address().port}`)}`;
-  const FILES = `[...document.querySelectorAll("#side-files .ft-dot")].map((d) => d.className + " " + d.parentElement.textContent).find((x) => /connect|answer|offline/.test(x))`;
-  const SAID = `/on lab box: not answering…/.test(${who}) && !!document.querySelector("#who .conn.wait") && !!document.querySelector("#threads .thost .conn.wait") && /wait not answering…/.test(${FILES} ?? "")`;
+  const FILES = `[...document.querySelectorAll("#side-files .ft-dot")].map((d) => d.className + " " + (d.title || d.parentElement.textContent)).find((x) => /connect|answer|offline/.test(x))`;
+  const SAID = `/on lab box: not answering…/.test(${who}) && !!document.querySelector("#who .conn.wait") && !!document.querySelector("#threads .thost .conn.wait") && /wait .*not answering…/.test(${FILES} ?? "")`;
   const FINE = `/on lab box/.test(${who}) && !/on lab box:/.test(${who}) && ${ON} && /ft-dot on/.test(${FILES} ?? "")`;
   const now = () => ev(`[${who}, document.querySelector("#threads .thost .conn")?.className, ${FILES}]`);
 

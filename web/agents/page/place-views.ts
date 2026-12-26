@@ -199,58 +199,13 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   };
 }
 
-// A board of another place: the board frame (/frame/board/, design/frame.md), its document posted to it, live: each
-// version of the file shown as the place has it (the frame starts afresh for each, and says "ready" again). The frame is
-// an opaque origin, so a board's code from elsewhere never runs as this site; its edits aren't saved there (said).
-export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: string; say: (t: string) => void }): FileHost {
-  // (`live`: what's shown is the file as the place itself has it, which its saved copy, an older one, never replaces)
-  let alive = true, text: string | null = null, version = "", reads = 0, live = false;
-  const name = o.path.split("/").pop()!;
-  const host = el("div", "board-host");
-  const frame = document.createElement("iframe");
-  frame.className = "board-frame";
-  frame.title = name;
-  frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-  frame.src = "/frame/board/";
-  host.append(frame);
-  box.append(host);
-  const post = () => { if (alive && text !== null) frame.contentWindow?.postMessage({ sagebrush: "board", version: 1, text, name }, "*"); };
-  const onMessage = (e: MessageEvent) => {
-    if (!alive || e.source !== frame.contentWindow) return;
-    const d = e.data;
-    if (d?.sagebrush === "ready") post();
-    else if (d?.sagebrush === "error") o.say(`Not shown as a board: ${String(d.message ?? "").slice(0, 200)}`);
-  };
-  addEventListener("message", onMessage);
-  const read = async () => {
-    const n = ++reads;
-    if (live && o.loc.copied?.()) return o.say(awayWords(o.loc));
-    try {
-      const r = await o.loc.read(o.path);
-      if (!alive || n !== reads) return;
-      if (live && r.copied) return o.say(awayWords(o.loc));
-      live = !r.copied;
-      tooLargeOver(box, o.loc, o.path, null);
-      o.say(live ? "Shown live from the file: edits here aren't saved" : readOnlyWords(o.loc, o.path));
-      if (r.version === version) return;
-      version = r.version;
-      text = new TextDecoder().decode(r.bytes);
-      post();
-    } catch (e) {
-      if (!alive || n !== reads) return;
-      if (live && o.loc.status() !== "online") return o.say(awayWords(o.loc));
-      if (isLarge(e)) { o.say(""); tooLargeOver(box, o.loc, o.path, (e as Error).message); }
-      else o.say(`Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
-    }
-  };
-  o.say("Reading…");
-  // (followed first, then read: a change right after the read is told)
-  const unwatch = o.loc.onChange(() => void read(), o.path);
-  void read();
-  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
-  return { text: () => text ?? "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
-}
 
+// (web/pdf/view.ts's viewer, as it's used here)
+type PdfAt = { page: number; mode: "fit" | "zoom"; zoom: number };
+type PdfPages = { dispose(): void; at(): PdfAt };
+type PdfView = { mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signal?: AbortSignal, from?: PdfAt): Promise<PdfPages> };
+/** the largest PDF drawn here, as in the Files preview (web/workspace/preview.ts) */
+const PDF_MAX = 50 * 2 ** 20;
 // What isn't text (a picture, a PDF, anything binary), or a file shown to read as it is: read from its place, shown,
 // read only, with Download; drawn again when the place says its bytes changed.
 export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: string; head: ReturnType<typeof placeHead> }): FileHost {
@@ -259,6 +214,34 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const name = o.path.split("/").pop() || o.path;
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase();
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+  // (a PDF: its pages, drawn by the Files preview's viewer (web/pdf/view.ts), a chunk of its own; a newer version of it
+  //  takes the place of the pages shown once it's drawn, at the same page and zoom, and one that can't be read (half
+  //  written, say) doesn't. Where there's no viewer, or it can't draw it: Open, a tab of its own)
+  let pages: PdfPages | null = null, loading: AbortController | null = null, at: PdfAt | undefined;
+  /** the pages let go, also those still being drawn, as what's shown now isn't them; where they were is kept */
+  const noPages = () => { loading?.abort(); loading = null; at = pages?.at() ?? at; pages?.dispose(); pages = null; };
+  const drawPages = async (f: ShownFile, else_: () => void) => {
+    loading?.abort();
+    const mine = (loading = new AbortController()), next = el("div", "place-view host-file host-pages");
+    if (pages) next.classList.add("next");
+    try {
+      const m: PdfView = await import(new URL("../sagebrush-pdf.js", import.meta.url).href);
+      mine.signal.throwIfAborted();
+      if (pages) box.append(next); else box.replaceChildren(next);
+      const v = await m.mountPdfViewer(next, f.bytes, mine.signal, pages?.at() ?? at);
+      if (mine.signal.aborted) { v.dispose(); next.remove(); return; }
+      const was = pages;
+      pages = v;
+      loading = null; // (drawn: a later version's load that is given up takes nothing from it)
+      next.classList.remove("next");
+      box.replaceChildren(next);
+      was?.dispose();
+    } catch {
+      next.remove();
+      if (mine.signal.aborted) return;
+      if (pages) o.head.say("The newest version can't be shown: these pages are the one before"); else else_();
+    }
+  };
   /** the pictures drawn now, let go */
   const letGo = () => { for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
   const draw = async () => {
@@ -266,7 +249,7 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     const stays = () => o.head.say(awayWords(o.loc));
     if (live && o.loc.copied?.()) return stays();
     let r: { bytes: Uint8Array; copied?: true };
-    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { if (live && o.loc.status() !== "online") return stays(); live = false; bytes = null; o.head.say(""); /* (the head's Download has the bytes it had) */ o.head.head.querySelector(".host-dl")?.remove(); if (isLarge(e)) drawTooLarge(box, o.loc, o.path, (e as Error).message); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
+    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { if (live && o.loc.status() !== "online") return stays(); live = false; bytes = null; noPages(); o.head.say(""); /* (the head's Download has the bytes it had) */ o.head.head.querySelector(".host-dl")?.remove(); if (isLarge(e)) drawTooLarge(box, o.loc, o.path, (e as Error).message); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
     if (!alive || n !== drawing) return;
     if (live && r.copied) return stays();
     live = !r.copied;
@@ -275,16 +258,20 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     if (bytes && same(bytes, r.bytes)) return;
     bytes = r.bytes;
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
-    const view = el("div", "place-view host-file");
-    renderShownFile(view, f, md);
-    letGo();
-    box.replaceChildren(view);
+    const plain = () => {
+      noPages();
+      const view = el("div", "place-view host-file");
+      renderShownFile(view, f, md);
+      letGo();
+      box.replaceChildren(view);
+    };
+    if (ext === "pdf" && f.size <= PDF_MAX) void drawPages(f, plain); else plain();
     o.head.head.querySelector(".host-dl")?.remove();
     o.head.head.append(" ", downloadButton(f));
   };
   o.head.say("Reading…");
   const unwatch = o.loc.onChange(() => void draw(), o.path);
   void draw();
-  const dispose = async () => { alive = false; unwatch(); letGo(); };
+  const dispose = async () => { alive = false; unwatch(); letGo(); noPages(); };
   return { text: () => "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }

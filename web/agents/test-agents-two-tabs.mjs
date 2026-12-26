@@ -264,6 +264,15 @@ try {
       await S.ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent))?.click(), true)`); await S.until(`!document.querySelector('#threads [data-thread="${id}"]')`);
       await newChat(S); await fill(S, "another chat"); await sleep(400);
       ok(!(await beside()).length && !(id in (await stored())), "a deleted chat: neither tab's words stay", [await beside(), await stored()]);
+      // (and don't hold the page: deleted in another tab as Home is shown here, over the chat they were just typed in)
+      const D = await tab(); await front(S); await newChat(S); await put(S, "words of one that goes");
+      const g = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+      await S.ev(`(document.querySelector("#brand").click(), true)`); await sleep(700); await front(D);
+      await D.until(`!!document.querySelector('#threads [data-thread="${g}"]')`);
+      await D.ev(`(window.confirm = () => true, document.querySelector('#threads .trow:has([data-thread="${g}"]) .thread-more').click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); await sleep(500);
+      await shut(D); await front(S); await S.until(`!document.querySelector('#threads [data-thread="${g}"]')`);
+      await S.ev(`(document.querySelector("#threads [data-thread]").click(), true)`); await sleep(500);
+      ok((await S.ev(`dispatchEvent(new Event("beforeunload", { cancelable: true }))`)) === true, "a chat deleted with words in its box: the page can be left without a question", await stored());
     }
     if (mine(5)) {
       const { all: [U] } = await inTabs("a month", "first", "second");

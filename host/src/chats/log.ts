@@ -3,8 +3,8 @@
 // costs only what's new. On disk, per conversation (a folder named by its id):
 //   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META, CHAT_META_HELD)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
-//   waiting.json          only while a turn waits for its agent's program, or to be tried again after that couldn't be
-//                         installed: what its messages came with that no event says (Waits), so they're given as they were sent
+//   waiting.json          only while messages wait, for the turn before them, for their agent's program, or to be tried
+//                         again: what they came with that no event says (Waits), so they're given as they were sent
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
@@ -83,17 +83,16 @@ export function readMeta(path: string): ChatMeta | null {
 }
 export const validOption = (s: string) => OPT_RE.test(s);
 
-/** What no event says of what waits: the turn that waits for its program (`turn`), with its messages' ids (`of`; their
- *  receipts come after its first events) and the model and thinking level it started with; and what was open beside the
- *  chat as each of its messages, and of those behind it, was sent (by the message's id). */
-export type Waits = { turn?: { id: string; of?: string[]; model?: string; effort?: string }; context: Record<string, unknown> };
+/** What no event says of what waits: the turn that waits for its program (`turn`), with the model and thinking level it
+ *  started with; and what was open beside the chat as each message was sent (by the message's id). */
+export type Waits = { turn?: { id: string; model?: string; effort?: string }; context: Record<string, unknown> };
 export const WAITING: StateFormat<Waits | null> = {
   name: "waiting messages",
   version: 1,
   initial: () => null,
   check(d: any) {
     const t = d?.turn ?? { id: "" };
-    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || t.of !== undefined && !Array.isArray(t.of) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
+    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
     return d;
   },
 };

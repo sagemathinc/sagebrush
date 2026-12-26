@@ -29,6 +29,8 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
   }).catch((e) => { db = null; throw e; }));
   const run = async <T>(mode: IDBTransactionMode, f: (chats: IDBObjectStore, seen: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
     const t = (await open()).transaction(["chats", "seen"], mode), q = f(t.objectStore("chats"), t.objectStore("seen"));
+    // (committed at once: a page going away doesn't wait for the answer, and a write left open would be undone)
+    if (mode === "readwrite") t.commit?.();
     return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onabort = () => no(t.error); });
   };
   return {

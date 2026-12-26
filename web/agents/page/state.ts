@@ -65,8 +65,19 @@ export type HostAgents = {
   thread(id: string): import("../../workspace/agent-chat/events").Thread | null;
   /** whether a chat is on a host (asks nothing of it) */
   has(id: string): boolean;
+  /** which hosts haven't said what chats they have, since the page opened: those being asked, and those that can't be
+   *  reached; null: it isn't known yet whose the hosts are */
+  unheard(): { asked: string[]; away: string[] } | null;
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
+  /** a chat as this browser has it now, or keeps it (asks nothing of its host) */
+  here(id: string): import("../../workspace/agent-chat/events").Thread | null;
+  kept(id: string): Promise<import("../../workspace/agent-chat/events").Thread | null>;
+  /** whether all its host has of a chat is here; and the rest read: null once it is, else why it isn't */
+  whole(id: string): boolean;
+  read(id: string): Promise<string | null>;
+  /** the event of its host's log that a message began with (workspace/message-link.ts); null: its host doesn't say */
+  placeOf(id: string, entry: string, part?: string): Promise<number | null>;
   /** a new chat's id once its host has made it (any other id: itself) */
   nowId(id: string): string;
   /** a message there without an answer: its computer's name, and what the person can do with it */
@@ -77,6 +88,8 @@ export type HostAgents = {
   /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
    *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
   follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): void;
+  /** whether what this browser kept of a host's chat is still being read */
+  keptUnread(id: string): boolean;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
   /** a chat as this browser has it now (asks nothing of its host) */
@@ -89,6 +102,9 @@ export type HostAgents = {
   retry(id: string, turn: string): Promise<void>;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
+  /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
+  mayResend(id: string): boolean;
+  resend(id: string, text: string): Promise<void>;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its agent, model and thinking level, chosen in a dialog */

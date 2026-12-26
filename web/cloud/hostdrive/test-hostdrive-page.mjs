@@ -405,11 +405,11 @@ try {
     ok(await seen(`${width} === 30 && /read only/.test(${says}) && !/copy|connected/.test(${says})`, 40_000), "the host back, the same picture there: not said to be the copy any more", await ev(says));
     // (a board: the same)
     await press(row("plan.board.json"));
-    const first = await seen(`!!document.querySelector('#artifacts iframe.board-frame') && /Shown live from the file/.test(${says})`);
+    const first = await seen(`!!document.querySelector('#artifacts iframe.board-frame') && /^Saved$/.test(${says})`);
     stop();
-    ok(first && await seen(`/Read only · lab box isn't connected/.test(${says})`) && (await sleep(1000), /isn't connected/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
+    ok(first && await seen(`/^Not connected$/.test(${says})`) && (await sleep(1500), /^Not connected$/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
     start();
-    ok(await seen(`/Shown live from the file/.test(${says})`, 40_000), "…and is live again after", await ev(says));
+    ok(await seen(`/^Saved$/.test(${says})`, 40_000), "…and is live again after", await ev(says));
     // (the site has no place for hosts' folders any more, while this host's is saved)
     H.drive.set({ paused: false });
     ok(await seen(`/saved in Cloud/.test((${place})?.textContent ?? "")`, 40_000), "(its line, and a file's versions, while the site has a place for it)", await line());

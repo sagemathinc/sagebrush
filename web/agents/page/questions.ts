@@ -19,7 +19,7 @@ import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
-import { md, renderedNode, typeset } from "./render";
+import { chatMd, md, renderedNode, typeset } from "./render";
 import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
@@ -32,8 +32,8 @@ export interface Asker {
   waiting(chat: string): ShortQuestion[];
   /** …and whole, asked of the host */
   whole(chat: string): Promise<Question[] | { failed: string }>;
-  answer(chat: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string }>;
-  dismiss(chat: string, question: string): Promise<string | null>;
+  answer(chat: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string; unsure?: true }>;
+  dismiss(chat: string, question: string): Promise<{ failed: string; unsure?: true } | null>;
   attach(chat: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   attaching(chat: string, on: boolean): void;
   /** its agent and host in words, null for a chat no longer here */
@@ -237,7 +237,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
     drawn = now;
     if (root.dataset.asked !== asked) {
       root.dataset.asked = asked;
-      ask.innerHTML = `<div class="board-text">${md(b.q.text)}</div>`;
+      ask.innerHTML = `<div class="board-text">${chatMd(b.q.text)}</div>`;
       markIn(ask);
       if (b.q.title) ask.prepend(el("b", { className: "ask-title" }, ...marked(b.q.title)));
       typeset(ask);
@@ -298,10 +298,10 @@ async function send(b: Box) {
   keep(b, true);
   const typing = b.el.contains(document.activeElement);
   b.busy = true; b.note = ""; b.draw();
-  const r = await A.answer(b.chat, b.q.id, text, b.sent.id).catch((e) => ({ failed: String((e as Error)?.message ?? e) }));
+  const r = await A.answer(b.chat, b.q.id, text, b.sent.id).catch((e): { failed: string; unsure?: true } => ({ failed: String((e as Error)?.message ?? e) }));
   b.busy = false;
   if (boxes.get(b.key) !== b) return;
-  if ("failed" in r) { const back = typing && free(b); b.note = `Not sent: ${r.failed}. It's kept here.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
+  if ("failed" in r) { const back = typing && free(b); b.note = r.unsure ? `No answer from ${A.who(b.chat)?.host ?? "the host"} yet: it may have arrived. Sent again, it still goes once.` : `Not sent: ${r.failed}. It's kept here.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
   // (closed: by another answer, unless this one had arrived before; sync tells them apart as the chat's events come)
   close(b.key);
   if (r.state !== "closed") { b.sent.went = true; keep(b, true); next(b, typing, true); toast("Answer sent"); } else { b.draw(); for (const l of b.late.splice(0)) b.add(l); }
@@ -312,10 +312,10 @@ async function dismiss(b: Box) {
   if (textOf(b) && !confirm("Dismiss this question? What you wrote for it goes too.")) return;
   const typing = b.el.contains(document.activeElement);
   b.busy = true; b.note = ""; b.draw();
-  const e = await A.dismiss(b.chat, b.q.id).catch((x) => String((x as Error)?.message ?? x));
+  const e = await A.dismiss(b.chat, b.q.id).catch((x): { failed: string; unsure?: true } => ({ failed: String((x as Error)?.message ?? x) }));
   b.busy = false;
   if (boxes.get(b.key) !== b) return;
-  if (e !== null) { const back = typing && free(b); b.note = `Not dismissed: ${e}.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
+  if (e !== null) { const back = typing && free(b); b.note = e.unsure ? `No answer from ${A.who(b.chat)?.host ?? "the host"} yet: it may be dismissed already.` : `Not dismissed: ${e.failed}.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
   close(b.key); next(b, typing); A.redraw();
 }
 /** A question done with: the caret, if it was there and hasn't been put elsewhere since, goes to the next one, or to the
