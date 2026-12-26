@@ -171,8 +171,10 @@ try {
 
   // ---- Delete: to the Trash, with Undo
   await focusRow(row("/notes.md"));
+  const beside = await ev(`(() => { const l = [...${row("/notes.md")}.parentElement.querySelectorAll('.ft-row')], i = l.indexOf(${row("/notes.md")}), n = l[i].dataset.path, up = (r) => r.dataset.path?.split("/").length === n.split("/").length && !r.classList.contains("place") && r.dataset.place === l[i].dataset.place; return (l.slice(i + 1).find(up) ?? l[i - 1])?.dataset.path; })()`);
   await key("Delete", { vk: 46 });
   await until(`!${row("/notes.md")}`, 5000);
+  ok("FT-trash-focus", (await ev(`document.activeElement?.dataset?.path`)) === beside && !!beside, "Delete: the row beside it has the focus, not the top of the list", [await ev(`document.activeElement?.dataset?.path ?? document.activeElement?.className`), beside]);
   ok("FT-trash", /notes\.md moved to This browser's Trash/.test(await toastText()) && (await settled([null], "/notes.md")), "Delete: gone from its folder at once, to This browser's Trash, said with Undo", [await toastText(), await state("/notes.md")]);
   await undo();
   await until(`!!${row("/notes.md")}`, 10000);

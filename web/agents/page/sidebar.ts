@@ -39,7 +39,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) byKey(t.id); if (uiNext()) rowBtn.focus({ preventScroll: true }); fn(); }; menu.append(b); };
   item("Rename", () => renameThread(t, rowBtn));
   item(t.pinned ? "Unpin" : "Pin", () => { if (host) { hostAgents?.pin(t.id); return; } t.pinned = !t.pinned; save(); renderSidebar(); });
-  if (host) item("Agent and model…", () => hostAgents?.settings(t.id));
+  if (host) { item("Agent and model…", () => hostAgents?.settings(t.id)); if (hostAgents?.clearable(t.id)) item("Clear context…", () => void hostAgents?.clear(t.id)); }
   else {
   // (C8: the agent starts over at the next message; what was said stays visible, above a "Context cleared" line)
   // (the next UI: Clone…, a new chat with this chat's agent and configuration, and Clear context…, its agent fresh after
@@ -204,6 +204,29 @@ function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
  *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
 const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
+const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.questions.length).map((c) => ({ h, c, q: c.questions[0] }))).sort((a, b) => a.q.at - b.q.at);
+/** …those the list shows: with the mouse over it only the ones it had already (their chats have their "?" at once). */
+function asksNow() {
+  const l = waiting(), had = asksDrawn.split(",");
+  document.body.classList.toggle("asks-wait", l.length > 0);
+  return Date.now() < overUntil && document.querySelector("#threads .thread") ? l.filter((x) => had.includes(x.c.id)) : l;
+}
+/** The agents that wait, as the list last had them; and until when the pointer, over the list, keeps more of them out. */
+let asksDrawn = "", overUntil = 0, overTimer = 0;
+/** The chats as the list last had them, each with whether it's pinned: while the mouse is over it they keep that order. */
+let order = new Map<string, number>();
+const placeOf = (t: { id: string; pinned?: boolean }) => t.id + (t.pinned ? " pinned" : "");
+function calm<T extends { id: string; pinned?: boolean }>(l: T[]): T[] {
+  if (Date.now() >= overUntil || !l.every((t) => order.has(placeOf(t)))) return l;
+  return [...l].sort((a, b) => order.get(placeOf(a))! - order.get(placeOf(b))!);
+}
+/** The mouse goes over the list: what would move its rows under it waits until it's gone, or still for a moment. */
+function overList(e: PointerEvent) {
+  if (e.pointerType !== "mouse") return;
+  overUntil = e.type === "pointerleave" ? 0 : Date.now() + 1500;
+  clearTimeout(overTimer);
+  overTimer = window.setTimeout(renderSidebar, overUntil ? 1510 : 0);
+}
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
   sayTitle();
@@ -213,18 +236,21 @@ export function renderSidebar() {
   if (sidebarPressed) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts);
-  const key = JSON.stringify([state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
+  const own = [...chats].reverse().filter((t) => !listedHere(t)), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...hosts.map((h) => h.chats.filter((c) => !listedIn(c.tags))), ...groups.map((g) => g.its.map((x) => x.t))].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
+  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
   const back = on ? buttonOf(on) : "", rows = () => [...list.querySelectorAll<HTMLElement>(".thread")], nth = on ? rows().findIndex((r) => r.parentElement!.contains(on)) : -1;
   const seen = !!on && inSight(on, list);
+  // (scrolled, and more or fewer wait at its top: the rows in sight stay where they are)
+  const y = list.scrollTop, first = y > 0 ? [...list.querySelectorAll<HTMLElement>(".thread[data-thread]")].find((r) => inSight(r, list)) : null, was = first?.getBoundingClientRect().top ?? 0;
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...chats].reverse().filter((t) => !listedHere(t)), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
   const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
-  const mine = () => { if (pinned.length) { group("Pinned"); pinned.forEach((t) => row(t)); group("Recent"); } rest.forEach((t) => row(t)); };
+  const mine = () => { if (pinned.length) { group("Pinned"); calm(pinned).forEach((t) => row(t)); group("Recent"); } calm(rest).forEach((t) => row(t)); };
   // (the next UI, with projects or paired hosts: a section for each project, for each host with its chats that are in none,
   //  then this browser's own; each folds to its heading, and a heading is dragged where the person wants it)
   // (whose they are isn't known yet, as the page starts: bars in their place, as many as they had; page/first-paint.ts)
@@ -237,9 +263,9 @@ export function renderSidebar() {
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click to ${shut[`project:${g.id}`] ? "show" : "hide"} its chats; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => fold(`project:${g.id}`), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
-        body: () => { g.its.forEach((x) => row(x.t, x.on, x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
+        body: () => { calm(g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
       ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: h.chats.filter((c) => !listedIn(c.tags)) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
-        body: () => { h.chats.forEach((c) => row(asThread(c), c)); if (!h.all) none(); } })),
+        body: () => { calm(h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
     ];
     // (one not dragged yet: a project above the others, anything else below)
@@ -296,6 +322,14 @@ export function renderSidebar() {
       if (!closed) s.body();
     }
   }
+  if (first && asksDrawn !== asks.map((x) => x.c.id).join()) {
+    list.scrollTop = y;
+    const now = list.querySelector<HTMLElement>(`.thread[data-thread="${CSS.escape(first.dataset.thread!)}"]`);
+    if (now) list.scrollTop += now.getBoundingClientRect().top - was;
+  }
+  asksDrawn = asks.map((x) => x.c.id).join();
+  const pins = new Set([...state.threads, ...hosts.flatMap((h) => h.chats)].filter((t) => t.pinned).map((t) => t.id));
+  order = new Map(rows().map((r, i) => [placeOf({ id: r.dataset.thread!, pinned: pins.has(r.dataset.thread!) }), i]));
   // (its chat deleted: the next one's row, or the last; with none, New chat)
   if (back) {
     const to = buttonLike(back) ?? (nth < 0 ? null : rows()[nth] ?? rows().at(-1) ?? $("#new"));
@@ -307,8 +341,7 @@ export function renderSidebar() {
   /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
    *  questions beside it. */
   function inbox() {
-    const l = hosts.flatMap((h) => h.chats.filter((c) => c.questions.length).map((c) => ({ h, c, q: c.questions[0] }))).sort((a, b) => a.q.at - b.q.at);
-    document.body.classList.toggle("asks-wait", l.length > 0);
+    const l = asks;
     if (!l.length) return;
     const shut = !!folded().asks, n = l.reduce((s, x) => s + x.c.questions.length, 0);
     const head = Object.assign(document.createElement("button"), { type: "button", className: "asks-h", title: "Agents that asked you something" });
@@ -380,4 +413,5 @@ export function watchSidebarPress() {
   addEventListener("pointercancel", up, true);
   addEventListener("blur", up);
   document.addEventListener("visibilitychange", () => { if (document.hidden) up(); });
+  for (const t of ["pointermove", "pointerleave"]) $("#threads").addEventListener(t, overList as EventListener);
 }

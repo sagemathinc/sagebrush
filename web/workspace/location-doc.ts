@@ -34,6 +34,9 @@
 //   tried again on Try again (a read, also when the location tells of a change); "gone" is only a file that isn't there or isn't
 //   text, until it's there again. A refusal on a change's look (a permission taken away) is "away" too, said, and read
 //   again once it can be.
+// - A file this browser keeps from the last time (locations.ts recent) is shown at once and asked about after: from
+//   there on it's as if read then, so the place's version is looked at as after a change elsewhere (read again and shown
+//   if it's another, asked if the person has typed meanwhile), and the place unreachable leaves it shown.
 // - Close: the newest text written first, then what still isn't written kept as a copy beside the file (name
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
@@ -142,7 +145,24 @@ export class LocationDoc {
   private renamed = false;
   constructor(private loc: FileLocation, public path: string, private ev: DocEvents) {
     this.off = loc.onChange(() => void this.changedElsewhere(), this.path);
-    this.opened = this.read();
+    this.opened = this.open();
+  }
+  /** The first text: what this browser keeps of the file, if it does, then what the place has now; else read. */
+  private async open(): Promise<unknown> {
+    const n = this.readNo;
+    let k: { bytes: Uint8Array; version: string; sha256: string } | null = null;
+    try { k = (await this.loc.recent?.(this.path)) ?? null; } catch {}
+    const f = k && dec(k.bytes);
+    if (!this.alive) return;
+    // (read, or text put back, meanwhile)
+    if (n !== this.readNo || this.base) return;
+    if (!k || !f || this.draft) return this.read();
+    this.base = { sha: k.sha256, version: k.version };
+    this.form = f;
+    this.saved = this.latest = f.text;
+    this.ev.text(f.text);
+    this.set({ kind: "clean" });
+    return this.changedElsewhere();
   }
 
   state(): DocState { return this.st; }
@@ -194,7 +214,7 @@ export class LocationDoc {
       if ((e as { code?: string })?.code === "too_large") this.tooLarge(msg(e), asked, chosen !== null, typed);
       else if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
       else if (this.unsaved()) { this.theirs = null; this.set({ kind: "conflict", why: "missing" }); }
-      else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved elsewhere" : msg(e) }); }
+      else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved" : msg(e) }); }
       this.lookAgain();
       return false;
     }
@@ -564,7 +584,7 @@ export class LocationDoc {
     if (!v || "missing" in v) {
       this.theirs = null;
       this.goneVersion = null;
-      this.set(unsaved ? { kind: "conflict", why: "missing" } : { kind: "gone", why: "deleted or moved elsewhere" });
+      this.set(unsaved ? { kind: "conflict", why: "missing" } : { kind: "gone", why: "deleted or moved" });
       return;
     }
     // (unchanged there, and a save of ours that couldn't be made (offline) is still owed: made now)

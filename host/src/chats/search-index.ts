@@ -743,17 +743,18 @@ export class ChatIndex {
   }
 
   /** The agents' search (xchat.ts): the texts of their reading that hold the query (any case), newest first, but not the
-   *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it. It's given
-   *  the texts as the log has them, and so is who asked, who cleans each whole before any of it is shown. */
-  texts(query: string, may: (id: string) => boolean, max: number, also: (text: string) => boolean = () => true): Promise<{ hits: IndexText[]; more: boolean; whole: boolean; unread: string[] }> { return this.guarded(() => this.textsNow(query, may, max, also)); }
-  private async textsNow(query: string, may: (id: string) => boolean, max: number, also: (text: string) => boolean) {
+   *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it (its
+   *  conversation and seq too). It's given the texts as the log has them, and so is who asked, who cleans each whole
+   *  before any of it is shown. */
+  texts(query: string, may: (id: string) => boolean, max: number, also: (text: string, conversation: string, seq: number) => boolean = () => true): Promise<{ hits: IndexText[]; more: boolean; whole: boolean; unread: string[] }> { return this.guarded(() => this.textsNow(query, may, max, also)); }
+  private async textsNow(query: string, may: (id: string) => boolean, max: number, also: (text: string, conversation: string, seq: number) => boolean) {
     if (!this.db) throw new Error(this.problem!);
     const all = !this.reading(), chats = new Map([...this.chats.values()].filter((c) => may(c.id) && this.o.get(c.id)).map((c) => [c.n, c])), until = performance.now() + SEARCH_MS, hits: IndexText[] = [];
     let more = false, whole = all;
     for (const table of ["words", "lines"] as const) {
       let n = 0, full = false;
       const done = await this.scan(query, {}, table, AGENTS, chats, until, () => this.stopped, (u, x) => {
-        if (!also(x.raw!)) return;
+        if (!also(x.raw!, u.c.id, x.seq)) return;
         if (++n > max) { more = full = true; return "stop"; }
         hits.push({ conversation: u.c.id, seq: x.seq, t: x.t, who: x.who, text: x.raw! });
       });

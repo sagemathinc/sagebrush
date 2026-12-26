@@ -12,7 +12,7 @@
 import "../own-home.mjs";
 import { createServer } from "node:net";
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
 import { AccountError } from "../../host/src/agents/accounts.ts";
+import { placeOf } from "../../host/src/address.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,6 +43,7 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const home = mkdtempSync(join(tmpdir(), "sb-agents-hcthome-"));
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
+process.env.STUB_HOLD = join(home, "stub-hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 let H = startHost({ ...hostOpts, port: 0 });
 
@@ -136,6 +138,10 @@ try {
   ok("HC-attach", (await seen(`/Attachments\\/data.csv/.test(${text("#editor")})`, 8000)) && [home, join(home, "work")].some((d) => existsSync(join(d, "Attachments", "data.csv")) && readFileSync(join(d, "Attachments", "data.csv"), "utf8") === "a,b\n1,2\n"), "a file attached is saved on the host, its path in the message", await ev(text("#editor")));
   await box(); await enter();
   ok("HC-second", await seen(turns(2), 15000), "…and sent", await ev(log));
+  const chip = `[...document.querySelectorAll("#log .user .sb-chip")].at(-1)`;
+  ok("HC-attached", await seen(`/^lab-box:\\/(.*\\/)?Attachments\\/data\\.csv$/.test(${chip}?.dataset.addr ?? "")`), "the attached file is a chip in the message, by its host's address", await ev(`[...document.querySelectorAll("#log .user")].at(-1)?.innerHTML`));
+  await ev(`(${chip}.click(), true)`);
+  ok("HC-attached-opens", await seen(`/lab box/.test(document.querySelector("#artifacts .file-path")?.textContent ?? "") && /data\\.csv/.test(document.querySelector("#artifacts")?.textContent ?? "")`, 10000), "…and a click opens it beside the chat", await ev(text("body")));
 
   // ---- the host's page; the chat's agent and model
   await click("#threads .thost .thost-name");
@@ -152,6 +158,11 @@ try {
   ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a host/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
   await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
   ok("HC-browser", await seen(`!/lab box/.test(${who}) && !/hello host/.test(${log})`), "a chat in this browser is its own", await ev(who));
+  const whoHost = `[...document.querySelectorAll("#who-info .who-host")].map((b) => b.textContent).join()`;
+  await click("#who");
+  ok("HC-choose", await ev(`${whoHost} === "New chat on lab box,Add a host…" && !/Add a host to use/.test(document.querySelector("#who-info").innerText)`), "…whose header offers a new chat on the host there is, before another host", await ev(text("#who-info")));
+  await ev(`(document.querySelector("#who-info .who-host").click(), true)`);
+  ok("HC-choose-new", await seen(`/lab box/.test(${who}) && document.querySelector("#who-info").hidden`), "…and it's made there", await ev(who));
   await click(`#threads .thread[data-thread="${id}"]`);
   ok("HC-back", await seen(`/hello host/.test(${log}) && /on lab box/.test(${who})`, 3000), "back to the host's chat, as it was", await ev(log));
 
@@ -345,6 +356,17 @@ try {
   ok("HC-retry-box", await ev(`/still typing/.test(${text("#editor")})`), "…what's being written stays in the box", await ev(text("#editor")));
   await box(); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: "" });
 
+  // ---- it stops in the middle of a reply
+  const ending = `([...document.querySelectorAll("#log .turn")].at(-1)?.innerText ?? "")`;
+  await say("slow stopped");
+  const ran = await until(`!document.querySelector("#stop").hidden && /Working/.test(${ending})`);
+  H.stop();
+  ok("HC-stopped-said", ran && await seen(`/lab box stopped while this ran\\./.test(${ending}) && !/Working/.test(${ending}) && document.querySelector("#stop").hidden`, 5000), "the host stopped in the middle of a reply: said there, and nothing left to stop", await ev(said));
+  H = startHost({ ...hostOpts, port: hostPort });
+  await click("#threads .thost .thost-name"); // (reached at once, not when it's next tried)
+  ok("HC-stopped-back", await seen(`!!document.querySelector("#threads .thost .conn.on") && !/lab box stopped while this ran/.test(${ending})`, 25000), "…started again: that's no longer said", await ev(ending));
+  await ev(`(document.querySelector("dialog.host-page-dlg")?.close(), true)`);
+
   // ---- the classic UI: none of it, with the host still paired
   await go(`${origin}/agents/?speed=20&ui=classic`);
   await sleep(500);
@@ -505,17 +527,64 @@ try {
     await ev(`(${row("both.board.json")}.click(), true)`);
     const opened = await seen(`[...document.querySelectorAll("#artifacts .pane-head [data-tab]")].some((t) => /both\\.board/.test(t.textContent) && t.classList.contains("preview"))`, 10000);
     await say("tool both.board.json");
-    await until(turns(3), 20000);
+    await until(turns(4), 20000);
     const one = async (name) => (await tabs()).filter((t) => t.includes(name)).length === 1;
     ok("HC-one-tab", opened && await seen(`[...document.querySelectorAll("#artifacts .pane-head [data-tab]")].some((t) => /both\\.board/.test(t.textContent) && !t.classList.contains("preview"))`, 5000) && await one("both.board.json"), "a whiteboard open from Files, then written by the agent: one tab, kept", { opened, tabs: await tabs() });
     ok("HC-one-tab-board", await seen(`!![...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector("iframe.board-frame")`, 5000), "…and a whiteboard still, not its text");
     await say("tool later.board.json");
-    await until(turns(4), 20000);
+    await until(turns(5), 20000);
     await until(`!!${row("later.board.json")}`, 10000);
     ok("HC-agents-board", await seen(`!![...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector("iframe.board-frame")`, 5000), "a whiteboard the agent made: shown as one", await tabs());
     await ev(`(${row("later.board.json")}.click(), true)`);
     await sleep(500);
     ok("HC-one-tab-agents-first", await one("later.board.json"), "…and its file opened from Files: the same tab", await tabs());
+    // (what is open beside the chat is said to its agent with the message, by the path the agent reads it by; the
+    //  stand-in's reply quotes all it was given)
+    const real = realpathSync(home), last = `(document.querySelector("#log .turn:last-of-type") ?? [...document.querySelectorAll("#log .turn")].at(-1)).innerText`;
+    await say("what is this file about");
+    ok("HC-beside", await seen(`(${last}).includes(${JSON.stringify(`shown beside this chat: "${real}/work/later.board.json" (whiteboard); also open: `)}) && (${last}).includes(${JSON.stringify(`"${real}/work/both.board.json"`)})`, 20000), "its agent is told which file is shown beside the chat, and what else is open", await ev(last));
+    ok("HC-beside-words", (await ev(`[...document.querySelectorAll("#log .user .bubble")].at(-1).innerText.trim()`)) === "what is this file about", "…and the person's message is as they wrote it");
+    // (its agent opens a file for the person: shown, one that has a tab already too, and one whose tab was closed)
+    const c = new URLSearchParams(await ev("location.search")).get("chat"), opens = (p) => H.tools.call(c, "open", { path: `${placeOf("lab box")}:~/${p}` }).then((r) => r.text);
+    const on = (name) => `document.querySelector("#artifacts .pane-head .tab.on")?.textContent.includes(${JSON.stringify(name)}) === true`, closed = `!document.querySelector('#artifacts [data-close$="report.md"]')`;
+    writeFileSync(join(home, "aside.txt"), "from the home folder\n");
+    writeFileSync(process.env.STUB_HOLD, "stay with this");
+    await say("stay with this");
+    await until(`/Working|Thinking…/.test(${log})`, 15000);
+    const before = await ev(on("later.board.json")), t1 = await opens("work/deep/report.md");
+    ok("HC-open", before && await seen(`${on("report.md")} && /Revised report 42/.test(${pane})`, 10000), "its agent opens a file that has a tab behind another: it's shown", { before, t1, tabs: await tabs() });
+    await opens("aside.txt");
+    ok("HC-open-new", await seen(`${on("aside.txt")} && /from the home folder/.test(${pane})`, 10000), "…and one that wasn't there, of the host's home folder", await tabs());
+    await ev(`(document.querySelector('#artifacts [data-close$="report.md"]').click(), true)`);
+    await until(closed, 5000);
+    await opens("work/deep/report.md");
+    ok("HC-open-closed", await seen(`${on("report.md")} && /Revised report 42/.test(${pane})`, 10000), "…and one whose tab the person had closed", await tabs());
+    await ev(`([...document.querySelectorAll("#artifacts .pane-head [data-tab]")].find((t) => t.textContent.includes("aside.txt")).click(), true)`);
+    await until(on("aside.txt"), 5000);
+    rmSync(process.env.STUB_HOLD);
+    await until(`!/Working|Thinking…/.test(${log})`, 20000);
+    ok("HC-open-stays", await ev(on("aside.txt")), "…and then what the person looks at stays", await tabs());
+  }
+  // ---- Clear context: asked first; then the agent starts afresh, what was said stays above a line
+  {
+    const c = new URLSearchParams(await ev("location.search")).get("chat"), session = () => H.chats.get(c).meta.session, was = session();
+    const lines = `[...document.querySelectorAll("#log .marker")].filter((x) => /Context cleared/.test(x.innerText)).length`, asks = text(".cl-dlg");
+    await say("/clear");
+    ok("HC-clear-asks", await seen(`/Start this agent fresh/.test(${asks})`) && session() === was && !(await ev(`/\\/clear/.test(${log})`)), "/clear asks first, and isn't sent", await ev(asks));
+    await click(".cl-dlg .cl-foot button:not(.primary)");
+    ok("HC-clear-cancel", await seen(`!document.querySelector(".cl-dlg")`) && session() === was, "…Cancel: nothing changes");
+    await ev(`(document.querySelector('#threads .thread[data-thread="${c}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
+    await until(`!!document.querySelector(".tmenu")`, 5000);
+    await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Clear context…")?.click(), true)`);
+    await until(`!!document.querySelector(".cl-dlg")`, 5000);
+    await click(".cl-dlg .cl-clear-go");
+    ok("HC-clear", await seen(`${lines} === 1 && /private words/.test(${log})`) && session() !== was, "the chat's menu, Clear context…: a line across the chat, what was said still above it, and a new session there", await ev(log));
+    const k = await ev(`document.querySelectorAll("#log .turn").length`);
+    await say("fresh question");
+    ok("HC-clear-on", await seen(turns(k + 1), 15000) && H.chats.get(c).meta.started, "…and on with it");
+    await go(await ev("location.href"));
+    ok("HC-clear-kept", await seen(`${lines} === 1 && /private words/.test(${log})`, 15000), "…the line is there after a reload", await ev(log));
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   }
   const copies = `(async () => { const names = (await indexedDB.databases()).map((d) => d.name); if (!names.includes("sagebrush-host-chats-v1")) return 0; const db = await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").count(); q.onsuccess = () => r(q.result); }); db.close(); return n; })()`;
   await (async () => { for (let i = 0; i < 50 && !(await ev(copies)); i++) await sleep(100); })();

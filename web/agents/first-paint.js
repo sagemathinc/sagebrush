@@ -130,6 +130,10 @@
     const add = $("#sb-hosts-home"), at = (add.dataset.at || "").split(" ");
     add.hidden = !(at.includes("*") || at.includes(location.hostname) || known.size || get("sb-hosts-preview") === "1");
     try { chats(list); } catch { list.replaceChildren(); }
+    // (none of them is known: as many bars as there are chats, one at a first visit)
+    if (!F.list) list.style.setProperty("--first-n", Math.max(1, titles.size));
+    // (its files' button in the header: page/home.ts)
+    if (here && num(S.arts, 1, 1e5)) { $("#arts-top").textContent = `☰ Artifacts (${Math.round(S.arts)})`; $("#arts-top").hidden = false; }
     if (here && S.w === innerWidth) { const t = num(S.topH, 0, 400); if (t) $("main > .top").style.minHeight = `${t}px`; }
     if (same) { try { head(); talk(log); } catch { clear(log); } }
     box();

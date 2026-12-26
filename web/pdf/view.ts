@@ -134,12 +134,12 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
   const bar = el("div", { className: "sbpdf-bar" });
   bar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px";
   const btn = (text: string, label: string, onclick: () => void) => {
-    const b = el("button", { type: "button", textContent: text, onclick });
+    const b = el("button", { type: "button", textContent: text, onclick, title: label });
     b.setAttribute("aria-label", label);
     return b;
   };
-  const prev = btn("Previous", "Previous page", () => go(current - 1));
-  const next = btn("Next", "Next page", () => go(current + 1));
+  const prev = btn("‹", "Previous page", () => go(current - 1));
+  const next = btn("›", "Next page", () => go(current + 1));
   const label = el("span", { className: "sbpdf-page" });
   label.setAttribute("aria-live", "polite");
   const out = btn("−", "Zoom out", () => zoomBy(1 / STEP));

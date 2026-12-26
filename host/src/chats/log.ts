@@ -39,6 +39,8 @@ export type ChatMeta = {
   asking?: string;
   /** the key its maker gave it (chat.create key): the same one again is this conversation, never a second */
   key?: string;
+  /** where in its log its agent last started afresh (Chats.clear) */
+  cleared?: number;
 };
 
 export const LOG_FORMAT = 1;
@@ -63,6 +65,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
     && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
   && (m.folder === undefined || (typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 1024))
   && (m.held === undefined || m.held === true)
+  && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {

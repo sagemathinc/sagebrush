@@ -38,7 +38,7 @@ onMyFiles(() => {
   if (called === (called = hereName())) return;
   for (const w of document.querySelectorAll(".place-head[data-here] .place-where")) w.textContent = w.textContent!.replace(/^ · [^·]* · /, ` · ${called} · `);
 });
-import { agentCellsByPath, hosts, pairing, workspace } from "./state";
+import { agentCellsByPath, filesWait, hosts, pairing, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -64,6 +64,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     keepFocus();
     return;
   }
+  // (drawn while this browser's files are still being opened, as the page starts: once they are)
+  if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
   // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
   if (a.path && uiNext()) offerLeft(h, a.path);
   if (a.kind === "notebook" && a.path && workspace) {
@@ -113,7 +115,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       };
     }
     nb.hidden(shownHost() !== h);
-    void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
+    void nb.drawn.then(() => hosts.get(h.key) === h && keepFocus());
     return;
   }
   // (a board the person opened from the sidebar: the board page itself in a frame of this site, as a .tex is the LaTeX

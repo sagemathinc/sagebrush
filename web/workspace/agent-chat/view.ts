@@ -29,6 +29,8 @@ export interface TurnHooks {
    *  calls one after the other are one line, an empty code chip isn't drawn, and the turn's speeds and cost are said.
    *  Absent: the view exactly as before. */
   next?: boolean;
+  /** why no more comes of a turn that hasn't ended (its host isn't connected): said in place of Working… */
+  lost?: string;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
   retryable?(turn: Turn): { other: boolean; words?: string } | null;
@@ -198,7 +200,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
   const status =
-    install && !turn.away && (h.next ? turn.outcome !== "error" : !turn.outcome)
+    install && !turn.away && !(h.lost && !turn.outcome) && (h.next ? turn.outcome !== "error" : !turn.outcome)
       ? h.next ? "" : `<div class="status working"><span class="spinner"></span>Installing…</div>`
       : turn.outcome && cutWords(turn)
       ? `<div class="status">${esc(cutWords(turn))}</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
@@ -206,6 +208,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       ? `<div class="status">Interrupted</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
+      : !turn.outcome && h.lost
+        ? `<div class="status">${esc(h.lost)}</div>`
       : !turn.outcome
         ? `<div class="status working"><span class="spinner"></span>Working…${h.next ? liveWords(turn) : ""}</div>`
         : turn.usage
@@ -228,6 +232,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
   const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
   div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
+  if (h.lost && !turn.outcome) div.classList.add("lost");
   if (h.next) keepDetails(div, `${thread.id}|${turn.turn_id}`);
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-approve]")) {
     b.onclick = () => {

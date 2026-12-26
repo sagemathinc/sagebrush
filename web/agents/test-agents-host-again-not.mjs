@@ -57,10 +57,10 @@ await withHostLine(async (T) => {
   ok(await T.seen(OFF), "let go by the host: not connected");
   let n = await poke();
   ok(n === 0, "…and never tried by itself after that, whatever happens", n);
-  // (…but what the person asks for is tried: once each time)
-  const pressed = [];
-  for (const b of [file, reload]) pressed.push(await during(async () => { await T.P.ev(`(${b}.click(), true)`); await T.run(1000); }));
-  ok(pressed.join() === "1,1", "…but once each time the person asks for one of its files, in Files or by its Reload", pressed);
+  // (…but what the person asks for is tried: once each time. The names of its files, last seen, went as it said so)
+  const pressed = [], named = await T.P.ev(`!!${file}`);
+  for (let i = 0; i < 2; i++) pressed.push(await during(async () => { await T.P.until(`!!${reload}`); await T.P.ev(`(${reload}.click(), true)`); await T.run(1000); }));
+  ok(!named && pressed.join() === "1,1", "…but once each time the person asks for the file open here, by its Reload; Files names none of its files", { named, pressed });
   await T.load();
   await T.seen(OFF);
   n = await poke();

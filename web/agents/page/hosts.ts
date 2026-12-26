@@ -17,6 +17,7 @@ import { installLine } from "../../workspace/hostlink/install-line";
 import { asYou } from "../../workspace/hostlink/deployment";
 import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
+import { hostFiles } from "../../workspace/file-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
@@ -87,9 +88,9 @@ export async function forget(h: HostRecord): Promise<boolean> {
   const apart = hostRecords().length < 2 || !uiNext() || (await sayTogether(h, false));
   if (linkEpoch() !== at) return false;
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token });
-  // (what this browser kept of its chats too, whichever UI this is and whichever showed them)
+  // (what this browser kept of its chats and its files too, whichever UI this is and whichever showed them)
   let gone = true;
-  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); gone = await keepListed(); }
+  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); gone = await keepListed(); void hostFiles().keepOnly(new Set(hostRecords().map((x) => x.id))); }
   // (signed out, or somebody else's page by now: its name isn't for them)
   if (linkEpoch() !== at) return false;
   const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
@@ -389,9 +390,16 @@ hooks.headerRender.push(() => {
   // (a chat with no agent of the person's: the way to one, in the header's popover)
   const row = document.querySelector("#who-info .who-connect");
   if (row && hostsOffered() && !row.querySelector(".who-host")) {
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "who-host", textContent: "Add a host…" });
-    b.onclick = () => { (document.getElementById("who-info") as HTMLElement).hidden = true; document.getElementById("who")?.setAttribute("aria-expanded", "false"); document.getElementById("who")?.focus(); openHostsDialog(); };
-    row.prepend(b, " ");
+    const way = (text: string, go: () => void) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "who-host", textContent: text });
+      b.onclick = () => { (document.getElementById("who-info") as HTMLElement).hidden = true; document.getElementById("who")?.setAttribute("aria-expanded", "false"); document.getElementById("who")?.focus(); go(); };
+      row.append(b, " ");
+    };
+    // (the ones there are first: a chat of this browser's can't move to one)
+    const rest = [...row.childNodes];
+    for (const h of hostAgents?.ours() ?? []) way(`New chat on ${h.name}`, () => hostAgents?.create(h.id));
+    way("Add a host…", openHostsDialog);
+    row.append(...rest);
   }
   // (Home's is in the page's markup, shown by first-paint.js already: it holds its place from the start)
   const home = document.getElementById("sb-hosts-home") as HTMLButtonElement | null;

@@ -32,7 +32,9 @@ try {
   await P.navigate(`${origin}/agents/`);
 
   // ---- no way to a host is offered (the preview switch is off): none is promised
-  await P.until(`!!document.querySelector("#editor .mb")`);
+  // (the header says which agent there is a moment after the page is up)
+  const known = `!!document.getElementById("who").textContent`;
+  await P.until(`!!document.querySelector("#editor .mb") && ${known}`);
   await P.ev(`(document.getElementById("who").click(), true)`);
   const none = await P.ev(`document.getElementById("who-info").innerText`);
   ok(/Nobody answers/.test(none) && !/\bhost\b/i.test(none) && !(await P.ev(`!!document.getElementById("sb-hosts-btn")`)), "where the page offers no hosts, a new chat promises none", none);
@@ -40,7 +42,7 @@ try {
   await P.navigate(`${origin}/agents/`);
 
   // ---- a new person: from a new chat to a host
-  await P.until(`!!document.getElementById("sb-hosts-btn")`);
+  await P.until(`!!document.getElementById("sb-hosts-btn") && ${known}`);
   await P.ev(`(document.getElementById("who").click(), true)`);
   const pop = await P.ev(`document.getElementById("who-info").innerText`);
   ok(/Nobody answers in this chat yet/.test(pop) && /Add a host…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);

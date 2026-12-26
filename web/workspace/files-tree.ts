@@ -123,6 +123,8 @@ export interface PlaceIO {
   live(): boolean;
   /** asked for by the person: connected now if it isn't; whether it is (locations.ts reach) */
   reach?(): Promise<boolean>;
+  /** whether this browser keeps the file as it last read it there: opened from that while the place can't be reached */
+  kept?(path: string): Promise<boolean>;
   /** whether the person can change files there now (absent: yes) */
   writable?(): boolean;
   list(path: string): Promise<{ entries: Entry[]; truncated?: boolean }>;
@@ -806,7 +808,8 @@ export function createFiles(hooks: TreeHooks) {
       out.push({ key, place: pl.place, path: "/", kind: "place", depth: 0, name: pl.label, off });
       if (!open.has(key)) continue;
       children(pl.place, "/", 1, off);
-      if (!pl.copied && pl.io.trashList) out.push({ key: key + "\u0001trash", place: pl.place, path: "/", kind: "trash", depth: 1, name: "Trash", off });
+      // (its files still being read: they come above it)
+      if (!pl.copied && pl.io.trashList && entriesOf(pl.place, "/", off) !== "loading") out.push({ key: key + "\u0001trash", place: pl.place, path: "/", kind: "trash", depth: 1, name: "Trash", off });
     }
     // (the file shown beside the chat: its row highlighted)
     const sh = hooks.shown?.();
@@ -837,9 +840,17 @@ export function createFiles(hooks: TreeHooks) {
     // (a name being typed: not redrawn under the typing; its end redraws)
     if (root.querySelector(TYPING) && editing) { pending = false; return; }
     syncHosts();
+    const were = rows, had = indexOfKey(focusKey);
     rows = buildRows();
     keyIndex = null;
     followRows();
+    // (what's selected is what's shown selected: a row gone from the tree is no longer in it)
+    for (const key of [...selected]) if (indexOfKey(key) < 0) selected.delete(key);
+    // (the focused row gone, deleted or moved: the next one beside it has the focus, or the one above, never the list's top)
+    if (focusKey && indexOfKey(focusKey) < 0) {
+      const g = were[had], stays = (r: Row) => r.kind !== "note" && r.kind !== "slot" && indexOfKey(r.key) >= 0;
+      focusKey = (g && (were.slice(had + 1).find((r) => r.place === g.place && parentOf(r.path) === parentOf(g.path) && stays(r)) ?? were.slice(0, had).findLast(stays)))?.key ?? null;
+    }
     // (a name to type: its row scrolled into view first; a row asked for, once it's there)
     const ed = editing ? rows.findIndex((r) => r.editing) : -1;
     if (ed >= 0) scrollToIndex(ed);
@@ -1168,6 +1179,7 @@ export function createFiles(hooks: TreeHooks) {
     finally { pinning.delete(r.key); }
     await load(r.place, parentOf(r.path));
   }
+  let opens = 0; // (each file opened or asked for numbered: the last one counts)
   function openFile(r: Row, how: { preview?: boolean; pin?: boolean } = {}) {
     if (r.kind !== "file" && r.kind !== "link") return;
     const p = placeOf(r.place);
@@ -1175,8 +1187,16 @@ export function createFiles(hooks: TreeHooks) {
     if (!p || !p.io.live() && r.entry?.cached !== "all") {
       // (and it's tried now)
       if (p) void askAgain(r.place, parentOf(r.path));
-      return hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
+      // (a file this browser keeps, opened here lately, opens from that, unless something else was picked meanwhile)
+      const n = ++opens;
+      void (p?.io.kept?.(r.path) ?? Promise.resolve(false)).catch(() => false).then((kept) => {
+        if (n !== opens) return;
+        if (kept) hooks.open(addrOf(r), how);
+        else hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
+      });
+      return;
     }
+    opens++;
     // (a damaged or missing file: why, said; nothing opened)
     if (r.entry?.error) return hooks.toast(`${r.name}: ${r.entry.error}`, { ms: 5000 });
     const a = addrOf(r);
@@ -1372,7 +1392,8 @@ export function createFiles(hooks: TreeHooks) {
     let files = 0, folders = 0, bytes = 0, missing = 0, left = "", unreached = false;
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
-    const from = new Set<string>();
+    // (what was moved within its place, for Undo: by its new id, where the place says one)
+    const back: { from: string; to: string; kind: string; id?: string }[] = [];
     const where = labelOf(target.place);
     const tr = beginTransfer(`${cut ? "Moving" : "Copying"} ${items.length === 1 ? baseOf(items[0].path) : `${items.length} items`} to ${where}`);
     tr.total = items.filter((it) => it.kind !== "dir").length;
@@ -1402,7 +1423,6 @@ export function createFiles(hooks: TreeHooks) {
         if (tr.cancelled) throw new Error("cancelled");
         const src = live(it.place);
         if (!src) throw new Error(`${labelOf(it.place)} is offline`);
-        from.add(it.place);
         if (it.place === target.place && (dir === it.path || dir.startsWith(it.path + "/"))) throw new Error(`${baseOf(it.path)} can't go into itself`);
         if (cut && it.place === target.place && parentOf(it.path) === dir) { went.push(it); continue; }
         // (the one that was cut, copied or dragged, not another at its name since)
@@ -1414,7 +1434,7 @@ export function createFiles(hooks: TreeHooks) {
           { const x = shown.find((y) => y.away === k(it.place, it.path) || (!y.away && pendingNew.get(y.at)?.entry.name === baseOf(it.path))); if (x && x.at !== k(target.place, to)) { pendingNew.delete(x.at); x.at = k(target.place, to); pendingNew.set(x.at, { place: target.place, dir, entry: { name: baseOf(to), kind: it.kind === "dir" ? "dir" : "file", size: it.size }, at: Date.now(), what: cut ? "moving" : "copying" }); draw(); } }
           // (a move: what's open of it saved first, and its tabs follow it)
           const was = { place: it.place, path: it.path }, now = { place: target.place, path: to };
-          if (it.place === target.place && cut) { await followed(was, now, () => move(dstIo, it.path, to, it.kind, it.id)); it.kind === "dir" ? folders++ : (files++, tr.done++, bytes += it.size); transferMoved(); }
+          if (it.place === target.place && cut) { await followed(was, now, async () => { back.push({ from: it.path, to, kind: it.kind, id: await move(dstIo, it.path, to, it.kind, it.id) }); }); it.kind === "dir" ? folders++ : (files++, tr.done++, bytes += it.size); transferMoved(); }
           else {
             // (a folder: how many files first, then "copying 42 of 175 files" on its row and in the toast as it goes, and
             //  "saving…" while its last batch is saved; never "(empty)" while it fills)
@@ -1452,8 +1472,8 @@ export function createFiles(hooks: TreeHooks) {
         making = null; went.push(it);
         void load(it.place, parentOf(it.path));
       }
-      const what = [files && `${files.toLocaleString("en")} file${files === 1 ? "" : "s"}`, folders && !files && `${folders} folder${folders === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}`, { ms: missing ? 8000 : 4000, near: true });
+      const n = files || folders, what = n && items.length === 1 ? baseOf(items[0].path) : n ? `${n.toLocaleString("en")} ${files ? "file" : "folder"}${n === 1 ? "" : "s"}` : "nothing";
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}`, { ms: missing || back.length ? 8000 : 4000, near: true, undo: back.length && back.length === n ? () => unmove(dstIo, back) : undefined });
       unshow(false);
     } catch (e) {
       unshow(true);
@@ -1470,6 +1490,21 @@ export function createFiles(hooks: TreeHooks) {
     finally { endTransfer(tr); }
     open.add(target.kind === "file" || target.kind === "link" || dir !== target.path ? k(target.place, dir) : target.key); saveOpen();
     await load(target.place, dir);
+  }
+  /** A move's Undo: each back where it was, if its name there is free, and, where the place knows files by an id, if it's
+   *  still the one moved. (A host doesn't: what has the name now goes back, with whatever was written to it since.) */
+  async function unmove(io: PlaceIO, items: { from: string; to: string; kind: string; id?: string }[]) {
+    const place = io.place, dirs = new Set<string>();
+    try {
+      for (const it of [...items].reverse()) {
+        if (await io.exists(it.from)) throw new Error(`${baseOf(it.from)} is there again`);
+        await followed({ place, path: it.to }, { place, path: it.from }, () => move(io, it.to, it.from, it.kind, it.id));
+        dirs.add(parentOf(it.from)).add(parentOf(it.to));
+      }
+      hooks.toast(`Moved ${items.length === 1 ? baseOf(items[0].from) : `${items.length} items`} back`, { ms: 2500, near: true });
+    } catch (e) { hooks.toast(`Not undone: ${errText(e)}`, { ms: 5000, near: true }); }
+    for (const d of dirs) await load(place, d);
+    draw();
   }
   async function upload(r: Row, files: (File | { file: File; rel: string })[]) {
     const io = writable(r.place);
@@ -1829,10 +1864,10 @@ export function createFiles(hooks: TreeHooks) {
       else if (e.key === "Enter" && r.kind === "trash") { e.preventDefault(); void showTrash(r); }
       else if (e.key === "Enter") { e.preventDefault(); if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, { pin: true }); }
       else if (e.key === "F2" && r.kind !== "place" && r.kind !== "note" && r.kind !== "trash" && r.kind !== "slot") { e.preventDefault(); if (!writable(r.place)) return; ask({ kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path, id: r.entry?.id }); }
-      else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); void trashRows(selection(r)); }
+      else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void trashRows(selection(r)); } // (held down: once, as the next row has the focus by then)
       else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); setClip(false, selection(r)); }
       else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); setClip(true, selection(r)); }
-      else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); void paste(r); }
+      else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); if (!e.repeat) void paste(r); }
       else if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && r.kind !== "slot" && r.kind !== "note") { e.preventDefault(); if (!elOf(r.key)) scrollToIndex(i); const b = (elOf(r.key) ?? root!).getBoundingClientRect(); menu(r, b.left + 20, b.bottom); }
     });
     root.addEventListener("focusin", (e) => { const key = (e.target as HTMLElement).dataset?.key; if (!key) return; if (key !== focusKey && !placing) picks++; focusKey = key; });

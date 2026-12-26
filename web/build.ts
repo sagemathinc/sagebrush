@@ -66,6 +66,7 @@ const LATEX_BUNDLES = [
   ["engine/docnames.mjs", "sagebrush-latex-docnames.js"],
   ["engine/exam.mjs", "sagebrush-latex-exam.js"],
   ["engine/figures.mjs", "sagebrush-latex-figures.js"],
+  ["frame.ts", "sagebrush-latex-frame.js"],
   ["engine/frontmatter.mjs", "sagebrush-latex-frontmatter.js"],
   ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
   ["hl.ts", "sagebrush-latex-hl.js"],
@@ -78,6 +79,7 @@ const LATEX_BUNDLES = [
   ["engine/natbib.mjs", "sagebrush-latex-natbib.js"],
   ["engine/refnames.mjs", "sagebrush-latex-refnames.js"],
   ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"],
+  ["sandbox.ts", "sagebrush-latex-sandbox.js"],
   ["present.ts", "sagebrush-latex-present.js"],
   ["engine/programming.mjs", "sagebrush-latex-programming.js"],
   ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"],
@@ -556,6 +558,7 @@ let appHash = "";
 // The LaTeX editor's page and its engine worker (only in a LaTeX build): loaded only when a .tex file is opened.
 // Every LaTeX-owned output is named sagebrush-latex* (the deploy's PROD check relies on that name).
 for (const f of readdirSync(DIST)) if (f.startsWith("sagebrush-latex")) rmSync(join(DIST, f));
+rmSync(join(DIST, "tex-frame"), { recursive: true, force: true });
 if (LATEX) {
   // (the comments, comments.ts: a chunk of their own, fetched only when someone comments or a document has comments;
   // a document's live comments, comments-doc.ts with their core, another, so the frozen text's chunk stays small;
@@ -571,6 +574,10 @@ if (LATEX) {
     builds.push([`the LaTeX editor (${name})`, r]);
     if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
   }
+  // (the editor's own page, for a place's .tex in the Agents page's pane: /tex-frame/, frame.ts; a folder's
+  //  page, which each server of the site gives, a preview's too)
+  mkdirSync(join(DIST, "tex-frame"), { recursive: true });
+  copyFileSync(join(here, "latex", "frame.html"), join(DIST, "tex-frame", "index.html"));
   // (for the asset budget gate, scripts/site-asset-budget.mjs: every bundle's inputs, by output, outside dist)
   if (!OUT_DIR) mkdirSync(join(here, "..", "build"), { recursive: true });
   if (!OUT_DIR) writeFileSync(join(here, "..", "build", "latex-metafile.json"), JSON.stringify(Object.fromEntries(builds.map(([what, r]) => [what, Object.keys(r.metafile?.inputs ?? {})])), null, 0) + "\n");
@@ -1112,7 +1119,10 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (the page's first scripts, small, put into it: they wait for no request; their hashes are in the page's policy, csp.ts)
   {
     const page = join(DIST, "agents", "index.html");
-    writeFileSync(page, readFileSync(page, "utf8").replace(/<script src="\/agents\/(chats-early|first-paint)\.js"(?: async)?><\/script>/g, (_, f) => {
+    // (Home's 3D buttons where every host offers the 3D view: there from the start, so nothing makes room for them later;
+    //  page/home.ts hides them where it isn't)
+    const three = (s: string) => (SPACE && SPACE_HOSTS === "*" ? s.replace(/(<button[^>]* data-home="(?:space|explore3d)"[^>]*?) hidden>/g, "$1>") : s);
+    writeFileSync(page, three(readFileSync(page, "utf8")).replace(/<script src="\/agents\/(chats-early|first-paint)\.js"(?: async)?><\/script>/g, (_, f) => {
       const js = readFileSync(join(here, "agents", `${f}.js`), "utf8");
       if (/<\/script|<!--/i.test(js)) throw new Error(`agents/${f}.js: can't be put into the page`);
       return `<script>\n${js}</script>`;
@@ -1336,6 +1346,8 @@ if (hasSite) {
 // (the LaTeX editor's files, in a LaTeX build only; a stale copy from an earlier one is removed either way)
 if (hasSite) for (const f of readdirSync(join(siteDir, "public"))) if (f.startsWith("sagebrush-latex")) rmSync(join(siteDir, "public", f));
 if (hasSite && LATEX) for (const [, f] of LATEX_BUNDLES) copyFileSync(join(DIST, f), join(siteDir, "public", f));
+if (hasSite) rmSync(join(siteDir, "public", "tex-frame"), { recursive: true, force: true });
+if (hasSite && LATEX) cpSync(join(DIST, "tex-frame"), join(siteDir, "public", "tex-frame"), { recursive: true });
 // (the library's chunks)
 if (hasSite) rmSync(join(siteDir, "public", "lib"), { recursive: true, force: true });
 if (hasSite) cpSync(join(DIST, "lib"), join(siteDir, "public", "lib"), { recursive: true });

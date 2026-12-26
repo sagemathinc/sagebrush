@@ -207,10 +207,20 @@ try {
   await press(`run ${ID}/${ping}`);
   ok("A-run", await said(/Started|as soon as it can/) && await has(D + ".act-more", /Last\s+woke, just now/, 15000), "Run now runs it, and the list says what came of it", await text(D + ".act-more"));
   await press(`runs ${ID}/${ping}`);
-  ok("A-runs-list", await seen(`/you ran it/.test(document.querySelector("dialog.win .act-runs li")?.innerText ?? "") && /woke its agent: fine/.test(document.querySelector("dialog.win .act-runs li").innerText)`), "its last runs, and what each said", await body());
+  ok("A-runs-list", await seen(`/you ran it/.test(document.querySelector("dialog.win .act-runs li")?.innerText ?? "") && /woke its agent: fine/.test(document.querySelector("dialog.win .act-runs li").innerText) && !/[AP]M/.test(document.querySelector("dialog.win .act-runs li").innerText)`), "its last runs, and what each said", await body());
   const ran = await ev(`document.querySelectorAll("dialog.win .act-runs li").length`);
   await verb(c1, "sensor.run", { id: ping });
   ok("A-runs-more", await seen(`document.querySelectorAll("dialog.win .act-runs li").length === ${ran + 1}`), "it ran again: the runs shown say so");
+  // (a wake at one time and an end, both in another year)
+  {
+    const far = new Date(new Date().getFullYear() + 1, 0, 2, 12, 34).getTime(), y = String(new Date(far).getFullYear()), utc = new Date(far).toISOString();
+    after["sensor.list"] = (a) => ({ ...a, result: { ...a.result, items: a.result.items.map((i) => (i.id === ping ? { ...i, what: `at ${utc.slice(0, 10)} ${utc.slice(11, 16)} UTC`, until: far } : i)) } });
+    await verb(c1, "sensor.run", { id: ping });
+    ok("A-year", await has(D + ".act-more", new RegExp(`Ends\\s+\\w+, Jan 2, ${y}, 12:34`)) && new RegExp(`Jan 2, ${y}, 12:34`).test(await text(`${D}.act-row[aria-expanded="true"] .act-t`)), "a time in another year says which", [await text(`${D}.act-row[aria-expanded="true"]`), await text(D + ".act-more")]);
+    delete after["sensor.list"];
+    await verb(c1, "sensor.run", { id: ping });
+    await seen(`!/${y}/.test(document.querySelector("dialog.win .act-more")?.innerText ?? "")`);
+  }
   await press(`spec ${ID}/${ping}`);
   ok("A-script", await has(D + ".act-more pre", /touch "\$HOME\/\.\.\/changed"/) && /As you approved it/.test(await text(D + ".act-more")) && !(await ev(`!!document.querySelector("dialog.win .act-runs")`)), "the script as it was approved, whole, in the runs' place", await text(D + ".act-more"));
   await shot("chat-list");
@@ -246,6 +256,11 @@ try {
   ok("A-nothing", await review(OLD, /It's the same as the version you approved\./), "nothing", await body());
   await press("shut");
   ok("A-kind", await review({ kind: "prompt", title: "Night report", prompt: OLD.script }, /Kind\s+script → prompt\s+What for\s+Says how the night went\. → nothing\s+Language\s+sh → nothing\s+Time limit\s+\d+ s → nothing/), "a script that becomes a prompt: what goes with it is said", await body());
+  // (one that starts a new session each time: its instructions are shown whole, and what changes in them)
+  await press("shut");
+  ok("A-fresh", await review({ ...OLD, fresh: { instructions: "Read night.log.\nWrite <b>notes.md</b>." } }, /it can start a new session of [^]*on your account[^]*In a new session\s+nothing → Read night\.log\.[^]*What each new session is told\s+Read night\.log\.\nWrite <b>notes\.md<\/b>\./), "a new session each time: what it's told is shown with the script", await body());
+  await press("shut");
+  ok("A-fresh-prompt", await review({ kind: "prompt", title: "Night report", prompt: "Go.", fresh: { instructions: "Write notes.md." } }, /this prompt is sent to a new session of /), "…and with a prompt", await body());
   // (approved on another device while the approved one is being read)
   await press("shut"); await review({ ...OLD, script: "echo four" }, /What changes/);
   if (!/touch/.test(await text(pre))) await press(`spec ${ID}/${ping}`);
@@ -255,6 +270,14 @@ try {
   // (another version approved elsewhere before this page asked: nothing it lists has changed, as after it was away)
   { const x = await propose(nightly, { ...OLD, script: "echo five" }, ping); await verb(c1, "sensor.approve", { id: x, sha: (await verb(c1, "sensor.pending")).proposals.find((y) => y.id === x).sha }); }
   ok("A-script-quiet", await has(pre, /^echo five\s*$/, 8000), "…though nothing else about it changed: that one", await text(D));
+  {
+    const own = await propose(nightly, { ...OLD, title: "On its own", fresh: { instructions: "Write notes.md." } });
+    await verb(c1, "sensor.approve", { id: own, sha: (await verb(c1, "sensor.pending")).proposals.find((y) => y.id === own).sha });
+    await verb(c1, "sensor.run", { id: own }); await press(`row ${ID}/${own}`); await has(D + ".act-more", /Last\s+woke, just now/, 15000); await press(`runs ${ID}/${own}`);
+    ok("A-fresh-run", await seen(`/started a new session: fine/.test(document.querySelector("dialog.win .act-runs li")?.innerText ?? "")`), "its runs say that each started a new session", await text(D));
+    await verb(c1, "sensor.end", { id: own });
+    await press(`row ${ID}/${ping}`); await press(`spec ${ID}/${ping}`);
+  }
   await propose(nightly, OLD, ping); await press(`read ${ID}/${ping}`); await has(D + ".act-ask.open", /What changes/); await press("yes");
   ok("A-script-again", await said(/Approved “Night report”/) && await has(pre, /touch/), "and approved here", await text(D));
   await propose(nightly, { ...OLD, script: "echo two" }, ping);
@@ -271,6 +294,7 @@ try {
   await ev(`(document.querySelector("#side-board").click(), true)`);
   await mouse("#activity-btn");
   ok("A-all", await has(D + ".win-body", /Waiting for you[^]*Morning plan[^]*lab box[^]*nightly[^]*workshop/, 10000), "one window over both computers, what waits first", await body());
+  ok("A-time", /docs\s+at (\w+, \w+ \d+, )?\d\d:\d\d: "look again"/.test(await body()), "a wake at a time says it in this browser's time, on the clock the rest is on", await body());
   ok("A-words", /of [\d,]+ wakes used in 24 hours/.test(await body()), "each says how much may wake its agents");
   await shot("overview"); await shot("overview-phone", 390, 780, true); await wide();
   await press("read");

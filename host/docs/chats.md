@@ -167,8 +167,17 @@ chat.interrupt {conversation, turn?}                        -> {interrupted}   (
 chat.retry {conversation, turn}                             -> {retried}         the last turn, whose agent's program couldn't be installed
 chat.folder {folder}                                         -> {folder}
 chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}
+chat.clear {conversation, stop?}                            -> {cleared}
 chat.remove {conversation}                                  -> {removed}
 ```
+
+`chat.clear` starts the conversation's agent afresh: its next turn begins a new session (Claude Code), a new thread
+(Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps
+everything, with a `chat.cleared` event where it happened; the choices, sensors and watches stay. While a turn runs it's
+refused, or with `stop: true` that turn is stopped first, and what waits behind it dropped, as by `chat.interrupt`. A message that
+waits for a sign-in, or for an install that failed, is dropped too. The
+agent's own look back at its conversation (`find_message`, `chat_read`, `chat_search`) finds nothing from before; an
+address of a message there still opens.
 
 `claudeModels` is the Claude models the host offers, for a client's model menu: `[{id, label, line}]` in menu order,
 the default first (today `{id: "claude-opus-5-6", label: "Opus 5.6", line: "opus"}`, then Fable 5.2, Sonnet 5.6 and

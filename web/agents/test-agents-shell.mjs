@@ -49,7 +49,8 @@ try {
     T.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
     T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
     T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
-    T.size = (width, height = 900) => T.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    // (done once the page has that width: until then what a narrow window hides takes no focus)
+    T.size = async (width, height = 900) => { await T.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await T.until(`innerWidth === ${width}`, 5000); };
     T.go = async (path, ready) => { await T.send("Page.navigate", { url: origin + path }); if (ready && !(await T.until(`location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete' && (${ready})`))) throw new Error("the page didn't load: " + path); };
     T.close = () => fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).then(() => cdp.close());
     await T.send("Runtime.enable");

@@ -49,7 +49,7 @@ export function renderHeader() {
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
   if (on) who.title = `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
-  const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
+  const waits = headerWaits(!!on || !!live() || otherTabLive || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
   if (!waits && !on) who.title = "";
   if (waits) {
     // (as it is)
@@ -90,7 +90,9 @@ export function renderHeader() {
   if (uiNext()) { $("#stop").textContent = "Stop"; $("#stop").title = stopTitle(agentName()); }
   else $("#stop").textContent = stopLabel(agentName());
   $("#connect").toggleAttribute("disabled", live());
-  $("#who-info").innerHTML = live()
+  $("#who-info").innerHTML = waits
+    ? keptWhere()
+    : live()
     ? `Connected to ${esc(agentName())} on your computer (your own login). Its files are in this browser's workspace; chats are kept in this browser.`
     : connBar?.kind === "restoring"
     ? "Reconnecting to Claude on your computer…"
@@ -103,7 +105,7 @@ export function renderHeader() {
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
     : uiNext() && hostsOffered()
-    ? `This chat is a <b>scripted</b> demo. Add a host to use your own Claude Code or Codex. ${keptWhere()}`
+    ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Add a host to use your own Claude Code or Codex."} ${keptWhere()}`
     : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
   // (the next UI: the header's Connect, in the popover; the page's own Connect dialog, as the button opened it)
   //  (a way to a host, where the page offers one, is hosts.ts's, put first)

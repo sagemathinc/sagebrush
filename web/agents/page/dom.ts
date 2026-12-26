@@ -30,8 +30,11 @@ export function toast(text: string, ms = 1500, action?: { label: string; run: ()
   //  William, Dec 19, the progress toast sat "right in the middle of the document I'm looking at"))
   t.classList.toggle("near", near);
   const beside = Math.max(0, Math.round(($("nav.side") as HTMLElement | null)?.getBoundingClientRect().right ?? 0)) + 12, left = innerWidth - beside - 12 < TOAST_ROOM ? 12 : beside;
-  t.style.left = near ? `${left}px` : "";
-  t.style.maxWidth = near ? `${Math.min(420, innerWidth - left - 12)}px` : "";
+  // (else over the middle of the chat, or of what's in its place; not of the window, which is over a document's edge)
+  const at = near || !uiNext() ? null : ["main", "#artifacts", "#home", "#board-page"].map((s) => $(s)?.getBoundingClientRect()).find((r) => r && r.width >= TOAST_ROOM && r.height > 0);
+  t.style.left = near ? `${left}px` : at ? `${Math.round((Math.max(0, at.left) + Math.min(innerWidth, at.right)) / 2)}px` : "";
+  t.style.width = at ? "max-content" : "";
+  t.style.maxWidth = near ? `${Math.min(420, innerWidth - left - 12)}px` : at ? `${Math.round(Math.min(innerWidth, at.right) - Math.max(0, at.left)) - 24}px` : "";
   if (near) { const x = Object.assign(document.createElement("button"), { type: "button", className: "toast-x", textContent: "✕", title: "Close" }); x.setAttribute("aria-label", "Close"); x.onclick = () => { t.hidden = true; }; t.append(x); }
   if (action) { const b = Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: action.label }); b.onclick = () => { t.hidden = true; void action.run(); }; t.append(b); }
   t.hidden = false;

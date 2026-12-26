@@ -48,6 +48,7 @@ import { IdbOutputCache, MemoryOutputCache, carriedOutputs } from "./outcache";
 import { boardFromText, fromMermaid } from "./mermaid";
 import { localFollow } from "./local-follow";
 import { embedded, engineRef, exportHtml, fileOutputs } from "./export";
+import { Written } from "./written";
 import { explainRefusedPictures } from "./refused";
 import { Images, keepHere } from "./images";
 import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../workspace/board-pictures";
@@ -674,6 +675,8 @@ let fileTitle = "";
 // (…and the same for a board of this browser's in the Agents page's pane, ?embed=1)
 const paneHere = q.get("embed") === "1" && window.parent !== window;
 if (paneHere && local && ws) fileTitle = splitExt(nameOf((await ws.pathOf("board", source.slice(6)).catch(() => undefined)) ?? ""))[0].slice(0, 200);
+// (…its code runs here, not where the file is: the files it writes are named, with Download)
+const written = framedPane ? new Written() : null;
 if (framedPane) document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-sbb="top"] > [data-sbb="home"] { display: none !important; } [data-sbb="top"] > [data-sbb="title"] { margin-left: 2px !important; }' }));
 if (fromParent) {
   // (nothing it says is secret: to any parent; the nonce only once)
@@ -1622,7 +1625,7 @@ const host: BoardHost = {
   code: !file ? () => new BoardCode({ ...siteEngine(new URL("../", import.meta.url), runnerHere), makeFallback: host.fallbacks?.make }, { gate: holdsStorage ? { mayRun } : undefined, observeRunner: (kernel, mod) => runnerPill.watch(kernel, (w: any) => { const x = w?.raw ?? w; return x instanceof mod.RunnerWorker && !x.inner; }) })
     // (a frame's, always the engine it was built with: a posted board can't ask for another, DOC-A75-3)
     // (one for each language the board's items are in: Sage's with its library, item 16)
-    : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable }))) : undefined,
+    : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable })), written ? { runner: true, onMessage: (m) => void written.heard(m) } : undefined) : undefined,
   engineRecovery: file && ref && !fromParent ? () => !publicEngine ? engineRecovery.action(() => { publicEngine = true; }) : null : undefined,
   // KaTeX, the notebook's (its stylesheet and fonts beside it); an exported
   // file carries the module as text: imported from a Blob

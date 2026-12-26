@@ -130,6 +130,7 @@ export class BoardFile {
     for (const [n, p] of this.pictures) { if (held + more <= PICTURES_MAX) break; if (!on.has(n)) { this.pictures.delete(n); held -= p.length; } }
     return held;
   }
+  hasCode(): boolean { for (const r of this.file.values()) if (typeof r.code === "string" && r.code.trim()) return true; return false; }
   /** The board as the frame is given it. */
   shown(): string { return serialize(fromEditRecords([...this.file.values()])); }
   private whole(): string {
@@ -192,6 +193,8 @@ export interface BoardFrame {
   allow(on: boolean, why: string): void;
   /** what's being written there kept, and every edit of it here: whether that's so */
   settle(): Promise<boolean>;
+  /** whether it has code, which runs in this browser wherever the file is */
+  hasCode(): boolean;
   /** whether something is being written there that isn't an edit yet */
   writing(): boolean;
   dispose(): void;
@@ -235,11 +238,11 @@ export function openingOver(frame: HTMLIFrameElement): { el: HTMLElement; done: 
 }
 
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */
-export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void }): BoardFrame {
+export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void }): BoardFrame {
   const el = Object.assign(document.createElement("div"), { className: "board-host" });
   let cover: ReturnType<typeof openingOver> | null = null;
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
-  let text: string | null = null, can = false, why = "", alive = true, writing = false, shownOnly = "";
+  let text: string | null = null, can = false, why = "", alive = true, writing = false, ran = false, code = false, shownOnly = "";
   let rev = 0, last = 0, timer = 0, waiting: Change[] | null = []; // (null: the whole board is to be sent)
   const settling = new Map<string, (ok: boolean) => void>(), enginePart = engineParts();
   const post = (m: object, t: Transferable[] = []) => port?.postMessage({ version: 1, ...m }, t);
@@ -255,7 +258,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
     if (!alive || text === null) return;
     shownOnly = "";
     let given = text;
-    try { board = new BoardFile(text); given = board.shown(); o.say(null); }
+    try { board = new BoardFile(text); given = board.shown(); code = board.hasCode(); o.say(null); }
     catch (e) { shownOnly = (e as Error).message; o.say(shownOnly); }
     if (!can) board = null;
     nonce = uuid();
@@ -307,6 +310,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
     const id = typeof m.id === "string" ? m.id.slice(0, 100) : "";
     // (also for a board that can't be edited now: its code still runs)
     if (m.sagebrush === "engineGet") {
+      if (!ran) { ran = true; o.runs?.(); }
       const to = port, bytes = await enginePart(m.engine, m.name, () => port === to);
       return void (port === to && post({ sagebrush: "enginePart", id, ...(bytes ? { bytes } : {}) }, bytes ? [bytes] : []));
     }
@@ -358,6 +362,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   return {
     el,
     writing: () => writing,
+    hasCode: () => board?.hasCode() ?? code,
     show(t) {
       if (t === text) return !shownOnly;
       text = t;

@@ -115,8 +115,9 @@ const queue = [];
 let busy = false, behind = null;
 async function handle(given) {
   if (behind) { await behind; behind = null; }
-  // (what the host puts first when the last turn was cut off isn't part of what's asked)
-  const text = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, "");
+  // (what the host puts first when the last turn was cut off isn't part of what's asked; nor what's open beside the chat,
+  //  said after the message)
+  const text = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, "").replace(/\n\n\[Sagebrush: [^\n]*\]/g, "");
   n++;
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
@@ -185,7 +186,7 @@ async function handle(given) {
     return;
   }
   const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
-  const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
+  const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${given}`;
   if (text === "think twice") for (const s of ["one", "two"]) out({ type: "assistant", message: { id: `${id}k`, content: [{ type: "thinking", thinking: `thought ${s}` }] } });
   if (text.startsWith("sub")) {
     out({ type: "assistant", parent_tool_use_id: `call${n}`, message: { id: `${id}s`, model: "stub-small", content: [], usage: { input_tokens: 40, output_tokens: 1 } } });

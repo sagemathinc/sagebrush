@@ -10,11 +10,12 @@
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { Written, WRITTEN_FILES, WRITTEN_MAX } from "../board/written.ts";
 import { BoardFile, engineParts, mergeBoards, PICTURE_MAX, PICTURES_MAX, readBoard } from "./page/place-board.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -93,11 +94,29 @@ const PIC = "i" + createHash("sha256").update(Buffer.from(PNG, "base64")).digest
   await Promise.all(late);
   ok("PB-parts-gone", went.length <= 16, "the frame gone: what it still waited for isn't asked", went.length);
   globalThis.fetch = f0;
+
+  // (the files a board's code wrote: which are named, and how much of them is held)
+  globalThis.window ??= globalThis;
+  const w = new Written(), clear = globalThis.setTimeout; globalThis.setTimeout = () => 1;
+  try {
+    const say = (path, data) => w.heard({ fsChanged: path, data }), names = () => w.list().map((x) => x.path).join();
+    ok("PB-written", !w.heard({ id: 1, done: true }) && say("/a.csv", new Uint8Array(3)) && say("/tmp/x", new Uint8Array(3)) && say("/$pyjs/y", new Uint8Array(3)) && say("no", new Uint8Array(3)) && say("/b", "text") && names() === "/a.csv", "a file the code wrote is one of them; its temporary ones aren't, nor what isn't a file", names());
+    say("/a.csv", new Uint8Array(5)); say("/c", new Uint8Array(1)); say("/c", null);
+    ok("PB-written-now", names() === "/a.csv" && w.list()[0].bytes.length === 5, "as it is now: written again the newer one, deleted none");
+    for (let i = 0; i < 9; i++) say(`/big${i}`, new Uint8Array(8 * 2 ** 20));
+    const held = () => w.list().reduce((x, f) => x + (f.bytes?.length ?? 0), 0);
+    ok("PB-written-bound", held() <= WRITTEN_MAX && w.list().length === 10 && w.list().at(-1).bytes === null, "more than is kept: named all the same", held());
+    for (let i = 0; i < 9; i++) say(`/big${i}`, null);
+    ok("PB-written-room", held() === 5, "…and there's room again once they're deleted", held());
+    for (let i = 0; i < WRITTEN_FILES + 50; i++) say(`/n${i}`, new Uint8Array(1));
+    ok("PB-written-many", w.list().length === WRITTEN_FILES, "no more are named than a bound", w.list().length);
+  } finally { globalThis.setTimeout = clear; }
 }
 
 // ---- in the page
+const WRITES = 'open("out.csv", "w").write("a,b\\n1,2\\n")\nimport os\nos.makedirs("/tmp", exist_ok=True)\nopen("/tmp/temporary.txt", "w").write("x")\nprint("wrote", 6 * 7)';
 const FILES = { "/plan.board.json": board([{ id: "a", text: "A note on a host.", x: 0, y: 0 }, { id: "b", text: "Another.", x: 420, y: 0 }], { tools: { keep: "me" } }), "/broken.board.json": "{ not a board",
-  ...Object.fromEntries([["python", "2 + 389"], ["sage", "factor(2^67-1)"], ["python-own", "3 + 389"]].map(([n, code]) => [`/run-${n}.board.json`, board([{ id: "c1", code, x: 0, y: 0 }], { mode: n.split("-")[0] })])) };
+  ...Object.fromEntries([["python", "2 + 389"], ["sage", "factor(2^67-1)"], ["python-own", "3 + 389"], ["writes", WRITES]].map(([n, code]) => [`/run-${n}.board.json`, board([{ id: "c1", code, x: 0, y: 0 }], { mode: n === "writes" ? "python" : n.split("-")[0] })])) };
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const origin = `http://127.0.0.1:${port}`;
@@ -348,6 +367,7 @@ try {
     const own = /own/.test(name);
     if (own) await ev(`(() => { const f = window.fetch; window.fetch = (u, ...r) => /\\/(engine|lib)\\//.test(String(u?.url ?? u)) ? Promise.reject(new TypeError("no")) : f(u, ...r); return true; })()`);
     engineAsked = [];
+    if (name === "run-python") await ev(`(() => { window.__told = 0; const f = () => { if (/Code in this whiteboard runs in this browser, not on Test host\./.test(document.body.innerText)) { if (!window.__there) window.__told++; window.__there = true; } else window.__there = false; }; new MutationObserver(f).observe(document.body, { childList: true, subtree: true, characterData: true }); return true; })()`);
     await dbl(name + ".board.json");
     await need(`window.sagebrush?.board?.snapshot()?.doc?.title !== undefined && !!${node("c1")} && ${node("c1")}.code === ${JSON.stringify(JSON.parse(FILES[`/${name}.board.json`]).nodes[0].code)} && !!document.querySelector(".board-code-run")`, 20000, inBoard);
     await inBoard(`(document.querySelector(".board-code-run").click(), true)`);
@@ -355,6 +375,41 @@ try {
     const by = (f) => engineAsked.filter((x) => x.frame === f).map((x) => x.at);
     if (own) ok("PB-engine-own", by(true).some((x) => /\.wasm$/.test(x)), "the frame asks the site itself where the page gives it none", engineAsked);
     else ok("PB-engine-page-" + mode, by(true).length === 0 && by(false).some((x) => /\.wasm$/.test(x)), "the engine is asked for by the page, never by the frame", engineAsked);
+  }
+
+  // (where that code runs is said in the head, in room it has; and the files it writes are named on the board, to be had)
+  {
+    const note = `${shown}.querySelector(".place-head .place-note")`, bar = `document.getElementById("sbb-written")`;
+    ok("PB-where-once", (await ev(`window.__told`)) === 1, "code run in three whiteboards of a host: said once that it runs in this browser, not there", await ev(`window.__told`));
+    ok("PB-where-quiet", !(await inBoard(`!!${bar}`)), "code that writes no file: nothing is said of files");
+    await dbl("broken.board.json");
+    await need(`${shown}.querySelector(".place-name").textContent === "broken.board.json" && !${shown}.querySelector(".frame-opening")`);
+    const height = await ev(`${shown}.querySelector(".place-head").offsetHeight`), none = await ev(`${note}.textContent`);
+    await dbl("run-writes.board.json");
+    ok("PB-where", none === "" && (await until(`${note}?.textContent === "Runs in this browser"`, 10000)) && (await ev(`${note}.scrollWidth <= ${note}.clientWidth && ${shown}.querySelector(".place-head").offsetHeight === ${height}`)), "a whiteboard with code on a host: where it runs is said, and the head keeps its height", { none, height, now: await ev(`[${note}?.textContent, ${note}?.scrollWidth, ${note}?.clientWidth, ${shown}.querySelector(".place-head").offsetHeight]`) });
+    await need(`${node("c1")}?.code.includes("out.csv") && !!document.querySelector(".board-code-run")`, 20000, inBoard);
+    await inBoard(`(document.querySelector(".board-code-run").click(), true)`);
+    await need(`document.body.innerText.includes("wrote 42")`, 90000, inBoard);
+    ok("PB-wrote", await until(`/out\.csv/.test(${bar}?.textContent ?? "") && !/temporary/.test(${bar}.textContent)`, 5000, inBoard), "a file its code wrote is named there", await inBoard(`${bar}?.textContent ?? null`));
+    await shot("6-wrote");
+    const to = mkdtempSync(join(tmpdir(), "sb-agents-placeboard-dl-"));
+    try {
+      await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: to });
+      await inBoard(`(${bar}.querySelector('[data-sbb="written-download"]').click(), true)`);
+      for (let t = Date.now(); !existsSync(join(to, "out.csv")) && Date.now() - t < 10000; ) await sleep(50);
+      ok("PB-wrote-had", existsSync(join(to, "out.csv")) && readFileSync(join(to, "out.csv"), "utf8") === "a,b\n1,2\n", "Download: the file as the code wrote it");
+    } finally { rmSync(to, { recursive: true, force: true }); }
+    await inBoard(`(${bar}.querySelector('[data-sbb="written-close"]').click(), document.querySelector(".board-code-run").click(), true)`);
+    await sleep(1500);
+    ok("PB-wrote-closed", await inBoard(`!${bar}`), "closed: it stays so as the same file is written again");
+    ok("PB-wrote-host", (await ev(`window.__host.text("/out.csv")`)) === null, "nothing is put on the host by itself");
+    // (on a narrow page the head keeps its height too)
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(500);
+    const tall = (hide) => ev(`(() => { const n = ${note}, h = ${shown}.querySelector(".place-head"), was = n.textContent; if (${hide}) n.textContent = ""; const y = h.offsetHeight; n.textContent = was; return y; })()`);
+    ok("PB-where-narrow", (await tall(true)) === (await tall(false)), "a narrow page: the head is as high with it as without", [await tall(true), await tall(false)]);
+    await shot("7-narrow");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   }
 
   // (opening: said over the frame until its page says the board is there, also when that page is slow to come)

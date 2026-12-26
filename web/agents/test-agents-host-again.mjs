@@ -20,8 +20,14 @@ await withHostLine(async (T) => {
   ok(await T.seen(OFF), "loaded while the host is away: not connected");
   await T.run(120_000);
   const at = await T.tries(), gaps = at.slice(1).map((t, i) => t - at[i]);
-  // (each wait: 1 s, 2 s, 4 s … up to the most, or as little as half of it, so that several don't come at once)
-  ok(gaps.length >= 8 && gaps.every((g, i) => { const w = Math.min(MOST, 1000 * 2 ** i); return g >= w / 2 && g <= w + STEP; }), "it's tried again by itself, less and less often, and at least every 15 seconds", gaps);
+  // (each wait: 1 s, 2 s, 4 s, then no longer than that for a minute, 8 s for ten and 15 s after; or as little as half of
+  //  it, so that several don't come at once)
+  const most = (t) => (t < 60_000 ? 4000 : t < 600_000 ? 8000 : MOST);
+  const right = (l, from) => l.every((g, i) => { const t = at[i + from] - at[0], w = Math.min(most(t), 1000 * 2 ** (i + from)), w2 = Math.min(most(t + 2 * STEP), 1000 * 2 ** (i + from)); return g >= w / 2 - 1 && g <= w2 + STEP; });
+  ok(gaps.length >= 20 && gaps.length <= 45 && right(gaps, 0), "it's tried again by itself: every few seconds for a minute, then less and less often", gaps);
+  for (let i = 0; i < 10; i++) await T.run(60_000);
+  const later = (await T.tries()).slice(-10), last = later.slice(1).map((t, i) => t - later[i]);
+  ok(last.every((g) => g >= MOST / 2 - 1 && g <= MOST + STEP), "…and after ten minutes every 15 seconds at the most", last);
   T.cut(false);
   const waited = await T.run(MOST + STEP, ON);
   ok(await T.seen(ON) && waited <= MOST + STEP, "back: connected by itself within 15 seconds, with nothing touched", waited);
@@ -93,6 +99,50 @@ await withHostLine(async (T) => {
   ok(second && again && asks[C] === 2, "one chat's history got no answer while another's was being read: read again on the same connection", { first, second, asks });
   gate[1]?.();
   delete T.at["chat.events"];
+
+  // ---- it goes in the middle of a reply: said in the reply, till it's back
+  const turn = `([...document.querySelectorAll("#log .turn")].at(-1)?.innerText ?? "")`;
+  T.H.chats.send(A, { id: "m-slow", text: "slow tale" });
+  const ran = await T.seen(`/Working/.test(${turn}) && !document.querySelector("#stop").hidden`);
+  T.cut(true);
+  ok(ran && await T.seen(`/isn't connected\\. The rest shows here when it's back\\./.test(${turn}) && !/Working/.test(${turn}) && document.querySelector("#stop").hidden`), "its connection lost in the middle of a reply: said there, not that it works", await T.P.ev(turn));
+  T.cut(false);
+  await T.online();
+  ok(await T.seen(`/slow tale/.test(${turn}) && !/isn't connected/.test(${turn})`), "…back: the reply goes on", await T.P.ev(turn));
+
+  // ---- a message written while it's away, a turn running there: it goes into that turn, which isn't stopped for it; nor
+  //      is the chat deleted under it
+  const logOf = (id) => T.H.chats.get(id)?.after(0, 1000, 1e7) ?? [], ends = () => logOf(A).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_finished").map((e) => e.params.event.outcome);
+  await until(() => ends().length === 3);
+  T.H.chats.send(A, { id: "m-long", text: "sh sleep 8; echo slept" });
+  const runs = await T.seen(`!document.querySelector("#stop").hidden`);
+  T.cut(true);
+  const send = `document.querySelector("#send").textContent`, away = await T.seen(`document.querySelector("#stop").hidden && ${send} === "Send"`);
+  const [x, y] = await T.P.ev(`(() => { window.confirm = () => true; const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await T.P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  await T.seen(`!!document.querySelector("#editor textarea")`, 3000);
+  await T.P.ev(`(document.querySelector("#editor textarea").focus(), true)`);
+  await T.P.send("Input.insertText", { text: "and this too" });
+  for (const type of ["keyDown", "keyUp"]) await T.P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+  T.cut(false);
+  await T.online();
+  const went = await until(() => logOf(A).some((e) => JSON.stringify(e.params).includes("and this too")));
+  await until(() => ends().length > 3, 15_000);
+  ok(runs && away && went && ends()[3] === "completed", "a message written while the host was away: the turn that runs there isn't stopped for it", { runs, away, went, ends: ends() });
+  await T.seen(`document.querySelector("#stop").hidden`);
+  const had = ends().length;
+  T.H.chats.send(A, { id: "m-long-2", text: "sh sleep 8; echo slept" });
+  const again2 = await T.seen(`!document.querySelector("#stop").hidden`);
+  T.cut(true);
+  await T.seen(`document.querySelector("#stop").hidden`);
+  await T.P.ev(`(document.querySelector('#threads .thread[data-thread="${A}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
+  await T.seen(`!!document.querySelector(".tmenu")`);
+  await T.P.ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Delete").click(), true)`);
+  T.cut(false);
+  await T.online();
+  const stop = await T.seen(`/Stop this chat's agent before deleting the chat/.test(document.body.innerText)`, 5000);
+  await until(() => ends().length > had, 15_000);
+  ok(again2 && stop && ends()[had] === "completed", "…nor is its chat deleted under it", { again2, stop, there: !!T.H.chats.get(A), ends: ends() });
   ok(!T.P.errors.length, "no errors on the page", T.P.errors);
 }).catch((e) => ok(false, "stopped", String(e?.stack ?? e).slice(0, 600)));
 done();

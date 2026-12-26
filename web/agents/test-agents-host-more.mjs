@@ -130,6 +130,30 @@ try {
   await say("the first chat");
   const A = await made();
 
+  // ---- Handle and tags…: what agents there write to each other by; and what holds for all of them there
+  {
+    const box = (label) => `[...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("input")`, tick = (i) => `${dlg}?.querySelectorAll(".clq-tick input")[${i}]`;
+    const open = async () => { await menu(A, "Handle and tags…"); return seen(`!!${dlg}?.querySelector(".primary:not(:disabled)")`, 8000); };
+    const fill = (label, v) => ev(`(Object.assign(${box(label)}, { value: ${JSON.stringify(v)} }), true)`), save = () => ev(`(${dlg}.querySelector(".primary").click(), true)`), closed = () => seen(`!${dlg}`, 8000);
+    const mine = () => H.messages.directory().find((x) => x.conversation === A), B = H.chats.create("codex", "Other one").id;
+    H.messages.setAgent(B, { handle: "builder", tags: ["paper"] });
+    ok("HM-names-open", await open() && (await ev(`${box("Handle")}.value + ${box("Tags")}.value`)) === "" && (await ev(`${tick(0)}.checked && !${tick(1)}.checked`)), "a chat's menu: Handle and tags…, none yet; its host's agents may read each other's chats, and their messages go", await ev(`${dlg}?.innerText`));
+    await fill("Handle", "builder"); await fill("Tags", "Paper, #data data"); await save();
+    ok("HM-names-taken", await seen(`/Not saved: .*@builder is taken/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a handle another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
+    await fill("Handle", "@writer"); await save();
+    ok("HM-names-saved", await closed() && mine()?.handle === "writer" && mine().tags.join() === "paper,data", "saved on the host, the tags as they're meant", mine());
+    ok("HM-names-write", !(await H.tools.call(A, "send_message", { to: "builder", text: "hello builder" })).isError, "…and its agent can write to the one with a tag in common");
+    await open();
+    ok("HM-names-kept", await ev(`${box("Handle")}.value === "writer" && ${box("Handle")}.disabled && getComputedStyle(${box("Handle")}).opacity < 0.7 && ${box("Tags")}.value === "paper, data"`), "opened again: the handle is there for good, and looks it; the tags can change");
+    await fill("Tags", ""); await ev(`(${tick(0)}.click(), ${tick(1)}.click(), true)`); await save();
+    ok("HM-names-all", await closed() && !mine().tags.length && H.messages.isPaused() && !H.xchat.settings().agents, "no tag, their messages held, no reading of each other's chats: each saved", [mine(), H.messages.isPaused(), H.xchat.settings()]);
+    await open();
+    ok("HM-names-shown", await ev(`!${tick(0)}.checked && ${tick(1)}.checked`), "…and shown so the next time");
+    await ev(`(${tick(0)}.click(), ${tick(1)}.click(), true)`); await save();
+    ok("HM-names-back", await closed() && !H.messages.isPaused() && H.xchat.settings().agents, "…and back");
+    H.chats.remove(B); await sleep(300);
+  }
+
   // ---- a chat there has no notes: none is offered; a message too long to be sent: said, and a file of it instead
   await click("#send-mode");
   ok("HM-no-note", await ev(`document.querySelector("#send-primary").checkVisibility() && !document.querySelector("#note").checkVisibility()`), "the send menu offers no note in a chat there", await ev(text("#send-menu")));

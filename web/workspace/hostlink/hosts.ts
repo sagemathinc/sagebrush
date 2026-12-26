@@ -191,9 +191,11 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
 /** the errors by which a host says that this browser may not, or can't, talk to it (host/src/protocol.ts ERR:
  *  PROTOCOL_UNSUPPORTED, NOT_ALLOWED, BAD_PARAMS, UNKNOWN_METHOD) */
 const NOES = new Set([-32001, -32003, -32602, -32601]);
+/** a refused hello's reason (host/src/sessions.ts Refusal): this browser was removed there, or isn't known there */
+const removedThere = (d: unknown) => ["removed", "unknown"].includes((d as { reason?: string } | null | undefined)?.reason ?? "");
 /** Connect to a remembered host and say hello (this browser's device key, no code): the client, or why not (`blocked`:
  *  the browser says it blocks this device, the host's only way in). */
-export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name" | "relays"> & { /** the relays it may use; or how to ask for them, which is done only once the relay is about to be dialed */ relays: readonly string[] | (() => Promise<readonly string[]>); /** nobody asked for it now: no way in is tried that the browser would ask the person about */ quiet?: boolean }): Promise<{ client: HostClient; hello: Reply; way: Way } | { failed: string; blocked?: boolean; /** the host answered, and said no */ refused?: true; /** `quiet`: a way in was left out */ skipped?: true }> {
+export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name" | "relays"> & { /** the relays it may use; or how to ask for them, which is done only once the relay is about to be dialed */ relays: readonly string[] | (() => Promise<readonly string[]>); /** nobody asked for it now: no way in is tried that the browser would ask the person about */ quiet?: boolean }): Promise<{ client: HostClient; hello: Reply; way: Way } | { failed: string; blocked?: boolean; /** the host answered, and said no */ refused?: true; /** …because this browser isn't one of its own any more */ removed?: true; /** `quiet`: a way in was left out */ skipped?: true }> {
   // (a sign-out at any point ends it (sign-out.ts): no other way in is tried, and no connection given back)
   const epoch = linkEpoch(), signedOut = { failed: "signed out" };
   let device: DeviceKey;
@@ -223,7 +225,7 @@ export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "
     const h = await hello(c.client);
     if (linkEpoch() !== epoch) { c.client.close(1000, "signed out"); return signedOut; }
     // (a no is a no in every way in; an error that isn't one (its disk full, say) may be over the next time)
-    if (h.error && NOES.has(h.error.code)) { c.client.close(1000, "refused"); return { failed: h.error.message, refused: true }; }
+    if (h.error && NOES.has(h.error.code)) { c.client.close(1000, "refused"); return { failed: h.error.message, refused: true, ...(removedThere(h.error.data) ? { removed: true } : {}) }; }
     if (h.error) { c.client.close(1000, "failed"); last = h.error.message; fails.push({ way: a.way, code: 4408, reason: last }); continue; }
     // (no answer to hello (the connection closed, or timed out): this way didn't work; the next is tried)
     if (h.result === undefined) { c.client.close(1000, "no hello"); last = h.closed ? (h.closed.reason || `closed (${h.closed.code})`) : "the host didn't answer"; fails.push({ way: a.way, code: h.closed?.code ?? 4408, reason: last }); continue; }

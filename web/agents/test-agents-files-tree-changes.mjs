@@ -546,7 +546,7 @@ try {
     await press(...CUT); await focused(placeRow()); await press(...PASTE);
     const told = await said("/Not moved.*1 of 2 were moved/");
     await ev(`(${m}.trashFails = null, document.querySelector('#toast').hidden = true, true)`);
-    ok("SF-move-rest", told && (await pasteAfter("/^Moved 1 file/")) && !(await ev(`${m}.files.has('/w1.txt') || ${m}.files.has('/w2.txt')`)), "one of two moved: said, and Paste again takes the one that's left", await toastText());
+    ok("SF-move-rest", told && (await pasteAfter("/^Moved w2\\.txt to This browser/")) && !(await ev(`${m}.files.has('/w1.txt') || ${m}.files.has('/w2.txt')`)), "one of two moved: said, and Paste again takes the one that's left", await toastText());
   });
 
   // ---- every file opens: one no editor takes, shown beside the chat as it is
@@ -573,7 +573,7 @@ try {
     await ev(`${REG}.create('/Sketch.board.json', new TextEncoder().encode(JSON.stringify({ format: 'sagebrush-board', version: 1, title: 'Sketch', nodes: [], edges: [] }))).then(() => true)`);
     await rowSoon("/Sketch.board.json");
     await focused(row("/Sketch.board.json")); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
-    ok("SF-board-there-moved", await soon(`/^Moved 1 file(?!.*whiteboard)/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "a whiteboard moved there: said as any file is", await toastText());
+    ok("SF-board-there-moved", await soon(`/^Moved Sketch\\.board\\.json to (?!.*whiteboard)/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "a whiteboard moved there: said as any file is", await toastText());
   });
 
   // ---- New with a name that's taken: said, and asked again; the next name is made
@@ -664,6 +664,19 @@ try {
     const alike = () => ev(`${REG}.list('/').then((es) => Promise.all(es.filter((e) => /sum/.test(e.path)).map((e) => ${REG}.read(e.path).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => xs.sort())`);
     ok("SF-upload-alike", (await said("/Uploaded 2 files/")) && (await settled(["after"], "/after.txt")) && JSON.stringify(await alike()) === '["one","two"]', "a name that looks the same as one there: beside it, and the files after it uploaded too", await toastText());
   });
+  await part("SF-drag-undo", async () => {
+    // (dragged into a folder: one press puts it back; not where something else has its name since)
+    await make("/drag.txt", "mine"); await ev(`${REG}["mk" + "dir"]('/into').then(() => true)`);
+    await rowSoon("/drag.txt"); await rowSoon("/into");
+    const drag = () => ev(`(() => { const a = ${row("/drag.txt")}, b = ${row("/into")}, dt = new DataTransfer(); a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt })); for (const t of ['dragenter', 'dragover', 'drop']) b.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })); a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt })); return true; })()`);
+    await drag(); await said("/Moved drag\\.txt to into/");
+    const there = await settled([null, "mine"], "/drag.txt", "/into/drag.txt");
+    await undo();
+    ok("SF-drag-undo", there && (await said("/Moved drag\\.txt back/")) && (await settled(["mine", null], "/drag.txt", "/into/drag.txt")) && !!(await rowSoon("/drag.txt").then(() => true, notYet)), "a file dragged into a folder: Undo puts it back", [await toastText(), await state("/drag.txt", "/into/drag.txt")]);
+    await drag(); await said("/Moved drag\\.txt to into/");
+    await make("/drag.txt", "another"); await undo();
+    ok("SF-drag-undo-taken", (await said("/Not undone: drag\\.txt is there again/")) && (await settled(["another", "mine"], "/drag.txt", "/into/drag.txt")), "…another file at its name since: said, both left", [await toastText(), await state("/drag.txt", "/into/drag.txt")]);
+  });
   await part("SF-drag-lost", async () => {
     // (a drag whose dragend never came, then files from the desktop dropped)
     await make("/lost.txt", "lost"); await ev(`${REG}["mk" + "dir"]('/target').then(() => true)`);
@@ -743,6 +756,25 @@ try {
     const gone = await soon(`!${row("/ro", M)}.querySelector('.ft-plus') && !${placeRow(M)}.querySelector('.ft-plus')`, 4000);
     await ev(`(${m}.rw = true, ${m}.tell(), true)`);
     ok("SF-read-only", gone && (await soon(`!!${row("/ro", M)}.querySelector('.ft-plus')`, 4000)), "a place that turns read only: no + on it or its folders, and back when it can be changed");
+  });
+
+  // ---- a key held down: one press, however often it repeats
+  await part("SF-held", async () => {
+    const hold = async (k, { code = k, vk, modifiers = 0 }) => { for (let i = 0; i < 5; i++) { await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers, autoRepeat: i > 0 }); await sleep(120); } await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+    const NAMES = ["a", "b", "c", "d", "e"].map((c) => `/held-${c}.txt`);
+    for (const p of NAMES) await make(p, "x");
+    await until(`!!${row("/held-e.txt")}`);
+    await focused(row("/held-a.txt"));
+    await hold(...DEL);
+    await said("/held-a\\.txt moved to/"); await sleep(600);
+    const left = await state(...NAMES);
+    ok("SF-held-delete", left === JSON.stringify([null, "x", "x", "x", "x"]), "Delete held down: one file in the Trash, the rows after it stay", left);
+    await focused(row("/held-b.txt"));
+    await press(...COPY); await sleep(200);
+    await hold(...PASTE);
+    await said("/Copied held-b/"); await sleep(800);
+    const copies = (await names()).filter((p) => /held-b/.test(p));
+    ok("SF-held-paste", copies.length === 2, "…and Paste: one copy", copies);
   });
 
   // ---- a Trash of more than 300: all of it reached

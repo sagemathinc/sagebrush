@@ -28,6 +28,8 @@ export type PlaceBridge = {
 };
 export type PlaceInfo = {
   path: string; address: string; place: string; label: string;
+  /** the id the page has the document under, the same whenever it's opened (what was typed and not saved is kept by it); none: the frame's */
+  doc?: string;
   /** the actions the page offers for it: "terminal", "files", "history" */
   acts: { key: string; label: string; title: string }[];
 };
@@ -121,7 +123,9 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
       return entryOf(p, t, bytes.length);
     },
     async list(p: string) {
-      if (!inside(p) && p !== "/") return [];
+      // (the document's own folder is listed too: a Run is given what its code names there, and the .tex itself, so that the
+      //  folder it runs in is there)
+      if (!inside(p) && p !== folder && p !== "/") return [];
       const at = p === "/" ? folder : p;
       return (await bridge.list(at).catch(() => [])).map((e) => ({ path: (at === "/" ? "" : at) + "/" + e.name, kind: e.kind === "dir" ? "folder" : "file", ref: null, size: e.size, created: 0, updated: 0 }));
     },

@@ -93,6 +93,8 @@ try {
   await go("?ui=next&new");
   ok(await seen(line), "an empty chat: the line is there");
   ok((await text("#empty")) === "What should we work on? To start, use an open model in this browser.", "…says how to start, no host where the page offers none", await text("#empty"));
+  // (…once the page knows that nobody does)
+  await seen(`document.querySelector("#who").innerText.trim() === "Choose an agent"`);
   ok((await text("#who")) === "Choose an agent" && !/demo|scripted/i.test(await P.ev(`document.querySelector("main").innerText`)), "…the header too, and no demo is spoken of", await text("#who"));
   ok((await P.ev(PLACE)) === "Write a message…", "…the box names nobody", await P.ev(PLACE));
   await write("what is 2 + 2?");

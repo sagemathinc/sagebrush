@@ -122,7 +122,9 @@ async function want(turnId, itemId, what, x) {
   return yes ? act() : "refused";
 }
 const held = [];
-async function runTurn(id, text) {
+async function runTurn(id, given) {
+  // (what's open beside the chat, said after the message: quoted with it, but no part of what it asks for)
+  const text = given.replace(/\n\n\[Sagebrush: [^\n]*\]/g, "");
   const t = turns.get(id);
   lastTurn = id;
   note("turn/started", { threadId: thread, turn: { id, status: "inProgress" } });
@@ -228,7 +230,7 @@ async function runTurn(id, text) {
   }
   if (text.startsWith("fail")) { note("turn/completed", { turn: { id, status: "failed", error: { message: "stub failed" } } }); }
   else {
-    note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-m`, text: text.startsWith("as whom") ? `as ${signedInAs}` : text === "what fruit" ? `codex reply to: what fruit: ${history.at(-1) ?? "unknown"}` : `codex reply to: ${text}` } });
+    note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-m`, text: text.startsWith("as whom") ? `as ${signedInAs}` : text === "what fruit" ? `codex reply to: what fruit: ${history.at(-1) ?? "unknown"}` : `codex reply to: ${given}` } });
     note("turn/completed", { turn: { id, status: "completed" } });
   }
   t.done = true;

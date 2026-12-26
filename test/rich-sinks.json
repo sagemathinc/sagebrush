@@ -207,7 +207,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/header.ts :: renderHeader :: $(\"#who-info\").innerHTML = live() #0": {
+  "web/agents/page/header.ts :: renderHeader :: $(\"#who-info\").innerHTML = waits #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -718,7 +718,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/latex/boot.ts :: commentMarkdown :: box.innerHTML = markdown(text, { texParens: true, remote: \"click\" }); #0": {
+  "web/latex/boot-place.ts :: commentMarkdown :: box.innerHTML = markdown(text, { texParens: true, remote: \"click\" }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": []

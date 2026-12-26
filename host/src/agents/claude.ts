@@ -12,18 +12,18 @@
 import { spawn, type Subprocess } from "bun";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
 import { heldFolder } from "./folder.ts";
 import { type Commands, commandsNow, holdCommands } from "./left.ts";
+import { shownFile } from "./shown.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { ClaudeMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 
-const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
 /** how long the turn waits, after a result with lines still unanswered, for Claude Code to go on: not long when it has had
  *  them all (it answered them early); when it hasn't had one, for as long as a busy machine or service may take */
 const STEER_IDLE_MS = 15_000, STEER_UNREAD_MS = 10 * 60_000;
@@ -32,7 +32,6 @@ const FLUSH_MS = 200;
 // (what a long turn used so far is logged this often, so a host killed outright loses no more than that of it)
 const USED_MS = 60_000;
 // (a file the agent wrote is shown beside the chat with its text up to this size)
-const ARTIFACT_MAX = 256 << 10;
 
 const configBase = (configDir?: string) => configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
 // (Claude Code names a working folder's project folder by the folder, every character but a letter or digit as -; a
@@ -499,16 +498,8 @@ export class ClaudeDriver {
     try { root = realpathSync(this.o.cwd); own = realpathSync(t.cwd); abs = realpathSync(resolve(t.cwd, path)); } catch { return; }
     const inside = (dir: string) => abs.startsWith(dir + sep);
     if (!inside(root) && !inside(own)) return;
-    const rel = "/" + relative(root, abs).split(sep).join("/"), title = basename(abs), ext = (/\.([A-Za-z0-9]+)$/.exec(abs)?.[1] ?? "").toLowerCase();
-    const at = inside(root) ? { id: `host:${rel}`, title, path: rel } : { id: `host:${abs}`, title, file: abs };
-    try {
-      // (a notebook is shown as one, read from the host by the page, never as its JSON)
-      if (ext === "ipynb") return void t.emit({ type: "artifact", ...at, kind: "notebook", body: "" });
-      if (!statSync(abs).isFile() || statSync(abs).size > ARTIFACT_MAX) return;
-      const body = readFileSync(abs, "utf8");
-      if (ext === "md" || ext === "markdown") t.emit({ type: "artifact", ...at, kind: "markdown", body });
-      else t.emit({ type: "artifact", ...at, kind: "code", body, ...(LANGS[ext] ? { lang: LANGS[ext] } : {}) });
-    } catch {}
+    const ev = shownFile(abs, root);
+    if (ev) t.emit(ev as Parameters<typeof t.emit>[0]);
   }
 
   private write(me: Proc, text: string) {

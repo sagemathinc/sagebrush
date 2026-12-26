@@ -91,6 +91,8 @@ export type HostAgents = {
   follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): Promise<void>;
   /** whether what this browser kept of a host's chat is still being read */
   keptUnread(id: string): boolean;
+  /** its host was tried and isn't connected: why nothing more comes of a turn that ran, in words; else null */
+  lost(id: string): string | null;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
   /** every chat on a host, the last changed first */
@@ -108,6 +110,9 @@ export type HostAgents = {
   use(id: string): import("./plus-menu").HostUse | null;
   /** its host's sign-in for its agent, opened in a terminal there; what waited for it runs by itself after */
   signIn(id: string, which: { agent: "claude" | "codex"; id: string }): void;
+  /** its agent starts afresh, once the person has said so in a dialog; whether there's anything to clear */
+  clear(id: string): Promise<void>;
+  clearable(id: string): boolean;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
   /** the hosts to search with Search chats (host-search.ts), and that its box closed */
@@ -143,6 +148,8 @@ export type HostAgents = {
   agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
   /** the person's word on both; null once it's so, or why not */
   putIn(id: string, a: { handle: string; tags: string[] }): Promise<string | null>;
+  /** the hosts a new chat can be made on, by name */
+  ours(): { id: string; name: string }[];
   rename(id: string, title: string): void;
   pin(id: string): void;
   remove(id: string): void;
@@ -150,6 +157,8 @@ export type HostAgents = {
   attach(id: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   /** a picture attached to a chat there, by the path its agent has: a name for it and its bytes; null for any other path */
   picture(id: string, path: string): { key: string; read(): Promise<Uint8Array> } | null;
+  /** the address of a file attached to a chat there, by the path its message has; null: another path, or not known yet */
+  attachedAt(id: string, path: string): string | null;
   /** files are being attached to a chat (a new one there isn't let go meanwhile), or no more */
   attaching(id: string, on: boolean): void;
 };
@@ -201,6 +210,10 @@ export function setPlaceholderTo(v: typeof placeholderTo) { placeholderTo = v; }
 export function setDraftOf(v: typeof draftOf) { draftOf = v; }
 export function setPairing(v: typeof pairing) { pairing = v; }
 export function setWorkspace(v: typeof workspace) { workspace = v; }
+/** What waits for this browser's files as the page starts (a file of theirs open beside the chat); null once they're open, or
+ *  can't be. */
+export let filesWait: (() => void)[] | null = [];
+export function filesKnown() { const l = filesWait; filesWait = null; for (const f of l ?? []) try { f(); } catch (e) { reportError(e); } }
 export function setOpenArtifact(v: typeof openArtifact) { openArtifact = v; }
 export function setFullscreen(v: typeof fullscreen) { fullscreen = v; }
 export function setHeadKey(v: typeof headKey) { headKey = v; }

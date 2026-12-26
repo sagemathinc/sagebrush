@@ -101,7 +101,10 @@ the frame looks, not what it may do:
 - a board without anything on it opens ready to be edited, if editing is
   granted;
 - it posts `shown` once the board is drawn (below), and asks the host for
-  the engine's parts before it downloads them (see The engine's parts).
+  the engine's parts before it downloads them (see The engine's parts);
+- the files the board's code writes are named over the board, each with
+  Download: the code runs in this browser, and they go with the frame. The
+  host isn't told of them.
 
 Without a parent window the parameter does nothing here.
 

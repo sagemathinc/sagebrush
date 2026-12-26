@@ -47,6 +47,8 @@ export const DEVICE_DB = "sagebrush-host-device-v1";
  *  yet: the tab's own in sessionStorage (HOST_DRAFT), and every tab's here (HOST_NEW), each with the page that has it, so
  *  one with words in it is still there once its tab is closed. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
+/** The hosts' files this browser read lately, kept in it to show them at once (../file-cache.ts). */
+export const HOST_FILES_DB = "sagebrush-place-files-v1";
 /** This browser's copy of what all the person's agents share (agents/global/db.ts), and the chats in which the person
  *  turned that off (agents/page/global.ts). */
 export const GLOBAL_DB = "sagebrush-global-v1", CHAT_MEMORY_OFF = "sb-chat-memory-off-v1";
@@ -104,22 +106,44 @@ export const isNewHostChat = (id: string) => id.startsWith("host-");
 /** A chat a host has made: its id (this browser's own chats' are shorter). */
 export const isHostChat = (id: string) => /^[a-z2-7]{16}$/.test(id);
 
+const local = () => localStorage;
+type Edit = (k: string, f: (v: any) => any, s?: () => Storage) => void;
+/** One of this browser's records changed by `f`, if it's there. `tab`: only one of this tab's own. */
+const editor = (tab: boolean): Edit => (k, f, s = local) => {
+  if (tab && s === local) return;
+  try {
+    const was = s().getItem(k), v = was === null ? null : JSON.parse(was);
+    if (!v || typeof v !== "object") return;
+    const now = JSON.stringify(f(v));
+    if (now !== was) s().setItem(k, now);
+  } catch {}
+};
+const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Object.entries(v).filter(([k]) => !gone(k)));
+/** What the Files panel saw and has open of a host's (every host's), in those records. */
+function forgetFiles(host: string | undefined, edit: Edit) {
+  const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
+  const its = (k: unknown) => typeof k === "string" && at(k.split("\u0000")[0]);
+  edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
+  edit(FILES_BIG_KEY, (v) => without(v, its));
+  edit(HOST_KERNELS, (v) => without(v, its));
+  edit(FILES_AT_KEY, (v) => (its(v.key) ? {} : v), () => sessionStorage);
+  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
+  for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
+}
+/** What this browser saw of a host and only shows again: its sign-ins and models, the names of its files. For one that let
+ *  this browser go (agents/page/host-live.ts); what the person typed isn't touched. */
+export function forgetSeen(host: string) {
+  const edit = editor(false);
+  for (const k of [HOST_FACTS, HOST_MODELS]) edit(k, (v) => without(v, (h) => h === host));
+  forgetFiles(host, edit);
+}
+
 /** Take out of this browser's records what's of a host's chats and files: `host`'s when it's forgotten (text typed in its
  *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. `chat`: more chats that are the host's, by
  *  their ids, whose drafts go. */
 export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false): void {
-  const local = () => localStorage;
   try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {}
-  const edit = (k: string, f: (v: any) => any, s: () => Storage = local) => {
-    if (tab && s === local) return;
-    try {
-      const was = s().getItem(k), v = was === null ? null : JSON.parse(was);
-      if (!v || typeof v !== "object") return;
-      const now = JSON.stringify(f(v));
-      if (now !== was) s().setItem(k, now);
-    } catch {}
-  };
-  const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Object.entries(v).filter(([k]) => !gone(k)));
+  const edit = editor(tab);
   const ids = new Set<string>();
   edit(HOST_CHAT_LISTS, (v) => {
     for (const [h, l] of Object.entries(v)) if ((host === undefined || h === host) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id);
@@ -146,13 +170,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     const tabs = Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location) || (host !== undefined && unsaved(t.location, t.path))) : [];
     return { ...v, tabs, ...(tabs.some((t: any) => t?.id === v.open) ? {} : { open: null }) };
   });
-  const its = (k: unknown) => typeof k === "string" && at(k.split("\u0000")[0]);
-  edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
-  edit(FILES_BIG_KEY, (v) => without(v, its));
-  edit(HOST_KERNELS, (v) => without(v, its));
-  edit(FILES_AT_KEY, (v) => (its(v.key) ? {} : v), () => sessionStorage);
-  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
-  for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
+  forgetFiles(host, edit);
   if (host === undefined && !tab) try { localStorage.removeItem(PROJECTS_KEY); } catch {}
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? /^(host|project):/.test(k) : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
@@ -363,10 +381,10 @@ const keepOnlyHere = (): Promise<boolean> => within(new Promise<boolean>((done) 
   } catch { done(false); }
 }), 3000, false);
 
-/** The keys, the copies of the chats and of the global records, and what opens the folders saved in Cloud: true when all are
+/** The keys, the copies of the chats, of the hosts' files and of the global records, and what opens the folders saved in Cloud: true when all are
  *  known to be gone (`sure`, as for deleteDb). Records whose they are the person hasn't said yet stay, but at a sign-out,
  *  which has asked about them. */
-const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_COPIES_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_COPIES_DB, sure), deleteDb(HOST_FILES_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */

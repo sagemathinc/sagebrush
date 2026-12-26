@@ -444,6 +444,7 @@
   .use-box .use-all { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
   .turn-error { color: var(--bad); font-size: 14px; }
   .spinner { width: 12px; height: 12px; border: 2px solid #d8d4c8; border-top-color: var(--accent); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; flex: none; }
+  .turn.lost .spinner { animation: none; border-top-color: #d8d4c8; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pulse { 50% { opacity: .35; } }
 
@@ -484,6 +485,7 @@
   .composer .row #send-mode:hover, .composer .row #send-mode[aria-expanded="true"] { background: var(--side); color: var(--ink); }
   .composer .row #send { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
   .composer .row #send::after { content: "↑"; font-size: 18px; font-weight: 700; }
+  .composer .row #send[aria-busy="true"]::after { content: ""; box-sizing: border-box; width: 16px; height: 16px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
   #send-menu { position: absolute; right: 8px; bottom: 52px; z-index: 30; min-width: 240px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px #0000002a; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
   #send-menu[hidden] { display: none; }
   #send-menu button { text-align: left; border: 0; background: transparent; padding: 8px 12px; border-radius: 8px; font: inherit; cursor: pointer; max-width: 320px; }
@@ -698,7 +700,7 @@
   .pane-body pre.code { margin: 0; padding: 16px 18px; white-space: pre; line-height: 1.5; }
   .pane-body .diff { padding: 8px 0; }
 
-  #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; pointer-events: none; }
+  #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; pointer-events: none; box-sizing: border-box; }
   #toast.near { left: 12px; bottom: 14px; transform: none; max-width: min(420px, 90vw); box-sizing: border-box; } /* (beside the side panel's foot, off the document's middle) */
   #toast .toast-x { background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; margin-left: 8px; font-size: 12px; } #toast .toast-x:hover { opacity: 1; }
   #toast .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
@@ -949,7 +951,7 @@
   .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex !important; align-items: center; justify-content: center; font-size: 26px; height: 30px; }
   .lp-opt.om-open-opt .om-on-pi { display: block; font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
   .om-where-note { margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
-  #who-info .who-connect { margin: 8px 0 0; }
+  #who-info .who-connect { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
   /* ==== end of the next UI's Home and places ==== */
   /* ==== the next UI's Files tree (page landing N3: web/workspace/files-tree.ts, mounted only under ?ui=next; its
      classes are its own, so the classic page draws as it did). The prototype's rules, then this page's own ==== */
@@ -1089,6 +1091,7 @@
   .pane-body .file-body > .doc { padding-top: 16px; }
   .doc:not(.me) li:has(> input[type="checkbox"]:first-child) { list-style: none; } .doc:not(.me) li > input[type="checkbox"]:first-child { width: 1em; height: 1em; margin: 0 .45em 0 -1.45em; vertical-align: -.1em; }
   .doc img { max-width: 100%; height: auto; }
+  .place-head .place-note { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.15 system-ui, sans-serif; } .place-note:not(:empty)::before { content: "· "; }
   .place-view { position: relative; } .code-wrap { position: relative; }
   .place-lines { position: absolute; left: 0; right: 0; background: rgba(255,214,0,.22); border-left: 3px solid #e0b400; pointer-events: none; }
   .place-offline { padding: 24px; color: var(--muted); }
@@ -1110,10 +1113,14 @@
   .tab-wrap.drop-before { box-shadow: inset 2px 0 0 #4a6b49 !important; }
   .tab-wrap.drop-after { box-shadow: inset -2px 0 0 #4a6b49 !important; }
   /* (a notebook's toolbar: the notebook page's, web/notebook-bar.ts's styles; kept in view as the notebook scrolls) */
-  /* (its box is no box: a bar stays in view only as long as what holds it, which is then the whole notebook) */
+  /* (its box is no box: a bar stays in view only as long as what holds it, which is then the whole notebook; on the pane's own
+      ground, no band that ends before the scrollbar; a cell gone to stops under it) */
   .hnb { display: contents; }
-  .hnb-bar.sbnb-bar { padding: 6px 18px; margin: 0; z-index: 5; }
+  .hnb-bar.sbnb-bar { padding: 6px 18px; margin: 0; z-index: 5; background: var(--card); }
   .hnb-bar.stuck { box-shadow: 0 8px 8px -8px rgba(0, 0, 0, .22); }
+  .pane-host:has(.hnb-bar) { scroll-padding-top: 52px; scrollbar-gutter: stable; }
+  /* (as it opens: nothing drawn that would move a moment later; a slow one is shown as far as it is) */
+  body.ui-next .nb-opening > *, body.ui-next .nb-opening .sbnb .cell .gutter .n { visibility: hidden; animation: first-note 0s 1.5s forwards; }
   /* (under it: where it runs, the kernel's state, saved or not) */
   .hnb-line { display: flex; gap: 8px; align-items: center; padding: 0 18px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
   /* (one line, whatever it says: the cells under it stay where they are) */
@@ -1221,16 +1228,17 @@
   }
 </style>
 <style id="first-paint-css">
-  /* ==== the first paint (first-paint.js, page/first-paint.ts): body.first until the page itself has drawn, .first-chat
+  /* ==== the first paint (first-paint.js, page/first-paint.ts): body.first until the page itself has drawn, .first-head
+     until the header knows its agent, .first-chat
      until the chat shown has. Grey bars where what's to be there isn't known, and no words ==== */
   .first-bar { display: inline-block; height: .7em; border-radius: 4px; background: rgba(0,0,0,.07); vertical-align: middle; max-width: 100%; }
   .first-gap { display: inline-block; border-radius: 4px; background: rgba(0,0,0,.05); vertical-align: middle; max-width: 100%; }
   .first-link { color: -webkit-link; color: LinkText; text-decoration: underline; }
   .first-host { cursor: default; } .first-host .thread { cursor: default; } #threads .first-host.asks-row { border-left-color: var(--line); }
   #threads .thost.first-host .thost-name { display: block; } #threads .asks-h.first-host { display: block; }
-  body.first #who:empty { width: 210px; height: calc(1lh + 8px); } body.first #who:empty::after { display: none; }
-  body.first #who:empty::before, body.host-opening #who::before { content: ""; position: absolute; visibility: visible; left: 8px; top: calc(50% - 6px); width: 180px; height: 12px; border-radius: 4px; background: rgba(0,0,0,.07); }
-  body.first #threads:empty { height: 340px; background: repeating-linear-gradient(transparent 0 13px, rgba(0,0,0,.06) 13px 25px, transparent 25px 39px); border-radius: 4px; margin: 0 30% 0 9px; }
+  body:is(.first, .ui-next) #who:empty { width: 210px; height: calc(1lh + 8px); } body:is(.first, .ui-next) #who:empty::after { display: none; }
+  body:is(.first, .ui-next) #who:empty::before, body.host-opening #who::before { content: ""; position: absolute; visibility: visible; left: 8px; top: calc(50% - 6px); width: 180px; height: 12px; border-radius: 4px; background: rgba(0,0,0,.07); }
+  body.first #threads:empty { height: min(340px, calc(var(--first-n, 8) * 39px)); background: repeating-linear-gradient(transparent 0 13px, rgba(0,0,0,.06) 13px 25px, transparent 25px 39px); border-radius: 4px; margin: 0 30% 0 9px; }
   body.first #side-files-body:empty::before { content: ""; height: 130px; flex: none; margin: 4px 30% 0 14px; background: repeating-linear-gradient(transparent 0 8px, rgba(0,0,0,.06) 8px 18px, transparent 18px 26px); }
   #first-log { display: none; position: absolute; left: 0; right: 0; top: 70px; padding: 0 16px; pointer-events: none; }
   #first-log div { max-width: 760px; margin: 0 auto; } #first-log i { display: block; height: 12px; margin: 0 0 12px; border-radius: 4px; background: rgba(0,0,0,.06); }
@@ -1243,7 +1251,7 @@
   body.first #first-note { display: block; visibility: hidden; animation: first-note 0s 2s forwards; } @keyframes first-note { to { visibility: visible; } }
   body.first #first-note.failed { animation: none; visibility: visible; color: var(--ink); padding: 8px 14px; border-radius: 10px; } #first-note button { margin-left: 6px; font: inherit; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 10px; cursor: pointer; }
   /* (a narrow header has two rows once its buttons are there: the first one where it stays, its last button not before) */
-  @media (max-width: 900px) { #first-note { left: 50%; } body.first .top { align-content: flex-start; } body.first .top #chat-close { visibility: hidden; } }
+  @media (max-width: 900px) { #first-note { left: 50%; } body:is(.first, .first-head) .top { align-content: flex-start; } body.first .top #chat-close, body.first-head .top:has(#who:empty) #chat-close { visibility: hidden; } }
   /* (a section's heading is as tall before its buttons are there; "Use your own Claude" is the classic page's) */
   body.ui-next nav.side .sec-hrow { min-height: 28px; } body:not(.ui-classic) #howto { display: none; }
   /* ==== the next UI under a finger: what is pressed is as large as a finger needs, and nothing is only a pointer's or a

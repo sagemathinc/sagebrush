@@ -560,6 +560,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(c.id, { id: "x2b", text: "next" });
   ok(await until(() => finished(c.L).length === 2), "(2b)");
   ok(!readFileSync(sessFile, "utf8").includes(KEY) && !JSON.stringify(seen.at(-1).body).includes(KEY), "(2) a key in a reply is scrubbed from the kept session too, so a switch's handover never carries it");
+  // (2c) cleared: the model's next request has nothing of before
+  await H.chats.clear(c.id);
+  const gone = !existsSync(sessFile);
+  H.chats.send(c.id, { id: "x2c", text: "who are you" });
+  ok(await until(() => finished(c.L).length === 3), "(2c)");
+  ok(gone && !/say it|next/.test(JSON.stringify(seen.at(-1).body.messages.filter((m) => m.role !== "system"))) && JSON.stringify(seen.at(-1).body.messages).includes("who are you"), "(2c) cleared: its kept session is gone, and the model gets the new message alone", seen.at(-1).body.messages.map((m) => m.role));
   // (3) a steer accepted near the step cap reaches the model
   // (4) a steer's continuation doesn't get a fresh web search allowance
   let release; gate = new Promise((r) => (release = r));

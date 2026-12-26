@@ -99,8 +99,12 @@ await hostPage("still", { ms: 5 }, async (K) => {
   await until(HERS); await sleep(500);
   const browserAt = await ev(`(() => { let y = ${BROWSER}.getBoundingClientRect().top; for (let p = ${BROWSER}.parentElement; p; p = p.parentElement) y += p.scrollTop; return y; })()`);
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { let t0; const f = () => { t0 ??= document.querySelector("#side-files-body .ft-place") ? performance.now() : undefined; if (${HERS}) window.__listed = performance.now() - t0; else requestAnimationFrame(f); }; f(); })();` });
+  // (the header's own button for the chat's files, in every frame)
+  const arts = `(() => { const b = document.querySelector("#arts-top"); return b.getClientRects().length ? b.textContent : ""; })()`, had = await ev(arts);
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const l = window.__arts = [], f = () => { if (document.querySelector("#first-note")) { const t = ${arts}; if (l.at(-1) !== t) l.push(t); } requestAnimationFrame(f); }; f(); })();` });
   await still("ST-reload-pane", "reloaded with the notebook beside the chat: the chat is as wide in every frame, the notebook's under its tab, and the files' rows stay as they're listed again", async () => { await reload(); await sleep(2000); },
     [/^(?!main|div\.composer |div#log |div\.pane-body|div\.ft-row)/, (m) => /ft-trashrow/.test(m.what) && m.from[1] > browserAt]);
+  { const was = await ev("window.__arts"); ok("ST-reload-arts", /Artifacts \(\d+\)/.test(had) && was.length === 1 && was[0] === had, "…and the header's Artifacts button is there in every frame, with its count", { had, was }); }
   ok("ST-places-same", (await places()) === "machine,browser", "…as they are now", await places());
   const listed = await ev("window.__listed");
   ok("ST-listed", listed < 1200, "this browser's files listed as soon as the tree is there", listed);

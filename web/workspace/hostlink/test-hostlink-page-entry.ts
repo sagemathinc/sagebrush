@@ -196,10 +196,11 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     let asked = false, answered = false, first: { at: number; answered: boolean } | null = null;
     const held = (real: any) => ((name: string, ...a: any[]) => {
       if (name !== HOST_CHATS_DB) return real.call(F, name, ...a);
-      const q: any = {};
+      // (its events: by its own handlers, and by listeners)
+      const on: Record<string, ((e: Event) => void)[]> = {}, q: any = { addEventListener: (type: string, f: (e: Event) => void) => void (on[`on${type}`] ??= []).push(f) };
       if (out && !asked) setTimeout(() => (window as any).o.hear(), 50);
       asked = true;
-      if (late !== null) setTimeout(() => { const w = real.call(F, name, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { answered = true; q.transaction = w.transaction; try { q.result = w.result; } catch {} q[k]?.(e); }; }, late);
+      if (late !== null) setTimeout(() => { const w = real.call(F, name, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { answered = true; q.transaction = w.transaction; try { q.result = w.result; } catch {} q[k]?.(e); for (const f of on[k] ?? []) f(e); }; }, late);
       return q;
     }) as any;
     const from = performance.now(), look = new MutationObserver(() => { if (toast.textContent) first ??= { at: Math.round(performance.now() - from), answered }; });

@@ -166,6 +166,32 @@ try {
   let tx = await texUi();
   ok("FV-tex-both-beside-chat", tx.both && tx.view === "both" && tx.left && tx.right && tx.file && !tx.terminal, "a place's .tex beside a chat: source and PDF side by side, File ▾, no Terminal", tx);
   await shot("12b-tex-beside-chat");
+  // (as wide as a phone: the bar's rows end inside it)
+  const narrow = await ev(`(async () => { const f = ${shown}.querySelector('iframe.tex-frame'), was = f.style.cssText; f.style.cssText += ";width:360px;max-width:none;flex:none"; await new Promise((r) => setTimeout(r, 300)); const w = f.contentWindow.innerWidth, past = [...f.contentDocument.querySelectorAll('.tex-head button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > w).map((b) => b.textContent); f.style.cssText = was; return { w, past }; })()`);
+  ok("FV-tex-narrow", narrow.w === 360 && !narrow.past.length, "…360 px wide: every button of its bar is in sight", narrow);
+  // (on a dark system: light, as the page around it is; and its bar begins where the pane does)
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, light: Math.min(...s.backgroundColor.match(/\\d+/g).slice(0, 3)) > 200, left: s.paddingLeft }; })()`);
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  ok("FV-tex-light", barLook.dark && barLook.light && barLook.left === "12px", "…light on a dark system too, its bar from the pane's edge on", barLook);
+  // (an answer about a file stands for a moment, never over a write: changed there with no word of it, the write from the
+  //  old text is refused, and what the page reads next is the text that is there. Asked as the frame's page asks, of a file
+  //  beside the document: a write of the document itself keeps its tab)
+  const texFrame = (await send("Page.getFrameTree")).frameTree.childFrames.find((f) => /place=1/.test(f.frame.url)).frame;
+  const { executionContextId: contextId } = await send("Page.createIsolatedWorld", { frameId: texFrame.id });
+  const asks = async (op, more = "{}") => {
+    const r = await send("Runtime.evaluate", { contextId, awaitPromise: true, returnByValue: true, expression: `(async () => { const id = "check-" + Math.random(), fid = new URLSearchParams(location.search).get("tex");
+      const said = new Promise((r) => addEventListener("message", function f(e) { if (e.data?.id !== id) return; removeEventListener("message", f); r(e.data.value); }));
+      parent.postMessage({ t: "place", fid, id, op: ${JSON.stringify(op)}, path: "/code.py", ...(${more}) }, location.origin);
+      const v = await said; return v.bytes ? { text: new TextDecoder().decode(v.bytes), etag: v.etag } : v; })()` });
+    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300));
+    return r.result.value;
+  };
+  const old = await asks("read");
+  await ev(`(window.__testLoc.theirs("/code.py", ${JSON.stringify(old.text + "# theirs\n")}, true), true)`);
+  const refused = await asks("write", `{ etag: ${JSON.stringify(old.etag)}, bytes: new TextEncoder().encode("mine") }`), after = await asks("read");
+  ok("FV-tex-asked-again", refused.conflict === true && after.text === old.text + "# theirs\n", "a write refused as the file changed there: read again at once, it's the text that is there, not the answer from before", { refused, after });
+  await ev(`(window.__testLoc.theirs("/code.py", ${JSON.stringify(old.text)}, true), true)`);
 
   // (a picture, kept by a double click: shown as itself, with Download)
   await press(row("pic.png"));
@@ -219,6 +245,9 @@ try {
   await sleep(300);
   const clip = await ev(`window.__copied ?? null`);
   ok("FV-copy-address", clip === "testbox:/code.py", "Copy address: the file's address, copied", clip);
+  // (said over the middle of the chat, not of the window, whose middle is the file's edge)
+  const said = await ev(`(() => { const t = document.querySelector("#toast:not([hidden])"), r = t?.getBoundingClientRect(), m = document.querySelector("main").getBoundingClientRect(); return r && { text: t.textContent, by: (r.left + r.right - m.left - m.right) / 2, left: r.left - m.left, right: m.right - r.right, off: Math.abs((m.left + m.right) / 2 - innerWidth / 2) }; })()`);
+  ok("FV-toast", !!said && /Copied testbox/.test(said.text) && Math.abs(said.by) <= 1 && said.left >= 0 && said.right >= 0 && said.off > 50, "what the page says for a moment is in the middle of the chat", said);
 
   // (a change in the place while the person's text isn't saved: the pane's bar asks; Keep mine writes theirs over)
   await press(`[...${shown}.querySelectorAll('.place-head .mode-toggle')].find((b) => !b.hidden && /Edit/.test(b.textContent))`);
@@ -256,19 +285,22 @@ try {
   await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.ipynb", new TextEncoder().encode(${JSON.stringify(nb([["m1", "z = 3"]]))})); return true; })()`);
   await until(`!!${row("Mine.ipynb", "browser")}`, 10000);
   await press(row("Mine.ipynb", "browser"));
-  await until(`!!${shown}?.querySelector('[data-nb=runall]') && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3"`, 20000);
+  await until(`!!${shown}?.querySelector('[data-nb=runall]') && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3" && !document.querySelector('.nb-opening')`, 20000);
   const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.textContent) }; })()`);
   ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /full notebook access/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
   ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["⇱", "✕"]), "…its pane head: ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
   // (its toolbar and cells flush with the pane, as the prototype's: no inset of the notebook's own)
   const inset = await ev(`(() => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), hnb = h.querySelector('.hnb'); return { pad: hnb ? getComputedStyle(hnb).paddingLeft : null, dx: bar ? Math.round(bar.getBoundingClientRect().left - h.getBoundingClientRect().left) : null }; })()`);
   ok("FV-nb-flush", inset.pad === "0px" && inset.dx === 0, "This browser's notebook beside a chat: its toolbar flush with the pane's left edge", inset);
+  // (no band of another shade, which ended before the scrollbar)
+  const shades = await ev(`['.hnb-bar', '#artifacts'].map((q) => getComputedStyle((q === '#artifacts' ? document : ${shown}).querySelector(q)).backgroundColor)`);
+  ok("FV-nb-bar-ground", shades[0] === shades[1], "…its toolbar on the pane's own ground", shades);
 
   // (its toolbar stays as the notebook is scrolled, over the cells; back at the top it's where it was)
   await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Long.ipynb", new TextEncoder().encode(${JSON.stringify(nb(Array.from({ length: 40 }, (_, i) => ["l" + i, "x" + i + " = " + i])))})); return true; })()`);
   await until(`!!${row("Long.ipynb", "browser")}`, 10000);
   await press(row("Long.ipynb", "browser"));
-  await until(`${shown}?.querySelectorAll('.nb-root .cell').length === 40 && !!${shown}.querySelector('[data-nb=runall]')`, 20000);
+  await until(`${shown}?.querySelectorAll('.nb-root .cell').length === 40 && !!${shown}.querySelector('[data-nb=runall]') && !${shown}.querySelector('.nb-opening')`, 20000);
   const stays = await ev(`(async () => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), top = () => Math.round(bar.getBoundingClientRect().top - h.getBoundingClientRect().top), first = top(), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); h.scrollTop = 900; await frame(); const b = h.querySelector('[data-nb=runall]').getBoundingClientRect(), r = { first, scrolled: h.scrollTop, top: top(), shadow: bar.classList.contains('stuck'), hit: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.dataset?.nb }; h.scrollTop = 0; await frame(); return { ...r, back: top(), flat: !bar.classList.contains('stuck') }; })()`);
   ok("FV-nb-bar-stays", stays.scrolled >= 800 && stays.top === 0 && stays.hit === "runall" && stays.shadow && stays.back === stays.first && stays.flat, "a long notebook scrolled down: its toolbar stays at the top of the pane, over the cells", stays);
   await press(row("Mine.ipynb", "browser"));
@@ -302,7 +334,7 @@ try {
   t = await mineTabs();
   ok("FV-browser-reopen-preview", t.length === 1 && t[0].preview, "a tab closed beside the chat, its file clicked again: a preview tab again, not a kept one", t);
   await press(row("Mine.ipynb", "browser"));
-  await until(`${onTab("Mine.ipynb")} && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3"`, 20000);
+  await until(`${onTab("Mine.ipynb")} && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3" && !document.querySelector('.nb-opening')`, 20000);
   t = await mineTabs();
   ok("FV-browser-reopen-replaced", t.length === 1 && /Mine\.ipynb/.test(t[0].title) && t[0].preview, "…which the next single click replaces", t);
   await ev(`(() => { const ta = ${shown}.querySelector('.nb-root .cell textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
@@ -419,7 +451,7 @@ try {
   const pages = `${shown}?.querySelector('.host-pages')`, onPage = `${pages}?.querySelector('.sbpdf-bar')?.textContent ?? ""`;
   await press(row("doc.pdf"));
   ok("FV-pdf", await until(`!!${pages}?.querySelector('canvas')?.width && /Page 1 of 2/.test(${onPage})`, 20000).catch(() => false), "a place's PDF: its pages drawn in the pane", await ev(`${shown}?.textContent.slice(0, 200)`));
-  await press(`[...${pages}.querySelectorAll('button')].find((b) => /Next/.test(b.textContent))`);
+  await press(`[...${pages}.querySelectorAll('button')].find((b) => b.title === "Next page")`);
   await until(`/Page 2 of 2/.test(${onPage})`, 10000);
   await ev(`(() => { window.__old = ${pages}; window.__bare = 0; new MutationObserver(() => { if (!${pages}) window.__bare++; }).observe(${shown}, { childList: true, subtree: true }); window.__testLoc.theirs("/doc.pdf", ${JSON.stringify(pdf("Two words"))}); return true; })()`);
   ok("FV-pdf-newer", await until(`!!${pages} && ${pages} !== window.__old && !window.__old.isConnected && /Page 2 of 2/.test(${onPage})`, 20000).catch(() => false) && (await ev(`window.__bare`)) === 0, "…written again: the new one in its place, at the same page, the old one shown till then", await ev(`[window.__bare, ${onPage}]`));

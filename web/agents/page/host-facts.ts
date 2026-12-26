@@ -71,7 +71,7 @@ function follow(link: HostLink) {
 
   function keep() {
     // (a sign-out, or this host forgotten, meanwhile: nothing of it is written after)
-    if (link.dropped || !hostRecords().some((r) => r.id === id)) return;
+    if (link.dropped || link.removed || !hostRecords().some((r) => r.id === id)) return;
     try {
       const v = all(), now = { agents: programs.filter((p) => !p.asking).map((p) => ({ ...p, accounts: p.accounts.filter((s) => !s.asking).map((s) => ({ ...s, inUse: false })) })), devices: devices && devices.map(({ name, current, lastUsed, out, idle }) => ({ name, current, lastUsed, out, idle })), version, ...(deployment ? { deployment } : {}) };
       if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
@@ -143,6 +143,8 @@ function follow(link: HostLink) {
     if (!link.client) still();
     tell();
   });
+  // (it let this browser go: what it said of itself goes, here and in the storage (sign-out.ts forgetSeen))
+  link.letGo.add(() => { asked++; programs = []; devices = null; version = deployment = why = ""; old = false; tell(); });
   link.notify.add((method, p) => {
     if (method === "accounts.changed" || /^device\.(added|removed|left)$/.test(method)) void ask();
     // (which chats work now: their start and end change which sign-in is in use. And the next turn of the same chat, a

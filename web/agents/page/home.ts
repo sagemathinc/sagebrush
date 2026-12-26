@@ -11,6 +11,7 @@ import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
+import { artsHeld } from "./first-paint";
 import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
 import { keepPlace, toPlace } from "./read-place";
 import { renderAll } from "./render";
@@ -390,6 +391,7 @@ async function homeNew(k: string | undefined) {
  *  from the Files tree, a tab closed), so its count follows the chat's files at once. */
 function artsTop(t: Thread) {
   const b = $("#arts-top"), n = t.artifacts.length, text = `☰ Artifacts (${n})`;
+  if (!n && artsHeld(t.id)) return;
   if (b.hidden !== !n) b.hidden = !n;
   if (b.textContent !== text) b.textContent = text;
   $("#all-arts-chat").hidden = true;

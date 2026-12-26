@@ -14,6 +14,7 @@
 //   - But the person's Stop stands until they write again: it's said with each message from another agent, and each wake,
 //     before that, and nothing that ends a turn meanwhile takes its place.
 // All of it is read from the log, event by event, the same as they're written and after a restart.
+import { isFresh } from "../agents/fresh.ts";
 import type { Ended } from "../agents/turn.ts";
 import { WORK } from "./questions.ts";
 
@@ -42,7 +43,7 @@ export class Endings {
   private now: { turn: string; agent: string; worked: boolean; waits: boolean; stopped: boolean } | null = null;
   /** the last one that ended; cut: who cut it off, if anyone did */
   private last: { turn: string; agent: string; cut: Pick<Cut, "by" | "why"> | null } | null = null;
-  /** what each message is: "command", or whose */
+  /** what each message is: "command", "fresh" (a wake a fresh run answers), or whose */
   private kinds = new Map<string, string>();
   /** the messages of each turn that hasn't ended */
   private given = new Map<string, Set<string>>();
@@ -55,7 +56,7 @@ export class Endings {
   apply(e: Ev) {
     const p = e.params, turn = p.turn_id as string, id = String(p.id);
     const gets = () => { if (turn && !this.first.has(turn)) this.first.set(turn, id); if (turn) this.given.set(turn, (this.given.get(turn) ?? new Set()).add(id)); };
-    if (e.method === "chat.message") { this.kinds.set(id, p.command === true ? "command" : String(p.author)); gets(); }
+    if (e.method === "chat.message") { this.kinds.set(id, p.command === true ? "command" : p.author === "host" && isFresh(p.fresh) ? "fresh" : String(p.author)); gets(); }
     else if (e.method === "chat.receipt") {
       if (p.state === "started" || p.state === "delivered") gets();
       // (it never ran, or was taken back: it's no turn's)
@@ -82,7 +83,8 @@ export class Endings {
   private end(completed: boolean, by: Pick<Cut, "by" | "why"> | null) {
     const t = this.now!, cut: typeof by = t.stopped ? { by: "person" } : by;
     this.now = null;
-    if (!t.waits) {
+    // (a fresh run's turn is another session's: nothing the conversation's agent had, did or is told of)
+    if (!t.waits && !this.has(t.turn, (k) => k === "fresh")) {
       // (its agent had what it was given, so it knows of the one before)
       const c = this.cuts.get(t.agent);
       if (c && (t.worked || completed) && this.kinds.get(this.first.get(t.turn) ?? "") !== "command") { if (c.by === "person" && !this.has(t.turn, (k) => k === "person")) c.told = true; else this.cuts.delete(t.agent); }

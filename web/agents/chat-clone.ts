@@ -62,6 +62,8 @@ export function openFilesOf(t: Thread): Artifact[] {
   return t.artifacts.filter((a) => !closed.has(a.id)).map((a) => ({ ...JSON.parse(JSON.stringify(a)), turn_id: "" }));
 }
 
+/** What a chat's agent knows of it: what came since its context was cleared, but for a sensor's sessions of their own. */
+const knownOf = (t: Thread) => sinceClear(t.entries).filter((e) => !(e.kind === "turn" && e.fresh));
 /** A chat's last `n` exchanges, as Markdown: the person's messages and the agent's words; never a note, nor a message
  *  still waiting in the queue (neither was sent), nor anything from before the last "Context cleared" line. */
 export function lastExchanges(t: Thread, n: number): string {
@@ -69,7 +71,7 @@ export function lastExchanges(t: Thread, n: number): string {
   //  the order they were answered: a message sent before one that waited is answered before it.
   //  A message may stand below its first turn here, stopped before others ran and tried again after them (sinceClear))
   type Ex = { said: string[]; order: number };
-  const es = sinceClear(t.entries), ex: Ex[] = [], of = new Map<string, Ex>();
+  const es = knownOf(t), ex: Ex[] = [], of = new Map<string, Ex>();
   const said = new Map(es.flatMap((e) => (e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && e.text.trim() ? [[messageKey(e.id), e as UserEntry & { from?: { handle: string } }] as const] : [])));
   const begin = (k: string, order: number): Ex | undefined => {
     const e = said.get(k);
@@ -125,7 +127,7 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
     if (au) rows.push(["Authority", el("span", { className: "cl-auth" }, `Same authority as ${tt.handle ? `@${tt.handle}` : `"${t.title}"`}: tags `, ...(tagTicks.length ? tagTicks.flatMap((c, i) => [...(i ? [", "] : []), el("label", { className: "cl-tick" }, c, document.createTextNode(c.dataset.tag!))]) : ["none"]), scopesLine, ...(coordTick ? [" · ", el("label", { className: "cl-tick" }, coordTick, "coordinator")] : []))]);
     const dl = el("dl");
     for (const [k, v] of rows) dl.append(el("dt", { textContent: k }), el("dd", {}, v));
-    const turns = sinceClear(t.entries).filter((e) => e.kind === "turn").length;
+    const turns = knownOf(t).filter((e) => e.kind === "turn").length;
     const sum = el("input", { type: "checkbox", className: "cl-summary" }), n = el("input", { type: "number", min: "1", max: "20", value: "3", className: "cl-n" });
     n.setAttribute("aria-label", "How many exchanges");
     const sumRow = el("label", { className: "cl-opt" }, sum, el("span", {}, "Start with a summary of this chat: its last ", n, " exchanges."));

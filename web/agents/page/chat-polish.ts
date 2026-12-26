@@ -91,6 +91,7 @@ function clearableAgent(t: Thread): string | null {
 export const clearable = (t: Thread) => uiNext() && !!clearableAgent(t) && t.entries.some((e) => e.kind === "turn");
 
 export async function clearContext(t: Thread) {
+  if (hostAgents?.has(t.id)) return hostAgents.clear(t.id);
   // (typed as the page starts: the agents of this browser are made once its files are open, or here, so the chat's is known)
   if (LINUX_PROTO && !clearableAgent(t)) await offerLinuxClaude();
   const who = clearableAgent(t);
