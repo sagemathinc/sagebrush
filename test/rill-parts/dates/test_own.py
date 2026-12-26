@@ -319,8 +319,8 @@ def point5():
 
 def point6():
     d = 'd <- as.Date(c(0, 7, 21)); '
-    shows(d + 'diff(d, units = "weeks"); diff(d, units = "h"); diff(d, units = "auto"); diff(d, unit = "secs", differences = 2); diff(d, units = NULL)',
-          'Time differences in weeks\n[1] 1 2\nTime differences in hours\n[1] 168 336\nTime differences in days\n[1]  7 14\nTime difference of 604800 secs\nTime differences in days\n[1]  7 14')
+    shows(d + 'diff(d, units = "weeks"); diff(d, units = "h"); diff(d, units = "auto"); diff(d, units = "secs", differences = 2); diff(d, unit = "secs", differences = 2); diff(d, units = NULL)',
+          'Time differences in weeks\n[1] 1 2\nTime differences in hours\n[1] 168 336\nTime differences in days\n[1]  7 14\nTime difference of 604800 secs\nTime difference of 7 days\nTime differences in days\n[1]  7 14')
     none = BUILTINS["diff.Date"](SESSION, None, [("x", days(1)), ("units", chr_(["mins"]))])
     check("nothing left", (none.type, none.data, sorted(none.attrs), none.attrs["units"].data), ("double", [], ["class", "units"], ["mins"]))
     for bad in ("0", "-1", "1.5", "NA", "Inf", "c(1, 2)", '"1"', "TRUE", "NULL"):
