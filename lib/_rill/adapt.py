@@ -14,20 +14,22 @@ import math
 
 from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
-from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError,
-                   _alias_frames, _AliasCall, _aliased, _any_class, _as_method, _dollar_name, _ErrorCondition, _Literal,
-                   _named, _Promise)
+from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, Jump, LazyArg, NotSupported, RError,
+                   Sentence, Target, _alias_frames, _AliasCall, _aliased, _any_class, _as_method, _dollar_name,
+                   _ErrorCondition, _Literal, _LoopJump, _named, _Promise, _ReturnJump)
 from .mem import reserve
 from .statjoin import QUANTILE_BYTES, as_double, has_class
 from .parts import FUNCTIONS, OPS, PARTS
 from .unused import spelled, unused_args
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
-                     RVector, SpecialFrame, Sym, sym)
+                     RVector, ShownCall, SpecialFrame, Sym, sym)
 
 INF = math.inf
 EMPTY = MISSING
 # (the longest vector: what Rill's own functions take, base.INT_MAX)
 length_limit = 2 ** 31 - 1
+# (a Frame's own size, for the reservation of sess.running)
+FRAME_BYTES = 200
 
 
 # ---------------------------------------------------------------- registration
@@ -38,12 +40,59 @@ class Function:
     signature: a Closure or Primitive, matched before anything is evaluated; None: the arguments aren't matched.
     evaluated: False: each argument comes as a Promise.  expressions: each comes as the expression that was written.
     empty: an empty argument, as in x[1, ], is passed on as EMPTY; without it a Closure takes it as not given.
-    env: the function gets a fourth argument, the environment of its call."""
-    __slots__ = ("signature", "evaluated", "expressions", "empty", "env")
+    env: the function gets a fourth argument, the environment of its call.
+    order: order(call, plan), asked after the matching and before anything is evaluated (it may raise), gives the places
+    in call.args in the order R evaluates them, or None for the call's own; plan has the formal each argument matched,
+    None for `...`.  in_order() makes one; True: the order of the formals.  An argument whose place isn't in it isn't
+    evaluated and comes as a Promise."""
+    __slots__ = ("signature", "evaluated", "expressions", "empty", "env", "order")
 
-    def __init__(self, signature, evaluated=True, expressions=False, empty=False, env=False):
+    def __init__(self, signature, evaluated=True, expressions=False, empty=False, env=False, order=None):
         self.signature, self.empty, self.env = signature, empty, env
         self.evaluated, self.expressions = evaluated and not expressions, expressions
+        self.order = in_order(" ".join(signature.formals)) if order is True else order
+
+
+class Order(list):
+    """The places of a call's arguments in the order they are evaluated.  names: the formal each argument matched, `...`
+    for one that went there; call: the call; values: formal -> value of those evaluated so far (`...`: the last)."""
+
+    def __init__(self, places, names, call, after=None):
+        list.__init__(self, places)
+        self.names, self.call, self.after, self.values, self.asked = names, call, after, {}, None
+
+    def seen(self, i, value):
+        """The evaluator has the value of the i-th argument of this order, from 1."""
+        if self.after is not None:
+            name = self.names[self[i - 1]]
+            self.values[name] = value
+            self.asked(self.after, self, name, value, i)
+
+    def where(self, name):
+        """The place of the argument `name`, -1 without one."""
+        return self.names.index(name) if name in self.names else -1
+
+    def then(self, i, names):
+        """From order[i] on, evaluate these (a text, as in_order's) and no others."""
+        self[i:] = [j for j in _places(self.names, names) if j not in self[:i]]
+
+
+def _places(formals, names):
+    rank = {name: i for i, name in enumerate(names.split())}
+    return sorted((j for j, name in enumerate(formals) if name in rank), key=lambda j: rank[formals[j]])
+
+
+def in_order(names, after=None, check=None):
+    """An `order` for Function: by formal name, a text with blanks (`...` stands for all of its arguments, which keep the
+    call's order).  An argument that isn't named is never evaluated for the function, which gets its Promise.
+    after(order, name, value, i): told each value as it comes; it may change what follows, order[i:].
+    check(call, plan): run before anything is evaluated; it may raise."""
+    def order(call, plan):
+        if check is not None:
+            check(call, plan)
+        formals = [name or DOTS for name in plan]
+        return Order(_places(formals, names), formals, call, after)
+    return order
 
 
 # ---------------------------------------------------------------- a call of a part's function
@@ -84,7 +133,7 @@ def entry(joined):
 
 def _with(e, args):
     """The call e with these arguments, still named as its caller wrote it."""
-    return _AliasCall(e.fn.name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
+    return _AliasCall(e.fn.name, args, e.alias, e.shown, e.formal) if isinstance(e, _AliasCall) else Lang(e.fn, args)
 
 
 def is_empty(v):
@@ -120,7 +169,8 @@ class _Lacking(Callback):
     __slots__ = ("waits",)
 
     def __init__(self, call):
-        self.frame_call, self.waits, self.preserve_visibility = call, None, True
+        self.frame_call, self.frame_names, self.waits = call, None, None
+        self.preserve_visibility, self.jumps = True, False
 
     def send(self, value):
         self.waits = None
@@ -132,7 +182,7 @@ class _Lacking(Callback):
             return self
         call = self.frame_call
         err = RError("argument is missing, with no default", getattr(call, "written", call))
-        err.frames = _aliased(call, (getattr(call.fn, "name", "<Anonymous>"),))
+        err.frames = _aliased(call, (getattr(call.fn, "name", "<Anonymous>"),)) if self.frame_names is None else ()
         raise err
 
 
@@ -144,11 +194,17 @@ def _emptied(args, plan, how, call):
 
 def _given_alone(args, how, keep):
     """Matched arguments without the empty ones; keep: with those, but one for a formal, and none if it has a value."""
+    return [args[j] for j in _given_places(args, how, keep)]
+
+
+def _given_places(args, how, keep):
+    """The places of _given_alone()'s arguments; args: also as (formal, argument)."""
+    args = [(name, v[1] if type(v) is tuple else v) for name, v in args]
     held = {name for name, v in args if v is not MISSING}
     formals, out = getattr(how.signature, "formals", ()), []
-    for name, v in args:
+    for j, (name, v) in enumerate(args):
         if v is not MISSING or keep and not (name in held and name in formals):
-            out.append((name, v))
+            out.append(j)
             held.add(name)
     return out
 
@@ -178,6 +234,7 @@ def enter(sess, name, written, e, f, konts):
                 e = _with(e, [(tag, MISSING if is_empty(v) else v) for tag, v in e.args])
             elif any(v is MISSING for _, v in e.args):
                 raise NotSupported("an empty argument")
+        order = how.order and _order(sess, f, how, e, plan, None, _given_places(zip(plan, e.args), how, how.empty) if some else None)
         if sig is not None:
             check_required(e, sig, held)
     except RError as err:
@@ -190,15 +247,88 @@ def enter(sess, name, written, e, f, konts):
         return sess._apply_now(f, e, [], konts)
     if not how.evaluated:
         return sess._apply_now(f, written, _named([(tag, _TaggedArg(v, tag)) for tag, v in e.args], plan), konts)
-    order, done = list(range(len(e.args))), []
+    if order is None:
+        order = list(range(len(e.args))) if how.order is None else _Turn(range(len(e.args)), None, len(e.args))
+    if not order:
+        return sess._apply_now(f, e, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
+    done = []
     if some and name in sess.s3_generics and isinstance(sig, Closure):
         # (a method may have a formal for it, if there is one: once the first formal has its value, that has a class)
-        first = next((k for k, j in enumerate(order) if plan[j] == sig.formals[0]), 0)
+        first = next((k for k, j in enumerate(order) if plan[j] == sig.formals[0] and e.args[j][1] is not MISSING), 0)
         for _, v in e.args:
             if isinstance(v, _Lacking):
                 v.waits = lambda: len(done) <= first or _any_class(done)
+    # (the frame is one more thing that is open: a recursion through an argument, once it is deep, goes on without it)
+    if how.order is not None and isinstance(sig, Closure) and sess.depth * 10 < sess.options["expressions"]:
+        konts.append(order.frame(written))
+        for _, v in e.args:
+            if isinstance(v, _Lacking):
+                v.frame_call, v.frame_names = written, ()       # (that frame has the name)
     konts.append(("args", e, f, done, 1, plan, order))
-    return "eval", sess._arg(e, 0), None
+    return "eval", sess._arg(e, order[0]), None
+
+
+def _order(sess, joined, how, call, plan, generic=None, given=None):
+    """What Function's `order` says of this call.  It, and what it calls later (Order.after), runs as a part's function
+    does: with the helpers, and its errors under the function's name.  given: with an empty argument in the call, the
+    places of those the function is given; the order is asked for a call with these alone."""
+    whole, count = call, len(plan)
+    if given is not None:
+        plan = [plan[j] for j in given]
+        if len(call.args) == count:
+            call = _with(call, [call.args[j] for j in given])
+
+    def asked(function, *args):
+        now = _began(view(sess), whole, joined, generic)
+        _RUNNING.append(now)
+        try:
+            return function(*args)
+        except RError as err:
+            if err.call is call:
+                err.call = whole
+                if generic is not None:
+                    err.call, err.frames = _named_by_r(joined, generic, whole)
+            raise
+        finally:
+            now.ended = True
+            _RUNNING.pop()
+
+    order = asked(how.order, call, plan)
+    if isinstance(order, Order):
+        order.asked = asked
+    return None if order is None else _Turn(order, given, count)
+
+
+class _Turn(list):
+    """What the evaluator and _in_turn() follow: a Function's order, as places among all the call's arguments (given: those
+    it was asked for; the empty ones come after them).  frame(): the function's frame, for as long as they are evaluated."""
+
+    def __init__(self, order, given, count):
+        self.order, self.given, self.count, self.under = order, given, count, None
+        self.spread()
+
+    def spread(self):
+        self[:] = self.order if self.given is None else \
+            [self.given[j] for j in self.order] + [j for j in range(self.count) if j not in self.given]
+
+    def seen(self, i, value):
+        if isinstance(self.order, Order) and i <= len(self.order):
+            self.order.seen(i, value)
+            self.spread()
+        if i == len(self) and self.under is not None:
+            self.under.frame_call = None
+
+    def frame(self, call):
+        """An error or a warning in an argument is under this call, and its function on the line "Calls:" (R 4.5.3)."""
+        self.under = Callback(self, True, getattr(call, "written", call),
+                              _aliased(call, (getattr(call.fn, "name", "<Anonymous>"),)))
+        return "callback", self.under
+
+    def send(self, value):
+        raise StopIteration(value)
+
+    def close(self):
+        pass
 
 
 # (the calls that run now, innermost last: each a View of its session, and the call; run() makes them _Running)
@@ -217,7 +347,22 @@ class _Running(tuple):
     """A call in _RUNNING, with what R shows of it: joined and generic as run() has them; level, how many evaluations
     ran when it began or went on; shown and names, once asked for, the call and its names on the line "Calls:";
     given, its arguments in the call's order, as pairs (formal, value) and as run() got them, and their names there if
-    run() was told, or None while one of Rill's own functions works for it."""
+    run() was told, or None while one of Rill's own functions works for it; ended: whether the call is over, and with it
+    the targets it made (jump_target); lost: a jump to somewhere further out that was raised in it."""
+    ended, lost = False, None
+
+    def passed(self, jump):
+        if not (isinstance(jump.target, Target) and jump.target.maker is self):
+            self.lost = jump
+
+    def may_end(self):
+        """A part may catch a jump for its last work, but has to let it go on: it can't end with a value instead."""
+        if self.lost is not None:
+            what = ("return()" if isinstance(self.lost, _ReturnJump) else self.lost.call.fn.name
+                    if isinstance(self.lost, _LoopJump) else "a jump")
+            name = getattr(getattr(self[1], "fn", None), "name", None)
+            raise NotSupported(Sentence("Sagebrush's R made a mistake: %s was lost in the call of %s" %
+                                        (what, name + "()" if name else "a function")))
 
     def named(self):
         if self.shown is UNFORCED:
@@ -226,7 +371,8 @@ class _Running(tuple):
             if self.generic is not None:
                 self.shown, self.names = _named_by_r(self.joined, self.generic, call)
             elif isinstance(spec(self.joined).signature, Closure):
-                self.shown = getattr(call, "written", call)
+                # (under a name a Run gave, the call itself, which has it)
+                self.shown = call if getattr(call, "formal", None) is not None else getattr(call, "written", call)
                 self.names = _aliased(call, (getattr(call.fn, "name", "<Anonymous>"),))
         return self.shown, self.names
 
@@ -271,7 +417,7 @@ class View:
 
     def __init__(self, sess):
         object.__setattr__(self, "rill", sess)
-        object.__setattr__(self, "own", {"figure": None, "handlers": [], "marks": []})
+        object.__setattr__(self, "own", {"figure": None, "handlers": [], "marks": [], "leave_frame": None})
 
     def __getattr__(self, name):
         return self.own[name] if name in self.own else getattr(self.rill, name)
@@ -284,6 +430,11 @@ class View:
             self.rill.write_out = value
         elif name == "write_err":
             self.rill.write_err = value
+        elif name == "path":
+            self.path[:] = value
+        elif name == "leave_frame":
+            self.own[name] = value
+            self.rill.leave_frame = None if value is None else self._leaving
         elif name not in self.own and hasattr(self.rill, name):
             raise NotSupported("setting the session's %s" % name)
         else:
@@ -323,12 +474,31 @@ class View:
             import _graphics
             _graphics.host_display(_Drawing(text, described))
 
+    def _leaving(self, inner, outer, passing):
+        """The evaluator's Callback for leave_frame(sess, frame, passing), a part's generator: it runs when a function's
+        frame with a record in .on_exit ends; passing: whether a jump or an error goes on beyond the frame."""
+        steps = self.own["leave_frame"](self, Frame(inner, outer, self.rill), passing)
+        now = _began(self, inner.call, None, None)
+        now.shown = now.names = None
+        return Callback(_driven(steps, now), preserve_visibility=True, jumps=True)
+
     def clock(self):
-        raise _refusal("sess.clock()")
+        """User, system and elapsed seconds: the first two are measured apart by none of Rill's hosts, so it refuses."""
+        raise NotSupported(Sentence("Sagebrush's R can't measure the session's user and system time here"))
+
+    @property
+    def running(self):
+        """The Frames of the program's functions that run now, the oldest first, one evaluating an argument among them:
+        a tuple, made from the evaluator's stacks each time it is asked for.  Rill's own functions have none."""
+        found = [k for konts in self.rill.stacks for k in konts if k[0] in ("closure", "closure_exit")]
+        with reserve(len(found), "list", extra_bytes=FRAME_BYTES * len(found)):
+            return tuple([Frame(k[1], k[2], self.rill) for k in found])
 
     @property
     def path(self):
-        raise _refusal("sess.path")
+        """The environments between the global one and base, in search()'s order, a list that may be changed."""
+        from .envs import search_path
+        return search_path(self.rill)
 
 
 class _Drawing:
@@ -362,11 +532,28 @@ def _ordered(args, sig):
     return sorted(args, key=lambda pair: at.get(pair[0], dots) if pair[0] != DOTS else dots)
 
 
-def run(joined, sess, call, args, generic=None, tags=None, empty=False):
+def _in_turn(sess, call, args, generic, order):
+    """The arguments of a method or a replacement function, evaluated in this order (Rill's own generics have the
+    values already); the ones not in it come as promises of what the caller wrote."""
+    out, i = list(args), 0
+    while i < len(order):
+        name, v = args[order[i]]
+        out[order[i]] = name, v = name, _evaluated(sess, v.expr) if isinstance(v, LazyArg) else v
+        i += 1
+        if isinstance(order, _Turn):
+            order.seen(i, v)
+    if i < len(args):
+        lazy = _written(sess, call, args, generic)
+        out = [out[j] if j in order else lazy[j] for j in range(len(args))]
+    return out
+
+
+def run(joined, sess, call, args, generic=None, tags=None, empty=False, order=None):
     """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator.
     generic: for a method, and for a replacement function in a replacement, the function that was called.  tags: the
     arguments with their own names, where the call or the arguments don't have them.  empty: the function gets EMPTY whatever its
-    registration says; None: there is none among the arguments."""
+    registration says; None: there is none among the arguments.  order: the order in which to evaluate the arguments
+    here, of a function whose Function has one."""
     how, function = spec(joined), found(joined)
     seen = view(sess)
     raw = args
@@ -375,30 +562,44 @@ def run(joined, sess, call, args, generic=None, tags=None, empty=False):
     elif not how.evaluated:
         args = [(name, _promised(seen.rill, v)) for name, v in args]
     extra = (_env_of(seen.rill),) if how.env else ()
-    now = _began(seen, call, joined, generic)
-    now.given = args, raw, tags
-    if empty is not None:
-        for _, v in args:
-            if v is MISSING:
-                args = _given_alone(args, how, empty or how.empty)
-                break
-    args = _ordered(args, how.signature)
+    now, goes_on = _began(seen, call, joined, generic), False
     _RUNNING.append(now)
     try:
-        if how.evaluated:
+        if order is not None:
+            args = _in_turn(seen.rill, call, args, generic, order)
+        if how.evaluated and how.order is not None:
+            args = [(name, _promised(seen.rill, v) if isinstance(v, LazyArg) else
+                     _evaluated(seen.rill, v) if isinstance(v, _Lacking) else v) for name, v in args]
+        now.given = args, raw, tags
+        if empty is not None:
+            for _, v in args:
+                if v is MISSING:
+                    args = _given_alone(args, how, empty or how.empty)
+                    break
+        args = _ordered(args, how.signature)
+        if how.evaluated and how.order is None:
             args = [(name, _evaluated(seen.rill, v.expr) if isinstance(v, LazyArg) else
                      _evaluated(seen.rill, v) if isinstance(v, _Lacking) else v) for name, v in args]
         result = function(seen, call, args, *extra)
+        goes_on = hasattr(result, "send")
+        if not goes_on:
+            now.may_end()
+    except Jump as jump:
+        result = _landed(jump, now)
     finally:
+        now.ended = not goes_on
         _RUNNING.pop()
-    if hasattr(result, "send"):
-        return Callback(_driven(result, now), True, *now.named())
+    if goes_on:
+        return Callback(_driven(result, now), True, *now.named(), jumps=True)
     return _given(seen.rill, result)
 
 
-def _as_called(now, args):
-    """Arguments a part's function that runs hands to a method, back in the order and with the names they have in its
+def as_called(call, args):
+    """Arguments the part's function that runs hands to a method, back in the order and with the names they have in its
     own call: a method matches them anew (R Language Definition, 5.4).  One that isn't its own stays where it is."""
+    now = _RUNNING[-1] if _RUNNING else None
+    if getattr(now, "given", None) is None:
+        return args
     given, raw, tags = now.given
     if tags is not None:
         tags = [tag for tag, _ in tags]
@@ -440,8 +641,7 @@ def run_method(joined, sess, call, args):
     now = _RUNNING[-1] if _RUNNING else None
     if isinstance(now, _Running) and now[0] is view(sess) and now.level == len(now[0].rill.stacks):
         # (by a part's function itself, not the evaluator)
-        if now.given is not None:
-            args = _as_called(now, args)
+        args = as_called(call, args)
     elif len(call.args) == len(args):
         # (an operator's operands go by their places, and so does what `[` and the like take a part of: R 4.5.3)
         if generic in OPS:
@@ -509,6 +709,7 @@ def run_matched(joined, sess, call, args, generic=None):
             break
     else:
         some = False
+    plan = [None] * len(args)
     if how.signature is not None:
         try:
             plan = (match_empty if some else match)(Lang(call.fn, args), how.signature, joined.name, sess.options)
@@ -527,9 +728,13 @@ def run_matched(joined, sess, call, args, generic=None):
                 raise err
         tags = args
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
+    order = how.order and _order(sess, joined, how, call, plan, generic,
+                                 _given_places(zip(plan, args), how, empty or how.empty) if some else None)
     if not how.evaluated:
-        args = _written(sess, call, args, generic)
-    return run(joined, sess, call, args, generic, tags, empty)
+        args, order = _written(sess, call, args, generic), None
+    elif how.order is not None and order is None:
+        order = range(len(args))
+    return run(joined, sess, call, args, generic, tags, empty, order)
 
 
 # the functions whose method R 4.5.3 lists alone on the line "Calls:", without the generic: operators, and the groups
@@ -615,6 +820,11 @@ def _evaluated(sess, expr, call=None):
         # its header elsewhere)
         err.contextualized = err.contextualized and err.scipen is None
         raise
+    except Jump as jump:
+        # (noted for the part's function that asked, if one did)
+        if _RUNNING and getattr(_RUNNING[-1], "level", None) == level:
+            _RUNNING[-1].passed(jump)
+        raise
     except RecursionError:
         # (what the host had no room to give back)
         del sess.stacks[level:], _RUNNING[running:]
@@ -653,25 +863,40 @@ class _driven:
 
     def send(self, value):
         """The next thing for the evaluator, given the value of the last; StopIteration with the function's value."""
+        return self._goes_on(value, None)
+
+    def throw(self, jump):
+        """The same where the last thing ended in a jump or an R error, which is raised at the yield."""
+        if isinstance(jump, Jump):
+            self.now.passed(jump)
+        return self._goes_on(None, jump)
+
+    def _goes_on(self, value, jump):
         sess = self.now[0].rill
         self.now.level = len(sess.stacks)
-        if isinstance(self.asked, Visible):
+        if jump is None and isinstance(self.asked, Visible):
             value = value, sess.visible
-        close = True            # (after an error or Stop; not one that goes on after this or has ended)
+        over = close = True     # (close: after an error or Stop; not one that goes on after this or has ended)
         try:
             while True:
                 _RUNNING.append(self.now)
                 try:
-                    step = self.steps.send(value)
+                    step = self.steps.send(value) if jump is None else self.steps.throw(jump)
                 except StopIteration as end:
                     result, close = end.value, False
+                    self.now.may_end()
+                    break
+                except Jump as thrown:
+                    close = False
+                    result = _landed(thrown, self.now)
                     break
                 finally:
                     _RUNNING.pop()
+                jump = None
                 value = _at_hand(sess, step.promise) if isinstance(step, Force) else UNFORCED
                 if value is UNFORCED:
                     asked = _asked(step)
-                    self.asked, close = step, False
+                    self.asked, over, close = step, False, False
                     return asked
                 sess.visible = True
                 if isinstance(step, Visible):
@@ -679,10 +904,12 @@ class _driven:
         finally:
             if close:
                 self.steps.close()
+            self.now.ended = over
         sess.visible = True
         raise StopIteration(_given(sess, result))
 
     def close(self):
+        self.now.ended = True
         self.steps.close()
 
 
@@ -718,6 +945,22 @@ def _at_hand(sess, promise):
     return value
 
 
+def jump_target():
+    """A target of the running call, for `raise Jump(target, value)` in anything it runs, however deep: every frame in
+    between is left as by an error.  The jump comes out of the call's yield, where it may catch it; if it doesn't,
+    value is what the call gives.  Once the call is over the jump is refused, before any frame is left."""
+    _here()
+    return Target(_RUNNING[-1])
+
+
+def _landed(jump, here):
+    """The value of a jump that nothing in the call `here` caught, if that is where it leads."""
+    if isinstance(jump.target, Target) and jump.target.maker is here:
+        here[0].rill.visible = True
+        return jump.value
+    raise jump
+
+
 # ---------------------------------------------------------------- what a generator yields, and arguments not evaluated
 
 class Eval:
@@ -728,11 +971,13 @@ class Eval:
 
 
 class Run:
-    """yield Run(function, args, note, call): the value of the function for these pairs (name or None, value or
-    Promise); call: the call its errors name."""
+    """yield Run(function, args, note, call, name): the value of the function for these pairs (name or None, value or
+    Promise); its frame, if the program wrote the function, has this .note and .call, which its errors name.  name: for
+    a function the user gave, the formal it came in under ("f" of uniroot()); its errors then have that name after
+    "Error in" and on the "Calls:" line, and no call."""
 
-    def __init__(self, function, args, note=None, call=None):
-        self.function, self.args, self.note, self.call = function, args, note, call
+    def __init__(self, function, args, note=None, call=None, name=None):
+        self.function, self.args, self.note, self.call, self.name = function, args, note, call, name
 
 
 class Force:
@@ -786,7 +1031,17 @@ class Promise:
 def _promised(sess, value):
     """A Promise for an argument as the evaluator gives it; EMPTY as it is."""
     inner = value.expr if isinstance(value, LazyArg) else _Literal(value)
-    return inner if inner is MISSING else Promise(sess._promise(inner), sess)
+    return inner if inner is MISSING else _seen(sess._promise(inner), sess)
+
+
+def _seen(inner, sess):
+    """The one Promise that stands for one of the evaluator's: an argument is the same object in .args and as the
+    formal's binding."""
+    try:
+        return inner.shown
+    except AttributeError:
+        inner.shown = Promise(inner, sess)
+        return inner.shown
 
 
 def _expression(value):
@@ -814,11 +1069,8 @@ def _asked(step):
                 raise NotSupported("evaluating in this kind of environment")
         return Callback.in_environment(step.expression, step.env, step.own_return)
     if isinstance(step, Run):
-        if step.note is not None:
-            raise _refusal("Run(note = )")
         args = [(name, v.inner if isinstance(v, Promise) else v) for name, v in step.args]
-        shown = step.call if isinstance(step.call, Lang) and isinstance(step.call.fn, Sym) else None
-        return Callback.call(step.function, args, shown)
+        return Callback.run(step.function, args, step.note, step.call if isinstance(step.call, Lang) else None, step.name)
     raise NotSupported("what this function asked of the evaluator")
 
 
@@ -846,7 +1098,7 @@ def _bindings(env, what):
 
 
 def _bound(value):
-    return Promise(value, _here()[0].rill) if isinstance(value, _Promise) else value
+    return _seen(value, _here()[0].rill) if isinstance(value, _Promise) else value
 
 
 def new_env(parent=GLOBAL_ENV):
@@ -863,6 +1115,9 @@ def lookup(env, name):
     if name == DOTS and isinstance(env, REnv) and not isinstance(env.frame, SpecialFrame) and env.frame is not None:
         dots = env.frame.dots
         return None if dots is None else [(tag, _bound(v)) for tag, v in dots]
+    if isinstance(env, REnv) and isinstance(env.frame, SpecialFrame) and env not in (BASE_ENV, EMPTY_ENV):
+        from .envs import own_binding
+        return _bound(own_binding(_here()[0].rill, env, name))
     return _bound(_bindings(env, "a variable").get(name))
 
 
@@ -893,12 +1148,16 @@ def unbind(env, name):
 
 
 def parent_of(env):
-    """The next environment out; the empty one after base's."""
+    """The next environment out: after the global one those of the search path, then base's, then the empty one."""
     if env is EMPTY_ENV:
         raise RError("the empty environment has no parent", _here()[1])
-    if env is GLOBAL_ENV:
-        raise NotSupported("the parent of this environment")
-    return EMPTY_ENV if env is BASE_ENV else _env(env.frame.parent)
+    if env is BASE_ENV:
+        return EMPTY_ENV
+    if env is GLOBAL_ENV or env.label is not None:
+        following = _here()[0].path.after(env)
+        if following is not None:
+            return following
+    return _env(env.frame.parent)
 
 
 def locked(env, name):
@@ -908,15 +1167,60 @@ def locked(env, name):
 
 
 class Frame:
-    """The call of a function of the program that is running."""
+    """The call of a function of the program that is running.  Two of one call are equal."""
     __slots__ = ("inner", "outer", "sess")
 
     def __init__(self, inner, outer, sess):
         self.inner, self.outer, self.sess = inner, outer, sess
 
+    def __eq__(self, other):
+        return isinstance(other, Frame) and other.inner is self.inner
+
+    def __hash__(self):
+        return id(self.inner)
+
     @property
     def call(self):
-        return self.inner.call
+        """The call the program wrote, the one Run was given, or what R shows for a call of its own (FUN(X[[i]], ...));
+        None for another call that Rill made."""
+        call = self.inner.call
+        return call.shown if isinstance(call, ShownCall) else call
+
+    @property
+    def args(self):
+        """The pairs (name or None, Promise or EMPTY) as the caller gave them, before matching, those of its `...` one
+        by one: a list of its own, of the Promises the formals are bound to.  Only while the call runs."""
+        self._running("arguments")
+        return [(name, v if v is MISSING else _seen(v, self.sess)) for name, v in self.inner.args]
+
+    @property
+    def note(self):
+        """The note of the Run that made the call, or None; a part may set it.  Only while the call runs."""
+        self._running("note")
+        return self.inner.note
+
+    @note.setter
+    def note(self, value):
+        self._running("note")
+        self.inner.note = value
+
+    def _running(self, what):
+        if self.inner.args is None:
+            raise NotSupported("the %s of a call that has ended" % what)
+
+    @property
+    def on_exit(self):
+        """None, or a part's own record; with one, the session's leave_frame runs when the frame ends."""
+        return self.inner.on_exit
+
+    @on_exit.setter
+    def on_exit(self, value):
+        self.inner.on_exit = value
+
+    @property
+    def by_program(self):
+        """Whether the program wrote the call; False for one that a function of Rill, Recall() or a Run made."""
+        return not (isinstance(self.inner.call, ShownCall) or self.inner.via_recall)
 
     @property
     def env(self):
@@ -931,11 +1235,16 @@ class Frame:
         return list(self.inner.closure.signature.formals)
 
     @property
+    def formal_pairs(self):
+        """The formals in order as pairs (name, default): the expression as written, or MISSING without one."""
+        return list(self.inner.closure.definition.args[0][1].items)
+
+    @property
     def caller(self):
         return _frame(self.sess, self.outer)
 
     def __getattr__(self, name):
-        """What Rill's frames don't keep: .args, .note, .by_program, .on_exit."""
+        """What Rill's frames don't keep."""
         raise _refusal("frame." + name)
 
 
@@ -950,7 +1259,7 @@ def _frame(rill, inner):
         return None
     for konts in reversed(rill.stacks):
         for k in reversed(konts):
-            if k[0] == "closure" and k[1] is inner:
+            if k[0] in ("closure", "closure_exit") and k[1] is inner:
                 return Frame(inner, k[2], rill)
     raise NotSupported("the running function of this environment")
 
@@ -1222,7 +1531,7 @@ def read_double(text):
 def common_type(vectors):
     """(type, vectors): the type c() gives plain vectors, and each of them in it."""
     from .base import RANK, coerce
-    vectors = [v for v in vectors if v is not NULL]
+    vectors = _listed(v for v in vectors if v is not NULL)
     if any(not isinstance(v, RVector) or has_class(v, "factor") for v in vectors):
         raise NotSupported("a common type with this kind of value")
     type = max((v.type for v in vectors), key=RANK.__getitem__, default="logical")
@@ -1406,7 +1715,7 @@ def text_key(sess=None):
 def sort_order(sess, columns):
     """The places (from 1) of the rows sorted by several columns, stable, NA last."""
     out = None
-    for column in reversed(list(columns)):
+    for column in reversed(_listed(columns)):
         # (the last key first, each pass leaving equal rows as the pass before it had them)
         now = column if out is None else take(column, out)
         by = _builtin("order", [(None, now)]).data
@@ -1964,7 +2273,7 @@ def __getattr__(name):
 
 
 def _no_file(sess, name, mode):
-    raise _refusal("a file on the disk")
+    raise NotSupported(Sentence("reading and writing files isn't available in R yet"))
 
 
 class files:

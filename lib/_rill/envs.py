@@ -4,10 +4,13 @@ environmentName, topenv, nargs, $ and [[ on an environment, and the search path 
 pos.to.env), as R 4.5.3 gives them (rill-tests/env/test_3.R, test_4.R).  The model, R's order of names and what is
 refused: design/rill.md section 5.9."""
 
+import collections
+
 from . import mem
 from .collate import key
 from .eval import (DATASETS, FRAME_DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
                    _missing_error, force_arg)
+from .packages import DEFAULT
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector,
                      SpecialFrame, Sym, sym, plain)
@@ -199,8 +202,12 @@ def _beyond(sess, name, mode, what, probe=False):
     if probe and mode == "any" and (name in sess.values or name in sess.builtins or name in DATASETS
                                     or name in NAMES or name == "ifelse"):
         return True
-    if name in sess.values:
-        v = sess.values[name]
+    for held in sess.searched:
+        if name in held and _matches(sess, held[name], mode):
+            return held[name]
+    own = sess.values.maps[-1] if sess.searched else sess.values
+    if name in own:
+        v = own[name]
     elif name in sess.builtins or name == "ifelse":
         v = RBuiltin(name)
     elif name in DATASETS:
@@ -457,6 +464,8 @@ def _assign(sess, call, args):
         if isinstance(f, SpecialFrame):
             raise NotSupported("assign(inherits = TRUE) in an environment whose parents end at base or the empty "
                                "environment")
+        if f is None and name not in sess.globals and sess.search_path is not None:
+            f = sess.search_path.holder(name)
         if f is None and name not in sess.globals:
             # (past the global environment, base's bindings are locked: R 4.5.3, assign("pi", 2, inherits = TRUE))
             try:
@@ -487,7 +496,7 @@ def _forced_value(sess, v, call):
     try:
         v = _value(sess, v)
     except RError as err:
-        if call is not None and err.call is None:
+        if call is not None and err.call is None and not err.bare:
             err.call = call
         raise
     sess.visible = True
@@ -766,7 +775,7 @@ def _forced_member(sess, bindings, k, call, frames, what):
     try:
         return _value(sess, bindings[k])
     except RError as err:
-        if call is not None and err.call is None:
+        if call is not None and err.call is None and not err.bare:
             err.call = call
             err.frames = frames
         raise
@@ -820,6 +829,153 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
         for v in values:
             out.append((yield _invoke(target, [(None, v)], extra)))
         return RList(out, {"names": RVector("character", names)} if use else None)
+
+
+# ---------------------------------------------------------------- the search path as a list
+
+class PackageFrame(SpecialFrame):
+    """The frame of a package on the search path.  held: what library() attached, name -> value; None for one of R's
+    own, whose names Rill doesn't tell from base's."""
+    __slots__ = ("label", "held")
+
+    def __init__(self, label, held=None):
+        SpecialFrame.__init__(self, label)
+        self.label, self.held = label, held
+
+
+def _in_r(sess, name):
+    """Whether one of R's own packages has the name, or may: Rill's list is without some that start with "."."""
+    return name in NAMES or name in DATASETS or name in sess.builtins or name.startswith(".") or name == "ifelse" or \
+        name in (sess.values.maps[-1] if sess.searched else sess.values)
+
+
+def own_binding(sess, env, name):
+    """What the environment of a package, or base's, has for a name: known for what library() attached; None where no
+    package of R has the name; refused otherwise."""
+    held = getattr(env.frame, "held", None)
+    if held is not None and name in held:
+        return held[name]
+    if held is not None or _in_r(sess, name):
+        raise NotSupported("a variable of %s's environment" % (env.label or "base"))
+    return None
+
+
+class _Behind:
+    """The bindings of an environment that stands behind one of R's own packages: a name R has too is refused, since
+    Rill can't tell whether a package before it or one after it has it."""
+
+    def __init__(self, sess, label, held):
+        self.sess, self.label, self.held = sess, label, held
+
+    def __contains__(self, name):
+        if name not in self.held:
+            return False
+        if _in_r(self.sess, name):
+            raise NotSupported("'%s', which '%s' and R's own packages have, with some of them before it on the search "
+                               "path" % (name, self.label))
+        return True
+
+    def __getitem__(self, name):
+        if name not in self:
+            raise KeyError(name)
+        return self.held[name]
+
+    def get(self, name, default=None):
+        return self.held[name] if name in self else default
+
+    def __iter__(self):
+        return iter(self.held)
+
+    def __len__(self):
+        return len(self.held)
+
+
+def _tried(name):
+    """list's method of this name, on a copy that becomes the path if it can."""
+    def change(self, *args, **more):
+        new = list(self)
+        out = getattr(new, name)(*args, **more)
+        self.become(new)
+        return self if out is new else out
+    return change
+
+
+class SearchPath(list):
+    """The environments of the search path between the global one and base, in search()'s order, each with its .label.
+    A part may change it as any list: lookups follow at once, through the bindings themselves (Session.values).  A
+    change that is refused leaves it as it was."""
+
+    def __init__(self, sess, places):
+        list.__init__(self, places)
+        self.sess = sess
+
+    def become(self, new):
+        sess, held, attached, behind = self.sess, [], [], False
+        for place in new:
+            frame = place.frame if isinstance(place, REnv) else None
+            if isinstance(frame, EnvFrame) and isinstance(frame.label, str):
+                sess.note_bindings(frame.bindings)
+                bindings = frame.bindings
+            elif isinstance(frame, PackageFrame):
+                bindings = frame.held
+                if bindings is None:
+                    behind = True
+                    continue
+                attached.append(frame.label[len("package:"):])
+            else:
+                raise NotSupported("a place on the search path for anything but an environment with a label")
+            held.append(_Behind(sess, frame.label, bindings) if behind else bindings)
+        if len({id(place.frame) for place in new}) < len(new):
+            raise NotSupported("an environment that stands on the search path twice")
+        if [p.frame for p in new if _of_r(p)] != [p.frame for p in self if _of_r(p)]:
+            raise NotSupported("taking one of R's own packages off the search path, or moving it")
+        own = sess.values.maps[-1] if sess.searched else sess.values
+        list.__setitem__(self, slice(None), new)
+        sess.attached[:], sess.searched = attached, held
+        sess.values = collections.ChainMap(*held, own) if held else own
+
+    append, extend, insert, pop, remove = map(_tried, ("append", "extend", "insert", "pop", "remove"))
+    clear, reverse, sort = map(_tried, ("clear", "reverse", "sort"))
+    __setitem__, __delitem__, __iadd__, __imul__ = map(_tried, ("__setitem__", "__delitem__", "__iadd__", "__imul__"))
+
+    def entered(self, name, held):
+        """library() has put a package at the front (library.attach, which has set the lookup itself)."""
+        list.insert(self, 0, REnv(PackageFrame("package:" + name, held)))
+
+    def after(self, env):
+        """The environment after env, or None for one that isn't on the path."""
+        at = 0 if env is GLOBAL_ENV else next((i for i, p in enumerate(self, 1) if p.frame is env.frame), None)
+        return None if at is None else self[at] if at < len(self) else BASE_ENV
+
+    def holder(self, name):
+        """The frame of the environment a part put on the path that has the name first, for <<-; else None."""
+        behind = False
+        for place in self:
+            frame = place.frame
+            if isinstance(frame, EnvFrame):
+                if name in frame.bindings:
+                    if behind and _in_r(self.sess, name):
+                        raise NotSupported("<<- to '%s', which '%s' and R's own packages have" % (name, frame.label))
+                    return frame
+            elif frame.held is None:
+                behind = True
+            elif name in frame.held:
+                return None
+        return None
+
+
+def _of_r(place):
+    return isinstance(place.frame, PackageFrame) and place.frame.held is None
+
+
+def search_path(sess):
+    """The session's SearchPath, made when a part first asks."""
+    if sess.search_path is None:
+        labels = ["package:" + name for name in DEFAULT[:-1]] + ["Autoloads"]
+        sess.search_path = SearchPath(sess, [REnv(PackageFrame("package:" + name, held)) for name, held in
+                                             zip(sess.attached, sess.searched)]
+                                      + [REnv(PackageFrame(label)) for label in labels])
+    return sess.search_path
 
 
 # ---------------------------------------------------------------- $, [[, names and length

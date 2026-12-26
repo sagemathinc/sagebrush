@@ -5,7 +5,7 @@ up here, and those of Rill's parts (parts/), which hold for any generic and for 
 """
 
 from .parts import OPS
-from .values import Lang, sym
+from .values import MISSING, Lang, sym
 
 
 def method_for(sess, generic, value):
@@ -50,10 +50,12 @@ def apply_method(sess, name, e, args):
 
 
 def _dispatched(sess, name, args):
-    """The argument R's generic `name` dispatches on: the one its first formal matched, else the first."""
+    """The argument R's generic `name` dispatches on: the one its first formal matched, else the first.  An empty one
+    with that name, f(x = , v), has left its place to the next value (adapt.match_empty)."""
     formals = getattr(sess.formals.get(name), "formals", None) if args else None
     first = formals[0] if formals else None
-    return next((v for n, v in args if n == first and n is not None), args[0][1] if args else None)
+    own = [v for n, v in args if n == first] if first is not None else []
+    return next((v for v in own if v is not MISSING), own[0] if own else args[0][1] if args else None)
 
 
 def part_method(sess, generic, value):

@@ -161,6 +161,15 @@ class REnv:
     def __repr__(self):
         return "R_GlobalEnv" if self.frame is None else "REnv"
 
+    @property
+    def label(self):
+        """What search() shows for an environment on the search path; None for one that never had a place there."""
+        return getattr(self.frame, "label", None)
+
+    @label.setter
+    def label(self, text):
+        self.frame.label = text
+
 
 GLOBAL_ENV = REnv()
 

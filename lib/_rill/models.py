@@ -119,6 +119,8 @@ def _eval_variable(sess, expr, columns):
     try:
         return sess.evaluate(expr)
     except RError as err:
+        if err.bare:
+            raise
         if err.call is None:
             err.call = Lang(sym("eval"), [(None, sym("predvars")), (None, sym("data")), (None, sym("env"))])
         if err.frames is not None:
