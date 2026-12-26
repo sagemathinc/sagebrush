@@ -2339,7 +2339,7 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
     show("perms([2 4 6])"), show("perms(int8([1 2]))"), show("size(perms(1:8))"), show("size(perms(int8(1:9)))"), msg("perms(1:9)"), msg("perms(1:1000)"), show("perms('ab')"),
     "[r, l] = xcorr([1 2 3], [0 1 2]); disp(mat2str([r; l]))", "[r, l] = xcorr([1 0 0], [0 1 0]); [~, k] = max(r); disp(l(k))",
     "disp(mat2str(xcorr([1 2 3], 'unbiased'), 5))", "r = xcorr([1i 2], [1 1i]); disp(mat2str([real(r); imag(r)]))", "[r, l] = xcorr([1 2], 3); disp(mat2str([r; l]))",
-    "r = xcorr([1 2 3]', [1 1 1]'); disp(mat2str(size(r)))", msg("xcorr([1 2; 3 4])"), msg("xcorr([1 2 3], [1 2], 'biased')"), msg("xcorr(int8([1 2]))"), msg("xcorr([1 2], 1e9)"), msg("xcorr([], [], 5)"),
+    "r = xcorr([1 2 3]', [1 1 1]'); disp(mat2str(size(r)))", msg("xcorr([1 2; 3 4])"), msg("xcorr([1 2 3], [1 2], 'biased')"), msg("xcorr(int8([1 2]))"), "try, xcorr([1 2], 1e12); disp('ran'), catch err, disp(err.identifier), end", "r = xcorr([1 2], 600000); disp(mat2str([numel(r) sum(r) r(600001)]))", "disp(sum(xcorr(ones(1, 6000))))", msg("xcorr([], [], 5)"),
     "[n, d] = rat(pi); disp([n d])", "[n, d] = rat([0.75 -0.5 Inf NaN 2]); disp(mat2str([n; d]))", "[n, d] = rat(0.333, 0.01); disp([n d])", msg("rat(0.5)"),
     msg("[n, d] = rat(pi, [1 2])"), msg("[n, d] = rat(pi, -1)"), "try, [n, d] = rat(pi, 0); disp('ran'), catch err, disp(err.message(1:31)), end", "[n, d] = rat(0.5, 0); disp([n d])",
     "disp(mat2str(xcorr(1e80 * [1 2 3], 'normalized') * 14, 12))", "disp(mat2str(xcorr(1e-100 * [1 2 3], 'normalized') * 14, 12))", msg("xcorr([0 0], 'normalized')"),
@@ -2351,7 +2351,7 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
     "[3 4 4.6667 4 3]", "[1 0 2;0 -1 0]", "[0 0 2 5 2 0 0;-3 -2 -1 0 1 2 3]",
     "[5 1]", "xcorr of a matrix (the correlations of all its columns) is not supported in Sagebrush; give it vectors.",
     "xcorr: with scaleopt 'biased', x and y must have the same length.", "xcorr of int8 input is not supported; it takes double or single vectors.",
-    "xcorr at 2000000001 lags is not supported in Sagebrush: at most 1000000.", "xcorr of empty vectors is not supported in Sagebrush.",
+    "MATLAB:nomem", "[1200001 9 5]", "36000000", "xcorr of empty vectors is not supported in Sagebrush.",
     "355   113", "[3 -1 1 0 2;4 2 0 0 1]", "1     3",
     "rat with one output (the continued fraction as text) is not supported in Sagebrush; use [N, D] = rat(X), which gives X as N./D.",
     "rat: tol must be a real nonnegative scalar.", "rat: tol must be a real nonnegative scalar.", "rat: the tolerance 0 cannot be", "1     2",
@@ -2362,15 +2362,22 @@ test("perms and xcorr are made within their limits, and refused past them", () =
   const { spawnSync } = require("node:child_process");
   const tryIt = (e: string) => `try, x = ${e}; disp(mat2str(size(x))), catch err, m = err.message; disp(['refused: ' m(1:min(numel(m), 24))]), end`;
   const code = [
-    tryIt("perms(1:8)"), tryIt("perms(int8(1:9))"), tryIt("perms('abcdefghi')"), tryIt("perms(1:9)"), tryIt("perms(1:1e5)"),
-    tryIt("xcorr([1 2], 499999)"), tryIt("xcorr([1 2], 500000)"), tryIt("xcorr([], [], 1e9)"), tryIt("xcorr(ones(1, 3000))"), tryIt("xcorr(ones(1, 4000))"),
+    tryIt("perms(1:8)"), tryIt("perms(int8(1:9))"), tryIt("perms('abcdefghi')"), tryIt("perms(1:9)"), tryIt("perms(1:1e5)"), tryIt("xcorr([1 2], 499999)"),
   ].join("\n");
-  const r = spawnSync(process.execPath, [MATLAB_HEAP, require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
-    { encoding: "utf8", timeout: 120000 });
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s !== ""), [
+  const free = [
+    tryIt("xcorr([1 2], 499999)"), tryIt("xcorr([1 2], 500000)"), tryIt("xcorr([1 2], 1e10)"), tryIt("xcorr([], [], 1e9)"), tryIt("xcorr(ones(1, 3000))"), tryIt("xcorr(ones(1, 4000))"),
+  ].join("\n");
+  const run = (heap: string[], text: string) => {
+    const r = spawnSync(process.execPath, [...heap, require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", text],
+      { encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.split("\n").map((l: string) => l.trim()).filter((l: string) => l !== "");
+  };
+  assert.deepEqual(run([MATLAB_HEAP], code), [
     "[40320 8]", "[362880 9]", "refused: perms of 9 elements is n", "refused: perms of 9 elements is n", "refused: perms of 100000 elements",
-    "[1 999999]", "refused: xcorr at 1000001 lags is", "refused: xcorr of empty vectors i", "[1 5999]", "refused: xcorr of vectors of 4000"]);
+    "refused: Not enough memory for th"]);
+  assert.deepEqual(run([], free), [
+    "[1 999999]", "[1 1000001]", "refused: Not enough memory for th", "refused: xcorr of empty vectors i", "[1 5999]", "[1 7999]"]);
 });
 
 test("end inside a function call within an index is the enclosing indexed variable's: x(min(end, 5)), A(end, min(end, 2)), and y's in x(y(end))", () => {

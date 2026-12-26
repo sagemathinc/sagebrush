@@ -1,6 +1,6 @@
 """MATLAB's data analysis and signal functions, for lib/_matlab.py: filter,
-conv2 and filter2, gradient and del2, detrend, cov and corrcoef, prctile and
-quantile, and the moving-window statistics.  Each registers a built-in in
+conv2 and filter2, xcorr, gradient and del2, detrend, cov and corrcoef,
+prctile and quantile, and the moving-window statistics.  Each registers a built-in in
 _matlab's table (_bs/_bi), the same way lib/_matlab.py's do.  An option these
 do not implement is refused with an error, never ignored.
 """
@@ -381,6 +381,93 @@ def del2_(U, *h):
 
 
 # ------------------------------------------------------------------ detrend
+
+# (the arrays of one xcorr per element of the longer vector: the padded vectors, their scaled copies and the engine's)
+_XCORR_ELEMENT = 8
+
+
+@_bi("xcorr")
+def xcorr_(nargout, x, *args):
+    """xcorr as its page describes for vectors: r(m) = sum over n of x(n+m) conj(y(n)), the
+    shorter vector padded with zeros, at lags -maxlag..maxlag (N - 1 by default, N the
+    longer length), with scaleopt 'none', 'biased' (r/N), 'unbiased' (r/(N - |m|)) or
+    'normalized' (or 'coeff': r over the zero-lag autocorrelations' geometric mean, so an
+    autocorrelation is 1 at lag 0); [r, lags] gives the lags too. r is oriented as x"""
+    args = list(args)
+    scale = "none"
+    if args and _istext(args[-1]):
+        scale = _text(args.pop()).lower()
+        scale = {"coeff": "normalized"}.get(scale, scale)
+        if scale not in ("none", "biased", "unbiased", "normalized"):
+            raise _err("xcorr: scaleopt must be 'none', 'biased', 'unbiased' or 'normalized'.")
+    y = None
+    maxlag = None
+    if args and _m._numel(args[0]) > 1 or (args and len(args) == 2):
+        y = args.pop(0)
+    if args:
+        maxlag = _m._int_arg(args.pop(0), "maximum lag")
+        if maxlag < 0:
+            raise _err("xcorr: the maximum lag must be a nonnegative integer.")
+    if args:
+        raise _err("xcorr: too many input arguments.")
+    for v in (x, y):
+        if v is None:
+            continue
+        c = _m.class_(v)
+        if c not in ("double", "single", "logical"):
+            raise _err("xcorr of %s input is not supported; it takes double or single vectors." % c)
+        d = _m._dims(v)
+        if len(d) > 2 or (d[0] > 1 and d[1] > 1):
+            raise _err("xcorr of a matrix (the correlations of all its columns) is not supported in Sagebrush; give it vectors.")
+    X = _m._farr(x).reshape(-1).astype(np.complex128 if _m._farr(x).dtype.kind == "c" else np.float64)
+    Y = X if y is None else _m._farr(y).reshape(-1)
+    if Y.dtype.kind == "c" and X.dtype.kind != "c":
+        X = X.astype(np.complex128)
+    N = max(X.size, Y.size)
+    if scale != "none" and y is not None and X.size != Y.size:
+        raise _err("xcorr: with scaleopt '%s', x and y must have the same length." % scale)
+    if N == 0:
+        raise _err("xcorr of empty vectors is not supported in Sagebrush.")
+    L = N - 1 if maxlag is None else maxlag
+    cplx = X.dtype.kind == "c" or Y.dtype.kind == "c"
+    M = min(L, N - 1)  # (past the longer length every product is with a padded zero)
+    # (per lag: r, its scaled copy and the result; the lags and their copy; the counts of 'unbiased' and what comes of
+    # them. Per lag up to M: x with its zeros, the engine's copy and its sums)
+    per = 3 + (2 if nargout >= 2 else 0) + (6 if scale == "unbiased" else 0)
+    _m._admit_bytes((16 if cplx else 8) * (per * (2 * L + 1) + 3 * (2 * M + 1) + _XCORR_ELEMENT * N), "xcorr at %d lags" % (2 * L + 1))
+    Xp = np.concatenate([X, np.zeros(N - X.size, dtype=X.dtype)])
+    Yp = np.concatenate([Y, np.zeros(N - Y.size, dtype=Y.dtype)])
+    if scale == "normalized":
+        # (normalized: x and y each scaled by its largest magnitude first, so that the
+        # scale cancels exactly and the energies can't overflow or underflow)
+        sx = float(np.max(np.abs(Xp)))
+        sy = float(np.max(np.abs(Yp)))
+        if sx == 0 or sy == 0 or not (_math.isfinite(sx) and _math.isfinite(sy)):
+            raise _err("xcorr: 'normalized' needs vectors that are finite and not all zero.")
+        Xp = Xp / sx
+        Yp = Yp / sy
+    out = np.zeros(2 * L + 1, dtype=np.complex128 if cplx else np.float64)
+    if np.all(np.isfinite(Xp)) and np.all(np.isfinite(Yp)):
+        out[L - M:L + M + 1] = np.correlate(np.concatenate([np.zeros(M), Xp, np.zeros(M)]), Yp, "valid")
+    else:  # (without the zeros at the ends: 0*Inf is NaN)
+        for m in range(-M, M + 1):
+            out[m + L] = np.sum(Xp[m:] * np.conj(Yp[:N - m])) if m >= 0 else np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
+    if scale == "biased":
+        out = out / N
+    elif scale == "unbiased":
+        lags_abs = np.abs(np.arange(-L, L + 1))
+        out = np.where(lags_abs < N, out / np.maximum(N - lags_abs, 1), 0)
+    elif scale == "normalized":
+        out = out / _math.sqrt(float(np.sum(np.abs(Xp) ** 2)) * float(np.sum(np.abs(Yp) ** 2)))
+    if out.dtype.kind == "c" and not np.any(out.imag):
+        out = out.real
+    cls = "single" if "single" in (_m.class_(x), _m.class_(y) if y is not None else "double") else "double"
+    col = _m._dims(x)[1] == 1 and _m._dims(x)[0] > 1
+    r = _m._finish(out.reshape((1, -1)) if col else out.reshape((-1, 1)), cls)
+    if nargout < 2:
+        return r
+    return [r, _m._box(np.arange(-L, L + 1, dtype=np.float64).reshape((-1, 1)))]
+
 
 @_bs("detrend")
 def detrend_(x, *args):
