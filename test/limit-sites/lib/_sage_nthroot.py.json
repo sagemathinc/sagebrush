@@ -1,0 +1,75 @@
+{
+ "lib/_sage_nthroot.py :: _constant_root :: raise NotImplementedError(\"n-th roots in %r are not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "an unsupported kind of ring or ideal, not a cap"
+ },
+ "lib/_sage_nthroot.py :: _floor_by_powers :: while _power_exceeds(t, n, m, k, P): #0": {
+  "class": "none",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the name of a comparison of a power with a number, not a cap"
+ },
+ "lib/_sage_nthroot.py :: _floor_by_powers :: while not _power_exceeds(t + 1, n, m, k, P): #0": {
+  "class": "none",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the name of a comparison of a power with a number, not a cap"
+ },
+ "lib/_sage_nthroot.py :: _fraction_root :: raise NotImplementedError(\"n-th roots in %r are not available in sagebrush yet\" % (f.parent(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "an unsupported kind of ring or ideal, not a cap"
+ },
+ "lib/_sage_nthroot.py :: _minimal_polynomial :: if 200 * size > limit: #0": {
+  "class": "2",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true
+ },
+ "lib/_sage_nthroot.py :: _minimal_polynomial :: limit, size = _capacity.heap_figure() // 4, 0 #0": {
+  "class": "2",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true
+ },
+ "lib/_sage_nthroot.py :: _minimal_polynomial :: raise _memguard.memory_guard(\"The radical of an ideal with more than %d points, counted with multiplicity\" % k, 400 * size, limit, \"one ideal\") #0": {
+  "class": "2",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true
+ },
+ "lib/_sage_nthroot.py :: _power_exceeds :: def _power_exceeds(t, n, m, k, w): #0": {
+  "class": "none",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the name of a comparison of a power with a number, not a cap"
+ },
+ "lib/_sage_nthroot.py :: ideal_radical :: raise NotImplementedError(\"radical for an ideal over %r is not available in sagebrush yet\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "an unsupported kind of ring or ideal, not a cap"
+ },
+ "lib/_sage_nthroot.py :: poly_radical :: raise NotImplementedError(\"the radical of a polynomial over %r is not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "an unsupported kind of ring or ideal, not a cap"
+ },
+ "lib/_sage_nthroot.py :: poly_root :: raise NotImplementedError(\"n-th roots of polynomials over %r are not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "an unsupported kind of ring or ideal, not a cap"
+ }
+}
