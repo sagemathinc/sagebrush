@@ -8987,7 +8987,10 @@ lim = limit
 
 
 def _decide(c):
-    """True or False when the engine proves the constant relation c, else None."""
+    """True or False when the engine proves the constant relation c, else None.
+    I beside a plain number is compared at once: c is True or False then."""
+    if isinstance(c, bool):
+        return c
     r = _call("decide", c._s)[0]
     return True if r == "1" else False if r == "0" else None
 
