@@ -659,10 +659,10 @@ def _defers(s, o):
         # (coefficients with fractions; x of k[y][x] beside a series in x over k[x,y] or k[x][y], the series
         # variable: the common ring, by the names of the variables)
         return False
-    if type(f).__name__ == "_TowerPolynomial" and (_series_base(B) or (f._ring._field or f is not o) and f._ring._name == s._R._name
+    if type(f).__name__ == "_TowerPolynomial" and (f._ring._name == s._R._name and (_series_base(B) or f._ring._field or f is not o)
                                                    or type(B).__name__ == "_TowerRing" and sorted(_levels(B)) == sorted(_levels(f._ring))):
         # (y of k[x][y] beside a series in y over k[[x]], y/x beside one in y over k[x] or one over k[x][y]: a ring of
-        # series holds both)
+        # series holds both; not z of k[x][z] beside a series in x over k[[y]], a polynomial over the series)
         return False
     if known and (
             type(B).__name__ == "_FractionField"
