@@ -524,5 +524,337 @@
     "tags": [
       "polynomials"
     ]
+  },
+  {
+    "name": "ChebyshevT",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The Chebyshev polynomial of the first kind.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); ChebyshevT(5);",
+        "expected": "16*x^5 - 20*x^3 + 5*x\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "ChebyshevFirst",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The Chebyshev polynomial of the first kind, as ChebyshevT.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); ChebyshevFirst(4);",
+        "expected": "8*x^4 - 8*x^2 + 1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "ChebyshevU",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The Chebyshev polynomial of the second kind of degree n - 1.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); ChebyshevU(5);",
+        "expected": "16*x^4 - 12*x^2 + 1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "ChebyshevSecond",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The Chebyshev polynomial of the second kind of degree n - 1, as ChebyshevU.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); ChebyshevSecond(4);",
+        "expected": "8*x^3 - 4*x\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "HermitePolynomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The Hermite polynomial with the leading coefficient 2^n.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); HermitePolynomial(4);",
+        "expected": "16*x^4 - 48*x^2 + 12\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "LegendrePolynomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The Legendre polynomial of degree n.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Rationals()); LegendrePolynomial(4);",
+        "expected": "35/8*x^4 - 15/4*x^2 + 3/8\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "LaguerrePolynomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <FldRatElt> a) -> RngUPolElt",
+    "summary": "The (generalized) Laguerre polynomial of degree n; a is 0 if left out.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Rationals()); LaguerrePolynomial(3); LaguerrePolynomial(3, 1);",
+        "expected": "-1/6*x^3 + 3/2*x^2 - 3*x + 1\n-1/6*x^3 + 2*x^2 - 6*x + 4\n"
+      }
+    ],
+    "differs": [
+      "A real parameter is not supported yet."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "GegenbauerPolynomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <FldRatElt> a) -> RngUPolElt",
+    "summary": "The Gegenbauer polynomial of degree n with the parameter a.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Rationals()); GegenbauerPolynomial(3, 2);",
+        "expected": "32*x^3 - 12*x\n"
+      }
+    ],
+    "differs": [
+      "A real parameter is not supported yet."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "BernoulliPolynomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The Bernoulli polynomial of degree n.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Rationals()); BernoulliPolynomial(4);",
+        "expected": "x^4 - 2*x^3 + x^2 - 1/30\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "DicksonFirst",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngElt> a) -> RngUPolElt",
+    "summary": "The Dickson polynomial of the first kind with the parameter a.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); DicksonFirst(4, 2);",
+        "expected": "x^4 - 8*x^2 + 8\n"
+      }
+    ],
+    "differs": [
+      "A parameter that is neither an integer nor a rational is not supported yet."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "DicksonSecond",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngElt> a) -> RngUPolElt",
+    "summary": "The Dickson polynomial of the second kind with the parameter a.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); DicksonSecond(4, 2);",
+        "expected": "x^4 - 6*x^2 + 4\n"
+      }
+    ],
+    "differs": [
+      "A parameter that is neither an integer nor a rational is not supported yet."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "CyclotomicPolynomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The polynomial whose roots are the primitive n-th roots of unity.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); CyclotomicPolynomial(12);",
+        "expected": "x^4 - x^2 + 1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "SwinnertonDyerPolynomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngUPolElt",
+    "summary": "The polynomial whose roots are the sums of the square roots, with all signs, of the first n primes.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); SwinnertonDyerPolynomial(3);",
+        "expected": "x^8 - 40*x^6 + 352*x^4 - 960*x^2 + 576\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "LeadingMonomial",
+    "kind": "function",
+    "signature": "(<RngMPolElt> f) -> RngMPolElt",
+    "summary": "The first monomial of a polynomial in several variables.",
+    "examples": [
+      {
+        "code": "P<x, y> := PolynomialRing(Rationals(), 2); LeadingMonomial(3*x*y + x^2);",
+        "expected": "x^2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "Content",
+    "kind": "function",
+    "signature": "(<RngPolElt> f) -> RngElt",
+    "summary": "The greatest common divisor of the coefficients of f; 1 over a field.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); Content(4*x^2 + 6);",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "PrimitivePart",
+    "kind": "function",
+    "signature": "(<RngPolElt> f) -> RngPolElt",
+    "summary": "f divided by its content.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); PrimitivePart(4*x^2 + 6);",
+        "expected": "2*x^2 + 3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "ContentAndPrimitivePart",
+    "kind": "function",
+    "signature": "(<RngPolElt> f) -> RngElt, RngPolElt",
+    "summary": "The content of f, and f divided by it.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); ContentAndPrimitivePart(4*x + 6);",
+        "expected": "2 2*x + 3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "Contpp",
+    "kind": "function",
+    "signature": "(<RngPolElt> f) -> RngElt, RngPolElt",
+    "summary": "The content of f, and f divided by it, as ContentAndPrimitivePart.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); Contpp(4*x + 6);",
+        "expected": "2 2*x + 3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
   }
 ]

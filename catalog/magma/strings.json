@@ -154,5 +154,41 @@
     "tags": [
       "strings and printing"
     ]
+  },
+  {
+    "name": "Join",
+    "kind": "function",
+    "signature": "(<SeqEnum> S, <MonStgElt> t) -> MonStgElt",
+    "summary": "The strings of a sequence with t between them.",
+    "examples": [
+      {
+        "code": "Join([\"a\", \"b\", \"c\"], \", \");",
+        "expected": "a, b, c\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "Regexp",
+    "kind": "function",
+    "signature": "(<MonStgElt> R, <MonStgElt> S) -> BoolElt, MonStgElt, SeqEnum",
+    "summary": "Whether the regular expression R matches a part of S; that part, and what the brackets matched.",
+    "examples": [
+      {
+        "code": "Regexp(\"([a-z]+)=([0-9]+)\", \"abc=12\");",
+        "expected": "true abc=12 [ abc, 12 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "strings"
+    ]
   }
 ]

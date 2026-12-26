@@ -42,7 +42,7 @@ TABLE = {
     "NullspaceMatrix": (["matrices"], "A matrix whose rows form a basis of the solutions of v * A = 0."),
     "Adjoint": (["matrices"], "The transpose of the cofactor matrix of a square matrix A."),
     "IsConsistent": (["matrices"], "Whether X * A = B has a solution. A unique solution and the left kernel of A are also returned."),
-    "Submatrix": (["matrices"], "A block of a matrix, by its top left entry and its size."),
+    "Submatrix": (["matrices"], "A block of a matrix, by its top left entry and its size, or by its rows and columns."),
     "Subsets": (["sequences and sets"], "The set of the subsets of a set, or of those of a given size."),
     "Sym": (["structures"], "The symmetric group on 1 .. n, whose elements are permutations."),
     "DihedralGroup": (["structures"], "The dihedral group of order 2n as permutations of 1 .. n."),
@@ -67,7 +67,7 @@ TABLE = {
     "Ngens": (["structures"], "The number of generators of a permutation group, an abelian group or a vector space."),
     "ConjugacyClasses": (["structures"], "The conjugacy classes of a symmetric group: tuples <order, length, representative>, printed as a table."),
     "IsIsomorphic": (["structures"], "Whether two quadratic fields, or the symmetric and dihedral groups, are isomorphic (the isomorphism itself is not given)."),
-    "Identity": (["structures"], "The identity element of a group."),
+    "Identity": (["structures"], "The identity of a group, or the 1 of a ring."),
     # structures and types
     "Integers": (["structures"], "The ring of integers; Integers(m), the integers modulo m; Integers(K), a number field's maximal order."),
     "IntegerRing": (["structures"], "The ring of integers (the same as Integers())."),
@@ -151,7 +151,7 @@ TABLE = {
     "Append": (["sequences and sets"], "A sequence with one more element at the end."),
     "Include": (["sequences and sets"], "A set or sequence with an element added (if not already there)."),
     "Multiplicity": (["sequences and sets"], "How many times an element occurs in a multiset."),
-    "Explode": (["sequences and sets"], "A sequence's elements as separate values, one per assigned name."),
+    "Explode": (["sequences and sets"], "The elements of a sequence, list or tuple as separate values, one per assigned name."),
     "Exclude": (["sequences and sets"], "A set or sequence with an element removed."),
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
     "Insert": (["sequences and sets"], "A sequence with an element inserted at position i."),
@@ -179,7 +179,7 @@ TABLE = {
     "Monomials": (["polynomials"], "The monomials of f in descending lexicographic order, each with coefficient one."),
     "LeadingTerm": (["polynomials"], "The first term of a nonzero multivariate polynomial in lexicographic order, including its coefficient."),
     "GroebnerBasis": (["polynomials"], "The reduced lexicographic Gröbner basis of the polynomial ideal I."),
-    "Degree": (["polynomials", "finite fields"], "The degree of a polynomial (total degree in several variables) or field. Degree(E, k) gives the degree over the subfield k."),
+    "Degree": (["polynomials", "finite fields"], "The degree of a polynomial (total degree in several variables, or the one in a variable: Degree(f, x)) or field. Degree(E, k) gives the degree over the subfield k."),
     "Coefficients": (["polynomials"], "The coefficients in ascending degree for one variable, or nonzero coefficients in descending lexicographic order for several variables."),
     "Coefficient": (["polynomials"], "The coefficient of x^i in a polynomial."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
@@ -390,6 +390,48 @@ TABLE = {
     "IsIndependent": (["matrices"], "Whether the vectors of S are linearly independent."),
     "Support": (["matrices"], "The places of the entries of v that aren't 0."),
     "Weight": (["matrices"], "The number of entries of v that aren't 0."),
+    "RowSubmatrix": (["matrices"], "k rows of A from the i-th on; without k, the first i rows."),
+    "ColumnSubmatrix": (["matrices"], "k columns of A from the i-th on; without k, the first i columns."),
+    "RowSubmatrixRange": (["matrices"], "The rows i to j of A."),
+    "ColumnSubmatrixRange": (["matrices"], "The columns i to j of A."),
+    "SubmatrixRange": (["matrices"], "The rows i to p and the columns j to q of A."),
+    "Minor": (["matrices"], "The determinant of A without its row i and column j, or of the rows and columns that two sequences name."),
+    "Cofactor": (["matrices"], "The minor of a square matrix at row i and column j, with its sign."),
+    "Cofactors": (["matrices"], "The cofactors of A column by column; with a second argument k, the signed k by k minors."),
+    "ChebyshevT": (["polynomials"], "The Chebyshev polynomial of the first kind."),
+    "ChebyshevFirst": (["polynomials"], "The Chebyshev polynomial of the first kind, as ChebyshevT."),
+    "ChebyshevU": (["polynomials"], "The Chebyshev polynomial of the second kind of degree n - 1."),
+    "ChebyshevSecond": (["polynomials"], "The Chebyshev polynomial of the second kind of degree n - 1, as ChebyshevU."),
+    "HermitePolynomial": (["polynomials"], "The Hermite polynomial with the leading coefficient 2^n."),
+    "LegendrePolynomial": (["polynomials"], "The Legendre polynomial of degree n."),
+    "LaguerrePolynomial": (["polynomials"], "The (generalized) Laguerre polynomial of degree n; a is 0 if left out."),
+    "GegenbauerPolynomial": (["polynomials"], "The Gegenbauer polynomial of degree n with the parameter a."),
+    "BernoulliPolynomial": (["polynomials"], "The Bernoulli polynomial of degree n."),
+    "DicksonFirst": (["polynomials"], "The Dickson polynomial of the first kind with the parameter a."),
+    "DicksonSecond": (["polynomials"], "The Dickson polynomial of the second kind with the parameter a."),
+    "CyclotomicPolynomial": (["polynomials"], "The polynomial whose roots are the primitive n-th roots of unity."),
+    "SwinnertonDyerPolynomial": (["polynomials"], "The polynomial whose roots are the sums of the square roots, with all signs, of the first n primes."),
+    "LeadingMonomial": (["polynomials"], "The first monomial of a polynomial in several variables."),
+    "Content": (["polynomials"], "The greatest common divisor of the coefficients of f; 1 over a field."),
+    "PrimitivePart": (["polynomials"], "f divided by its content."),
+    "ContentAndPrimitivePart": (["polynomials"], "The content of f, and f divided by it."),
+    "Contpp": (["polynomials"], "The content of f, and f divided by it, as ContentAndPrimitivePart."),
+    "IsComplete": (["sets"], "Whether each entry of a sequence is defined."),
+    "ChangeUniverse": (["sets"], "A sequence or set with its elements coerced into U; also ChangeUniverse(~S, U)."),
+    "IndexedSetToSequence": (["sets"], "The sequence of the elements of an indexed set."),
+    "Isetseq": (["sets"], "The sequence of the elements of an indexed set, as IndexedSetToSequence."),
+    "IndexedSetToSet": (["sets"], "The set of the elements of an indexed set."),
+    "Isetset": (["sets"], "The set of the elements of an indexed set, as IndexedSetToSet."),
+    "SetToIndexedSet": (["sets"], "The indexed set of the elements of a set."),
+    "ParallelSort": (["sets"], "Sort S and put T in the same order."),
+    "Join": (["strings"], "The strings of a sequence with t between them."),
+    "Regexp": (["strings"], "Whether the regular expression R matches a part of S; that part, and what the brackets matched."),
+    "Category": (["structures"], "The type of a value, as Type."),
+    "Id": (["structures"], "The identity of a group, or the 1 of a ring."),
+    "One": (["structures"], "The 1 of a ring."),
+    "Invariants": (["structures"], "The orders, each a divisor of the next, of cyclic groups whose product is the abelian group G."),
+    "AbelianInvariants": (["structures"], "The invariants of an abelian group, as Invariants."),
+    "Exponent": (["structures"], "The least e > 0 with g^e = 1 for each g in G."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1838,6 +1880,142 @@ false""",
     "Weight": """\
 > V := VectorSpace(GF(5), 3); Weight(V![0, 2, 5]);
 1""",
+    "RowSubmatrix": """\
+> RowSubmatrix(Matrix(3, 2, [1, 2, 3, 4, 5, 6]), 2, 2);
+[3 4]
+[5 6]""",
+    "ColumnSubmatrix": """\
+> ColumnSubmatrix(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), 2);
+[1 2]
+[4 5]""",
+    "RowSubmatrixRange": """\
+> RowSubmatrixRange(Matrix(3, 2, [1, 2, 3, 4, 5, 6]), 2, 3);
+[3 4]
+[5 6]""",
+    "ColumnSubmatrixRange": """\
+> ColumnSubmatrixRange(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), 2, 3);
+[2 3]
+[5 6]""",
+    "SubmatrixRange": """\
+> SubmatrixRange(Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]), 1, 2, 2, 3);
+[2 3]
+[5 6]""",
+    "Minor": """\
+> A := Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 10]); Minor(A, 1, 1); Minor(A, [1, 2], [1, 3]);
+2
+-6""",
+    "Cofactor": """\
+> Cofactor(Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 10]), 1, 2);
+2""",
+    "Cofactors": """\
+> Cofactors(Matrix(2, 2, [1, 2, 3, 4]));
+[ 4, -2, -3, 1 ]""",
+    "ChebyshevT": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevT(5);
+16*x^5 - 20*x^3 + 5*x""",
+    "ChebyshevFirst": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevFirst(4);
+8*x^4 - 8*x^2 + 1""",
+    "ChebyshevU": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevU(5);
+16*x^4 - 12*x^2 + 1""",
+    "ChebyshevSecond": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevSecond(4);
+8*x^3 - 4*x""",
+    "HermitePolynomial": """\
+> P<x> := PolynomialRing(Integers()); HermitePolynomial(4);
+16*x^4 - 48*x^2 + 12""",
+    "LegendrePolynomial": """\
+> P<x> := PolynomialRing(Rationals()); LegendrePolynomial(4);
+35/8*x^4 - 15/4*x^2 + 3/8""",
+    "LaguerrePolynomial": """\
+> P<x> := PolynomialRing(Rationals()); LaguerrePolynomial(3); LaguerrePolynomial(3, 1);
+-1/6*x^3 + 3/2*x^2 - 3*x + 1
+-1/6*x^3 + 2*x^2 - 6*x + 4""",
+    "GegenbauerPolynomial": """\
+> P<x> := PolynomialRing(Rationals()); GegenbauerPolynomial(3, 2);
+32*x^3 - 12*x""",
+    "BernoulliPolynomial": """\
+> P<x> := PolynomialRing(Rationals()); BernoulliPolynomial(4);
+x^4 - 2*x^3 + x^2 - 1/30""",
+    "DicksonFirst": """\
+> P<x> := PolynomialRing(Integers()); DicksonFirst(4, 2);
+x^4 - 8*x^2 + 8""",
+    "DicksonSecond": """\
+> P<x> := PolynomialRing(Integers()); DicksonSecond(4, 2);
+x^4 - 6*x^2 + 4""",
+    "CyclotomicPolynomial": """\
+> P<x> := PolynomialRing(Integers()); CyclotomicPolynomial(12);
+x^4 - x^2 + 1""",
+    "SwinnertonDyerPolynomial": """\
+> P<x> := PolynomialRing(Integers()); SwinnertonDyerPolynomial(3);
+x^8 - 40*x^6 + 352*x^4 - 960*x^2 + 576""",
+    "LeadingMonomial": """\
+> P<x, y> := PolynomialRing(Rationals(), 2); LeadingMonomial(3*x*y + x^2);
+x^2""",
+    "Content": """\
+> P<x> := PolynomialRing(Integers()); Content(4*x^2 + 6);
+2""",
+    "PrimitivePart": """\
+> P<x> := PolynomialRing(Integers()); PrimitivePart(4*x^2 + 6);
+2*x^2 + 3""",
+    "ContentAndPrimitivePart": """\
+> P<x> := PolynomialRing(Integers()); ContentAndPrimitivePart(4*x + 6);
+2 2*x + 3""",
+    "Contpp": """\
+> P<x> := PolynomialRing(Integers()); Contpp(4*x + 6);
+2 2*x + 3""",
+    "IsComplete": """\
+> S := [1, 2]; S[4] := 1; IsComplete(S);
+false""",
+    "ChangeUniverse": """\
+> ChangeUniverse([1, 7], GF(3));
+[ 1, 1 ]""",
+    "IndexedSetToSequence": """\
+> IndexedSetToSequence({@ 3, 1 @});
+[ 3, 1 ]""",
+    "Isetseq": """\
+> Isetseq({@ 3, 1 @});
+[ 3, 1 ]""",
+    "IndexedSetToSet": """\
+> IndexedSetToSet({@ 3, 1 @});
+{ 1, 3 }""",
+    "Isetset": """\
+> Isetset({@ 3, 1 @});
+{ 1, 3 }""",
+    "SetToIndexedSet": """\
+> SetToIndexedSet({1, 2});
+{@ 1, 2 @}""",
+    "ParallelSort": """\
+> S := [3, 1, 2]; T := ["c", "a", "b"]; ParallelSort(~S, ~T); S; T;
+[ 1, 2, 3 ]
+[ a, b, c ]""",
+    "Join": """\
+> Join(["a", "b", "c"], ", ");
+a, b, c""",
+    "Regexp": """\
+> Regexp("([a-z]+)=([0-9]+)", "abc=12");
+true abc=12 [ abc, 12 ]""",
+    "Category": """\
+> Category(1/2);
+FldRatElt""",
+    "Id": """\
+> Id(AbelianGroup([2, 3])); Id(Integers());
+0
+1""",
+    "One": """\
+> One(GF(5));
+1""",
+    "Invariants": """\
+> Invariants(AbelianGroup([6, 4]));
+[ 2, 12 ]""",
+    "AbelianInvariants": """\
+> AbelianInvariants(AbelianGroup([6, 4]));
+[ 2, 12 ]""",
+    "Exponent": """\
+> Exponent(AbelianGroup([6, 4])); Exponent(Sym(5));
+12
+60""",
 }
 
 
@@ -1864,6 +2042,8 @@ SIGNATURES = {
                                 "> Solution(Matrix(Integers(), 2, 2, [2, 0, 0, 2]), Vector(Integers(), [2, 4]));\n(1 2)"),
     },
     "Submatrix": {
+        "Mtrx, SeqEnum, SeqEnum": ("The rows and columns of a matrix that two sequences name.",
+                                   "> Submatrix(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), [2], [3, 1]);\n[6 4]"),
         "Mtrx, RngIntElt, RngIntElt, RngIntElt, RngIntElt": ("The p by q block of a matrix whose top left entry is in row i, column j.",
                                                              "> Submatrix(Matrix(Integers(), 2, 3, [1, 2, 3, 4, 5, 6]), 1, 2, 2, 2);\n[2 3]\n[5 6]"),
     },
@@ -1941,9 +2121,6 @@ SIGNATURES = {
     "ConjugacyClasses": {
         "GrpPerm": ("A symmetric group's conjugacy classes, one for each cycle type, by the order of their elements, then their length.",
                     "> #ConjugacyClasses(Sym(5));\n7"),
-    },
-    "Identity": {
-        "GrpPerm": ("The identity permutation of a symmetric group.", "> Order(Identity(Sym(5)));\n1"),
     },
     "Polynomial": {
         "SeqEnum": ("The polynomial over the universe of Q with coefficients Q, constant term first.",

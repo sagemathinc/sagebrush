@@ -440,7 +440,7 @@
     "name": "Submatrix",
     "kind": "function",
     "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j, <RngIntElt> p, <RngIntElt> q) -> Mtrx",
-    "summary": "The p by q block of the matrix A whose top left entry is A[i][j].",
+    "summary": "The p by q block of the matrix A whose top left entry is A[i][j]; Submatrix(A, I, J), the rows I and the columns J of A.",
     "examples": [
       {
         "code": "C := Matrix(Integers(), 3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]); Submatrix(C, 2, 2, 2, 2);",
@@ -715,10 +715,8 @@
         "expected": "[ -3, -6, -3 ]\n"
       }
     ],
-    "differs": [
-      "Only positive orders up to the smaller matrix dimension are supported."
-    ],
-    "status": "partial",
+    "differs": [],
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "matrices"
@@ -1695,6 +1693,150 @@
       {
         "code": "V := VectorSpace(GF(5), 3); Weight(V![0, 2, 5]);",
         "expected": "1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RowSubmatrix",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> k) -> Mtrx",
+    "summary": "k rows of A from the i-th on; without k, the first i rows.",
+    "examples": [
+      {
+        "code": "RowSubmatrix(Matrix(3, 2, [1, 2, 3, 4, 5, 6]), 2, 2);",
+        "expected": "[3 4]\n[5 6]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ColumnSubmatrix",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> k) -> Mtrx",
+    "summary": "k columns of A from the i-th on; without k, the first i columns.",
+    "examples": [
+      {
+        "code": "ColumnSubmatrix(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), 2);",
+        "expected": "[1 2]\n[4 5]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RowSubmatrixRange",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "The rows i to j of A.",
+    "examples": [
+      {
+        "code": "RowSubmatrixRange(Matrix(3, 2, [1, 2, 3, 4, 5, 6]), 2, 3);",
+        "expected": "[3 4]\n[5 6]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ColumnSubmatrixRange",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "The columns i to j of A.",
+    "examples": [
+      {
+        "code": "ColumnSubmatrixRange(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), 2, 3);",
+        "expected": "[2 3]\n[5 6]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "SubmatrixRange",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j, <RngIntElt> p, <RngIntElt> q) -> Mtrx",
+    "summary": "The rows i to p and the columns j to q of A.",
+    "examples": [
+      {
+        "code": "SubmatrixRange(Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]), 1, 2, 2, 3);",
+        "expected": "[2 3]\n[5 6]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Minor",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Any> i, <Any> j) -> RngElt",
+    "summary": "The determinant of A without its row i and column j, or of the rows and columns that two sequences name.",
+    "examples": [
+      {
+        "code": "A := Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 10]); Minor(A, 1, 1); Minor(A, [1, 2], [1, 3]);",
+        "expected": "2\n-6\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Cofactor",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j) -> RngElt",
+    "summary": "The minor of a square matrix at row i and column j, with its sign.",
+    "examples": [
+      {
+        "code": "Cofactor(Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 10]), 1, 2);",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Cofactors",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "The cofactors of A column by column; with a second argument k, the signed k by k minors.",
+    "examples": [
+      {
+        "code": "Cofactors(Matrix(2, 2, [1, 2, 3, 4]));",
+        "expected": "[ 4, -2, -3, 1 ]\n"
       }
     ],
     "differs": [],

@@ -3462,6 +3462,9 @@ def _index(s, i, pos=None):
                     # outside it, CORR-451-2)
                     raise MagmaError("Illegal null sequence", "'[]'", True, pos)
             _admit_selection(i, n, pos, lambda k, j: MagmaError("Sequence element not defined", "'[]'", True, pos))
+            if isinstance(s, MRange) and isinstance(i, MRange) and i.c == 1 and i.size() and 1 <= min(i.a, i.b) and max(i.a, i.b) <= n:
+                import _magma_families
+                return _magma_families.part_of_range(s, i)
             holes = isinstance(i, MRange) and i.c == 1
             out = []
             for j in i:
@@ -3683,7 +3686,8 @@ def _matrix_assign(M, path, val, pos):
     elif kind == "idx" and len(path) == 2 and path[1][0] == "idx":
         idx = [i, path[1][1]]
     elif kind == "idx" and len(path) == 1 and _int_index(i):
-        raise MagmaError("assigning a row of a matrix is not supported yet", ":=", False, pos)
+        import _magma_families
+        return _magma_families.with_row(M, i, val, pos)
     elif kind == "idx" and not _int_index(i):
         raise MagmaError("Bad matrix row index type", ":=", False, pos)
     else:
@@ -7114,6 +7118,10 @@ def _subset(a, b, pos=None, op="subset"):
         return r if op == "subset" else not r
     if isinstance(a, MSet) and isinstance(b, MSet) and a.kind == "set" and b.kind == "multi":
         b = MSet(b.items)  # (a set is in a multiset that has its elements)
+    if isinstance(a, (MSeq, MRange)) or isinstance(b, (MSeq, MRange)):
+        import _magma_families
+        r = _magma_families.subset(a, b, op, pos)
+        return r if op == "subset" else not r
     larger = isinstance(a, MSet) and isinstance(b, MSet) and len(a) > len(b) and (
         _matrix_algebra(a) is not None or _matrix_algebra(b) is not None)
     _, _, a, b, _ = _set_operands(op, a, b, pos, "Arguments 1 and 2 have incompatible universal sets")
@@ -10696,14 +10704,6 @@ def TotalDegree(f):
     return _mpoly_arg("TotalDegree", f)._magma_degree()
 
 
-def Terms(f):
-    return _mpoly_arg("Terms", f).terms()
-
-
-def Monomials(f):
-    return _mpoly_arg("Monomials", f).monomials()
-
-
 def LeadingTerm(f):
     return _mpoly_arg("LeadingTerm", f).leading_term()
 
@@ -10716,6 +10716,9 @@ def GroebnerBasis(I):
 
 def Degree(f, sub=None):
     if sub is not None:
+        if not isinstance(f, _MFinField):
+            import _magma_families
+            return _magma_families.degree_in(f, sub)
         if not isinstance(f, _MFinField) or not isinstance(sub, _MFinField):
             raise _fferr("Degree with these arguments is not supported yet", "Degree")
         if not _ff_is_subfield(sub, f, "Degree"):
@@ -12689,10 +12692,15 @@ _CALL_POS_NAMES = frozenset((
     "AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn "
     "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct "
     "BasisElement BasisMatrix Complement Coordinates ExtendBasis Generic IsIndependent Support Weight "
+    "AbelianInvariants Category BernoulliPolynomial ChangeUniverse ChebyshevFirst ChebyshevSecond ChebyshevT ChebyshevU Cofactor Cofactors "
+    "ColumnSubmatrix ColumnSubmatrixRange Content ContentAndPrimitivePart Contpp Minor SubmatrixRange CyclotomicPolynomial DicksonFirst "
+    "DicksonSecond Explode Exponent GegenbauerPolynomial HermitePolynomial Id Identity IndexedSetToSequence IndexedSetToSet Invariants IsComplete "
+    "Isetseq Isetset Join LaguerrePolynomial LeadingMonomial LegendrePolynomial Minor Monomials One ParallelSort PrimitivePart Regexp "
+    "RowSubmatrix RowSubmatrixRange SetToIndexedSet SwinnertonDyerPolynomial Terms "
     "Image Order Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond "
     "CartesianPower CartesianProduct Component NumberOfComponents Prune Rep Representative AssociativeArray Keys IsEmpty Universe Remove Exclude IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries "
     "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random "
-    "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
+    "Alt Append Center Degree ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
     "Abs DivisorSigma Floor Gamma0 IsPrime Seqint "
@@ -14848,6 +14856,8 @@ def Reverse(s):
             raise _bad_types("Reverse", (s,))  # (Reverse(~L) takes a sequence only, as Magma's)
         return MList(reversed(s))
     _complete(s, "Reverse", "Sequence 1 must be complete")
+    if isinstance(s, MRange) and s.size():
+        return MRange(s.b, s.a, -s.c)
     t = _as_seq(s)
     t.reverse()
     return t
@@ -15021,19 +15031,9 @@ def _declared(s):
         u, (_MFinField, _MResRing, _MFFPolyRing, _MMRing, _MVectorSpace, _MOrder, MSet, MSeq, MRange)) or _is_perm_group(u)) else None
 
 
-def Explode(s):
-    """The entries of a dense sequence as separate return values."""
-    if not isinstance(s, (MSeq, MRange)):
-        raise MagmaError("Explode of this object is not supported yet", "'Explode'")
-    n = s.size() if isinstance(s, MRange) else len(s)
-    if n > _COLLECT_MAX:
-        raise _collect_refusal()
-    if not n or isinstance(s, MSeq) and any(x is _UNDEF for x in s):
-        raise MagmaError("Explode of an empty or incomplete sequence is not supported yet", "'Explode'")
-    return _multi(s)
-
-
 def Eltseq(x):
+    if isinstance(x, str):
+        return MSeq(list(x), Strings())
     if isinstance(x, _sfrac.QuotientElement):
         return MSeq([_qelt(_Fraction(c)) for c in x.lift().list()], _QQ)
     if isinstance(x, _AbElt):
@@ -17144,6 +17144,14 @@ def _solution(A, w):
     return _MVector((x if base is _sa.QQ else int(x) for x in v), base)
 
 
+@_signature("Submatrix", "Mtrx", "SeqEnum", "SeqEnum", ret="Mtrx")
+def _submatrix(A, I, J):
+    import _magma_families
+    if not all(isinstance(s, MRange) or all(map(_int, s)) and _declared(s) in (None, _ZZ) for s in (I, J)):
+        raise _bad_types("Submatrix", (A, I, J))
+    return _magma_families.submatrix(A, I, J)
+
+
 @_signature("Submatrix", "Mtrx", "RngIntElt", "RngIntElt", "RngIntElt", "RngIntElt", ret="Mtrx")
 def _submatrix(A, i, j, p, q):
     """The p by q submatrix of A whose top left entry is A[i][j]."""
@@ -17572,10 +17580,12 @@ def Prune(*args):
 
 
 def _everyday(name, forms=False):
-    """The intrinsic `name` of lib/_magma_everyday.py, or lib/_magma_forms.py, loaded at the first call of one of them."""
+    """The intrinsic `name` of lib/_magma_everyday.py, or lib/_magma_forms.py, _magma_spaces.py or _magma_families.py, loaded at the first call of one of them."""
     def intrinsic(*args):
         if forms == "spaces":
             import _magma_spaces as lib
+        elif forms == "families":
+            import _magma_families as lib
         elif forms:
             import _magma_forms as lib
         else:
@@ -17608,6 +17618,12 @@ IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular Nu
     globals()[_name] = _everyday(_name)
 for _name in "BasisElement BasisMatrix Complement Coordinates ExtendBasis Generic IsIndependent Support Weight".split():
     globals()[_name] = _everyday(_name, "spaces")
+for _name in """AbelianInvariants Category BernoulliPolynomial ChangeUniverse ChebyshevFirst ChebyshevSecond ChebyshevT ChebyshevU Cofactor Cofactors
+ColumnSubmatrix ColumnSubmatrixRange Content ContentAndPrimitivePart Contpp Minor SubmatrixRange CyclotomicPolynomial DicksonFirst
+DicksonSecond Explode Exponent GegenbauerPolynomial HermitePolynomial Id Identity IndexedSetToSequence IndexedSetToSet Invariants IsComplete
+Isetseq Isetset Join LaguerrePolynomial LeadingMonomial LegendrePolynomial Minor Monomials One ParallelSort PrimitivePart Regexp
+RowSubmatrix RowSubmatrixRange SetToIndexedSet SwinnertonDyerPolynomial Terms""".split():
+    globals()[_name] = _everyday(_name, "families")
 for _name in """Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation
 InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors
 PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond""".split():
@@ -18403,6 +18419,9 @@ def _ffmat_assign(M, path, val, pos):
         idx = [i, path[1][1]]
     elif kind == "idx" and not _int_index(i):
         raise MagmaError("Bad matrix row index type", ":=", False, pos)
+    elif kind == "idx" and len(path) == 1:
+        import _magma_families
+        return _magma_families.with_row(M, i, val, pos)
     else:
         raise MagmaError("assigning a row or a block of a matrix is not supported yet", ":=", False, pos)
     for v, n, what in zip(idx, (M.nrows(), M.ncols()), ("row", "column")):
@@ -18560,7 +18579,7 @@ _FF_SIGS = {
     # (a polynomial over a finite field: NumberField's own message; anything else over one: Bad argument types)
     "NumberField": lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly),
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFMatSpace))) or None,
-    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFVec))), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1, "IsPrime": _P1,
+    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFVec))) or (len(a) == 2 and isinstance(a[0], _MMPoly)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1, "IsPrime": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)
     "Universe": lambda a: (len(a) == 1 and (isinstance(_fixed_universe(a[0]), (_MPairUniverse, _MFFPolyRing, _MFFMatSpace)) or
@@ -18574,7 +18593,7 @@ _FF_SIGS = {
     "IsUnit": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFMat)) or None,
     "Matrix": lambda a: True if a and isinstance(a[-1], _MFFMat) and len(a) <= 2 else _ff_matrix_sig(a),
     "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1,
-    "Submatrix": lambda a: len(a) == 5 and isinstance(a[0], _MFFMat),
+    "Submatrix": lambda a: len(a) in (3, 5) and isinstance(a[0], _MFFMat),
     "Minors": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat),
     "BlockMatrix": lambda a: len(a) == 3 and isinstance(a[2], MSeq) and isinstance(_held(2), _MFFMat),
     "HorizontalJoin": _M2, "VerticalJoin": _M2, "DirectSum": _M2, "IsConsistent": _M2,
@@ -18633,6 +18652,12 @@ for _n in "BasisElement BasisMatrix Complement Coordinates ExtendBasis Generic I
 for _n in ("ElementToSequence HasFiniteOrder Image Interpolation InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm "
            "MultisetToSet Multisets Order PrimaryInvariantFactors PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset").split():
     _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_forms.py says what it doesn't take)
+
+
+for _n in ("ChangeUniverse Cofactor Cofactors ColumnSubmatrix ColumnSubmatrixRange Content ContentAndPrimitivePart Contpp Degree DicksonFirst DicksonSecond "
+           "Category Explode Id Identity IndexedSetToSequence IndexedSetToSet IsComplete Isetseq Isetset LeadingMonomial Minor Monomials One ParallelSort PrimitivePart RowSubmatrix "
+           "RowSubmatrixRange SubmatrixRange SetToIndexedSet Terms").split():
+    _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_families.py says what it doesn't take)
 
 
 # Intrinsics that take any values, whatever they hold, and those that only
@@ -19631,12 +19656,6 @@ def IsIsomorphic(A, B):
     raise MagmaError("IsIsomorphic of a %s and a %s is not supported yet" % (_type_of(A), _type_of(B)), "'IsIsomorphic'")
 
 
-@_signature("Identity", "GrpPerm", ret="GrpPermElt")
-def _identity(G):
-    """The identity element of the group G."""
-    return G._identity()
-
-
 # ------------------------------------------------------------------ argument guard
 
 # Python and Sage read the string "7" as 7 and true as 1, where Magma's
@@ -19647,7 +19666,9 @@ _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
-             "Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": {1}, "Remove": {1}, "Prune": {0},
+             "Split": None, "Substring": {0}, "StringToCode": {0}, "Eltseq": {0}, "ElementToSequence": {0}, "Regexp": {0, 1}, "Join": None, "ChangeUniverse": {0}, "Explode": {0},
+             "IsComplete": {0}, "ParallelSort": None, "Category": None, "IndexedSetToSequence": {0}, "IndexedSetToSet": {0}, "Isetseq": {0},
+             "Isetset": {0}, "SetToIndexedSet": {0}, "IsDefined": {1}, "Remove": {1}, "Prune": {0},
              "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"

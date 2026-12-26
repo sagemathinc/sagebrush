@@ -275,9 +275,14 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
 export const CALL_POS = new Set(("AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn " +
   "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct " +
   "BasisElement BasisMatrix Complement Coordinates ExtendBasis Generic IsIndependent Support Weight " +
+  "AbelianInvariants Category BernoulliPolynomial ChangeUniverse ChebyshevFirst ChebyshevSecond ChebyshevT ChebyshevU Cofactor Cofactors " +
+  "ColumnSubmatrix ColumnSubmatrixRange Content ContentAndPrimitivePart Contpp Minor SubmatrixRange CyclotomicPolynomial DicksonFirst " +
+  "DicksonSecond Explode Exponent GegenbauerPolynomial HermitePolynomial Id Identity IndexedSetToSequence IndexedSetToSet Invariants IsComplete " +
+  "Isetseq Isetset Join LaguerrePolynomial LeadingMonomial LegendrePolynomial Minor Monomials One ParallelSort PrimitivePart Regexp " +
+  "RowSubmatrix RowSubmatrixRange SetToIndexedSet SwinnertonDyerPolynomial Terms " +
   "Image Order Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond " +
   "CartesianPower CartesianProduct Component NumberOfComponents Prune Rep Representative AssociativeArray Keys IsEmpty Universe Remove Exclude IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries " +
-  "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
+  "Alt Append Center Degree ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
   "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +

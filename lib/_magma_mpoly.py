@@ -119,7 +119,7 @@ class _MMRing(_MMValue):
 class _MMPoly(_MMValue):
     _intrinsics = _COMMON | frozenset((
         "Parent Degree TotalDegree Terms Monomials Coefficients LeadingTerm Evaluate "
-        "Derivative Factorization Factorisation IsZero IsOne").split())
+        "Derivative Factorization Factorisation IsZero IsOne LeadingMonomial Content PrimitivePart ContentAndPrimitivePart Contpp").split())
 
     def __init__(self, R, p):
         # A generator needs only its index. Never retain a rank-sized

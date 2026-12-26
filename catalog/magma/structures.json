@@ -550,8 +550,8 @@
   {
     "name": "Identity",
     "kind": "function",
-    "signature": "(<GrpPerm> G) -> GrpPermElt",
-    "summary": "The identity element of a symmetric group.",
+    "signature": "(<Grp> G) -> GrpElt",
+    "summary": "The identity of a group, or the 1 of a ring, as Id.",
     "examples": [
       {
         "code": "G := Sym(3); Identity(G);",
@@ -682,6 +682,118 @@
     ],
     "differs": [],
     "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Category",
+    "kind": "function",
+    "signature": "(<Any> x) -> Cat",
+    "summary": "The type of a value, as Type.",
+    "examples": [
+      {
+        "code": "Category(1/2);",
+        "expected": "FldRatElt\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Id",
+    "kind": "function",
+    "signature": "(<Str> G) -> Elt",
+    "summary": "The identity of a group, or the 1 of a ring.",
+    "examples": [
+      {
+        "code": "Id(AbelianGroup([2, 3])); Id(Integers());",
+        "expected": "0\n1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "One",
+    "kind": "function",
+    "signature": "(<Rng> R) -> RngElt",
+    "summary": "The 1 of a ring.",
+    "examples": [
+      {
+        "code": "One(GF(5));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "One of an abelian group is not supported yet: Magma's is its element [1, ..., 1], not its identity."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Invariants",
+    "kind": "function",
+    "signature": "(<GrpAb> G) -> SeqEnum",
+    "summary": "The orders, each a divisor of the next, of cyclic groups whose product is the abelian group G.",
+    "examples": [
+      {
+        "code": "Invariants(AbelianGroup([6, 4]));",
+        "expected": "[ 2, 12 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "AbelianInvariants",
+    "kind": "function",
+    "signature": "(<GrpAb> G) -> SeqEnum",
+    "summary": "The invariants of an abelian group, as Invariants.",
+    "examples": [
+      {
+        "code": "AbelianInvariants(AbelianGroup([6, 4]));",
+        "expected": "[ 2, 12 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Exponent",
+    "kind": "function",
+    "signature": "(<Grp> G) -> RngIntElt",
+    "summary": "The least e > 0 with g^e = 1 for each g in G.",
+    "examples": [
+      {
+        "code": "Exponent(AbelianGroup([6, 4])); Exponent(Sym(5));",
+        "expected": "12\n60\n"
+      }
+    ],
+    "differs": [
+      "A group that is neither abelian, symmetric nor alternating, of order above 100000, is not supported yet."
+    ],
+    "status": "partial",
     "upstream_version": "Magma 2.18",
     "tags": [
       "structures"

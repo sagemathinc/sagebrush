@@ -41,7 +41,7 @@
     "name": "Degree",
     "kind": "function",
     "signature": "(<RngMPolElt> f) -> RngIntElt",
-    "summary": "The largest total degree of a term in the multivariate polynomial f.",
+    "summary": "The largest total degree of a term in the multivariate polynomial f; Degree(f, x) and Degree(f, i), the degree in one variable.",
     "examples": [
       {
         "code": "P<x,y> := PolynomialRing(Rationals(), 2); f := x^2*y + 3*x*y^2 - 1; Degree(f);",

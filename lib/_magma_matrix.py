@@ -205,8 +205,13 @@ def Minors(A, k):
     for each choice of columns the last rows first."""
     base, M = _matrix_data("Minors", A)
     m, n = M.nrows(), M.ncols()
-    if not _int(k) or not 1 <= k <= min(m, n):
-        raise MagmaError("Minors of this size is not supported yet", "'Minors'")
+    if not _int(k):
+        raise _bad_types("Minors", (A, k))
+    if k < 0:
+        raise _arg_error("Minors", "Minor dimension must be non-negative")
+    if k == 0 or k > min(m, n):
+        ring = _base_ring("BaseRing", A)
+        return MSeq([_m._coerce(ring, 1)] if k == 0 else [], ring)
     count = _math.comb(m, k) * _math.comb(n, k)
     if count > _COLLECT_MAX:
         raise _collect_refusal()

@@ -329,7 +329,7 @@
     "name": "Explode",
     "kind": "function",
     "signature": "(<SeqEnum> Q) -> ...",
-    "summary": "The elements of the sequence Q as separate return values, for a multiple assignment.",
+    "summary": "The elements of a sequence, list or tuple as separate return values, for a multiple assignment.",
     "examples": [
       {
         "code": "a, b := Explode([1, 2]); a; b;",
