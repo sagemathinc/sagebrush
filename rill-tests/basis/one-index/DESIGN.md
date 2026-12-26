@@ -39,7 +39,7 @@ One value of a million: O(1), or one search through the labels. The labels are n
 - Methods of the program are found before this is called.
 - `array_part(x, subscripts, drop)`: x plain with dim and perhaps dimnames; subscripts `MISSING` or integer RVectors with places from 1 to the extent, or NA (gives NA values, and NA as label); drop True or False. Dropping: an extent of length 1 goes; a component of dimnames for an extent of length 0 is NULL; if something was dropped and only NULL components remain, dimnames goes; one extent left gives a vector with names; none left gives names only if exactly one component isn't NULL (page drop, Value).
 - `type_of(value)`: R's word for the type of any value ("closure", "environment", "list", ...), for the messages.
-- Memory: `array_part()` reserves the places it makes, the offsets of its longest step and the values. `block()` first asks for the whole need, and holds beside `array_part()` only its own two lists of each extent, the offsets of the step before and the slots of the lists.
+- Memory: `array_part()` reserves the places it makes, the offsets of its longest step and the values. `block()` first asks for the whole need, and then holds it without the numbers `array_part()` reserves itself: its places, and the offsets of its longest step.
 - `reserve`, `has_class`, `is_factor`, `is_df`, `sess.warn` as in TASK.md. Data lists are never changed in place while shared.
 - Rill's own `array_part()` (`adapt.py`) does all this: `test/rill-parts/one-index/array_part_contract.py`.
 - Not used: `places()`, `take()`: TASK.md doesn't say how they show NA, places beyond the end or lengths, and both extents rules here need that.

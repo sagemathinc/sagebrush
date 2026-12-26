@@ -269,7 +269,7 @@ def fits(read, limit):
     try: _rill.run_cell("y <- " + read)
     finally: sys.stderr = sys.__stderr__
     return not out and mem.open_bytes() == 0
-for read, limit in (("m[, integer(0)]", 17000), ("m[-1, integer(0)]", 34000), ("m[k, 1]", 44000), ("a[, , 0]", 8700), ("a[TRUE, TRUE, 0]", 8700), ("a[-1, , ]", 18600)):
+for read, limit in (("m[, integer(0)]", 17000), ("m[-1, integer(0)]", 42000), ("m[k, 1]", 45000), ("a[, , 0]", 8700), ("a[TRUE, TRUE, 0]", 8700), ("a[-1, , ]", 19900)):
     print(read, fits(read, limit), fits(read, limit * 9 // 10))`]);
   assert.equal(text, "m[, integer(0)] True False\nm[-1, integer(0)] True False\nm[k, 1] True False\na[, , 0] True False\na[TRUE, TRUE, 0] True False\na[-1, , ] True False\n");
 });

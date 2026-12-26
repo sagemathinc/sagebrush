@@ -121,6 +121,8 @@ def _by_part(sess, call, args, refused):
     vectors with other attributes.  refused: what a step of an assignment (names(m[1:2]) <- v) isn't done for."""
     if _assigning(call):
         raise NotSupported(refused)
+    if args[0][1] is MISSING:
+        raise RError("argument is missing, with no default")        # ("["(, 1), R 4.5.3)
     cls = (getattr(args[0][1], "attrs", None) or {}).get("class")
     for name in cls.data if isinstance(cls, RVector) else ():
         # (Rill doesn't call a program's own methods for `[` yet; its value is never replaced by another)
