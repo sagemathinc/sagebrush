@@ -43,8 +43,12 @@ LIB = os.path.join(ROOT, "lib")
 OUT = os.path.join(LIB, "_sage_names.py")
 
 
+# the modules not named as Sage's that supply names of its session too
+SHARED = ("_interact", "_pyjs_docsearch")
+
+
 def is_sage_module(m):
-    return m.startswith(("_sage_", "sage_")) and m not in ("sage_all", "_sage_names", "_sage_complex", "_sage_cc53", "_sage_log53")
+    return m in SHARED or m.startswith(("_sage_", "sage_")) and m not in ("sage_all", "_sage_names", "_sage_complex", "_sage_cc53", "_sage_log53")
 
 
 def parse(m):

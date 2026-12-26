@@ -19,11 +19,6 @@
   "owner": "sage kernel",
   "reason": "the Tate pairing of P with a multiple of P when every GF(p)-point of the curve is a multiple of P (needs a point over an extension field): unsupported, not a cap"
  },
- "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.__call__ :: raise NotImplementedError(\"the points of %s over %s are not available in Sagebrush yet\" % (self, t)) #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "E(K) for a field K other than the curve's own: the points over an extension are not listed yet; unsupported, not a cap"
- },
  "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.change_ring :: raise NotImplementedError(\"change_ring of an elliptic curve over %s to %s is not available in Sagebrush yet\" #0": {
   "class": "coverage",
   "owner": "sage kernel",

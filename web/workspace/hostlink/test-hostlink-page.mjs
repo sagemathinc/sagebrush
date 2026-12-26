@@ -843,7 +843,9 @@ try {
     }
     // (written while nobody was signed in: as the first account is seen here it's marked, and only an answer or a sign-out deletes it)
     {
-      signedIn = false; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await A.until(`window.ready === true`, 10_000);
+      // (a page asks by itself who is signed in: its answer read, so that it changes nothing in the middle of what follows)
+      const itsOwn = () => A.until(`window.ready === true && !h.asking()`, 10_000);
+      signedIn = false; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await itsOwn();
       await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]);
       const mark = () => A.ev(`localStorage.getItem("sb-global-whose")`), was = await mark(), one = await A.ev(`h.seen("acct-1")`), first = [await mark(), await dbs()];
       const two = await A.ev(`h.seen("acct-2", true)`), then = [await mark(), await dbs()];
@@ -858,7 +860,7 @@ try {
       const state = async () => [await A.ev(`h.waits()`), await mark(), await A.ev(`localStorage.getItem("sb-hosts-owner")`), await dbs()].join();
       await put([{ id: "a", rec: {}, got: 1 }]); await full();
       const in1 = await A.ev(`h.seen("acct-5")`), s1 = await state(), in2 = await A.ev(`h.seen("acct-5")`), s2 = await state();
-      const m2 = A.loads; await A.send("Page.reload", {}); await settle(A, m2); await A.until(`window.ready === true`, 10_000);
+      const m2 = A.loads; await A.send("Page.reload", {}); await settle(A, m2); await itsOwn();
       await A.ev(`h.seen("acct-5")`); const s3 = await state();
       ok(in1[0] === "in" && in2[0] === "in" && s1 === "true,,,true" && s2 === s1 && s3 === "true,1,acct-5,true", "G-8: no room to mark it: it waits all the same, and the next page marks it", [in1, s1, in2, s2, s3]);
       await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]); await full(); await A.ev(`h.seen("acct-5")`); await A.ev(`h.answered()`);
@@ -871,7 +873,7 @@ try {
       const lost = async () => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); };
       const rows = () => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.transaction.abort(); }; q.onerror = () => r(0); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").count(); c.onsuccess = () => { q.result.close(); r(c.result); }; }; })`);
       // (with room for the mark again)
-      const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await A.until(`window.ready === true`, 10_000);
+      const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await itsOwn();
       for (const who of ["acct-1", "acct-2"]) {
         await lost(); const got = await A.ev(`h.seen("${who}", true)`), now = [await mark(), await rows()];
         ok(got[0] === "in" && got[1] === who && now.join() === "1,1", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
@@ -879,7 +881,7 @@ try {
       for (const who of [null, "acct-2"]) {
         await lost(); await A.ev(`o.reading("late")`); const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows();
         ok(got[0] === "unsure" && n === 2, `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n]);
-        const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await A.until(`window.ready === true`, 10_000);
+        const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await itsOwn();
       }
       await A.ev(`h.forget()`);
       signedIn = true;
