@@ -441,6 +441,34 @@ try {
     const c = await chat(), there = await ev(BUTTON), t = await tag(SUMMARY);
     ok("LO-sign-out-failed", site.me !== null && !said().includes(SUMMARY) && (may === 200 ? there && /^Not sent/.test(t) : !there && c.hint === NOW && /can't be used here now/.test(t)), may === 200 ? "a sign-out that fails: nothing went meanwhile, and once the site says yes again it's there, the message not sent" : "...while the site can't say whether they may: not offered, though it was before", { c, there, t, said: said() });
   }
+  // (one the page itself stops: a file beside the chat can't be saved, so the page isn't left and the site isn't asked)
+  {
+    signIn("a"); site.may = () => ({ may: true }); site.out = { ms: 0, ok: true, held: null };
+    await fresh();
+    await say("wait 4000 or so"); await say(SUMMARY);
+    const FILES = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser")`, ROW = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.path === "/kept.txt")`, EDIT = `[...document.querySelectorAll("#artifacts textarea")].find((t) => t.getClientRects().length)`;
+    await until(`!!${FILES}`);
+    await ev(`${FILES}.createByPerson("/kept.txt", new TextEncoder().encode("a first line\\n")).then(() => true)`);
+    await until(`!!${ROW}`);
+    await ev(`(${ROW}.click(), true)`);
+    const PEN = `[...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.textContent === "✎ Edit")`;
+    await until(`!!${PEN}`);
+    await ev(`(${PEN}.click(), true)`);
+    await until(`!!${EDIT}`);
+    // (this browser's files take nothing more, so neither the file nor a copy of it)
+    await ev(`(() => { window.__here = true; const full = () => { throw new DOMException("full", "QuotaExceededError"); }; const db = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (s, mode, o) { if (mode === "readwrite" && this.name !== "sagebrush-agents-chats") full(); return db.call(this, s, mode, o); }; const t = ${EDIT}; t.focus(); t.setSelectionRange(0, 0); return true; })()`);
+    await send("Input.insertText", { text: "typed with no room " });
+    await sleep(300); site.asked.length = 0;
+    // (the site's answer held back: what waits goes on its new yes alone, not on the one from before the sign-out)
+    let yes; site.hold = new Promise((r) => (yes = r));
+    await signOut();
+    const stopped = await until(`[...document.querySelectorAll("#artifacts .pane-bar button")].some((b) => b.textContent === "Close without keeping")`, 8000), p0 = await chat();
+    await until(`document.getElementById("stop").hidden`, 9000); await sleep(600);
+    const over = await chat(), early = said().includes(SUMMARY), asks = tokenAsks().length;
+    site.hold = null; yes();
+    ok("LO-sign-out-stopped-asked", !over.busy && !early && asks >= 1 && /Queued/.test(over.log), "  ...its turn ends while the site is asked anew, unanswered: nothing goes", { over, early, asks });
+    ok("LO-sign-out-stopped", stopped && /Queued/.test(p0.log) && await until(`document.getElementById("log").innerText.includes("frame: ${SUMMARY}")`, 9000) && !site.asked.some((x) => /logout/.test(x)) && await ev(`window.__here === true`) && await ev(BUTTON), "Sign out, stopped by the page as a file beside the chat can't be saved: the page stays, the site isn't asked to sign out, and what waits goes once it has said yes", { stopped, p0, now: await chat(), bar: await ev(`document.querySelector("#artifacts .pane-bar")?.innerText`), said: said(), asked: site.asked });
+  }
   // (Sign out everywhere…, refused: the page stays. The turn ends meanwhile, and what waits isn't sent before the site's yes)
   for (const may of [200, 503]) {
     signIn("a"); site.me.sign_out_everywhere = true; site.may = () => ({ may: true });
@@ -485,7 +513,25 @@ try {
     const went = done ? (await sleep(4500), said().includes(SUMMARY)) : await until(`document.getElementById("log").innerText.includes("frame: ${SUMMARY}")`, 9000), after = await chat();
     ok("LO-sign-out-tab", !was && !c.busy && /Queued/.test(c.log) && went === !done && (done ? after.hint === NOW : true), done ? "Sign out in another tab: this one's turn ends at once, and what waits isn't sent, before the answer or after" : "...one that fails there: nothing goes till it is over, then it goes on here with the site's yes", { was, c, went, after, asked: site.asked.slice(asked) });
   }
-  await send("Target.closeTarget", { targetId });
+  // (…one whose tab is closed before the site's answer: nobody says how it ended. Asked by itself once a sign-out begun
+  //  that long ago counts for none, a good minute later: that timer is kept here, and run with the clock moved on by its time)
+  {
+    let over; signIn("a"); site.out = { ms: 0, ok: false, held: new Promise((r) => (over = r)) };
+    await fresh();
+    await ev(`(() => { const set = window.setTimeout; window.__later = []; window.setTimeout = (f, ms, ...a) => (ms > 50000 && ms < 90000 ? (__later.push({ f, ms }), 0) : set(f, ms, ...a)); return true; })()`);
+    await say("wait a while"); await say(SUMMARY);
+    await other.send("Page.navigate", { url: `${PROD}/agents/?speed=20&ui=next&chat&t=closed` });
+    await other.until(`location.search.endsWith("t=closed") && ${READY} && !!document.querySelector('#acctslot .sbacct-btn')`, 30000); await sleep(1000);
+    await signOut(other);
+    for (let i = 0; i < 100 && !site.asked.includes("POST /auth/logout"); i++) await sleep(50);
+    await send("Target.closeTarget", { targetId });
+    await sleep(1000);
+    over(); await sleep(1500);
+    const w = await chat(), s0 = said().includes(SUMMARY), kept = await ev(`({ timers: __later.length, begun: localStorage.getItem("sb-hosts-leaving") !== null })`);
+    await ev(`(() => { const last = __later.at(-1), now = Date.now; if (last) { Date.now = () => now() + last.ms; last.f(); } return true; })()`);
+    ok("LO-sign-out-closed", kept.begun && kept.timers > 0 && !s0 && !w.busy && /Queued/.test(w.log) && await until(`document.getElementById("log").innerText.includes("frame: ${SUMMARY}")`, 9000), "Sign out in another tab that is closed before the site's answer: what waits here stays, and goes a good minute later, once the site has been asked again and has said yes", { kept, s0, w, now: await chat(), said: said(), asked: site.asked });
+    site.out = { ms: 0, ok: true, held: null };
+  }
   // (another tab's, begun this moment: its word isn't here yet, but the browser has it)
   signIn("a"); site.out = { ms: 0, ok: true, held: null };
   await fresh();
@@ -495,6 +541,12 @@ try {
   const g0 = await chat();
   ok("LO-sign-out-begun", !said().includes("typed as it began") && g0.box === "typed as it began", "a sign-out that has just begun in another tab, before its word is here: nothing is sent", { g0, said: said() });
   await ev(`(localStorage.removeItem("sb-hosts-leaving"), true)`);
+  // (…>_ meanwhile: it opens no Linux, which would be of whoever is signed in after it; and does once that is over)
+  await fresh(); site.asked.length = 0;
+  await ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "a" })), document.getElementById("lp-term-btn").click(), true)`); await sleep(800);
+  const held = { button: await ev(BUTTON), panel: await ev(`!!document.querySelector(".lp-panel")`), frames: frames() };
+  await ev(`(localStorage.removeItem("sb-hosts-leaving"), document.getElementById("lp-term-btn").click(), true)`);
+  ok("LO-sign-out-terminal", held.button && !held.panel && held.frames === 0 && await until(`!!document.querySelector(".lp-panel iframe")`, 5000), ">_ pressed while a sign-out is under way: no Linux begins; pressed again once it's over, it does", { held, now: await ev(`!!document.querySelector(".lp-panel iframe")`), asked: site.asked });
   // (the site's yes to what was asked before the click)
   await ev(`(localStorage.removeItem("sb-linux-may"), true)`);
   site.hold = new Promise((r) => (release = r));
