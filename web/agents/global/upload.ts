@@ -17,9 +17,10 @@ export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; no
     const put = (n: Note) => { const k = lineKey(n), l = there.get(k); if (l) l.push(n); else there.set(k, [n]); };
     let held = 0;
     for (const n of all().values()) if (!n.archived && !n.superseded_by) { put(n); held++; }
-    const go = /^import-(\d{13})$/.exec(opts.entry ?? ""), before = go?.[1] ?? "", t = before && [...all().values()].some((n) => n.upload === before) ? before : String(now());
-    // (all of an upload's have one time: told apart by the rest of the id alone, which may come twice among thousands)
-    const here = all(), fresh = () => { for (;;) { const id = newId(Number(t)); if (!here.has(id) && !making.has(id)) return id; } };
+    const here = all(), named = new Set<unknown>(); for (const n of here.values()) named.add(n.upload);
+    // (its time is the upload's name, by which it is undone: another upload's is never taken)
+    const go = /^import-(\d{13})$/.exec(opts.entry ?? ""), before = go?.[1] ?? ""; let next = now(); while (named.has(String(next))) next++;
+    const t = before && named.has(before) ? before : String(next);
     let same = 0;
     const file: Said = { host: copy.me, name: "the browser page" }, theirs = (kind: string, description: string, body: string) => ({ author: file, ...(kind === "brief" ? { approved: hashOf(fingerprintOf({ description, body })) } : { confirmed: true }) });
     for (const [at, x] of list.entries()) {
@@ -39,7 +40,7 @@ export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; no
       if (alike) { bad(`there's the same note with other triggers, ${alike.id}`); continue; }
       if (l.length) { bad(`there's a note with the same line and other words, ${l[0].id}`); continue; }
       if (held + making.size >= NOTES_MAX) { bad(`memory holds ${held + making.size} notes, its limit`); continue; }
-      const id = fresh(), data: NoteData = { kind, description, body, imported: true, upload: t, ...(triggers.length ? { triggers } : {}), ...(name ? { name } : {}), ...(own ? theirs(kind, description, body) : {}) };
+      const id = newId(Number(t), (x) => here.has(x) || making.has(x)), data: NoteData = { kind, description, body, imported: true, upload: t, ...(triggers.length ? { triggers } : {}), ...(name ? { name } : {}), ...(own ? theirs(kind, description, body) : {}) };
       making.set(id, { at, own, make: { kind: "note", of: id, data, by: own ? "person" : {} } });
       put({ id, kind, scope: "global", description, body, triggers, name } as Note);
     }

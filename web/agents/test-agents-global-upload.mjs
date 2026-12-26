@@ -23,6 +23,15 @@ const chat = "aaaaaaaaaaaaaaaa";
   crypto.getRandomValues = function (b) { return b.length === 4 ? b.fill(n++ >> 2) : getRandomValues.call(this, b); };
   const two = (await P.call("memory.import", { notes: ["One", "Two", "Three"].map((description) => ({ kind: "fact", description })) })).result;
   const later = (await P.call("memory.import", { notes: [{ kind: "fact", description: "Four" }], entry: two.entry })).result; crypto.getRandomValues = getRandomValues;
+  // (nor two notes written, or two uploads, at one moment)
+  const at = Date.now, still = at(); n = 0; Date.now = () => still; crypto.getRandomValues = function (b) { return b.length === 4 ? b.fill(200 + (n++ >> 1)) : getRandomValues.call(this, b); };
+  const wrote = []; for (const d of ["Five", "Six"]) wrote.push((await P.call("memory.write", { kind: "fact", description: d })).result);
+  const ups = []; for (const d of ["Seven", "Eight"]) ups.push((await P.call("memory.import", { notes: [{ kind: "fact", description: d }] })).result);
+  Date.now = at; crypto.getRandomValues = getRandomValues;
+  const is = (d) => [...P.notes.all().values()].find((x) => x.description === d);
+  ok(wrote.every((r) => r) && is("Five") && is("Six"), "two notes written at one moment with the same random part: both there", wrote);
+  const undone = await P.call("memory.undo", { entry: ups[0].entry });
+  ok(ups[0].entry !== ups[1].entry && undone.result && is("Seven").archived && !is("Eight").archived, "two uploads at one moment: one undone, the other stays", [ups, undone]);
   ok(two.made.length === 3 && new Set([...two.made, ...later.made]).size === 4 && ["One", "Two", "Three", "Four"].every((d) => [...P.notes.all().values()].some((x) => x.description === d)), "ids that come twice in an upload: each note has its own", [two, later]);
 }
 
