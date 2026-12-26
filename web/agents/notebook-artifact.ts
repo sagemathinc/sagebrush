@@ -427,9 +427,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // (whose change it is, in the notebook's TimeTravel: under sync's journal every save is a version, so the state
       //  before is there already, and this edit's save is marked; else that state is kept now, as before an agent's whole
       //  write (workspace/api.ts authoredNotebook), and this edit's save queues its version with whose it is.  An edit
-      //  that changes nothing keeps nothing)
+      //  that changes nothing keeps nothing: a line's end counts as the notebook has it, \n, but in a raw cell)
       const { set, insert, remove } = checked.edits, was = new Map<string, any>(seen.cells.map((c: any) => [c.id, c]));
-      if (!insert.length && !remove.length && set.every((c) => (c.code === undefined || c.code === was.get(c.id)?.code) && (c.type === undefined || c.type === (was.get(c.id)?.type ?? "code")))) by = null;
+      const asKept = (c: any) => ((c.type ?? was.get(c.id)?.type) === "raw" ? c.code : c.code.replace(/\r\n?/g, "\n"));
+      if (!insert.length && !remove.length && set.every((c) => (c.code === undefined || asKept(c) === was.get(c.id)?.code) && (c.type === undefined || c.type === (was.get(c.id)?.type ?? "code")))) by = null;
       const kept = { history: null as AuthoredHistory | null, mark: null as { time: string | null } | null };
       if (by) {
         const not = (why: string) => ({ ok: false as const, code: "busy" as const, why: `${why}: nothing changed` });
@@ -439,7 +440,11 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const h = ws.main && NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(docRef!, ws.main).catch(() => null) : null;
           if (!h) return not("TimeTravel isn't available in this page, so an agent's change to this notebook can't be kept in its history");
           kept.history = h;
-          // (asked again after that wait: an edit that may not be made any more keeps nothing)
+          // (asked again after that wait, with the branches' rule: an edit that may not be made any more keeps nothing.
+          //  Both are asked once more below: one refused as the state before is being kept leaves that version there)
+          if (hold) { try { (await hold())(); } catch (err) { h.close(); return { ok: false, code: "invalid", why: String((err as Error)?.message ?? err) }; } }
+          await pause("keep");
+          if (!usable()) return h.close(), closing();
           if (!may()) return h.close(), no;
           try { await h.keep(asShown(rec0), { author: by, step: "before" }); } catch (err) { h.close(); return not(`TimeTravel couldn't keep the notebook as it is before this change (${String((err as Error)?.message ?? err).slice(0, 300)})`); }
         }
@@ -472,7 +477,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           if (by && jstore) {
             const made = comp.snapshot(), meta = { author: by, step: "after" };
             if (jstore.history?.fitsCommit && !jstore.history.fitsCommit(made, rec0, meta)) throw new Error("this change with its author is too large for TimeTravel to keep and sync as one version");
-            kept.mark = jstore.authorNext(made, meta);
+            kept.mark = jstore.authorNext(made, meta, { soft: true });
           } else if (by) marked = { cells: canonical(comp.snapshot().cells.map(cellForm)), by: { author: by, step: "after" } };
           // (its save asked for at once, in the same synchronous stretch as the change: a hand-over that begins after it
           // waits for this save (its quiesce awaits the notebook's saves), so the change is saved before this pane lets go)
@@ -877,11 +882,14 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       },
       subscribe: (f: (d: unknown) => void) => inner.subscribe(f),
     };
-    // (the save of an agent's edit, the one of exactly what it made: its version is the agent's; any other lets that go)
-    const save = jstore ? jstore.save.bind(jstore) : (doc: any, o?: object) => {
+    // (the save of an agent's edit, the one of exactly what it made: its version is the agent's, also when that save fails
+    //  and is made again; any other lets that go)
+    const save = jstore ? jstore.save.bind(jstore) : async (doc: any, o?: object) => {
       const m = marked;
-      marked = null;
-      return inner.save(doc, m && m.cells === canonical(doc.cells.map(cellForm)) ? { ...o, by: m.by } : o);
+      if (!m || m.cells !== canonical(doc.cells.map(cellForm))) { marked = null; return inner.save(doc, o); }
+      const out = await inner.save(doc, { ...o, by: m.by });
+      if (marked === m && out && typeof out === "object" && out.saved) marked = null;
+      return out;
     };
     if (jstore) jstore.save = plain.save;
     const store = jstore ?? plain;

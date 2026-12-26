@@ -19,16 +19,20 @@ import { hosts, openArtifact, personIn, setHeadKey, setOpenArtifact, workspace }
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
 
-/** A connected agent's change to the notebook at `path` was made, its result's version not kept: said to the person, on the
- *  agent's running turn where there is one. */
+/** A connected agent's change to a notebook was made, its result's version not kept: said to the person, on the turn the
+ *  change came from, also once that has ended; with none known, at the page's foot. */
 let told = 0;
-export function notKept(path: string) {
-  const text = missedNotice(path), on = (t: Thread) => runningTurn(t, "agent");
-  const thread = on(current()) ? current() : state.threads.find(on), turn = thread && on(thread);
-  if (!thread || !turn) return toast(text, 12000);
+const notKept = (thread?: Thread, turnId?: string) => (path: string) => {
+  const text = missedNotice(path);
+  if (!thread || !turnId || !state.threads.includes(thread) || !thread.entries.some((e) => e.kind === "turn" && e.turn_id === turnId)) return toast(text, 12000);
   const message = `page-kept-${++told}`;
-  session.emit(thread, turn.turn_id, { type: "message_revised", message, revision: 1 });
-  session.emit(thread, turn.turn_id, { type: "text_delta", message, revision: 1, text });
+  session.emit(thread, turnId, { type: "message_revised", message, revision: 1 });
+  session.emit(thread, turnId, { type: "text_delta", message, revision: 1, text });
+};
+/** …of a change that begins now: the connected agent's running turn. */
+export function whoseTurn(): (path: string) => void {
+  const on = (t: Thread) => runningTurn(t, "agent"), thread = on(current()) ? current() : state.threads.find(on);
+  return notKept(thread, thread && on(thread)?.turn_id);
 }
 
 // An agent's edit of a notebook by cell (A12 step 1): in its chat's pane, the notebook opened there first (as a write
@@ -88,7 +92,7 @@ export async function editNotebook(e: NotebookEdit, may: () => boolean, hold?: (
   const r = await h.nb.edit(e, mayHere, hold, by);
   putFocusBack();
   if (!r.ok) throw new AgentError(r.code, r.why, r.ids ? { ids: r.ids } : {});
-  if (r.late) notKept(e.path);
+  if (r.late) notKept(thread, turnId)(e.path);
   if (shownHost() !== h) {
     h.changed = true;
     setHeadKey("");

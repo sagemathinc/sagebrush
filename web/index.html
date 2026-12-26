@@ -6489,7 +6489,7 @@ const pairAgent = (w) => (agentPairing ??= import(new URL("sagebrush-agent.js", 
   .then((m) => m.mountAgentPairing(w, { runVerbs: m.runVerbsFor(agentRuns(m, w)),
     // (its changes to a notebook, in TimeTravel: by the name the person allowed)
     author: (actor, name) => pairedAuthor(actor, name, null),
-    missed: (p) => sayNotLeft(missedNotice(p)),
+    missed: () => (p) => sayNotLeft(missedNotice(p)),
     // (a reload of this tab keeps the agent: the tab's reload record, resumed with no new Allow while the grant lasts;
     //  a new tab doesn't, unless the grant was remembered (decided Nov 19 2026))
     reload: { scope: { workspace: `sagebrush-workspace/${w.identity.workspace}`, page: location.origin + location.pathname } },
