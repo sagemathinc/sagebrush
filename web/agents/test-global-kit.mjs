@@ -40,8 +40,17 @@ const now0 = () => Date.now() + clock.ahead;
 export const browser = async (o = {}) => {
   const now = o.now ?? now0;
   const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now, most: o.most, share: o.share, tell: o.tell }), notes = openNotes(copy, now);
-  const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
+  const carry = openCarry(copy, o.laterMs), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, tell: () => o.tell?.([]), now });
   return { db, key, copy, notes, board, carry, together: openTogether(copy), tools: openTools(notes, board), call: openServe(notes, board) };
+};
+/** Tabs of one browser, which tell each other as global/index.ts has it: each as `browser`'s; `heard`: once all told is taken. */
+export const tabsOf = () => {
+  const l = [], last = new Map();
+  return {
+    open: async (o = {}) => { let x = null; x = await browser({ ...(l[0] ? { db: l[0].db, key: l[0].key } : {}), ...o, tell: (ids) => { for (const y of l) if (y !== x) last.set(y, y.copy.heard(ids).then(y.board.heard).catch(() => {})); } }); l.push(x); return x; },
+    shut: (x) => { l.splice(l.indexOf(x), 1); x.carry.stop(); x.copy.stop(); },
+    heard: async () => { for (let was; was !== [...last.values()].at(-1); ) { was = [...last.values()].at(-1); await Promise.all(last.values()); } },
+  };
 };
 export const host = (home, name) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: () => {} });
 /** A page's connection to a host, as carry.ts has it. */

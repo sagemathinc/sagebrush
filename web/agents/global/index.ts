@@ -14,14 +14,14 @@ import { openTools } from "./tools";
 export async function openGlobal() {
   const db = browserDb(), chan = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null;
   // (another tab's writes that come while this one still reads: read after)
-  const early: [string[], unknown?][] = [];
-  let heard = (ids: string[], went?: unknown) => { early.push([ids, went]); }, last: Promise<unknown> = Promise.resolve();
-  if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); else if (e.data?.went) heard([], e.data.went); };
-  const copy = await openCopy({ db, signer: signKey, tell: (ids, went) => chan?.postMessage(went ? { went } : ids) });
-  // (one after another, as they were told)
-  heard = (ids, went) => { last = last.then(async () => { const l = ids.length ? await db.get(ids) : []; copy.heard(l, ids, l.length < ids.length ? await db.went() : undefined, went); }).catch(() => {}); };
+  const early: [string[], boolean][] = [];
+  let heard = (ids: string[], afresh: boolean) => { early.push([ids, afresh]); };
+  // (a tab with an earlier version of this page says what went to make room in its own way)
+  if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string"), false); else if (e.data?.went) heard([], true); };
+  const tell = (ids: string[]) => chan?.postMessage(ids), copy = await openCopy({ db, signer: signKey, tell });
+  const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, tell: () => tell([]) });
+  heard = (ids, afresh) => { copy.heard(ids, afresh).then(board.heard).catch(() => {}); };
   for (const x of early) heard(...x);
-  const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   return {
     copy, notes, board, carry, together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
     /** whether something here was written in this browser (not what it says of its hosts by itself) */

@@ -153,7 +153,7 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   const Q = await at(), full = await reply(Q, "chat-a", 60, t), other = await reply(Q, "chat-b", 0, t);
   ok(full.isError && /60 times/.test(full.text) && !other.isError, "a page opened again: a chat that posted 60 times in this hour still can't", [full, other]);
   for (let i = 1; i < 60; i++) await reply(Q, "chat-b", i, t);
-  P.copy.heard([...Q.copy.rows()]);
+  await P.copy.heard([...Q.copy.rows()].map((r) => r.id));
   ok((await reply(P, "chat-c", 0, t)).isError && (await reply(await at(), "chat-c", 0, t)).isError && (await P.call("board.post", { thread: t, text: "Stop" })).result, "…and all of them together, in this tab, another and a new one; the person still posts");
   for (let i = 0; i < AGENT_HOUR; i++) await P.tools.call(`n-${i % 7}`, "memory_write", { kind: "fact", description: `f${i}` });
   const R = await at();

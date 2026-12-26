@@ -11,7 +11,7 @@ import { check, tempHome } from "../../host/test/kit.mjs";
 import { openCarry } from "../../host/src/global/carry.ts";
 import { codeOf, idOf } from "./global/copy.ts";
 import { EVERY, openMemory, replaced } from "./memory/data.ts";
-import { after, browser, clock, host, pair, said, settle, signer } from "./test-global-kit.mjs";
+import { after, browser, clock, host, pair, said, settle, signer, tabsOf } from "./test-global-kit.mjs";
 
 const { ok, done } = check("agents-global-data");
 const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]), ALL = new Set(["global"]);
@@ -68,14 +68,12 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
 
 // ---- a host's share of this browser is full: what is put away goes, whole, here and in the other tabs; what couldn't come is tried again
 {
-  const was = clock.ahead, tabs = [], tell = (from) => (ids, went) => { for (const x of tabs) if (x !== from()) x.copy.heard(ids.flatMap((id) => x.db.rows.get(id) ?? []), ids, undefined, went); };
-  const A = await browser({ share: 40, tell: tell(() => A) }), B = await browser({ db: A.db, key: A.key, share: 40, tell: tell(() => B) });
-  tabs.push(A, B);
+  const was = clock.ahead, tabs = tabsOf(), A = await tabs.open({ share: 40 }), B = await tabs.open({ share: 40 });
   const pairs = Array.from({ length: 20 }, (_, i) => { const a = said("note", nid(700 + i), note({ description: `away ${i}` })); return [a, said("note", a.of, note({ description: `away ${i}`, archived: true }), {}, a)]; });
   await A.copy.add(pairs.flat(), "hostA");
   clock.ahead += 25 * 3_600_000;
   const more = [1, 2, 3].map((i) => said("note", nid(800 + i), note({ description: `more ${i}` }))), had = (x) => pairs.map((p) => p.filter((r) => x.copy.get(idOf(r))).length);
-  await A.copy.add(more.slice(0, 1), "hostA");
+  await A.copy.add(more.slice(0, 1), "hostA"); await tabs.heard();
   const C = await browser({ db: A.db, key: A.key, share: 40 }), went = pairs.flat().filter((r) => !A.copy.get(idOf(r)));
   ok([A, B, C].every((x) => x.copy.ids().length === 39 && x.copy.digest() === A.copy.digest() && went.length === 2 && went.every((r) => x.copy.gone(idOf(r)))) && had(A).filter((n) => !n).length === 1 && !had(A).includes(1), "a full share: a note that was put away goes, all of it, in every tab, and stays gone in one opened later", [A, B, C].map((x) => x.copy.ids().length));
   // (what goes as something else of the same call comes)
@@ -286,7 +284,7 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   {
     const T = await browser({ db: P.db, key: P.key });
     const post = async (x, i, k, text, title) => x.copy.make("post", th(i), words(k, text, title), { conversation: chat });
-    await post(P, 7, 71, "first", "Two tabs"); await whole(7); T.copy.heard(await P.db.get(ids(7)));
+    await post(P, 7, 71, "first", "Two tabs"); await whole(7); await T.copy.heard(ids(7));
     await days(59, P.copy, T.copy); await post(T, 7, 72, "Still going"); await days(2, P.copy);
     ok(stored(7) === 2 && P.board.get(th(7))?.posts.length === 2, "written in one tab as the other clears out: the thread stays, whole, and that tab has it all", [stored(7), P.board.get(th(7))?.posts.length]);
     await P.copy.mark(ids(7), "whole"); await days(62, P.copy); const gone = [count(7), stored(7), count(7, T)]; await T.copy.make("post", th(7), words(73, "And on"), "person"); const N = await browser({ db: P.db, key: P.key });
@@ -295,11 +293,61 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
     await days(62, P.copy); await T.copy.add([said("post", th(8), words(81, "Just now", "New"))], "hostA"); await T.copy.mark(T.copy.of(th(8)).map((k) => k.id), "whole"); await T.copy.clear(); const first = [count(8, T), stored(8)]; await days(58, T.copy); const till = stored(8); await days(3, T.copy);
     ok(first.join() === "1,1" && till === 1 && !stored(8), "a tab that was away for two months: a thread that comes there is there for as long as any other", [first, till, stored(8)]);
     // (told by another tab that one went)
-    await post(P, 9, 91, "x", "Told"); await whole(9); T.copy.heard(await P.db.get(ids(9))); const l = ids(9); await days(62, P.copy); T.copy.heard(await P.db.get(l), l, await P.db.went());
+    await post(P, 9, 91, "x", "Told"); await whole(9); await T.copy.heard(ids(9)); const l = ids(9); await days(62, P.copy); await T.copy.heard(l);
     ok(!count(9) && !count(9, T) && T.copy.went(l[0]), "another tab that is told so lets it go too, and doesn't take it from a host again", [count(9), count(9, T)]);
     for (const x of [T, N]) x.copy.stop();
   }
-  P.copy.stop(); clock.ahead = was;
+  P.copy.stop();
+  // ---- two tabs that do: what one of them did, the other has as a tab opened now would
+  {
+    const tabs = tabsOf(), A = await tabs.open(), B = await tabs.open(), O = await browser(), fresh = async (f) => { const N = await browser({ db: A.db, key: A.key }), x = await f(N); N.carry.stop(); N.copy.stop(); return x; };
+    const mark = async () => { for (const w of ["there", "whole"]) await A.copy.mark(A.copy.ids(), w); }, over = async (l = [...O.copy.rows()].map((r) => r.rec)) => { for (let i = 0; i < 2; i++) await A.copy.add(l, "hostA"); await tabs.heard(); };
+    /** what a tab shows and gives a chat it never spoke with, and what it knows beside the records */
+    const has = (x, c = "never") => JSON.stringify([x.board.list(["open", "claimed", "done", "quiet"]).map((t) => [t.id, t.title, !!t.done, t.posts.map((p) => p.text)]), x.board.forMessage(c), x.copy.ids(), [1, 2, 3].map((i) => x.copy.over(th(20 + i))), x.copy.tick() - at()]), same = async () => { const l = [has(A), has(B), await fresh(has)]; return l.every((y) => y === l[0]) || l; };
+    await A.copy.vouch(O.key.key, true); await O.copy.vouch(A.key.key, true);
+    const first = said("post", th(21), words(211, "first", "By an agent"), who); await over([first]); await O.copy.add([first], "hostA"); await mark(); await days(61, A.copy); await tabs.heard();
+    const went = [A, B].every((x) => x.copy.over(th(21)) && !x.board.get(th(21))) && await same();
+    await O.call("board.post", { thread: th(21), text: "Buy pears" }); await over();
+    ok(went === true && /Buy pears/.test(B.board.forMessage("chatB")) && B.board.get(th(21))?.posts.map((p) => p.text).join() === "first,Buy pears" && await same() === true, "the person says something new in a thread that went from both tabs, and only one of them takes it: the other shows it, and gives it to its chats", [went, B.board.get(th(21)), await same()]);
+    // (the rest of it comes from a tab that hadn't heard that it went)
+    await days(1, A.copy); await O.call("board.done", { thread: th(21), done: true }); await over(); await mark(); await days(15, A.copy); await tabs.heard(); const again = B.copy.over(th(21)) && await same();
+    const alone = await tabs.open(); await alone.call("board.post", { title: "Mine alone", text: "Do it so" }); await tabs.heard();
+    ok(again === true && await same() === true && B.board.list().some((t) => t.title === "Mine alone"), "…and once it was ended there and went again: neither tab has it, nor does a new one", [again, await same()]);
+    // (nothing of it leaves the records: all of them say that it ended)
+    const w = (await A.call("board.post", { title: "Signed alone", text: "Water the plants" })).result.thread.id; await A.call("board.done", { thread: w, done: true }); await tabs.heard(); const listed = B.board.list(["done"]).some((t) => t.id === w); await mark(); await days(15, A.copy); await tabs.heard();
+    ok(listed && [A, B, alone].every((x) => x.copy.over(w) && !x.board.list(["done"]).some((t) => t.id === w)) && await same() === true, "a thread of the person's words alone, which they ended: cleared out in one tab, it's listed in none", [A, B, alone].map((x) => x.board.list(["done"]).map((t) => t.title)));
+    // (what made room; and how a chat stands, which goes on in the other tab)
+    A.board.forMessage("moved"); A.board.started("moved", true); await A.board.settled(); await tabs.heard();
+    ok(!/Do it so/.test(B.board.forMessage("moved")) && /Do it so/.test(B.board.forMessage("other")), "a chat that was given an instruction in one tab and goes on in the other isn't given it again", B.board.forMessage("moved"));
+    // (the clock of this device was a day ahead, which one tab saw)
+    clock.ahead += DAY; await A.copy.add([said("post", th(22), words(221, "Tomorrow", "Ahead"), who)], "hostA"); await tabs.heard(); clock.ahead -= DAY; const M = await A.call("memory.write", { kind: "fact", description: "Back again" }); await tabs.heard();
+    ok(M.result && B.copy.tick() === A.copy.tick() && await same() === true, "a clock that was put back: by as much in every tab", [A, B].map((x) => x.copy.tick() - at()));
+    // (what can't be read when it's told is read the next time)
+    const since = A.db.since; A.db.since = async () => { throw new Error("busy"); }; const missed = B.copy.ids().length; await A.copy.make("note", nid(23), note({ description: "Missed" }), { conversation: "chatA" }); await tabs.heard(); const none = B.copy.ids().length; A.db.since = since; await A.copy.make("note", nid(24), note({ description: "Heard" }), { conversation: "chatA" }); await tabs.heard();
+    ok(none === missed && B.copy.ids().length === missed + 2 && await same() === true, "a tab that couldn't read what it was told of has it with the next", [missed, none, B.copy.ids().length]);
+    // (each took it from a host by itself, two hours apart)
+    const L = await browser({ db: A.db, key: A.key }), both = said("post", th(23), words(231, "Twice", "Twice"), who), id = idOf(both); await A.copy.add([both], "hostA"); clock.ahead += 7_200_000; await L.copy.add([both], "hostB");
+    const old = [A, L].map((x) => Math.round(x.copy.age({ id }) / 60_000)), row = await fresh((x) => [Math.round(x.copy.age({ id }) / 60_000), x.copy.get(id).from]); ok(old.join() === "120,120" && row.join() === "120,hostA", "a record that two tabs took by themselves: as old in each as when it first came, also in one opened later", [old, row]);
+    for (const x of [A, B, alone]) tabs.shut(x); for (const x of [O, L]) { x.carry.stop(); x.copy.stop(); }
+  }
+  // ---- a part of a thread that went comes, and its start doesn't
+  {
+    const P = await browser(), O = await browser(), t = th(31), start = said("post", t, words(311, "Which day?", "Dinner"), who);
+    await P.copy.vouch(O.key.key, true); await P.copy.add([start], "hostA"); await O.copy.add([start], "hostA"); for (const w of ["there", "whole"]) await P.copy.mark(P.copy.ids(), w); await days(61, P.copy); const went = P.copy.over(t);
+    const rec = (k) => [...O.copy.rows()].filter((r) => r.rec.kind === k).map((r) => r.rec);
+    await O.call("board.post", { thread: t, text: "Take Friday" }); await P.copy.add(rec("post").slice(1), "hostA");
+    const one = P.board.get(t), listed = (await P.call("board.list", {})).result.threads.some((x) => x.id === t), found = (await P.call("board.search", { query: "Friday" })).result.hits.length, given = P.board.forMessage("chat1"); P.board.started("chat1", true);
+    ok(went && one?.posts.map((p) => p.text).join() === "Take Friday" && one.noStart && /start of this thread/.test(one.title) && listed && found === 1 && /Take Friday/.test(given), "what the person said in a thread whose start isn't here: shown, found, and given to a chat", [one, listed, found, given]);
+    // (changed here, it's no start of a thread; an agent who wrote the first there is didn't start it either)
+    const e = await P.call("board.edit", { post: one.posts[0].id, thread: t, text: "Take Saturday" }); ok(e.result && P.copy.of(t).every((k) => k.rec.data.title === undefined) && P.board.get(t).noStart, "…the person changes it: that makes it no start of the thread", e.error ?? P.copy.of(t).map((k) => k.rec.data));
+    await P.copy.add([start], "hostA"); ok(P.board.get(t).title === "Dinner" && !P.board.get(t).noStart && P.board.get(t).posts.map((p) => p.text).join() === "Which day?,Take Saturday", "…and its start comes: the thread as it is", P.board.get(t));
+    await P.call("board.done", { thread: t, done: true }); for (const w of ["there", "whole"]) await P.copy.mark(P.copy.ids(), w); await days(15, P.copy); const over = P.board.forMessage("chat1");
+    ok(P.copy.over(t) && !P.board.get(t) && /the person marked its thread done/.test(over) && !/isn't known to be/.test(over), "a word of the person's in a thread an agent started, which they ended and which went: a chat that was given it is told that they ended it", over);
+    const u = th(32); await P.copy.add([said("post", u, words(321, "I'll do it"), { ...who, host: P.copy.me, conversation: "chatA" })], "hostA"); const end = await P.board.tool("chatA", "board_done", { thread: u, result: "Done" });
+    ok(end.isError && /claim it first/.test(end.text), "an agent ends no thread whose start isn't here, as if it had started it", end);
+    P.carry.stop(); P.copy.stop(); O.carry.stop(); O.copy.stop();
+  }
+  clock.ahead = was;
 }
 
 // ================= a browser that comes back with a new key; and another's notes, before it's known
