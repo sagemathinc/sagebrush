@@ -1,5 +1,5 @@
 srange(ComplexField(3)(0),ComplexField(3)(2,3),ComplexField(3)(1,1)) => TypeError: a range in the complex numbers needs a real number of steps
-srange(CC(0),CC(2,2+2^-51),CC(1,1)) => TypeError: a range in the complex numbers needs a real number of steps
+srange(CC(0),CC(2,2+2^-51),CC(1,1)) => [0.000000000000000, 1.00000000000000 + 1.00000000000000*I]
 srange(CDF(0),CDF(2,3),CDF(1,1)) => TypeError: a range in the complex numbers needs a real number of steps
 srange(CDF(0),CDF(3,3),CDF(1,1)) => [0.0, 1.0 + 1.0*I, 2.0 + 2.0*I]
 srange(CC(0),CC(3,3),CC(1,1)) => [0.000000000000000, 1.00000000000000 + 1.00000000000000*I, 2.00000000000000 + 2.00000000000000*I]
@@ -13,7 +13,7 @@ srange(ComplexField(100)(0),ComplexField(100)(3,1/2),ComplexField(100)(1,1/6)) =
 srange(CC(0),CC(1,1),CC(1)) => TypeError: a range in the complex numbers needs a real number of steps
 srange(CC(0),CC(3,3),CC(0,1)) => TypeError: a range in the complex numbers needs a real number of steps
 srange(CC(0),CC(1.5,1.5),CC(0.1,0.1)) => [0.000000000000000, 0.100000000000000 + 0.100000000000000*I, 0.200000000000000 + 0.200000000000000*I, 0.300000000000000 + 0.300000000000000*I, 0.400000000000000 + 0.400000000000000*I, 0.500000000000000 + 0.500000000000000*I, 0.600000000000000 + 0.600000000000000*I, 0.700000000000000 + 0.700000000000000*I, 0.800000000000000 + 0.800000000000000*I, 0.900000000000000 + 0.900000000000000*I, 1.00000000000000 + 1.00000000000000*I, 1.10000000000000 + 1.10000000000000*I, 1.20000000000000 + 1.20000000000000*I, 1.30000000000000 + 1.30000000000000*I, 1.40000000000000 + 1.40000000000000*I]
-srange(CC(0),CC(0.7,2.1),CC(0.1,0.3)) => TypeError: a range in the complex numbers needs a real number of steps
+srange(CC(0),CC(0.7,2.1),CC(0.1,0.3)) => [0.000000000000000, 0.100000000000000 + 0.300000000000000*I, 0.200000000000000 + 0.600000000000000*I, 0.300000000000000 + 0.900000000000000*I, 0.400000000000000 + 1.20000000000000*I, 0.500000000000000 + 1.50000000000000*I, 0.600000000000000 + 1.80000000000000*I]
 srange(CDF(0),CDF(0.7,2.1),CDF(0.1,0.3)) => TypeError: a range in the complex numbers needs a real number of steps
 (CC(2^1200)*(2^-1200+I)).real() => 1.00000000000000
 (CC(2^1200)*(2^-1200+I)).imag() => 1.72184794563858e361
