@@ -94,6 +94,26 @@ export async function rig(suite, run) {
           async cancel() { await this.escape(); await K.mouse("mouseReleased", last); },
         };
       },
+      /** …and of what the browser drags itself (a file's row, a place's, a section's): its own drag begins, and its events are given on. */
+      async dragged(sel) {
+        await P.send("Input.setInterceptDrags", { enabled: true });
+        const from = await K.at(sel), begun = new Promise((r) => { const f = (m) => { if (m.sessionId === P.sessionId && m.method === "Input.dragIntercepted") { B.handlers.delete(f); r(m.params.data); } }; B.handlers.add(f); setTimeout(() => { B.handlers.delete(f); r(null); }, 5000); });
+        await K.mouse("mousePressed", from); await K.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }); await K.mouse("mouseMoved", { x: from.x + 12, y: from.y + 8 });
+        const data = await begun;
+        if (!data) throw new Error(`no drag began at ${sel}`);
+        let last = from, first = true;
+        const to = async (type, p) => { last = p; await P.send("Input.dispatchDragEvent", { type, x: p.x, y: p.y, data }); };
+        return {
+          /** (twice: the browser tells the page of the first one over another element as dragenter only. A row is brought to
+           *  the list's middle, for near its edges the list scrolls) */
+          async over(p) { const q = typeof p === "string" ? await K.at(p, "center") : p; if (first) { first = false; await to("dragEnter", q); } await to("dragOver", q); await to("dragOver", q); return q; },
+          async drop() { await to("drop", last); await K.mouse("mouseReleased", last); await P.send("Input.setInterceptDrags", { enabled: false }); },
+          /** (a picture taken ends the drag's own state in the browser: pointed there anew) */
+          async shot(name) { if (process.env.SHOTS) { await K.shot(name); await to("dragEnter", last); await to("dragOver", last); await to("dragOver", last); } },
+          /** as Escape does */
+          async cancel() { await to("dragCancel", last); await K.mouse("mouseReleased", last); await P.send("Input.setInterceptDrags", { enabled: false }); },
+        };
+      },
     };
     await P.navigate(`${origin}/agents/?speed=20&setup=1`);
     await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);

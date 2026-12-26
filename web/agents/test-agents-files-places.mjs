@@ -52,28 +52,28 @@ await rig("agents-files-places", async (K) => {
 
   // ---- dragged
   for (const k of [L, G, "browser"]) if (await P.ev(OPEN(k))) await click(await box(k, ".ft-caret"));
-  let d = await K.drag(place("browser"));
+  let d = await K.dragged(place("browser"));
   await d.over(place(G));
   ok((await P.ev(LINE)) === "above big-server" && await P.ev(`!document.querySelector("#side-files-body .dropto, #side-files-body .droparea")`), "FP-line: a place over another: a line where it would stand, and no folder lit", await P.ev(LINE));
   await d.shot("w1-over");
   await d.drop();
   ok(await inFiles("This browser", "big-server", "lite") && await inAgents("On big-server", "On lite", "In this browser"), "FP-top: this browser's files to the top; its chats in Agents stay where they are", [await files(), await agents()]);
-  d = await K.drag(place(G)); await d.over(place(L));
+  d = await K.dragged(place(G)); await d.over(place(L));
   ok((await P.ev(LINE)) === "below lite", "FP-below: from above: the line is below", await P.ev(LINE));
   await d.drop();
   ok(await inFiles("This browser", "lite", "big-server") && await inAgents("On lite", "On big-server", "In this browser"), "FP-both: a host moved in Files is moved in Agents", [await files(), await agents()]);
   await K.shot("w1-done");
-  d = await K.drag(`${K.sec(G)} .thost-name`); await d.over(K.sec(L)); await d.drop();
+  d = await K.dragged(`${K.sec(G)} .thost-name`); await d.over(K.sec(L)); await d.drop();
   ok(await inAgents("On big-server", "On lite", "In this browser") && await inFiles("This browser", "big-server", "lite"), "FP-agents: …and moved in Agents, in Files, this browser's files still at the top", [await agents(), await files()]);
   await K.open();
   ok(await inFiles("This browser", "big-server", "lite"), "FP-kept: kept: the page opened again", await files());
 
   // ---- given up
   const over = (sel) => P.ev(`(document.querySelector(${js(sel)}).dispatchEvent(new DragEvent("dragend", { bubbles: true })), true)`);
-  d = await K.drag(place("browser")); await d.over(place(G)); await d.cancel(); await over(place("browser")); await sleep(200);
+  d = await K.dragged(place("browser")); await d.over(place(G)); await d.cancel(); await over(place("browser")); await sleep(200);
   ok((await files()) === "This browser,big-server,lite" && !(await P.ev(LINE)) && !(await P.ev(`!!document.querySelector("#side-files-body .dragging")`)), "FP-escape: Escape: as it was, and no line stays", [await files(), await P.ev(LINE)]);
   // (over the chats: not a place for it)
-  d = await K.drag(place(G)); await d.over(K.sec(L)); await d.drop(); await over(place(G)); await sleep(200);
+  d = await K.dragged(place(G)); await d.over(K.sec(L)); await d.drop(); await over(place(G)); await sleep(200);
   ok((await files()) === "This browser,big-server,lite" && (await agents()) === "On big-server,On lite,In this browser", "FP-elsewhere: let go over Agents: nothing is moved", [await files(), await agents()]);
 
   // ---- files go on as they do
@@ -82,11 +82,11 @@ await rig("agents-files-places", async (K) => {
   await P.until(`!!document.querySelector(${js(at("/sub"))})`, 10_000);
   await P.ev(`(document.querySelector(${js(at("/sub"))}).click(), true)`);
   await P.until(`!!document.querySelector(${js(at("/note.txt"))})`, 10_000);
-  d = await K.drag(place(G)); await d.over(at("/sub"));
+  d = await K.dragged(place(G)); await d.over(at("/sub"));
   ok((await P.ev(`document.querySelectorAll("#side-files-body .dropto, #side-files-body .droparea").length`)) === 0, "FP-notfile: a host over a folder isn't put into it");
   await d.over(place(L)); await d.drop();
   ok(await inFiles("This browser", "lite", "big-server") && existsSync(join(home, "sub", "note.txt")), "FP-open: …it goes below the host whose files are shown", await files());
-  d = await K.drag(at("/note.txt")); await d.over(place(L));
+  d = await K.dragged(at("/note.txt")); await d.over(place(L));
   const lit = await P.ev(`[document.querySelector(${js(place(L))}).classList.contains("dropto"), ${LINE}]`);
   await d.drop();
   ok(lit[0] && !lit[1] && await until(() => existsSync(join(home, "note.txt")) && !existsSync(join(home, "sub", "note.txt"))) && (await files()) === "This browser,lite,big-server", "FP-file: a file let go over a host's row is moved there, and the rows stay", [lit, await files()]);
@@ -96,7 +96,7 @@ await rig("agents-files-places", async (K) => {
   await P.until(`document.querySelectorAll("#side-files-body .ft-row").length > 50`, 20_000);
   const Y = `document.querySelector("#side-files-body .ft-scroll").scrollTop`;
   await P.ev(`(document.querySelector("#side-files-body .ft-scroll").scrollTop = 0, true)`);
-  d = await K.drag(place("browser"));
+  d = await K.dragged(place("browser"));
   const r = await P.ev(`(() => { const r = document.querySelector("#side-files-body .ft-scroll").getBoundingClientRect(); return { x: Math.round(r.left + 60), bottom: Math.round(r.bottom), top: Math.round(r.top) }; })()`);
   for (let i = 0; i < 100 && (await P.ev(`${Y} + document.querySelector("#side-files-body .ft-scroll").clientHeight < document.querySelector("#side-files-body .ft-scroll").scrollHeight - 2`)); i++) { await d.over({ x: r.x, y: r.bottom - 6 }); await sleep(40); }
   await sleep(200); await d.over({ x: r.x, y: r.bottom - 6 });
