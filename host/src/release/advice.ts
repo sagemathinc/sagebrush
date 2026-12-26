@@ -18,6 +18,8 @@ import { isInstalled, layout } from "./upgrade.ts";
 
 /** A word for a shell, quoted when it needs it. */
 export const shellWord = (s: string) => (/^[A-Za-z0-9_\/.:,=@%+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+/** That the page of the site this host is for (`other`, options.ts siteNotAllowed) is refused over loopback, and what lets it in. */
+export const siteText = (other: string, origins: string[]) => `${other} (--site) isn't one of the pages that may connect over loopback (${origins.join(" ")}): over loopback its page is refused. To allow it, give ${shellWord(`--origin=${other}`)} too`;
 export const inContainer = (env: Record<string, string | undefined> = process.env) => !!env.SB_HOST_CONTAINER;
 /** This container's id, as docker exec takes it (what the runtime mounts into it is from a folder named for it), else a
  *  word to fill in. */

@@ -3,7 +3,9 @@
 // preview, Plotly and networkx, in the notebook page.  Never used, then offline: each says what is missing and that it
 // needs a connection once.  Used once, then offline: each works.  A new version of the site keeps what hasn't changed; a
 // damaged kept copy is never used; the least recently used goes first, but nothing used in the last 10 minutes; with
-// little room a file is used and not kept.  A person's files and the optional packages' cache stay as they were.
+// little room a file is used and not kept.  The Agents page and the whiteboard, kept by a rule of their own (PAGES), open
+// offline beside them, no file of theirs in this store.  A person's files and the optional packages' cache stay as they
+// were.
 //
 //   bun web/build.ts && node web/test-kept-once.mjs [--fault NAME]      (CHROME=... for the browser)
 //
@@ -31,6 +33,8 @@ const FAULTS = {
   "no-ten-minutes": ["sw.js", "|| r.used > now - S.hold", ""],
   "no-reserve": ["sw.js", "quota - usage - bytes.byteLength < reserve", "false"],
   "no-carry": ["sw.js", "const r = oncePaths.has(p) && (await cache.match(k));", "const r = null;"],
+  // (the kept-once files not the build's list but all that SHELL and LAZY leave over: PAGES' files among them)
+  "left-over": ["sw.js", "new Set(KEPT_ONCE.map((p) => new URL(p, scope).pathname))", "new Set([...wanted.keys()].filter((p) => !shellPaths.has(p)))"],
   "first-visit": ["sw.js", "await (oncePaths.has(p) ? ", "await (oncePaths.has(p) ? 0 && "],
   "old-words-import": ["sagebrush-worker.js", "keptOnce:[", "keptOnce:[],x:["],
   // (in the page itself: its script's hash is in the page)
@@ -42,8 +46,7 @@ if (fault !== null && !Object.hasOwn(FAULTS, fault)) throw new Error(`--fault: o
 let SW = readFileSync(join(DIST, "sw.js"), "utf8");
 const literal = (name) => JSON.parse(new RegExp(`^const ${name} = (.*);$`, "m").exec(SW)[1]);
 const DIGESTS = literal("DIGESTS"), LAZY = literal("LAZY"), SHELL = literal("SHELL"), VERSION = /^const VERSION = "([0-9a-f]{16})";$/m.exec(SW)[1];
-const listed = new Set([...SHELL, ...LAZY].map((p) => p.split("?")[0]));
-const ONCE = Object.keys(DIGESTS).filter((p) => !listed.has(p));
+const ONCE = literal("KEPT_ONCE"), PAGE_FILES = [...new Set(Object.entries(literal("PAGES")).flatMap(([p, files]) => [...files, p]))];
 const the = (re) => { const l = ONCE.filter((p) => re.test(p)); if (l.length !== 1) throw new Error(`not one file ${re} kept once used: ${ONCE}`); return l[0]; };
 const NETWORKX = the(/^lib\/pkg-pypi-networkx\.src\./), PLOTLY_PY = the(/^lib\/mod-plotly\.src\./), PLOTLY = the(/^sagebrush-plotly\.js$/), PDF = the(/^sagebrush-pdf\.js$/), PDF_WORKER = the(/^sagebrush-pdf-worker\.js$/);
 const CMAPS = the(/^sagebrush-pdf-cmaps\.bin$/), JPX = the(/^sagebrush-pdf-openjpeg\.wasm$/), JBIG2 = the(/^sagebrush-pdf-jbig2\.wasm$/);
@@ -199,7 +202,8 @@ await ev(`(async () => { for (const [f, t] of Object.entries(${J(mine)})) await 
 const pkgText = "{}", pkgRow = { digest: sha(pkgText), bytes: 2, used: Date.now() - 86400e3 };
 await seed([pkgRow], "sb-pkg", "pkg");
 ok((await run("import json, random, math, itertools\nprint(2 + 3)")).trim() === "5" && (await kept()).size === 0, "an ordinary cell runs, and nothing is kept once used yet");
-ok(![...LAZY, ...SHELL].some((p) => ONCE.includes(p)) && !requests().some((p) => ONCE.includes(p)), `the ${ONCE.length} files are in neither offline list, and none was fetched`);
+ok(![...LAZY, ...SHELL, ...PAGE_FILES].some((p) => ONCE.includes(p)) && !requests().some((p) => ONCE.includes(p)), `the ${ONCE.length} files are in no other list, and none was fetched`);
+ok(J(Object.keys(DIGESTS).sort()) === J([...new Set([...SHELL, ...LAZY, ...ONCE, ...PAGE_FILES].map((p) => p.split("?")[0]))].sort()), "the lists together are all the files with a digest");
 
 // ---- never used, offline: what is missing, and that it needs a connection once
 const SAYS = (what) => `${what} isn't on this device, and this device is offline. It needs a connection once`;
@@ -319,6 +323,20 @@ ok(await has(NETWORKX), "a first visit's networkx, told by the page, is kept");
   mark = requests().length;
   ok(await deploy(), "(the next version is on)");
   ok((await has(PLOTLY, PDF)) && !requests().slice(mark).some((p) => p === PLOTLY || p === PDF), "an older build's kept Plotly and PDF preview are carried over, without a request");
+}
+
+// ---- the site's other pages that work offline (PAGES): opened once, then offline, both open, none of their files here
+{
+  const PAGES = { "agents/": `!!document.querySelector("#editor .mb") && document.body.classList.contains("ui-next")`, "board/": `!!document.querySelector("canvas, svg, .board, #board")` };
+  const open = async (p) => { await send("Page.navigate", { url: "about:blank" }); await send("Page.navigate", { url: url + p + (p === "agents/" ? "?ui=next" : "") }); return until(`location.pathname === ${J("/" + p)} && document.readyState === "complete" && (${PAGES[p]})`, 30000); };
+  const theirs = PAGE_FILES.map(digest);
+  for (const p of Object.keys(PAGES)) ok((await open(p)) && (await until(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-") && (await (await caches.open(k)).match(${J("/" + p)}))) return true; return false; })()`, 60000)), `/${p} opens online, and is kept`);
+  await offline(true);
+  for (const p of Object.keys(PAGES)) ok(await open(p), `/${p} opens offline: ` + J(await ev("document.body?.innerText.slice(0, 80)")));
+  await offline(false);
+  await reload();
+  const wrong = [...(await kept()).values()].filter((x) => theirs.includes(x.digest)).map((x) => PAGE_FILES.find((p) => digest(p) === x.digest));
+  ok(wrong.length === 0, "none of the two pages' files is among the files kept once used: " + J(wrong));
 }
 
 // ---- nothing of a person's, and nothing of the package cache, went

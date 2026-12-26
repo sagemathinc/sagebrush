@@ -635,8 +635,20 @@ try {
     await begin(one);
     r = await one.run(`return (await load()).waitingEnrollments()`);
     ok(J(r.ok) === J([]), "no browser waits", r);
-    const s = (await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); return en.session`)).ok;
-    ok(J((await one.run(`return (await load()).waitingEnrollments()`)).ok) === J([s]), "one that asks is seen by the account's others");
+    const start = async () => (await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); return en.session`)).ok;
+    const waits = async (want) => { let r; for (let i = 0; i < 40; i++) { r = await one.run(`return (await load()).waitingEnrollments()`); if (J(r.ok) === J(want)) return true; await new Promise((ok) => setTimeout(ok, 100)); } return r; };
+    const first = await start();
+    ok(!!first && (await waits([first])) === true, "one that asks is seen by the account's others");
+    await two.run(`await en.cancel(); return 1`);
+    r = await waits([]);
+    ok(r === true, "and not once it gave up", r);
+    r = await two.run(`let sent = 0; try { await K.DeviceKeys.enroll("two", acct, async (m, p, x) => { const r = await K.sameOrigin(m, p, x); if (m === "POST" && p.endsWith("/1")) { sent = r.status; throw new Error("no answer"); } return r; }); } catch { return sent; }`);
+    ok(r.ok === 201 && (await waits([])) === true, "nor one whose request got no answer", r);
+    const lost = await start();
+    r = await waits([lost]);
+    // (as after a reload: nobody there gave the earlier one up)
+    const s = await start(), only = await waits([s]);
+    ok(r === true && s !== lost && only === true, "one that begins again waits once, with its last try", [r, only]);
     await one.run(`window.ap = await (await load()).approveEnrollment(${J(s)}, { pollMs: 50 }); return 1`);
     ok(J((await one.run(`return (await load()).waitingEnrollments()`)).ok) === J([]), "and not once one of them has answered");
     r = await one.run(`const k = await load(), out = []; for (const seq of [1000, 0]) { const real = k.t; k.t = async (m, p, ...a) => { const r = await real(m, p, ...a); return { ...r, json: { ...r.json, seq } }; }; await k.waitingEnrollments(); out.push(k.behind); k.t = real; } await k.waitingEnrollments(); return [...out, k.behind];`);

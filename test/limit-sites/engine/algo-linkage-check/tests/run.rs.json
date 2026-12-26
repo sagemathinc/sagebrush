@@ -1,0 +1,22 @@
+{
+ "engine/algo-linkage-check/tests/run.rs :: nan_and_small_numbers_are_refused :: assert!(verify_order(&pair, &[f64::MAX], &pair, f64::INFINITY, true).is_err()); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage-check/tests/run.rs :: nan_and_small_numbers_are_refused :: for f in [f64::MAX / 4.0, 5e-324] { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage-check/tests/run.rs :: nan_and_small_numbers_are_refused :: for wrong in [nan, f64::MAX, 0.0] { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage-check/tests/run.rs :: nan_and_small_numbers_are_refused :: verify_order(&pair, &[f64::MAX], &pair, f64::MAX, true).unwrap(); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

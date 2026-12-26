@@ -16,8 +16,8 @@ const sw = readFileSync(join(here, "dist", "sw.js"), "utf8");
 const literal = (name) => JSON.parse(new RegExp(`^const ${name} = (.*);$`, "m").exec(sw)[1]);
 const LAZY = literal("LAZY"), DIGESTS = literal("DIGESTS");
 const SHELL = literal("SHELL");
-// (kept once used, web/build.ts KEPT_ONCE: in neither list, verified by their digests, which sw.js finds them by)
-const once = Object.keys(DIGESTS).filter((p) => ![...SHELL, ...LAZY].some((q) => q.split("?")[0] === p));
+// (kept once used, web/build.ts KEPT_ONCE: a list of its own, verified by their digests, which sw.js finds them by)
+const once = literal("KEPT_ONCE");
 ok(JSON.stringify(once.map((p) => p.replace(/\.[0-9a-f]{16}\./, ".")).sort()) === JSON.stringify(["lib/mod-plotly.src.json", "lib/pkg-pypi-networkx.src.json", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-jbig2.wasm", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-worker.js", "sagebrush-pdf.js", "sagebrush-plotly.js"]), "kept once used, outside the offline download: Plotly, the PDF preview and networkx: " + JSON.stringify(once));
 ok(once.every((p) => DIGESTS[p].size > 0 && DIGESTS[p].size <= 8 * 1024 * 1024), "...none over 8 MiB");
 const invText = readFileSync(join(here, "dist", "offline-inventory.json"), "utf8"), inv = JSON.parse(invText);
