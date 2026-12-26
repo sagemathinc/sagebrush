@@ -29,6 +29,7 @@ import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { IndexStore } from "./index-store";
 import { RecordStore } from "./record-store";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
@@ -636,6 +637,7 @@ export class MyFiles {
       await sync.forget(files);
       read.forget();
       const wiped = await copy.wipe(files);
+      await this.index?.drop().catch((e) => console.warn("my files: the index kept here", e));
       done = true;
       return { done, wiped, kept: await this.left(), open: stay };
     } finally {
@@ -698,6 +700,7 @@ export class MyFiles {
   private async left(): Promise<number> { return (await this.everything()).filter((e) => e.kind !== "folder").length; }
 
   private leaving = false;
+  private index: IndexStore | null = null;
   /** This browser was removed from the account's, as its own copy of the key chain says. */
   private async removed() {
     if (this.leaving) return;
@@ -731,8 +734,11 @@ export class MyFiles {
       if (r === true) await this.read?.pulled(path, bytes);
       return r;
     };
+    // (Cloud's index files are kept here too, so a page opened again asks only for new ones. What is read back before
+    //  anything here is deleted (ReadBack) is all asked of Cloud)
+    this.index = this.h.store || typeof indexedDB === "undefined" ? null : new IndexStore(vid);
     // (what is agreed with Cloud, a row a file, in IndexedDB; with a store of its own given, there)
-    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
+    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.index ? { index: this.index } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     return { sync, files };
   }
   private attach(vid: string, repo: Repo | null) {
