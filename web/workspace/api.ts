@@ -4399,7 +4399,8 @@ export class Workspace {
       if (e && e.kind !== "folder") throw new WorkspaceError("exists", `${at} is a ${e.kind}, not a folder`);
       if (!e) {
         await this.lookalike(st, at);
-        await this.room(st, at);
+        // (Trash itself always: a full workspace, or top folder, can still delete)
+        if (at !== TRASH) await this.room(st, at);
         const t = this.now();
         // (its own id, never reused: a folder made again is a new one, which no grant of the old names)
         const fid = hex(8), f: Entry = { path: at, kind: "folder", ref: null, created: t, updated: t, fid, ident: fid, nkey: nkeyOf(at) };

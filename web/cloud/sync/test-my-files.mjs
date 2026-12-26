@@ -1261,6 +1261,27 @@ try {
     ok((await p.ev(`mf.view.noRoom?.length`)) === 3 && (await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/all-62/")).length)`)) === 1, "62: …as many as this browser may hold: a folder and one file had room", await p.ev(`mf.view`));
     await p.ev(`ws.limits.maxEntries = 100000`); await trySend(p);
     ok((await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/all-62/")).length)`)) === 4, "62: …the rest once there is room");
+    // (full to the last place, and nothing was deleted here yet, so Trash isn't there: a deletion from elsewhere still comes,
+    // and so what was changed here goes)
+    const trash = `ws.stat("/Trash").then((e) => !!e)`, none = await p.ev(trash);
+    await p.ev(`ws.entryCount().then((n) => { ws.limits.maxEntries = n; })`);
+    await a.ev(`ws.remove("/all-62/1.txt")`); await trySend(a);
+    await p.ev(`put("/beside-62.txt", "edited while full")`); await trySend(p); await trySend(a);
+    ok(!none && (await p.ev(trash)) && (await p.ev(`get("/all-62/1.txt")`)) === null && (await p.ev(`mf.view.state`)) === "saved" && (await a.ev(`get("/beside-62.txt")`)) === "edited while full", "62: full, and one deleted elsewhere: it goes to Trash here, and a change made here goes up", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxEntries = 100000`);
+    // (Trash has a place at the top: one more file there has none, and isn't asked for again and again)
+    await p.ev(`ws.list("/").then((l) => { ws.limits.maxFolderEntries = l.length + 1; window.made62 = 0; const f = ws.create; ws.create = function (...x) { made62++; return f.apply(this, x); }; })`);
+    await a.ev(`put("/top-62.txt", "at the top")`); await trySend(a); await trySend(p); await trySend(p);
+    ok(J(await p.ev(`mf.view.noRoom`)) === J(["top-62.txt"]) && (await p.ev(`made62`)) === 0, "62: a file at the top, where Trash has the last place: only in Cloud, and not tried", await p.ev(`[mf.view, made62]`));
+    await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
+    ok((await p.ev(`get("/top-62.txt")`)) === "at the top", "62: …and it comes once there is room");
+    // (a file in the place of a folder. Trash has room for what goes)
+    await p.ev(`ws.emptyTrash()`);
+    await a.ev(`Promise.all([put("/swap-62/sub/x.txt", "x"), put("/swap-62/b.txt", "b"), put("/swap-62/c.txt", "c")])`); await trySend(a); await trySend(p);
+    await p.ev(`ws.limits.maxFolderEntries = 3`);
+    await a.ev(`ws.remove("/swap-62/sub").then(() => put("/swap-62/sub", "a file now"))`); await trySend(a); await trySend(p);
+    ok((await p.ev(`get("/swap-62/sub")`)) === "a file now" && !(await p.ev(`mf.view.noRoom`)), "62: a full folder, one in it now a file: it is one here too", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxFolderEntries = 10000`);
     await closeTab(p);
   }
 
