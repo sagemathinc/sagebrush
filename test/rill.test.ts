@@ -149,6 +149,38 @@ f(a = , b = 2)
   assert.equal(r.stderr, 'Error in f(a = , b = 2) : argument "a" is missing, with no default\n');
 });
 
+test("a package's function has the name R gives it alone: no lookup finds \"dplyr::mutate\"", () => {
+  // (R 4.5.3, with a mutate() of the program's own)
+  const r = rill(`suppressPackageStartupMessages(library(dplyr)); say <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+exists("dplyr::mutate"); exists("mutate"); exists("dplyr::mutate", mode = "function"); exists("dplyr::mutate", envir = globalenv()); exists("mutate", mode = "function")
+say(get("dplyr::mutate")); get0("dplyr::mutate"); say(mget("dplyr::mutate")); say(get("dplyr::mutate", mode = "function")); say(\`dplyr::mutate\`); say(\`dplyr::mutate\`(1))
+say(outer(1, 2, "dplyr::mutate")); is.function(get("mutate")); m <- mutate; m(data.frame(a = 1), b = 2); do.call("mutate", list(data.frame(a = 1), b = 3))
+f <- function() \`dplyr::mutate\` <<- 4; f(); \`dplyr::mutate\`; exists("dplyr::mutate"); m(data.frame(a = 1), b = 2)
+`, ROOT);
+  assert.equal(r.stdout, `[1] FALSE
+[1] TRUE
+[1] FALSE
+[1] FALSE
+[1] TRUE
+[1] "object 'dplyr::mutate' not found"
+NULL
+[1] "value for ‘dplyr::mutate’ not found"
+[1] "object 'dplyr::mutate' of mode 'function' was not found"
+[1] "object 'dplyr::mutate' not found"
+[1] "could not find function \\"dplyr::mutate\\""
+[1] "object 'dplyr::mutate' of mode 'function' was not found"
+[1] TRUE
+  a b
+1 1 2
+  a b
+1 1 3
+[1] 4
+[1] TRUE
+  a b
+1 1 2
+`, r.stderr);
+});
+
 test("a long Calls: line is shortened as R shortens it, inside with() too (#3531, #3561)", () => {
   // (R's lines, as a black box: the frames from the innermost out while they take up at most 50 bytes, then
   // "outermost ... tail")
