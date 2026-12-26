@@ -672,20 +672,6 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
   }
 }
 
-/** A Fetch for the core over one volume's objects (keys relative to v/<vid>/). CloudError keeps its status, so a 404
- *  reaches the core as MissingBlob. A pack may be named in restic's layout, data/<first two hex digits>/<id>: the
- *  route serves it by its id alone (the fan-out is only how the bucket stores it), so the id is the last segment. */
-export function volumeFetch(client: CloudClient, vid: string): Fetch {
-  return (key, range) => {
-    const parts = key.split("/");
-    const kind = parts[0], id = parts[parts.length - 1];
-    const shaped =
-      kind === "data" ? parts.length === 2 || (parts.length === 3 && parts[1] === id.slice(0, 2)) : (kind === "index" || kind === "snapshots" || kind === "keys") && parts.length === 2;
-    if (!shaped) return Promise.reject(new CoreError("Unsupported", key));
-    return client.read(vid, kind as "data" | "index" | "snapshots" | "keys", id, range ? [range.start, range.end] : undefined);
-  };
-}
-
 /** `fetch`, with what it brought kept, up to `max` bytes in all: beyond that, what was used longest ago is let go of. The
  *  core keeps nothing from one file to the next, and the next file's folders and pack are mostly the same ones. An object of
  *  more than half of `max` isn't kept: it holds one large file. */
@@ -703,6 +689,20 @@ export function keepParts(fetch: Fetch, max = 64 << 20): Fetch & { clear(): void
     return b.slice();
   };
   return Object.assign(get, { clear() { kept.clear(); held = 0; } });
+}
+
+/** A Fetch for the core over one volume's objects (keys relative to v/<vid>/). CloudError keeps its status, so a 404
+ *  reaches the core as MissingBlob. A pack may be named in restic's layout, data/<first two hex digits>/<id>: the
+ *  route serves it by its id alone (the fan-out is only how the bucket stores it), so the id is the last segment. */
+export function volumeFetch(client: CloudClient, vid: string): Fetch {
+  return (key, range) => {
+    const parts = key.split("/");
+    const kind = parts[0], id = parts[parts.length - 1];
+    const shaped =
+      kind === "data" ? parts.length === 2 || (parts.length === 3 && parts[1] === id.slice(0, 2)) : (kind === "index" || kind === "snapshots" || kind === "keys") && parts.length === 2;
+    if (!shaped) return Promise.reject(new CoreError("Unsupported", key));
+    return client.read(vid, kind as "data" | "index" | "snapshots" | "keys", id, range ? [range.start, range.end] : undefined);
+  };
 }
 
 export type VolumeOptions = {
