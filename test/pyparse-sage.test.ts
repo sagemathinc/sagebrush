@@ -244,8 +244,86 @@ function places(): void {
   same(s, text(s, low(s)[0].value.args[0]), "1..3, 2");
   s = "r = [1..3, step=0.5]";
   same(s, [text(s, low(s)[0].value.keywords[0]), text(s, low(s)[0].value.keywords[0].value)], ["step=0.5", "0.5"]);
+  // a range in a call, with brackets of its items' own
+  for (const [src, want] of [["f((1)..(3))", "(1)..(3)"], ["f((1)..(3),)", "(1)..(3)"], ["f((1),(2)..((3)), (4) , )", "(1),(2)..((3)), (4)"], ["(f)((1)..)", "(1).."],
+    ["f((1)..(3), step=(2))", "(1)..(3), step=(2)"], ["é((é)..(3))", "(é)..(3)"], ["f(((1)..(3))..(2))", "((1)..(3))..(2)"], ["f((1)..(3))((4)..(5))", "(4)..(5)"], ["f(1..3)", "1..3"]]) {
+    same(src, text(src, low(src)[0].value.args[0]), want);
+  }
+  same("f((1)..(3)): bytes", [low("f((1)..(3))")[0].value.args[0]].map((n: any) => [n.col_offset, n.end_col_offset]), [[2, 10]]);
+  same("f((1)..(3)).x = 2", text("f((1)..(3)).x = 2", low("f((1)..(3)).x = 2")[0].targets[0].value.args[0]), "(1)..(3)");
+  s = "f(\n (1)..\n (3) ,\n)";
+  const over = low(s)[0].value.args[0];
+  same(s, [over.lineno, over.col_offset, over.end_lineno, over.end_col_offset], [2, 1, 3, 4]);
+  // our refusals over several lines: each end in characters of its own line
+  refused("x[1..\n  20, step=3]", choices.SUBSCRIPT_RANGE!, [1, 2, 2, 14]);
+  refused("é + x[1..\n\n  é]", choices.SUBSCRIPT_RANGE!, [1, 6, 3, 5]);
+  refused("[1..3, foo=(\n  2)]", choices.RANGE_KEYWORD, [1, 8, 2, 5]);
+  refused("[1..3, step=2, step=(3,\n  3)]", "keyword argument repeated: step", [1, 16, 2, 5]);
+  refused("f(x) = 1, (2,\n  é)", choices.FUNCTION_TUPLE, [1, 8, 2, 5]);
+  refused("R.<x> = -f(1,\n  2)", choices.GENS_VALUE, [1, 9, 2, 5]);
+  refused("R.<x> = (QQ[\n  ])", choices.GENS_VALUE, [1, 9, 2, 5]);
+  refused("R.<x> = f(QQ[\n  ])", choices.EMPTY_BRACKETS, [1, 13, 2, 4]);
+  refused("R.<x> = f(names=(1,\n  2))", "keyword argument repeated: names", [1, 11, 2, 5]);
   const im = parseSage("r = 2x y", "exec", { implicit: 3 }).body[0].value;
   same("2x y", [text("r = 2x y", im), im.implicit, text("r = 2x y", im.left), im.left.implicit], ["2x y", true, "2x", true]);
+}
+
+/** What a review of these forms found, each with its neighbours. */
+function review(): void {
+  const im = { implicit: 1 }, cell = { prompts: true };
+  // 1: a generator's number of any length
+  const gen = (src: string) => lowerSage(parseSage(src)).body[0].value.args[0].value;
+  same("x.9007199254740993", [parseSage("x.9007199254740993").body[0].value.n, gen("x.9007199254740993"), gen("x.9007199254740993r")], [9007199254740993n, 9007199254740993n, 9007199254740993n]);
+  for (const n of [310, 5000]) same(`x. and ${n} nines`, gen("x." + "9".repeat(n)) === 10n ** BigInt(n) - 1n, true);
+  means("a.b.18014398509481985.0", "a.b.gen(18014398509481985).gen(0)");
+  // 2: "e+" after digits, with products
+  means("2e+1; 2e+pi; 2E+1; 2.5e+1; .5e+pi; 07e+1; -2e+pi", "Integer(2)*e + Integer(1); Integer(2)*e + pi; Integer(2)*E + Integer(1); RealNumber('2.5')*e + Integer(1); RealNumber('.5')*e + pi; Integer(7)*e + Integer(1); -Integer(2)*e + pi", im);
+  means("2e1; 2e-1; 2.e+1; 2e+1r; 1e3x; 2e; 2e+(1); f'{2e+1}'", "RealNumber('2e1'); RealNumber('2e-1'); RealNumber('2.e+1'); Integer(2)*e + 1; RealNumber('1e3')*x; Integer(2)*e; Integer(2)*e + (Integer(1)); f'{Integer(2)*e+Integer(1)}'", im);
+  means("2e+1; 2.5e+1", "RealNumber('2e+1'); RealNumber('2.5e+1')");
+  refused("2e+pi", "invalid decimal literal", [1, 3, 1, 4]);
+  // 3: "_" after digits, with products
+  means("1_2; 0_x; 0_7; 007_2; 1_0.5; 2.5_2; 1e3_2; 2__2; 1_; x_1; x1_2; 1.e4_2; 0x1f_2", "Integer(1)*_2; Integer(0)*_x; Integer(0)*_7; Integer(7)*_2; Integer(1)*_0.gen(5); RealNumber('2.5')*_2; RealNumber('1e3')*_2; Integer(2)*__2; Integer(1)*_; x_1; x1_2; RealNumber('1.e4_2'); Integer(0x1f_2)", im);
+  means("x.0_1; A.0_x; x.0j; x.0jx; x.0rr", "x.gen(0)*_1; A.gen(0)*_x; x.gen(0)*j; x.gen(0)*jx; x.gen(0)*rr", im);
+  for (const s of ["x.0e5", "x.0rj", "x.0jr"]) refused(s, choices.GENERATOR_NUMBER, [1, 2, 1, s.length + 1], im);
+  means("1_2; 1_0.5", "Integer(12); RealNumber('1_0.5')");
+  // 4: an expression has no top to make its numbers at
+  const e = lowerSage(parseSage("2^3 + x.0 + 1.5", "eval"), { hoist: true });
+  same("eval, hoist", differ(e, parse("Integer(2)**Integer(3) + x.gen(0) + RealNumber('1.5')", "eval"), false), null);
+  same("single, hoist", lowerSage(parseSage("2^3\n", "single"), { hoist: true }).body.map((s: any) => s._type), ["Assign", "Assign", "Expr"]);
+  // 8: prompts and line ends in empty brackets
+  const ring = "R = QQ['x']; (x,) = R._first_ngens(1)";
+  for (const s of ["sage: R.<x> = QQ[\n....: ]", ">>> R.<x> = QQ[\n... ]", "sage: R.<x> = QQ[\n....: \n....:  ]\n", "sage: R.<x> = QQ[ \\\n....: ]", "sage: R.<x> = QQ[\nsage: >>> ]", "sage: R.<x> = QQ[\n]"]) means(s, ring, cell);
+  means("sage: R.<x> = QQ[\n....: ]\nsage: x^2", ring + "\nx**Integer(2)", cell);
+  means("sage: R.<x> = QQ[[\n....: ]]", ring.replace("['x']", "[['x']]"), cell);
+  means("R.<x> = QQ[\\\n]", ring);
+  refused("R.<x> = QQ[\n....: ]", INV, [2, 5, 2, 6]);
+  // 9: nothing of Sage's in a t-string
+  const ten = { implicit: 10 };
+  means('t"{f(x)(y)}"; rt"{(x)(y)}"; t"{x:{(a)(b)}}"; t"{f\'{(x)(y)}\'}"', 't"{f(x)(y)}"; rt"{(x)(y)}"; t"{x:{(a)(b)}}"; t"{f\'{(x)(y)}\'}"', ten);
+  means('f"{f(x)(y)}"; f(x)(t"{f(x)(y)}"); t"{(x)(y)}" + (x)(y)', 'f"{f(x)*y}"; f(x)*(t"{f(x)(y)}"); t"{(x)(y)}" + x*y', ten);
+  // 10: forms of numbers
+  means("0x_ff; 0b_1; 0o_17; 07; 09; 07.5; 1_0.5r; 1_000r", "Integer(0x_ff); Integer(0b_1); Integer(0o_17); Integer(7); Integer(9); RealNumber('07.5'); 1_0.5; 1000");
+  means("0x1rL; 0x1Lr; 0b1lR; 0o7Rl; 1.e4rL; 1.e4Lr; 1.5rL; 07rj; 07jr; 0_7rj; 07.5r", "0x1; 0x1; 0b1; 0o7; 1.e4; 1.e4; 1.5; 07j; 07j; 0_7j; 7.5");
+  means("07rj; 1.e4rL; 07L; 07j; 0x1rL", "07j; 1.e4; Integer(7)*L; Integer(7)*j; 0x1", im);
+  for (const s of ["07r", "09r", "07L", "07rL", "0_7", "0x_ffr", "0x_ffL", "0b_1r", "0o_7r", "1e_5", "1__0", "0x1rr", "0x1rj"]) same(s, !typed(s).error, false);
+  // 11: a name's letters as typed, and the name Python reads
+  const math = "\u{1d465}";
+  means(`R.<${math}> = QQ[]; R.<${math}, y> = QQ[[]]`, `R = QQ['${math}']; (x,) = R._first_ngens(1); R = QQ[['${math}, y']]; (x, y) = R._first_ngens(2)`);
+  means(`R.<${math}> = f(1); R.<\ufb01> = QQ[]`, `R = f(Integer(1), names=('${math}',)); (x,) = R._first_ngens(1); R = QQ['\ufb01']; (fi,) = R._first_ngens(1)`);
+  means(`f(${math}, y) = ${math} + 1; var("${math}")`, `var("x,y"); f = symbolic_expression(x + Integer(1)).function(x, y); var("${math}")`);
+  same("the bound name", parseSage(`R.<${math}> = S`).body[0].names[0].id, "x");
+  // several targets
+  means("R.<x>, phi = S; R.<x>, = S; R.<x,y>, a, b, = f(1)", "R, phi = S; (x,) = R._first_ngens(1); R, = S; (x,) = R._first_ngens(1); R, a, b = f(Integer(1), names=('x', 'y')); (x, y) = R._first_ngens(2)");
+  means("R.<x> = S = QQ[]; R.<x> = a.b = c[0] = T; R.<x>, phi = u = S", "R = S = QQ['x']; (x,) = R._first_ngens(1); R = a.b = c[Integer(0)] = T; (x,) = R._first_ngens(1); R, phi = u = S; (x,) = R._first_ngens(1)");
+  const many = parseSage("R.<x>, phi = u = S").body[0], low = lowerSage(parseSage("R.<x>, phi = S")).body[0].targets[0];
+  same("several targets: nodes", [many.more.map((n: any) => n.id), many.also.map((n: any) => n.id), low.col_offset, low.end_col_offset], [["phi"], ["u"], 0, 10]);
+  for (const s of ["(R.<x>, phi) = S", "phi, R.<x> = S", "R.<x>, a.b = S", "R.<x>, *a = S", "R.<x>, phi += S", "R.<x> = S.<y> = QQ[]"]) same(s, typed(s).error?.[1] ?? "accepted", INV);
+  refused("R.<x>, phi = QQ[], 3", choices.EMPTY_BRACKETS, [1, 16, 1, 18]);
+  // a comment between the arguments: gone, and the lines after it are right
+  means("f(x, # c\ny) = 2\nf(x # c\n) = 2\nR.<x> = f(# c\n)", "var('x,y'); f = symbolic_expression(Integer(2)).function(x, y)\nvar('x'); f = symbolic_expression(Integer(2)).function(x)\nR = f(names=('x',)); (x,) = R._first_ngens(1)");
+  const lines = lowerSage(parseSage("f(x, # c\ny) = y/0\ng = 1\n")).body;
+  same("a comment: lines", [lines[1].value.func.value.args[0], lines[1].value, lines[2]].map((n: any) => [n.lineno, n.end_lineno]), [[2, 2], [1, 2], [3, 3]]);
+  refused("f(x, # c\ny) = 2\ng = 2^", INV, [3, 7, 3, 8]);
 }
 
 /** Numbers of terms and brackets that a recursion or a second reading would not stand. */
@@ -257,6 +335,20 @@ function size(): void {
         same(`8000 terms ${term}`, lowerSage(parseSage(src), { hoist }).body.at(-1)._type, "Assign");
       } catch (e) {
         failures.push(`8000 terms ${term}, hoist ${hoist}: ${String(e).slice(0, 200)}`);
+      }
+    }
+  }
+  // (5: chains as long as the text, in a declaration's value and down either side)
+  const n = 8000;
+  for (const [what, src] of Object.entries({
+    names: `R.<x> = NumberField(${Array(n).fill("x").join("+")})`, attributes: "x" + ".a".repeat(n), calls: "R.<x> = f" + "(1)".repeat(n), indices: "x" + "[1]".repeat(n),
+    generators: "x" + ".0".repeat(n), mixed: "x" + ".a(1)[2].0".repeat(n / 4), powers: Array(n).fill("2").join("^"), targets: `R.<x>, ${Array(n).fill("b").join(", ")} = S`, blank: "R.<x> = QQ[" + "\n".repeat(n) + "]",
+  })) {
+    for (const hoist of [false, true]) {
+      try {
+        lowerSage(parseSage(src), { hoist });
+      } catch (e) {
+        failures.push(`${what}, ${n} long, hoist ${hoist}: ${String((e as any).info?.msg ?? e).slice(0, 200)}`);
       }
     }
   }
@@ -369,7 +461,7 @@ function soup(): void {
   const r = random(7);
   const words = ["R", "x", "f", "5", "1.5", "2j", "5r", ".0", ".0r", ".<", "<", ">", ">=", "=", "[]", "[", "[", "]", "]", "(", "(", ")", ")", "..", "...", ".", ",", "^", "^^", ":", "if", "else", "for", "in", "not",
     "def", "lambda", "return", "from", "import", '"s"', 'f"{', '}"', "\n", " ", "  ", "\n  ", "sage: ", ">>> ", "\\", "*", "**", "-", "x.0", "R.<x> = QQ[]", "f(x) = x", "[1..3]", "[1..3,", "step=2", "{", "}", "\u00e9",
-    "\u{1d538}", ";", "match", "case", "print", "names=", "1__0", "0x1", "@", "async", "await", ":=", "!", "$", "`", "\t", "#c\n", '"""', "'", "\0"];
+    "\u{1d538}", ";", "match", "case", "print", "names=", "1__0", "0x1", "@", "async", "await", ":=", "!", "$", "`", "\t", "#c\n", '"""', "'", "\0", "1_2", "2e", "+1", "_", "07rj", "0x1rL", "0x_f", "\u{1d465}", 't"{', "QQ[\n....: ]", "R.<x>, y = "];
   let trees = 0;
   for (let i = 0; i < 20000; i++) {
     let src = "";
@@ -387,6 +479,7 @@ function soup(): void {
 
 part("the forms of the design's table", designTable);
 part("a reader's points: products, numbers before keywords, format specs, prompts, empty brackets, files, columns, long numbers", enginePoints);
+part("what a review found: generator numbers, 2e+1, 1_2, eval, prompts in brackets, t-strings, suffixes, letters, targets, comments", review);
 part("made-up nodes have the place of the form that asked for them", places);
 part("sums of 8000 terms, brackets inside each other", size);
 part("faulty programs: line, columns and message", faulty);

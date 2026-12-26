@@ -3,7 +3,7 @@ import * as T from "./sage-tokens.gen";
 import * as AST from "./ast.gen";
 import { GeneratedParser } from "./parser.gen";
 import * as H from "./helpers";
-import { _sage_call_range, _sage_count_dots, _sage_dots, _sage_empty, _sage_function, _sage_gen, _sage_gens, _sage_give_up, _sage_items, _sage_keyword, _sage_names, _sage_one_item, _sage_open_items, _sage_plain_number, _sage_product, _sage_range, _sage_subscript_range, _sage_value, sage_juxtaposed } from "./sage-actions";
+import { _sage_call_range, _sage_count_dots, _sage_dots, _sage_empty, _sage_function, _sage_gen, _sage_gens, _sage_give_up, _sage_items, _sage_keyword, _sage_more, _sage_name, _sage_names, _sage_one_item, _sage_open_items, _sage_plain_number, _sage_product, _sage_range, _sage_subscript_range, _sage_value, sage_juxtaposed } from "./sage-actions";
 /* eslint-disable */
 const { Div, FloorDiv, Load, MatMult, Mod, Mult, USub, _PyAST_Attribute, _PyAST_BinOp, _PyAST_Call, _PyAST_Constant, _PyAST_Expr, _PyAST_ImportFrom, _PyAST_Subscript, _PyAST_UnaryOp } = AST;
 const { CHECK, CHECK_VERSION, Py_Ellipsis, Py_False, Py_None, Py_True, _PyPegen_checked_future_import, _PyPegen_dummy_name, _PyPegen_ensure_imaginary, _PyPegen_ensure_real, _PyPegen_seq_insert_in_front, _PyPegen_singleton_seq } = H;
@@ -506,11 +506,11 @@ export class SageGeneratedParser extends GeneratedParser {
                 p.mark = _mark;
             }
             { // primary '(' sage_items ')'
-                let a: any, _literal: any, b: any, _literal_1: any;
-                if ((a = p.primary_rule()) && (_literal = p.expect(7)) && (b = p.sage_items_rule()) && (_literal_1 = p.expect(8))) {
+                let a: any, l: any, b: any, _literal: any;
+                if ((a = p.primary_rule()) && (l = p.expect(7)) && (b = p.sage_items_rule()) && (_literal = p.expect(8))) {
                     const _tok = p.get_last_nonnwhitespace_token();
                     const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
-                    _res = _sage_call_range(p, a, b, ...EXTRA);
+                    _res = _sage_call_range(p, a, l, b, ...EXTRA);
                     break done;
                 }
                 p.mark = _mark;
@@ -755,11 +755,11 @@ export class SageGeneratedParser extends GeneratedParser {
                 p.mark = _mark;
             }
             { // t_primary '(' sage_items ')' &t_lookahead
-                let a: any, _literal: any, b: any, _literal_1: any;
-                if ((a = p.t_primary_rule()) && (_literal = p.expect(7)) && (b = p.sage_items_rule()) && (_literal_1 = p.expect(8)) && p.lookahead(true, () => p.t_lookahead_rule())) {
+                let a: any, l: any, b: any, _literal: any;
+                if ((a = p.t_primary_rule()) && (l = p.expect(7)) && (b = p.sage_items_rule()) && (_literal = p.expect(8)) && p.lookahead(true, () => p.t_lookahead_rule())) {
                     const _tok = p.get_last_nonnwhitespace_token();
                     const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
-                    _res = _sage_call_range(p, a, b, ...EXTRA);
+                    _res = _sage_call_range(p, a, l, b, ...EXTRA);
                     break done;
                 }
                 p.mark = _mark;
@@ -820,7 +820,8 @@ export class SageGeneratedParser extends GeneratedParser {
         return _res;
     }
 
-    // sage_gens: NAME '.<' sage_gens_names '>' '=' sage_value &(';' | NEWLINE)
+    // sage_gens:
+    //     | NAME '.<' sage_gens_names '>' sage_gens_more? '=' sage_gens_also* sage_value &(';' | NEWLINE)
     sage_gens_rule(): any {
         const p = this;
         let _mark = p.mark;
@@ -828,12 +829,12 @@ export class SageGeneratedParser extends GeneratedParser {
         const _start_lineno = p.tokens[_mark].lineno, _start_col_offset = p.tokens[_mark].col_offset;
         let _res: any = null;
         done: {
-            { // NAME '.<' sage_gens_names '>' '=' sage_value &(';' | NEWLINE)
-                let r: any, _literal: any, n: any, _literal_1: any, _literal_2: any, v: any;
-                if ((r = p.name_token()) && (_literal = p.expect(101)) && (n = p.sage_gens_names_rule()) && (_literal_1 = p.expect(21)) && (_literal_2 = p.expect(22)) && (v = p.sage_value_rule()) && p.lookahead(true, () => p._tmp_16_rule())) {
+            { // NAME '.<' sage_gens_names '>' sage_gens_more? '=' sage_gens_also* sage_value &(';' | NEWLINE)
+                let r: any, _literal: any, n: any, _literal_1: any, m: any, _literal_2: any, s: any, v: any;
+                if ((r = p.name_token()) && (_literal = p.expect(101)) && (n = p.sage_gens_names_rule()) && (_literal_1 = p.expect(21)) && ((m = p.sage_gens_more_rule()), true) && (_literal_2 = p.expect(22)) && (s = p._loop0_180_rule()) && (v = p.sage_value_rule()) && p.lookahead(true, () => p._tmp_16_rule())) {
                     const _tok = p.get_last_nonnwhitespace_token();
                     const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
-                    _res = _sage_gens(p, r, n, v, ...EXTRA);
+                    _res = _sage_gens(p, r, n, m, s, v, ...EXTRA);
                     break done;
                 }
                 p.mark = _mark;
@@ -843,7 +844,7 @@ export class SageGeneratedParser extends GeneratedParser {
         return _res;
     }
 
-    // sage_gens_names: ','.NAME+
+    // sage_gens_names: ','.sage_name+
     sage_gens_names_rule(): any {
         const p = this;
         let _mark = p.mark;
@@ -851,12 +852,73 @@ export class SageGeneratedParser extends GeneratedParser {
         const _start_lineno = p.tokens[_mark].lineno, _start_col_offset = p.tokens[_mark].col_offset;
         let _res: any = null;
         done: {
-            { // ','.NAME+
+            { // ','.sage_name+
                 let a: any;
-                if ((a = p._gather_15_rule())) {
+                if ((a = p._gather_182_rule())) {
                     const _tok = p.get_last_nonnwhitespace_token();
                     const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
                     _res = _sage_names(p, a, ...EXTRA);
+                    break done;
+                }
+                p.mark = _mark;
+            }
+            _res = null;
+        }
+        return _res;
+    }
+
+    // sage_gens_more: ',' ','.NAME+? ','?
+    sage_gens_more_rule(): any {
+        const p = this;
+        let _mark = p.mark;
+        p.fill_if_needed();
+        const _start_lineno = p.tokens[_mark].lineno, _start_col_offset = p.tokens[_mark].col_offset;
+        let _res: any = null;
+        done: {
+            { // ',' ','.NAME+? ','?
+                let _literal: any, a: any, _opt_var: any;
+                if ((_literal = p.expect(12)) && ((a = p._gather_15_rule()), true) && ((_opt_var = p.expect(12)), true)) {
+                    const _tok = p.get_last_nonnwhitespace_token();
+                    const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
+                    _res = _sage_more(p, a, ...EXTRA);
+                    break done;
+                }
+                p.mark = _mark;
+            }
+            _res = null;
+        }
+        return _res;
+    }
+
+    // sage_gens_also: star_targets '='
+    sage_gens_also_rule(): any {
+        const p = this;
+        let _mark = p.mark;
+        let _res: any = null;
+        done: {
+            { // star_targets '='
+                let a: any, _literal: any;
+                if ((a = p.star_targets_rule()) && (_literal = p.expect(22))) {
+                    _res = a;
+                    break done;
+                }
+                p.mark = _mark;
+            }
+            _res = null;
+        }
+        return _res;
+    }
+
+    // sage_name: NAME
+    sage_name_rule(): any {
+        const p = this;
+        let _mark = p.mark;
+        let _res: any = null;
+        done: {
+            { // NAME
+                let n: any;
+                if ((n = p.name_token())) {
+                    _res = _sage_name(p, n);
                     break done;
                 }
                 p.mark = _mark;
@@ -942,7 +1004,7 @@ export class SageGeneratedParser extends GeneratedParser {
         done: {
             { // expression sage_item+ ',' ','.sage_keyword+ ','?
                 let a: any, b: any, _literal: any, k: any, _opt_var: any;
-                if ((a = p.expression_rule()) && (b = p._loop1_180_rule()) && (_literal = p.expect(12)) && (k = p._gather_182_rule()) && ((_opt_var = p.expect(12)), true)) {
+                if ((a = p.expression_rule()) && (b = p._loop1_183_rule()) && (_literal = p.expect(12)) && (k = p._gather_185_rule()) && ((_opt_var = p.expect(12)), true)) {
                     _res = _sage_items(p, a, b, k);
                     break done;
                 }
@@ -950,7 +1012,7 @@ export class SageGeneratedParser extends GeneratedParser {
             }
             { // expression sage_item* ','? '..' ','? ','.sage_keyword+ ','?
                 let a: any, b: any, _opt_var: any, d: any, _opt_var_1: any, k: any, _opt_var_2: any;
-                if ((a = p.expression_rule()) && (b = p._loop0_183_rule()) && ((_opt_var = p.expect(12)), true) && (d = p.expect(100)) && ((_opt_var_1 = p.expect(12)), true) && (k = p._gather_182_rule()) && ((_opt_var_2 = p.expect(12)), true)) {
+                if ((a = p.expression_rule()) && (b = p._loop0_186_rule()) && ((_opt_var = p.expect(12)), true) && (d = p.expect(100)) && ((_opt_var_1 = p.expect(12)), true) && (k = p._gather_185_rule()) && ((_opt_var_2 = p.expect(12)), true)) {
                     _res = _sage_open_items(p, a, b, d, k);
                     break done;
                 }
@@ -958,7 +1020,7 @@ export class SageGeneratedParser extends GeneratedParser {
             }
             { // expression sage_item+ ','?
                 let a: any, b: any, _opt_var: any;
-                if ((a = p.expression_rule()) && (b = p._loop1_180_rule()) && ((_opt_var = p.expect(12)), true)) {
+                if ((a = p.expression_rule()) && (b = p._loop1_183_rule()) && ((_opt_var = p.expect(12)), true)) {
                     _res = _sage_items(p, a, b, null);
                     break done;
                 }
@@ -1011,7 +1073,7 @@ export class SageGeneratedParser extends GeneratedParser {
             }
             { // ','? '..' &(','? (']' | ')'))
                 let _opt_var: any, d: any;
-                if (((_opt_var = p.expect(12)), true) && (d = p.expect(100)) && p.lookahead(true, () => p._tmp_184_rule())) {
+                if (((_opt_var = p.expect(12)), true) && (d = p.expect(100)) && p.lookahead(true, () => p._tmp_187_rule())) {
                     _res = _sage_dots(p, d, null);
                     break done;
                 }
@@ -1055,9 +1117,9 @@ export class SageGeneratedParser extends GeneratedParser {
         let _mark = p.mark;
         const _children: any[] = [];
         { // ('.' | '..' | '...')
-            let _tmp_185_var: any;
-            while ((_tmp_185_var = p._tmp_185_rule())) {
-                _children.push(_tmp_185_var);
+            let _tmp_188_var: any;
+            while ((_tmp_188_var = p._tmp_188_rule())) {
+                _children.push(_tmp_188_var);
                 _mark = p.mark;
             }
             p.mark = _mark;
@@ -1071,9 +1133,9 @@ export class SageGeneratedParser extends GeneratedParser {
         let _mark = p.mark;
         const _children: any[] = [];
         { // ('.' | '..' | '...')
-            let _tmp_185_var: any;
-            while ((_tmp_185_var = p._tmp_185_rule())) {
-                _children.push(_tmp_185_var);
+            let _tmp_188_var: any;
+            while ((_tmp_188_var = p._tmp_188_rule())) {
+                _children.push(_tmp_188_var);
                 _mark = p.mark;
             }
             p.mark = _mark;
@@ -1082,8 +1144,59 @@ export class SageGeneratedParser extends GeneratedParser {
         return _children;
     }
 
-    // _loop1_180: sage_item
-    _loop1_180_rule(): any {
+    // _loop0_180: sage_gens_also
+    _loop0_180_rule(): any {
+        const p = this;
+        let _mark = p.mark;
+        const _children: any[] = [];
+        { // sage_gens_also
+            let sage_gens_also_var: any;
+            while ((sage_gens_also_var = p.sage_gens_also_rule())) {
+                _children.push(sage_gens_also_var);
+                _mark = p.mark;
+            }
+            p.mark = _mark;
+        }
+        return _children;
+    }
+
+    // _loop0_181: ',' sage_name
+    _loop0_181_rule(): any {
+        const p = this;
+        let _mark = p.mark;
+        const _children: any[] = [];
+        { // ',' sage_name
+            let _literal: any, elem: any;
+            while ((_literal = p.expect(12)) && (elem = p.sage_name_rule())) {
+                _children.push(elem);
+                _mark = p.mark;
+            }
+            p.mark = _mark;
+        }
+        return _children;
+    }
+
+    // _gather_182: sage_name _loop0_181
+    _gather_182_rule(): any {
+        const p = this;
+        let _mark = p.mark;
+        let _res: any = null;
+        done: {
+            { // sage_name _loop0_181
+                let elem: any, seq: any;
+                if ((elem = p.sage_name_rule()) && (seq = p._loop0_181_rule())) {
+                    _res = _PyPegen_seq_insert_in_front(p, elem, seq);
+                    break done;
+                }
+                p.mark = _mark;
+            }
+            _res = null;
+        }
+        return _res;
+    }
+
+    // _loop1_183: sage_item
+    _loop1_183_rule(): any {
         const p = this;
         let _mark = p.mark;
         const _children: any[] = [];
@@ -1099,8 +1212,8 @@ export class SageGeneratedParser extends GeneratedParser {
         return _children;
     }
 
-    // _loop0_181: ',' sage_keyword
-    _loop0_181_rule(): any {
+    // _loop0_184: ',' sage_keyword
+    _loop0_184_rule(): any {
         const p = this;
         let _mark = p.mark;
         const _children: any[] = [];
@@ -1115,15 +1228,15 @@ export class SageGeneratedParser extends GeneratedParser {
         return _children;
     }
 
-    // _gather_182: sage_keyword _loop0_181
-    _gather_182_rule(): any {
+    // _gather_185: sage_keyword _loop0_184
+    _gather_185_rule(): any {
         const p = this;
         let _mark = p.mark;
         let _res: any = null;
         done: {
-            { // sage_keyword _loop0_181
+            { // sage_keyword _loop0_184
                 let elem: any, seq: any;
-                if ((elem = p.sage_keyword_rule()) && (seq = p._loop0_181_rule())) {
+                if ((elem = p.sage_keyword_rule()) && (seq = p._loop0_184_rule())) {
                     _res = _PyPegen_seq_insert_in_front(p, elem, seq);
                     break done;
                 }
@@ -1134,8 +1247,8 @@ export class SageGeneratedParser extends GeneratedParser {
         return _res;
     }
 
-    // _loop0_183: sage_item
-    _loop0_183_rule(): any {
+    // _loop0_186: sage_item
+    _loop0_186_rule(): any {
         const p = this;
         let _mark = p.mark;
         const _children: any[] = [];
@@ -1150,16 +1263,16 @@ export class SageGeneratedParser extends GeneratedParser {
         return _children;
     }
 
-    // _tmp_184: ','? (']' | ')')
-    _tmp_184_rule(): any {
+    // _tmp_187: ','? (']' | ')')
+    _tmp_187_rule(): any {
         const p = this;
         let _mark = p.mark;
         let _res: any = null;
         done: {
             { // ','? (']' | ')')
-                let _opt_var: any, _tmp_186_var: any;
-                if (((_opt_var = p.expect(12)), true) && (_tmp_186_var = p._tmp_186_rule())) {
-                    _res = _PyPegen_dummy_name(p, _opt_var, _tmp_186_var);
+                let _opt_var: any, _tmp_189_var: any;
+                if (((_opt_var = p.expect(12)), true) && (_tmp_189_var = p._tmp_189_rule())) {
+                    _res = _PyPegen_dummy_name(p, _opt_var, _tmp_189_var);
                     break done;
                 }
                 p.mark = _mark;
@@ -1169,8 +1282,8 @@ export class SageGeneratedParser extends GeneratedParser {
         return _res;
     }
 
-    // _tmp_185: '.' | '..' | '...'
-    _tmp_185_rule(): any {
+    // _tmp_188: '.' | '..' | '...'
+    _tmp_188_rule(): any {
         const p = this;
         let _mark = p.mark;
         let _res: any = null;
@@ -1204,8 +1317,8 @@ export class SageGeneratedParser extends GeneratedParser {
         return _res;
     }
 
-    // _tmp_186: ']' | ')'
-    _tmp_186_rule(): any {
+    // _tmp_189: ']' | ')'
+    _tmp_189_rule(): any {
         const p = this;
         let _mark = p.mark;
         let _res: any = null;

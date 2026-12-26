@@ -7,15 +7,17 @@
 // col_offset, end_lineno, end_col_offset; columns count UTF-8 bytes, as everywhere in Python's ast):
 //
 //   SageNumber    kind, digits            1.5: kind "Integer", "RealNumber" or "ComplexNumber" (2j), the digits as typed
-//   SageGen       value, n                x.0, x.0r
+//   SageGen       value, n                x.0, x.0r (n: a bigint)
 //   SageRange     func, items, step       [1,3..n], (1..n): func "ellipsis_range" or "ellipsis_iter", ".." as Ellipsis;
 //                                         step: Python's keyword node of [1..n, step=2], or null
-//   SageGens      target, names, names_span, value    R.<x,y> = v (a statement)
+//   SageGens      target, names, typed, names_span, more, more_span, also, value    R.<x,y> = v (a statement)
+//                                         typed: the names' letters as typed (𝑥, where the name is x); more: the names
+//                                         beside R in "R.<x>, phi = v", or null; also: S in "R.<x> = S = v"
 //   SageEmpty     value, brackets         QQ[], only as the value of SageGens
 //   SageFunction  target, args, head, value           f(x, y) = e (a statement); head: the place of "f(x, y)"
 //   BinOp         implicit: true          2x
 //
-// For who follows names: SageGens binds target and names where it stands; SageFunction binds target there, and its args
+// For who follows names: SageGens binds target, names, more and also where it stands; SageFunction binds target there, and its args
 // as global names, also inside a function (var("x,y")).
 import * as AST from "./ast.gen";
 import { KEYWORDS } from "./parser.gen";
@@ -53,7 +55,7 @@ export function parseSage(source: string, mode: "exec" | "eval" | "single" = "ex
 /** The fields of Sage's nodes that hold nodes or lists of them, for a walk over the tree. */
 export const SAGE_FIELDS: Record<string, string[]> = {
   SageNumber: [], SageGen: ["value"], SageRange: ["items", "step"], SageEmpty: ["value"],
-  SageGens: ["target", "names", "value"], SageFunction: ["target", "args", "value"],
+  SageGens: ["target", "names", "more", "also", "value"], SageFunction: ["target", "args", "value"],
 };
 
 // ---- lowering
@@ -89,6 +91,9 @@ export interface LowerOptions {
 // session share their global names
 const slotName = (n: any) => `.${n.kind}(${n.digits})`;
 
+// the field that holds a node's left side
+const LEFT: Record<string, string> = { BinOp: "left", Attribute: "value", Subscript: "value", Call: "func", SageGen: "value" };
+
 class Lower {
   slots: Map<string, any> | null; // the numbers made at the top, by slot; null: made in place
   private annotation = false; // (an annotation's numbers stay in place: printed as text it would show a slot's name)
@@ -118,20 +123,48 @@ class Lower {
     return out ?? l;
   }
 
-  /** A sum of many terms is a chain down its left side: followed in a loop, not by recursion. */
-  private binop(n: any): any {
+  /** A sum of many terms, and x.a.b, f(1)(2), x[1][2], x.0.1, are chains down their left sides: followed in a loop, not
+   *  by recursion. */
+  private spine(n: any): any {
     const chain: any[] = [];
-    let left = n;
-    while (left !== null && left._type === "BinOp") {
-      chain.push(left);
-      left = left.left;
+    let first = n;
+    for (let f = LEFT[n._type]; f !== undefined; f = LEFT[first._type]) {
+      chain.push(first);
+      first = first[f];
     }
-    let r = this.node(left);
-    for (let i = chain.length - 1; i >= 0; i--) {
-      const b = chain[i], right = this.node(b.right);
-      r = r === b.left && right === b.right && b.implicit === undefined ? b : AST._PyAST_BinOp(r, b.op, right, ...place(b));
-    }
+    let r = this.node(first);
+    for (let i = chain.length - 1; i >= 0; i--) r = this.link(chain[i], r);
     return r;
+  }
+
+  /** 2^3^4 is a chain down its right side. */
+  private power(n: any): any {
+    const chain: any[] = [];
+    let last = n;
+    for (; last._type === "BinOp" && last.op === AST.Pow; last = last.right) chain.push(last);
+    let r = this.node(last);
+    for (let i = chain.length - 1; i >= 0; i--) r = this.link(chain[i], this.node(chain[i].left), r);
+    return r;
+  }
+
+  /** The node `n` of a chain, its left side lowered to `left` (a power's right side to `right`). */
+  private link(n: any, left: any, right?: any): any {
+    switch (n._type) {
+      case "BinOp": {
+        right ??= this.node(n.right);
+        return left === n.left && right === n.right && n.implicit === undefined ? n : AST._PyAST_BinOp(left, n.op, right, ...place(n));
+      }
+      case "SageGen": return call(AST._PyAST_Attribute(left, "gen", AST.Load, ...place(n)), [constant(n.n, n)], n);
+      case "Attribute": return left === n.value ? n : { ...n, value: left };
+      case "Subscript": {
+        const slice = this.node(n.slice);
+        return left === n.value && slice === n.slice ? n : { ...n, value: left, slice };
+      }
+      default: { // Call
+        const args = this.list(n.args), keywords = this.list(n.keywords);
+        return left === n.func && args === n.args && keywords === n.keywords ? n : { ...n, func: left, args, keywords };
+      }
+    }
   }
 
   /** Python's node for `n` (itself where nothing in it is Sage's), or for a statement a list of them. */
@@ -139,12 +172,9 @@ class Lower {
     if (n === null || typeof n !== "object" || typeof n._type !== "string") return n;
     switch (n._type) {
       case "Name": case "Constant": return n;
-      case "BinOp": return this.binop(n);
       case "SageNumber": return this.number(n);
-      case "SageGen": {
-        const value = this.node(n.value);
-        return call(AST._PyAST_Attribute(value, "gen", AST.Load, ...place(n)), [constant(BigInt(n.n), n)], n);
-      }
+      case "BinOp": return n.op === AST.Pow ? this.power(n) : this.spine(n);
+      case "Attribute": case "Subscript": case "Call": case "SageGen": return this.spine(n);
       case "SageRange": return AST._PyAST_Call(load(n.func, n), this.list(n.items), n.step ? [this.node(n.step)] : [], ...place(n));
       case "SageGens": return this.gens(n);
       case "SageFunction": return this.function(n);
@@ -164,7 +194,7 @@ class Lower {
 
   /** R.<x,y> = v: R = v with the names, then (x, y) = R._first_ngens(2). */
   private gens(n: any): any[] {
-    const span = n.names_span as Span, ids: string[] = n.names.map((x: any) => x.id);
+    const span = n.names_span as Span, ids: string[] = n.typed;
     const e = n.value;
     let value: any;
     if (e._type === "SageEmpty") {
@@ -181,13 +211,16 @@ class Lower {
     }
     // (the places: the whole statement's, the names' for what the form itself does with them)
     const first = AST._PyAST_Attribute(load(n.target.id, n.target), "_first_ngens", AST.Load, ...place(span));
+    const target = n.more === null ? n.target
+      : AST._PyAST_Tuple([n.target, ...n.more], AST.Store, n.lineno, n.col_offset, n.more_span.end_lineno, n.more_span.end_col_offset, null);
     return [
-      AST._PyAST_Assign([n.target], value, null, ...place(n)),
+      AST._PyAST_Assign([target, ...this.list(n.also)], value, null, ...place(n)),
       AST._PyAST_Assign([AST._PyAST_Tuple(n.names, AST.Store, ...place(span))], call(first, [constant(BigInt(ids.length), span)], span), null, ...place(n)),
     ];
   }
 
-  /** f(x, y) = e: var("x,y"), then f = symbolic_expression(e).function(x, y).  (`silent`: the first is no value to show.) */
+  /** f(x, y) = e: var("x,y"), then f = symbolic_expression(e).function(x, y).  (`silent`: the first is no value to show.)
+   *  For f(𝑥) var gets "x", the name Python looks up: var("𝑥") binds a name that no program can reach. */
   private function(n: any): any[] {
     const head = n.head as Span;
     const variables = call(load("var", head), [constant(n.args.map((a: any) => a.id).join(","), head)], head);
@@ -200,7 +233,10 @@ class Lower {
   }
 
   module(tree: any): any {
-    if (tree._type === "Expression") return AST._PyAST_Expression(this.node(tree.body), null);
+    if (tree._type === "Expression") {
+      this.slots = null; // (an expression has no top to make them at)
+      return AST._PyAST_Expression(this.node(tree.body), null);
+    }
     const body = this.list(tree.body);
     if (this.slots === null || this.slots.size === 0) return body === tree.body ? tree : { ...tree, body };
     // (the slots come after the docstring and the __future__ lines, which must stay first)

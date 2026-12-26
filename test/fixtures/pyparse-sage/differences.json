@@ -38,6 +38,16 @@
     0,
     "x[1..3, step=2]",
     null
+   ],
+   [
+    0,
+    "x[1..\n  20, step=3]",
+    null
+   ],
+   [
+    0,
+    "2 [1..3]",
+    null
    ]
   ]
  },
@@ -100,6 +110,36 @@
     0,
     "R.<x> = QQ[x,[]]",
     "R = QQ[x, []]; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x>, phi = S, T",
+    null
+   ],
+   [
+    1,
+    "R.<x> = 2x",
+    null
+   ],
+   [
+    0,
+    "R.<x> = a = 5",
+    null
+   ],
+   [
+    0,
+    "R.<x>, phi = S, 3",
+    null
+   ],
+   [
+    0,
+    "R.<x>, phi = yield",
+    null
+   ],
+   [
+    0,
+    "R.<x> = yield",
+    null
    ]
   ]
  },
@@ -250,7 +290,7 @@
  {
   "title": "Implicit multiplication with an f-string",
   "own": true,
-  "why": "No product with a string in Sage either; only the f makes the difference.",
+  "why": "No product with a plain string in Sage either; only the letter before it (f, t) makes the difference.",
   "rows": [
    [
     3,
@@ -261,13 +301,40 @@
     10,
     "x f\"s\"",
     null
+   ],
+   [
+    1,
+    "2f\"{2^3}\"",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Implicit multiplication after a range in square brackets",
+  "own": true,
+  "why": "[1, 2] x is no product in Sage either. A range is a call in Sage's text, and only that makes the difference.",
+  "rows": [
+   [
+    3,
+    "[1..3] x",
+    null
+   ],
+   [
+    3,
+    "[1..3]x",
+    null
+   ],
+   [
+    3,
+    "[1..3] 2",
+    null
    ]
   ]
  },
  {
   "title": "A number before a keyword",
   "own": true,
-  "why": "The digits stay a Python int in Sage. We make them Sage's Integer, as everywhere.",
+  "why": "The digits stay a Python int in Sage, or its text is broken. We make them Sage's Integer, as everywhere, and with implicit multiplication the word stays a keyword.",
   "rows": [
    [
     0,
@@ -308,6 +375,71 @@
     10,
     "2if x else 3",
     "Integer(2) if x else Integer(3)"
+   ],
+   [
+    0,
+    "2if x else 3",
+    "Integer(2) if x else Integer(3)"
+   ],
+   [
+    0,
+    "007if x else 3",
+    "Integer(7) if x else Integer(3)"
+   ],
+   [
+    0,
+    "1_0if x else 3",
+    "Integer(1_0) if x else Integer(3)"
+   ],
+   [
+    0,
+    "2.5if x else 3",
+    "RealNumber('2.5') if x else Integer(3)"
+   ],
+   [
+    0,
+    "0x1fif x else 3",
+    "Integer(0x1f) if x else Integer(3)"
+   ],
+   [
+    0,
+    "2.if x else 3",
+    "RealNumber('2.') if x else Integer(3)"
+   ],
+   [
+    3,
+    "007if x else 3",
+    "Integer(7) if x else Integer(3)"
+   ],
+   [
+    3,
+    "2.5if x else 3",
+    "RealNumber('2.5') if x else Integer(3)"
+   ],
+   [
+    3,
+    "0x1fif x else 3",
+    "Integer(0x1f) if x else Integer(3)"
+   ],
+   [
+    0,
+    "1jif x else 2",
+    "ComplexNumber(0, '1') if x else Integer(2)"
+   ],
+   [
+    0,
+    "5.if x else 2",
+    "RealNumber('5.') if x else Integer(2)"
+   ],
+   [
+    3,
+    "x.0if a else b",
+    "x.gen(0) if a else b"
+   ],
+   [
+    3,
+    "x.0and b",
+    "x.gen(0) and b"
    ]
   ]
  },
@@ -404,6 +536,33 @@
     0,
     "for x in y: f(x) = x",
     "for x in y:\n  var(\"x\"); f = symbolic_expression(x).function(x)"
+   ],
+   [
+    0,
+    "if a: R.<x>, phi = S",
+    "if a:\n  R, phi = S; (x,) = R._first_ngens(1)"
+   ]
+  ]
+ },
+ {
+  "title": "A comment between the brackets of a declaration",
+  "own": true,
+  "why": "Sage leaves the form unchanged, or puts a comma after the comment, so it is a SyntaxError. A comment has no meaning here, as everywhere in Python.",
+  "rows": [
+   [
+    0,
+    "f(x, # c\ny) = 2",
+    "var(\"x,y\"); f = symbolic_expression(Integer(2)).function(x,y)"
+   ],
+   [
+    0,
+    "f(x # c\n) = 2",
+    "var(\"x\"); f = symbolic_expression(Integer(2)).function(x)"
+   ],
+   [
+    0,
+    "R.<x> = f(# c\n)",
+    "R = f(names=('x',)); (x,) = R._first_ngens(1)"
    ]
   ]
  },
@@ -416,6 +575,26 @@
     0,
     "1r.real",
     "(1).real"
+   ],
+   [
+    0,
+    "2r.real",
+    "(2).real"
+   ],
+   [
+    0,
+    "2L.real",
+    "(2).real"
+   ],
+   [
+    0,
+    "1_0r.real",
+    "(1_0).real"
+   ],
+   [
+    0,
+    "1_0L.real",
+    "(1_0).real"
    ]
   ]
  },
@@ -453,13 +632,43 @@
     0,
     "True.0",
     null
+   ],
+   [
+    0,
+    "2.5_2.5",
+    null
+   ],
+   [
+    0,
+    "2.5.0",
+    null
+   ],
+   [
+    0,
+    "0x1f_2.5",
+    null
+   ],
+   [
+    0,
+    "0x1f.0",
+    null
+   ],
+   [
+    0,
+    "2e+1.5",
+    null
+   ],
+   [
+    0,
+    ".5.5",
+    null
    ]
   ]
  },
  {
   "title": "A generator's number",
   "own": true,
-  "why": "We take plain decimal digits directly after the dot, with or without r or l, and refuse the rest. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError.",
+  "why": "We take plain decimal digits directly after the dot, with or without r or l, and refuse the rest. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError. With implicit multiplication x.0e-1 is x.0 times e, minus 1, where Sage makes no product and its text is a SyntaxError.",
   "rows": [
    [
     0,
@@ -510,6 +719,21 @@
     0,
     "A.0r.1r",
     "A.gen(0).gen(1)"
+   ],
+   [
+    0,
+    "x.9007199254740993.0",
+    "x.gen(9007199254740993).gen(0)"
+   ],
+   [
+    0,
+    "x().0.1",
+    "x().gen(0).gen(1)"
+   ],
+   [
+    1,
+    "x.0e-1",
+    "x.gen(0)*e-Integer(1)"
    ]
   ]
  },
@@ -568,7 +792,7 @@
  {
   "title": "Numbers that Sage reads as two things",
   "own": false,
-  "why": "Sage's text is a name such as _7, a product with a name such as b1, or an int without digits. We give Python's error, or the number typed.",
+  "why": "Sage's text is a name such as _7, a product with a name such as b1, or an int without digits. We give Python's error, or the number typed. (With implicit multiplication 0_7 is 0 times the name _7, here as in Sage.)",
   "rows": [
    [
     0,
@@ -631,44 +855,138 @@
     null
    ],
    [
+    3,
+    "0b1 x",
+    "Integer(0b1)*x"
+   ],
+   [
+    10,
+    "0b1 x",
+    "Integer(0b1)*x"
+   ],
+   [
+    3,
+    "0o7 x",
+    "Integer(0o7)*x"
+   ],
+   [
+    10,
+    "0o7 x",
+    "Integer(0o7)*x"
+   ],
+   [
+    0,
+    "007_2",
+    null
+   ],
+   [
+    0,
+    "007_2_3",
+    null
+   ],
+   [
+    0,
+    "0_9",
+    null
+   ],
+   [
     1,
-    "1__0",
+    "0b",
     null
    ],
    [
-    2,
-    "1__0",
+    1,
+    "0o",
     null
    ],
    [
-    3,
-    "1__0",
-    null
+    0,
+    "00_0",
+    "Integer(0)"
    ],
    [
-    10,
-    "1__0",
-    null
+    1,
+    "00_0",
+    "Integer(0)*_0"
    ],
    [
-    3,
-    "0b1 x",
-    "Integer(0b1)*x"
+    0,
+    "00.x",
+    "Integer(0).x"
    ],
    [
-    10,
-    "0b1 x",
-    "Integer(0b1)*x"
+    1,
+    "00_x",
+    "Integer(0)*_x"
    ],
    [
-    3,
-    "0o7 x",
-    "Integer(0o7)*x"
+    1,
+    "0b1+1",
+    "Integer(0b1)+Integer(1)"
    ],
    [
-    10,
-    "0o7 x",
-    "Integer(0o7)*x"
+    1,
+    "0b1.x",
+    "Integer(0b1).x"
+   ],
+   [
+    1,
+    "0X_FF",
+    "Integer(0xFF)"
+   ]
+  ]
+ },
+ {
+  "title": "2E-1 with implicit multiplication",
+  "own": true,
+  "why": "The same number: Sage writes a small e, we keep what was typed.",
+  "rows": [
+   [
+    1,
+    "2E-1",
+    "RealNumber('2E-1')"
+   ],
+   [
+    1,
+    "007E-1",
+    "RealNumber('007E-1')"
+   ],
+   [
+    1,
+    "2.5E-1",
+    "RealNumber('2.5E-1')"
+   ]
+  ]
+ },
+ {
+  "title": "\"_\" after 0x, 0b or 0o",
+  "own": true,
+  "why": "Sage leaves these numbers alone, so 0x_ff is Python's int and 0x_ff/2 a float, while 0xff is an Integer. We make them Integers too. With a suffix, as in 0x_ffr, they are an error in both.",
+  "rows": [
+   [
+    0,
+    "0x_ff",
+    "Integer(0xff)"
+   ],
+   [
+    0,
+    "0X_FF",
+    "Integer(0xff)"
+   ],
+   [
+    0,
+    "0b_1.x",
+    "Integer(0b1).x"
+   ],
+   [
+    0,
+    "0o_7_2",
+    "Integer(0o72)"
+   ],
+   [
+    0,
+    "f\"{0x_ff}\"",
+    "f\"{Integer(0xff)}\""
    ]
   ]
  },
@@ -700,6 +1018,21 @@
    [
     0,
     "0b1j",
+    null
+   ],
+   [
+    0,
+    "0x1fj",
+    null
+   ],
+   [
+    0,
+    "0x1fJ",
+    null
+   ],
+   [
+    0,
+    "0x1fe1j",
     null
    ]
   ]
@@ -738,6 +1071,38 @@
     0,
     "f(x) = y := 2",
     null
+   ]
+  ]
+ },
+ {
+  "title": "Letters that Python reads as others, in f(𝑥) = ...",
+  "own": true,
+  "why": "Python reads the name 𝑥 as x, and ﬁ as fi. Sage calls var(\"𝑥\"), which binds a name that no program can reach, and the next step looks for x: a NameError, unless x is there already. We call var(\"x\"), so the form works; the variable is printed as x. In R.<𝑥> = QQ[] the ring gets the letters as typed, as in Sage.",
+  "rows": [
+   [
+    0,
+    "f(𝑥) = 𝑥 + 1",
+    "var(\"x\"); f = symbolic_expression(x + Integer(1)).function(x)"
+   ],
+   [
+    0,
+    "f(𝑥,y) = 𝑥 + 1",
+    "var(\"x,y\"); f = symbolic_expression(x + Integer(1)).function(x,y)"
+   ],
+   [
+    0,
+    "f(é) = 1",
+    "var(\"é\"); f = symbolic_expression(Integer(1)).function(é)"
+   ],
+   [
+    0,
+    "f(ⅷ) = 1",
+    "var(\"viii\"); f = symbolic_expression(Integer(1)).function(viii)"
+   ],
+   [
+    0,
+    "f(µ) = µ",
+    "var(\"μ\"); f = symbolic_expression(μ).function(μ)"
    ]
   ]
  },
@@ -787,6 +1152,16 @@
     0,
     "from ... import x",
     "from ... import x"
+   ],
+   [
+    3,
+    "f\"\\N{DIGIT ONE}{2^3}\"",
+    "f\"1{Integer(2)**Integer(3)}\""
+   ],
+   [
+    1,
+    "2.0x",
+    "RealNumber('2.0')*x"
    ]
   ]
  },
@@ -821,6 +1196,11 @@
     0,
     "f(x,\n)=x",
     "var(\"x\"); f = symbolic_expression(x).function(x)"
+   ],
+   [
+    0,
+    "f(x, y,) = 2",
+    "var(\"x,y\"); f = symbolic_expression(Integer(2)).function(x,y)"
    ]
   ]
  },
@@ -838,6 +1218,11 @@
     0,
     "f'{1=}'",
     "f'1={Integer(1)!r}'"
+   ],
+   [
+    3,
+    "f\"{x y=}\"",
+    "f\"x y={x*y!r}\""
    ]
   ]
  },
@@ -850,6 +1235,11 @@
     0,
     "f'{f\"{1.5}\"}'",
     "f'{f\"{RealNumber('1.5')}\"}'"
+   ],
+   [
+    0,
+    "f\"{f'{2e+1}'}\"",
+    "f\"{f'{RealNumber(\"2e+1\")}'}\""
    ]
   ]
  },

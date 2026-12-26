@@ -11,6 +11,8 @@
 # The actions are in src/sage-actions.ts.
 
 # R.<x,y> = v
+# R.<x>, phi = v
+# R.<x> = S = v
 # f(x, y) = e
 simple_stmt[stmt_ty] (memo):
     | sage_gens
@@ -19,8 +21,13 @@ simple_stmt[stmt_ty] (memo):
     | PYTHON
 
 sage_gens[stmt_ty]:
-    | r=NAME '.<' n=sage_gens_names '>' '=' v=sage_value &(';' | NEWLINE) { _sage_gens(p, r, n, v, EXTRA) }
-sage_gens_names: a=','.NAME+ { _sage_names(p, a, EXTRA) }
+    | r=NAME '.<' n=sage_gens_names '>' m=[sage_gens_more] '=' s=sage_gens_also* v=sage_value &(';' | NEWLINE) {
+        _sage_gens(p, r, n, m, s, v, EXTRA) }
+sage_gens_names: a=','.sage_name+ { _sage_names(p, a, EXTRA) }
+sage_gens_more: ',' a=[','.NAME+] [','] { _sage_more(p, a, EXTRA) }
+sage_gens_also: a=star_targets '=' { a }
+# (a name with its letters as typed, which Python's node no longer has)
+sage_name: n=NAME { _sage_name(p, n) }
 
 sage_function[stmt_ty]:
     | f=NAME '(' a=','.NAME+ [','] ')' '=' v=sage_value &(';' | NEWLINE) { _sage_function(p, f, a, v, EXTRA) }
@@ -50,14 +57,14 @@ primary[expr_ty]:
     | PYTHON_HEAD
     | a=primary g=SAGE_GEN { _sage_gen(p, a, g, EXTRA) }
     | a=primary e=SAGE_EMPTY { _sage_empty(p, a, e, EXTRA) }
-    | a=primary '(' b=sage_items ')' { _sage_call_range(p, a, b, EXTRA) }
+    | a=primary l='(' b=sage_items ')' { _sage_call_range(p, a, l, b, EXTRA) }
     | a=primary l='[' b=sage_items r=']' { _sage_subscript_range(p, a, l, b, r, EXTRA) }
     | PYTHON_LAST
 
 t_primary[expr_ty]:
     | PYTHON_HEAD
     | a=t_primary g=SAGE_GEN &t_lookahead { _sage_gen(p, a, g, EXTRA) }
-    | a=t_primary '(' b=sage_items ')' &t_lookahead { _sage_call_range(p, a, b, EXTRA) }
+    | a=t_primary l='(' b=sage_items ')' &t_lookahead { _sage_call_range(p, a, l, b, EXTRA) }
     | PYTHON_LAST
 
 t_lookahead: '(' | '[' | '.' | SAGE_GEN
