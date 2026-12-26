@@ -823,6 +823,8 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvectors_right", args, kwds)
+        from _sage_matrix import _no_generalized
+        _no_generalized(self, args[0] if args else kwds.get("other"))
         return self._eigenvectors("right")
 
     def eigenvectors_left(self, *args, **kwds):
@@ -835,6 +837,8 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvectors_left", args, kwds)
+        from _sage_matrix import _no_generalized
+        _no_generalized(self, args[0] if args else kwds.get("other"))
         return self._eigenvectors("left")
 
     def _eigenspaces(self, side, format, multiplicity):

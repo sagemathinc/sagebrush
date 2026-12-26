@@ -3232,7 +3232,7 @@ class FFMatrix:
         # (the subdivisions kept or not as by Sage's matrix class for the
         # base: dropped over Z/n, n != 2 (GF(p), p odd, among them) and over
         # GF(2^k), 1 < k <= 16; kept over GF(2) and the other fields)
-        m = self.__deepcopy__({})
+        m = self._own_rows()
         sd = getattr(self, "_subdiv", None)
         B = self._base
         drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or _binary_extension(B)
@@ -3241,7 +3241,14 @@ class FFMatrix:
         return m
 
     def __deepcopy__(self, memo):
-        # (never the subdivisions, as Sage's deepcopy over every field)
+        # (never the subdivisions, as Sage's deepcopy over every field; an
+        # immutable matrix stays immutable, which copy() doesn't keep; over
+        # GF(2^k), 1 < k <= 16, the copy is mutable there)
+        m = self._own_rows()
+        m._immutable = self.is_immutable() and not _binary_extension(self._base)
+        return m
+
+    def _own_rows(self):
         w = self._w
         if type(w) is _BitRows:
             # Both copies materialize their own rows before a write.
