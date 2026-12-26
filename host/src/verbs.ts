@@ -19,7 +19,7 @@ export type PeerKind = ClientKind | "host";
 export type ConnInfo = {
   /** the device's Noise static key, base64url: who the caller is, whichever way it came */
   key: string;
-  via: "relay" | "loopback";
+  via: "relay" | "loopback" | "direct";
   readonly paired: boolean;
   /** hello only: the connection is now this device's, at this protocol version */
   pair(kind: ClientKind, protocol: number): void;
@@ -27,8 +27,9 @@ export type ConnInfo = {
   id?: string;
   /** a notification to this connection only (false: it couldn't go: too large, or the connection is gone) */
   notify?(method: string, params: unknown): boolean;
-  /** `f` runs once when this connection closes (at once if it already has): what a verb keeps per connection ends */
-  onClose?(f: () => void): void;
+  /** `f` runs once when this connection closes (at once if it already has): what a verb keeps per connection ends. The
+   *  answer takes `f` off again: for what's over before the connection is */
+  onClose?(f: () => void): (() => void) | void;
 };
 
 /** Who is calling and over what: filled in by the transport (P1); verbs read it, never trust params for it. */
