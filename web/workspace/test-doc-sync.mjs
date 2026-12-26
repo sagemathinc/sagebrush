@@ -619,7 +619,7 @@ try {
   const after9 = (await A.call("journal", N9)).cursor?.after ?? 0, head9 = { epoch: 1, seq: after9, chain: null };
   const pulls9 = [
     ["readonly", { t: "error", code: "readonly", detail: { message: "m" } }, null],
-    ["rate", { t: "error", code: "rate", detail: { message: "m", retry_after: 1 } }, null],
+    ["rate", { t: "error", code: "rate", detail: { message: "m", retry_after: 60_000 } }, null],
     ["a snapshot", { t: "batches", owner, doc: N9, epoch: 1, head: head9, items: [], more: false, snapshot: { at_seq: 1 } }, "snapshot"],
     ["a chain that differs", { t: "batches", owner, doc: N9, epoch: 1, head: head9, items: [{ seq: after9 + 1, recv: 1, author: "person", writer: "session:x", device: "x", chain: "0".repeat(64), patches: [], body: "" }], more: false }, "chain"],
     ["another owner", { t: "batches", owner: "f".repeat(64), doc: N9, epoch: 1, head: head9, items: [], more: false }, "invalid"],
@@ -675,7 +675,7 @@ try {
   if (c9) await A.call("fakeAnswer", "doc_claim", { t: "ack", claim: { client: c9.client, fgen: 0, next_cseq: aj9.slot.cseq } }, 50);
   const b9 = await A.call("fakeWait", "batch");
   await A.call("fakeKick");
-  await A.call("fakeAnswer", "batch", { t: "error", code: "rate", detail: { message: "m", retry_after: 1 } }, 300);
+  await A.call("fakeAnswer", "batch", { t: "error", code: "rate", detail: { message: "m", retry_after: 60_000 } }, 300);
   const sk9 = await A.call("fakeState");
   check(!!b9 && J(sk9.sent.filter((t) => t !== "doc_claim")) === J(["pull", "batch"]) && sk9.held && sk9.waiting.length === 0, "9 (d): a kick during the flight, then the batch refused for a while: held, no second lap: " + J({ sent: sk9.sent, held: sk9.held, waiting: sk9.waiting }));
   // (an older hold's timer never lifts a newer one: rate (its timer 400 ms), a new connection, readonly)

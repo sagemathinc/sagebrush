@@ -209,7 +209,7 @@ async function keysOf(url: URL, path: string[], who: { account: string; device: 
  * A request that is this file's: its answer, or, for a volume's route, whose it is, and cloud-route.ts goes on as for any
  * member device.
  */
-export async function handleCli(req: Request, env: CloudEnv, url: URL, path: string[]): Promise<Response | { owner: string; device: string; who?: undefined }> {
+export async function handleCli(req: Request, env: CloudEnv, url: URL, path: string[]): Promise<Response | { owner: string; device: string; account: string; who?: undefined }> {
   if (!cliOn(env)) return no(404, "missing", "not found");
   if (!bare(req)) return no(403, "forbidden", "command-line devices only: no cookies, and not from a web page");
   if (path.length === 2 && path[0] === "device" && (path[1] === "challenge" || path[1] === "token")) return signIn(req, env, path[1]);
@@ -239,5 +239,5 @@ export async function handleCli(req: Request, env: CloudEnv, url: URL, path: str
   if (now === null) return no(403, "removed", "this device was removed from the account's devices: log in again");
   // (its key or the chain's generation isn't what this token was made for)
   if (!same(now, bind)) return again();
-  return path[0] === "device" ? keysOf(url, path, { account, device }, stub) : { owner, device };
+  return path[0] === "device" ? keysOf(url, path, { account, device }, stub) : { owner, device, account };
 }

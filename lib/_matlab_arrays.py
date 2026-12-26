@@ -173,7 +173,9 @@ def repelem_(x, *args):
     v (the result oriented as v, a row for a scalar); repelem(A, r1, ..., rN)
     repeats the elements of A along dimension k r_k times each, r_k a scalar
     or one count per index of that dimension"""
-    x = _m.ObjArr(x.cls, [x], (1, 1)) if type(x) is _m.Obj else x
+    if type(x) is _m.Obj or type(x) is _m.ObjArr:
+        _m._cd().guard(x.cls, "subsref")  # (here, not in _matlab_classdef's _PICKING: this module is loaded late)
+        x = _m.ObjArr(x.cls, [x], (1, 1)) if type(x) is _m.Obj else x
     if not args:
         raise _err("Not enough input arguments.")
     if type(x) is Str:

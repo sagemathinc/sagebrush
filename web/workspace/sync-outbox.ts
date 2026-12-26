@@ -137,7 +137,7 @@ const JOURNAL_PAGE = 100;
  * `made` first (`mine`: by this drain, at a name of its own), and what is in it follows; `placed`: it is where it was, for
  * what was in it and went to Trash before it.  `used`: something in it was sent, which may have brought it back.  `held`:
  * something in it waits for what had its name before.  `under`: the folder in Trash this one is in. */
-type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; made?: true; q?: string; mine?: true; placed?: true; held?: true; under?: string; used?: true };
+type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; made?: true; q?: string; mine?: true; placed?: true; held?: true; under?: string; used?: true; echo?: number };
 /** Beside the journal's records, while it drains: the queue ("t:q:<q>"), and what in it had a place ("t:at:<path>", in
  * order: each one's `q`, and its identity if it is a folder that was there). */
 type JQueued = { ns: string; id: string; of: string };
@@ -706,9 +706,10 @@ export class Outbox {
    * journal is done: its key cleared and its prefix to the cleanup list; the scanner, idle until then, goes on from
    * the watermark (C3: the journal drains before anything the scanner makes for ops after W1).
    * `indexed`: whether this device has read the server's log to where it was as it connected; if not, a journal with
-   * something in Trash waits for that (`wait`).
+   * something in Trash waits for that (`wait`); and one whose bytes a record of the queue took up waits for that page,
+   * unless no page is applied now (`applying`): it then goes, at worst for one copy more.
    */
-  async drainJournal(indexed = true): Promise<{ made: number; full: boolean; more: boolean; wait?: true }> {
+  async drainJournal(indexed = true, applying = true): Promise<{ made: number; full: boolean; more: boolean; wait?: true }> {
     // (no journal (the usual case, and always without the confirmed index): one read, nothing else)
     if ((await inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(JOURNAL(this.ns))))) === undefined) return { made: 0, full: false, more: false };
     const r = await inTx(this.w.ws, ["outbox", "adoptJournal", "entries", "syncIndex", ...RELEASE_STORES], "readwrite", async (tx) => {
@@ -733,8 +734,8 @@ export class Outbox {
       const scanned = (await req(meta.get(key(this.ns, "scanned")))) as number | undefined;
       const page = async () => pos.stage === 2 && pos.todo.length ? (pos.todo.slice(0, JOURNAL_PAGE).map(([id]) => ({ ns: jp, id })) as JRec[]) : (await req(j.getAll(pos.stage === 2 ? IDBKeyRange.bound([jp, "t:q:" + pos.q], [jp, "t:q:" + LAST], true) : IDBKeyRange.bound([jp, pos.key], [jp, "t:"], true), JOURNAL_PAGE))) as (JRec | JQueued)[];
       let recs = await page();
-      let made = 0, full = false;
-      const now = Date.now();
+      let made = 0, full = false, wait = false;
+      const now = Date.now(), applied = ((await req(meta.get(cursorKey(this.ns)))) as number | undefined) ?? 0;
       const fits = (r: OutboxRecord) => this.room(t, chargeOf(r));
       // (what is under a folder another device put in Trash goes up at the place it had: nothing can be made in Trash, and
       // its `parent` brings the folder back, for what is here may be an edit (#22868))
@@ -877,6 +878,8 @@ export class Outbox {
         const top = jr.trashed && jr.kind === "folder" && !jr.gone;
         if (!!jr.gone !== pos.gone) continue;
         if (stage !== 2 && jr.trashed && !jr.gone && !(top && stage === 1 && !jr.made)) continue;
+        // (its bytes went up by a record of the queue, whose page is being applied: once it is, read again from just before it)
+        if (applying && jr.echo !== undefined && jr.echo > applied) { wait = true; pos.key = before; pos.q = beforeQ; pos.todo = beforeTodo; break; }
         const conf = await confOf(jr.id);
         const live = conf && !conf.gone ? conf : undefined;
         const ops: WireOp[] = [];
@@ -989,7 +992,11 @@ export class Outbox {
               if (!within(live.path!, TRASH) && (f === undefined || live.path!.normalize("NFC") !== `${f}/${jr.name}`.normalize("NFC"))) ops.push(mk("rename", live.path!, { to: await outOfTrash(placed), ...parent }));
             } else if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
             // (one that left a folder of the queue is at a name of its own, whatever the index has yet)
-            else if (!jr.trashed && (jr.placed || live.path!.normalize("NFC") !== placed.normalize("NFC"))) ops.push(mk("rename", jr.placed ? ownName(jr) : live.path!, { to: placed, ...parent }));
+            else if (!jr.trashed && (jr.placed || live.path!.normalize("NFC") !== placed.normalize("NFC"))) {
+              // (in a folder that went to Trash: that one comes back for an edit, and the file has its name there, not in Trash)
+              const edited = jr.kind === "file" && (!!before || (!!jr.sha256 && jr.sha256 !== live.sha256 && jr.bases?.length !== 0 && !!jr.bases));
+              ops.push(mk("rename", jr.placed ? ownName(jr) : live.path!, { to: edited ? await outOfTrash(placed) : placed, ...parent }));
+            }
             if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !((jr.trashed || under !== undefined) && !jr.bases)) {
               // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them; never its own bytes,
               // which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
@@ -1091,7 +1098,7 @@ export class Outbox {
         pos.progress = true;
       }
       let more = true;
-      if (back || todo) pos.progress = false;
+      if (wait) { /* (this page again) */ } else if (back || todo) pos.progress = false;
       else if (!full && recs.length < JOURNAL_PAGE) {
         // (the end of a round: another, while the last one made progress; then the next stage; then what is gone; then done)
         if (stage === 2) Object.assign(pos, { stage: 3, round: 0, key: "", progress: false, q: LAST });
@@ -1114,7 +1121,7 @@ export class Outbox {
       if (full) t.full = { at: Date.now(), count: t.count, bytes: t.bytes };
       meta.put(dseq, key(this.ns, "dseq"));
       meta.put(t, key(this.ns, "outbox"));
-      return { made, full, more };
+      return { made, full, more, ...(wait ? { wait: true as const } : {}) };
     });
     return r;
   }
@@ -1269,10 +1276,11 @@ export class Outbox {
    * lease, in one transaction, their pins released, whether their ack came first or not (an echo first decides a
    * held identity's record as accepted). */
   async confirmed(dseqs: number[], echoed: Map<number, string> = new Map(), seqs: Map<number, number> = new Map()): Promise<void> {
-    await inTx(this.w.ws, ["outbox", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
+    await inTx(this.w.ws, ["outbox", "adoptJournal", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
       const out = tx.objectStore("outbox"), meta = tx.objectStore("meta");
       await fence(meta, this.lease);
       await bumpIntents(meta, this.ns);
+      let jp: string | null | undefined;
       let prev = (await req(meta.get(key(this.ns, "sealedPrev")))) as SealedPrev | undefined;
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
       const scanned = (await req(meta.get(key(this.ns, "scanned")))) as number | undefined;
@@ -1303,6 +1311,15 @@ export class Outbox {
         }
         if (isDocKey(r)) continue;
         await this.decided(tx, r, "confirmed", scanned);
+        // (a journal's record of the same bytes, still to go: not before the page with this op is applied, which says whether
+        // the server has them now (sync-confirmed.ts textsUp).  Until here the record itself said that they go.  Another text
+        // of the file after it, which these bytes came after in turn: that op's page then, and they go on it)
+        const seq = seqs.get(dseq);
+        if (seq !== undefined && r.op.kind === "file" && r.op.sha256) {
+          if (jp === undefined) jp = ((await req(meta.get(JOURNAL(this.ns)))) as string | undefined) ?? null;
+          const jr = jp === null ? undefined : ((await req(tx.objectStore("adoptJournal").get([jp, r.id]))) as JRec | undefined);
+          if (jr && !jr.sent && !jr.gone && (jr.sha256 === r.op.sha256 || jr.echo !== undefined)) tx.objectStore("adoptJournal").put({ ...jr, echo: seq });
+        }
         // (an echo first: accepted and confirmed at once; the row moves from local or accepted to confirmed)
         const own = ownedSeq(r);
         if (own !== undefined) await lg.decide(own, r.dseq, "confirmed");
