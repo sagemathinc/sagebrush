@@ -3237,10 +3237,12 @@ async function readoptedWhose() {
       await stop(cb);
     }
   }
-  for (const file of [true, false]) {
-    // (A's removal reaches B after B's file is known to need sending, and before it is sent)
+  // (A's removal reaches B after B's file is known to need sending, and before it is sent.  `first`: what B does
+  // first.  Its send, before it reads A's log: only then it comes by the gate.  Or it reads: then its text is up at once, as a
+  // file beside A's, and A's removal comes after both)
+  for (const first of ["sent", "read"]) for (const file of [true, false]) {
     let { a, b, ca, cb } = await start(["/d/f.txt"]);
-    const was = W.Outbox.prototype.scanPage;
+    const was = W.Outbox.prototype.scanPage, drains = W.Outbox.prototype.drainJournal;
     let open, held = false;
     const gate = new Promise((ok) => (open = ok));
     try {
@@ -3252,17 +3254,25 @@ async function readoptedWhose() {
         if (this.w.device === b.device && !held && ((await metaGet(b.ws, `sync:${this.ns}:successors`)) ?? []).length) { held = true; await gate; }
         return was.apply(this, x);
       };
-      cb = viewClient(b);
-      const got = await until(() => held, 20_000);
+      const head = (await serverOps(a)).all.at(-1).seq, sent = async () => (await serverOps(b)).mine.some((o) => o.path === "/d/f.txt");
+      if (first === "read") W.Outbox.prototype.drainJournal = async function (...x) {
+        if (this.w.device === b.device && ((await metaGet(b.ws, `sync:${this.ns}:cursor`)) ?? 0) < head) return { made: 0, full: false, more: true, wait: true };
+        return drains.apply(this, x);
+      };
+      const index = W.confirmedIndex(b);
+      cb = viewClient(b, first === "sent" ? { onIndex: async (page) => { await until(sent, 20_000); return index(page); } } : {});
+      const got = await until(first === "sent" ? () => held : async () => (await sent()) && (await settled(b, cb)), 20_000);
       await a.remove(file ? "/d/f.txt" : "/d");
       await until(() => settled(a, ca), 10_000);
       const gone = await until(async () => { await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq }); await sleep(100); return !(await b.stat("/d/f.txt")); }, 6_000);
       open();
       const last = {};
-      check(got && gone && (await until(agreeing(a, b, last, (o) => J(liveOf(o).filter((t) => t !== "init")) === J(["A's own", "B's own"])), 12_000)), `readopted, whose removal: A's of the ${file ? "file" : "folder"}, read before B's bytes went: both texts in place: ` + J([got, gone, last]));
+      const both = (o) => J((first === "sent" ? liveOf(o) : Object.values(o)).filter((t) => t !== "init").sort()) === J(["A's own", "B's own"]);
+      const agree = await until(agreeing(a, b, last, both), 12_000);
+      check(got && gone && agree, `readopted, whose removal: A's of the ${file ? "file" : "folder"}, ${first === "sent" ? "read before B's bytes went: both texts in place" : "after B's bytes went: both texts there, in Trash or in place"}: ` + J([got, gone, last]));
     } finally {
       open();
-      W.Outbox.prototype.scanPage = was;
+      Object.assign(W.Outbox.prototype, { scanPage: was, drainJournal: drains });
       await stop(ca);
       await stop(cb);
     }

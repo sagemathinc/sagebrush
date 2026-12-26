@@ -53,6 +53,8 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
+export const READ_PLACES = "sb-read-places-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
  *  (agents/page/host-term.ts). */
 export const HOST_TERMS = "sb-host-terms-v1";
@@ -114,6 +116,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(HOST_TERMS, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []), () => sessionStorage);
   edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
+  edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));

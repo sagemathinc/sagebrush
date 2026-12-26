@@ -72,10 +72,17 @@ export const DEFAULTS = {
     bufferedBytesPerId: 64 << 20,
     /** (ends that say what they've read, relay/marks.ts) a mark goes out once this much is unproven… */
     markBytes: 256 << 10,
-    /** …a sender keeps at most this much unproven: a larger message goes in parts */
+    /** …a sender keeps at most this much unproven: a larger message goes in parts… */
     windowBytes: 2 << 20,
+    /** …less when many pipes are open to one host id (windowOf), but never less than this */
+    leastWindowBytes: 64 << 10,
     /** …the hosted relay, whose sockets don't say what waits, counts what's unproven for one host id: at most this */
     unprovenBytesPerId: 32 << 20,
+    /** …and what readers of pipes already ended hadn't said they read, while their sockets are still there: past this the
+     *  object starts again (more than the channel's largest message, 16 MiB, which one ended pipe can leave) */
+    closedBytesPerId: 24 << 20,
+    /** …and a mark goes out for less than markBytes too, this many ms later */
+    quietMs: 5000,
     /** …and a reader has, besides stalledMs, the time at this rate */
     slowestBytesPerS: 25_000,
   },
