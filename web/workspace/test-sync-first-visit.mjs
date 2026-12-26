@@ -379,8 +379,10 @@ const CASES = {
     const own = (await which(A))[WELCOME][0];
     // (File, Import of a file of its name: a notebook of its own, as ever)
     await A.ev(`(() => { const t = new DataTransfer(); t.items.add(new File([JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", language: "python" } }, cells: [{ id: "i1", cell_type: "code", source: "imported = 1", metadata: {}, outputs: [], execution_count: null }] })], "Welcome.ipynb")); const i = document.querySelector("#importinput"); i.files = t.files; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    k.say(await until(async () => (await held(k.account)).notebooks?.length === 1), `a Welcome.ipynb imported: it is in the account, alone (${J(await held(k.account))})`);
-    const now = await which(A), theirs = (await held(k.account)).notebooks[0];
+    // (the list that was seen is kept: read once more, there may be none, while the browser reads one more change)
+    let there;
+    k.say(await until(async () => (there = (await held(k.account)).notebooks)?.length === 1), `a Welcome.ipynb imported: it is in the account, alone (${J(there)})`);
+    const now = await which(A), theirs = there?.[0];
     k.say(Object.values(now).some(([r]) => r === own) && now[theirs] && now[theirs][0] !== own && Object.keys(now).length === 2, `the unchanged one still here, and not the one uploaded (${J(now)}, ${theirs})`);
     // (written over through the workspace, as an agent or a script does)
     const at = Object.keys(now).find((p) => now[p][0] === own);
