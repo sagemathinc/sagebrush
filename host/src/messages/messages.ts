@@ -34,8 +34,10 @@ import { HANDLE_RE } from "../memory/store.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { openAway, type Others } from "./away.ts";
+import { type Desk, isDesk, openDesk, type Outsiders } from "./outside.ts";
+import { OUTSIDE } from "../global/outside.ts";
 
-export type { Became } from "./away.ts";
+export type { Became, Heard } from "./away.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 250, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
@@ -52,15 +54,15 @@ export type Named = AgentEntry & { handle: string };
  *  may have it again */
 type Retired = { handle: string; tags?: string[]; by?: string };
 /** `sent`: the hash of the message as sent (sendKey), where its text here may be masked */
-export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string; /** on another host: its id (toConversation is ""), and its name then */ host?: string; place?: string; /** it was sent there, though it may not have come */ went?: true; /** …and is there: it waits, or its agent is about to be given it */ there?: true; /** it's over, and the person is still to be told this */ over?: string };
+export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string; /** on another host: its id (toConversation is ""), and its name then */ host?: string; /** …or for an agent outside, whose id that is */ outside?: true; /** what its agent was given by that one, and answers */ re?: string[]; place?: string; /** it was sent there, though it may not have come */ went?: true; /** …and is there: it waits, or its agent is about to be given it */ there?: true; /** it's over, and the person is still to be told this */ over?: string };
 /** retired: so that nothing meant for the old agent reaches a new one */
-type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: Retired[]; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, Named[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[] };
+type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: Retired[]; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, Named[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[]; /** agents outside, by id: what this host remembers of each (outside.ts) */ outside?: Record<string, Desk> };
 /** agents kept of each other host */
 export const AWAY_MAX = 2000;
 const HOST_ID = /^[a-z2-7]{26}$/, HAD_MAX = 5000;
 const isHandle = (h: unknown): h is string => typeof h === "string" && HANDLE_RE.test(h), areTags = (l: unknown) => Array.isArray(l) && l.every((t) => typeof t === "string" && TAG_RE.test(t));
 const isEntry = (e: any) => !!e && typeof e === "object" && (e.handle === undefined || isHandle(e.handle)) && areTags(e.tags) && e.tags.length <= MAX_TAGS, isNamed = (e: any): e is Named => isEntry(e) && !!e.handle;
-const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string" && (h.sent === undefined || typeof h.sent === "string") && (h.host === undefined || HOST_ID.test(h.host)) && (h.place === undefined || typeof h.place === "string") && (h.over === undefined || typeof h.over === "string");
+const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string" && (h.sent === undefined || typeof h.sent === "string") && (h.host === undefined || HOST_ID.test(h.host)) && (h.place === undefined || typeof h.place === "string") && (h.over === undefined || typeof h.over === "string") && (h.outside === undefined || h.outside === true) && (h.re === undefined || (Array.isArray(h.re) && h.re.every((x: unknown) => typeof x === "string")));
 export const MESSAGES_STATE: StateFormat<State> = {
   name: "agent messages", version: 2, initial: () => ({ agents: {}, paused: false, held: [], retired: [] }),
   migrations: { 1: (d: any) => ({ ...d, retired: Array.isArray(d?.retired) ? d.retired.map((handle: unknown) => ({ handle })) : undefined }) },
@@ -71,6 +73,7 @@ export const MESSAGES_STATE: StateFormat<State> = {
     if (!d.held.every(isHeld)) throw new Error("a bad held message");
     if (d.away !== undefined && !(d.away && typeof d.away === "object" && Object.entries(d.away).every(([h, l]) => HOST_ID.test(h) && Array.isArray(l) && l.length <= AWAY_MAX && l.every(isNamed)))) throw new Error("bad agents of another host");
     if (d.had !== undefined && !(Array.isArray(d.had) && d.had.every((x: unknown) => typeof x === "string"))) throw new Error("bad ids of messages that came");
+    if (d.outside !== undefined && !(d.outside && typeof d.outside === "object" && Object.entries(d.outside).every(([id, x]) => HOST_ID.test(id) && isDesk(x)))) throw new Error("bad agents outside");
     // (on disk, what waits for other hosts is apart: an older version of the host throws away what it knows no recipient of,
     //  and keeps what it doesn't know)
     const { heldAway = [], ...s } = d;
@@ -108,8 +111,8 @@ const RATES_STATE: StateFormat<Rates> = {
 };
 
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf">;
-export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "isRunning" | "turnOf" | "givenNow">>;
+export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; /** the person's agents outside */ outsiders?: Outsiders; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
   known?: () => readonly string[];
@@ -318,6 +321,7 @@ export function openMessages(o: MessagesOptions) {
     // (handle, or handle@host, taken apart once: anything else is nobody's)
     const whole = typeof toRaw === "string" ? toRaw.trim().replace(/^@/, "").toLowerCase() : "", [to, host, more] = whole.split("@");
     const mins = typeof withinMinutes === "number" ? withinMinutes : undefined, one = more === undefined && HANDLE_RE.test(to);
+    if (one && o.outsiders && host === OUTSIDE) return desk.send(fromConversation, to, text, at, mins);
     if (one && o.others && host !== undefined && host !== o.others.place) return away.send(fromConversation, to, host, text, at, mins);
     const here = one && (host === undefined || !!o.others);
     if (here && to === me.handle) return "That's you.";
@@ -378,24 +382,26 @@ export function openMessages(o: MessagesOptions) {
     return { delivered, discarded, kept: keep.length };
   }
 
-  const away = openAway({ state: () => st, commit, entry, named, hadName, mask, keyOf, sendKey, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs }, o.others);
+  const core: Core = { state: () => st, commit, entry, named, hadName, mask, keyOf, sendKey, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs };
+  const away = openAway(core, o.others), desk = openDesk(core, away, o.outsiders, share);
 
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {
     try { commit({ ...st, paused: on }); } catch (e) { return { ok: false, why: (e as Error).message }; }
     if (on) return { ok: true, delivered: 0, discarded: 0 };
     const r = flushHeld();
-    void away.flush();
+    void away.flush(); desk.resumed();
     return { ok: true, delivered: r.delivered, discarded: r.discarded };
   }
   // (what's held and couldn't be delivered is tried again now and then)
-  const retry = setInterval(() => { if (!st.held.length) return; if (!st.paused) flushHeld(); void away.flush(true); }, o.retryMs ?? 60_000);
+  const retry = setInterval(() => { desk.tidy(); if (!st.held.length) return; if (!st.paused) flushHeld(); void away.flush(true); }, o.retryMs ?? 60_000);
   (retry as any).unref?.();
 
   return {
-    setAgent, reachable, reachableAway: away.reachable, send, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, met: away.met, hostsChanged: away.hostsChanged, askAgain: away.askAgain, awayNamed: away.awayNamed,
+    outside: desk,
+    setAgent, reachable, reachableAway: away.reachable, send, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, met: away.met, hostsChanged: () => { away.hostsChanged(); desk.changed(); }, askAgain: away.askAgain, awayNamed: away.awayNamed,
     isPaused: () => st.paused,
-    held: () => { const kn = o.known?.() ?? []; return st.held.filter((x) => !x.there && !x.over).map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, went: _w, there: _th, place, host, ...m } = mask(x, kn); return { ...m, ...(host ? { to: `${m.to}@${away.placeNow(host) ?? place}` } : {}), text: m.text.slice(0, 200) }; }); },
+    held: () => { const kn = o.known?.() ?? []; return st.held.filter((x) => !x.there && !x.over).map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, went: _w, there: _th, outside: _o, re: _r, place, host, ...m } = mask(x, kn); return { ...m, ...(host ? { to: `${m.to}@${away.placeNow(host) ?? place}` } : {}), text: m.text.slice(0, 200) }; }); },
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),
     handleOf: (conversation: string) => entry(conversation)?.handle,
     tagsOf: (conversation: string) => entry(conversation)?.tags ?? [],

@@ -1,4 +1,5 @@
-// This host as the caller of another of the person's (peers/peers.ts): a pipe through its own relay, asked for with its
+// This host as the caller of another of the person's (peers/peers.ts), or the program of an agent outside as the caller of one
+// (../outside): a pipe through its own relay, asked for with its
 // own token as a client's is (relay/relay.ts), the Noise channel on it with both hosts' keys (channel.mjs; the other's is
 // known, so nothing in the path can stand in for it), then hello as the kind "host" and JSON-RPC calls. The other host
 // makes no calls over it: it answers, and tells (onNote). Any fault, or an answer that doesn't come, ends the connection.
@@ -19,10 +20,10 @@ const LIMIT = 5 << 20;
 export type Closed = { code: number; reason: string };
 export type Reply = { result?: any; error?: { code: number; message: string; data?: any }; closed?: Closed };
 export type HostCall = { /** within: ms from now until which it may be begun there (beat.ts); later, it's refused and not done */ call(method: string, params?: unknown, within?: number): Promise<Reply>; close(code?: number, reason?: string): void; closed: Promise<Closed> };
-export type DialOptions = { relay: { url: string; token?: string }; keys: HostKeys; to: { id: string; key: string }; onNote: (method: string, params: any) => void; /** for the way in to open, hello in it */ openMs?: number; /** for an answer */ answerMs?: number };
+export type DialOptions = { relay: { url: string; token?: string }; keys: HostKeys; to: { id: string; key: string }; /** what it calls as */ kind?: "host" | "outside"; onNote: (method: string, params: any) => void; /** for the way in to open, hello in it */ openMs?: number; /** for an answer */ answerMs?: number };
 
 /** Connected, or why not. refused: that host answered, and said no. */
-export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Closed; refused?: true }> {
+export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Closed; refused?: true; /** that it's that host's word, and why (hello's data.reason) */ why?: string }> {
   const rs = unb64u(o.to.key, 32);
   if (!rs) return { failed: { code: 4400, reason: "not a host's key" } };
   // (as for the registration (relaylink.ts): the token never crosses a network unencrypted)
@@ -68,9 +69,9 @@ export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Clo
   };
   const slow = setTimeout(() => end(4408, "it didn't answer in time"), o.openMs ?? 20_000);
   await opened;
-  const h = await call("hello", { protocol: PROTOCOL, client: { kind: "host" } });
+  const h = await call("hello", { protocol: PROTOCOL, client: { kind: o.kind ?? "host" } });
   clearTimeout(slow);
   if (ended) return { failed: ended };
-  if (h.error || h.result?.host?.id !== o.to.id) { end(1000, "refused"); return { failed: { code: 4401, reason: h.error?.message ?? "another host answered" }, refused: true }; }
+  if (h.error || h.result?.host?.id !== o.to.id) { end(1000, "refused"); return { failed: { code: 4401, reason: h.error?.message ?? "another host answered" }, refused: true, ...(typeof h.error?.data?.reason === "string" ? { why: h.error.data.reason } : {}) }; }
   return { call, close: (code = 1000, reason = "") => end(code, reason), closed };
 }

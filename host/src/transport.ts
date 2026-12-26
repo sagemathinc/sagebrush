@@ -9,6 +9,8 @@
 //     later, held up in a connection that froze, is refused (ERR.LATE) and nothing of it done;
 //   - another host of the person's (peers/peers.ts: the kind "host") is no device: it may call only the verbs that name it
 //     (verbs.ts AND_HOSTS), so many a minute, is told only TOLD, and is asked about at every call as a device is;
+//   - an agent outside (docs/outside.md: the kind "outside") is the same, with its own few verbs (verbs/outside.ts), and is
+//     told only what those tell it;
 //   - a new device is said on every other connected device (device.added) and in the host's log, by its fingerprint;
 //   - JSON-RPC 2.0's errors: text that isn't JSON is -32700, a request that isn't one (no jsonrpc "2.0", a method
 //     that isn't a string, params neither an object nor a list, an id that isn't a short string or an integer) is
@@ -55,6 +57,8 @@ export type TransportOptions = {
   /** the person's other hosts: whether a key is one's that works with this one now, one of them connected, and this host
    *  is connected to its relay */
   hosts?: { linked(key: string): boolean; came(key: string): void; relayUp?(): void };
+  /** the person's agents outside: whether a key is one's that's let in now, and why it isn't */
+  outside?: { let(key: string): boolean; whyNot(key: string): string };
   /** the clocks its time is told by (tests) */
   clocks?: Clocks;
 };
@@ -80,11 +84,14 @@ export function startTransport(o: TransportOptions) {
   };
   const send = (l: Live, m: unknown): boolean => trySend(l, m) === "sent";
   /** Whose key it is, by what this host knows of it; one it doesn't know may become a device's. */
-  const whose = (key: string) => { const linked = !!o.hosts?.linked(key), known = sessions.knows(key); return linked && known ? "both" as const : linked ? "host" as const : "device" as const; };
+  const whose = (key: string) => { const linked = !!o.hosts?.linked(key), known = sessions.knows(key); return linked && known ? "both" as const : linked ? "host" as const : !known && o.outside?.let(key) ? "outside" as const : "device" as const; };
   const isHost = (l: Live) => whose(l.conn.key) === "host";
-  const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except && (l.kind !== "host" || (TOLD.has(method) && isHost(l)))) send(l, { jsonrpc: "2.0", method, params }); };
+  /** What's no device's: another host's connection, or an agent's outside; and whether it still may be there. */
+  const noDevice = (l: Live) => l.kind === "host" || l.kind === "outside", still = (l: Live) => whose(l.conn.key) === l.kind;
+  const LEFT = { host: "that host doesn't work with this one any more", outside: "that agent isn't let in any more" };
+  const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except && (!noDevice(l) || (l.kind === "host" && TOLD.has(method) && isHost(l)))) send(l, { jsonrpc: "2.0", method, params }); };
   const kill = (l: Live, code: number, reason: string) => { l.conn.close(code, reason); };
-  /** One call of another host's, from its budget; false: it's used up. */
+  /** One call of another host's, or an agent's outside, from its budget; false: it's used up. */
   function afford(key: string): boolean {
     const b = budgets.get(key) ?? budget(DEFAULTS.hostCallBurst, DEFAULTS.hostCallsPerMinute);
     budgets.set(key, b);
@@ -103,12 +110,12 @@ export function startTransport(o: TransportOptions) {
       for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, removed ? "this device was removed" : "signed out"), 0);
       try { o.onDeviceRemoved?.(e.key, !removed); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
       direct?.removed(e.key);
-      for (const l of states.values()) if (l.paired && l.kind !== "host" && l.conn.key !== e.key) send(l, { jsonrpc: "2.0", method: `device.${e.type}`, params: { fingerprint: fingerprint(e.key) } });
+      for (const l of states.values()) if (l.paired && !noDevice(l) && l.conn.key !== e.key) send(l, { jsonrpc: "2.0", method: `device.${e.type}`, params: { fingerprint: fingerprint(e.key) } });
     } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });
   const beats = new Beats(o.clocks);
-  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name }, beats, whose, loopback: () => loop, direct: o.direct?.mode });
+  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name }, beats, whose, whyNot: (key) => o.outside?.whyNot(key) ?? "unknown", loopback: () => loop, direct: o.direct?.mode });
 
   const touch = (l: Live) => { clearTimeout(l.idle); l.idle = setTimeout(() => kill(l, 4408, "idle"), connIdleMs); };
 
@@ -126,7 +133,7 @@ export function startTransport(o: TransportOptions) {
         pair: (kind, protocol) => {
           l.paired = true; l.kind = kind; l.protocol = protocol;
           clearTimeout(l.hello);
-          conn.setLimit(kind === "host" ? DEFAULTS.hostCallBytes : MAX_TEXT);
+          conn.setLimit(noDevice(l) ? DEFAULTS.hostCallBytes : MAX_TEXT);
           const set = byKey.get(conn.key) ?? new Set();
           // (one connection for each other host: its newest)
           if (kind === "host") { for (const x of set) if (x.kind === "host") kill(x, 4409, "replaced by a newer connection"); setTimeout(() => o.hosts?.came(conn.key), 0); }
@@ -143,8 +150,8 @@ export function startTransport(o: TransportOptions) {
     };
     try {
       const r = await o.verbs.call(method, params, ctx);
-      // (nor an answer to a host that doesn't work with this one any more)
-      if (states.get(conn) !== l || (l.kind === "host" && !isHost(l))) return;
+      // (nor an answer to a host that doesn't work with this one any more, or an agent that isn't let in)
+      if (states.get(conn) !== l || (l.paired && noDevice(l) && !still(l))) return;
       if ("error" in r) send(l, { jsonrpc: "2.0", id, error: r.error });
       else {
         const how = trySend(l, { jsonrpc: "2.0", id, result: r.result ?? null });
@@ -184,9 +191,9 @@ export function startTransport(o: TransportOptions) {
         void call(l, id, "hello", m.params).then(() => { l.busy = false; if (!l.paired) kill(l, 4401, "not paired"); });
         return;
       }
-      // (another host: does it still work with this one? and not too much of it)
-      if (l.kind === "host") {
-        if (!isHost(l)) { kill(l, 4403, "that host doesn't work with this one any more"); return; }
+      // (another host: does it still work with this one? an agent outside: is it still let in? and not too much of it)
+      if (noDevice(l)) {
+        if (!still(l)) { kill(l, 4403, LEFT[l.kind as keyof typeof LEFT]); return; }
         if (!afford(conn.key)) { kill(l, 4430, "too many calls: try again later"); return; }
       }
       // (every call: is this device still one of the host's? removed or idle: refused, and the connection closed)
@@ -235,8 +242,8 @@ export function startTransport(o: TransportOptions) {
       return { code, expires, query };
     },
     notify,
-    /** who works with this host has changed: the connections of those that don't any more end */
-    hostsChanged() { for (const l of [...states.values()]) if (l.kind === "host" ? !isHost(l) : l.paired && whose(l.conn.key) !== "device") kill(l, 4403, l.kind === "host" ? "that host doesn't work with this one any more" : "its key is another host's too"); },
+    /** who works with this host, or is let in, has changed: the connections of those that don't, or aren't, any more end */
+    hostsChanged() { for (const l of [...states.values()]) if (l.paired && (noDevice(l) ? !still(l) : whose(l.conn.key) !== "device")) kill(l, 4403, noDevice(l) ? LEFT[l.kind as keyof typeof LEFT] : "its key is another host's too"); },
     /** connections open now, paired or not */
     connections: () => states.size,
     // (each is told that it stops before its line goes, so its person reads that and not that the connection was lost)

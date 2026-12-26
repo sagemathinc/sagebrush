@@ -42,6 +42,15 @@ export function whyNot(all: Iterable<Kept>, w: Whose, key: string): "off" | "bro
   return t.length ? "off" : l.some((k) => w.ever.has((k.rec.by as Signed).key)) ? "browser" : "unknown";
 }
 
+/** The one that has taken the place of the one with this id, itself or by way of others: of those let in. */
+export function placeTaken<T>(all: Iterable<Kept>, w: Whose, id: string, lets: ReadonlyMap<string, T>): T | undefined {
+  // (also by the word of one that's let in no more: it took a place, and gave it to the next)
+  const l = [...all].filter((k) => k.rec.kind === "outside" && isSigned(k.rec.by) && w.ever.has((k.rec.by as Signed).key)), of = (key: string) => l.flatMap((k) => (k.rec.data.replaces === key ? k.rec.of : []));
+  const seen = new Set(l.flatMap((k) => (k.rec.data.id === id ? k.rec.of : [])));
+  for (const key of seen) { const x = lets.get(key); if (x) return x; for (const next of of(key)) seen.add(next); }
+  return undefined;
+}
+
 /** What each is called: by its name, and where two have one (allowed in two browsers at once), with four letters of its id. */
 export function called(l: Iterable<Pick<Outside, "key" | "name" | "id">>): Map<string, string> {
   const all = [...l];

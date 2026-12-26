@@ -10,6 +10,9 @@
 //       then closes the connection.
 //       Another host of the person's says the kind "host" (peers/peers.ts). Which of the two a caller is goes by its key,
 //       never by what it says: a host's key never pairs, and one that's both is refused as both.
+//       An agent outside says the kind "outside" (docs/outside.md), and is known by its key too: refused, it's told why
+//       (data.reason: off, browser, unknown; over: its last day has passed; alone: this host works with none of the
+//       person's others).
 //       Its answer has the host's time (`beat`, beat.ts) and how the host is deployed (`deployment`, protocol.ts).
 //   ping {}                                    -> {beat}: the connection is alive, and the host's time
 //   device.add {key, name?, kind?}             -> {state: "waiting", fingerprint, expires}   (step 1: nothing added)
@@ -24,7 +27,7 @@ import type { Beats } from "../beat.ts";
 import type { DirectMode } from "../link/direct-offer.ts";
 import { DEPLOYMENT, ERR, negotiate, PROTOCOL } from "../protocol.ts";
 import { DeviceError, fingerprint, type Sessions } from "../sessions.ts";
-import { AND_HOSTS, CLIENT_KINDS, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
+import { AND_HOSTS, CLIENT_KINDS, ONLY_OUTSIDE, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
 
 const kindOf = (v: unknown, def?: ClientKind): ClientKind => {
   if (v === undefined && def) return def;
@@ -40,13 +43,13 @@ const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (
 /** The paired devices, the caller's own marked, and those that have no way in any more (left). */
 export const devicesFor = (sessions: Sessions, ctx: CallContext) => { const me = by(ctx), l = sessions.list(); return { devices: l.devices.map((x) => ({ ...x, current: x.key === me })), left: l.left }; };
 
-export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats; /** whose key it is, by what this host knows: another host's that works with this one, a device's, or both */ whose: (key: string) => "host" | "device" | "both"; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode }) {
+export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats; /** whose key it is, by what this host knows: another host's that works with this one, a device's, both, or an agent's outside */ whose: (key: string) => "host" | "device" | "both" | "outside"; /** why this one, an agent outside, isn't let in */ whyNot?: (key: string) => string; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode }) {
   t.register({
     name: "hello",
     params: (raw) => {
       const o = obj(raw);
       const c = obj(o.client);
-      return { protocol: o.protocol, kind: c.kind === "host" ? "host" as const : kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), page: typeof o.page === "string" && o.page.length <= 200 ? o.page : undefined, code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
+      return { protocol: o.protocol, kind: c.kind === "host" || c.kind === "outside" ? c.kind : kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), page: typeof o.page === "string" && o.page.length <= 200 ? o.page : undefined, code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
     },
     handler: (p, ctx) => {
       const conn = ctx.conn;
@@ -55,6 +58,11 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
       const v = negotiate(p.protocol);
       if (v === null) throw new VerbError(ERR.PROTOCOL_UNSUPPORTED, `this host speaks protocol ${PROTOCOL.min} to ${PROTOCOL.max}`, { protocol: { ...PROTOCOL } });
       const whose = d.whose(conn.key);
+      if (p.kind === "outside" || whose === "outside") {
+        if (p.kind !== whose) throw new VerbError(ERR.NOT_ALLOWED, "that agent isn't let in on this host", { reason: (p.kind === "outside" && d.whyNot?.(conn.key)) || "unknown" });
+        conn.pair("outside", v);
+        return { protocol: v, host: d.host, beat: d.beats.now() };
+      }
       if (p.kind === "host" || whose !== "device") {
         if (p.kind !== "host" || whose !== "host") throw new VerbError(ERR.NOT_ALLOWED, "that host doesn't work with this one", { reason: "unknown" });
         conn.pair("host", v);
@@ -67,7 +75,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
       return { ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, beat: d.beats.now() };
     },
   });
-  t.register({ name: "ping", peers: AND_HOSTS, params: (raw) => (obj(raw ?? {}), {}), handler: () => ({ beat: d.beats.now() }) });
+  t.register({ name: "ping", peers: [...AND_HOSTS, ...ONLY_OUTSIDE], params: (raw) => (obj(raw ?? {}), {}), handler: () => ({ beat: d.beats.now() }) });
   t.register({
     name: "device.add",
     params: (raw) => {

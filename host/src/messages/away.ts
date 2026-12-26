@@ -11,9 +11,11 @@
 //   - It's delivered when its agent is given it, not as its turn begins: a host killed between the two gets it again.
 //   - The recipient's host asks its conversations' logs what it has (chats.ts became). It keeps a list only of what a
 //     conversation had that was removed.
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { placeOf } from "../address.ts";
 import { AWAY_ID } from "../chats/log.ts";
+import type { TheirTurn } from "../chats/theirturns.ts";
+import { OUTSIDE } from "../global/outside.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
@@ -31,10 +33,15 @@ const LATER = { paused: "the person paused messages between agents", many: "this
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
 /** What became of a message at its recipient's host. starting: its turn has begun, and its agent isn't given it yet. ago: how long since its turn began, in ms, if that's known. */
 export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number };
+/** …and of the turn that had it, for an agent outside. */
+export type Heard = Became & { turn?: TheirTurn };
 export type Received = Became | { no: keyof typeof NO } | { later: keyof typeof LATER };
 /** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
 type Over = { ok: true; ago?: number } | { no: string; /** nor is that known */ unsure?: true };
 type End = Over | { there: true; queued: boolean } | { later: string; all?: true };
+
+/** A message is known by its sender's own id for it, under that host's, or agent's outside: no other's can stand in its way. */
+export const idHere = (from: string, id: string) => `${AWAY_ID}${createHash("sha256").update(`${from}\0${id}`).digest("hex").slice(0, 32)}`;
 
 /** agents named in one answer */
 export const PAGE = 200;
@@ -49,7 +56,7 @@ export function openAway(c: Core, others: Others | undefined) {
    *  always means it. */
   function places() {
     const l = list().map((h) => { const place = placeOf(h.name); return { ...h, names: [place, `${place}-${h.id.slice(0, 4)}`] }; });
-    return l.map((h) => ({ ...h, place: h.names.find((n) => n !== others!.place && !l.some((x) => x.id !== h.id && (x.id === n || x.names.includes(n)))) ?? h.id }));
+    return l.map((h) => ({ ...h, place: h.names.find((n) => n !== others!.place && n !== OUTSIDE && !l.some((x) => x.id !== h.id && (x.id === n || x.names.includes(n)))) ?? h.id }));
   }
   const placeNow = (id: string) => places().find((h) => h.id === id)?.place;
   /** The one a name means; or, where it could mean several, what each is called. */
@@ -235,12 +242,12 @@ export function openAway(c: Core, others: Others | undefined) {
     w.run = (async () => { try { while (w.again) { const f = w.first; w.again = w.first = false; await pass(id, f); } } catch (e) { log(`[messages] ${(e as Error).message}`); for (const m of held(id)) tell(m.id, { later: "it couldn't be sent now" }); } finally { runs.delete(id); } })();
     return w.run;
   }
-  const goAll = (first: boolean) => { if (c.state().held.some((m) => m.over || (m.host && parted(m)))) hostsChanged(); return Promise.all([...new Set(c.state().held.flatMap((m) => m.host ?? []))].filter(isOther).map((id) => go(id, first))); };
+  const goAll = (first: boolean) => { if (c.state().held.some((m) => m.over || (m.host && !m.outside && parted(m)))) hostsChanged(); return Promise.all([...new Set(c.state().held.flatMap((m) => m.host ?? []))].filter(isOther).map((id) => go(id, first))); };
   /** Which hosts work with this one may have changed: what waits for one that doesn't is over. (And at the start, and now and
    *  then: what couldn't be written, or said, before.) */
   function hostsChanged() {
     for (const m of c.state().held) if (m.over) say(m.id, true);
-    for (const m of c.state().held) if (m.host && !m.over && parted(m)) { cut.add(m.id); if (over(m, { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) })) cut.delete(m.id); }
+    for (const m of c.state().held) if (m.host && !m.outside && !m.over && parted(m)) { cut.add(m.id); if (over(m, { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) })) cut.delete(m.id); }
     const st = c.state(), gone = Object.keys(st.away ?? {}).filter((id) => !isOther(id));
     if (gone.length) try { c.commit({ ...st, away: Object.fromEntries(Object.entries(st.away!).filter(([id]) => !gone.includes(id))) }); } catch (e) { log(`[messages] ${(e as Error).message}`); }
   }
@@ -319,8 +326,6 @@ export function openAway(c: Core, others: Others | undefined) {
     const l = [...by].map(([handle, tags]) => ({ handle, tags: [...tags] })).sort((a, b) => (a.handle < b.handle ? -1 : 1));
     return { agents: l.slice(0, PAGE), ...(l.length > PAGE ? { more: true as const } : {}) };
   }
-  /** A message is known by its host's own id for it, under that host: no other's can stand in its way. */
-  const idHere = (host: string, id: string) => `${AWAY_ID}${c.hash(`${host}\0${id}`).slice(0, 32)}`;
   /** Where one it brought is: in the conversation of the agent that has that name, or had it (it was renamed since). */
   function wasHere(host: string, id: string, to: string): { x: ReturnType<typeof chats.became>; at?: string } {
     const its = idHere(host, id), l = HANDLE_RE.test(to) ? c.hadName(to).map((at) => ({ at, x: chats.became(at, its) })) : [];
@@ -336,12 +341,18 @@ export function openAway(c: Core, others: Others | undefined) {
     return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}) };
   }
   function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; text: string; after?: string }): Received {
+    const place = placeNow(host) ?? "a host that's gone";
+    return accept(host, p, { from: `${p.from}@${place}`, all: `the agents on ${place}`, may: (c1) => theirs(host, c.entry(c1)!.tags, p.tags).length > 0 });
+  }
+  /** One brought from elsewhere, by another host or by an agent outside (`host`: its id). who: how its sender is called here,
+   *  and which conversations it may write to. */
+  function accept(host: string, p: { id: string; from: string; to: string; text: string; after?: string }, who: { from: string; /** it and all others whose messages are counted with its */ all: string; may: (conversation: string) => boolean }): Received {
     if (!HANDLE_RE.test(p.from) || !p.id || !p.text.trim()) return { no: "message" };
     // (first what became of it, if it came before: whatever changed here since, that stays so)
     const had = became(host, p);
     if (had) return had;
     // (that host's agent may be in the projects of two that have one name here: then neither is meant)
-    const those = HANDLE_RE.test(p.to) ? c.named(p.to).filter((x) => theirs(host, c.entry(x)!.tags, p.tags).length) : [], to = those[0], place = placeNow(host) ?? "a host that's gone", from = `${p.from}@${place}`;
+    const those = HANDLE_RE.test(p.to) ? c.named(p.to).filter(who.may) : [], to = those[0], from = who.from;
     if (!to) return { no: "agent" };
     if (those.length > 1) return { no: "several" };
     if (hasCredential(p.text, c.known())) return { no: "credential" };
@@ -354,7 +365,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (!again) {
       if (minute >= HOST_MINUTE || all.length >= HOST_DAY) {
         const day = all.length >= HOST_DAY, why = day ? `more than ${HOST_DAY.toLocaleString("en")} messages in a day` : `more than ${HOST_MINUTE} messages in a minute`;
-        if (c.alertOnce(`${day ? "day" : "min"}:${key}`, day ? DAY : HOUR, to, `Messages from the agents on ${place} wait there for now: ${why} came from that host. They go on by themselves as it's under the limit.`)) log(`[messages] ${place} waits: ${why}`);
+        if (c.alertOnce(`${day ? "day" : "min"}:${key}`, day ? DAY : HOUR, to, `Messages from ${who.all} wait there for now: ${why} came from there. They go on by themselves as that's under the limit.`)) log(`[messages] ${who.all} wait: ${why}`);
         return { later: "many" };
       }
       const g = c.guard({ key: `${p.from}@${host}`, shown: from }, { key: to, shown: p.to }, p.text, to);
@@ -382,6 +393,8 @@ export function openAway(c: Core, others: Others | undefined) {
 
   return {
     reachable, send, sharing, receive, became, hostsChanged, placeNow,
+    // (for agents outside: outside.ts)
+    accept, over, wasHere, waitFor: (id: string, ms: number) => new Promise<End>((done) => { const t = setTimeout(() => tell(id, { later: "" }), ms); (t as any).unref?.(); ends.set(id, (x) => { clearTimeout(t); done(x); }); }), tell,
     /** Something of the person's has changed that other hosts' agents have a part in: those hosts say anew who's there. */
     askAgain() { anew++; asked.clear(); for (const h of places()) if (h.connected) void askAll(h.id).catch((e) => log(`[messages] ${(e as Error).message}`)); },
     /** How an agent on another host is written to, if one there has that name and tag; null: none has; undefined: that host
