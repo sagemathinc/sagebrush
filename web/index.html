@@ -941,7 +941,7 @@ import { answerPresence, TAB } from "./shell/presence.ts";
 import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
-import { keepTyped, typedKept } from "./page/typed-kept.ts";
+import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
 // page's own variables, read and set through these
@@ -2161,7 +2161,7 @@ const keepAsCopy = async (doc, theirs, key, why) => {
       return;
     }
   }
-  const id = newId(), st = await storeFor(id, { ...rest, id, name });
+  const id = why?.id ?? newId(), st = await storeFor(id, { ...rest, id, name });
   await st.load();
   if (st.journaled) st.release();
   const rec = await idb(db, "notebooks", "readonly", (s) => s.get(id));
@@ -2178,14 +2178,20 @@ const keepAsCopy = async (doc, theirs, key, why) => {
 nb.onDetachedConflict(keepAsCopy);
 // (a page whose workspace couldn't be opened saves nothing and asks for a reload: what was typed in it is kept over that,
 // as a copy: web/page/typed-kept.ts)
-let typedHere = null, refusedNow = false;
-$("#cells").addEventListener("input", (e) => { if (e.isTrusted) typedHere = nb.docKey; }, true);
-if (!LOCAL) keepTyped(sessionStorage, () => (wsSettled && !ws && refusedNow && typedHere === nb.docKey ? { ...nb.snapshot(), name: docName() } : null));
+// (by comparing with what was opened: not every way of writing in it can be heard, a Markdown cell's editor for one)
+const asOpened = new Map(); // (by notebook, as first opened in this page)
+nb.on("attached", (s) => { if (!ws && !LOCAL && s?.id && !asOpened.has(s.id)) asOpened.set(s.id, written(nb.snapshot())); });
+const typedUnsaved = () => {
+  const was = asOpened.get(nb.store?.id);
+  if (ws || was === undefined || current.kind !== "browser" || !(wsSettled || nb.saveFailure(nb.docKey))) return null;
+  const doc = nb.snapshot();
+  return written(doc) === was ? null : { ...doc, name: docName() };
+};
+if (!LOCAL) keepTyped(typedUnsaved);
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
 nb.on("saved", (text, of) => {
   if (of?.left) return;
-  refusedNow = /^not saved/.test(String(text));
   if (!/^not saved/.test(String(text))) notLeft = "";
   savedEl.textContent = notLeft ? text + notLeft : text;
 });
@@ -7148,7 +7154,13 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     }
   }
   booted();
-  if (ws && !LOCAL) void typedKept(sessionStorage, (doc) => keepAsCopy(doc, null, {}, { shown: true, refused: true, message: "this browser's files couldn't be opened" })).catch((e) => console.warn("typed text:", e));
+  // (what a page that couldn't open the files kept over its reload: now that they are, however late.  One whose notebook
+  // is here already was made by another page of this browser: listed, if that one didn't come to it)
+  if (!LOCAL) void wsReady.then((w) => w && typedKept(async (doc, id) => {
+    const had = await idb(db, "notebooks", "readonly", (st) => st.get("typed-" + id));
+    if (had) return wsAdoptNotebook(had.id, had.name, had.mode);
+    await keepAsCopy(doc, null, {}, { id: "typed-" + id, shown: true, refused: true, message: "this browser's files couldn't be opened" });
+  })).catch((e) => console.warn("typed text:", e));
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
   // here): only the fragment changes and nothing reloads, so it is opened here as it would be at load (run 13's
   // APP-share-link-same-tab: the old notebook stayed, and its Run all ran its own cells). Through open(), as File > Open:
