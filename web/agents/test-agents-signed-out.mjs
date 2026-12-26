@@ -687,6 +687,33 @@ try {
   const opens = await seen(P, `!!${MEM} && /No notes yet/.test(${MEM}.innerText)`, 5000); await sleep(4000);
   ok(opens && questions === q0 && await P.ev("window.__same === true"), "Remove these chats, signed out: Memory opens in that page, and the site isn't asked again and again", { asked: questions - q0, text: await P.ev(`${MEM}?.innerText.slice(-200)`) });
   ok(!N.errors.length, "(no page exceptions there)", N.errors.slice(0, 3));
+  // ---- two tabs' copies of the notes and the board, on pages with nothing else on them (under another name of this site, so
+  //      with a storage of their own): a tab hears of the other's change once it isn't certain who is signed in, or somebody
+  //      else is, and before its page has noticed that and let its copy go. (What the first tab says is held back till then)
+  {
+    const far = `http://localhost:${site.port}/agents/build.json`, set = (o) => Object.entries(o).map(([k, v]) => v === null ? `localStorage.removeItem(${JSON.stringify(k)});` : `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join(" ");
+    const OPEN = `(async () => {
+      const post = BroadcastChannel.prototype.postMessage, held = window.__held = []; window.__hold = false;
+      BroadcastChannel.prototype.postMessage = function (m) { if (window.__hold && this.name === "sagebrush-global") held.push([this, m]); else post.call(this, m); };
+      window.__free = () => { window.__hold = false; for (const [c, m] of held.splice(0)) post.call(c, m); };
+      window.G = await (await import("/agents/global.js")).openGlobal(); window.__news = 0; G.copy.onChange(() => window.__news++); return true; })()`;
+    const at = async () => { const T = await B.tab(); await T.send("Page.navigate", { url: far }); await seen(T, `location.href === ${JSON.stringify(far)} && document.readyState === "complete"`); return T; };
+    const says = (T, text) => T.ev(`G.call("board.post", { title: ${JSON.stringify(text)}, text: ${JSON.stringify(text)} }).then((r) => !!r.result, () => false)`), shows = (T) => T.ev(`[G.board.list().map((t) => t.title).sort().join(), window.__news].join("|")`);
+    const X = await at(), DOUBT = "sagebrush-signed-in-doubt"; await X.ev(`(() => { ${set({ "sb-hosts-owner": "acct-1", "sagebrush-signed-in": "one" })} return true; })()`);
+    const Y = await at(); await X.ev(OPEN); await Y.ev(OPEN);
+    await says(X, "Water"); const both = await seen(Y, `G.board.list().length === 1`, 5000); await sleep(300);
+    await X.ev(`(window.__hold = true)`); const told = await says(X, "Pears"), was = await shows(Y), n = await count(Y);
+    await X.ev(`(() => { ${set({ [DOUBT]: JSON.stringify({ id: "acct-2", asked: Date.now() }) })} window.__free(); return true; })()`); await sleep(1000);
+    const then = await shows(Y), wrote = await says(Y, "Mine"), n2 = await count(Y);
+    ok(both && told && was === then && !/Pears/.test(then) && !wrote && n2 === n, "it isn't certain who is signed in, and a tab hears of what another wrote just before: it takes and shows nothing of it, and writes nothing", { both, told, was, then, wrote, n, n2 });
+    await X.ev(`(() => { ${set({ [DOUBT]: null })} return true; })()`);
+    ok(await seen(Y, `G.board.list().map((t) => t.title).sort().join() === "Pears,Water"`, 10_000) && await says(Y, "Mine"), "…it's the same one after all: that tab has it by itself", said);
+    // (somebody else's by now: what a tab of theirs writes, and this tab hasn't heard of the change)
+    const own = await shows(Y); await X.ev(`(() => { ${set({ "sb-hosts-owner": "acct-2", "sagebrush-signed-in": "two" })} return true; })()`);
+    const Z = await at(); await Z.ev(OPEN); await says(Z, "Of Ben's"); await sleep(1000); const n3 = await count(Z), after = await shows(Y), wrote2 = await says(Y, "Of Ada's"), n4 = await count(Z);
+    ok(n3 > n && own.split("|")[0] === after.split("|")[0] && !wrote2 && n4 === n3, "another account is signed in, and a tab still has the copy of the one before: it takes nothing of the new one's, and writes nothing to it", { own, after, wrote2, n3, n4 });
+    for (const T of [X, Y, Z]) await T.ev(`(G.stop(), true)`);
+  }
   ok(!P.errors.length && !Q.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...Q.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }

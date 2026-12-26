@@ -20,7 +20,9 @@ export async function openGlobal() {
   if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string"), false); else if (e.data?.went) heard([], true); };
   const tell = (ids: string[]) => chan?.postMessage(ids), copy = await openCopy({ db, signer: signKey, tell });
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, tell: () => tell([]) });
-  heard = (ids, afresh) => { copy.heard(ids, afresh).then(board.heard).catch(() => {}); };
+  // (what can't be read now is read by and by: it's not certain who is signed in for a moment, say, and then it is)
+  let later: ReturnType<typeof setTimeout> | undefined, wait = 1000, over = false;
+  heard = (ids, afresh) => { copy.heard(ids, afresh).then(() => { wait = 1000; return board.heard(); }, () => { if (over) return; clearTimeout(later); later = setTimeout(() => heard([], true), wait); wait = Math.min(2 * wait, 60_000); }); };
   for (const x of early) heard(...x);
   return {
     copy, notes, board, carry, together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
@@ -41,7 +43,7 @@ export async function openGlobal() {
     },
     /** The person says that what was written here is theirs: also what a key this browser had before signed. */
     async keepAsMine() { for (const key of new Set([...copy.rows()].filter((r) => !r.from && isSigned(r.rec.by)).map((r) => (r.rec.by as { key: string }).key))) if (key !== copy.key) await copy.vouch(key, true); },
-    stop() { carry.stop(); copy.stop(); chan?.close(); },
+    stop() { over = true; clearTimeout(later); carry.stop(); copy.stop(); chan?.close(); },
   };
 }
 export type GlobalPart = Awaited<ReturnType<typeof openGlobal>>;
