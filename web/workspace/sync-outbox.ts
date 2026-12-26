@@ -27,7 +27,7 @@ import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
 import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
-import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
+import { genKey, genPrefix, idbStore, cursorKey, trashTop } from "./sync-confirmed";
 import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince, SINCE } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
@@ -457,6 +457,8 @@ export class Outbox {
         // (nor on its way already)
         return !((await req(out.index("byIdent").getAll([this.ns, id]))) as OutboxRecord[]).some((r) => r.op.op === "mkdir");
       };
+      // (its removal by the person here, still to go up)
+      const removalWaits = async (id: string) => ((await pendingOf(tx, id)).latest?.seq ?? -1) > scanned || ((await req(out.index("byIdent").getAll([this.ns, id]))) as OutboxRecord[]).some((r) => r.op.op === "remove");
       const makeAgain = async (id: string, holds = false): Promise<boolean> => {
         const p = await pendingOf(tx, id), { again: noted, ...st } = stateOf(p, this.ns);
         // (`holds`: a folder with something to be made again in it.  If it was deleted for good too, as one another device
@@ -464,13 +466,21 @@ export class Outbox {
         if (!noted && !(holds && (await goneThere(id)))) return true;
         const ev = await entriesOf(tx), e = await ev.byIdent(id);
         if (!e || p.latest?.after === null || (e.kind === "file" && !e.sha256)) { putPending(tx, p, this.ns, st, at); return true; }
-        if (within(e.path, TRASH)) return false;
-        const up = e.path.slice(0, e.path.lastIndexOf("/")), folder = up ? await ev.get(up) : undefined;
+        // (in Trash with a folder another device put there, not having read of it: made again where it was, which brings that
+        // folder back, as anything new in it does.  One the person here put there waits: sync-confirmed.ts trashedSince)
+        let path = e.path, up = parentOf(path);
+        if (within(path, TRASH)) {
+          const top = await trashTop(ev, path);
+          if (!top?.trashed || (top.ident === id && noted) || (await removalWaits(top.ident!))) return false;
+          path = top.trashed.from + path.slice(top.path.length);
+          if (top.ident === id) up = parentOf(path);
+        }
+        const folder = up !== "/" ? await ev.get(up) : undefined;
         if (folder?.ident && !(await makeAgain(folder.ident, true))) return false;
         // (a folder made, moved or brought back here since: its own op first, below)
         if (folder?.ident && ((await pendingOf(tx, folder.ident)).latest?.seq ?? -1) > scanned) { folderFirst = true; return false; }
         const file = e.kind === "file", ident = file || e.kind === "folder" ? { fid: e.fid! } : { ref: id };
-        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: e.kind === "folder" ? "mkdir" : "adopt", path: e.path, kind: e.kind, ...ident, ...(file ? { sha256: e.sha256!, size: e.size ?? 0 } : {}), ...(folder?.fid ? { parent: folder.fid } : {}) };
+        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: e.kind === "folder" ? "mkdir" : "adopt", path, kind: e.kind, ...ident, ...(file ? { sha256: e.sha256!, size: e.size ?? 0 } : {}), ...(folder?.fid ? { parent: folder.fid } : {}) };
         const lseq = p.latest?.seq ?? 0, r: OutboxRecord = { ns: this.ns, dseq, lseq, id, op, heldSeq: 0 };
         if (!file) {
           if (!fits(r)) { full = true; return false; }
