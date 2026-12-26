@@ -294,3 +294,20 @@ test("matrices of a square KMatrixSpace go over into the algebra, from a collect
     ["{1..1} in {{Q5}}; <Q5,[1..2]> in {<Q5,[F!1,F!2]>}; <Q5,[1..2]> in {<Q5,[6,7]>};", "true\ntrue\nfalse"],
   ]);
 });
+
+test("every way to bracket cat and join gives the same universe", () => {
+  const groups = (xs: string[], op: string): string[] => xs.length === 1 ? xs :
+    xs.slice(1).flatMap((_, i) => groups(xs.slice(0, i + 1), op).flatMap((l) => groups(xs.slice(i + 1), op).map((r) => `(${l} ${op} ${r})`)));
+  const kinds = [["cat", "[", "]"], ["join", "{", "}"], ["join", "{@", "@}"], ["join", "{*", "*}"]];
+  const all = (names: string) => kinds.flatMap(([op, l, r]) => groups(names.split(" ").map((n) => l + n + r), op));
+  // (P and C are of a square KMatrixSpace, Q, A and B of the algebra, a a scalar of the subfield; Magma 2.18-5 says so of every one)
+  const cases: [string, string][] = [["F := GF(5); P := KMatrixSpace(F, 2, 2)![1, 2, 3, 4]; Q := Matrix(F, 2, 2, [1, 0, 0, 1]); L<a> := GF(4); K<b> := GF(16); " +
+    "A := ScalarMatrix(K, 2, a); B := ScalarMatrix(L, 2, a); C := KMatrixSpace(K, 2, 2)!A;", ""]];
+  for (const names of ["P P Q", "P Q P", "Q P P", "P P P Q", "P Q P P", "C C B", "C B C", "B B C"])
+    cases.push(...all(names).map((e): [string, string] => [`Type(Universe(${e}));`, "AlgMat"]));
+  cases.push(...all("P P P").map((e): [string, string] => [`Type(Universe(${e}));`, "ModMatFld"]));
+  for (const names of ["a A B", "a B A", "A a B", "A B a", "B a A", "B A a"])
+    for (const e of [...kinds.map(([, l, r]) => l + names.replaceAll(" ", ", ") + r), ...all(names)])
+      cases.push([`x := ${e}; a in x, A in x, b in x, Type(Universe(x));`, "true true false AlgMat"]);
+  same(cases);
+});
