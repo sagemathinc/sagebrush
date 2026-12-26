@@ -790,10 +790,15 @@ try {
     await title(n, "Is this you?", 40000);
     // (what it says as it gives up is lost: its first try still waits)
     origins[5].refuse((method, url) => method === "POST" && /\/enroll\/\w+\/2$/.test(url));
-    await press(g, "Cancel");
-    await gone(g);
-    await act(g, "Approve this browser");
-    await has(g, "It asks there about this one");
+    // (pressed at once, while what was cancelled is still being undone)
+    await g.ev(`(() => {
+      const cancel = [...${DLG}.querySelectorAll("button")].find((b) => b.textContent === "Cancel"), again = [...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === "Approve this browser");
+      cancel.click(); again.click(); return true;
+    })()`);
+    await has(g, "It asks there about this one").catch(() => {});
+    const anew = await text(g);
+    ok(/It asks there about this one/.test(anew ?? ""), "g: a button pressed just as a dialog is closed: done once that is over, not lost", anew);
+    if (!anew) { await act(g, "Approve this browser"); await has(g, "It asks there about this one"); }
     await approveFrom(n, g);
     origins[5].refuse(null);
     ok(true, "g: given up and begun again while n asks about it: Show code there shows the digits of the last try");

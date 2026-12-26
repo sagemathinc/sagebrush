@@ -148,6 +148,8 @@ function wrong(e: unknown): string {
 
 export class KeysUI {
   private box: Box | null = null;
+  /** the last dialog there was */
+  private last: Box | null = null;
   /** the last dialog gone, its lock too */
   private ended: Promise<void> = Promise.resolve();
   private readonly subs = new Set<() => void>();
@@ -212,16 +214,22 @@ export class KeysUI {
   }
 
   /** One dialog at a time in this browser (`here`: in this tab, whatever another one asks); `f` its flow, whose errors are
-   *  said in it. */
+   *  said in it. One closed whose flow is still ending is waited for: what is pressed as it goes isn't lost. */
   private async flow(title: string, f: (b: Box) => Promise<void>, here = false): Promise<void> {
-    if (this.box) return;
+    const going = this.box;
+    if (going) {
+      if (!going.closed) return;
+      await this.ended;
+      if (this.box || this.last !== going) return; // (another one was shown since)
+    }
     let ended = () => {};
     this.ended = new Promise((r) => { ended = r; });
     try { await this.run(title, f, here); } finally { ended(); }
   }
   private async run(title: string, f: (b: Box) => Promise<void>, here: boolean): Promise<void> {
     const run = async () => {
-      const b = (this.box = new Box(title));
+      if (this.box) return;
+      const b = (this.box = this.last = new Box(title));
       try { await f(b); } catch (e) {
         if (codeOf(e) !== "cancelled") {
           console.warn("my files: keys", e);
@@ -417,7 +425,7 @@ export class KeysUI {
     for (let why = ""; ; ) {
       if (b.over) throw cancelled();
       // (closed with a sign-in given up: it comes back)
-      if (b.closed) b = this.box = new Box("Your other browsers");
+      if (b.closed) b = this.box = this.last = new Box("Your other browsers");
       b.name("Your other browsers");
       let listed = false;
       try {
