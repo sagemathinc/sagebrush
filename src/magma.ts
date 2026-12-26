@@ -2215,7 +2215,8 @@ class Parser {
       const names = ids.map((t) => pyName(t.v));
       for (let k = list.witnesses; k < w1; k++) {
         const bad = this.witnessDepths[k] === this.capturing && this.witnessToks[k].find((w) => names.includes(pyName(w.v)));
-        if (bad) this.reject(bad, `Bad use of identifier '${bad.v}'`);
+        // (Magma assigns the where's own variable, which Python's := can't)
+        if (bad) this.reject(bad, `a quantifier's witness ${bad.v} inside where ${bad.v} is ... is not supported yet`);
       }
       // (a function ... end function is defined before the statement, outside this scope: by what it captures)
       const read = ids.find((_t, k) => defs.some((l) => l.includes(`, ${JSON.stringify(names[k])}, (`)));

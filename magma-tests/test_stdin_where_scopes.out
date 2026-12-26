@@ -185,7 +185,6 @@ Runtime error: Variable 'y' has not been initialized
 
 [ 2, 3 ]
 [ 0, 3 ]
-true
 true 3
 6
 2
@@ -298,3 +297,19 @@ true
 [ 2, 1 ]
 5 1 7
 [ 1, 2 ]
+[ 3, 4 ]
+[ 9, 9 ]
+v
+[ 2, 3, 4 ]
+v
+4
+v
+2 3
+1
+2
+3
+[ true, true ]
+4
+1
+8
+8

@@ -306,6 +306,8 @@ test("E where x is V: its scope, one evaluation, and what is refused in words (m
   // the parameters of a procedure called with one variable twice (its references keep their own values)
   // a value the call doesn't return: the name has none, and only reading it is an error
   assert.match(run("y := 9;\ny where t, y is IsSquare(2);\n[y : i in [1..5] | t where t, y is IsSquare(i)];\ny;\n"), /Variable 'y' has not been initialized[^]*\[ 1, 2 \]\n9\n$/);
+  // (Magma: [ true, true ])
+  assert.match(run("[exists(w){z : z in [1..3] | z gt 1}, true where w is 5];\n"), /witness w inside where w is[^]*not\s+supported\s+yet\n/);
   // a variable the statement changes is never the where's
   assert.match(run("x := 7;\nx +:= 1 where x is 5;\nx;\n"), /not\s+supported\s+yet[^]*\n7\n$/);
   assert.match(run("procedure p(~a, b) a := b; end procedure;\nz := 1;\np(~z, z where z is 4);\nz;\n"), /not\s+supported\s+yet[^]*\n1\n$/);
