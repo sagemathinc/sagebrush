@@ -151,7 +151,8 @@ try {
   await title(a, "Is it there?");
   const hidden = await a.ev(`(() => { const all = document.documentElement.outerHTML.toLowerCase().replace(/[^a-z2-7]/g, ""); return !all.includes(${J(code)}.replace(/-/g, "").slice(0, 16)) && !document.querySelector("iframe.mfk-print"); })()`);
   const tried = [];
-  for (const x of ["", code.slice(0, 4), code.slice(-3), "x" + code.slice(-4)]) {
+  // (the last: the code with a letter that only looks like its own, which opening the files with it doesn't take either)
+  for (const x of ["", code.slice(0, 4), code.slice(-3), "x" + code.slice(-4), code.includes("k") ? code.replace("k", "\u212a") : "\u212a" + code]) {
     await type(a, x);
     await press(a, "Go on");
     tried.push(await has(a, "Those aren't the last 4", 5000).then(() => true, () => false));
@@ -230,8 +231,16 @@ try {
     const all = (await kept(a)).join("\n").toLowerCase();
     ok(!all.replace(/[^a-z0-9]/g, "").includes(bare.slice(0, 16)) && !/[^a-z0-9]${code.slice(-4)}[^a-z0-9]/.test(all), "a: …and neither the code nor its last characters are kept here", all.slice(-400));
 
+    // (set up here, its code put off with Later, and another browser has replaced that code since)
+    await record(a, 0, `(v) => { v.recoveryShown = false; v.newCode = "another"; delete v.savedCode; delete v.savedAt; v.created = Date.now(); }`);
+    const later = await dot(a), beside2 = await a.ev(NOTE);
+    await browsersIn(a);
+    const s3 = await safe(a);
+    ok(!later.button && !/haven't saved/.test(beside2 + s3.text) && /doesn't know whether you saved your recovery code/.test(s3.text) && s3.buttons === "Check it", "a: a code put off here, and replaced in another browser: whether that one was saved isn't known, and it can be checked", { later, beside2, s3 });
+    await press(a, "Close");
+    await gone(a);
     // (a browser that doesn't know whether there is a saved code)
-    await record(a, 0, `(v) => { delete v.savedCode; delete v.savedAt; v.created = Date.now() - 6 * ${DAY}; }`);
+    await record(a, 0, `(v) => { v.recoveryShown = true; delete v.newCode; delete v.savedCode; delete v.savedAt; v.created = Date.now() - 6 * ${DAY}; }`);
     const young = await dot(a);
     await record(a, 0, `(v) => { v.created = Date.now() - 8 * ${DAY}; }`);
     await a.until(`document.querySelector("#acctslot").classList.contains("sbacct-look")`, 10000).catch(() => {});

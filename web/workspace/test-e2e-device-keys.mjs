@@ -441,17 +441,27 @@ try {
       const moved = await pinOf(${acct});
       const k2head = (await k2.chain()).head;
       // (the code replaced by another object: this one hasn't read the chain since, and takes the old one for the account's)
+      // (…nor one opened since: it doesn't say that none was saved, nor does one that never heard of either take the first for a stranger's)
+      const { sign: codeNow } = (await k2.chain()) && { sign: next.recovery.signKey }, was = await deviceOf(ctx.account), put = (r) => idb((d) => d.put(r, ctx.account));
+      const as = async (more) => { const { savedCode, savedAt, ...r } = was; await put({ ...r, recoveryShown: false, ...more }); const k = await K.DeviceKeys.load(ctx.account); return [k.recoveryUnconfirmed, k.recoverySaved, await k.checkCode(${J(made.code)}), k.recoverySaved]; };
+      const elsewhere = { first: await as({ newCode: state.recovery.signKey }), mine: await as({ newCode: codeNow }), earlier: await as({}) };
+      await put({ ...was, savedCode: codeNow });
+      const reloaded = await K.DeviceKeys.load(ctx.account), replacedHere = [reloaded.recoverySaved, await reloaded.checkCode(${J(made.code)}), await reloaded.checkCode(E.showCode(E.codeOfSeed(E.newRecoverySeed())))];
+      await put(was);
       const before = stale.recoverySaved, is = await stale.checkCode(${J(made.code)}), old2 = { before, is, after: stale.recoverySaved, at: stale.recoveryCheckedAt };
       // (k1, still at seq 0 in memory, is now served the chain as it was: just genesis)
       old.serve = (entries) => entries.slice(0, 1);
       const refresh = await code(async () => k1.chain(true));
       const after = await pinOf(${acct});
-      return { posted, k2: k2head === next.head, moved: moved.seq, refresh, after: after.seq, old: old2 };
+      return { posted, k2: k2head === next.head, moved: moved.seq, refresh, after: after.seq, old: old2, elsewhere, replacedHere };
     })()`);
     ok(r.posted === 201 && r.k2 && r.moved === 1 && r.refresh.code === "chain_fork" && r.after === 1,
       "another object pins seq 1; this object's refresh, served the older chain, is refused (chain_fork) and the stored pin stays at 1", r);
     const old = r.old;
     ok(old.before === true && old.is === "old" && old.after === false && old.at === null, "a code replaced elsewhere since: the chain is read again first, and the old code is said to be old", old);
+    ok(J(r.elsewhere.first) === J([false, false, "old", false]), "the code that nobody here saved, replaced elsewhere since: whether the new one was saved isn't known, and the first is an older one", r.elsewhere);
+    ok([r.elsewhere.mine, r.elsewhere.earlier].every((x) => x[0] === true && x[1] === false), "…while the account's code is the one made here, and nobody saved it: said so", r.elsewhere);
+    ok(J(r.replacedHere) === J([true, "old", "wrong"]), "a code replaced here, and the page opened again: the first is an older one, and any other isn't one of the account's", r.replacedHere);
   }
 
   // ---- another tab pins a newer entry while this load's (older) chain answer is on its way: a race, not a rollback
@@ -502,8 +512,8 @@ try {
   {
     const acct1 = await P.ev(`(async () => (await K.DeviceKeys.create("kiosk", await idOf("UNSAVED"), transport("UNSAVED"))).keys.account)()`);
     await load();
-    const r = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("UNSAVED"), transport("UNSAVED")); return { unconfirmed: k.recoveryUnconfirmed, stored: (await deviceOf(k.account))?.recoveryShown }; })()`);
-    ok(typeof acct1 === "string" && r.unconfirmed === true && r.stored === false, "genesis whose page went before the person confirmed: after a reload the device loads unconfirmed (its code may never have been saved)", r);
+    const r = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("UNSAVED"), transport("UNSAVED")); const d = await deviceOf(k.account); return { unconfirmed: k.recoveryUnconfirmed, stored: d?.recoveryShown, of: d?.newCode === (await K.DeviceKeys.load(k.account)).state.recovery.signKey }; })()`);
+    ok(r.of && typeof acct1 === "string" && r.unconfirmed === true && r.stored === false, "genesis whose page went before the person confirmed: after a reload the device loads unconfirmed (its code may never have been saved)", r);
   }
   // ---- a confirm for a device reset meanwhile writes nothing
   {

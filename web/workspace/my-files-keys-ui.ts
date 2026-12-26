@@ -14,6 +14,7 @@ import type { MyFiles, MyFilesView } from "./my-files";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { DOWNLOAD_MAX, download, leftWords, saveBlob } from "./place-download";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
+import { plainCode } from "./site-recovery.mjs";
 
 export const KEYS_UI = {
   /** browsers that wait looked for this often, while the page is seen */
@@ -28,7 +29,7 @@ export const KEYS_UI = {
   rows: 200,
   /** a recovery code last seen in the person's hands this long ago is worth a look */
   checkMs: 180 * 86_400_000,
-  /** how long the account's only browser goes without knowing whether there is a saved code */
+  /** an account's only browser, in it for this long, that doesn't know whether there is a saved code: worth a look */
   unknownMs: 7 * 86_400_000,
 };
 
@@ -332,7 +333,7 @@ export class KeysUI {
   /** Whether the person has the code: its last characters, asked for with the code gone from the screen. False: they want to
    *  see it again. */
   private async typedBack(b: Box, code: string): Promise<boolean> {
-    const plain = (t: string) => t.replace(/[\s-]/g, "").toLowerCase(), end = plain(code).slice(-4);
+    const all = plainCode(code)!, right = [all.slice(-4), all];
     b.name("Is it there?");
     document.querySelector("iframe.mfk-print")?.remove(); // (the printed sheet has it too)
     for (let bad = false; ; bad = true) {
@@ -341,7 +342,7 @@ export class KeysUI {
       if ((await b.ask([p("Type the last 4 characters of the code you saved."), input, ...(bad ? [p("Those aren't the last 4.", "mfk-bad")] : [])],
         [{ label: "Show it again" }, { label: "Go on", primary: true }], { focus: input, enter: "Go on", escape: false })) === "Show it again") return false;
       // (the whole code typed or pasted will do)
-      if ([end, plain(code)].includes(plain(input.value))) return true;
+      if (right.includes(plainCode(input.value) ?? "")) return true;
     }
   }
 
