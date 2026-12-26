@@ -119,7 +119,8 @@ const owners = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => async (..
 /** The host's saved copy, for its Files location. */
 export function copyOf(host: string): HostCopy {
   const c = hostCopy(host, opens, () => import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href));
-  return { ...c, look: owners(c.look), list: owners(c.list), read: owners(c.read), version: owners(c.version), earlier: owners(c.earlier), readPast: owners(c.readPast) };
+  return { ...c, look: owners(c.look), list: owners(c.list), read: owners(c.read), version: owners(c.version), earlier: owners(c.earlier), readPast: owners(c.readPast),
+    about: () => (copyHidden() ? null : c.about()), older: () => !copyHidden() && c.older() };
 }
 /** Only these hosts' copies can still be opened here. */
 export const keepCopies = (hosts: Set<string>) => access.keepOnly(hosts);
