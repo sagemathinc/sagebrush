@@ -19,7 +19,7 @@ export { applyOps, applyConfirmed, confirmedIndex, cursorOf, confirmedEntry, gen
 export { OVERLAY } from "./sync-overlay";
 export { makeNoCopies, copyFolders } from "./sync-nocopy";
 export { applyView, VIEW_STORES, listedSummary, type ListedWhy, type JournalRecord } from "./sync-view";
-export { REBUILD, passOf, obligationOf, cleanKey, journalKey, floorKey, journalPrefix, cleanStep, stage, stageEchoes, logDone, captureStep, done as rebuildDone, viewStep, retireStep, acked as rebuiltAcked, type Pass } from "./sync-rebuild";
+export { REBUILD, passOf, obligationOf, cleanKey, journalKey, floorKey, journalPrefix, cleanStep, stage, stageEchoes, stageSkipped, logDone, captureStep, done as rebuildDone, viewStep, retireStep, acked as rebuiltAcked, type Pass } from "./sync-rebuild";
 export { obligate, rebuildKey, type Obligation } from "./sync-outbox";
 export { REFS } from "./sync-refs";
 export { ADOPT, adoptPrefix, capture as captureAdoption } from "./sync-adopt";

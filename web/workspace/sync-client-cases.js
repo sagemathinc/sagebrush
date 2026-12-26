@@ -11854,12 +11854,12 @@ async function rebuildOldDriver() {
     // each step by hand, for a phase that is over or another pass: nothing written, nothing done
     await stop(c);
     for (const [phase, g] of [["announce", 7], ["capture", 8], ["done", 8], ["view", 8], ["retire", 8]]) {
-      const p = { phase, gen: g, n0: 1, serverNext: 1, pages: {} };
+      const p = { phase, format: 2, gen: g, n0: 1, serverNext: 1, pages: {} };
       await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(p, passAt));
       const said = [await W.captureStep(b, ns, 7), await W.rebuildDone(b, ns, 7), (await W.viewStep(b, ns, 7)).done, await W.retireStep(b, ns, 7)];
       check(J(said) === J([true, "passed", true, true]) && J(await metaGet(b.ws, passAt)) === J(p) && W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)) === gen, `${tag}: pass 7's steps leave pass ${g} in ${phase} alone: ` + J(said));
     }
-    const put = (p) => rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ gen: 8, n0: 1, serverNext: 1, pages: {}, ...p }, passAt); tx.objectStore("meta").put(why, key); });
+    const put = (p) => rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ format: 2, gen: 8, n0: 1, serverNext: 1, pages: {}, ...p }, passAt); tx.objectStore("meta").put(why, key); });
     await put({ phase: "announce" });
     const acked = await W.rebuiltAcked(b, ns, 7, 0);
     check(acked === "again" && (await metaGet(b.ws, passAt))?.gen === 8 && !!(await metaGet(b.ws, key)), `${tag}: pass 7's announce answered late leaves pass 8 and what it is for: ` + acked);
@@ -12202,7 +12202,7 @@ async function foldersCrossed() {
 
 async function rebuildDeletes() {
   // (what a rebuild finds deleted for good there goes here too, but for what isn't up yet, and what was in place there as it was
-  // deleted (#22856: made again); a device that an older build left apart comes together with the others by itself, once)
+  // deleted (#22856: made again))
   const nsAt = (c) => c.debug().ns ?? c.status.ns;
   const pair = async (t) => {
     await account();
@@ -12250,25 +12250,6 @@ async function rebuildDeletes() {
     await stop(ca); await stop(cb);
   }
   const rows = (w, f) => new Promise((ok, no) => { const tx = w.ws.transaction(["entries", "meta"], "readwrite"); f(tx.objectStore("entries"), tx.objectStore("meta")); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
-  {
-    const t = "a device an older build left apart", x = await pair(t), ns = nsAt(x.cb);
-    const had = (await all(x.b.ws, "entries")).filter((e) => e.path === "/m" || e.path === "/m/i.txt");
-    await x.a.remove("/m");
-    await x.a.emptyTrash();
-    check(await until(async () => (await x.both()) && !(await x.b.stat("/m")), 6000), `${t}: (deleted on both)`);
-    await stop(x.cb);
-    await rows(x.b, (st, meta) => { for (const e of had) st.put(e); meta.put({ count: 1, paths: [["/m", "kept"]] }, `sync:${ns}:listed`); meta.delete(`sync:${ns}:unplacedKept`); });
-    check(!!(await x.b.stat("/m/i.txt")), `${t}: (still here, as that build left it)`);
-    let cb = viewClient(x.b);
-    await alike(x, cb, t, (s) => !s.includes("/m"));
-    check(cb.stats.rebuildPasses === 1, `${t}: by one rebuild: ` + cb.stats.rebuildPasses);
-    await stop(cb);
-    cb = viewClient(x.b);
-    check(await until(() => x.both(cb), 6000), `${t}: opened again`);
-    await sleep(500);
-    check(!cb.stats.rebuildPasses, `${t}: and not once more: ` + cb.stats.rebuildPasses);
-    await stop(x.ca); await stop(cb);
-  }
   {
     const t = "a file whose folder isn't here yet", x = await pair(t), ns = nsAt(x.cb), e = await x.b.stat("/m/n/e.txt");
     await stop(x.cb);

@@ -173,7 +173,7 @@ async function pass(w, ns, serverNext, log, opts = {}) {
   const recs = await all(w.ws, "outbox");
   const echoes = log.filter((o) => o.device === w.device && recs.some((r) => r.dseq === o.dseq && r.op.op === o.op && r.op.path === o.path)).map((o) => ({ dseq: o.dseq, seq: o.seq }));
   await W.stageEchoes(w, ns, p, echoes);
-  await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor`, over: true, end: (at) => W.emptiedEnd(log, at, w.device), onPage: (tx, _c, gen, _l, taken = [], outcomes = []) => W.goneSince(tx, gen, w.device, taken, outcomes) });
+  await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor`, over: true, end: (at) => W.emptiedEnd(log, at, w.device), onPage: async (tx, _c, gen, _l, taken = [], outcomes = []) => { await W.goneSince(tx, gen, w.device, taken, outcomes); await W.stageSkipped(tx.objectStore("meta"), ns, w.device, taken, outcomes); } });
   await W.logDone(w, ns, (await W.passOf(w, ns)).gen);
   if (opts.duringCapture) {
     const page = W.REBUILD.page;
@@ -1085,6 +1085,341 @@ async function lookedAtAgainOff() {
     w.close();
   }
 }
+
+/** Moves that can't be made yet (the folder they go to isn't here): what is moved stays, and nothing is written over. */
+async function putBackBeside() {
+  const folder = (op, path, fid, parent) => op({ op: "mkdir", path, kind: "folder", fid, ...(parent ? { parent } : {}) });
+  const file = (op, path, fid, parent, c) => op({ op: "create", path, kind: "file", fid, ...(parent ? { parent } : {}), sha256: SHA(c), size: 3 });
+  /** Every entry's folder is here, no identity is here twice, and all of `ids` are. */
+  const whole = async (w, ids) => {
+    const es = await all(w.ws, "entries"), at = new Map(es.map((e) => [e.path, e])), seen = es.map((e) => e.ident);
+    const up = (e) => e.path.slice(0, e.path.lastIndexOf("/")) || "/";
+    return { alone: es.filter((e) => up(e) !== "/" && up(e) !== "/Trash" && at.get(up(e))?.kind !== "folder").map((e) => e.path), twice: seen.filter((x, i) => x && seen.indexOf(x) !== i).length, missing: Object.keys(ids).filter((k) => !seen.includes(ids[k])) };
+  };
+  const fine = (r, not = []) => !r.alone.length && !r.twice && J(r.missing) === J(not);
+  /** The folder `g` isn't here, though the account has it: to be looked at again, as after a page it couldn't be placed in. */
+  const without = async (t, g, f) => {
+    const row = (await all(t.w.ws, "entries")).find((e) => e.ident === g), tx = t.w.ws.transaction(["entries", "meta"], "readwrite");
+    tx.objectStore("entries").delete(row.path);
+    tx.objectStore("meta").put(1, `sync:${t.ns}:unplaced:${g}`);
+    await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    await f();
+  };
+  const places = async (w, ids) => { const es = await all(w.ws, "entries"); return Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, es.find((e) => e.ident === id)?.path])); };
+  const both = async (t, ids, not, what, want) => {
+    const now = await whole(t.w, ids), at = await places(t.w, ids);
+    check(fine(now, [not]), `${what}: all but the missing folder here, once, each in a folder that is here: ${J([now, at])}`);
+    await W.placeAgain(t.w, t.ns);
+    const then = await places(t.w, ids);
+    check(fine(await whole(t.w, ids)) && J(then) === J(want), `${what}, looked at again: each at its place: ${J(then)}`);
+    t.w.close();
+  };
+  // (1: /c moves into a folder that isn't here, and another /c was made meanwhile)
+  for (const kind of ["folder", "file"]) {
+    const t = await setup(), { op } = t, x = kind === "file" ? ".txt" : "", ids = { g: hex(16), old: hex(16), inOld: hex(16), now: hex(16), inNow: hex(16) };
+    if (kind === "file") { delete ids.inOld; delete ids.inNow; }
+    const make = (id, inside, c) => (kind === "file" ? [file(op, "/c.txt", id, undefined, c)] : [folder(op, "/c", id), file(op, `/c/${c}.txt`, inside, id, c)]);
+    await t.apply([folder(op, "/g", ids.g), ...make(ids.old, ids.inOld, "a")]);
+    await without(t, ids.g, () => t.apply([op({ op: "rename", path: "/c" + x, to: "/g/c" + x, kind, fid: ids.old, parent: ids.g }), ...make(ids.now, ids.inNow, "b")]));
+    await both(t, ids, "g", `a ${kind} that can't move on yet, its name taken by another one`, kind === "file" ? { g: "/g", old: "/g/c.txt", now: "/c.txt" } : { g: "/g", old: "/g/c", inOld: "/g/c/a.txt", now: "/c", inNow: "/c/b.txt" });
+  }
+  // (2: /p/x can't move on yet, and /p, which it was in, is moved in the same page: before it, and after)
+  for (const to of ["/q", "/r/s/q"]) {
+    const t = await setup(), { op } = t, ids = { g: hex(16), h: hex(16), r: hex(16), s: hex(16), p: hex(16), x: hex(16), inX: hex(16) };
+    await t.apply([folder(op, "/g", ids.g), folder(op, "/g/h", ids.h, ids.g), folder(op, "/r", ids.r), folder(op, "/r/s", ids.s, ids.r), folder(op, "/p", ids.p), folder(op, "/p/x", ids.x, ids.p), file(op, "/p/x/i.txt", ids.inX, ids.x, "a")]);
+    await without(t, ids.h, () => t.apply([op({ op: "rename", path: "/p/x", to: "/g/h/x", kind: "folder", fid: ids.x, parent: ids.h }), op({ op: "rename", path: "/p", to, kind: "folder", fid: ids.p, ...(to === "/q" ? {} : { parent: ids.s }) })]));
+    await both(t, ids, "h", `a folder that can't move on yet, in one that moves to ${to}`, { g: "/g", h: "/g/h", r: "/r", s: "/r/s", p: to, x: "/g/h/x", inX: "/g/h/x/i.txt" });
+  }
+  // (3: /p can't move on yet; what was in it moves out by itself)
+  {
+    const t = await setup(), { op } = t, ids = { g: hex(16), p: hex(16), x: hex(16), r: hex(16), s: hex(16), y: hex(16) };
+    await t.apply([folder(op, "/g", ids.g), folder(op, "/r", ids.r), folder(op, "/r/s", ids.s, ids.r), folder(op, "/p", ids.p), file(op, "/p/x.txt", ids.x, ids.p, "a"), file(op, "/p/y.txt", ids.y, ids.p, "b")]);
+    await without(t, ids.g, () => t.apply([op({ op: "rename", path: "/p/x.txt", to: "/r/s/x.txt", kind: "file", fid: ids.x, parent: ids.s }), op({ op: "rename", path: "/p", to: "/g/p", kind: "folder", fid: ids.p, parent: ids.g })]));
+    await both(t, ids, "g", "a folder that can't move on yet, a file of it moving out", { g: "/g", p: "/g/p", x: "/r/s/x.txt", r: "/r", s: "/r/s", y: "/g/p/y.txt" });
+  }
+  // (4: the same with /p going to Trash in that page: what is on its way elsewhere isn't in Trash meanwhile)
+  for (const kind of ["folder", "file"]) {
+    const t = await setup(), { op } = t, x = kind === "file" ? "/x.txt" : "/x", ids = { g: hex(16), h: hex(16), p: hex(16), x: hex(16), y: hex(16), ...(kind === "folder" ? { inX: hex(16) } : {}) };
+    await t.apply([folder(op, "/g", ids.g), folder(op, "/g/h", ids.h, ids.g), folder(op, "/p", ids.p), file(op, "/p/y.txt", ids.y, ids.p, "b"), ...(kind === "file" ? [file(op, "/p/x.txt", ids.x, ids.p, "a")] : [folder(op, "/p/x", ids.x, ids.p), file(op, "/p/x/i.txt", ids.inX, ids.x, "a")])]);
+    const what = `a ${kind} that can't move on yet, in one that goes to Trash`;
+    await without(t, ids.h, () => t.apply([op({ op: "rename", path: "/p" + x, to: "/g/h" + x, kind, fid: ids.x, parent: ids.h }), op({ op: "remove", path: "/p", to: "/Trash/p", kind: "folder", fid: ids.p })]));
+    const at = await places(t.w, ids);
+    check(at.x === x && (kind === "file" || at.inX === "/x/i.txt") && at.y === "/Trash/p/y.txt", `${what}: in the root meanwhile: ${J(at)}`);
+    await both(t, ids, "h", what, { g: "/g", h: "/g/h", p: "/Trash/p", x: "/g/h" + x, y: "/Trash/p/y.txt", ...(kind === "folder" ? { inX: "/g/h/x/i.txt" } : {}) });
+  }
+}
+/** Where a rebuild puts what the account has, whatever the order of the identities: each in its own folder, and nothing written
+ * over (one page an identity, the pages' borders everywhere). */
+async function rebuildPlaces() {
+  const page = W.REBUILD.page, chunk = W.D11.chunk;
+  const at = async (w, ids) => Object.fromEntries(await Promise.all(Object.entries(ids).map(async ([k, id]) => [k, (await ident(w, id))?.path])));
+  const orders = (ks) => (ks.length < 2 ? [ks] : ks.flatMap((k, i) => orders([...ks.slice(0, i), ...ks.slice(i + 1)]).map((r) => [k, ...r])));
+  /** The account's changes `ops(ids, t)` after `first(ids, t)`, which is here: rebuilt with each order of the identities. */
+  const each = async (what, ks, first, ops, want, opts = {}) => {
+    const bad = [];
+    for (const order of orders(ks)) {
+      const ids = Object.fromEntries(order.map((k, i) => [k, String(i + 1) + hex(16).slice(1)]));
+      const t = await setup(), { w, ns } = t;
+      await t.apply(first(ids, t));
+      ops(ids, t);
+      await obligateNow(w, ns);
+      try {
+        W.REBUILD.page = 1;
+        if (opts.chunk) W.D11.chunk = opts.chunk;
+        const d = await pass(w, ns, 1, t.log.slice());
+        if (opts.chunk) await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, 0);
+        await W.confirmedIndex(w)({ ns, ops: [] });
+        const es = await all(w.ws, "entries"), got = await at(w, ids), left = await metaGetAll(w.ws, `sync:${ns}:unplaced:`);
+        if (d !== "committed" || J(got) !== J(Object.fromEntries(order.map((k) => [k, want[k]]))) || es.length !== Object.keys(want).length || left.length) bad.push([order.join(), d, got, es.length, left]);
+      } finally { W.REBUILD.page = page; W.D11.chunk = chunk; }
+      w.close();
+    }
+    check(!bad.length, `a rebuild, ${what}: each at its place, whatever the order: ${J(bad.slice(0, 2))} (${bad.length} of ${orders(ks).length})`);
+  };
+  const dir = (t, path, fid, parent) => t.op({ op: "mkdir", path, kind: "folder", fid, ...(parent ? { parent } : {}) });
+  const file = (t, path, fid, parent, c = "a") => t.op({ op: "create", path, kind: "file", fid, ...(parent ? { parent } : {}), sha256: SHA(c), size: 3 });
+  const move = (t, path, to, fid, kind, parent) => t.op({ op: "rename", path, to, kind, fid, ...(parent ? { parent } : {}) });
+  for (const g of ["/a", "/z"]) await each(`a file moved into a new folder ${g}, another made at its name`, ["old", "now", "g"],
+    (i, t) => [file(t, "/f.txt", i.old)],
+    (i, t) => { dir(t, g, i.g); move(t, "/f.txt", g + "/f.txt", i.old, "file", i.g); file(t, "/f.txt", i.now, undefined, "b"); },
+    { old: g + "/f.txt", now: "/f.txt", g });
+  await each("a folder renamed, another made at its name, a file made in that and one moved to it", ["old", "now", "c", "n", "k"],
+    (i, t) => [dir(t, "/d", i.old), file(t, "/d/c.txt", i.c, i.old), file(t, "/d/k.txt", i.k, i.old)],
+    (i, t) => { move(t, "/d", "/old", i.old, "folder"); dir(t, "/d", i.now); file(t, "/d/n.txt", i.n, i.now, "b"); move(t, "/old/c.txt", "/d/c.txt", i.c, "file", i.now); },
+    { old: "/old", now: "/d", c: "/d/c.txt", n: "/d/n.txt", k: "/old/k.txt" });
+  await each("the same with a folder too large to move at once", ["old", "now", "c", "n"],
+    (i, t) => [dir(t, "/d", i.old), file(t, "/d/c.txt", i.c, i.old), ...[1, 2, 3].map((k) => file(t, `/d/k${k}.txt`, (i[`k${k}`] = "8" + hex(16).slice(1)), i.old))],
+    (i, t) => { move(t, "/d", "/old", i.old, "folder"); dir(t, "/d", i.now); file(t, "/d/n.txt", i.n, i.now, "b"); move(t, "/old/c.txt", "/d/c.txt", i.c, "file", i.now); for (const k of [1, 2, 3]) delete i[`k${k}`]; },
+    { old: "/old", now: "/d", c: "/d/c.txt", n: "/d/n.txt", k1: "", k2: "", k3: "" }, { chunk: 2 });
+  await each("two folders whose names are swapped, a folder in one moved to the other", ["a", "b", "s", "f"],
+    (i, t) => [dir(t, "/a", i.a), dir(t, "/b", i.b), dir(t, "/a/s", i.s, i.a), file(t, "/a/s/f.txt", i.f, i.s)],
+    (i, t) => { move(t, "/a", "/x", i.a, "folder"); move(t, "/b", "/a", i.b, "folder"); move(t, "/x", "/b", i.a, "folder"); move(t, "/b/s", "/a/s", i.s, "folder", i.b); },
+    { a: "/b", b: "/a", s: "/a/s", f: "/a/s/f.txt" });
+  for (const n of [1, 30]) await each(`a folder with ${n} files deleted for good, another made at its name with a file in it`, ["old", "now", "n"],
+    (i, t) => [dir(t, "/d", i.old), ...Array.from({ length: n }, (_, k) => file(t, `/d/${k}.txt`, "8" + hex(16).slice(1), i.old))],
+    (i, t) => { t.op({ op: "remove", path: "/d", to: "/Trash/d", kind: "folder", fid: i.old }); t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: i.old }); dir(t, "/d", i.now); file(t, "/d/n.txt", i.n, i.now, "b"); },
+    { now: "/d", n: "/d/n.txt" });
+  await each("a file moved out of a folder deleted for good, a file made at the folder's name", ["d", "f", "n"],
+    (i, t) => [dir(t, "/d", i.d), file(t, "/d/f.txt", i.f, i.d)],
+    (i, t) => { move(t, "/d/f.txt", "/saved.txt", i.f, "file"); t.op({ op: "remove", path: "/d", to: "/Trash/d", kind: "folder", fid: i.d }); t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: i.d }); file(t, "/d", i.n, undefined, "b"); },
+    { f: "/saved.txt", n: "/d" });
+}
+const metaGetAll = (db, prefix) => new Promise((ok, no) => { const r = db.transaction("meta").objectStore("meta").getAllKeys(IDBKeyRange.bound(prefix, prefix + "\uffff")); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+/** What a rebuild keeps of what was deleted for good there: by which deletion took it, over as many pages as it takes. */
+async function rebuildKeeps() {
+  const goOf = (t) => async (apply = true) => { await t.ob.scan(); const rs = await t.ob.records(), ops = rs.map((r) => t.echo(r)); await t.ob.confirmed(rs.map((r) => r.dseq)); if (apply) await t.apply(ops); };
+  const again = async (w) => (await all(w.ws, "pending")).filter((q) => J(q).includes('"again":true')).length;
+  const paths = async (w) => (await w.list("/", { recursive: true })).map((e) => e.path).sort();
+  const was = { ...W.REBUILD }, chunk = W.D11.chunk;
+  try {
+    // (a folder taken back too late, a file of it moved out: that one's page comes after its folder's)
+    {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t);
+      let d, fs;
+      for (;;) {
+        d = await w.mkdir("/d");
+        if (d.fid[0] < "8") break;
+        await w.remove("/d");
+        await w.emptyTrash();
+      }
+      fs = [];
+      for (let i = 0; i < 8 || !fs.some((f) => f.fid > "9"); i++) fs.push(await w.create(`/d/${i}.txt`, { content: "x" + i }));
+      await go();
+      await w.remove("/d");
+      await go();
+      t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: d.fid });
+      await w.restore("/Trash/d");
+      const last = fs.reduce((a, b) => (a.fid > b.fid ? a : b));
+      await w.rename(last.path, "/rescued.txt");
+      await go(false);
+      await obligateNow(w, ns);
+      Object.assign(W.REBUILD, { gonePage: 2, goneLook: 3 });
+      const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), got = await paths(w);
+      check(r === "committed" && got.length === fs.length + 1 && got.includes("/rescued.txt") && (await again(w)) === fs.length + 1, `a folder taken back too late, and a file of it moved out: all of it stays and is made again, over several pages: ${J([r, got, await again(w)])}`);
+      Object.assign(W.REBUILD, was);
+      w.close();
+    }
+    // (two files of one name deleted one after the other: only the one taken back)
+    for (const order of [0, 1]) for (const sent of [true, false]) {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t);
+      let a, b;
+      await w.mkdir("/a");
+      await w.mkdir("/b");
+      for (;;) {
+        [a, b] = [await w.create("/a/f.txt", { content: "A" }), await w.create("/b/f.txt", { content: "B" })];
+        if ((a.fid < b.fid) === !order) break;
+        await w.remove("/a/f.txt");
+        await w.remove("/b/f.txt");
+        await w.emptyTrash();
+      }
+      await go();
+      await w.remove("/a/f.txt");
+      await go();
+      t.op({ op: "forget", path: "/Trash/f.txt", kind: "file", fid: a.fid });
+      t.op({ op: "remove", path: "/b/f.txt", to: "/Trash/f.txt", kind: "file", fid: b.fid });
+      t.op({ op: "forget", path: "/Trash/f.txt", kind: "file", fid: b.fid });
+      const inTrash = await w.remove("/b/f.txt");
+      await ob.scan();
+      await w.restore((await ident(w, b.fid)).path);
+      if (sent) await go(false);
+      else await ob.scan();
+      await obligateNow(w, ns);
+      const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), got = await paths(w);
+      check(r === "committed" && J(got) === J(["/a", "/b", "/b/f.txt"]) && (await again(w)) === (sent ? 1 : 0), `two files with one name in Trash, one after the other, the second taken back too late: only that one stays (${order}, ${sent ? "sent" : "not sent"}): ${J([r, got, await again(w), !!inTrash])}`);
+      w.close();
+    }
+    // (…and the other way round: the first taken back, and the other, in place here still, had its name in Trash after it)
+    for (const sent of [true, false]) {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t), d = await w.create("/d.txt", { content: "D" }), e = await w.create("/e.txt", { content: "E" });
+      await go();
+      await w.remove("/d.txt");
+      await go();
+      const of = (x) => ({ kind: "file", fid: x.fid });
+      t.op({ op: "forget", path: "/Trash/d.txt", ...of(d) });
+      t.op({ op: "rename", path: "/e.txt", to: "/d.txt", ...of(e) });
+      t.op({ op: "remove", path: "/d.txt", to: "/Trash/d.txt", ...of(e) });
+      t.op({ op: "forget", path: "/Trash/d.txt", ...of(e) });
+      await w.restore("/Trash/d.txt");
+      if (sent) await go(false);
+      else await ob.scan();
+      await obligateNow(w, ns);
+      const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), got = await paths(w);
+      check(r === "committed" && J(got) === J(["/d.txt"]) && (await again(w)) === (sent ? 1 : 0), `a file taken back too late, another here that had its name in Trash later, deleted too: only the first stays (${sent ? "sent" : "not sent"}): ${J([r, got, await again(w)])}`);
+      w.close();
+    }
+    // (taken back too late, but written since from the text it had: that write's copy has it, whoever wrote)
+    for (const by of ["another", "this one"]) for (const first of ["the write", "the restore"]) {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t), d = await w.mkdir("/d"), f = await w.create("/d/f.txt", { content: "X" });
+      await w.create("/d/g.txt", { content: "G" });
+      await go();
+      await w.remove("/d");
+      await go();
+      t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: d.fid });
+      const write = () => t.op({ op: "write", path: "/d/f.txt", kind: "file", fid: f.fid, base: f.sha256, sha256: SHA("b"), size: 1 });
+      if (by === "another" && first === "the write") write();
+      await w.restore("/Trash/d");
+      await go(false);
+      if (by === "another" && first !== "the write") write();
+      if (by !== "another") { await w.write("/d/f.txt", "Y"); await go(false); }
+      await obligateNow(w, ns);
+      const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), got = await paths(w), copies = got.filter((p) => !["/d", "/d/g.txt"].includes(p));
+      check(r === "committed" && copies.length === 1 && (await again(w)) === 2 && !(await ident(w, f.fid)), `a folder taken back too late, a file of it written since (by ${by}; ${first} first): that text once, the rest made again: ${J([r, got, await again(w)])}`);
+      w.close();
+    }
+    // (a file made in a folder that was deleted for good there: the folder stays for it, and nothing else that was in it)
+    {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t), d = await w.mkdir("/d");
+      await w.create("/d/old.txt", { content: "old" });
+      await go();
+      t.op({ op: "remove", path: "/d", to: "/Trash/d", kind: "folder", fid: d.fid });
+      t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: d.fid });
+      await w.create("/d/new.txt", { content: "new" });
+      await ob.scan();
+      await obligateNow(w, ns);
+      const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), got = await paths(w);
+      check(r === "committed" && J(got) === J(["/d", "/d/new.txt"]) && (await again(w)) === 0, `a file made in a folder deleted for good there, not up yet: that stays, what else was in it goes: ${J([r, got, await again(w)])}`);
+      w.close();
+    }
+    // (to be made again here, but another made it again, and deleted it for good after that)
+    {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t), f = await w.create("/f.txt", { content: "F" }), op = { path: "/f.txt", kind: "file", fid: f.fid };
+      await go();
+      await w.remove("/f.txt");
+      await w.restore("/Trash/f.txt");
+      await go();
+      await t.apply([t.op({ ...op, op: "forget", path: "/Trash/f.txt" })]);
+      const noted = await again(w);
+      t.op({ ...op, op: "adopt", sha256: f.sha256, size: f.size });
+      t.op({ ...op, op: "remove", to: "/Trash/f.txt" });
+      t.op({ ...op, op: "forget", path: "/Trash/f.txt" });
+      await obligateNow(w, ns);
+      const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), got = await paths(w);
+      await ob.scan();
+      check(noted === 1 && r === "committed" && !got.length && !(await again(w)) && !(await ob.records()).length, `a file to be made again, made again and then deleted for good by another: it goes: ${J([noted, r, got, await again(w), (await ob.records()).length])}`);
+      w.close();
+    }
+    // (a large deletion of what was in place: what of it waited for its place before stays, as the rest does)
+    for (const when of ["before", "after"]) {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t), d = await w.mkdir("/d"), f = await w.create("/d/f.txt", { content: "F" }), z = await w.create("/d/z.txt", { content: "Z" });
+      await go();
+      t.op({ op: "remove", path: "/d", to: "/Trash/d", kind: "folder", fid: d.fid });
+      t.op({ op: "restore", path: "/Trash/d", to: "/d", kind: "folder", fid: d.fid });
+      t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: d.fid });
+      const waits = () => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); for (const x of [f, z]) tx.objectStore("meta").put(1, `sync:${ns}:unplaced:${x.fid}`); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+      if (when === "before") await waits();
+      await obligateNow(w, ns);
+      W.D11.chunk = 1;
+      const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice());
+      if (when === "after") await waits();
+      await W.placeAgain(w, ns);
+      const got = await paths(w);
+      check(r === "committed" && J(got) === J(["/d", "/d/f.txt", "/d/z.txt"]) && (await w.contents(await w.stat("/d/f.txt"))) !== undefined, `a large deletion of what was in place, a file of it noted to be placed ${when} the rebuild: it stays: ${J([r, got])}`);
+      W.D11.chunk = chunk;
+      w.close();
+    }
+    // (a pass another build staged: not gone on with; one it put in place: ended, and one more)
+    for (const phase of ["capture", "view"]) {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t), d = await w.mkdir("/d");
+      await w.create("/d/f.txt", { content: "X" });
+      await go();
+      await w.remove("/d");
+      await go();
+      t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: d.fid });
+      await w.restore("/Trash/d");
+      await go(false);
+      await obligateNow(w, ns);
+      const next = (await ob.status()).nextDseq, older = async () => {
+        const p = await W.passOf(w, ns), tx = w.ws.transaction(["meta", "syncIndex"], "readwrite"), st = tx.objectStore("syncIndex"), gp = W.genPrefix(ns, p.gen);
+        const { format: _f, ...rest } = p;
+        tx.objectStore("meta").put({ ...rest, ...(phase === "view" ? { at: { key: "" } } : {}) }, `sync:${ns}:pass`);
+        for (const r of await new Promise((ok) => { const q = st.getAll(IDBKeyRange.bound([gp, ""], [gp, "\uffff"])); q.onsuccess = () => ok(q.result); })) if (r.gone) { const { by: _b, over: _o, ...x } = r; st.put(x); }
+        st.delete(IDBKeyRange.bound([gp + "~back", ""], [gp + "~back", "\uffff"]));
+        await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+        return p.gen;
+      };
+      let first, ended;
+      if (phase === "capture") {
+        first = (await W.stage(w, ns, next)).gen;
+        await W.applyOps(w, ns, t.log.slice(), { prefix: W.genPrefix(ns, first), cursorAt: `sync:${ns}:pass:cursor` });
+        await W.logDone(w, ns, first);
+        await older();
+      } else {
+        await pass(w, ns, next, t.log.slice(), { beforeView: async () => { first = await older(); } });
+        ended = await W.rebuiltAcked(w, ns, first, 0);
+      }
+      const r = await pass(w, ns, next, t.log.slice()), gen = (await W.passOf(w, ns)).gen, got = await paths(w);
+      check(r === "committed" && gen > first && (phase === "capture" || ended === "again") && J(got) === J(["/d", "/d/f.txt"]) && (await again(w)) === 2, `a rebuild another version of the page ${phase === "capture" ? "staged: thrown away, and begun again" : "was putting in place: ended, and one more"}: ${J([r, first, gen, ended, got, await again(w)])}`);
+      w.close();
+    }
+    // (a text whose copy's name doesn't fit, its answer here but its page not: a file of its own, once)
+    for (const how of ["changed by another", "deleted for good", "its record still here"]) {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t), name = "/x." + "e".repeat(240), f = await w.create(name, { content: "first" });
+      await go();
+      await w.write(name, "mine");
+      await ob.scan();
+      if (how === "deleted for good") { t.op({ op: "remove", path: name, to: "/Trash" + name, kind: "file", fid: f.fid }); t.op({ op: "forget", path: "/Trash" + name, kind: "file", fid: f.fid }); }
+      else t.op({ op: "write", path: name, kind: "file", fid: f.fid, base: f.sha256, sha256: await shaOf("theirs"), size: 6 });
+      const recs = await ob.records();
+      recs.forEach((r) => t.echo(r));
+      if (how !== "its record still here") await ob.confirmed(recs.map((r) => r.dseq));
+      const mine = async () => { const out = []; for (const e of await w.list("/", { recursive: true })) { const b = e.kind === "file" && !e.remote ? await w.contents(e) : undefined; if (b && new TextDecoder().decode(b) === "mine") out.push(e.path); } return out; };
+      const said = [];
+      for (let i = 0; i < 2; i++) {
+        await obligateNow(w, ns);
+        said.push(await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()));
+        if (how === "its record still here") break;
+        await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, 0);
+        await W.makeNoCopies(w);
+      }
+      if (how === "its record still here") {
+        for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
+        const ups = (await ob.records()).filter((r) => r.op.sha256 === recs[0].op.sha256).length, kept = await metaGetAll(w.ws, "conflictText:");
+        check(ups === 1 && !kept.length, `a text whose copy's name doesn't fit, ${how} as the rebuild begins: sent by its journal, and not kept beside: ${J([said, ups, kept])}`);
+      } else check(said.every((x) => x === "committed") && (await mine()).length === 1, `a text whose copy's name doesn't fit (${how}), a rebuild before its page: in a file of its own, once, after two: ${J([said, await mine()])}`);
+      w.close();
+    }
+  } finally { Object.assign(W.REBUILD, was); W.D11.chunk = chunk; }
+}
 /** A save still in the queue as a rebuild begins, numbered past what the server took: it goes up by its own record, and not
  * once more from the rebuild's journal, though its echo comes before the journal's turn; but if the server's own copy
  * of it can't be (the op did nothing there), its text goes up from the journal. */
@@ -1423,7 +1758,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, upByQueue, backToAnEarlierText, savedAgainMeanwhile, upButNotKept, noPageToWaitFor, journalBringsBack, backTooLate, olderTextRenamed, lookedAtAgainOff, modelRuns, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, upByQueue, backToAnEarlierText, savedAgainMeanwhile, upButNotKept, noPageToWaitFor, journalBringsBack, backTooLate, olderTextRenamed, lookedAtAgainOff, rebuildPlaces, rebuildKeeps, putBackBeside, modelRuns, () => bigMove(wide)].filter((t) => !wide.startsWith("only:") || wide.slice(5).split(",").includes(t.name))) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;
