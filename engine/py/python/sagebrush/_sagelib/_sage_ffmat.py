@@ -1710,7 +1710,7 @@ def _coerced_eq(x, y):
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
     groups = _sys.modules.get("_sage_groups")
-    if groups is not None and isinstance(y, groups._MatrixGroupElement):
+    if getattr(type(y), "_no_scalar", False) or groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.

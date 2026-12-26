@@ -25,6 +25,12 @@ const BOUND_KEY = "sagebrush-myfiles-bound";
 const TURNS_KEY = "sagebrush-signed-in-turns", MAX_TURNS = 50;
 /** when the newest answer that counted was asked for, the same account's again included (olderThanKnown) */
 const ASKED_KEY = "sagebrush-signed-in-asked";
+/** Another account than the one this browser's computers are of was read here once, and no second answer has said so yet
+ *  (askedTwice in account.ts): "{id, asked}", that account and when it was asked. Till there is an answer, what is that
+ *  one's is out of sight in every tab, and none of it is deleted (doubted; hostlink/sign-out.ts). */
+export const DOUBT_KEY = "sagebrush-signed-in-doubt";
+/** said in the tab in which that begins or ends (the others have the storage's event) */
+export const DOUBT_EVENT = "sagebrush:signed-in-doubt";
 /** One account's (or nobody's, "") time here: `read`, when a page read it; `from`, since when it may have been signed in
  *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
 type Turn = { who: string; read: number; from: number; to: number | null };
@@ -53,7 +59,7 @@ export const unreadSince = (): number => unread()?.first ?? Infinity;
 /** A page asks for the account now (before it does): when, for the answer (setSignedInHere, accountStill). */
 export function accountAsked(): number {
   const now = Date.now();
-  put(UNREAD_KEY, `${unread()?.first ?? now} ${now}`);
+  put(UNREAD_KEY, `${Math.min(unread()?.first ?? now, now)} ${now}`);
   return now;
 }
 /** An answer to what was asked at `asked`: the pages that asked later still have none. */
@@ -68,7 +74,8 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   const who = account ? await accountHash(account) : "";
   const all = turns(), cur = all.at(-1), now = Date.now();
   readHere = who;
-  if (cur && lastRead(now) > asked) return;
+  // (it says what is known: what was asked by then has its answer all the same)
+  if (cur && olderThanKnown(asked)) { if (cur.who === who && signedInHere() === who) answered(asked); return; }
   if (!cur || cur.who !== who || signedInHere() !== who) {
     if (cur && cur.to === null) cur.to = Math.max(now, cur.read);
     all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });
@@ -76,15 +83,37 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
     put(SIGNED_IN_KEY, who);
     if (typeof dispatchEvent === "function") dispatchEvent(new Event(SIGNED_IN_EVENT));
   }
-  if (asked > lastAsked(now)) put(ASKED_KEY, String(asked));
+  // (the same one's, read before the clock was set back: read now)
+  else if (cur.read > now) { cur.read = now; cur.from = Math.min(cur.from, now); put(TURNS_KEY, JSON.stringify(all)); }
+  if (asked <= now && asked > lastAsked(now)) put(ASKED_KEY, String(asked));
+  // (one asked for before a doubt began, and slow to come, says nothing about it. A doubt from later than now: the clock was
+  //  set back since)
+  const d = doubt();
+  if (get(DOUBT_KEY) !== null && (!d || asked >= d.asked || d.asked > now)) setDoubt(null);
   answered(asked);
 }
+type Doubt = { id: string; asked: number };
+function doubt(): Doubt | null {
+  const v = get(DOUBT_KEY);
+  if (v === null) return null;
+  try { const d = JSON.parse(v); return d && typeof d.id === "string" && typeof d.asked === "number" ? d : null; } catch { return null; }
+}
+const setDoubt = (d: Doubt | null) => { put(DOUBT_KEY, d && JSON.stringify(d)); if (typeof dispatchEvent === "function") dispatchEvent(new Event(DOUBT_EVENT)); };
+/** `id` was the answer to what was asked at `asked`, and the site is asked once more. (One that is out of date by what is
+ *  known here says nothing.) */
+export async function doubtHere(id: string, asked: number): Promise<void> {
+  if (!olderThanKnown(asked) || signedInHere() === (await accountHash(id))) setDoubt({ id, asked });
+}
+/** Whether what is `owner`'s here is out of sight for that: another account was read, and no answer has come to what was asked
+ *  since. (When it was asked counts, never when it came: one asked for before may come late.) */
+export const doubted = (owner: string): boolean => { const d = doubt(); return !!d && d.id !== owner && lastAsked() <= d.asked; };
 /** A time kept here that is later than now is from before the clock was set back: it makes no answer out of date. */
 const past = (t: number, now: number): number => (t <= now ? t : 0);
 const lastRead = (now = Date.now()): number => past(turns().at(-1)?.read ?? 0, now);
 const lastAsked = (now = Date.now()): number => past(Number(get(ASKED_KEY)), now);
-/** Whether who is signed in here has been read anew since `asked`: an answer to what was asked then is out of date. */
-export const olderThanKnown = (asked: number): boolean => Math.max(lastRead(), lastAsked()) > asked;
+/** Whether who is signed in here has been read anew since `asked`: an answer to what was asked then is out of date. (Asked
+ *  later than it is now: the clock was set back since, and what has been read meanwhile can't be told. So it is one too.) */
+export const olderThanKnown = (asked: number): boolean => asked > Date.now() || Math.max(lastRead(), lastAsked()) > asked;
 /** Whether an answer to what was asked at `asked` is out of date and says something else than what is known now: nothing
  *  may go by it. (Asked before it's written, which makes it the newest.) */
 export const outdated = async (account: string | null, asked: number): Promise<boolean> => {
