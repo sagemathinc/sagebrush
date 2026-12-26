@@ -17,11 +17,12 @@
 // (first: the pairing code leaves the address bar before anything else runs)
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
+import { isHostChat } from "../workspace/hostlink/sign-out";
 import "../workspace/pair-link";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
 import "./page/host-files";
-import { newChatMenu } from "./page/host-agents";
+import { awaited, newChatMenu } from "./page/host-agents";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";
@@ -62,27 +63,37 @@ import { ownClaudeCommand } from "./own-claude";
 import { workspaceIO } from "./delegate-merge";
 import { toIpynb } from "../notebook/ipynb.js";
 import { mountVersionStamp } from "../version";
-import { mountAttach } from "./attach";
+import { ATTACH_COPY, ATTACH_MAX, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
+import { mdWanted, mountMd } from "./page/md-composer";
+import { filesAdding } from "./page/adding";
+import { mountComposerSize } from "./page/composer-size";
+import * as pictures from "./page/pictures";
 import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
+import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
-import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
+import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
+import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
+import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
+import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
-import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
+import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
-import { fileMode, goHome, leaveFiles, mountHome, startPlace } from "./page/home";
+import { mountPlus } from "./page/plus-menu";
+import { workspaceOpened } from "./page/my-files";
+import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { followFiles } from "../workspace/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/memory";
@@ -91,11 +102,12 @@ import { watchPageBuild } from "./page/page-version";
 import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
+import "./page/host-term";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
 import { setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -125,7 +137,7 @@ addEventListener("pagehide", (e) => {
   else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
-      refused = false;
+      refused = keepsNothing();
     } catch { refused = true; }
   }
   // (one that stayed, below, then left or reloaded by the person: a return too, its grant's age counted as the new page
@@ -222,7 +234,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   // (the chat shown, and how many of its turns have ended: the same from a turn's sending to its end)
   turn: () => { const t = current(); return `${t.id} ${t.entries.filter((e) => e.kind === "turn" && e.outcome).length}`; },
   // (the next UI: an address in what's written is a chip, as in the chat, and marked as it's typed: page/addresses.ts)
-  render: uiNext() ? composerRender : md,
+  render: uiNext() ? composerRender : mdMine,
   ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
   changed: draftChanged,
@@ -241,7 +253,7 @@ const dictation = mountDictation({
     // (a mark that was said first goes on the word it's put after)
     const join = (a: string) => (/^[.,?!:;)”…\n]/.test(text) ? a.replace(/[ \t]+$/, "") + text : !a || /[\s(“]$/.test(a) ? a + text : a + " " + text);
     if ((draftOf || current().id) === conv) {
-      editor.value = join(editor.value);
+      editor.add(join(editor.value));
       putDraft(conv, editor.value);
     } else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
   },
@@ -253,29 +265,63 @@ setDictation(dictation);
 setDraftOf("");
 showDraft();
 // (an image pasted or dropped into the composer: saved in its chat's folder, its path added to that chat's draft)
+const addLine = (chat: string, line: string) => {
+  const conv = hostAgents?.nowId(chat) ?? chat;
+  // (what is there kept as it is, every space of it; the line after a blank line)
+  const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
+  if (draftOf === conv) { editor.add(join(editor.value), true); putDraft(conv, editor.value, true); }
+  else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+};
+let mdBox: ReturnType<typeof mountMd> | null = null;
+mountToEnd();
 const attachments = mountAttach({
   composer: $(".composer"),
+  area: $("main"),
   conversation: () => draftOf || current().id,
   create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
-  append(chat, line) {
-    const conv = hostAgents?.nowId(chat) ?? chat;
-    // (what is there kept as it is, every space of it; the line after a blank line)
-    const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
-    if (draftOf === conv) { editor.value = join(editor.value); putDraft(conv, editor.value, true); }
-    else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
-  },
+  append: addLine,
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
+  inText: "#editor .me",
+  pictures: () => !!editor.addFiles,
+  onWay: filesAdding,
+  ...(mdWanted() ? { saved: pictures.put, ready: () => mdBox?.open() ?? Promise.resolve() } : {}),
   anyFile: (conv) => hasOpenModel(conv),
   elsewhere: (conv) => hostAgents?.attach(conv) ?? null,
   attaching: (conv, on) => hostAgents?.attaching(conv, on),
 });
-// (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
+// (the new Markdown editor in the box, once the person starts to write: page/md-composer.ts; and the grip that sizes it)
+if (mdWanted()) mountComposerSize($(".composer"), $("#editor"));
+if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
+  chat: () => draftOf || current().id,
+  nowId: (chat) => hostAgents?.nowId(chat) ?? chat,
+  line: attachments.line,
+  append: addLine,
+  few(n) { if (n > ATTACH_MAX) toast(ATTACH_COPY.tooMany, 6000); return n <= ATTACH_MAX; },
+  asFile: () => { const c = draftOf || current().id; return hasOpenModel(c) || !!hostAgents?.attach(c); },
+  attaching: (chat, on) => hostAgents?.attaching(chat, on),
+  picture(src, ready) {
+    const own = pictures.inText(src);
+    if (own !== undefined) return own;
+    const chat = draftOf || current().id, it = pictures.get(chat, src);
+    if (!it && !pictures.full()) void pictures.load(chat, src).then((ok) => { if (ok) ready(); });
+    return it?.url ?? null;
+  },
+  // (with the macros the chat's own messages have, and the draft's)
+  typeset: typesetBox,
+  address: (code) => composerHighlight(`\`${code}\``).includes("addr-hl"),
+});
+// (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat. The next UI: its
+//  menu, page/plus-menu.ts, for that and for what the chat's agent may use)
 {
   const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
   document.body.append(pick);
-  pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
-  $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
+  pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (!fs.length) return; if (editor.addFiles) editor.addFiles(fs); else void attachments.add(fs); };
+  const attach = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
+  if (uiNext()) {
+    hooks.chats = () => state.threads.map((t) => t.id);
+    mountPlus($<HTMLButtonElement>("#attach-add"), { chat: () => current().id, attach, here: (id) => !hostAgents?.has(id) && (hasOpenModel(id) || !!linuxOf(id) || !live()), hostUse: (id) => hostAgents?.use(id) ?? null });
+  } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
@@ -297,7 +343,7 @@ if (uiNext()) {
 }
 const startedOn = state.current;
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
-const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
+const delegateTasks = new DelegateTasks({ changed: () => { delegateUi?.render(); taskListed(); } });
 setDelegateTasks(delegateTasks);
 const delegateUi = mountDelegate({
   tasks: delegateTasks,
@@ -320,11 +366,11 @@ const delegateUi = mountDelegate({
   },
   // (a task's turns are the paired agent's, on this computer: never shown as the scripted demo's)
   turnNode: (thread, turn) => viewTurnNode(thread, { ...turn, agent: turn.agent ?? agentName() }, { answer: () => {}, openArtifact: () => {}, md }),
-  shown: (on) => {
+  shown: (on, stays) => {
     document.body.classList.toggle("task-shown", on);
-    if (!on) renderAll();
+    if (on) placeMoves(); else { renderAll(); if (stays) syncPlaceUrl(true); } // (a step of its own at once)
     // (the next UI: a task's view is in the chat's place: Home is left for it, or, if the person stays there, it closes)
-    else if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
+    if (on) { if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); }); else syncPlaceUrl(); }
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)
@@ -361,7 +407,8 @@ async function newInBrowser() {
   if (!(await leaveFiles())) return;
   if (delegateUi.showing() !== null) delegateUi.close();
   if (!(await mayLeaveThread())) return;
-  session.newThread();
+  // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
+  if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
   setOpenArtifact(null);
   renderAll();
   editor.focus();
@@ -372,7 +419,13 @@ if (uiNext()) {
   // (left for a sign-in or a sign-out, and stayed on after all: the same place again, with its file. Home is left for the
   //  chat on the way, so it is gone back to)
   let home: string | null | undefined;
-  mountSideAccount(async () => { home = fileMode ? openArtifact : undefined; return mayLeaveThread(); }, () => void (home === undefined ? renderAll() : goHome(true, home)));
+  mountSideAccount(async () => {
+    home = fileMode ? openArtifact : undefined;
+    leaveLinux();
+    const go = await mayLeaveThread();
+    if (!go) stayedLinux();
+    return go;
+  }, () => void (stayedLinux(), home === undefined ? renderAll() : goHome(true, home)));
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
@@ -380,7 +433,7 @@ if (uiNext()) watchPageBuild();
 mountHome();
 mountBoardPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
-if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
+if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
   b.onclick = () => {
     editor.value = b.dataset.try!;
@@ -420,6 +473,7 @@ try {
 renderHeader();
 // (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
 let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
+mountReadPlaces();
 firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
@@ -437,18 +491,23 @@ installAgentHistory({
 let retrying = false;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
-  let why = "";
+  let why = "", locked = false;
   try {
+    followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
     setWorkspace(await Workspace.open());
     mountSideFiles();
+    // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
+    workspaceOpened();
     // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
-    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
+    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { for (const t of state.threads) session.strays(t); renderComposer(); renderHeader(); });
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
+    // (the files here are an account's My files, and it isn't signed in (signed-in.ts))
+    locked = (e as { code?: string })?.code === "locked";
   }
   $("#connect").hidden = !workspace;
   $("#review").hidden = true;
@@ -456,14 +515,14 @@ async function openWorkspace(again = false): Promise<boolean> {
   $("#ws-error").hidden = !!workspace;
   // (the sentence once, then the error's own words in the muted details; a failed [Retry] says so anew, and the same
   // text is cleared first, so role=alert announces it again)
-  const msg = workspace ? "" : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
+  const msg = workspace ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
   const t = $("#ws-error-text");
   if (again && msg && t.textContent === msg) {
     t.textContent = "";
     await new Promise((r) => setTimeout(r, 100));
   }
   setText(t, msg);
-  setText($("#ws-error-why"), workspace ? "" : `(${why.replace(/^this browser's storage can't be opened: /, "")})`);
+  setText($("#ws-error-why"), workspace || locked ? "" : `(${why.replace(/^this browser's storage can't be opened: /, "")})`);
   return !!workspace;
 }
 await openWorkspace();
@@ -549,6 +608,9 @@ renderHeader();
     save();
     renderAll();
   }
+  // (a link to a chat that isn't here: said, as another chat is shown; one of a host's: page/host-agents.ts says it.
+  //  Said already with a message that wasn't sent for it: that stays)
+  if (uiNext() && want && !session.chat(want) && !isHostChat(want) && !awaited(want) && state.current === startedOn && !unsentShown()) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   // (not in a document that is over: it loads afresh where the address says)
@@ -561,8 +623,14 @@ mountLayout();
 {
   // (drawn already, and read since: left where it is)
   const at = drawnAt(), log = $("#log"), was = log.scrollTop;
+  keepPlace();
   renderAll();
-  if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
+  if (at !== "kept") toPlace(current().id); else log.scrollTop = was;
 }
-if (!editor.field || document.activeElement !== editor.field) editor.focus();
+// (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
+//  come in the message box, and Enter send them)
+if (!document.activeElement || document.activeElement === document.body) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });
+// (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
+//  was, so this changes the page only when the answer has changed)
+if (uiNext()) startLinuxMay();

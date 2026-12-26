@@ -329,6 +329,11 @@
   "owner": "Sage numerics",
   "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
  },
+ "lib/_sage_expr.py :: _held_sample :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, SyntaxError): #0": {
+  "class": "none",
+  "owner": "Sage-mode numerical integration",
+  "reason": "an integrand whose parts have no compiled form is sampled without the check of its parts"
+ },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -380,7 +385,7 @@
   "owner": "symbolic engine",
   "reason": "a docstring: numbers past 2^20000 in size are compared as they are printed when two assumptions are matched; nothing is refused"
  },
- "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+ "lib/_sage_expr.py :: _integer_if_constant.refined :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, MemoryError): #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
@@ -545,6 +550,16 @@
   "owner": "sage kernel",
   "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
  },
+ "lib/_sage_expr.py :: _named_constants :: NotImplementedError: the constant khinchin is not available in sagebrush yet (var('khinchin') makes a variable of that name) #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Expected output of the example for a constant that is not available."
+ },
+ "lib/_sage_expr.py :: _named_constants :: raise NotImplementedError(\"the constant %s is not available in sagebrush yet (var('%s') makes a variable of that name)\" % (n, n)) #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "catalan, khinchin, glaisher, twinprime and mertens have no numerical evaluation yet: refused by name instead of a free variable; not a resource cap"
+ },
  "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
   "class": "coverage",
   "owner": "sage"
@@ -624,10 +639,15 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a mathematical limit (the summand's value at an infinity), not a cap"
  },
- "lib/_sage_expr.py :: _symbolic_sum :: raise ValueError(\"Computation failed since Maxima requested additional constraints; using the 'assume' command \" #0": {
-  "class": "coverage",
-  "owner": "Sage-mode symbolic sums",
-  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ "lib/_sage_expr.py :: _watch.watch :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode numerical integration",
+  "reason": "a part without a value at the sample tells nothing: the value of the whole integrand stands"
+ },
+ "lib/_sage_expr.py :: _watch.watch :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #1": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a part without a value among the doubles is one to compute again: no refusal"
  },
  "lib/_sage_expr.py :: bessel_I :: raise NotImplementedError(\"bessel_I needs an integer order and a real number\") #0": {
   "class": "coverage",
@@ -898,10 +918,5 @@
   "class": "coverage",
   "owner": "symbolic sums",
   "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
- },
- "lib/_sage_expr.py :: symbolic_sum :: ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details) #0": {
-  "class": "coverage",
-  "owner": "Sage-mode symbolic sums",
-  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  }
 }

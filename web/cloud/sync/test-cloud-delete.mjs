@@ -125,6 +125,22 @@ async function s3(req) {
   ok(landed && d.done && left.size === 0, "an upload landing during the last listing of v/ is deleted too: " + JSON.stringify([d, ...left]));
 }
 
+/** a feed of the account's (feed.ts) on its registry, as the route hands it on: its session ends in `ms` */
+async function feedOf(h, owner, ms) {
+  const end = Date.now() + ms, r = await h.fetchAt(h.url, "/__test/feed?name=" + encodeURIComponent("own:" + owner), { headers: { upgrade: "websocket", "sec-websocket-protocol": "sagebrush-drive-feed", "x-feed-account": A, "x-feed-owner": owner, "x-feed-session": "s" + ms, "x-feed-expires": String(end) } });
+  const f = { end, status: r.status, told: [], closed: null };
+  r.webSocket?.addEventListener("message", (m) => f.told.push(JSON.parse(m.data)));
+  r.webSocket?.addEventListener("close", (c) => (f.closed = c.code));
+  r.webSocket?.accept();
+  // (as the page does: a ping once it has said hello, whose answer isn't kept here)
+  await until(() => f.told.length);
+  r.webSocket?.send('{"t":"ping"}');
+  await until(() => f.told.length > 1);
+  f.told = f.told.filter((m) => m.t !== "pong");
+  return f;
+}
+const until = async (f, ms = 15_000) => { const t = Date.now(); while (!(await f()) && Date.now() - t < ms) await new Promise((go) => setTimeout(go, 50)); return !!(await f()); };
+
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
 /** sharing's side of an account's deletion: its record, its scheduled job, and an account with a share and a remote */
 async function sharing(h) {
@@ -384,7 +400,7 @@ try {
       return {
         reg, owner,
         own: async () => (await reg.ownVolume({ owner })).vid,
-        claim: (x) => reg.claimOwnVolume({ owner, vid: x.vid }),
+        claim: (x, over) => reg.claimOwnVolume({ owner, vid: x.vid, ...(over ? { over: over.vid } : {}) }),
         states: async () => Object.fromEntries((await reg.volumeRows({ owner })).map((r) => [r.vid, r.state])),
         purge: async () => (await reg.purgeVolumes({ owner })).left,
         make: async ({ row = true, live = true } = {}) => {
@@ -510,6 +526,17 @@ try {
       ok(await there(y) === 2, "another account's volume whole");
     }
 
+    // an own volume from before there were rows, replaced by a new one: it stays, and a purge still finds it
+    {
+      const r = registry("acct-p5"), old = await r.make({ row: false }), next = await r.make();
+      await r.claim(old);
+      await r.reg.testDropTables({ tables: ["jobs", "volumes"] });
+      await r.reg.volumeIntent({ owner: r.owner, vid: next.vid });
+      ok((await r.claim(next)).ok?.vid === old.vid && await r.own() === old.vid, "a claim that doesn't name the own volume: the own one stays");
+      ok((await r.claim(next, old)).ok?.vid === next.vid && await r.own() === next.vid && await there(old) === 2, "one that names it takes its place, and the old one's objects stay");
+      ok(await r.purge() === 2 && !(await there(old)) && !(await there(next)), "a purge: the replaced one's objects go too");
+    }
+
     // a purge asked for while a sweep decides to keep: the purge still happens
     {
       const r = registry("acct-p3"), x = await r.make(), z = await r.make();
@@ -623,6 +650,56 @@ try {
       for (let i = 0; i < 100 && await there(y); i++) await new Promise((f) => setTimeout(f, 100));
       ok(await there(y) === 0 && await there(x) === (name === "a claim" ? 2 : 0), `${name} first: the empty volume is swept by the alarm itself${name === "a claim" ? ", the claimed one kept" : ""}`);
     }
+
+    // the registry's one alarm is for its deletes and for the account's feeds: whichever comes first, and then the other
+    const near = (at, then) => at !== null && Math.abs(at - then) < 60_000;
+    // a feed's end while a delete is still to come
+    {
+      const r = registry("acct-f1"), x = await r.make(), f = await feedOf(h, r.owner, 2500);
+      ok(f.status === 101 && await r.reg.testAlarmAt() === f.end, "a volume to look at in a day, and a feed that ends before: the alarm is for the feed: " + (await r.reg.testAlarmAt() - f.end));
+      ok(await until(() => f.closed !== null) && f.closed === 4411 && Date.now() >= f.end, "the feed is closed at its end, by the alarm itself: " + f.closed);
+      ok(await until(async () => near(await r.reg.testAlarmAt(), Date.now() + DAY)) && await there(x) === 2, "and the alarm is for the volume again, a day on: " + (await r.reg.testAlarmAt() - Date.now()));
+      await r.later(3 * DAY, x);
+      ok(await r.reg.testAlarm() === null && await there(x) === 0, "which is swept then");
+    }
+    // a delete while a feed is open
+    {
+      const r = registry("acct-f2"), f = await feedOf(h, r.owner, 5 * DAY), g = await feedOf(h, r.owner, 6 * DAY), x = await r.make();
+      ok(near(await r.reg.testAlarmAt(), Date.now() + DAY), "a feed that ends in five days, and a volume to look at in one: the alarm is for the volume");
+      await r.later(3 * DAY, x);
+      ok(await r.reg.testAlarm() === f.end && await there(x) === 0 && f.closed === null && g.closed === null, "the volume is swept, both feeds stay open, and the alarm is for the first of them to end");
+    }
+    // both at the same time
+    {
+      const r = registry("acct-f3"), x = await r.make(), f = await feedOf(h, r.owner, 1500), g = await feedOf(h, r.owner, DAY);
+      await r.later(3 * DAY, x);
+      await x.v.testHold({ name: "sweep" });
+      ok(await until(() => f.closed !== null) && await there(x) === 2, "both due at one alarm: the feed is closed first, not kept waiting for the volume");
+      await x.v.testOpen({ name: "sweep" });
+      ok(await until(async () => !(await there(x))) && await until(async () => await r.reg.testAlarmAt() === g.end) && g.closed === null, "the volume is swept, and the next alarm is for the other feed");
+    }
+    // a feed whose end comes while the deletes are under way
+    {
+      const r = registry("acct-f4"), x = await r.make({ row: false });
+      await r.later(3 * DAY, x);
+      await x.v.testHold({ name: "sweep" });
+      const f = await feedOf(h, r.owner, 1500);
+      await r.reg.volumeIntent({ owner: r.owner, vid: x.vid });
+      await x.v.testReached();
+      await until(() => Date.now() > f.end + 300);
+      await x.v.testOpen({ name: "sweep" });
+      ok(await until(() => f.closed !== null) && f.closed === 4411 && await until(async () => !(await there(x))), "a feed whose end comes while a volume is being swept: closed as that is done: " + f.closed);
+    }
+    // a deleted volume: a browser that connects hears of it no more
+    {
+      const r = registry("acct-f5"), x = await r.make(), f = await feedOf(h, r.owner, DAY);
+      await x.commit();
+      const told = await until(() => f.told.length === 2), next = await feedOf(h, r.owner, DAY + 1);
+      ok(told && f.told[1].vid === x.vid && next.told[0].volumes.length === 1, "(a commit is told, and the next browser hears where the volume is): " + JSON.stringify([f, next]));
+      await r.purge();
+      await r.later(4_201_000, x);
+      ok(await r.purge() === 0 && JSON.stringify((await feedOf(h, r.owner, DAY + 2)).told) === '[{"t":"hello","volumes":[]}]', "an account's purge finishes with a feed open, and nothing is said of its volumes after");
+    }
   }
 
   // ---- the proxied PUT has a deadline: a body that stalls is dropped, and nothing is stored
@@ -656,6 +733,8 @@ try {
     const next = await reg.testAlarm();
     ok("ok" in (await v.push({ owner, device: "dev", base_generation: 0 })) && (await reg.volumeRows({ owner })).length === 1, "deletes off: an old empty volume stays, and works");
     ok(next - Date.now() > DAY - 60_000, "looked at again a day later: " + (next - Date.now()));
+    const f = await feedOf(h, owner, 1500);
+    ok(f.status === 101 && await until(() => f.closed !== null) && f.closed === 4411 && await until(async () => await reg.testAlarmAt() > Date.now() + DAY - 60_000), "a feed is closed at its end all the same, and the volume looked at a day later: " + f.closed);
     ok((await reg.purgeVolumes({ owner })).left === 1 && "ok" in (await v.head({ owner })), "a purge says one is left, and deletes nothing");
     // (sharing's part of an account's deletion doesn't wait for that: its shares and remotes go)
     const { account, scheduled, statusOf } = await sharing(h), gone = await account(A), rid = await gone.deletion("pending"), its = ns.get(ns.idFromName("own:" + gone.owner)), vid = "w".repeat(26);

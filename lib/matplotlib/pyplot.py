@@ -155,7 +155,7 @@ def _style_cycles(kw):
     """a histogram's keywords apart: those every dataset takes, and a function giving the k-th dataset's own, from the
     colors, widths, linestyles and hatches given as sequences, cycled.  Ported from Matplotlib 3.11.1's
     _style_helpers.style_generator (matplotlib License; NOTICE.md)"""
-    from matplotlib.patches import _dash_pattern
+    from matplotlib._dashes import _dash_pattern
     same, cycles = {}, {}
     for key, v in kw.items():
         if key not in ("facecolor", "edgecolor", "hatch", "linewidth", "linestyle"):
@@ -7299,7 +7299,7 @@ class Axes:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
         tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
-        for a in ("_grid", "_bounds", "_spec", "_spec_box", "_subplot_at"):
+        for a in ("_grid", "_bounds", "_grid_cell", "_spec", "_spec_box", "_subplot_at"):
             if getattr(self, a, None) is not None:
                 setattr(tw, a, getattr(self, a))
         if self._opts.get("exact"):
@@ -7988,6 +7988,8 @@ class Axes:
         for a in ("x", "y"):
             if o.get(a + "label") and not self._label_drawn(a):
                 o[a + "label"] = ""  # (visible=False or alpha=0: not drawn, nor given room)
+        if "_twin_host" in self.__dict__:
+            o["yaxis_side"] = "right"  # (a twin's: before its label is measured, which reaches out on that side)
         # matplotlib's text: sizes from rc as it was when the Axes was made
         # (10 pt ticks and labels, a 12 pt title), titles not bold
         for k, v in self._style["_sizes"].items():
@@ -8001,9 +8003,8 @@ class Axes:
             own["title"] = _titles.titles(self, o)
             if any(own.values()):
                 o["own_texts"] = own
-        if self._title_bold():
-            o["title_weight"] = "bold"
-        o.setdefault("title_weight", "normal")
+                _titles.add_room(own, o, self._draw_rect()[3] * self.figure._size[1] * 80)
+        o.setdefault("title_weight", "bold" if self._title_bold() else "normal")
         for a in ("x", "y"):
             if self._label_bold(a):
                 o[a + "label_weight"] = "bold"
@@ -8113,8 +8114,7 @@ class Axes:
         if self._opts.get("_colorbar"):
             o["colorbar"] = True  # (its label placed by its measured tick labels)
         if "_twin_host" in self.__dict__:
-            o["twin_host"] = True
-            o["yaxis_side"], o["ylabel_rotation"] = "right", 90
+            o["twin_host"], o["ylabel_rotation"] = True, 90
             for k in ("xlabel", "xminor", "xminor_seq"):
                 o.pop(k, None)
         from matplotlib._panel import Panel  # (loaded by the first drawing)
@@ -8551,12 +8551,13 @@ class Figure:
         # (the facecolor as it is when the figure is made, as matplotlib's;
         # given, it also colors the figure's SVG)
         # (or set in rcParams to other than white: the theme's otherwise)
-        if kw.get("frameon") is not None and not kw["frameon"]:
-            facecolor = "none"  # (no background drawn)
         self._facecolor_given = facecolor is not None or rcParams._given("figure.facecolor") is not None
         if facecolor is not None:
             _css_color(facecolor)  # (an invalid one is matplotlib's ValueError here)
         self._facecolor = facecolor if facecolor is not None else rcParams.get("figure.facecolor", "white")
+        if not isinstance(self._facecolor, str):
+            from matplotlib.colors import to_rgba
+            self._facecolor = to_rgba(self._facecolor)  # (numbers read now, as floats)
         # (the edge color as the figure is made: edgecolor= or rcParams' figure.edgecolor, Figure.patch's)
         from matplotlib.colors import to_rgba as _to_rgba_
         # (read now: an invalid one matplotlib's ValueError, a list changed later not followed)
@@ -8574,6 +8575,8 @@ class Figure:
         self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
         self.number = None  # (pyplot's number of it)
         self.set_label(kw.get("label", ""))
+        if kw.get("frameon") is not None and not kw["frameon"]:
+            self.patch.set_visible(False)  # (no background drawn, its color kept)
 
     def get_label(self):
         return self._label
@@ -8631,6 +8634,7 @@ class Figure:
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
         from matplotlib.gridspec import GridSpec
+        kw.pop("figure", None)  # (this one, as matplotlib's)
         return GridSpec(nrows, ncols, figure=self, **kw)
 
     def colorbar(self, mappable=None, cax=None, ax=None, **kw):
@@ -8700,6 +8704,8 @@ class Figure:
                 if k in spec:
                     raise ValueError("'%s' must not be defined both as parameter and as key in 'gridspec_kw'" % k)
                 spec[k] = v
+        if "figure" in spec:
+            raise TypeError("matplotlib.figure.FigureBase.add_gridspec() got multiple values for keyword argument 'figure'")
         from matplotlib.gridspec import _even_grid
         gs = self.add_gridspec(nrows, ncols, **spec) if spec else _even_grid(self, nrows, ncols)
         return self._subplots(gs, nrows, ncols, sharex, sharey, squeeze, subplot_kw)
@@ -8839,7 +8845,7 @@ class Figure:
         # (each subplot goes back to its grid cell, as matplotlib's subplots_adjust puts every subplot where its
         # subplot spec says, a position set on it before included; spacing that leaves no room raises here, the
         # parameters and positions as they were)
-        from matplotlib._axes_geometry import position, _uses_grid
+        from matplotlib._axes_geometry import moved, position, _uses_grid
         old = self._subplotpars
         kept = [(ax, ax._rect, getattr(ax, "_bounds", None), ax._opts.get("exact"), getattr(ax, "_grid_cell", None)) for ax in self.axes]
         self._subplotpars = pars
@@ -8847,9 +8853,8 @@ class Figure:
             for ax in self.axes:
                 # (a colorbar made with use_gridspec=False stays where it was made; its parent back in its own cell,
                 # as matplotlib's subplots_adjust puts it, whether or not the parameters changed)
-                for g in getattr(ax, "_cbs", None) or []:
-                    if g.get("frozen") is not None:
-                        g["released"] = True
+                if getattr(ax, "_spec", None) is None:
+                    moved(ax)
                 cell = getattr(ax, "_grid_cell", None)
                 if cell is not None:
                     ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
@@ -10254,7 +10259,8 @@ def sca(ax):
 
 
 def close(fig=None):
-    if fig is not None and not isinstance(fig, (Figure, int, str)) or type(fig).__module__ == "numpy":
+    if fig is not None and not isinstance(fig, (Figure, str)) and (
+            not isinstance(fig, int) or type(fig).__module__ == "numpy"):
         # (NumPy's integers aren't ints)
         name = type(fig).__name__
         raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s"

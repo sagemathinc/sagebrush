@@ -3,6 +3,7 @@
 // and the subscription each turn runs on (agents/accounts.ts: the pool, sticky, a limited one left for another).
 //   bun host/test/test-host.mjs
 // ci: checks.1 order=57 runner=bun
+import "../../web/own-home.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
@@ -156,9 +157,9 @@ process.env.STUB_LOG = join(home, "stub.log");
   const o = H2.chats.create("claude", "old"), O = H2.chats.get(o.id);
   H2.chats.send(o.id, { id: "o1", text: "hello" });
   ok(await until(() => finished(O).length === 1), "(a turn with only an old Claude Code on the PATH)");
-  const err = O.after(0, 1e9).find((e) => e.params.event?.type === "turn_error")?.params.event.message ?? "";
+  const said = O.after(0, 1e9).find((e) => e.params.event?.type === "model_prep" && e.params.event.state === "failed")?.params.event.text ?? "";
   const runsAfter = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
-  ok(/isn't installed|older than 2\.1\.354/.test(err) && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the turn says so (and the pinned one is installed)", err);
+  ok(said === "Couldn't install Claude Code: there's none for this kind of host (none-none)" && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the pinned one is needed, and the turn says that there's none for this kind of host", said);
   H2.stop();
   // (a start that fails after the tool endpoint is up: nothing is left listening, and the process can exit)
   const sdir = join(home, "r1-fail");

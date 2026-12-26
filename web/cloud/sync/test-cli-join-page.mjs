@@ -57,14 +57,18 @@ const cookie = await h.signIn(A);
 ok((await h.enable(cookie)).status === 200, "(sync on)");
 // (`before` a request reaches the server: a status it gets instead; `after`: a status in place of the server's answer)
 const lie = { off: false, account: null, one: null, before: null, after: null };
+// (what the page was told when it asked whether the site offers this: its last few answers, each with its time)
+const began = Date.now(), offered = [], asked = (status, body) => { offered.push([Date.now() - began, status, String(body).slice(0, 200)]); offered.splice(0, offered.length - 5); };
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
   if (!u.pathname.startsWith("/api/")) return res.writeHead(200, { "content-type": "text/html" }).end(html);
   const chunks = [];
   for await (const c of req) chunks.push(c);
-  const answer = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(body);
-  if (u.pathname === "/api/sync/v1/e2e/enroll-cli" && req.method === "GET") {
+  const offers = u.pathname === "/api/sync/v1/e2e/enroll-cli" && req.method === "GET";
+  if (offers) asked("asked", "");
+  const answer = (status, body) => (offers && asked(status, body), res).writeHead(status, { "content-type": "application/json" }).end(body);
+  if (offers) {
     if (lie.off) return answer(404, `{"error":"not found"}`);
     if (lie.account) return answer(200, J({ account: lie.account }));
   }
@@ -95,28 +99,35 @@ try {
   await P.until(`window.ready === true`, 15000);
   await P.ev(`(async () => { const r = await K.DeviceKeys.create("laptop", e2eAccountOf(${J(hashA)})); await r.confirm(); return true; })()`);
   const ADD = "Add a command-line device…", MATCH = "They match: add this device";
-  const W = await P.ev(`({ SIGN_IN: Panel.CLI_SIGN_IN, MISMATCH: Panel.MISMATCH_LINE, LIST: Panel.CLI_LIST, INTRO: Panel.CLI_INTRO, CARE: Panel.CLI_CARE })`);
+  const W = await P.ev(`({ SIGN_IN: Panel.CLI_SIGN_IN, MISMATCH: Panel.MISMATCH_LINE, LIST: Panel.DEVICE_LIST, INTRO: Panel.CLI_INTRO, CARE: Panel.CLI_CARE })`);
   // (the button to add one comes when the site has said that it offers it, after the rest is shown)
   const look = async () => { await P.until(`buttons().includes(${J(ADD)})`, lie.off || lie.account ? 500 : 5000).catch(() => {}); return P.ev(`({ text: text(), buttons: buttons(), dialog: !!dlg() })`); };
   const draw = async () => { await P.ev(`section().refresh().then(() => true)`); await look(); };
-  /** the button, and the code the dialog then shows */
-  const start = async () => { await look(); await P.ev(`click(${J(ADD)})`); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
+  /** the button clicked, once it is there */
+  const add = async () => {
+    // (on a busy machine the site's answer, which brings the button, may take long)
+    const there = await P.until(`buttons().includes(${J(ADD)})`, 20000).then(() => true, () => false);
+    if (!there) { ok(false, "the button to add a command-line device is there in 20 s", { offered, ...(await look()) }); throw new Error("no button to add a command-line device"); }
+    await P.ev(`click(${J(ADD)})`);
+  };
+  /** …and the code the dialog then shows */
+  const start = async () => { await add(); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
   const digits = async () => { await P.until(`dlg() && [...dlg().querySelectorAll("button")].some((b) => b.textContent === ${J(MATCH)})`, 20000); return P.ev(`({ code: pres()[0], text: dlg().innerText })`); };
 
   // ---- where it is offered
   await draw();
-  ok(J((await look()).buttons) === J(["Approve a new device…", ADD]), "offered beside approving a browser", await look());
+  ok(J((await look()).buttons) === J(["Approve a new device…", ADD, "Replace recovery code…"]), "offered beside approving a browser", await look());
   for (const [what, l] of [["the site doesn't offer it", { off: true }], ["the server names another account", { account: OTHER }], ["the server names no account", { account: "x" }]]) {
     Object.assign(lie, l);
     await draw();
-    ok(J((await look()).buttons) === J(["Approve a new device…"]), `${what}: not offered`, await look());
+    ok(J((await look()).buttons) === J(["Approve a new device…", "Replace recovery code…"]), `${what}: not offered`, await look());
     Object.assign(lie, { off: false, account: null });
   }
 
   // ---- a recent sign-in first
   await signedIn(OLD);
   await draw();
-  await P.ev(`click(${J(ADD)})`);
+  await add();
   await P.until(`idle() && text().includes(Panel.CLI_SIGN_IN)`, 15000);
   {
     const a = await P.ev(`(() => { const a = document.querySelector("#box a[href^='/auth/']"); return { href: a?.getAttribute("href"), tab: a?.target, errors: document.querySelectorAll("#box .error").length, dialog: !!dlg() }; })()`);
@@ -154,7 +165,7 @@ try {
     await P.until(`idle() && text().includes("Added")`, 20000);
     const v = await look(), f = await t.finish();
     ok(f?.opened && (await chain()) === n + 1, "added: the terminal finds its add, signs in by itself and opens the account's epoch", f);
-    ok(v.text.includes(`Added the command-line device “${NAME}”.`) && v.text.includes(W.LIST) && J(v.buttons) === J(["Approve a new device…", ADD, "Remove…"]) && J(await inert()) === J({ els: 0, pwned: false }), "the section says so, and lists the device, its name as text", v);
+    ok(v.text.includes(`Added the command-line device “${NAME}”.`) && v.text.includes(W.LIST) && J(v.buttons) === J(["Approve a new device…", ADD, "Replace recovery code…", "Remove…"]) && J(await inert()) === J({ els: 0, pwned: false }), "the section says so, and lists the device, its name as text", v);
     kept = { ...f, id: t.id };
     ok((await terminal(code, "again")).joined.status === 403, "the code is used");
   }
@@ -316,21 +327,25 @@ try {
     for (const s of open) await post(`/${s}/cancel`, {});
   }
 
-  // ---- the list, and Remove: whatever the sign-in's age, and where none can be added
+  // ---- the list, and Remove: with a sign-in confirmed lately, and where none can be added
   {
     await signedIn(OLD);
     lie.off = true;
     await draw();
     const v = await look(), n = await chain();
-    ok(v.text.includes(NAME) && v.text.includes("slow box") && J(v.buttons) === J(["Approve a new device…", "Remove…", "Remove…"]), "both are listed, also where none can be added", v);
+    ok(v.text.includes(NAME) && v.text.includes("slow box") && J(v.buttons) === J(["Approve a new device…", "Replace recovery code…", "Remove…", "Remove…"]), "both are listed, also where none can be added", v);
     const mine = `[...document.querySelectorAll("#box li")].find((l) => l.textContent.includes("build server")).querySelector("button").click()`;
     await P.ev(`T.answer = false; ${mine}; true`);
     await sleep(500);
     ok((await chain()) === n && (await ask(kept.token, "GET", "device/wrapper")).status === 200, "asked first: not confirmed, nothing removed");
     await P.ev(`T.answer = true; ${mine}; true`);
+    await P.until(`idle() && text().includes(Panel.REMOVE_SIGN_IN)`, 20000);
+    ok((await chain()) === n && (await ask(kept.token, "GET", "device/wrapper")).status === 200 && (await P.ev(`!!document.querySelector("#box a[href^='/auth/login?reauth=1']")`)), "an old sign-in: asked to confirm it, nothing removed");
+    await signedIn(0);
+    await P.ev(`${mine}; true`);
     await P.until(`idle() && text().includes("Removed")`, 20000);
     const after = await look();
-    ok(J(after.buttons) === J(["Approve a new device…", "Remove…"]) && !after.text.split("Removed")[0].includes("build server") && (await P.ev(`T.confirms.at(-1)`)) === (await P.ev(`Panel.cliRemoveConfirm(${J(NAME)})`)), "removed: off the list", after);
+    ok(J(after.buttons) === J(["Approve a new device…", "Replace recovery code…", "Remove…"]) && !after.text.split("Removed")[0].includes("build server") && (await P.ev(`T.confirms.at(-1).startsWith("Remove the command-line device “" + ${J(NAME)} + "”, added ")`)), "removed: off the list", after);
     const r = await ask(kept.token, "GET", "device/wrapper");
     ok(r.status === 403 && r.error?.code === "removed" && (await chain()) === n + 1, "and its access has ended", r);
   }

@@ -13,6 +13,7 @@ import re as _re
 import types as _types
 from fractions import Fraction as _Fraction
 import sys as _sys
+from _parents import value_member as _member
 import _display_budget
 from _display_budget import _charge
 
@@ -284,9 +285,11 @@ def _to_s(v):
     if isinstance(v, complex):
         # (an element of CC stays one with imaginary part 0: it meets RDF as CC)
         return "g%s,%s;" % (_bits(v.real), _bits(v.imag))
+    if type(v).__name__ == "_SeriesPolynomial":
+        return None
     if type(v).__name__ == "FractionFieldElement":
         R = v._num.parent()
-        if R.characteristic() or R.base_ring() is SR_parent:
+        if R.characteristic() or R.base_ring() is SR_parent or type(v._num).__name__ == "_SeriesPolynomial":
             return None  # (no symbolic form; over SR the ring's variable is not the symbol)
         return (_expr(v._num) / _expr(v._den))._s
     if _is_poly(v):
@@ -311,6 +314,34 @@ def _to_s(v):
     return None
 
 
+# Sage's named constants that the engine has no symbol for: its string parser reads them as constants
+_NAMED_CONSTANTS = frozenset(("golden_ratio", "catalan", "khinchin", "glaisher", "twinprime", "mertens"))
+
+
+def _named_constants(e):
+    """A parsed e with Sage's named constants as their exact values, or
+    refused by name where there is no closed form here; never as free
+    variables.  A name the user declared, var('catalan'), is their variable.
+
+    EXAMPLES::
+
+        sage: SR('golden_ratio')  # sagebrush only
+        1/2*sqrt(5) + 1/2
+        sage: SR('khinchin')  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the constant khinchin is not available in sagebrush yet (var('khinchin') makes a variable of that name)
+    """
+    found = _NAMED_CONSTANTS.intersection(e._names()).difference(_DECLARED_SYMBOLS)
+    for n in sorted(found):
+        if n == "golden_ratio":
+            value = (1 + Expression(_call("parse", "sqrt(5)")[0])) / 2
+        else:
+            raise NotImplementedError("the constant %s is not available in sagebrush yet (var('%s') makes a variable of that name)" % (n, n))
+        e = e.subs({Expression(_sym_s(n)): value})
+    return e
+
+
 def _expr(v):
     """v as an Expression (SR(v)); TypeError if it has no symbolic form."""
     if isinstance(v, Expression):
@@ -323,6 +354,7 @@ def _expr(v):
             main = _sys.modules.get("__main__")
             if getattr(main, "bessel_I", bessel_I) is bessel_I:
                 e = _reduce_calls(e, "@bessel_I", {"fun:bessel_I": _rebuild_bessel})
+        e = _named_constants(e)
         _SYM_NAMES.update(e._names())
         return e
     if _is_symbolic_function(v) and not v._vec:
@@ -559,6 +591,35 @@ def _struct_sign(s, _limit=200):
     return cls(s)
 
 
+def _negative_multiple(x):
+    """Whether x is a product with a negative rational factor (-y, -y/2)."""
+    op = x._op()
+    return op[0] == "mul" and any(a[:2] == "n-" for a in op[1:])
+
+
+def _whole_keys(e, pairs):
+    """The pairs of a substitution in e with, for a key such as x^2, the same
+    key as e writes it, x^2.0, and the other way round."""
+    want = {}
+    for k, v in zip(pairs[0::2], pairs[1::2]):
+        want.setdefault(_whole_floats(Expression(k))._s, []).append((k, v))
+    if all(k[:1] in "sn" for k in want):
+        return pairs
+    more, seen, todo = [], set(pairs[0::2]), [e]
+    done = set()
+    while todo:
+        t = todo.pop()
+        if t._s in done or len(done) > 2000:
+            continue
+        done.add(t._s)
+        for k, v in want.get(_whole_floats(t)._s, ()):
+            if t._s not in seen:
+                seen.add(t._s)
+                more.extend((t._s, v))
+        todo.extend(t.operands())
+    return pairs + more
+
+
 def _nonzero_proved(v):
     """Whether v is proved nonzero, without expanding it: a power with a
     positive integer exponent of a nonzero base, a constant by its
@@ -721,25 +782,28 @@ def _positive_form(kind, a, b):
     return (a - b, kind == ">") if kind in (">", ">=") else (b - a, kind == "<")
 
 
-def _exact_values(e, depth=0):
+def _exact_values(e, depth=0, whole=False):
     """e with each floating-point number replaced by the exact rational it is (a double, or a RealField(p) element,
-    is a dyadic rational), or None when one is not real or not finite."""
+    is a dyadic rational; a complex one is a + b*I), or None when one is not finite.  With whole, only a number
+    equal to an integer is replaced: x^2.0 is x^2 and x^0.5 stays."""
     r = _call("number", e._s)
     if r[0] in ("q", "z"):
         return e
     if r[0]:
         try:
-            if r[0] == "f":
+            if r[0] in ("f", "g"):
                 from fractions import Fraction
-                if float(r[2]) != 0:
-                    return None
-                v = Fraction(float(r[1]))
-                return Expression(_rat_s(v.numerator, v.denominator))
-            parts = [_mp_value(t).exact_rational() for t in r[1].split("|")]
-            if any(v != 0 for v in parts[1:]):
-                return None
-            v = parts[0]
-            return Expression(_rat_s(int(v.numerator()), int(v.denominator())))
+                parts = [Fraction(float(r[1])), Fraction(float(r[2]))]
+            else:
+                from fractions import Fraction
+                parts = [Fraction(int(v.numerator()), int(v.denominator()))
+                         for v in (_mp_value(t).exact_rational() for t in r[1].split("|"))]
+            if whole and any(v.denominator != 1 for v in parts):
+                return e
+            v = Expression(_rat_s(parts[0].numerator, parts[0].denominator))
+            if any(parts[1:]):
+                v = v + Expression(_rat_s(parts[1].numerator, parts[1].denominator))*I
+            return v
         except (ValueError, TypeError, ArithmeticError, OverflowError, AttributeError, NotImplementedError):
             return None
     ops = e.operands()
@@ -747,7 +811,7 @@ def _exact_values(e, depth=0):
         return e
     if depth > 64:
         return None
-    xs = [_exact_values(o, depth + 1) for o in ops]
+    xs = [_exact_values(o, depth + 1, whole) for o in ops]
     if any(v is None for v in xs):
         return None
     if all(v._s == o._s for v, o in zip(xs, ops)):
@@ -763,6 +827,77 @@ def _exact_values(e, depth=0):
         return op(*xs)
     except (ValueError, TypeError, ArithmeticError, NotImplementedError):
         return None
+
+
+_FLOAT_TOKEN = _re.compile(r"(?:^|[{;])[fdghmw][0-9a-f]")
+
+
+def _zero_at_exact_floats(e):
+    """Whether e, with variables, is zero once each floating-point number in
+    it is the exact rational it is: x^0.5 - sqrt(x) is, as 0.5 = 1/2, and
+    x^0.1 - x^(1/10) is not, as the double 0.1 is not 1/10."""
+    if not _FLOAT_TOKEN.search(e._s) or not e.variables():
+        return False
+    v = _exact_values(e)
+    if v is None or v._s == e._s:
+        return False
+    if v._s == "n0/1;":
+        return True
+    import _sage_logforms
+    return not _sage_logforms.clearly_nonzero(v) and _call("is_zero", v._s)[0] == "1"
+
+
+def _zero_over_logs(e):
+    """Whether e is zero because its logarithms cancel: products, quotients
+    and multiples of them, which the linear forms above do not cover."""
+    if "F3:log" not in e._s or e.is_relational():
+        return False
+    import _sage_logforms
+    return _sage_logforms.zero_over_logs(e)
+
+
+def _same_relation(a, b):
+    """Whether two relations say the same: the same kind with equal sides, or
+    one written from the other side (x == 3 and 3 == x, x < 3 and 3 > x), as
+    Sage compares them."""
+    ka, kb = _relop(a._op()[0][4:]), _relop(b._op()[0][4:])
+    (al, ar), (bl, br) = (a.lhs(), a.rhs()), (b.lhs(), b.rhs())
+
+    al, ar, bl, br = map(_side_key, (al, ar, bl, br))
+    return ka == kb and (al, ar) == (bl, br) or _FLIPPED[ka] == kb and (al, ar) == (br, bl)
+
+
+def _side_key(u):
+    """A relation's side as relations are compared and hashed by it: as it is
+    written, a number by its value (x == 3 and x == 3.0 are equal, x*(x + 1)
+    == 0 and x^2 + x == 0 are not, as in Sage), x^2.0 as x^2 and log(8) as
+    3*log(2).
+
+    EXAMPLES::
+
+        sage: (x^2.0 == 5) == (x^2 == 5), (x == log(8)/log(2)) == (x == 3)
+        (True, True)
+        sage: {x^2.0: 7}.get(x^2), {x^0.5: 7}.get(sqrt(x))
+        (7, None)
+        sage: (x == 0.1) == (x == 1/10)  # sagebrush only (Sage: True)
+        False
+    """
+    v = _exact_values(u, whole=not _call("number", u._s)[0]) if _FLOAT_TOKEN.search(u._s) else None
+    v = u if v is None else v
+    if "F3:log" in v._s:
+        import _sage_logforms
+        v = _sage_logforms.log_key(v, powers=True)
+    # (RR(1.5) and RDF(1.5) are one number, as in every hash)
+    return _hash_form(v._s)
+
+
+def _whole_floats(e):
+    """e with each floating-point number equal to an integer written as it."""
+    v = _exact_values(e, whole=True) if _FLOAT_TOKEN.search(e._s) else None
+    return e if v is None else v
+
+
+_FLIPPED = {"==": "==", "!=": "!=", "<": ">", ">": "<", "<=": ">=", ">=": "<="}
 
 
 def _implied_offset(e, strict, offset=True):
@@ -842,12 +977,14 @@ def _rel_mirror(e):
 
 def _is_mirror(a, b):
     """Whether the relation a is b with its two sides exchanged, compared
-    exactly as they hash: not by their difference (y == x^2 + 2*x + 1 and
-    (x + 1)^2 == y are different, as in Sage), nor by the printed digits."""
+    exactly as they are written, for the assumptions (== and the hash also
+    take x^2.0 as x^2, _same_relation): not by their difference (y == x^2 +
+    2*x + 1 and (x + 1)^2 == y are different, as in Sage), nor by the printed
+    digits."""
     return a._s[:1] == b._s[:1] == "R" and _hash_form(a._s) == _hash_form(_rel_mirror(b)._s)
 
 
-def _same_relation(r, a):
+def _assumed_relation(r, a):
     """Whether the assumption r is the relation a, read from either side, so
     that a is true: assume(2 < x) is x > 2.  Not by the printed text: RR(2)
     and RR(2) + 2^(-51) print alike.  (assume and forget: _same_assumption.)"""
@@ -1131,9 +1268,12 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_gaussian", "__weakref__")
 
     def __init__(self, s):
+        # I and its field arithmetic have the same engine representation
+        # as symbolic Gaussian values, but a different coercion to RR + I.
+        self._gaussian = False
         if _SPECIAL_RE.search(s):
             if _FLOAT_RE.search(s):
                 s = _complete_special(s)
@@ -1144,7 +1284,7 @@ class Expression:
         self._s, self._repr, self._fast, self._h = s, None, None, None
 
     def __reduce__(self):
-        return (Expression, (self._s,))
+        return (_gaussian_expr if getattr(self, "_gaussian", False) else Expression, (self._s,))
 
     def parent(self):
         """The symbolic ring SR.
@@ -1178,6 +1318,8 @@ class Expression:
             if r is not None:
                 return r
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
+        if getattr(self, "_gaussian", False) and r._s.startswith(("n", "z")):
+            r._gaussian = isinstance(other, (int, _Fraction)) or getattr(other, "_gaussian", False)
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
             # engine's arithmetic gives NaN
@@ -1211,7 +1353,9 @@ class Expression:
     def __neg__(self):
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
-        return _one("neg", self._s)
+        r = _one("neg", self._s)
+        r._gaussian = getattr(self, "_gaussian", False)
+        return r
     def __pos__(self): return self
     def __abs__(self):
         r = _one("fun", "abs", self._s)
@@ -1256,6 +1400,8 @@ class Expression:
             # fraction over it.
             if op in ("==", "!=") and (hasattr(other, "_K") or _is_poly(other) or type(other).__name__ == "FractionFieldElement"):
                 return op == "!="
+            if op in ("==", "!=") and type(other).__name__ == "FractionFieldElement":
+                return NotImplemented  # (over AA, QQbar or GF(7): the fraction compares, a constant one as a number)
             raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
@@ -1289,12 +1435,26 @@ class Expression:
             return NotImplemented
         return self._rel(_DUNDER_REL[op], other, left=True)
 
-    def __eq__(self, o): return self._rel("==", o)
-    def __ne__(self, o): return self._rel("!=", o)
+    def __eq__(self, o):
+        if self._s[:1] == "R" and isinstance(o, Expression) and o._s[:1] == "R":
+            # (two relations compare as Sage's: True or False)
+            return _same_relation(self, o)
+        return self._rel("==", o)
+    def __ne__(self, o):
+        if self._s[:1] == "R" and isinstance(o, Expression) and o._s[:1] == "R":
+            return not _same_relation(self, o)
+        return self._rel("!=", o)
     def __lt__(self, o): return self._rel("<", o)
     def __le__(self, o): return self._rel("<=", o)
     def __gt__(self, o): return self._rel(">", o)
     def __ge__(self, o): return self._rel(">=", o)
+
+    def _log2_value(self):
+        # Keep the named atom through subs and diff. For decisions and
+        # simplification substitute its exact value, even inside a relation.
+        if self._s == "cl" or "{cl}" in self._s:
+            return _one("subs", self._s, "cl", log(2)._s)
+        return self
 
     def __hash__(self):
         # an exact number hashes as that number (SR(1) == 1 with different
@@ -1305,6 +1465,13 @@ class Expression:
             return self._h[0]
         s = self._s
         h = value = None
+        e = self
+        if s[:1] == "R":
+            # (x == 3 and 3 == x are equal, and x < 3 and 3 > x)
+            kind, a, b = _relop(self._op()[0][4:]), hash(_side_key(self.lhs())), hash(_side_key(self.rhs()))
+            if kind[0] == ">" or kind in ("==", "!=") and b < a:
+                kind, a, b = _FLIPPED[kind], b, a
+            h = hash((kind, a, b))
         if s.startswith("n") and s.endswith(";") and "/" in s:
             try:
                 num, den = s[1:-1].split("/")
@@ -1316,18 +1483,32 @@ class Expression:
             h = _log_form(self, hashing=True)
             if isinstance(h, tuple):
                 h, value = h
+        # Both literal rationals and certified scalar reductions use
+        # Fraction internally. Their keys must hash like Sage rationals.
+        if isinstance(value, _Fraction) and value.denominator != 1:
+            from sage_all import Rational
+            h = hash(Rational(value))
         certified = h is not None
+        if h is None and _FLOAT_TOKEN.search(s):
+            # (x^2.0 is one key with x^2; x + 1.5 and x + 3/2 are two, equal
+            # as they are, as in Sage)
+            v = _whole_floats(self)
+            if v._s != s:
+                h = hash(v)
+        if h is None and "F3:log" in s:
+            # (log(2)*log(4) == 2*log(2)^2: one form over the primes)
+            import _sage_logforms
+            e = _sage_logforms.log_key(self)
+            if e._s != s:
+                h = _log_form(e, hashing=True)
+                h = h[0] if isinstance(h, tuple) else h
         if h is None and not self.is_relational():
-            terms = _sr_poly_terms(self, sorted(self._names()))
+            terms = _sr_poly_terms(e, sorted(e._names()))
             if terms is not None:
                 from _sage_poly import poly_hash
                 h = poly_hash(terms)
         if h is None:
-            h = _hash_form(s)
-            if self.is_relational():
-                # (2 == x and x == 2 are equal, and so one key, as in Sage)
-                h = min(h, _hash_form(_rel_mirror(self)._s))
-            h = hash(h)
+            h = hash(_hash_form(e._s))
         # value is an exact scalar or a certified linear representative,
         # never an approximation or the grid coordinates.
         self._h = h, certified, value
@@ -1339,9 +1520,17 @@ class Expression:
         # a new dictionary equality. Require each SR key's own reduction
         # (cached with its hash, including refusals) and compare the actual
         # hashes, also for non-SR numbers. A collision never proves equality.
+        # A rational that is not an integer hashes as Sage's rationals do,
+        # unlike the equal float: here it counts with the hash that equal
+        # numbers of every type share (log(2)/log(4) == CC(0.5)).
+        def key(v):
+            h = hash(v)
+            q = v._h[2] if isinstance(v, Expression) else v
+            return _Fraction.__hash__(q) if isinstance(q, _Fraction) else h
+
         left, right = getattr(self, "_sides", (a, b))
         try:
-            same = hash(left) == hash(right)
+            same = key(left) == key(right)
         except TypeError:
             return None
         if all(not isinstance(v, Expression) or v._h[1] for v in (left, right)):
@@ -1407,6 +1596,7 @@ class Expression:
 
         A relation with an infinity: see _infinite_relation.
         """
+        self = self._log2_value()
         op = self._op()
         if op[0].startswith("rel:"):
             kind = _relop(op[0][4:])
@@ -1429,7 +1619,7 @@ class Expression:
                 # 2 < x and x > 2 (solve(x - 2, x) has 2 == x)
                 if kind not in ("==", "!="):
                     return False
-                z = _is_mirror(a, b) or _call("is_zero", _one("sub", a._s, b._s)._s)[0] == "1"
+                z = a._s[:1] == b._s[:1] and _same_relation(a, b)
                 return z if kind == "==" else not z
             if kind in ("==", "!="):
                 if _unequal(a, b):
@@ -1457,11 +1647,16 @@ class Expression:
                     # without end when the rewrite changed nothing (any
                     # comparison under assume(x > 0): the review's SOLVE2-F6)
                     z = _call("is_zero", _assume_rewrite(a - b).expand()._s)[0] == "1"
+                if not z:
+                    z = _zero_at_exact_floats(a - b) or _zero_over_logs(a - b)
                 return z if kind == "==" else not z
             if (a - b).variables():
+                if kind in ("<=", ">=") and (a - b).is_zero():
+                    # (equal sides: x^0.5 <= sqrt(x))
+                    return True
                 if _ASSUMPTIONS:
                     for r in _ASSUMPTIONS:
-                        if _same_relation(r, self):
+                        if _assumed_relation(r, self):
                             return True
                     # (what the assumptions imply: assume(x > 1) gives x > 0)
                     # (the interval bounds first; then a positive multiple of one assumption, in one variable
@@ -1473,6 +1668,8 @@ class Expression:
             # constants: only a certified sign of a - b decides (exact for
             # rationals and algebraic numbers); undecided and not real are False, as in Sage
             sg = _const_sign(_difference(a, b))
+            if sg is None and (_log_form(a - b) or _zero_over_logs(a - b)):
+                sg = 0  # (log(8)/log(2) <= 3: proved equal, as == is)
             return sg is not None and {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
         return not self.is_zero()
 
@@ -1585,14 +1782,24 @@ class Expression:
 
     def _latex_(self):
         t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I")
+        if not _LATEX_NAMES:
+            return t
+        new = {}
         for n, l in _LATEX_NAMES.items():
             # (the symbol alone, as written or as rendered: _y is _{y})
             if n not in _LATEX_SYM:
                 _LATEX_SYM[n] = _call("latex", _sym_s(n))[0]
             if t == n or t == _LATEX_SYM[n]:
                 return l
-            t = t.replace("\\mathit{%s}" % n, l)
-        return t
+            new["\\mathit{%s}" % n] = l
+            if "_{" in _LATEX_SYM[n]:
+                # (an indexed symbol is written so inside an expression too: a_{0}, \\mathit{al}_{0})
+                new[_LATEX_SYM[n]] = l
+        # (every name in one pass, the longest first: a latex_name is never read again, though it may look like
+        # another variable: var('u', latex_name='m_{0}') beside var('m_0', latex_name='M'))
+        return _re.sub(r"(?<![A-Za-z\\])(?:%s)|%s" % (
+            "|".join(_re.escape(k) for k in sorted(new, key=len, reverse=True)),
+            "|".join(_re.escape(k) for k in sorted(new, key=len, reverse=True) if k.startswith("\\"))), lambda m: new[m.group()], t)
 
     def __format__(self, spec):
         if spec:
@@ -1735,12 +1942,28 @@ class Expression:
 
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
+
+        A floating-point number counts as the exact number it is, and
+        logarithms of products as sums::
+
+            sage: (x^0.5 - sqrt(x)).is_zero(), (x^0.1 - x^(1/10)).is_zero()
+            (True, False)
+            sage: (log(2)*log(4) - 2*log(2)^2).is_zero(), (x*(log(6) - log(2) - log(3))).is_zero()
+            (True, True)
+            sage: (sin(x^0.5) - sin(sqrt(x))).is_zero(), (log(10)^3 - (log(2) + log(5))^3).is_zero()  # sagebrush only (Sage: False)
+            (True, True)
+            sage: bool(log(6) <= log(2) + log(3))  # sagebrush only (Sage: False)
+            True
             sage: (sin(2*x) - 2*sin(x)*cos(x)).is_zero(), bool(cos(2*x) == cos(x)^2 - sin(x)^2)
             (True, True)
         """
-        self = _release(self, True)
+        if self.is_relational():
+            return not bool(self)
+        self = _release(self, True)._log2_value()
         proved = _log_form(self)
-        return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
+        if proved is not None:
+            return proved
+        return _call("is_zero", self._s)[0] == "1" or _zero_at_exact_floats(self) or _zero_over_logs(self)
 
     def _zero_status(self):
         """True when the expression is proved identically zero, False when it is proved not to be (it takes a nonzero
@@ -1889,7 +2112,7 @@ class Expression:
         sign test that could expand the value)::
 
             sage: ((1 + x^2)/x^2).subs({x^2: 1 + (y + pi)^2000})  # sagebrush only (proved positive by its structure; Sage leaves 1/x^2)
-            ((y + pi)^2000 + 2)/((y + pi)^2000 + 1)
+            ((pi + y)^2000 + 2)/((pi + y)^2000 + 1)
             sage: var('z'); (1/x^2).subs({x^2: (1 + cos(y) + I*sin(y) + cos(z) + I*sin(z))^20 - 1})
             z
             x^(-2)
@@ -1900,6 +2123,22 @@ class Expression:
             x^(-2)
             sage: (1/x^2).subs({x^2: (1 + 1/cos(y) + I/sin(y) + 1/cos(z) + I/sin(z))^20 - 1})
             x^(-2)
+
+        One name takes one value; the same value twice is accepted::
+
+            sage: (x + y).subs({x: 1}, x=2)
+            Traceback (most recent call last):
+            ...
+            ValueError: duplicate substitution for x, got values 1 and 2
+            sage: (x + y).subs({x: 1}, x=1)  # sagebrush only (Sage: ValueError)
+            y + 1
+
+        A symbolic power's reciprocal, however it is written::
+
+            sage: (1/x^y).subs({x^y: 5}), (1/x^(1 - y)).subs({x^(1 - y): 5})
+            (1/5, 1/5)
+            sage: (x^(y - 1)).subs({x^(1 - y): 5})  # sagebrush only (Sage: x^(y - 1))
+            1/5
         """
         pairs = []
 
@@ -1920,6 +2159,18 @@ class Expression:
             pairs.extend((_sym_s(k), _expr(v)._s))
         if not pairs:
             return self
+        # (one expression with two values: Sage's error; the first value won,
+        # and f.subs(solve(...)) with two roots gave f at the first)
+        # (x^2.0 is x^2 here)
+        if _FLOAT_TOKEN.search(self._s) or any(_FLOAT_TOKEN.search(k) for k in pairs[0::2]):
+            pairs = _whole_keys(self, pairs)
+        seen = {}
+        for k, v in zip(pairs[0::2], pairs[1::2]):
+            k = _whole_floats(Expression(k))._s
+            if _whole_floats(Expression(seen.get(k, v)))._s != _whole_floats(Expression(v))._s:
+                raise ValueError("duplicate substitution for %s, got values %s and %s"
+                                 % (Expression(k), Expression(seen[k]), Expression(v)))
+            seen[k] = v
         # a power's reciprocal too: x^2 -> 42 also replaces x^(-2) by 1/42, the
         # form a denominator x^2 takes ((1 + x^2)/x^2 gave 43/x^2, as Sage
         # 10.10, which is the issue's wrong answer; it is 43/42)
@@ -1932,12 +2183,24 @@ class Expression:
         for i in range(0, len(pairs), 2):
             k = Expression(pairs[i])
             op = k._op()
-            if op[0] != "pow" or Expression(op[2])._op()[0] != "rational":
+            if op[0] != "pow":
+                continue
+            x = Expression(op[2])
+            symbolic = x._op()[0] != "rational"
+            if symbolic and (op[1] == "ce" or _call("number", x._s)[0] or _negative_multiple(x)):
+                # (a symbolic exponent too: x^y -> 5 makes 1/x^y 1/5; not
+                # e^x or x^(-y), as Sage)
+                continue
+            if symbolic and any(_to_s(_expr(w)) in keys for w in k.variables()):
+                # (x or y has a value of its own, which 1/x^y takes, as in Sage)
                 continue
             rk = _one("pow", op[1], _to_s(-Expression(op[2])))
             if rk._s in keys or rk._op()[0] != "pow" or rk._s not in self._s:
                 continue
-            if _nonzero_proved(Expression(pairs[i + 1])):
+            v = Expression(pairs[i + 1])
+            if symbolic and (v._s == "n0/1;" or not v.variables() and len(v._s) < 4000 and v.is_zero()):
+                raise ValueError("power::eval(): division by zero")
+            if symbolic or _nonzero_proved(v):
                 keys.add(rk._s)
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
         result = _one("subs", self._s, *(pairs + extra))
@@ -2153,13 +2416,74 @@ class Expression:
     def __int__(self):
         v = _py_number(self._s)
         if v is None:
-            return int(float(self))
+            # (decided by an enclosure, or as before from the double)
+            from _sage_constants import _from_double, _truncated
+            v = _truncated(self)
+            if v is None:
+                v = _from_double(self)
+            if v is None:
+                v = float(self)
         return int(v)
 
-    def _integer_(self, ZZ=None):
+    def __trunc__(self):
+        return int(self)
+
+    def __floor__(self):
+        return self._whole_number("floor")
+
+    def __ceil__(self):
+        return self._whole_number("ceil")
+
+    def __round__(self, ndigits=None):
+        # (a precision that is 0 gives an Integer, any other a float, as Sage;
+        # an integer of another type counts, 1/2, 1.0 and "1" do not)
+        if not ndigits:
+            return self.round()
+        import operator
+        from sage_all import Integer, RDF
+        if isinstance(ndigits, (_Fraction, Expression)):
+            ndigits = Integer(ndigits)
+        return RDF(round(float(self), operator.index(ndigits)))
+
+    def round(self):
+        """The nearest integer to a real constant, the even one of two.
+
+        EXAMPLES::
+
+            sage: (log(SR(243))/log(SR(3))).round(), (-sqrt(2)).round()
+            (5, -1)
+            sage: (SR(5)/2).round(), round(SR(7)/2), round(pi, 2)
+            (2, 4, 3.14)
+        """
+        return self._whole_number("round")
+
+    def _whole_number(self, which):
+        import math
+        from _sage_constants import _rounded, _whole
+        from sage_all import Integer
         v = _py_number(self._s)
+        if which == "round" and self._names():
+            raise ValueError("could not convert %s to a real number" % self)
+        if which == "round" and _has_inexact(self._s):
+            # (its error is not known: real_part(gamma(1 + I)) is a double here)
+            raise TypeError("the integer nearest to the inexact %s is not available in sagebrush yet" % self)
+        if not isinstance(v, (int, _Fraction, float)):
+            v = _rounded(self) if which == "round" else _whole(self, which)
+            if v is None:
+                v = float(self)
+                if which == "round":
+                    raise ValueError("cannot decide the integer nearest to %s" % self)
+        return Integer(round(v) if which == "round" else getattr(math, which)(v))
+
+    def _integer_(self, ZZ=None):
+        from _sage_constants import _exact_integer
+        v = _py_number(self._s)
+        if v is None:
+            v = _exact_integer(self)
         if isinstance(v, int):
-            return v
+            from sage_all import Integer
+            return Integer(v)  # (ZZ(x) is this: under CPython an int has no parent())
+        # (a float too: floor(imag_part(z)) is the floor of a rounded part)
         raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):
@@ -2196,7 +2520,8 @@ class Expression:
         if "F4:@max" in self._s:
             return _compose_fast(self, names, "F4:@max")
         if self._fast is None or self._fast[0] != names:
-            self._fast = (names, self._compile_numeric(names, _FAST_GLOBALS))
+            past = _re.search(r"\binf\b", _call("pysrc", self._s)[0])
+            self._fast = (names, _exact_callable(self, names) if past else self._compile_numeric(names, _FAST_GLOBALS))
         return self._fast[1]
 
     def _compile_numeric(self, names, env):
@@ -2362,7 +2687,7 @@ class Expression:
         EXAMPLES::
 
             sage: exp(x).taylor(x, 0, 4), sin(x).taylor(x, pi, 3)
-            (1/24*x^4 + 1/6*x^3 + 1/2*x^2 + x + 1, 1/6*(x - pi)^3 - x + pi)
+            (1/24*x^4 + 1/6*x^3 + 1/2*x^2 + x + 1, pi + 1/6*(-pi + x)^3 - x)
             sage: (1/(x + 1)).taylor(x, oo, 2), x.taylor(x, 0, 0)
             (1/x - 1/x^2, 0)
             sage: y = var('y'); f = cos(x + y).taylor((x, 0), (y, 0), 2); bool(f == 1 - (x + y)^2/2)
@@ -2615,7 +2940,7 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
-        self = _release(self)
+        self = _release(self)._log2_value()
         if _log_form(self) is True:
             return _expr(0)
         # (Sage's simplify() only applies Maxima's simplification, which uses
@@ -2661,7 +2986,7 @@ class Expression:
             sage: arg(x).simplify_full()  # sagebrush only
             arg(x)
         """
-        self = _release(self)
+        self = _release(self)._log2_value()
         # (a relation too: its sides through the assumption pass, which
         # (sqrt(x^2) == y).simplify_full() skipped: the correctness review's REVISE 349ff797)
         if self.is_relational():
@@ -3084,7 +3409,12 @@ class Expression:
             # straddles a cut. Conjugate the result of each refinement.
             # (a constant that is real by its form is its own)
             return self if _is_real(self) else _one("fun", "conjugate", self._s)
-        return self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        r = self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        if getattr(self, "_gaussian", False) and r._s.startswith(("n", "z")):
+            # (the conjugate of a Gaussian value is Gaussian: a sequence of
+            # z and z.conjugate() stays in Sage's complex field)
+            r._gaussian = True
+        return r
 
     def abs(self):
         """The absolute value.
@@ -3192,6 +3522,21 @@ def _number_parts(e):
         return tuple(Expression("d%s;" % _bits(float(q))) for q in r[1:3])
     c = complex(e)
     return _expr(c.real), _expr(c.imag) if c.imag else zero
+
+
+def _has_inexact(s):
+    return any(_call("number", v)[0] in ("f", "m", "w") for v in _leaves(s))
+
+
+def _leaves(s):
+    todo, r = [Expression(s)], []
+    while todo:
+        v = todo.pop()
+        ops = v.operands()
+        todo.extend(ops)
+        if not ops:
+            r.append(v._s)
+    return r
 
 
 class Typeset:
@@ -3783,8 +4128,13 @@ class _SymbolicRing:
         (t + 1)*(t - 1)
     """
 
+    _symbolic_ring = True
+
     def __repr__(self):
         return "Symbolic Ring"
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def is_integral_domain(self, proof=True):
         """Whether SR is a domain.
@@ -3834,6 +4184,8 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        if isinstance(v, Expression) and getattr(v, "_gaussian", False):
+            return Expression(v._s)
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -3889,8 +4241,7 @@ class _SymbolicRing:
         _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
         if kw.get("latex_name") is not None:
-            for n in names:
-                _LATEX_NAMES[n] = str(kw["latex_name"])
+            _set_latex_names(names, kw)
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
@@ -4733,6 +5084,16 @@ _FAST_GLOBALS = {"_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefin
 # ------------------------------------------------------------------ constructors
 
 _LATEX_NAMES = {}   # symbol name -> LaTeX (var('th', latex_name=r'\theta'))
+
+
+def _set_latex_names(names, kw):
+    """Record var's latex_name; with n=, each variable's has its own index, as Sage's."""
+    l = str(kw["latex_name"])
+    for k, n in enumerate(names):
+        # (in braces, as Sage writes it: one group for an exponent after it)
+        _LATEX_NAMES[n] = "{%s}" % l if kw.get("n") is None else "{%s}_{%d}" % (l, k)
+
+
 _LATEX_SYM = {}     # symbol name -> its LaTeX without a latex_name
 
 
@@ -5731,8 +6092,8 @@ def _is_real(e, sage=False):
             return False
     t = e._op()[0]
     if t == "constant":
-        # pi, e, euler_gamma and +-oo; not unsigned infinity or undefined
-        return e._s in ("cp", "ce", "cg", "c+", "c-")
+        # pi, e, euler_gamma, log2 and +-oo; not unsigned infinity or undefined
+        return e._s in ("cp", "ce", "cg", "cl", "c+", "c-")
     if t in ("add", "mul"):
         return all(_is_real(a, sage) for a in e.operands())
     if t == "pow":
@@ -5877,8 +6238,7 @@ def var(*names, **kw):
     # name: var('z1') after a solve that used z1)
     _FAMILY_INTEGERS.difference_update(names)
     if kw.get("latex_name") is not None:
-        for n in names:
-            _LATEX_NAMES[n] = str(kw["latex_name"])
+        _set_latex_names(names, kw)
     if kw.get("domain") in ("positive", "integer", "real", "complex"):
         for v in vs:
             assume(v, kw["domain"])
@@ -6215,6 +6575,9 @@ def _function(name, numeric=None, cnumeric=None):
             h = getattr(args[0], name, None)
             if h is not None:
                 return h()
+        if name in ("floor", "ceil") and len(args) == 1 and _algebraic(args[0]) and args[0]._is_real():
+            from _sage_qqbar import AA
+            return getattr(AA(args[0]), name)()  # (exact; a real element of QQbar has no such method, as in Sage)
         try:
             ss = [_expr(a)._s for a in args]
         except TypeError:
@@ -6427,7 +6790,7 @@ _FUNCTION_DOCS = {
         sage: arcsec(2)
         arcsec(2)
         sage: arcsec(x).diff(x)  # sagebrush only (Sage's 1/(sqrt(x^2 - 1)*x) has the wrong sign for x < -1)
-        1/(sqrt(-1/x^2 + 1)*x^2)""",
+        1/(x^2*sqrt(-1/x^2 + 1))""",
     'arccsc': """The inverse cosecant (also acsc).
 
     EXAMPLES::
@@ -6435,7 +6798,7 @@ _FUNCTION_DOCS = {
         sage: arccsc(2)
         arccsc(2)
         sage: arccsc(x).diff(x)  # sagebrush only (Sage's -1/(sqrt(x^2 - 1)*x) has the wrong sign for x < -1)
-        -1/(sqrt(-1/x^2 + 1)*x^2)""",
+        -1/(x^2*sqrt(-1/x^2 + 1))""",
     'arctan2': """arctan2(y, x): the angle of the point (x, y) (also atan2).
 
     EXAMPLES::
@@ -6889,21 +7252,30 @@ def _integer_if_constant(r, which):
     if len(ops) != 1 or r.variables() or not isinstance(ops[0], Expression):
         return r
     # a constant the engine left unevaluated (floor(sqrt(2)*10^20)): refine an interval until
-    # both of its ends give the same floor (ceil), as Sage does
-    from sage_all import RealIntervalField
+    # both of its ends give the same floor (ceil), as Sage does.  Within 2^-200 of an integer
+    # try a proof before more bits: floor(log(1000)/log(10)) is 3, floor(tanh(60)) 0
+    from sage_all import Integer, RealIntervalField
+    from _sage_constants import _real_throughout, _whole
     c = ops[0]
-    for bits in (64, 256, 1024, 4096, 16384):
-        try:
-            iv = RealIntervalField(bits)(c)
-        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-            # (a non-real constant has no real enclosure: floor(4*I + 3)
-            # stays symbolic, as in Sage)
-            return r
-        lo, hi = iv.lower(), iv.upper()
-        a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
-        if a == b:
-            return a
-    return r
+
+    def refined(*precisions):
+        for bits in precisions:
+            try:
+                iv = RealIntervalField(bits)(c)
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError, MemoryError):
+                # (a function without an interval, one too large for the memory, exp(-10^20), or a
+                # non-real constant: floor(4*I + 3) stays symbolic, as in Sage)
+                return None
+            lo, hi = iv.lower(), iv.upper()
+            a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
+            if a == b:
+                return a
+
+    n = refined(64, 256)
+    if n is None:
+        n = _whole(c, which) if _real_throughout(c) else None
+        n = refined(1024, 4096, 16384) if n is None else Integer(n)
+    return r if n is None else n
 
 
 def floor(*args, **kwds):
@@ -7319,6 +7691,18 @@ def gen_legendre_P(n, m, x):
     return r
 
 
+def _log_of(v):
+    # (the engine's logarithm of a negative real number has +I*pi, whatever the sign of its zero imaginary part, as
+    # Sage's symbolic one; an element of CC or CDF and a Python complex read that sign: log(CC(-2).conjugate()) has -I*pi)
+    r = _log1(v)
+    if type(v).__name__ in ("ComplexNumber", "ComplexDoubleElement", "complex"):
+        z = complex(v)
+        if z.real < 0 and z.imag == 0 and _m.copysign(1, z.imag) < 0 and complex(r).imag > 0:
+            # (log(CC(-1).conjugate()) comes from the field, with its sign)
+            return r.conjugate()
+    return r
+
+
 def log(v, b=None, base=None):
     """log(x), the natural logarithm; log(x, b) = log(x, base=b) = log(x)/log(b).
 
@@ -7335,7 +7719,7 @@ def log(v, b=None, base=None):
     if ff is not None and isinstance(v, (ff.IntegerMod, ff.FiniteFieldElement)):
         return v.log() if b is None else v.log(b)
     if b is None:
-        return _log1(v)
+        return _log_of(v)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
         # exact when v is a power of b (Sage: log(8, 2) = 3)
         k, t = 0, 1
@@ -7346,7 +7730,7 @@ def log(v, b=None, base=None):
     if _is_mp_real(v) and v < 0:
         return _negative_field_log(v, b)
     if type(v).__name__ == "RealDoubleElement" and v < 0:
-        return v.log(b)
+        return _expr(v.log()) / _log1(b) if isinstance(b, Expression) and b.variables() else v.log(b)
     if type(v) is float and v < 0:
         return _negative_float_log(v, b)
     if isinstance(v, (int, _Fraction)) and v < 0:
@@ -7361,13 +7745,60 @@ def log(v, b=None, base=None):
         # log(x)/(-infinity) as Sage: a signed zero in x's field for x > 0
         # (log(RR(2), 0) is -0.000000000000000), in its complex field for
         # x < 0, and NaN for x = 0
-        return -(_log1(v) * 0)
+        return -(_log_of(v) * 0)
+    if not isinstance(b, bool) and not (_zero_base(b) or not isinstance(b, Expression) and b == 1):
+        r = _complex_log_quotient(v, b)
+        if r is not None:
+            return r
     lv = _log1(v)
     if type(lv).__name__ in ("ComplexNumber", "ComplexDoubleElement") and _numeric_base(b):
         # (a complex logarithm in CC or CDF: log(b) in that field too, as Sage's
         # log(RR(-2), 10) is 0.301029995663981 + 1.36437635384184*I, not over log(10))
         return lv / lv.parent()(_log1(b))
-    return lv / _log1(b)
+    return lv / _upper_log(b)
+
+
+def _complex_log_quotient(v, b):
+    """log(v, b) for v in CDF, CC or ComplexField(p), or one Python complex
+    over another, as Sage takes it; None for any other v.  In CDF it is the
+    quotient of the field's two logarithms, which read the sign of a zero
+    imaginary part; so it is in CC when b is a positive real number.  Any
+    other base makes it the quotient of symbolic logarithms, where a negative
+    number has +I*pi."""
+    kind = type(v).__name__
+    if kind == "complex" and isinstance(b, complex) and b not in (0, 1):
+        # (two Python complex numbers: Python's logarithms)
+        import cmath
+        return cmath.log(v) / cmath.log(b)
+    if kind not in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement"):
+        return None
+    if isinstance(b, Expression) and (_call("number", b._s)[0] and "z" not in b._s and "/1;" in b._s or _FLOAT_TOKEN.match(b._s)):
+        b = b.pyobject()
+    if kind == "ComplexDoubleElement":
+        if isinstance(b, Expression) and b.variables():
+            return _expr(_upper_log(v)) / _log1(b)
+        from _sage_rdf import ComplexDoubleElement, _cdiv
+        w = _negative_symbolic_log(b) if isinstance(b, (int, _Fraction)) and b < 0 else _log_of(b)
+        return ComplexDoubleElement._of(_cdiv(complex(_log_of(v)), complex(w)))
+    if isinstance(b, complex) and not b.imag:
+        b = b.real if b.real > 0 else b
+    elif type(b).__name__ in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement") and b.imag() == 0 and b.real() > 0:
+        b = b.real()
+    if not isinstance(b, (Expression, complex)) and _is_real_element(b) and b > 0:
+        return _log_of(v) / v.parent()(b).log()
+    r = _upper_log(v)
+    return (_expr(r) if isinstance(b, (int, _Fraction, Expression)) else r) / _upper_log(b)
+
+
+def _upper_log(w):
+    """log(w) with +I*pi for a negative number w whatever the sign of its zero
+    imaginary part, as in Sage's symbolic ring."""
+    r = _log_of(w)
+    if type(w).__name__ in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement", "complex"):
+        re, im = (w.real, w.imag) if isinstance(w, complex) else (w.real(), w.imag())
+        if im == 0 and re < 0 and complex(r).imag < 0:
+            return r.conjugate()
+    return r
 
 
 def _negative_symbolic_log(v):
@@ -7384,7 +7815,7 @@ def _negative_float_log(v, b):
     if isinstance(b, ComplexDoubleElement):
         return RDF(v).log(b)
     if isinstance(b, (ComplexNumber, ComplexNumberMP)):
-        return _negative_real_log(_rr_mp()(v)) / b.log()
+        return _negative_real_log(_rr_mp()(v)) / _upper_log(b)
     if isinstance(b, RealNumberMP) and b._R._prec < 53:
         return _negative_real_log(b._R(v), b)
     if b == 1:
@@ -7426,7 +7857,7 @@ def _negative_field_log(v, b):
             b = re
         else:
             b = b if isinstance(b, (ComplexNumber, ComplexNumberMP)) else ComplexNumber(re, im)
-            return _negative_real_log(x) / b.log()
+            return _negative_real_log(x) / _upper_log(b)
     if (_is_mp_real(b) or isinstance(b, float)) and -_INF < b < 0:
         y = _rr_mp()(b) if isinstance(b, float) else b
         return _negative_real_log(x) / _negative_real_log(y)
@@ -7653,11 +8084,18 @@ def function(name, *, nargs=0, latex_name=None, **kwds):
     return out[0] if len(out) == 1 else tuple(out)
 
 
+def _gaussian_expr(s):
+    r = Expression(s)
+    r._gaussian = True
+    return r
+
+
 pi = Expression("cp")
 e = Expression("ce")
-I = Expression(_call("const", "I")[0])
+I = _gaussian_expr(_call("const", "I")[0])
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
+log2 = Expression("cl")
 x = Expression(_sym_s("x"))
 
 
@@ -7848,139 +8286,100 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         sage: r = symbolic_sum((-1)^k*k + k, k, 1, oo)
         sage: r.operands()[1:], bool(r.operands()[0] == (-1)^k*k + k)
         ([k, 1, +Infinity], True)
-        sage: symbolic_sum(k, k, 3, 1), symbolic_sum(k, k, 1/2, 7/2), symbolic_sum(k, k, 1.5, 3), symbolic_sum(k, k, 0, -oo)
-        (0, 8, 4.0, 0)
-        sage: symbolic_sum(abs(k), k, -1000, 1000), symbolic_sum((k - 10^12)^2, k, 10^12 + 0.0, 10^12 + 2000)
-        (1001000, 2668667000.0)
-        sage: symbolic_sum(1, k, 1/5, 1.2), symbolic_sum(1/(k^2 - 1/4), k, -oo, oo)  # the last: Sage's is 0
-        (2, sum(1/(k^2 - 1/4), k, -Infinity, +Infinity))
-        sage: symbolic_sum(k, k, 0.9, 1.9), symbolic_sum(1, k, 1/10 + 1/10^20, 0.1)
-        (0.9, 1)
-        sage: symbolic_sum(1, k, 3/2 - 1/10^23, 1.5), symbolic_sum(1, k, 6/5 + 1/10^16, 1.2)
-        (1, 0)
-        sage: symbolic_sum(2^k, k, -oo, 0)
+
+    The sum is over a, a + 1, and so on up to b. It is 0 when there is no
+    such point, and a point where the summand has no value is an error::
+
+        sage: symbolic_sum(k, k, 5, 1), symbolic_sum(k, k, 1/2, 5/2), symbolic_sum(k, k, 1, pi)
+        (0, 9/2, 6)
+        sage: symbolic_sum(k, k, n, n + 3/2), symbolic_sum(abs(k), k, -3, 3), symbolic_sum(1, k, 1, 10^100)
+        (2*n + 1, 12, 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)
+        sage: symbolic_sum(1/k, k, -3, 3)  # sagebrush only
         Traceback (most recent call last):
         ...
-        ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details)
+        ValueError: the summand has no value at k = 0, which lies in the range
 
-    A float end with a whole length below 2^61 is summed exactly, the length
-    counted from the ends' exact values (Sage adds these terms one by one, and
-    doesn't finish them); from 2^61 terms on the sum is the float closed form.
-    Near 2^61 terms Sage 10.10 can answer 0 instead (sum(1, k, 0, 2.0^61),
-    sum(1, k, 1, 2^61 - 1 + 0.0), sum(k, k, 1, 2^61 + 0.0)); here those stay
-    the float closed form::
+    With a float as the start, or in the summand, the terms are doubles,
+    added from the first to the last; a float as the end only counts for the
+    number of terms::
 
-        sage: symbolic_sum(1, k, 1, 2.0^60), symbolic_sum(1, k, 1, 1e17)  # sagebrush only
-        (1152921504606846976, 100000000000000000)
-        sage: symbolic_sum(1, k, 0, 2.0^61)  # sagebrush only
-        2.305843009213694e+18
+        sage: symbolic_sum(k, k, 0.5, 2.5), symbolic_sum(k, k, 1, 2.5)
+        (4.5, 3)
+        sage: symbolic_sum(k, k, 0.2, 1.2), symbolic_sum(0.1*k, k, 1, 10)
+        (1.4, 5.500000000000001)
+        sage: symbolic_sum(pi*k, k, 1.0, 3)
+        6.0*pi
+
+    From 2^61 terms on, a sum with a float end is the closed form in
+    floats, as Sage's::
+
+        sage: symbolic_sum(1, k, 0, 1e20), symbolic_sum(1, k, 1, 1e17)  # sagebrush only
+        (1e+20, 100000000000000000)
+
+    A sum from -oo is turned round, if it is known to converge::
+
+        sage: symbolic_sum(2^k, k, -oo, 0)  # sagebrush only
+        2
     """
-    r = _symbolic_sum(f, v, a, b, algorithm, hold)
-    # (a float value is Maxima's float, a double: printed as RDF prints it, sum(k, k, 1.5, 3) is 4.0, and kept a
-    # symbolic expression, as every sum here is (Sage gives these numbers in ZZ, QQ or RDF))
-    if isinstance(r, Expression) and r._s[:1] in "f":
-        import sage_all as _sa
-        # (a float 0 is Maxima's exact 0: sum(k, k, -2.0, 2) is 0)
-        x = float(_sa.RDF(r))
-        return Expression(_double_s(x)) if x != 0 else _expr(0)
-    return r
+    from _sage_sumrange import finished
+    return finished(_symbolic_sum(f, v, a, b, algorithm, hold))
 
 
-def _sum_end_q(t):
-    """An end of a sum's range as an exact rational: a float as the double it is."""
+def _long_float_range(a, b):
+    """Whether a and b, one of them a float, are a whole number of steps apart, 2^61 terms or more: Sage gives those sums
+    by the closed form in floats, sum(1, k, 0, 1e20) is 1e+20."""
+    if a._names() or b._names() or not any(t._s[:1] in "fdh" for t in (a, b)):
+        return False
     import sage_all as _sa
-    return _sa.QQ(_Fraction(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t)
+    try:
+        q = [_sa.QQ(_Fraction(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t) for t in (a, b)]
+    except (TypeError, ValueError, OverflowError):
+        return False
+    d = q[1] - q[0]
+    return d.denominator() == 1 and d >= 2 ** 61 - 1
 
 
 def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
-    import sage_all as _sa
-    f, v = _expr(f), _expr(v)
-    a, b = _expr(a), _expr(b)
-    vn = _var_name(v)
+    from _sage_sumrange import _doubles, check, sum_range
+    f, v, a, b = _expr(f), _expr(v), _expr(a), _expr(b)
+    check(v, a, b)
     if str(a) == str(b) and str(a) in ("+Infinity", "-Infinity"):
         # (one term, at an infinity: the summand's value there, as Maxima's, sum(k^2, k, -oo, -oo) is +Infinity,
         # sum(2^k, k, -oo, -oo) 0, sum(1, k, oo, oo) 1)
+        vn = _var_name(v)
         r = f.limit(**{vn: a})
         if r._names() and "Infinity" in str(r):
             # (an infinite multiple of the other variables, as Sage refuses it: sum(x*k, k, -oo, -oo))
             raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
         return r
+    if _long_float_range(a, b):
+        r = _sum_closed(f, v, a, b) if _var_name(v) in f._names() else f * (b - a + 1)
+        if r is not None:
+            return r
+    # The range is _sage_sumrange's: it answers empty and short sums, and
+    # gives the rest as a sum from a to a last point b, or to oo.
+    def closes(f):
+        if f.is_polynomial(v):
+            return True
+        q = _geom_ratio(f, v)
+        return q is not None and not (q - 1).is_trivial_zero()
+    known, *found = sum_range(f, v, a, b, closes)
+    if known == "value":
+        return found[0]
+    held = _doubles(f), v, _doubles(a), _doubles(b)
+    if known == "held":
+        return function("sum")(*held)
+    f, a, b, finish = found
+    r = _sum_closed(f, v, a, b)
+    # (what has no closed form stays as it was given)
+    return function("sum")(*held) if r is None else finish(r)
+
+
+def _sum_closed(f, v, a, b):
+    """A closed form of the sum of f over v = a, a + 1, ..., b, where b may be
+    +Infinity (and a then -Infinity), or None."""
+    vn = _var_name(v)
     inf = str(b) == "+Infinity"
-    # the range a, a + 1, ..., up to b, as Maxima's (and Sage's): when b - a is a number, floor(b - a) + 1 terms,
-    # none when it is negative (sum(1, k, 3, 1) and sum(k, k, n + 3, n) are 0, not -1 and -2*n - 3), from a itself
-    # (sum(k, k, 1/2, 7/2) is 1/2 + 3/2 + 5/2 + 7/2, not 1 + 2 + 3)
-    count, d_int = None, False
-    if not inf:
-        try:
-            d = (b - a).expand()
-        except ArithmeticError:
-            d = None  # (-oo - (-oo): no length; the constant summand is handled below)
-        if d is not None and not d._names():
-            try:
-                if not a._names() and not b._names():
-                    fl = any(t._s[:1] in "fdh" for t in (a, b))
-                    # (each end as its correctly rounded double: an exact end through QQ, whose float is, not the
-                    # expression's float, which rounded 3/2 - 1/10^23 to 1.5000000000000002)
-                    dbl = lambda t: float(t) if t._s[:1] in "fdh" else float(_sa.QQ(t))
-                    fd = dbl(b) - dbl(a) if fl else None
-                    if fl and abs(fd) < 2 ** 53:
-                        # (a float end: the length in doubles, as Maxima's float arithmetic gives it, while that is
-                        # exact enough: sum(1, k, 1/5, 1.2) has 2 terms (1.2 - 0.2 is 1.0), sum(k, k, 0.9, 1.9) one,
-                        # sum(1, k, 1/10 + 1/10^20, 0.1) one)
-                        q = _sa.QQ(_Fraction(fd))
-                    else:
-                        # (exactly, from the ends' own values: b - a in doubles is off past 2^53, sum(1, k, 1,
-                        # 2.0^60) has 2^60 terms, not 2^60 + 1)
-                        q = _sum_end_q(b) - _sum_end_q(a)
-                else:
-                    q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
-                count, d_int = int(q.floor()) + 1, q.denominator() == 1
-            except (TypeError, ValueError, OverflowError):
-                # (an irrational length, sum(k, k, 0, pi) has 4 terms; an infinite one: none when it is -oo,
-                # sum(k, k, 0, -oo) is 0, otherwise the forms below)
-                try:
-                    fd = float(d)
-                    count = 0 if fd == -_m.inf else int(_m.floor(fd)) + 1 if _m.isfinite(fd) else None
-                except (TypeError, ValueError):
-                    count = None
-        if count is not None and count <= 0:
-            return _expr(0)
-        # (a whole length below 2^61 is Maxima's term-by-term sum even at a float end: sum(k, k, 1, 2500.0) is 3126250,
-        # sum(k, k, n, n + 2.0) is 3*n + 3; from it, a float end keeps the float closed form, sum(1, k, 0, 2.0^61 + 1024)
-        # is 2.305843009213695e+18)
-        if count is not None and d_int and count < 2 ** 61:
-            b = a + (count - 1)
-    if vn not in f._names():
-        # (a zero summand is 0 over any range, from -oo too)
-        if bool(f == 0):
-            return _expr(0)
-        if inf:
-            if bool(f == 0):
-                return _expr(0)
-            raise ValueError("Sum is divergent.")
-        # (the count, or past 2,000 terms with a float end at a whole length the closed form, a float as Maxima's:
-        # sum(1, k, 0, 1e20) is 1e+20, sum(1, k, 1, 2001.5) is 2001)
-        if count is not None and (count <= 2000 or not d_int or not any(t._s[:1] in "fdh" for t in (a, b))):
-            return f * count
-        return (f * (b - a + 1)).expand() if f._names() or not f.is_numeric() else f * (b - a + 1)
-    # a fractional length: the same terms as up to the last one, a + floor(b - a), where the closed forms below
-    # apply too (sum(2^k, k, n, n + 3/2) is 3*2^n; sum(k, k, 1/2, 2001) is 4004001/2)
-    if count is not None and not d_int:
-        b = a + (count - 1)
-    # (from -oo: Sage's Maxima asks for the summand's sign and Sage refuses, whatever the summand: sum(2^k, k, -oo, 0)
-    # included; it was 2^+Infinity*2^(-Infinity) - 2^(-Infinity) here, and sum(k, k, -oo, 0) +Infinity)
-    # (a two-sided sum, -oo to oo, goes on to the forms below as before: sum(1/(k^2 - 1/4), k, -oo, oo) stays a sum)
-    if str(a) == "-Infinity" and not inf:
-        raise ValueError("Computation failed since Maxima requested additional constraints; using the 'assume' command "
-                         "before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for "
-                         "more details)")
-    # small ranges with numeric ends: add the terms (up to 2001 of them, b - a <= 2000, as before: sum(abs(k), k,
-    # -1000, 1000) is 1001000, and a float range of 2001 terms is added term by term, not by a closed form that cancels)
-    if count is not None and count <= 2001 and a.is_numeric() and b.is_numeric():
-        r = _expr(0)
-        for j in range(count):
-            r = r + f.subs({v: a + j})
-        return r
     # binomial coefficients: sum binomial(n, k) x^k = (x + 1)^n
     r = _sum_binomial(f, v, a, b)
     if r is not None:
@@ -8016,8 +8415,7 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
             r = _sum_trig_series(f, v)
         if r is not None:
             return r
-    from _sage_expr import function as _fn
-    return _fn("sum")(f, v, a, b)
+    return None
 
 
 def _geom_ratio(f, v, allow_factorial=False):
@@ -8409,6 +8807,50 @@ def _decide(c):
     return True if r == "1" else False if r == "0" else None
 
 
+def _written_terms(e):
+    """(terms, d) for an expression written as a sum of rational multiples of
+    monomials, terms as _sr_poly_terms gives them, or None for another
+    expression; d bounds the integer exponents in it, nested ones by their
+    product."""
+    out, top = {}, 1
+
+    def monomial(t):
+        # [coefficient, {name: exponent}, whether t is a monomial, degree]
+        tag, *args = t._op()
+        if tag == "rational":
+            v = _py_number(t._s)
+            return [v, {}, True, 1]
+        if t.is_symbol():
+            return [1, {str(t): 1}, True, 1]
+        parts = [monomial(Expression(a)) for a in args if a[:1] in "ncsPMAF"] if tag in ("add", "mul", "pow") else []
+        d = max((p[3] for p in parts), default=1)
+        if tag == "pow":
+            k = Expression(args[1])
+            k = _py_number(k._s) if k._op()[0] == "rational" else None
+            if isinstance(k, int):
+                return [1, {n: i*k for n, i in parts[0][1].items()} if parts else {}, k > 0 and Expression(args[0]).is_symbol(), d*abs(k)]
+            return [1, {}, False, d]
+        if tag == "mul" and len(parts) == len(args) and all(p[2] for p in parts):
+            v, m = 1, {}
+            for c, q, _, _ in parts:
+                v = v*c
+                for n, i in q.items():
+                    m[n] = m.get(n, 0) + i
+            return [v, m, True, d]
+        return [1, {}, False, d]
+    good = True
+    try:
+        for t in e.operands() if e._op()[0] == "add" else [e]:
+            c, m, ok, d = monomial(t)
+            good, top = good and ok, max(top, d)
+            if good:
+                k = tuple(sorted(m.items()))
+                out[k] = out.get(k, 0) + c
+    except RecursionError:
+        return None, top
+    return (out if good else None), top
+
+
 def _sr_poly_terms(e, names):
     """{monomial: rational coefficient} if e is a polynomial in names with
     exact rational coefficients, else None."""
@@ -8417,6 +8859,15 @@ def _sr_poly_terms(e, names):
         if v is None or _inexact(v):
             return None
         return {(): v}
+    # (a sum of monomials is read as it is written, and nothing of degree
+    # above 10^5 is expanded: the list of x^(10^9)'s coefficients took all
+    # the memory there was)
+    out, degree = _written_terms(e)
+    if out is not None:
+        # (a variable that is not in names makes e no polynomial in them)
+        return out if all(v in names for m in out for v, _ in m) else None
+    if degree > 10**5:
+        return None
     x = names[0]
     if x not in e._names():
         return _sr_poly_terms(e, names[1:])
@@ -8992,6 +9443,16 @@ def _put_back(r, back):
 _ARBITRARY = [0]   # the last arbitrary constant c<k> solve(True, ...) made
 
 
+def _excludes_infinity(a, x, c):
+    """Whether the assumption a, x > k or x < k, rules out x == c, an infinity."""
+    if not isinstance(a, Expression) or not a.is_relational():
+        return False
+    kind, l, r = _relop(a._op()[0][4:]), a.lhs(), a.rhs()
+    if l._s != x._s:
+        kind, l, r = _FLIPPED[kind], r, l
+    return l._s == x._s and str(x) not in r._names() and kind[0] == ("<" if str(c) == "+Infinity" else ">")
+
+
 def solve(f, *args, **kw):
     """solve(x^2 == 4, x) -> [x == -2, x == 2]; solve([eqs], x, y) ->
     [[x == ..., y == ...], ...]; solution_dict=True for dictionaries.
@@ -9013,6 +9474,8 @@ def solve(f, *args, **kw):
       conditions under which it is one, and the special cases of the
       parameters (a*x^2 + x - 1 == 0 also has x == 1 if a == 0); families
       in integer parameters n1, n2, ... (see _solve_full).
+    - explicit_solutions=True: without what stays unsolved, so
+      solve(x^5 - x + 1 == 0, x, explicit_solutions=True) is [].
     - to_poly_solve='force': the complete answer, also with
       algorithm='maxima' (as in Sage); to_poly_solve=True is accepted.
 
@@ -9036,7 +9499,11 @@ def solve(f, *args, **kw):
         sage: solve(sin(x) == 1/2, x, algorithm='maxima'), solve(sin(x) == cos(x), x, algorithm='maxima')
         ([x == 1/6*pi], [sin(x) == cos(x)])
         sage: solve(sin(x) == 1/2, x)  # sagebrush only
-        [x == 2*pi*z1 + 1/6*pi, x == 2*pi*z2 + 5/6*pi]
+        [x == 1/6*pi + 2*pi*z1, x == 5/6*pi + 2*pi*z2]
+        sage: solve(x^5 - x + 1 == 0, x, explicit_solutions=True)
+        []
+        sage: len(solve(sin(x) == cos(x), x, explicit_solutions=True))  # sagebrush only (Sage: 0)
+        1
         sage: s = solve(sin(x) == 0, x); s[0].rhs().variables()[0].is_integer()  # sagebrush only
         True
         sage: z1 = 42; s = solve(cos(x) == 0, x); z1
@@ -9094,6 +9561,11 @@ def solve(f, *args, **kw):
     import _sage_expr_more   # (the kernel method, lazily: it is outside Sage mode's start)
     from _sage_expr_more import (_about, _assumed, _checked_roots, _generic, _kernel_families, _mults_by_count,
                                  _root_mult)
+    if kw.pop("explicit_solutions", False):
+        # (only the solutions x == value: an equation left unsolved is no
+        # solution, solve(x^5 - x + 1 == 0, x) is [])
+        from _sage_expr_more import _explicit_solutions
+        return _explicit_solutions(f, args, kw)
     alg = kw.pop("algorithm", None)
     if kw.pop("to_poly_solve", None) == "force":
         alg = None
@@ -9127,6 +9599,13 @@ def solve(f, *args, **kw):
         t = Expression(_sym_s(name))
         r = solve(eq.subs({x: t}), t, **dict(kw, algorithm=alg))
         return _put_back(r, {t: x})
+    if not kw.get("_raw"):
+        for u, c in ((eq.lhs(), eq.rhs()), (eq.rhs(), eq.lhs())):
+            if str(u) == str(x) and str(c) in ("+Infinity", "-Infinity"):
+                # (as Sage; the difference of the sides is infinite, and lost x)
+                r = [] if any(_excludes_infinity(a, u, c) for a in _ASSUMPTIONS) else \
+                    [{u: c}] if kw.get("solution_dict") else [_one("rel", "==", u._s, c._s)]
+                return (r, [1]*len(r)) if kw.get("multiplicities") else r
     sd, mu = kw.pop("solution_dict", False), kw.pop("multiplicities", False)
     # (the assumptions on x are set aside while solving and every root is
     # then checked against them: decided, or its condition kept exactly,
@@ -9271,7 +9750,9 @@ def _assumed_real(x):
                 return True
         elif isinstance(r, Expression) and r._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and x in r._names():
             for side in (r.lhs(), r.rhs()):
-                c = side.diff(v)
+                # (the engine's derivative, not diff: that puts a variable for its conjugate where it is real, and
+                # asked here again, without end, for abs(x), #24668)
+                c = _one("diff", side._s, x, "1")
                 d = side - c * v
                 if x in d._names() or c.variables() or d.variables():
                     continue
@@ -10429,9 +10910,11 @@ def _integral_value(f, x, a, b, bits):
     return _held_quadrature(f, x, a, b)
 
 
-def _held_quadrature(f, x, a, b):
+def _held_quadrature(f, x, a, b, exact=False):
+    """N(integral(f, x, a, b, hold=True)). exact: samples that rounding can spoil are computed exactly. This is slow, so
+    it is done only where a bound of their errors isn't enough."""
     from _sage_quadrature import _integrate, _in_parts, _confirmed
-    notes = {}
+    notes = {"exact": exact}
     finite = _m.isfinite(a) and _m.isfinite(b)
     points = [0.0, 0.5 * (a + b)] if finite else [0.0]
     try:
@@ -10442,7 +10925,7 @@ def _held_quadrature(f, x, a, b):
         ends = []
         try:
             v = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True, ends=ends)
-            if "overflow" in notes and finite:
+            if ("overflow" in notes or "hidden" in notes) and finite:
                 # (1/cosh(x) on [0, 10^6] is 0 at every sample: look at each scale)
                 v = _in_parts(g, a, b, points + [t * 8.0 ** k for k in range(20) for t in (-1, 1)])
         except ValueError as err:
@@ -10451,11 +10934,24 @@ def _held_quadrature(f, x, a, b):
             # A singular point at 0 or in the middle is an endpoint of each part, never a sample.
             v = _in_parts(g, a, b, points)
         overflow = "overflow" in notes
-        v = _confirmed(g, a, b, v, _special_points(f, x), ends)
+
+        def noise(lo, hi):
+            rough = notes.get("rough", {})
+            return _rough_total(sorted(t for t in rough if lo <= t <= hi), rough, lo, hi)
+        v = _confirmed(g, a, b, v, _special_points(f, x), ends, lambda: "watched" in notes, noise)
         if overflow and abs(v) < 1e-6:
             raise ValueError("numerical integration did not converge")  # (or a peak that no sample met)
+        if "rough" in notes:
+            # (samples with a bound of the error alone: together they must not matter)
+            total = _rough_total(sorted(set(notes["seen"])), notes["rough"], a, b)
+            if abs(v) <= total < 1e-20:
+                return 0.0
+            if "skipped" in notes and total > 1e-6 * abs(v) or total > (1e-4 * abs(v) or 1e-20):
+                raise ValueError("numerical integration did not converge")
         return v
     except (TypeError, ValueError) as err:
+        if "skipped" in notes and not exact:
+            return _held_quadrature(f, x, a, b, True)
         # a complex value: exp(I*x), or x^(1/3) and log(x) left of 0
         names, values = [x._names()[0]], {}
         fast, hidden = _ieee(f, names, True), _infinite_divisor(f, names, True)
@@ -10490,36 +10986,275 @@ def _held_quadrature(f, x, a, b):
         return CC(*parts)
 
 
+def _rough_total(at, rough, a, b):
+    """A bound of the error of an integral from a to b that was sampled at the sorted points at. rough[t] is a bound of
+    the error of the sample at t, and whether it is as large as the sample. Where that is so from some T to oo, the
+    integrand is hidden by its rounding, and falls further when the integral converges: what is past 4*T doesn't count."""
+    def edge(points):
+        last = _INF
+        for t in points:
+            if not rough.get(t, (0, False))[1]:
+                break
+            last = max(abs(t), 1.0)
+        return 4 * last
+
+    left = edge(at) if _m.isinf(a) else _INF
+    right = edge(reversed(at)) if _m.isinf(b) else _INF
+    total = 0.0
+    for i, t in enumerate(at):
+        if t in rough and -left <= t <= right:
+            low = at[i - 1] if i else a if _m.isfinite(a) else 2 * t
+            high = at[i + 1] if i + 1 < len(at) else b if _m.isfinite(b) else 2 * t
+            total += rough[t][0] * abs(high - low) / 2
+    return total
+
+
 def _held_sample(f, names, fast, notes):
     """The integrand of a held integral, for N: fast where no part of f is past the doubles, else computed with an
-    exponent that has no bound. notes receives an "overflow" and the points outside the "domain"."""
+    exponent that has no bound. notes receives an "overflow", or "hidden" where only a divisor by a special function is
+    past the doubles, and the points outside the "domain"."""
     hidden, wide = _infinite_divisor(f, names, False), None
+
+    try:
+        watch = _watch(f, names)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError, SyntaxError):
+        watch = None
+
+    misses, ball, last = 0, None, (None, None)
+
+    def bounded(t):
+        nonlocal ball, last
+        if ball is None:
+            ball = _ball_callable(f, names)
+        if last[0] != t:
+            last = t, ball(t)
+        return last[1]
+
+    def known(c, r):
+        return c == c and (r < -1100 or c != 0 and r < _m.log2(abs(c)) - 40)
+
+    def doubtful(c, r, w):
+        """Whether the bound doesn't confirm the value w."""
+        if c != c or not _m.isfinite(w):
+            return c != c and not w and r == 0  # (0/0 of two parts that are too small)
+        return r > (_m.log2(abs(w)) if w else -1000) - 20 or abs(c - w) > 2.0 ** r + 1e-9 * abs(w)
+
+    def counted(c, r, most):
+        """Count the values c whose bound 2^r matters: a quadrature that goes for ever finer digits must end."""
+        if r > (_m.log2(abs(c)) if c else -_INF) - 30:
+            notes["blurred"] = notes.get("blurred", 0) + 1
+            if notes["blurred"] > most:
+                raise ValueError("numerical integration did not converge")  # (_held_quadrature tries exact samples)
+
+    def agree(c, v):
+        """Whether the doubles' value v is c: noise would differ (1/x^2, beside a difference that is 0 in both)."""
+        return c != 0 and abs(c - v) <= 1e-3 * abs(c)
+
+    def skipped(t, c, r, v):
+        """The doubles' value v at t, or the value c within 2^r where v isn't: notes receive the bound."""
+        counted(c, r, 30000)
+        notes.setdefault("skipped", 0)
+        far = 2.0 ** r
+        if agree(c, v):
+            pass
+        elif abs(v) <= far and abs(c) <= 16 * far:
+            v, far = 0.0, far + abs(c)  # (both are mostly noise, for which a quadrature would subdivide)
+        elif abs(c) <= far:
+            c, far = 0.0, far + abs(c)  # (as here)
+            v = 0.0
+        notes.setdefault("rough", {})[t] = far, abs(c) <= far
+        return v if abs(c - v) <= far else c
+
+    def tried(t):
+        nonlocal misses
+        exact = _exact_sample(f, names, t) if misses < 12 else _m.nan
+        misses = 0 if exact == exact else misses + 1
+        return exact
+
+    def exactly(t, w, v=_m.nan):
+        """The value at t from exact arithmetic, or w: not tried again after 12 points in a row without one. Before
+        that (unless notes ask for exact values), and where w is NaN too, a value with a bound of its error, which notes
+        receive: _held_quadrature adds them up. v is the doubles' value."""
+        c, r = bounded(t)
+        rough = notes.setdefault("rough", {})
+        if known(c, r):
+            if not c:
+                rough[t] = 0.0, True
+            return c
+        if c == c and r < -20 and not notes["exact"]:
+            return skipped(t, c, r, w)
+        exact = _m.nan if notes["exact"] else tried(t)
+        if exact == exact:
+            return exact
+        if c == c and r < -20:
+            if notes["exact"]:
+                counted(c, r, 5000)
+            far = 2.0 ** r
+            blurred = abs(c) <= far
+            if blurred and not agree(c, w) and not agree(c, v):
+                c, far = 0.0, far + abs(c)  # (noise, which would add up over a long range)
+            rough[t] = far, blurred
+            return c
+        return _m.nan if w == w and doubtful(c, r, w) else w
+
+    def absorbed(t, v, gone):
+        nonlocal wide
+        notes["watched"] = True
+        if notes["exact"]:
+            # (first: it is faster than the bound, and has no noise that a quadrature would subdivide for. But
+            # 1 + 3^(-t^2) has millions of digits at t = 2000, and no part of them matters)
+            c, r = bounded(t) if gone else (_m.nan, _INF)
+            if c and c == c and r < _m.log2(abs(c)) - 53:
+                return c
+            w = tried(t)
+            if w == w:
+                return w
+        c, r = bounded(t)
+        if known(c, r):
+            if not c:
+                notes.setdefault("rough", {})[t] = 0.0, True
+            return c
+        if c == c and r < -20 and not notes["exact"]:
+            return skipped(t, c, r, v)
+        if wide is None:
+            wide = _wide_callable(f, names)
+        w, rough = wide(t)
+        if w != w or rough or doubtful(c, r, w):
+            w = exactly(t, w, v)
+        elif not w:
+            notes.setdefault("rough", {})[t] = 0.0, True
+        if w != w:
+            return w  # (no evaluation decides: v may be anything)
+        if not _m.isfinite(w) or abs(w - v) <= 1e-9 * abs(w):
+            return v
+        # (v differs from w by the rounding of its sums alone)
+        return v if c == c and v and r < _m.log2(abs(v)) - 20 and abs(c - v) <= 2.0 ** r else w
+
+    seen = notes.setdefault("seen", []).append
 
     def sample(t):
         nonlocal wide
-        past = True
+        seen(t)
+        past, special = True, False
         try:
             v = fast(_IntegrationPoint(t))
-            if _m.isfinite(v) and not hidden(t):
-                return v
+            if _m.isfinite(v):
+                kind = hidden(t)
+                if not kind:
+                    part = watch is not None and watch(t)
+                    return absorbed(t, v, part == "gone") if part else v
+                special = kind == "special"
         except ZeroDivisionError:
             past, v = False, _INF
         except OverflowError:
             v = _INF
         except ValueError as err:
-            if "cannot evaluate" in str(err):
+            if "cannot evaluate" in str(err) or "converge" in str(err):
                 raise
             notes.setdefault("domain", []).append(t)
             return _m.nan
         if wide is None:
             wide = _wide_callable(f, names)
-        w = wide(t)
+        w, rough = wide(t)
+        if past or _m.isfinite(w):
+            e = tried(t) if notes["exact"] else _m.nan
+            c, r = (e, -_INF) if e == e else bounded(t)
+            if e == e:
+                w = e
+            elif c and known(c, r):
+                w = c
+            elif w != w or rough or doubtful(c, r, w):
+                w = exactly(t, w)
         if past:
-            notes["overflow"] = t
-            if w != w:
-                w = _exact_sample(f, names, t)
+            # (the tail of x^4/gamma(x) is no sign of a peak that no sample met)
+            notes["hidden" if special else "overflow"] = t
         return w if past or _m.isfinite(w) else v
     return sample
+
+
+# functions whose values pass the doubles, or are 0 only because they are so small
+_GROWING = {"exp", "sinh", "cosh", "gamma", "factorial", "erfc", "Ei", "beta", "binomial"}
+
+
+def _watch(f, names):
+    """A function of t: whether a part of f is infinite at t or below the normal doubles, or one is tiny and another
+    huge, so that doubles can give a wrong finite value: gamma(x)*exp(x)*x^(-x) is 0 at x = 150, where x^(-x) is, and
+    so is exp(-x)^(1/x) at x = 750. Or whether the rounding of a sum matters more than its size: the sum cancels,
+    (1 + s) - 1, or a function or a large power of it does, log(1 + s) or (1 + s)^(1/s). None for an f whose parts
+    stay among the doubles."""
+    parts, sums, near, powers, seen, todo, grows = [], [], [], [], set(), [f], False
+    while todo:
+        t = todo.pop()
+        if t._s in seen or not t._names():
+            continue
+        seen.add(t._s)
+        op = t._op()
+        if op[0] == "symbol":
+            continue
+        args = [Expression(s) for s in op[1:]]
+        todo.extend(args)
+        if op[0] == "add":
+            sums.append("(%s,)" % ", ".join(_call("pysrc", a._s)[0] for a in args))
+        elif op[0] == "pow" and args[1]._names() and _has_sum(args[0]):
+            powers.append("(%s, %s)" % tuple(_call("pysrc", a._s)[0] for a in args))
+        elif op[0].startswith("fun:") and len(args) == 1 and _has_sum(args[0]):
+            near.append("(%s, %s)" % (_call("pysrc", t._s)[0], _call("pysrc", args[0]._s)[0]))
+        if op[0].startswith("fun:"):
+            grows = grows or op[0][4:] in _GROWING
+        elif op[0] == "pow":
+            grows = grows or bool(args[1]._names()) or abs(complex(args[1])) > 20
+        elif op[0] != "mul":
+            continue
+        parts.append(_call("pysrc", t._s)[0])
+    # (or a constant past the doubles: gamma(200))
+    if not grows and not _re.search(r"\binf\b", _call("pysrc", f._s)[0]):
+        return None
+    values, *others = (eval("lambda _v_%s: (%s)" % (names[0], "".join(p + ", " for p in ps)), dict(_FAST_GLOBALS, inf=_INF))
+                       for ps in (parts, sums, near, powers))
+
+    def loses(t):
+        sums, near, powers = (g(t) for g in others)
+        return (any(abs(sum(s)) < 1e-9 * max(map(abs, s)) for s in sums) or any(abs(v) < 1e-9 * min(abs(a), 1.0) for v, a in near)
+                or any(abs(n) > 1e6 for a, n in powers))
+
+    def watch(t):
+        try:
+            sizes = [abs(v) for v in values(t)]
+        except OverflowError:
+            return "gone"
+        except (ArithmeticError, ValueError, TypeError, NotImplementedError):
+            return False
+        low, high = min(sizes), max(sizes)
+        if not low or high == _INF:
+            return "gone"
+        if low < 2.0 ** -1022 or low < 1e-100 and high > 1e100:
+            return True
+        try:
+            return loses(t)
+        except (ArithmeticError, ValueError, TypeError, NotImplementedError):
+            return False
+    return watch
+
+
+def _has_sum(f):
+    """Whether a sum with a variable is part of f."""
+    op = f._op()
+    return bool(f._names()) and op[0] != "symbol" and (op[0] == "add" or any(_has_sum(Expression(s)) for s in op[1:]))
+
+
+def _exact_callable(f, names):
+    """f as a function of doubles where a constant in it is past them (x*gamma(200) - gamma(201)): from exact values."""
+    symbols = [Expression(_sym_s(n)) for n in names]
+
+    def at(*args):
+        if not all(map(_m.isfinite, args)):
+            raise ValueError("math domain error")
+        v = f.subs({s: _expr(_Fraction(float(t))) for s, t in zip(symbols, args)}).n()
+        try:
+            return float(v)
+        except TypeError:
+            raise ValueError("math domain error") from None
+    return at
 
 
 def _exact_sample(f, names, t):
@@ -10531,8 +11266,8 @@ def _exact_sample(f, names, t):
 
 
 def _infinite_divisor(f, names, principal):
-    """A function of t: whether a divisor in f is infinite at t. A product past the doubles raises no error, and
-    1/oo is 0: e^x/(3 + e^x*(1 + x)) would be 0 at x = 705."""
+    """A function of t: whether a divisor in f is infinite at t ("special" when all of those are special functions).
+    A product past the doubles raises no error, and 1/oo is 0: e^x/(3 + e^x*(1 + x)) would be 0 at x = 705."""
     body = _call("pysrc", f._s)[0]
     bases, i = [], body.find(" ** (-")
     while i >= 0:
@@ -10541,29 +11276,61 @@ def _infinite_divisor(f, names, principal):
         while j > 0 and (depth or body[j - 1] not in "( "):
             j -= 1
             depth += (body[j] == ")") - (body[j] == "(")
-        if "_m." in body[j:i] or "**" in body[j:i]:
+        if any(t in body[j:i] for t in ("_m.", "**", "_sp(", "_gamma(")):
             bases.append(body[j:i])
         i = body.find(" ** (-", i + 1)
     if not bases:
         return lambda t: False
+    special = ["_m." not in b and "**" not in b for b in bases]
     values = _ieee_source("(%s,)" % ", ".join(bases), names, principal)
 
     def hidden(t):
-        for v in values(t):
-            v = getattr(v, "v", v)
-            if _m.isinf(abs(v)):
-                return True
-        return False
+        found = False
+        for v, kind in zip(values(t), special):
+            if _m.isinf(abs(getattr(v, "v", v))):
+                if not kind:
+                    return True
+                found = "special"
+        return found
     return hidden
 
 
 def _wide_callable(f, names):
-    from _sage_quadrature import _wide, _WideMath
+    from _sage_quadrature import _wide, _Wide, _WideMath
     m = _WideMath(_M)
-    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+    env = dict(_FAST_GLOBALS, inf=_Wide(_m.nan), _m=m, _gamma=m.of(_gamma, "gamma"),
+               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf", "erfc", "Ei") and len(v) == 1 else None)(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
     fast = eval("lambda _v_%s: %s" % (names[0], _call("pysrc", f._s)[0]), env)
-    return lambda t: float(fast(_wide(t)))
+
+    def at(t):
+        # (the value, and whether its last digits are noise, which a quadrature would subdivide for)
+        v = _wide(fast(_Wide(t, exact=True)))
+        w = float(v) if v.err < 1e-11 else _m.nan
+        if w != w and _m.isfinite(v.m) and v._top() < -1000:
+            # (few digits are known, but it is tiny: Ei(-740))
+            return _m.ldexp(v.m, max(v.e, -1100)), False
+        if not w and v.m:
+            return _m.copysign(5e-324, v.m), False  # (tiny, not a difference that was lost)
+        return w, v.err > 2e-14 and w != 0
+    return at
+
+
+def _ball_callable(f, names):
+    """f as a function of a double: its value and log2 of a bound of that value's error, NaN when none is found."""
+    from _sage_quadrature import _Ball, _BallMath, _ball, _ball_value
+    m = _BallMath(_M)
+
+    def number(re, im=0.0):
+        raise TypeError("must be real number, not complex")
+
+    env = dict(_FAST_GLOBALS, _literal=_ball, inf=_Ball(_m.nan), _m=m, _gamma=m.of(_gamma, "gamma"),
+               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf", "erfc", "Ei") and len(v) == 1 else None)(*v),
+               _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": number})
+    # (2.0 ** 0.8 would be a rounded double)
+    source = _re.sub(r"(?<![\w\]])\((-?[\d.]+(?:e[-+]?\d+)?)\)", r"_literal(\1)", _call("pysrc", f._s)[0])
+    fast = eval("lambda _v_%s: %s" % (names[0], source), env)
+    return lambda t: _ball_value(fast, t)
 
 
 def _ieee(f, names, principal):
@@ -10576,7 +11343,7 @@ def _ieee(f, names, principal):
 def _ieee_source(body, names, principal):
     from _sage_quadrature import _Double, _DoubleMath
     m = _DoubleMath(_M, principal)
-    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+    env = dict(_FAST_GLOBALS, inf=_INF, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
     fast = eval("lambda %s: %s" % (", ".join("_v_" + n for n in names), body), env)
     return lambda *args: fast(*(_Double(float(t), principal) for t in args))
@@ -11621,6 +12388,9 @@ def _repr_charged(v, path):
     keeps their repr) walked here piece by piece, each piece charged to the
     display's budget before it is added (LIMIT-SHOW87-2); a container
     inside itself is [...], {...} or (...), as repr writes it."""
+    if type(v) in (set, frozenset):
+        from sage_all import _pretty
+        return _charged(_pretty(v, len(path)))
     t = _plain_repr_base(v)
     if t is None:
         return _charged(repr(v))
@@ -11838,8 +12608,18 @@ class _Latex:
         self._macros = macros
 
     def add_to_preamble(self, s):
-        """Add s to the extra LaTeX preamble."""
-        self._preamble += s
+        """Add s to the extra LaTeX preamble, unless it is there already (a
+        notebook cell run again adds nothing).
+
+        EXAMPLES::
+
+            sage: latex.extra_preamble('')
+            sage: latex.add_to_preamble('P'); latex.add_to_preamble('P'); latex.extra_preamble()
+            'P'
+            sage: latex.extra_preamble('')
+        """
+        if s not in self._preamble:
+            self._preamble += s
 
     def extra_preamble(self, s=None):
         """The extra preamble (a string): set it, or (no argument) get it."""

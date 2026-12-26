@@ -11,9 +11,11 @@ import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
 import { fileMode } from "./home";
+import { space3dHere } from "./files";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
+import { placeAt, toPlace } from "./read-place";
 import { loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -34,7 +36,7 @@ type First = {
   /** New chat was clicked, maybe before the last click */
   news?: boolean;
   send: { chat: string; text: string } | null;
-  board?: boolean; memory?: boolean; hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
+  hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
   rows(n: number, shut: boolean): HTMLElement[]; askRows(n: number | null): HTMLElement[];
 };
 const F: First | null = typeof window === "undefined" ? null : ((window as unknown as { __sbFirst?: First }).__sbFirst ?? null);
@@ -43,14 +45,12 @@ const is = (c: string) => document.body.classList.contains(c);
 // ---- taking over
 
 /** The hosts' sections as bars, as many rows as they had, while it isn't known whose the hosts are (page/sidebar.ts). */
-export const blankHosts = () => (F && is("hosts-ask") ? F.hosts : []);
+export const blankHosts = () => (F && is("hosts-ask") && !is("hosts-out") ? F.hosts : []);
 export const blankRows = (n: number, shut: boolean) => F!.rows(n, shut);
-export const blankAsks = () => (F && is("hosts-ask") && F.hosts.length ? F.askRows(F.asks) : []);
+export const blankAsks = () => (F && is("hosts-ask") && !is("hosts-out") && F.hosts.length ? F.askRows(F.asks) : []);
 
-/** Board stays in the side panel as it was, while a board isn't read yet (page/board.ts asks). */
-export const boardWaits = (unread: boolean) => !!F?.board && (unread || is("hosts-ask"));
-/** …and Memory, while it isn't known whose the hosts are (page/memory.ts asks). */
-export const memoryWaits = () => !!F?.memory && is("hosts-ask");
+/** Board is in the side panel from the start, while a board isn't read yet (page/board.ts asks). */
+export const boardWaits = (unread: boolean) => !!F?.next && (unread || is("hosts-ask")) && !is("hosts-out");
 
 let held = !!F?.log; // (the chat of the record is shown, till the page can draw it as it will be)
 /** Whether the chat stays as the first paint has it: its formulas' script is on its way (page/render.ts asks). */
@@ -67,7 +67,7 @@ export function chatHeld() {
 let taking: Promise<unknown> | null = null;
 /** At the chat's very end (what's drawn in its place may be a pixel or two taller). */
 const atEnd = (l: HTMLElement) => l.scrollHeight - l.scrollTop - l.clientHeight <= 3;
-/** Whether the chat was drawn at its end, and the scroll it then had. */
+/** Whether the chat was drawn at its end or its place in this tab, and the scroll it then had. */
 let ended = false, scrolled = -1;
 /** The chat's drawn in the record's place, at the same scroll. */
 function takeChat() {
@@ -79,9 +79,16 @@ function takeChat() {
   renderThread();
   document.body.classList.remove("first-chat");
   const now = !end && at ? renderedNode(at.dataset.was!) : null;
-  if (now) log.scrollTop += now.getBoundingClientRect().top - y; else scrollToEnd(true);
+  if (now) placeAt(at!.dataset.was!, y - top);
+  // (left further up, and gone to its end since: its end; else where it was read in this tab (read-place.ts), or its end)
+  else if (end && was.length && F?.end === undefined) scrollToEnd(true);
+  else toPlace(state.current);
   ended = !now; scrolled = log.scrollTop;
 }
+export const NOT_SENT = "Your message wasn't sent: it's in the box.";
+let said = "";
+/** Whether the page says now that a message sent as it opened wasn't: nothing said after it may leave that out. */
+export const unsentShown = () => !!said && !$("#toast").hidden && $("#toast").textContent === said;
 /** The words typed in the first box, its caret and focus, into the page's own; the click made meanwhile, done. */
 function takeBox() {
   const ta = F!.box;
@@ -102,7 +109,7 @@ function takeBox() {
       newDraft(state.current, words);
       if (!id && !current().entries.length) landed = state.current;
       // (at the address of a chat that's gone another is shown: they're in its box, and only the person sends them)
-      else if (F!.send?.chat === id) { F!.send = null; toast(id ? "That chat isn't here any more. Your message wasn't sent: it's in the box." : "Your message wasn't sent: it's in the box.", 8000); }
+      else if (F!.send?.chat === id) { F!.send = null; toast(said = id ? `That chat isn't here any more. ${NOT_SENT}` : NOT_SENT, 8000); }
     }
   }
   ta.remove();
@@ -118,15 +125,15 @@ function place() {
   // (the box leaves out the blank lines at the ends)
   const off = c && editor.value.trim() && c.text.trim() === editor.value.trim() ? c.text.indexOf(editor.value) : -1;
   if (!c || off < 0) return;
-  editor.focusAt(c.a - off);
-  const f = editor.field;
-  if (f && c.b > c.a) f.setSelectionRange(f.selectionStart, Math.min(f.value.length, f.selectionStart + c.b - c.a));
+  editor.focusAt(c.a - off, c.b - off);
 }
 /** The words for a new chat asked for, till one is made and shown (with hosts it's asked where first; not made then, they
  *  wait for the next one); the new one they are in now; the chats there were before. */
 let fresh = "", landed = "";
 const known = new Set<string>(), began = Date.now();
 const isNew = (id: string) => (isNewHostChat(id) ? parseInt(id.split("-")[1], 36) >= began : !known.has(id) && !isHostChat(id));
+/** The chat shown is the new one asked for: it was there, and nobody has used it (page.ts newInBrowser). */
+export const takenAsNew = () => { known.delete(state.current); };
 function land() {
   if (!fresh || over || !isNew(state.current) || current().entries.length || draftOf !== state.current) return;
   const words = fresh;
@@ -178,6 +185,7 @@ export function firstDraw() {
   if (!F?.next || !uiNext()) {
     // (the classic page after all: nothing of the first paint stays in it)
     if (F) { F.over = true; held = false; F.box?.remove(); for (const n of document.querySelectorAll("#log > .first-was")) n.remove(); }
+    if (F?.next) for (const id of ["side-board", "side-memory"]) $(`#${id}`).hidden = true;
     return;
   }
   ids = state.threads.map((t) => t.id); // (those the record may name: one deleted from here on is at once in none)
@@ -326,7 +334,7 @@ function headShape() {
   return { name: [...who.childNodes].filter((n) => n.nodeType === 3).map((n) => (n as Text).data).join("").trim(), where: who.querySelector("small")?.textContent ?? "" };
 }
 
-let ready = false, stopped = false, timer = 0, wrote = 0, ids: string[] = [];
+let ready = false, stopped = false, /** in the browser's back/forward cache, or shown again from it: a newer page may have kept its own since */ cached = over, timer = 0, wrote = 0, ids: string[] = [];
 const drop = () => { ids = []; try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {} };
 function write() {
   clearTimeout(timer); timer = 0;
@@ -337,7 +345,7 @@ function write() {
     // (whose the hosts are isn't known yet: the record stays as it was)
     if (!rows) return;
     const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on");
-    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, board: !$("#side-board").hidden, memory: !$("#side-memory").hidden, listTop: Math.round($("#side-agents .sec-b").scrollTop) };
+    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
       Object.assign(rec, { chat: id, pane: is("has-artifact"), full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
@@ -358,7 +366,7 @@ function write() {
 const sidebarOff = () => !!document.querySelector("#threads input.trename") || $("#threads").hidden;
 /** Kept again in a moment: a second after a drawing, every five at most while an answer comes. */
 function soon() {
-  if (stopped) return;
+  if (stopped || cached) return;
   // (a chat of the record's is gone: at once it's in no record any more)
   if (ids.length) { const now = new Set(state.threads.map((t) => t.id)); if (ids.some((x) => !now.has(x))) drop(); }
   if (!ready) return;
@@ -366,8 +374,8 @@ function soon() {
 }
 if (F && uiNext()) {
   for (const l of [hooks.threadRender, hooks.sideRender, hooks.headerRender, hooks.paneShown] as (() => void)[][]) l.push(soon);
-  // (after page.ts's own, by which the page has kept what it had)
-  addEventListener("pagehide", write);
+  // (as it goes, into the cache too; nothing after that)
+  addEventListener("pagehide", (e) => { if (!cached) write(); if (e.persisted) cached = true; });
   // (signed out, or somebody else is signed in now, here or in another tab: this page keeps nothing more)
   addEventListener(HOSTS_FORGOTTEN, () => { stopped = true; clearTimeout(timer); drop(); });
 }

@@ -177,28 +177,35 @@ for field in [complex, CC, CDF]:
     collision = field(-1000000, 1)
     assert hash(u) == hash(collision) and not bool(u == collision) and not bool(collision == u)
     equal_keys(log(-1)/(I*pi), field(1))
-    equal_keys(log(2)/log(4), field(0.5))
+    # Sage 10.10: equal, but a rational that is not an integer hashes
+    # apart from the equal floats, so a set keeps both.
+    for c in [log(2)/log(4), SR(1/2), 1/2]:
+        assert keys(c, field(0.5)) == (True, False, None, 2), (c, field)
+        assert keys(field(0.5), c) == (True, False, None, 2), (field, c)
+    equal_keys(log(2)/log(4), 1/2)
     assert not bool(log(2)/log(8) == field(float(1/3)))
-    # Sage 10.10 compares these equal. The nonreal QQbar certificate
-    # hashes by minimal polynomial, so it cannot share the complex key.
+    # Equal in Sage 10.10 too. A Gaussian rational of QQbar hashes as the
+    # equal complex number, so the certificate shares the complex key.
     t = field(0, 3)
-    assert hash(I*u) != hash(t)
-    assert not bool(I*u == t) and not bool(t == I*u)
+    equal_keys(I*u, t)
     for a, b, c in permutations((I*u, QQbar(3*I), t)):
-        assert len({a, b, c}) == 2
+        assert len({a, b, c}) == 1
 # Ordinary algebraic comparisons bypass log certificates in both orders.
-# Sage 10.10 also gives True for the imaginary CDF pair. The rounded
-# third retains the existing CDF coercion (False in Sage 10.10).
-for a, b in [(QQbar(3*I), CDF(0, 3)), (QQbar(1/3), CDF(float(1/3)))]:
-    assert a == b and b == a and not (a != b or b != a)
-for field in [complex, CC]:
-    assert not bool(QQbar(1/3) == field(float(1/3)))
-    assert not bool(QQbar(3*I) == field(0, 3)) and not bool(field(0, 3) == QQbar(3*I))
+# As Sage 10.10: the imaginary pairs are equal, a rounded third isn't 1/3.
+for field in [complex, CC, CDF]:
+    a, b = QQbar(3*I), field(0, 3)
+    assert a == b and b == a and not (a != b or b != a) and hash(a) == hash(b)
+    a, b = QQbar(1/3), field(float(1/3))
+    assert not (a == b or b == a) and a != b and b != a
+a, b = QQbar(1/4), CDF(0.25)
+assert a == b and b == a and not (a != b or b != a)
 for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
     triple(u, v, t)
 for t in [float(4), float(3.5), 3.5, float(3)+float(2)^(-51)]:
     assert not bool(u == t) and not bool(t == u)
-equal_keys(log(2)/log(4), float(0.5))
+# As the complex fields above: equal, with a hash apart (Sage 10.10).
+for t in [float(0.5), 0.5, RDF(0.5), RealField(100)(0.5)]:
+    assert keys(log(2)/log(4), t) == keys(t, log(2)/log(4)) == (True, False, None, 2), t
 # A rounded third differs from the exact ratio, even though Sage 10.10
 # compares them equal at the precision of the real operand.
 assert not bool(log(2)/log(8) == float(1/3))
@@ -211,7 +218,8 @@ for z in [log(6)-log(2)-log(3), log(3+2*sqrt(2))-2*log(1+sqrt(2)),
     triple(3*log(5)+z, log(5)*u, log(5)*v)
 equal_keys(log(6), log(2)+log(3))
 equal_keys(exp(log(6)-log(2)-log(3)), 1)
-equal_keys(log(2)/log(4), Fraction(int(1), int(2)))
+# (Python's Fraction hashes as the float; in Sage 10.10 it is not even equal)
+assert keys(log(2)/log(4), Fraction(int(1), int(2))) == (True, False, None, 2)
 equal_keys(log(6)/log(36), 1/2)
 equal_keys(log(sqrt(2))/log(2), 1/2)
 equal_keys(exp(log(6)-log(2)-log(3)+1), e)
@@ -285,9 +293,9 @@ try:
 except MemoryError as err:
     assert err.need_bytes > err.limit_bytes
 assert forms.decide(large) is None
-# The large term cancels before the proof of the difference. It cannot
-# give these two unsupported keys a new equality.
-assert not bool(large + zero == large)
+# The large term is out of reach of the certificate, but zero vanishes over
+# the logarithms of 2 and 3: one value and one key (Sage 10.10: False).
+equal_keys(large + zero, large)
 # A cached refusal stays with its key if the allowance later increases.
 blocked = log(3+2*sqrt(2))
 other = 2*log(1+sqrt(2))

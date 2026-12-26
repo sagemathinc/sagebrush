@@ -452,7 +452,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
     if sig is not None:
         probe = Lang(sym(name), [(None, xi)] + [(n, v) for n, v in extra])
         try:
-            plan = match(probe, sig, name)
+            plan = match(probe, sig, name, sess.options)
         except RError as err:
             err.call = fun_call
             err.frames = path.frames("lapply", "FUN", "lapply")
@@ -470,6 +470,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
 
 
 def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held):
+    from .apply import called
     from .base import coerce_elt
     from .eval import _named
     columns = []
@@ -481,7 +482,7 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
             actual = _named([(None, part)] + extra, plan)
             seen = len(sess.warnings)
             try:
-                r = sess._apply(f, as_call, actual)
+                r = called(sess, f, as_call, actual)
             except RError as err:
                 if err.call is as_call or err.call is None:
                     err.call = fun_call

@@ -18,6 +18,7 @@ import { handleAdmin, type AdminEnv } from "./admin/server.ts";
 import { handleActive, type ActiveEnv } from "./active.ts";
 import { handleRemote, type RemoteEnv } from "../../remote/server.ts";
 import { handleHostRelay, type HostRelayServerEnv } from "../../hostrelay/server.ts";
+import { handleHostDrive, hostDriveScheduled, type HostDriveEnv } from "../../hostdrive/server.ts";
 import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
 import { shareSession } from "../../fleet/person.ts";
 import { publicSignedWriteRefusal } from "../../share/signer.ts";
@@ -25,6 +26,15 @@ import { publicSignedWriteRefusal } from "../../share/signer.ts";
 // SITE service binding reaches, kept with the route table it enforces in web/cloud/keys; ./prod.ts and ./dev.ts export
 // it from here. The default fetch below never makes its signer context: no request to it reaches SignerGate)
 export { SignerGate } from "../../keys/signer-gate.ts";
+
+/** The answer for a file that isn't here, never kept by a browser: _headers' rules are applied to it as to any other, so
+ *  one asked for while a deploy goes round, at a name kept for good, would stay missing there for good. */
+const missing = (r: Response): Response => {
+  if (r.status !== 404) return r;
+  const headers = new Headers(r.headers);
+  headers.set("Cache-Control", "no-store");
+  return new Response(r.body, { status: 404, statusText: r.statusText, headers });
+};
 
 // Static assets are served before this runs (the atlas isn't served: its pages and data come back later through
 // the site's own publishing; web/atlas stays in the tree).  The share
@@ -62,6 +72,9 @@ export default {
     // its bindings are set)
     const hostRelay = await handleHostRelay(request, env as HostRelayServerEnv, ctx);
     if (hostRelay) return hostRelay;
+    // (hosts' folders saved to the account, web/cloud/hostdrive: /api/drive/v1/*; inert, 404, until its bindings are set)
+    const hostDrive = await handleHostDrive(request, env as HostDriveEnv, ctx);
+    if (hostDrive) return hostDrive;
     // (the fleet, core's web/cloud/fleet: only /api/fleet/v1/*, and inert, 404, until its D1 is bound (cloudflare.config.ts
     // fleetBindings); the person's routes read the site's own session, as fleet/worker.ts does)
     if (url.pathname.startsWith("/api/fleet/v1/") && (env as FleetEnv).FLEET_DB) {
@@ -85,13 +98,13 @@ export default {
     // from the reader's browser (web/gh/source.ts); this Worker never fetches GitHub
     const gh = handleGhPage(request, url, env as any);
     if (gh) return gh;
-    return env.ASSETS.fetch(request);
+    return missing(await env.ASSETS.fetch(request));
   },
   // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune
   // (web/cloud/design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its
   // bindings aren't (the flag, §11), so this changes nothing until sync is bound.
   async scheduled() {
-    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv)]);
+    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv), hostDriveScheduled(env as HostDriveEnv)]);
     // (a failure still fails the run, as Cloudflare's cron status should show, once both have settled)
     const failed = jobs.filter((j): j is PromiseRejectedResult => j.status === "rejected");
     if (failed.length) throw new AggregateError(failed.map((j) => j.reason), "a scheduled job failed");

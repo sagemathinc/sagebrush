@@ -247,7 +247,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/board/blocks.ts :: view :: v.innerHTML = this.o.render(b.src); #0": {
+  "web/board/blocks.ts :: draw :: v.innerHTML = html; #0": {
    "kind": "rich",
    "owner": "phase-4",
    "readers": []
@@ -727,6 +727,10 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/workspace/my-files-keys-ui.ts :: printSheet :: const f = h(\"iframe\", { className: \"mfk-print\", title: \"Recovery sheet\", srcdoc: sheetPage(s) }) as HTMLIFrameElement; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/workspace/persist-probe.ts :: on :: f.srcdoc = `<script src=\"${location.origin}/sagebrush-ipc-probe.js\"><\\/script>`; #0": {
    "kind": "host",
    "owner": "host"
@@ -957,7 +961,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with a host?</h3> #0": {
+  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3></h3> #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1019,12 +1023,17 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/files.ts :: under :: if (ext === \"md\" || ext === \"markdown\") { const d = Object.assign(document.createElement(\"div\"), { className: \"doc board-text\" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; } #0": {
+  "web/agents/page/files.ts :: follow :: if (ext === \"md\" || ext === \"markdown\") { const d = Object.assign(document.createElement(\"div\"), { className: \"doc board-text\" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; } #0": {
    "kind": "rich",
    "owner": "phase-4",
    "readers": []
   },
-  "web/agents/page/location-file.ts :: drawView :: if (isMd) { view.className = \"doc board-text place-view\"; view.innerHTML = md(t); typeset(view); } #0": {
+  "web/agents/page/files.ts :: look :: const view = document.createElement(\"div\"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); }; #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
+  },
+  "web/agents/page/location-file.ts :: drawView :: if (isMd) { view.className = \"doc board-text place-view\"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); } #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
@@ -1107,7 +1116,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host runs Claude Code or Codex for you, on a Linux machine or a Mac of yours. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },

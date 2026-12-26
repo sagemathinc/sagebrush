@@ -182,6 +182,8 @@ const V2_TABLES = [
 ];
 /** The v3 migration's page (LIMIT-SS2B-MIGRATE-1): rows copied in one transaction, and pages a request may do. */
 const MIGRATE_ROWS = 1000;
+/** The clients takenOf names at most. */
+const TAKEN = 200;
 const MIGRATE_PAGES = 4;
 /** A batch row's text fields' bytes, as fieldsBytes counts them (UTF-8). */
 const FIELDS = "coalesce(length(CAST(author AS BLOB)), 0) + coalesce(length(CAST(writer AS BLOB)), 0) + coalesce(length(CAST(device AS BLOB)), 0) + coalesce(length(CAST(admission AS BLOB)), 0)";
@@ -2223,6 +2225,18 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     return { next_cseq: c ? Number(c.next_cseq) : 1, ...(r ? { committed: Number(r.seq) } : {}), head: this.head() };
   }
 
+  /** How many patches the document has taken of each client in its epoch, at most TAKEN clients of them: said to the owner
+   * with the refusal of a document synced in the clear (account.ts pull). */
+  async takenOf(): Promise<Result<{ clients: [string, number][]; more?: true }>> {
+    return attempt(() => this.taken());
+  }
+  private taken(): { clients: [string, number][]; more?: true } {
+    if (!this.exists()) return { clients: [] };
+    this.ensureUpgraded();
+    const rows = this.sql.exec("SELECT client, next_cseq - COALESCE((SELECT MIN(first_cseq) FROM ranges r WHERE r.epoch = c.epoch AND r.client = c.client), 1) AS n FROM clients c WHERE epoch = ? AND next_cseq > 1 ORDER BY client LIMIT ?", this.head().epoch, TAKEN + 1).toArray() as Row[];
+    return { clients: rows.slice(0, TAKEN).map((r) => [String(r.client), Number(r.n)] as [string, number]).filter(([, n]) => n > 0), ...(rows.length > TAKEN ? { more: true as const } : {}) };
+  }
+
   /**
    * Raise `recv_floor` (r9 §5.1, CORR-SS2-4): durable, and it only rises.  A
    * collection at deadline `d` raises it to ≥ d in the transaction that fixes
@@ -2456,8 +2470,9 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     const hold = Number((this.env as { SYNC_TEST_LEASE_HOLD_MS?: string }).SYNC_TEST_LEASE_HOLD_MS);
     if (testMode(this.env) && hold > 0) await new Promise((res) => setTimeout(res, hold));
     if ("error" in l) {
-      // (its lease only ran out while it was quiet, its session live just now: closed to connect again, never as revoked)
-      if (l.error.detail?.lapsed === true && this.exists() && !this.get("deleted") && !this.fencedSession(att.session)) return due();
+      // (its lease only ran out while it was quiet, its session live just now: closed to connect again, never as revoked. Or
+      // the document is no longer served (account.ts notPlain): the ticket it asks for then says so)
+      if ((l.error.detail?.lapsed === true || l.error.code === "unknown_doc") && this.exists() && !this.get("deleted") && !this.fencedSession(att.session)) return due();
       this.end(ws, "this socket's lease ended");
       return false;
     }

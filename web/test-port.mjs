@@ -1,4 +1,4 @@
-// ci: none (imported by other suites, not one itself: web/agents/a14-cases.mjs, web/agents/test-agents-artifacts.mjs)
+// ci: none (imported by other suites, not one itself: web/agents/a14-cases.mjs, web/agents/test-artifacts-kit.mjs)
 // @ts-check
 // Ports for the browser tests, so that any number of test runs can share a
 // machine (the shared test VM runs several CI runs at once): a test's
@@ -38,7 +38,7 @@ function endChrome(entry) {
 }
 /** Every descendant of `pid` (Linux /proc; none where it can't be read).
  * @param {number} pid */
-function descendants(pid) {
+export function descendants(pid) {
   /** @type {Map<number, number[]>} */
   const children = new Map();
   try {

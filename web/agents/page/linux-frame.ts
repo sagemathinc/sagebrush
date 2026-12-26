@@ -13,16 +13,25 @@ import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import type { MessagePictures } from "../../workspace/message-pictures";
+import { pinPlaces, readsOthers, setOthers } from "./may-use";
+import { locations } from "../../workspace/locations";
+import { uiNext } from "./ui-flag";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
+  /** the page's own words to the person, in the chat's turn that runs now (false: none does) */
+  tell(chat: string, text: string): boolean;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
-  showChat(chat: string): void;
+  /** the chat shown, for its menus; null: another agent's is, so they go, and nothing the frame says brings them back */
+  showChat(chat: string | null): void;
   clear(chat: string): void;
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
   running(): string[];
+  /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
+  close(why?: string): void;
+  release(): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -31,10 +40,21 @@ export type LinuxFrameDeps = {
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
   /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
   pictures?(message: string): Promise<MessagePictures> | null;
+  /** what goes to the agent after a message of the person's (their memory: page/global.ts); given: whether it did; afresh:
+   *  the chat's agent starts again with nothing */
+  more?(chat: string, message: string): Promise<string>;
+  given?(chat: string, ok: boolean): void;
+  afresh?(chat: string): void;
   /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
   terminal?(): boolean;
   /** a short notice to the person */
   say?(text: string): void;
+  /** whether anything new may go to an agent now (page/linux-may.ts); release: that has changed */
+  may?(): boolean;
+  /** the frame is made: Linux is this account's from here on */
+  begun?(): void;
+  /** the site says to the frame that it can't be used now (agent-frame-host.ts) */
+  off?(why: "other" | "off" | "out", text: string): void;
 };
 
 // (the pinned versions, as the frame reports them; until it has, the pins it is built with)
@@ -56,9 +76,7 @@ const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 // (forget: a clear the frame hasn't taken yet (asked for with no frame connected): sent before the chat's next turn, and
 //  kept, across reloads, until the frame has taken that turn's prompt)
-type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; wide?: boolean; forget?: number };
-/** Whether this chat's agent may also read the person's computers and Cloud (off unless turned on for the chat). */
-export function readsWide(id: string): boolean { return chatOf(id).wide === true; }
+type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; forget?: number };
 const LAST = "lp-agent";
 function chatOf(id: string): Chat {
   let c: Chat = {};
@@ -66,6 +84,10 @@ function chatOf(id: string): Chat {
   if (!c || typeof c !== "object") c = {};
   if (!isAgent(c.agent)) { let last: string | null = null; try { last = localStorage.getItem(LAST); } catch {} c.agent = isAgent(last) ? last : null; }
   return c;
+}
+/** The agent chosen for a chat, by its short name, whether or not it can be used now (null: none was). */
+export function agentChosen(id: string): string | null {
+  try { const a = okChat(id) ? JSON.parse(localStorage.getItem(`lp-chat-${id}`) ?? "null")?.agent : null; return isAgent(a) ? AGENTS[a].short : null; } catch { return null; }
 }
 function putChat(id: string, c: Chat) { try { if (okChat(id)) localStorage.setItem(`lp-chat-${id}`, JSON.stringify(c)); } catch {} }
 
@@ -99,7 +121,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let shownChat: string | null = null;
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
-  const forget = (id: string, c: Chat) => { if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
+  const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const termBtn = el("button", { id: "lp-term-btn", type: "button", textContent: ">_", title: "Linux in this tab: show the terminal" });
   termBtn.setAttribute("aria-pressed", "false");
@@ -123,13 +145,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     box.toggleAttribute("inert", true);
     document.body.append(box);
     panel = box;
+    d.begun?.();
     host = hostFrame({
       win: window, frame, origin: d.origin, grant: d.grant, call: d.call,
       ready: (v) => { version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
       status: (s) => { termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); },
       show,
+      off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
-      steerLost: () => d.say?.("Your message reached the agent after its turn had ended, so it wasn't delivered: send it again."),
+      ...(d.may ? { may: d.may } : {}),
       unsaid: () => d.say?.("A picture in your message couldn't be shown to the agent, and the message is too long for a line telling it so: send the picture again on its own."),
       lost: () => d.say?.("Linux in this tab restarted: the agent's turn stopped."),
       dropped: (why) => console.warn(`linux frame: ${why}`),
@@ -137,7 +161,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     return host;
   }
   termBtn.onclick = () => {
-    if (d.terminal?.()) return;
+    if (d.terminal?.() || d.may?.() === false) return;
     if (!host) { ensure().terminal(); show(true); return; }
     const on = panel!.classList.contains("min");
     if (on) host.terminal();
@@ -175,11 +199,16 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     putChat(id, c);
     try { localStorage.setItem(LAST, agent); } catch {}
   }
+  /** The chooser that is open, closed with nothing chosen. */
+  let unchoose: (() => void) | null = null;
   function choose(id: string, opts: { history?: boolean; carry?: (on: boolean) => void } = {}): Promise<string | null> {
     return new Promise((done) => {
       const dlg = el("div", { className: "lp-dlg" });
       dlg.setAttribute("role", "dialog");
-      const close = (v: string | null) => { dlg.remove(); done(v); };
+      const close = (v: string | null) => { dlg.remove(); if (unchoose === none) unchoose = null; done(v); };
+      const none = () => close(null);
+      unchoose?.();
+      unchoose = none;
       const box = el("div", { className: "lp-box" });
       const cancel = () => { const b = el("button", { type: "button", textContent: "Cancel" }); b.onclick = () => close(null); return el("div", { className: "lp-row" }, b); };
       const step1 = () => {
@@ -240,15 +269,20 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
     const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
-    // (what it may read: this browser's files; the person's computers and Cloud only if turned on for this chat)
-    const wide = el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." }) as HTMLLabelElement;
-    const cb = el("input") as HTMLInputElement; cb.type = "checkbox"; cb.checked = c.wide === true;
-    cb.onchange = () => { const k = chatOf(id); if (cb.checked) k.wide = true; else delete k.wide; putChat(id, k); };
-    wide.append(cb, " Also read my computers and Cloud");
-    box.replaceChildren(ver, m, e, wide);
+    // (the classic page has no + menu: there, what this chat may read is one checkbox (page/may-use.ts))
+    const wide = uiNext() ? [] : [el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." })];
+    if (wide.length) {
+      const cb = el("input", { type: "checkbox", checked: readsOthers(id, locations().map((l) => l.id)) });
+      cb.onchange = () => { setOthers(id, cb.checked); };
+      wide[0].append(cb, " Also read my computers and Cloud");
+    }
+    box.replaceChildren(ver, m, e, ...wide);
     box.hidden = false;
   }
 
+  // (the turns that run, each by its chat, for tell)
+  const telling = new Map<string, { emit: (d: ChatDraft) => void }>();
+  let told = 0;
   return {
     agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },
     turn(prompt, emit, id) {
@@ -261,9 +295,13 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       // (the chat's agent its own from its first turn: one inherited from the agent last chosen is saved with the chat, so
       //  another chat's later choice never changes it)
       putChat(id, c);
+      pinPlaces(id);
       const h = ensure();
+      // (begun here, not once the frame says so: with the page closed before that, the message has a turn that says it was
+      //  interrupted, and Retry)
+      emit({ type: "turn_started" });
       // (its pictures: those of the person's own message, never of a conversation given before it, below)
-      const pictures = d.pictures?.(prompt) ?? null;
+      const pictures = d.pictures?.(prompt) ?? null, more = d.more?.(id, prompt);
       // (a clear the frame hasn't had: first, on the same port as the turn)
       const forgot = c.forget;
       if (forgot !== undefined) h.clear(id);
@@ -271,18 +309,35 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
       if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
-      const accepted = forgot === undefined && !preamble ? undefined : () => {
+      const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
+        if (more) d.given?.(id, sent);
         const k = chatOf(id);
         if (forgot !== undefined && k.forget === forgot) delete k.forget;
         if (preamble && k.preamble === preamble) delete k.preamble;
         putChat(id, k);
       };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
+      telling.set(id, mine);
+      void t.done.then(over, over);
       return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
     },
+    tell(id, text) {
+      const t = telling.get(id), message = `page-${++told}`;
+      if (!t) return false;
+      t.emit({ type: "message_revised", message, revision: 1 });
+      t.emit({ type: "text_delta", message, revision: 1, text });
+      return true;
+    },
     choose,
-    showChat: (id) => drawOptions(id),
+    showChat(id) {
+      if (id !== null) return drawOptions(id);
+      shownChat = null;
+      // (the line there may be an open model's own: only these menus are taken away)
+      const box = document.getElementById("agent-opts");
+      if (box?.querySelector(":scope > .lp-ver")) { box.replaceChildren(); box.hidden = true; }
+    },
     clear(id) { const c = chatOf(id); delete c.preamble; forget(id, c); putChat(id, c); },
     setPreamble(id, log) {
       const c = chatOf(id);
@@ -292,5 +347,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
     },
     running: busy,
+    release: () => host?.release(),
+    close(why) {
+      host?.close(why); host = null;
+      panel?.remove(); panel = null;
+      unchoose?.();
+      (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();
+      termBtn.remove();
+      const box = document.getElementById("agent-opts");
+      if (box) { box.replaceChildren(); box.hidden = true; }
+    },
   };
 }

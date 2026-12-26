@@ -211,11 +211,21 @@ const suiteTargets = files.filter((file) => suitePaths.some((pattern) => pattern
   }
   return headers(file, text).filter((h) => h.kind === "run").map((h) => h.target);
 });
+// The Agents page with hosts: its suites (`ci: web-hosts.1`) run only in the full tier, and a train is the last run before
+// master, so a train that changes the page, its link to a host, its terminal or the host's program selects the full tier.
+// (web/agents whole: the page is built from all of it. A suite there selects its own job, above, and a .md none; the
+// helpers of host/test are those these suites start. An ordinary pull request keeps its selection)
+const trainFullPaths = [
+  /^web\/agents\/(?!(?:.*\/)?test-[^/]*\.mjs$)(?!.*\.md$)/, /^web\/workspace\/hostlink\/(?!test-[^/]*\.mjs$)/,
+  /^web\/notebook\/remote-terminal(?:-view)?\.[jt]s$/, /^host\/(?:src|test\/stubs)\//, /^host\/test\/(?:client|kit|relay-kit|test-kit)\.mjs$/,
+];
+const headRef = process.env.GITHUB_HEAD_REF ?? "";
+const trainPr = event === "pull_request" && headRef.startsWith("batch/");
 const suiteJobs = new Set(suiteTargets.map((target) => target.split(/[./]/)[0]));
 const suiteGroups = new Set(suiteTargets.filter((target) => target.startsWith("web-browser/")).map((target) => target.slice("web-browser/".length).split(".")[0]));
 const labels = (process.env.CI_PR_LABELS ?? "").split(",").map((label) => label.trim());
 const fullTier = event === "pull_request" &&
-  (labels.includes("full-ci") || matches(fullTierPaths) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
+  (labels.includes("full-ci") || matches(fullTierPaths) || (trainPr && matches(trainFullPaths)) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
 const integrationPush = event === "push" &&
   (ref === "refs/heads/master" || ref.startsWith("refs/heads/track/"));
 // Queue payloads carry no PR labels: a merge group runs the full tier, including every full-ci request.
@@ -306,8 +316,8 @@ const cpythonPaths = [
   /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
-  // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
-  /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel|remote-terminal)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
+  // (web/notebook/test-pair-runner.mjs), and what it imports)
+  /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
   /^src\/wave-policy\.ts$/,
   // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
   /^bench\/core\//,
@@ -457,6 +467,9 @@ const groupSources = { latex: [/^web\/board\/page\.ts$/] };
 const testedBy = (group) => matches(groupSources[group]);
 const webGroups = [
   ["notebook", webRuntime || suiteGroups.has("notebook")],
+  // (the reactive notebook's suites, web/test-reactive*.mjs, about 11 min: their own group beside notebook's, selected as
+  // notebook is, since Dec 25 2026: with them notebook's suites had grown from 14.5 to 23.7 min in two days)
+  ["reactive", webRuntime || suiteGroups.has("reactive")],
   // (background loading's page test, about 2 min: its own group beside notebook's, selected as notebook is, so the
   // notebook group stays inside PR CI's 10 min (#862's run: notebook 632 s, 114 s of it this test))
   ["preload", webRuntime || suiteGroups.has("preload")],
@@ -480,12 +493,14 @@ const webGroups = [
 // the queue's wall time is its longest job).  Board's one job took 17.9 min of a merge_group run (median of 30; its
 // groups board-a 3.2 with the bench 0.7, board-b 5.8, board-c 4.1, board-unit 1.2, preload 1.9), now two of about 8
 // and 9; remote-terminal's 13.1 (remote-preview 8.7, terminal 3.7 with its two rebuilds) two of about 9 and 6, space
-// before terminal; notebook, 10.0, alone, the longest.  Every group is in exactly one job: test/ci-paths.test.ts)
+// before terminal; notebook, 10.0, alone, the longest.  Since Dec 25 2026 the reactive notebook's suites (11.1) are out
+// of notebook's (23.7 with them, 12.6 without) and beside remote-preview, the shortest job (4.8 whole).  Every group is
+// in exactly one job: test/ci-paths.test.ts)
 export const WEB_BUCKETS = [
   ["board", ["board-a", "board-c"]],
   ["board-b", ["board-b", "board-unit", "preload"]],
   ["notebook", ["notebook"]],
-  ["remote-preview", ["remote-preview"]],
+  ["remote-preview", ["reactive", "remote-preview"]],
   ["terminal", ["space", "terminal"]],
   ["latex", ["latex"]],
 ];
@@ -615,8 +630,6 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 const lightKeepsFull = fullTierPaths.filter((re) => !latexBudgetPaths.includes(re));
 // (a train's pull request, a batch/* head, is never light: its run is the full path-selected set that gates the
 // train's merge, the coordinator's decision of Dec 11 2026 below)
-const headRef = process.env.GITHUB_HEAD_REF ?? "";
-const trainPr = event === "pull_request" && headRef.startsWith("batch/");
 const prLight = event === "pull_request" && !trainPr && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci") && !matches(lightKeepsFull);
 // PR CI fast (the checked-in switch .github/pr-ci-fast, exactly "true"; ci.yml's changes job names the file in
 // CI_PR_FAST_FILE, so the replays in test/ci-paths.test.ts, which don't, keep today's selection): an ordinary pull

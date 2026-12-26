@@ -168,14 +168,16 @@ ok(JSON.stringify(Object.keys(JSON.parse(ld.chunks.get(ld.manifest.chunks["mod-l
 // module level is in that one's group (_sage_crystals in _sage_lie's), unless that one is a start's; what isn't a
 // _sage_<x> or sage_<x> module, the sagebrush package say, stays in sage-more)
 const ec = libChunks({ "core.py": "", "sage_all.py": "", "_sage_ec_ff.py": "E = 1\n", "_sage_ec.py": "", "_sage_ec_cubic.py": "", "_sage_lazy.py": "",
-  "_sage_lie.py": "", "_sage_crystals.py": "", "_sage_ff.py": "", "_sage_frac.py": "", "sagebrush/__init__.py": "" },
-  { py: rec({ "py|core": mod("core.py") }), sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_frac": mod("_sage_frac.py") }) }, "b");
+  "_sage_lie.py": "", "_sage_crystals.py": "", "_sage_ff.py": "", "_sage_frac.py": "", "_sage_matrix.py": "", "_sage_free_module.py": "", "sagebrush/__init__.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_frac": mod("_sage_frac.py"), "py|_sage_matrix": mod("_sage_matrix.py") }) }, "b");
 const fe = ec.manifest.files;
 ok(fe["_sage_ec_ff.py"] === "mod-sage-ec-ff", "_sage_ec_ff: mod-sage-ec-ff");
 ok(fe["_sage_ec.py"] === "mod-sage-ec" && fe["_sage_ec_cubic.py"] === "mod-sage-ec-cubic" && fe["_sage_lazy.py"] === "mod-sage-lazy" && fe["sage_all.py"] === "sage" && fe["_sage_frac.py"] === "sage",
   "each Sage domain no start uses a group of its own, sage_all and the start's in sage: " + JSON.stringify(fe));
 ok(fe["_sage_crystals.py"] === "mod-sage-lie" && fe["_sage_lie.py"] === "mod-sage-lie", "_sage_crystals (DEPS: _sage_lie) in _sage_lie's group: " + JSON.stringify(fe));
 ok(fe["_sage_ff.py"] === "mod-sage-ff", "_sage_ff (DEPS: _sage_frac, a start's) a group of its own: " + JSON.stringify(fe));
+ok(fe["_sage_free_module.py"] === "mod-sage-free-module" && fe["_sage_matrix.py"] === "sage" &&
+  !ec.manifest.modes.sage.includes("mod-sage-free-module"), "free modules stay in their own lazy group though they import the matrix module");
 // (Graph imports sage_plot at module level, but keeps its own group: plot()'s users don't fetch it)
 const noStart = { sage: new Set(["_sage_frac.py"]) };
 ok(sageDomainRoot("_sage_graph", noStart, { _sage_graph: ["sage_plot"] }) === "_sage_graph" && sageDomainRoot("_sage_crystals", noStart, { _sage_crystals: ["_sage_lie"] }) === "_sage_lie",
@@ -200,7 +202,7 @@ ok(["ffmat", "ffsub"].every((x) => lz.manifest.files[`_sage_${x}.py`] === `mod-s
 // start fetches a Rill group; and the offline inventory's Rill item owns every rill-* group)
 const rl = libChunks({ "core.py": "", "shared.py": "", "sage_all.py": "", "_sage_shared.py": "", "_rill/__init__.py": "", "_rill/eval.py": "",
   "_rill/stats/lm.py": "", "_rill/base/strings.py": "", "_rill/ggplot2/geom.py": "", "_rill/dplyr/verbs.py": "", "_rill/tibble.py": "",
-  "_rill/data/mtcars.py": "", "_rill/graphics.py": "" }, {
+  "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/spread.py": "", "_rill/median.py": "", "_rill/stats.py": "" }, {
   py: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py") }),
   sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_shared": mod("_sage_shared.py") }),
   rill: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py"), "py|_sage_shared": mod("_sage_shared.py"), "py|_rill": mod("_rill/__init__.py"), "py|_rill.eval": mod("_rill/eval.py") }),
@@ -211,13 +213,35 @@ ok(fr["shared.py"] === "core" && fr["_sage_shared.py"] === "sage", "a file anoth
 ok(fr["_rill/ggplot2/geom.py"] === "rill-ggplot2", "_rill/ggplot2/**: rill-ggplot2");
 ok(fr["_rill/dplyr/verbs.py"] === "rill-dplyr" && fr["_rill/tibble.py"] === "rill-dplyr", "_rill/dplyr/** and _rill/tibble.py: rill-dplyr");
 ok(fr["_rill/data/mtcars.py"] === "rill-data", "_rill/data/**: rill-data");
-ok(["_rill/stats/lm.py", "_rill/base/strings.py", "_rill/graphics.py"].every((f) => fr[f] === "rill-more"), "any other _rill/** file: rill-more");
+ok(fr["_rill/spread.py"] === "rill-stats" && fr["_rill/median.py"] === "rill-stats", "_rill/spread.py and _rill/median.py: rill-stats");
+ok(["_rill/stats/lm.py", "_rill/base/strings.py", "_rill/graphics.py", "_rill/stats.py"].every((f) => fr[f] === "rill-more"), "any other _rill/** file: rill-more");
 ok(!Object.values(fr).includes("mod-rill"), "no file is mod-rill");
 ok(JSON.stringify(rl.manifest.modes.rill) === JSON.stringify(["core", "sage", "rill"]), "Rill's start fetches its start group and the groups it shares, in START_ORDER: " + JSON.stringify(rl.manifest.modes.rill));
 ok(Object.entries(rl.manifest.modes).every(([m, gs]) => m === "rill" || !gs.some((g) => g.startsWith("rill"))), "no other mode's start includes a Rill group: " + JSON.stringify(rl.manifest.modes));
-ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
+ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
 const { itemOfGroup } = await import("./offline-inventory.mts");
-ok(["rill", "rill-more", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
+ok(["rill", "rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
+// (Rill's parts: a folder of _rill/parts/ is a group of its own, and the CLI's family of the same name; the names they
+// give R's start stay in the start's; a folder whose group would be another's, and a part the start imports, are refused)
+{
+  const { familyOf } = await import("../scripts/lazy-lib.mjs");
+  const files = { "core.py": "", "_rill/__init__.py": "", "_rill/adapt.py": "", "_rill/parts/__init__.py": "", "_rill/parts/names/__init__.py": "", "_rill/parts/names/dist_t.py": "",
+    "_rill/parts/dist_t/__init__.py": "", "_rill/parts/dist_t/joined.py": "J = 1\n", "_rill/parts/dist_t/tails/deep.py": "", "_rill/parts/optim/joined.py": "", "_rill/parts/time_series_more/joined.py": "" };
+  const start = ["_rill/__init__.py", "_rill/parts/__init__.py", "_rill/parts/names/__init__.py", "_rill/parts/names/dist_t.py"];
+  const recs = (paths) => ({ py: rec({ "py|core": mod("core.py") }), rill: rec(Object.fromEntries(["core.py", ...paths].map((p) => ["py|" + p, mod(p)]))) });
+  const { manifest } = libChunks(files, recs(start), "b"), f = manifest.files;
+  ok(["__init__.py", "joined.py", "tails/deep.py"].every((p) => f["_rill/parts/dist_t/" + p] === "rill-dist-t") && f["_rill/parts/optim/joined.py"] === "rill-optim", "each part's folder: rill-<part>");
+  ok(f["_rill/parts/time_series_more/joined.py"] === "rill-time-series-more" && familyOf("_rill/parts/time_series_more/joined.py") === "rill-time-series-more", "every _ of a folder's name is a - in its group and its family");
+  ok(start.every((p) => f[p] === "rill") && f["_rill/adapt.py"] === "rill-adapt", "the parts' names: rill, the start's; adapt.py: rill-adapt");
+  ok(!manifest.modes.rill.some((g) => /^rill-/.test(g)), "R's start fetches no part: " + JSON.stringify(manifest.modes.rill));
+  ok(["rill-dist-t", "rill-optim", "rill-adapt"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every part's group");
+  ok(Object.keys(files).filter((p) => /^_rill\/parts\/(?!names\/)[^/]+\//.test(p)).every((p) => familyOf(p) === f[p]) && start.every((p) => familyOf(p) === "rill") && familyOf("_rill/adapt.py") === "rill-adapt",
+    "the CLI's families: each part's own, named as its group; the names Rill's, adapt.py rill-adapt");
+  const refused = (more, paths = start) => { try { libChunks({ ...files, ...more }, recs(paths), "b"); return ""; } catch (e) { return String(e.message); } };
+  for (const folder of ["stats", "more", "data", "dplyr", "ggplot2", "adapt", "a-b", "A", "a__b", "a_"])
+    ok(/can't be a part's folder/.test(refused({ [`_rill/parts/${folder}/joined.py`]: "" })), `a part's folder ${folder} is refused`);
+  ok(/a mode's start imports _rill\/parts\/dist_t\/joined\.py/.test(refused({}, [...start, "_rill/parts/dist_t/joined.py"])), "a part R's start imports is refused");
+}
 // (Sprig's routing, design/sprig-mvp.md §6.1 and §6.4: Sprig's start is checked last, so a file another start uses
 // (Rill's included) stays in theirs; the start's own files are sprig; _sprig/plot.py is sprig-plot and any other
 // _sprig/** file sprig-more, never mod-sprig; no other mode's start fetches a Sprig group; and the offline inventory's
@@ -272,6 +296,8 @@ ok(["sprig", "sprig-more", "sprig-plot"].every((g) => itemOfGroup(g) === "sprig"
 // own group, neither numpy's other lazy files' (mod-numpy) nor, while sci's start doesn't import it, sci's)
 ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-ufunc-loops" && groupOf("numpy/_linalg_complex.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy",
   "numpy._ufunc_loops is mod-numpy-ufunc-loops, numpy's other lazy files mod-numpy");
+// (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: its own group too)
+ok(groupOf("numpy/_random_more.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py", "numpy/random.py"]) }) === "mod-numpy-random-more", "numpy._random_more is mod-numpy-random-more");
 // (matplotlib._colorbar, which a figure's first colorbar imports: apart from matplotlib's other lazy files)
 ok(groupOf("matplotlib/_colorbar.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib-colorbar" && groupOf("matplotlib/_live.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib",
   "matplotlib._colorbar is mod-matplotlib-colorbar, matplotlib's other lazy files mod-matplotlib");

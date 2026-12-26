@@ -546,11 +546,16 @@ def nth_root(n, k, truncate_mode=False):
     k = int(k)
     if k < 1:
         raise ValueError("k=%d must be positive" % k)
+    if k >= 1 << 31:
+        raise OverflowError("the index %d doesn't fit a C int" % k)
     if n < 0 and k % 2 == 0:
         raise ValueError("cannot take even root of negative number")
     a = _b.abs(int(n))
     if a < 2 or k == 1:
         c = a
+    elif k >= a.bit_length():
+        # (1 < a < 2^k; the powers below would be huge)
+        c = 1
     else:
         c = 1 << -(-a.bit_length() // k)
         while True:
@@ -685,6 +690,10 @@ def is_odd(n):
         (True, True, False)
     """
     return n % 2 == 1
+
+
+def prime_to_m_part(n, m):
+    return _sa().prime_to_m_part(n, m)
 
 
 def is_one(n):
@@ -822,4 +831,5 @@ METHODS = {name: globals()[name] for name in (
     "inverse_mod", "powermod", "gcd", "lcm", "xgcd", "mod", "quo_rem", "valuation",
     "euler_phi", "sigma", "moebius", "n", "N", "numerical_approx", "parent",
     "perfect_power", "is_perfect_power", "is_power_of", "divides", "radical", "trial_division", "rational_reconstruction",
+    "prime_to_m_part",
     "floor", "ceil", "round", "squarefree_part", "kronecker")}

@@ -240,16 +240,21 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/ggplot2/**` | `rill-ggplot2` |
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
+  | `_rill/spread.py`, `_rill/median.py` (`var()`, `sd()`, `cov()`, `cor()`, `median()`, each imported at its first call) | `rill-stats` |
+  | what the parts share, `_rill/adapt.py` | `rill-adapt` |
+  | a part's folder, `_rill/parts/<part>/**` | `rill-<part>`, with `-` for `_` |
   | any other `_rill/**` | `rill-more` |
 
-- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all five, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
+- **Parts.** Functions written apart from Rill's core join as parts, each a folder `_rill/parts/<part>/` with a group and a CLI family of its own. R's start has their names only, `_rill/parts/names/<part>.py`; the signatures (`joined.py`) come with the first use of a name and the part's modules with the first call. `_rill/adapt.py` calls them and has the helpers they share. No module of R's start may import a part: `web/lib-chunks.mts` refuses such a build. A part listed in `web/build.ts`'s `ONLINE_ONLY` is in no offline item, and its functions say offline that they need a connection.
+
+- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
 
 ### 6.2 Budget rows and markers
 
 - **New bundles.** A genuinely new measured bundle is authorized by its new `budgets.json` row. Only rows that are actually measured are added:
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-stats`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -316,6 +321,12 @@ For each case, the comparison covers three things, byte for byte:
 ### 7.3 Known differences, enforced both ways (T3)
 
 `rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, …), one line of reason, and the sha256 of **our** current output for that case.
+
+Three classes are for functions written from public documentation (`rill-tests/basis/`), and the test checks each entry against its class (`outsideClass` in `test/rill-corpus-run.ts`):
+
+- `own-words`: both sides are errors, or give the same value with a warning in other words.
+- `own-arithmetic`: the numbers agree to 7 digits, or the case is on a short list where R's numbers left the range of doubles.
+- `refused`: Rill refuses the program. A wrong value is never entered.
 
 A listed case still runs, and the test checks two things:
 
@@ -440,6 +451,7 @@ Every allocation or growth site follows one discipline, a real refusal in every 
 3. **Reserve, then release.** The charge is reserved against the session's allowance before allocating, and released in `finally` when the operation's temporaries die.
    - Where a host can't measure its memory (the browser's JavaScript heap today, as design/matlab.md records), Rill uses fixed, explicit caps instead: per object, per session and per operation's work. They are registered in the limits census and named in the refusal (`_memguard.memory_guard(..., fixed=True)` or `unmeasured=`).
    - Native and Wasm allocations go through the engine's own ledger.
+   - One reading of the host's memory serves the small reservations of a loop: for 1 MiB of them together, or 0.05 seconds. Each reservation the check applies to is compared with that reading less what is open and what was given back since; a refusal always rests on a reading just taken, and so does a reservation above 1 MiB and the next one checked after it. A reservation of up to 1 MiB with nothing else open isn't checked, as before (`_rill/mem.py`).
 4. **The message.** Refusals raise `SagebrushMemoryError` (lib/_memguard.py's one guard type). Rill maps it to R's own allocation-failure message, recorded from the oracle in A1, keeping Sagebrush's detail (need, allowance) on a following line.
 
 **Pins:** the exact boundary, one past it, a product overflow, and Stop during an allocation, which must release its reservation.

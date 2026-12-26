@@ -424,6 +424,16 @@ def _binop(name, rev=False, py=None):
             op = "//" if name == "floor_divide" else "%"
             raise TypeError(f"unsupported operand type(s) for {op}: '{a}' and '{b}'")
         if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
+            if not rev and _np.is_rational(other):
+                # (a Sage Rational: as the NumPy scalar its array of no dimensions holds)
+                r = _np.scalar_rational(name, self, other)
+                if r is not None:
+                    return r
+                if isinstance(self, (float, complex)):
+                    return getattr(array(self), py or "__mul__")(_np.rational_operand(other))
+                # (an integer past int64: an object, its own operator beside Python's int)
+                r = pyop(_plain(self), other)
+                return bool_(r) if compares else r
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
             no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
@@ -460,6 +470,8 @@ def _arith(cls):
     rfd, rrm = _binop("floor_divide", True, "__rfloordiv__"), _binop("remainder", True, "__rmod__")
     def divmod_(f, g, rev=False):
         def h(self, o):
+            if not rev and type(o) not in _NO_HOOK and _np.is_rational(o):
+                return _np.scalar_rational("divmod", self, o)
             r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
             if r is not NotImplemented:
                 return r
@@ -1173,7 +1185,7 @@ def can_cast(from_, to, casting="safe"):
     elif isinstance(casting, str):
         mode = str.__str__(casting)
     else:
-        raise TypeError("casting must be str, not %s" % type(casting).__name__)
+        raise TypeError("casting must be str, not %s" % ("numpy.ndarray" if type(casting) is ndarray else type(casting).__name__))
     if mode not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     casting = mode
@@ -1481,7 +1493,7 @@ def _check_like(like):
     from _pyjs_types import lookup
     if lookup(type(like), "__array_function__")[0]:
         raise NotImplementedError("__array_function__ (NEP 18) is not supported yet")
-    if not isinstance(like, ndarray):
+    if not isinstance(like, (ndarray, _matrix_type)):
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
 
 
@@ -1667,6 +1679,9 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
             elif dtype.kind in "biufc":
                 # (an empty array reads no value)
                 fill_value = 0 if 0 in dims else _np.array(fill_value, dtype)
+    if given and dtype.kind == "U" and _np.is_rational(fill_value):
+        # (a Sage Rational: the text NumPy's array of it holds, '0.5'; an array with no elements reads no value)
+        fill_value = "" if 0 in dims else _np.array(fill_value, dtype).item()
     if given and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray, generic)) \
             and (isinstance(fill_value, dict) or not hasattr(type(fill_value), "__getitem__")) \
             and not hasattr(fill_value, "__array__") and dtype.kind in ("U", "S"):
@@ -2389,11 +2404,11 @@ _FROMITER_NO_ARG = object()
 
 
 def _fromiter_like(like, args):
-    """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray), else the result of like's
-    __array_function__, or NumPy's TypeError for a like without one"""
+    """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray or a matrix), else the
+    result of like's __array_function__, or NumPy's TypeError for a like without one"""
     f = getattr(type(like), "__array_function__", None)
     if f is None:
-        if isinstance(like, ndarray):
+        if isinstance(like, (ndarray, _matrix_type)):
             return NotImplemented
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
     r = f(like, fromiter, (type(like),), args, {})
@@ -3001,6 +3016,8 @@ class ufunc:
         # whose boolean inputs need conversion.
         self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
                                        "floor_divide", "remainder")
+        # (a plain function of one operand: its kernel, looked up once)
+        self._one = getattr(_np, "u_" + self._op, None) if nin == 1 and self._plain else None
 
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
@@ -3012,7 +3029,7 @@ class ufunc:
         if bare and self._plain and len(args) == self.nin:
             # (the plain call: straight to the loop, whose kernel answers NotImplemented where an operand overrides,
             # NEP 13, so that its __array_ufunc__ answers)
-            r = self._apply(args, True)
+            r = self._apply(args, True) if self._one is None else self._one(args[0], False, True, "K")
             if r is NotImplemented:
                 r = _call_override(self, args, _omitted, _omitted, _omitted, _omitted, _omitted, kw)
                 if r is not _NOOVR:
@@ -6628,13 +6645,35 @@ def atleast_3d(*arys):
 
 def concatenate(arrays, axis=0, out=None, dtype=None, *, casting="same_kind"):
     arrays = list(arrays)
-    if out is None and dtype is None and casting == "same_kind":
+    if out is None and dtype is None and type(casting) is str and casting == "same_kind":
         return _np.concatenate(arrays, _axis_arg(axis))
     return _concatenate_to(arrays, _axis_arg(axis), out, dtype, casting)
 
 
+def _joined_shape(arrays, axis):
+    if axis is None and arrays:
+        return (_builtins.sum([a.size for a in arrays]),)
+    first = arrays[0].shape if arrays else ()
+    nd = len(first)
+    if nd and -nd <= axis < nd:
+        axis %= nd
+        before, after, n = first[:axis], first[axis + 1:], 0
+        for a in arrays:
+            s = a.shape
+            if len(s) != nd or s[:axis] != before or s[axis + 1:] != after:
+                break
+            n += s[axis]
+        else:
+            return before + (n,) + after
+    # (they do not fit: joining them raises the error)
+    return _np.concatenate([broadcast_to(False, a.shape) for a in arrays], axis).shape
+
+
 def _concatenate_to(arrays, axis, out, dtype, casting):
-    can_cast(bool_, bool_, casting)  # (its errors for the mode)
+    same_kind = type(casting) is str and casting == "same_kind"
+    if not same_kind:
+        can_cast(bool_, bool_, casting)  # (its errors for the mode)
+        casting = bytes.decode(casting, "latin-1") if isinstance(casting, bytes) else str.__str__(casting)
     if out is not None:
         if dtype is not None:
             raise TypeError("concatenate() only takes `out` or `dtype` as an argument, but both were provided.")
@@ -6646,7 +6685,7 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
         to = r.dtype
     else:
         # (the shapes are checked first, then out, then the casts)
-        shape = _np.concatenate([broadcast_to(False, a.shape) for a in arrays], axis).shape
+        shape = _joined_shape(arrays, axis)
         if out is not None:
             if axis is None and out.ndim != 1:
                 raise ValueError("Output array must be 1D")
@@ -6656,6 +6695,8 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
                 raise ValueError("Output array is the wrong " + ("size" if axis is None else "shape"))
         r, to = None, _np_dtype(dtype) if out is None else out.dtype
     for a in arrays:
+        if a.dtype == to or (same_kind and _KIND_RANK.get(a.dtype.kind, 9) <= _KIND_RANK.get(to.kind, -1)):
+            continue
         if a.dtype.kind == "O" and to.kind == "U" and not to.itemsize:
             raise TypeError("cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.")
         if not can_cast(a.dtype, to, casting):
@@ -6663,7 +6704,7 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
     if r is None:
         # (each operand by itself: a common type would have made the ints beside floats 1.0 before they are strings)
         native = to if to.isnative else to.newbyteorder("=")
-        r = _np.concatenate([a.astype(native, copy=False) for a in arrays], axis)
+        r = _np.concatenate([a if a.dtype == native else a.astype(native, copy=False) for a in arrays], axis)
         if native is not to:
             r = r.astype(to)
     return _out(r, out)

@@ -1,0 +1,360 @@
+u^1.00000000000000e-14 -> TypeError
+a^1.00000000000000e-14 -> TypeError
+matrix^1.00000000000000e-14 -> TypeError
+u^2.00000000000010 -> TypeError
+a^2.00000000000010 -> TypeError
+matrix^2.00000000000010 -> TypeError
+u^1.00000000000012e12 -> TypeError
+a^1.00000000000012e12 -> TypeError
+matrix^1.00000000000012e12 -> TypeError
+u^2.00000000000000 -> u^2
+a^2.00000000000000 -> a + 4
+matrix^2.00000000000000 -> [2]
+u^2 -> u^2
+a^2 -> a + 4
+matrix^2 -> [2]
+u^0x2 -> u^2
+a^0x2 -> ValueError
+matrix^0x2 -> [2]
+unit group None -> TypeError
+unit group 2 -> TypeError
+unit group 0x2 -> TypeError
+unit group 2 -> f0^2
+Weyl group None -> TypeError
+Weyl group 0x2 -> TypeError
+GF(7)(3)^None -> 1
+u^None -> 1
+gcd [x, x + 7, 0] -> x
+lcm [x, x + 7, 0] -> 0
+xgcd [x, x + 7, 0] -> (x, 0, 1, 0)
+gcd parent [x, x + 7, 0] -> Univariate Polynomial Ring in x over Finite Field of size 7
+gcd [x, 0, x + 7] -> x
+lcm [x, 0, x + 7] -> 0
+xgcd [x, 0, x + 7] -> (x, 0, 0, 1)
+gcd parent [x, 0, x + 7] -> Univariate Polynomial Ring in x over Finite Field of size 7
+gcd [0, x, x + 7] -> x
+lcm [0, x, x + 7] -> 0
+xgcd [0, x, x + 7] -> (x, 0, 0, 1)
+gcd parent [0, x, x + 7] -> Univariate Polynomial Ring in x over Finite Field of size 7
+gcd [6, 10, 0] -> 1
+lcm [6, 10, 0] -> 0
+xgcd [6, 10, 0] -> (1, 6, 0, 0)
+gcd parent [6, 10, 0] -> Finite Field of size 7
+gcd [2, 3, 3] -> 1
+lcm [2, 3, 3] -> 1
+xgcd [2, 3, 3] -> (1, 4, 0, 0)
+gcd parent [2, 3, 3] -> Finite Field of size 7
+gcd [u + 1, u, 3] -> 1
+lcm [u + 1, u, 3] -> u^2 + u
+xgcd [u + 1, u, 3] -> (1, 0, 0, 5)
+gcd parent [u + 1, u, 3] -> Univariate Polynomial Ring in u over Finite Field of size 7
+gcd [x + 1, x + 1, 2] -> 1
+lcm [x + 1, x + 1, 2] -> x + 1
+xgcd [x + 1, x + 1, 2] -> (1, 0, 0, 4)
+gcd parent [x + 1, x + 1, 2] -> Univariate Polynomial Ring in x over Finite Field of size 7
+Integer Ring(4)^(-1/2) -> TypeError
+Integer Ring(4)^(-3/2) -> TypeError
+Integer Ring(4)^(-1/3) -> ValueError
+Integer Ring(4)^(2/3) -> ValueError
+Integer Ring(8)^(-1/2) -> ValueError
+Integer Ring(8)^(-3/2) -> ValueError
+Integer Ring(8)^(-1/3) -> TypeError
+Integer Ring(8)^(2/3) -> (4, True)
+Integer Ring(1)^(-1/2) -> (1, True)
+Integer Ring(1)^(-3/2) -> (1, True)
+Integer Ring(1)^(-1/3) -> (1, True)
+Integer Ring(1)^(2/3) -> (1, True)
+Integer Ring(0)^(-1/2) -> ZeroDivisionError
+Integer Ring(0)^(-3/2) -> ZeroDivisionError
+Integer Ring(0)^(-1/3) -> ZeroDivisionError
+Integer Ring(0)^(2/3) -> (0, True)
+Integer Ring(-8)^(-1/2) -> ValueError
+Integer Ring(-8)^(-3/2) -> ValueError
+Integer Ring(-8)^(-1/3) -> TypeError
+Integer Ring(-8)^(2/3) -> (4, True)
+Rational Field(4)^(-1/2) -> (1/2, True)
+Rational Field(4)^(-3/2) -> (1/8, True)
+Rational Field(4)^(-1/3) -> ValueError
+Rational Field(4)^(2/3) -> ValueError
+Rational Field(8)^(-1/2) -> ValueError
+Rational Field(8)^(-3/2) -> ValueError
+Rational Field(8)^(-1/3) -> (1/2, True)
+Rational Field(8)^(2/3) -> (4, True)
+Rational Field(1)^(-1/2) -> (1, True)
+Rational Field(1)^(-3/2) -> (1, True)
+Rational Field(1)^(-1/3) -> (1, True)
+Rational Field(1)^(2/3) -> (1, True)
+Rational Field(0)^(-1/2) -> ZeroDivisionError
+Rational Field(0)^(-3/2) -> ZeroDivisionError
+Rational Field(0)^(-1/3) -> ZeroDivisionError
+Rational Field(0)^(2/3) -> (0, True)
+Rational Field(-8)^(-1/2) -> ValueError
+Rational Field(-8)^(-3/2) -> ValueError
+Rational Field(-8)^(-1/3) -> (-1/2, True)
+Rational Field(-8)^(2/3) -> (4, True)
+(x^2)^(-1/2) -> 1/x
+(x^30000)^(1/3) -> x^10000
+(4*q^20000 + 8*q^20001 + 4*q^20002)^(1/2) -> 2*q^10001 + 2*q^10000
+Weyl group 0.318*pi -> TypeError
+GF(7)(3)^(0.318*pi) -> TypeError
+sandpile 0x2 -> TypeError
+ZZ(3) -> 3
+ZZ[x](3) -> 3
+ZZ(0) -> 0
+ZZ[x](0) -> 0
+ZZ(5) -> 5
+ZZ[x](5) -> 5
+ZZ(3) -> 3
+ZZ[x](3) -> 3
+ZZ(3) -> 3
+ZZ[x](3) -> 3
+ZZ(3) -> 3
+ZZ[x](3) -> 3
+Integer Ring(1/2) -> TypeError
+Rational Field(1/2) -> 1/2
+Univariate Polynomial Ring in x over Integer Ring(1/2) -> TypeError
+Univariate Polynomial Ring in q over Rational Field(1/2) -> 1/2
+Integer Ring(3/2) -> TypeError
+Rational Field(3/2) -> 3/2
+Univariate Polynomial Ring in x over Integer Ring(3/2) -> TypeError
+Univariate Polynomial Ring in q over Rational Field(3/2) -> 3/2
+Integer Ring(2) -> 2
+Rational Field(2) -> 2
+Univariate Polynomial Ring in x over Integer Ring(2) -> 2
+Univariate Polynomial Ring in q over Rational Field(2) -> 2
+Integer Ring(1) -> 1
+Rational Field(1) -> 1
+Univariate Polynomial Ring in x over Integer Ring(1) -> 1
+Univariate Polynomial Ring in q over Rational Field(1) -> 1
+Integer Ring(s) -> TypeError
+Rational Field(s) -> TypeError
+Univariate Polynomial Ring in x over Integer Ring(s) -> TypeError
+Univariate Polynomial Ring in q over Rational Field(s) -> TypeError
+QQ[x](GF(49)(3)) -> 3
+QQ[x]([1, 3]) -> TypeError
+ZZ[x]([1, 3]) -> 3*x + 1
+QQ[x]((1, 3)) -> TypeError
+ZZ[x]((1, 3)) -> 3*x + 1
+QQ[x]({0: 1, 1: 3}) -> TypeError
+ZZ[x]({0: 1, 1: 3}) -> 3*x + 1
+QQ[x]([1, 5]) -> TypeError
+ZZ[x]([1, 5]) -> 5*x + 1
+QQ[x]((1, 5)) -> TypeError
+ZZ[x]((1, 5)) -> 5*x + 1
+QQ[x]({0: 1, 1: 5}) -> TypeError
+ZZ[x]({0: 1, 1: 5}) -> 5*x + 1
+QQ[x]([1, 3]) -> 3*q + 1
+ZZ[x]([1, 3]) -> 3*x + 1
+QQ[x]((1, 3)) -> 3*q + 1
+ZZ[x]((1, 3)) -> 3*x + 1
+QQ[x]({0: 1, 1: 3}) -> 3*q + 1
+ZZ[x]({0: 1, 1: 3}) -> 3*x + 1
+QQ[x]([1, 3]) -> 3*q + 1
+ZZ[x]([1, 3]) -> 3*x + 1
+QQ[x]((1, 3)) -> 3*q + 1
+ZZ[x]((1, 3)) -> 3*x + 1
+QQ[x]({0: 1, 1: 3}) -> 3*q + 1
+ZZ[x]({0: 1, 1: 3}) -> 3*x + 1
+QQ[x](GF(49)(u, v)(3)) -> TypeError
+is_square Univariate Polynomial Ring in x over Finite Field of size 7 0 -> True
+is_square Frac 0 -> True
+is_square Univariate Polynomial Ring in x over Finite Field of size 7 1 -> True
+is_square Frac 1 -> True
+is_square Univariate Polynomial Ring in x over Finite Field of size 7 2 -> True
+is_square Frac 2 -> True
+is_square Univariate Polynomial Ring in x over Finite Field of size 7 3 -> False
+is_square Frac 3 -> False
+is_square Univariate Polynomial Ring in x over Finite Field of size 7 4 -> True
+is_square Frac 4 -> True
+is_square Univariate Polynomial Ring in x over Finite Field of size 7 6 -> False
+is_square Frac 6 -> False
+is_square Univariate Polynomial Ring in x over Finite Field of size 7 -1 -> False
+is_square Frac -1 -> False
+is_square Multivariate Polynomial Ring in s, t over Finite Field of size 7 0 -> True
+is_square Frac 0 -> True
+is_square Multivariate Polynomial Ring in s, t over Finite Field of size 7 1 -> True
+is_square Frac 1 -> True
+is_square Multivariate Polynomial Ring in s, t over Finite Field of size 7 2 -> True
+is_square Frac 2 -> True
+is_square Multivariate Polynomial Ring in s, t over Finite Field of size 7 3 -> False
+is_square Frac 3 -> False
+is_square Multivariate Polynomial Ring in s, t over Finite Field of size 7 4 -> True
+is_square Frac 4 -> True
+is_square Multivariate Polynomial Ring in s, t over Finite Field of size 7 6 -> False
+is_square Frac 6 -> False
+is_square Multivariate Polynomial Ring in s, t over Finite Field of size 7 -1 -> False
+is_square Frac -1 -> False
+is_square Univariate Polynomial Ring in x over Finite Field in a of size 7^2 0 -> True
+is_square Frac 0 -> True
+is_square Univariate Polynomial Ring in x over Finite Field in a of size 7^2 1 -> True
+is_square Frac 1 -> True
+is_square Univariate Polynomial Ring in x over Finite Field in a of size 7^2 2 -> True
+is_square Frac 2 -> True
+is_square Univariate Polynomial Ring in x over Finite Field in a of size 7^2 3 -> True
+is_square Frac 3 -> True
+is_square Univariate Polynomial Ring in x over Finite Field in a of size 7^2 4 -> True
+is_square Frac 4 -> True
+is_square Univariate Polynomial Ring in x over Finite Field in a of size 7^2 6 -> True
+is_square Frac 6 -> True
+is_square Univariate Polynomial Ring in x over Finite Field in a of size 7^2 -1 -> True
+is_square Frac -1 -> True
+is_square Univariate Polynomial Ring in x over Rational Field 0 -> True
+is_square Frac 0 -> True
+is_square Univariate Polynomial Ring in x over Rational Field 1 -> True
+is_square Frac 1 -> True
+is_square Univariate Polynomial Ring in x over Rational Field 2 -> False
+is_square Frac 2 -> False
+is_square Univariate Polynomial Ring in x over Rational Field 3 -> False
+is_square Frac 3 -> False
+is_square Univariate Polynomial Ring in x over Rational Field 4 -> True
+is_square Frac 4 -> True
+is_square Univariate Polynomial Ring in x over Rational Field 6 -> False
+is_square Frac 6 -> False
+is_square Univariate Polynomial Ring in x over Rational Field -1 -> False
+is_square Frac -1 -> False
+is_square Multivariate Polynomial Ring in s, t over Rational Field 0 -> True
+is_square Frac 0 -> True
+is_square Multivariate Polynomial Ring in s, t over Rational Field 1 -> True
+is_square Frac 1 -> True
+is_square Multivariate Polynomial Ring in s, t over Rational Field 2 -> False
+is_square Frac 2 -> False
+is_square Multivariate Polynomial Ring in s, t over Rational Field 3 -> False
+is_square Frac 3 -> False
+is_square Multivariate Polynomial Ring in s, t over Rational Field 4 -> True
+is_square Frac 4 -> True
+is_square Multivariate Polynomial Ring in s, t over Rational Field 6 -> False
+is_square Frac 6 -> False
+is_square Multivariate Polynomial Ring in s, t over Rational Field -1 -> False
+is_square Frac -1 -> False
+is_square Univariate Polynomial Ring in x over Integer Ring 0 -> True
+is_square Frac 0 -> True
+is_square Univariate Polynomial Ring in x over Integer Ring 1 -> True
+is_square Frac 1 -> True
+is_square Univariate Polynomial Ring in x over Integer Ring 2 -> False
+is_square Frac 2 -> False
+is_square Univariate Polynomial Ring in x over Integer Ring 3 -> False
+is_square Frac 3 -> False
+is_square Univariate Polynomial Ring in x over Integer Ring 4 -> True
+is_square Frac 4 -> True
+is_square Univariate Polynomial Ring in x over Integer Ring 6 -> False
+is_square Frac 6 -> False
+is_square Univariate Polynomial Ring in x over Integer Ring -1 -> False
+is_square Frac -1 -> False
+is_square Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 -> True
+is_square Frac 0 -> True
+is_square Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 -> True
+is_square Frac 1 -> True
+is_square Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 2 -> True
+is_square Frac 2 -> True
+is_square Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 3 -> False
+is_square Frac 3 -> False
+is_square Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 4 -> True
+is_square Frac 4 -> True
+is_square Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 6 -> False
+is_square Frac 6 -> False
+is_square Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? -1 -> False
+is_square Frac -1 -> False
+is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precision 0 -> True
+is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precision 1 -> True
+is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precision 2 -> True
+is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precision 3 -> True
+is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precision 4 -> True
+is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precision 6 -> True
+is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precision -1 -> False
+Univariate Polynomial Ring in x over Finite Field of size 7 0 True True
+Univariate Polynomial Ring in x over Finite Field of size 7 2 True True
+Univariate Polynomial Ring in x over Finite Field of size 7 3 False None
+Univariate Polynomial Ring in x over Finite Field of size 7 4 True True
+Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 0 True True
+Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 2 True True
+Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 3 False None
+Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 4 True True
+Multivariate Polynomial Ring in s, t over Finite Field of size 7 0 True True
+Multivariate Polynomial Ring in s, t over Finite Field of size 7 2 True True
+Multivariate Polynomial Ring in s, t over Finite Field of size 7 3 False None
+Multivariate Polynomial Ring in s, t over Finite Field of size 7 4 True True
+Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 0 True True
+Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 2 True True
+Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 3 False None
+Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 4 True True
+Univariate Polynomial Ring in x over Finite Field in a of size 7^2 0 True True
+Univariate Polynomial Ring in x over Finite Field in a of size 7^2 2 True True
+Univariate Polynomial Ring in x over Finite Field in a of size 7^2 3 True True
+Univariate Polynomial Ring in x over Finite Field in a of size 7^2 4 True True
+Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2 0 True True
+Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2 2 True True
+Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2 3 True True
+Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2 4 True True
+Univariate Polynomial Ring in x over Rational Field 0 True True
+Univariate Polynomial Ring in x over Rational Field 2 False None
+Univariate Polynomial Ring in x over Rational Field 3 False None
+Univariate Polynomial Ring in x over Rational Field 4 True True
+Fraction Field of Univariate Polynomial Ring in x over Rational Field 0 True True
+Fraction Field of Univariate Polynomial Ring in x over Rational Field 2 False None
+Fraction Field of Univariate Polynomial Ring in x over Rational Field 3 False None
+Fraction Field of Univariate Polynomial Ring in x over Rational Field 4 True True
+Multivariate Polynomial Ring in s, t over Rational Field 0 True True
+Multivariate Polynomial Ring in s, t over Rational Field 2 False None
+Multivariate Polynomial Ring in s, t over Rational Field 3 False None
+Multivariate Polynomial Ring in s, t over Rational Field 4 True True
+Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 0 True True
+Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 2 False None
+Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 3 False None
+Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 4 True True
+Cyclotomic Field of order 3 and degree 2(1.50000000000000) -> 3/2
+1.50000000000000 in -> True
+Cyclotomic Field of order 3 and degree 2(1.12500000000000) -> 9/8
+1.12500000000000 in -> True
+Cyclotomic Field of order 3 and degree 2(0.100000000000000) -> 1/10
+0.100000000000000 in -> True
+Cyclotomic Field of order 3 and degree 2(2.00000000000000) -> 2
+2.00000000000000 in -> True
+Cyclotomic Field of order 8 and degree 4(1.50000000000000) -> 3/2
+1.50000000000000 in -> True
+Cyclotomic Field of order 8 and degree 4(1.12500000000000) -> 9/8
+1.12500000000000 in -> True
+Cyclotomic Field of order 8 and degree 4(0.100000000000000) -> 1/10
+0.100000000000000 in -> True
+Cyclotomic Field of order 8 and degree 4(2.00000000000000) -> 2
+2.00000000000000 in -> True
+Number Field in a with defining polynomial x^2 + 1 with a = 1*I(1.50000000000000) -> 3/2
+1.50000000000000 in -> True
+Number Field in a with defining polynomial x^2 + 1 with a = 1*I(1.12500000000000) -> 9/8
+1.12500000000000 in -> True
+Number Field in a with defining polynomial x^2 + 1 with a = 1*I(0.100000000000000) -> 1/10
+0.100000000000000 in -> True
+Number Field in a with defining polynomial x^2 + 1 with a = 1*I(2.00000000000000) -> 2
+2.00000000000000 in -> True
+Number Field in c with defining polynomial q^3 - 2 with c = 1.259921049894873?(1.50000000000000) -> 3/2
+1.50000000000000 in -> True
+Number Field in c with defining polynomial q^3 - 2 with c = 1.259921049894873?(1.12500000000000) -> 9/8
+1.12500000000000 in -> True
+Number Field in c with defining polynomial q^3 - 2 with c = 1.259921049894873?(0.100000000000000) -> 1/10
+0.100000000000000 in -> True
+Number Field in c with defining polynomial q^3 - 2 with c = 1.259921049894873?(2.00000000000000) -> 2
+2.00000000000000 in -> True
+zeta5 -> zeta5
+cos 5 -> -1/2*zeta5^3 - 1/2*zeta5^2 - 1/2
+zeta7 -> zeta7
+cos 7 -> -1/2*zeta7^5 - 1/2*zeta7^4 - 1/2*zeta7^3 - 1/2*zeta7^2 - 1/2
+zeta8 -> zeta8
+cos 8 -> -1/2*zeta8^3 + 1/2*zeta8
+zeta12 -> zeta12
+cos 12 -> -1/2*zeta12^3 + zeta12
+zeta23 -> zeta23
+cos 23 -> -1/2*zeta23^21 - 1/2*zeta23^20 - 1/2*zeta23^19 - 1/2*zeta23^18 - 1/2*zeta23^17 - 1/2*zeta23^16 - 1/2*zeta23^15 - 1/2*zeta23^14 - 1/2*zeta23^13 - 1/2*zeta23^12 - 1/2*zeta23^11 - 1/2*zeta23^10 - 1/2*zeta23^9 - 1/2*zeta23^8 - 1/2*zeta23^7 - 1/2*zeta23^6 - 1/2*zeta23^5 - 1/2*zeta23^4 - 1/2*zeta23^3 - 1/2*zeta23^2 - 1/2
+gcd(1/2, 6) -> (1, True)
+lcm(1/2, 6) -> (3, True)
+radical(Mod(0, 6)) -> TypeError
+radical(Mod(0, 7)) -> 0
+euler_phi(GF(7)(3)) -> PariError
+euler_phi(GF(7)(0)) -> 0
+lcm(Mod(3, 7), u + 1) -> u + 1
+lcm(Mod(3, 7), None) -> TypeError
+xgcd(Mod(2, 6), x + 1) -> AttributeError
+xgcd(u^2 + 2*u + 1, None) -> TypeError
+xgcd(x + 1, None) -> TypeError
+xgcd(q + 1, None) -> TypeError
+xgcd(3, None) -> TypeError
+xgcd(3, None) -> TypeError
+valuation(Mod(3, 7), None) -> ValueError

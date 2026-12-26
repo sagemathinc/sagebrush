@@ -3,7 +3,8 @@
 // log line has a credential, a folder or a program's output.
 //   bun host/test/test-accounts.mjs
 // ci: checks.1 order=76 runner=bun
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import "../../web/own-home.mjs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
@@ -320,7 +321,26 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const had = K.chats.codex.running(x.id);
   await K.accounts.signOut("codex", "default");
   ok(had && !K.chats.codex.running(x.id), "signing out of Codex ends its idle processes too");
+  // (signed in again, with another account say, while a chat's process has the one before in memory)
   signInAt(join(defaults, "codex"));
+  const again = async (text) => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `a${n}`, text }); await until(() => K.chats.isRunning(x.id) && K.chats.codex.running(x.id)); return () => until(() => finished(K.chats.get(x.id)) > n); };
+  await (await again("hello"))();
+  const idle = K.chats.codex.running(x.id), ends = await again("slow work");
+  await K.accounts.refresh("codex", "default");
+  ok(idle && !K.chats.codex.running(x.id) && K.chats.isRunning(x.id), "a sign-in's terminal ended, and it's signed in: the processes from before it are let go, one at work once its turn ends");
+  await ends();
+  ok(completed(K.chats.get(x.id)), "…which goes through");
+  // (the next message may come before the program has said who is signed in, or that can't be found out)
+  const as = (who) => writeFileSync(join(process.env.HOME, ".codex", "stub-signin"), who), says = (who) => JSON.stringify(K.chats.get(x.id).after(0, 1e9)).includes(`"as ${who}"`);
+  as("one"); await (await again("as whom"))();
+  as("two"); writeFileSync(join(home, "hold-status"), "");
+  const asked = K.accounts.refresh("codex", "default"), next = await again("as whom");
+  await next(); const early = existsSync(join(home, "hold-status")) && says("two");
+  rmSync(join(home, "hold-status")); await asked;
+  ok(says("one") && early, "a message sent as the sign-in's terminal ends, before the program has said who is signed in: on the new sign-in");
+  as("three"); rmSync(join(defaults, "codex", "secret")); await K.accounts.refresh("codex", "default");
+  signInAt(join(defaults, "codex")); await (await again("as whom"))();
+  ok(says("three"), "…and after one that was found signed out, or couldn't be checked");
   K.accounts.account(y); K.accounts.limited(y);
   K.chats.send(y.id, { id: "m", text: "hello" }); await until(() => finished(K.chats.get(y.id)) === 1);
   ok(ranOn().at(-1) === rel, "a turn runs on that folder, from the folder agents work in", ranOn().at(-1));
@@ -329,6 +349,31 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   ok(stays === "rel" && K.accounts.account(y).id === "default", "a conversation removed: nothing of which sign-in it was on is kept", stays);
   await K.accounts.signOut("claude", "rel");
   ok(!existsSync(join(rel, "secret")), "…and signing out reaches the same folder");
+  K.stop();
+}
+
+// ---- a conversation held to a mode: another sign-in, the same folder of its own; never a sign-in's
+{
+  const d = join(home, "held"), h = join(home, "held-home"), work = join(h, "work"), rel = join(work, "rel"); mkdirSync(d); mkdirSync(rel, { recursive: true }); mkdirSync(join(h, "proj")); signInAt(rel);
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, { id: "rel", agent: "claude", configDir: "rel" }] });
+  const K = start({ dir: d, home: h, work }), c = K.chats.create("claude", "held").id, own = join(realpathSync(h), "sagebrush-agents"), proj = join(realpathSync(h), "proj");
+  let n = 0;
+  const said = () => K.chats.get(c).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("\n");
+  const turn = async (text) => { K.chats.send(c, { id: `h${++n}`, text }); await until(() => finished(K.chats.get(c)) === n); const l = readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter((x) => x.argv?.includes("-p")).at(-1); return [l.cwd, l.env.CLAUDE_CONFIG_DIR]; };
+  K.chats.set(c, { mode: "acceptEdits" });
+  const a = await turn("remember pear");
+  ok(JSON.stringify(a) === JSON.stringify([own, OWN]), "a sign-in's folder in the host's working folder: a conversation held to a mode works in one of its own", a);
+  K.accounts.limited(K.chats.get(c).meta);
+  const b = await turn("what fruit");
+  ok(JSON.stringify(b) === JSON.stringify([own, rel]) && /what fruit: pear/.test(said()), "its sign-in limited: it goes on with the other, in the same folder, with all that was said", [b, said()]);
+  K.chats.set(c, { folder: "~/proj" });
+  const e = await turn("what fruit");
+  ok(JSON.stringify(e) === JSON.stringify([proj, rel]), "a folder chosen since: there, on the same sign-in", e);
+  const no = [work, rel].map((f) => { try { return K.chats.set(c, { folder: f }).folder; } catch (x) { return x.message; } });
+  ok(no.every((x) => /keeps its own files there/.test(x)) && K.chats.get(c).meta.folder === proj, "a sign-in's folder, or one that holds it, can't be chosen", no);
+  await K.accounts.signOut("claude", "rel"); K.accounts.report("claude", "default", { status: "allowed", rateLimitType: "five_hour", resetsAt: Math.floor(Date.now() / 1000) + 3600, utilization: 0 });
+  const f = await turn("what fruit");
+  ok(JSON.stringify(f) === JSON.stringify([proj, OWN]) && K.chats.get(c).meta.mode === "acceptEdits" && completed(K.chats.get(c)), "that sign-in signed out: back on the first, its folder and mode as they were", f);
   K.stop();
 }
 
@@ -430,6 +475,8 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     v.programs.statusAsync = async () => ({ signedIn: false, unknown: true });
     await v.A.refresh("claude", "work");
     ok(v.A.account(chat()).id === "work", "…and one that wasn't may be by now: it's tried");
+    const u = await claude(v);
+    ok(u[0].signedIn === false && !("unknown" in u[0]) && u[1].signedIn === false && u[1].unknown === true, "…the list says which one the program couldn't say it of, and never that it's signed out", u);
   }
   {
     const w = mk("swapped"); await w.A.add("claude", "work"); w.inn.other = true; await w.A.refresh("claude", "work");

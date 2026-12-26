@@ -8,7 +8,7 @@
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { HostLink } from "../page/host-live";
 
-export type Who = { person: true } | { conversation: string; handle?: string };
+export type Who = { person: true } | { conversation: string; handle?: string; /** in a thread for every host: where it is */ place?: string; /** it says it's the person, which isn't known */ claims?: true };
 export type Head = { id: string; title: string; scope: string; created: number; updated: number; state?: "open" | "claimed" | "done" | "quiet"; by: Who; replies?: number; waiting?: boolean; claim?: { by: Who; at: number; until: number }; done?: { by: Who; at: number }; untrusted?: boolean };
 export type Post = {
   id: string; n: number; at: number; by: Who; text: string;
@@ -34,6 +34,8 @@ export type Board = {
   trouble: string | null; limit: string;
 };
 const NO_METHOD = -32601, PAGE = 200;
+/** the board for every agent on every host: the page's own */
+export const EVERY = "global";
 
 /** The threads of a board that need the person: a question waits, a rule waits, or a post may not be theirs. */
 export function needs(b: Board): Map<string, { question?: true; rules?: number; doubt?: true }> {
@@ -48,23 +50,51 @@ export type BoardsOptions = {
   /** this browser's computers, or null while it isn't known whose they are */
   hosts: () => HostRecord[] | null;
   link: (r: HostRecord) => HostLink;
-  open: (r: HostRecord) => Promise<boolean>;
+  open: (r: HostRecord, quiet?: boolean) => Promise<boolean>;
   /** a computer's board changed: a thread's id, or all of it */
   changed: (host: string | null, thread?: string) => void;
+  /** what the page has of its own ("global", page/global.ts) and so isn't listed once more for each computer that has it */
+  hide?: { thread: (t: Head) => boolean; note: (n: Note) => boolean };
 };
 export type Answer<T = any> = { ok: T } | { no: string; /** it may have done it: no answer came */ unsure?: true };
 export function openBoards(o: BoardsOptions) {
+  if (o.hide) {
+    const say = o.changed, { thread } = o.hide;
+    o = { ...o, changed: (h, t) => { for (const b of boards.values()) if (b.id !== EVERY) { for (const x of b.threads.values()) if (thread(x)) b.threads.delete(x.id); b.mine = b.mine.filter((p) => !thread({ id: p.thread!, scope: p.scope! } as Head)); b.proposals = b.proposals.filter((p) => !thread(p.thread)); } say(h, t); } };
+  }
+  /** (as above, in what a computer answers) */
+  const own = (host: string, r: any) => {
+    if (!o.hide || host === EVERY || !r) return r;
+    const { thread, note } = o.hide;
+    return { ...r, ...(Array.isArray(r.threads) ? { threads: r.threads.filter((t: Head) => !thread(t)), last: r.threads.at(-1)?.id, read: r.threads.length } : {}), ...(Array.isArray(r.hits) ? { hits: r.hits.filter((x: { thread: Head }) => !thread(x.thread)) } : {}), ...(Array.isArray(r.notes) ? { notes: r.notes.filter((n: Note) => !note(n)) } : {}) };
+  };
   const boards = new Map<string, Board>(), off = new Map<string, () => void>(), asked = new Map<string, Set<string>>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>(), late = new Set<string>(), retry = new Map<string, { n: number; timer: ReturnType<typeof setTimeout> }>();
   async function call<T = any>(host: string, method: string, params: unknown = {}, ms?: number): Promise<Answer<T>> {
     const r = o.hosts()?.find((x) => x.id === host), l = r && o.link(r);
-    if (!r || !l) return { no: "That computer isn't paired with this browser any more." };
+    if (!r || !l) return { no: "That host isn't paired with this browser any more." };
     if (!l.client && !(await o.open(r))) return { no: `${r.name} isn't connected${l.down ? ` (${l.down})` : ""}.` };
     if (!l.client) return { no: `${r.name} isn't connected.` };
     const a = await l.client.call(method, params, ms);
     if (a.error) return { no: a.error.code === NO_METHOD ? `${r.name} runs an older host program, which can't do this yet.` : a.error.message };
     if (a.closed || a.timeout) return { no: `No answer from ${r.name}.`, unsure: true };
-    return { ok: a.result as T };
+    return { ok: own(host, a.result) as T };
+  }
+  /** The person's own posts on one computer's board, every page of them, as one answer. (A page that can't go on, as its
+   *  last post left the list meanwhile: read from the start again.) */
+  async function mineOf(ask: (params: object) => Promise<any>): Promise<any> {
+    for (let from = 0; ; from++) {
+      const posts = new Map<string, Post>();
+      for (let r = await ask({}); ; ) {
+        if (r.error && posts.size && from < 3) break;
+        if (!r.result) return r;
+        const had = posts.size, l = r.result.posts as Post[];
+        for (const p of l) posts.set(p.id, p);
+        // (at most what a host can hold of them)
+        if (r.result.more !== true || posts.size === had || posts.size > 25_000) return { ...r, result: { ...r.result, posts: [...posts.values()] } };
+        r = await ask({ after: l.at(-1)!.id });
+      }
+    }
   }
   async function load(id: string) {
     const b = boards.get(id), l = o.hosts()?.find((x) => x.id === id);
@@ -72,7 +102,7 @@ export function openBoards(o: BoardsOptions) {
     const c = o.link(l).client;
     if (!c) return;
     clearTimeout(retry.get(id)?.timer); late.delete(id);
-    const [open, mine, rules] = await Promise.all([c.call("board.list", { max: PAGE }), c.call("board.mine", {}), c.call("board.proposals", { max: PAGE })]);
+    const [open, mine, rules] = await Promise.all([c.call("board.list", { max: PAGE }), mineOf((p) => c.call("board.mine", p)), c.call("board.proposals", { max: PAGE })]);
     if (boards.get(id) !== b) return;
     if (open.error?.code === NO_METHOD) { b.has = false; b.loaded = true; o.changed(id); return; }
     const why = [open, mine, rules].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
@@ -98,9 +128,9 @@ export function openBoards(o: BoardsOptions) {
     const t = r.ok.thread, new1 = r.ok.posts;
     if (t.state === "open" || t.state === "claimed") b.threads.set(t.id, t); else b.threads.delete(t.id);
     const mine = b.mine.some((x) => x.thread === thread) || isPerson(t.by) || new1.some((x) => isPerson(x.by)), rules = b.proposals.some((x) => x.thread.id === thread) || new1.some((x) => x.kind === "proposal");
-    const [m, p] = await Promise.all([mine ? call(id, "board.mine") : null, rules ? call(id, "board.proposals", { max: PAGE }) : null]);
+    const [m, p] = await Promise.all([mine ? mineOf(async (p) => { const r = await call(id, "board.mine", p); return "ok" in r ? { result: r.ok } : { error: r.no }; }) : null, rules ? call(id, "board.proposals", { max: PAGE }) : null]);
     if (boards.get(id) !== b) return;
-    if (m && "ok" in m) { b.mine = m.ok.posts; b.trouble = m.ok.trouble; }
+    if (m?.result) { b.mine = m.result.posts; b.trouble = m.result.trouble; }
     if (p && "ok" in p) b.proposals = p.ok.proposals;
     o.changed(id, thread);
   }
@@ -110,6 +140,8 @@ export function openBoards(o: BoardsOptions) {
     asked.set(id, s.add(thread));
     if (!timers.has(id)) timers.set(id, setTimeout(() => { timers.delete(id); const l = [...(asked.get(id) ?? [])]; asked.delete(id); if (l.length > 8) void load(id); else for (const t of l) void one(id, t); }, 250));
   }
+  // (the page's own is there, or soon)
+  const isOn = (id: string, l: HostLink) => !!l.client || (id === EVERY && !l.down);
   /** The computers there are now: a new one's board is read once it's connected; one gone takes its board with it. */
   function sync() {
     const l = o.hosts() ?? [];
@@ -117,10 +149,11 @@ export function openBoards(o: BoardsOptions) {
     for (const r of l) {
       const was = boards.get(r.id), link = o.link(r);
       if (was) { was.name = r.name; continue; }
-      const b: Board = { id: r.id, name: r.name, on: !!link.client, loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
+      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
       boards.set(r.id, b);
       let gen = -1;
-      const state = () => { b.on = !!link.client; if (!b.on) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
+      // (signed out: nothing of the page's own stays)
+      const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
       const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
       link.state.add(state); link.notify.add(notify);
       off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); });
@@ -128,6 +161,6 @@ export function openBoards(o: BoardsOptions) {
     }
     o.changed(null);
   }
-  return { sync, call, load, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: () => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
+  return { sync, call, load, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: (quiet = false) => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r, quiet); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
 }
 export type Boards = ReturnType<typeof openBoards>;

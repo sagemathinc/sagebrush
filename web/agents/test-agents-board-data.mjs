@@ -4,7 +4,7 @@
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
 import { needs, openBoards } from "./board/data.ts";
-import { BOARD_DRAFTS, forgetKept, NOTE_DRAFTS } from "../workspace/hostlink/sign-out.ts";
+import { BOARD_DRAFTS, FILE_KEPT_PREFIX, forgetKept, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -72,16 +72,66 @@ d.answer = async () => ({ error: { code: -32602, message: "refused" } });
 hosts = [d.r]; two.sync(); c.said.length = 0; c.tell("t1"); await sleep(20);
 ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.state.size === 0, "one that's forgotten: its board is gone, and nothing listens to it", c.said);
 
+// (more posts of the person's than one answer holds)
+{
+  const m = computer("m"), all1 = Array.from({ length: 2500 }, (_, i) => ({ id: `p${i}`, thread: `t${i}`, holds: true })), asked = [];
+  let gone = 0;
+  m.answer = async (name, p) => { if (name !== "board.mine") return; asked.push(p?.after ?? ""); const at = p?.after === undefined ? 0 : all1.findIndex((x) => x.id === p.after) + 1; if (p?.after !== undefined && (!at || gone-- > 0)) return { error: { code: -32602, message: "after: it isn't listed any more: ask from the start" } }; return { result: { posts: all1.slice(at, at + 1000), more: all1.length > at + 1000, trouble: null, limit: "L" } }; };
+  const b4 = openBoards({ hosts: () => [m.r], link: () => m.link, open: async () => false, changed: () => {} });
+  b4.sync(); m.on(); await sleep(40);
+  ok(b4.get("m").mine.length === 2500 && asked.join() === ",p999,p1999", "2,500 posts of the person's: every page of them is read", [b4.get("m").mine.length, asked]);
+  gone = 1; asked.length = 0; m.posts = [{ id: "p1", by: { person: true } }]; m.tell("t1"); await sleep(40);
+  ok(b4.get("m").mine.length === 2500 && asked.join() === ",p999,,p999,p1999", "…as one of them changes too, and from the start when a page can't go on", [b4.get("m").mine.length, asked]);
+}
+
+// (the page's own board for every host, and a computer that has its threads too)
+{
+  const g = computer("global"), e = computer("e"), its = { global: g, e }, mine = new Set(["t5"]);
+  g.link.down = undefined; g.threads = [head("t5", { scope: "global" })]; e.threads = [head("t1"), head("t5", { scope: "global" }), head("t6", { scope: "global" })];
+  const b3 = openBoards({ hosts: () => [g.r, e.r], link: (r) => its[r.id].link, open: async () => false, changed: () => {}, hide: { thread: (t) => t.scope === "global" && mine.has(t.id), note: () => false } });
+  b3.sync();
+  ok(b3.get("global").on && !b3.get("global").loaded, "the page's own is never said to be away while it opens");
+  g.on(); e.on(); await sleep(20);
+  ok(b3.get("global").threads.has("t5") && [...b3.get("e").threads.keys()].join() === "t1,t6", "a thread the page has is listed as its own alone; one it hasn't, where it is", [...b3.get("e").threads.keys()]);
+  ok((await b3.call("e", "board.list")).ok.threads.length === 2, "…and so in what's asked for later");
+  g.link.down = "signed out"; g.off();
+  ok(!b3.get("global").threads.size && !b3.get("global").loaded && b3.get("e").threads.has("t1"), "signed out: nothing of the page's own is left at once");
+}
+
 // (what's typed for the boards, in the tab: one computer forgotten takes its own, and a form for it)
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 globalThis.localStorage = mem(); globalThis.sessionStorage = mem();
 const typed = (v) => { sessionStorage.setItem(BOARD_DRAFTS, JSON.stringify(v)); forgetKept("a"); return sessionStorage.getItem(BOARD_DRAFTS); };
 ok(typed({ "a/t1": "x", "a/t1/to": "[]", "b/t1": "y", "new/host": "a", "new/text": "z", "new/to": "[]", "last/host": "a" }) === '{"b/t1":"y"}', "a computer forgotten: what was typed for it goes, also the form", sessionStorage.getItem(BOARD_DRAFTS));
 ok(typed({ "a/t1": "x", "new/host": "b", "new/text": "z", "last/host": "b" }) === '{"new/host":"b","new/text":"z","last/host":"b"}', "…and one for another computer stays", sessionStorage.getItem(BOARD_DRAFTS));
+{
+  // (the tab's own terminals there: page/host-term.ts)
+  const at = (host) => ({ host, id: `t-${host}`, name: "proj", what: { folder: "/proj" } }), left = (...a) => { sessionStorage.setItem(HOST_TERMS, JSON.stringify([at("a"), at("b")])); forgetKept(...a); return JSON.parse(sessionStorage.getItem(HOST_TERMS)); };
+  ok(left("a").map((x) => x.host).join() === "b" && left().length === 0 && left(undefined, true).length === 0, "a computer forgotten: this tab's terminals there go, another's stay; a sign-out, here or in another tab: none is left");
+}
 // (and for their notes)
 const notes = (host) => { sessionStorage.setItem(NOTE_DRAFTS, JSON.stringify({ "a/n1": { body: "x" }, "new a": { body: "y" }, "ab/n1": { body: "z" }, "new ab": { body: "w" } })); forgetKept(host); return sessionStorage.getItem(NOTE_DRAFTS); };
 ok(notes("a") === '{"ab/n1":{"body":"z"},"new ab":{"body":"w"}}', "a computer forgotten: what was typed for its notes goes, another's stays", sessionStorage.getItem(NOTE_DRAFTS));
 ok(notes() === "{}", "a sign-out: all of it goes", sessionStorage.getItem(NOTE_DRAFTS));
+
+// (what's kept of text typed in the computers' files, also of one that is in this browser since: its computer's still)
+const files = (host) => {
+  const m = new Map(), l = globalThis.localStorage = new Proxy(mem(), { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (_, k) => (m.has(k) ? { enumerable: true, configurable: true, value: m.get(k) } : undefined), get: (_, k) => ({ getItem: (x) => m.get(x) ?? null, setItem: (x, v) => m.set(x, String(v)), removeItem: (x) => m.delete(x) })[k] });
+  for (const [place, path, from] of [["machine:a", "/1"], ["machine:b", "/2"], ["browser", "/3", "machine:a"], ["browser", "/4", "machine:b"]]) l.setItem(FILE_KEPT_PREFIX + JSON.stringify([place, path, "p"]), JSON.stringify({ text: "t", ...(from ? { from } : {}) }));
+  forgetKept(host);
+  return [...m.keys()].filter((k) => k.startsWith(FILE_KEPT_PREFIX)).map((k) => JSON.parse(k.slice(FILE_KEPT_PREFIX.length))[1]).join();
+};
+ok(files("a") === "/2,/4" && files() === "", "text kept of files: a computer's goes as it's forgotten, all of it at a sign-out, wherever the file is now", [files("a"), files()]);
+
+// (…and the tab's own copies: a forgotten computer's stay, as only there is the text still; a sign-out takes them all, but
+//  not text of a file that was this browser's all along)
+const inTab = (host) => {
+  const m = new Map(), s = globalThis.sessionStorage = new Proxy(mem(), { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (_, k) => (m.has(k) ? { enumerable: true, configurable: true, value: m.get(k) } : undefined), get: (_, k) => ({ getItem: (x) => m.get(x) ?? null, setItem: (x, v) => m.set(x, String(v)), removeItem: (x) => m.delete(x) })[k] });
+  for (const [place, path, from] of [["machine:a", "/1"], ["browser", "/2", "machine:a"], ["browser", "/3"]]) s.setItem(UNSAVED_PREFIX + JSON.stringify([place, path]), JSON.stringify({ text: "t", ...(from ? { from } : {}) }));
+  forgetKept(host);
+  return [...m.keys()].filter((k) => k.startsWith(UNSAVED_PREFIX)).map((k) => JSON.parse(k.slice(UNSAVED_PREFIX.length))[1]).join();
+};
+ok(inTab("a") === "/1,/2,/3" && inTab() === "/3", "…the tab's own copies too: all of the computers' at a sign-out, wherever the file is now", [inTab("a"), inTab()]);
 
 console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
 process.exit(fails ? 1 : 0);

@@ -52,6 +52,18 @@ const u = userNode({ kind: "user", id: "u", mode: HOSTILE, text: "hi" }, hooks.m
 check(u.className === "user other", "a kept message with a hostile mode: class other", u.className);
 // (a steer's line: what the agent said became of it; a hostile receipt or reason is never written into the page)
 {
+  {
+    // (what the page told the agent with a message: shown under it, folded, as text)
+    const told = userNode({ kind: "user", id: "c", mode: "sent", text: "what changed?", context: "[Sagebrush: <b>task</b> merged]" }, hooks.md);
+    const html = told.innerHTML;
+    const delivered = { kind: "user", id: "s", mode: "steer", text: "go", receipt: "delivered", context: "[<updates>]" };
+    const inline = turnNode({ ...t, entries: [delivered] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
+    check(inline.includes("inline-steer") && inline.includes("<pre>[&lt;updates&gt;]</pre>"), "delivered steer keeps its disclosure inside the turn", inline);
+    const busy = userNode({ kind: "user", id: "r", mode: "steer", text: "go", receipt: "rejected", receipt_reason: "busy", context: "[updates]" }, hooks.md).innerHTML;
+    check(busy.includes("Task updates weren’t sent to the agent") && !busy.includes("also told") && busy.includes("<pre>[updates]</pre>"), "busy steer disclosure says the updates were not sent", busy);
+    check(/<details class="told" data-k="told:c"><summary>Sagebrush also told the agent: task updates \(from the task agents' work\)<\/summary><pre>\[Sagebrush: &lt;b&gt;task&lt;\/b&gt; merged\]<\/pre><\/details>/.test(html) && !/<details[^>]* open/.test(html), "a message with a preface: shown folded under it, as text (its markup escaped)", html);
+    check(!/details class="told"/.test(userNode({ kind: "user", id: "d", mode: "sent", text: "hi" }, hooks.md).innerHTML), "a message without one: nothing extra");
+  }
   const tag = (e) => userNode({ kind: "user", id: "s", mode: "steer", text: "go", ...e }, hooks.md).innerHTML.match(/<div class="tag">(.*?)<\/div>/)?.[1];
   check(tag({}) === "Steering: the agent reads it at its next step", "a steer, no receipt yet: steering", tag({}));
   check(tag({ receipt: "delivered" }) === "Delivered to the running turn", "delivered", tag({ receipt: "delivered" }));
@@ -74,6 +86,10 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     check(/Queued for Claude/.test(waits.innerHTML) && all(waits, "button").map((b) => b.textContent).join() === "Send to <b>Other,Remove" && !/<b>/.test(userNode({ ...e, unsent: undefined }, hooks.md, { waitsFor: "<b>x" }).innerHTML), "a message waiting for another agent says for which, and whom Send would give it to", waits.innerHTML);
     check(/Queued: sent when/.test(userNode({ ...e, unsent: undefined }, hooks.md).innerHTML), "one waiting for this agent's turn to end, as before");
     const why = (w) => userNode({ ...e, unsent_why: w }, hooks.md).innerHTML;
+    check(/Not sent: the turn ended before the agent had it/.test(why("turn")), "one for a turn that ended before its agent was given it says so", why("turn"));
+    const way = userNode({ ...e, unsent: undefined, steers: true }, hooks.md).innerHTML, gone = (w, u = true) => userNode({ ...e, unsent: u, unsent_why: w }, hooks.md, { gone: "Claude" }).innerHTML;
+    check(/Steering: the agent reads it at its next step/.test(way) && !/Delivered|Queued/.test(way), "one on its way into the running turn: not said to be delivered", way);
+    check(/Queued: Claude can't be used here now/.test(gone("page")) && /Not sent: the turn ended/.test(gone("turn")) && /can't say whether/.test(gone(undefined)), "where its agent can't be used now, one that waited as the page was closed says that; one that may have gone, or didn't get into its turn, still says so", gone("page"));
     check(/started again/.test(why("run")), "one written for the agent's earlier run says so", why("run"));
     check(/can't say whether/.test(node.innerHTML) && /limit/.test(why("over")) && /waiting/.test(why("full")) && /disconnected/.test(why("disconnected")) && !["over", "full", "disconnected"].some((w) => /can't say whether/.test(why(w))) && /can't say whether/.test(why("<b>")), "and why, where it couldn't go", why("over"));
   }
@@ -266,6 +282,19 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e({ type: "thinking_delta", text: " Then plot." });
   const html = turnNode(th, turn, { ...hooks, next: true }).innerHTML;
   check(/<details class="thinking" data-k="think:\d+"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
+  // (a host puts a blank line before a thought that follows another; the person's steer may have come between them)
+  apply(th, { seq: ++n, type: "user_message", id: "s1", text: "also", mode: "steer", turn_id: "k1" }, 1000);
+  const two = { ...turn, parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
+  check(/<div>Then plot\.<\/div><\/details>/.test(turnNode(th, two, { ...hooks, next: true }).innerHTML), "a thought drawn with no empty lines above it", turnNode(th, two, { ...hooks, next: true }).innerHTML);
+  // (as a host sends them, a file between two of them: one the chat has already, written again, leaves nothing between)
+  {
+    const { thoughtsApart } = await import("../../../host/src/agents/turn.ts"), t = newThread("t-th3", "T");
+    let q = 0; const send = (id, ...es) => { const to = thoughtsApart((x) => apply(t, { seq: ++q, turn_id: id, ...x }, 1000)); for (const x of [{ type: "turn_started" }, ...es]) to(x); };
+    const file = { type: "artifact", id: "f.md", kind: "markdown", title: "f.md", body: "x" }, think = (text) => ({ type: "thinking_delta", text });
+    send("n1", think("One."), file, think("**Two**")); send("n2", think("One."), file, think("**Two**"));
+    const shown = t.entries.filter((x) => x.kind === "turn").map((x) => [...turnNode(t, x, { ...hooks, next: true }).innerHTML.matchAll(/<summary>Thinking<\/summary><div>([^<]*)<\/div>/g)].map((m) => m[1]));
+    check(JSON.stringify(shown) === JSON.stringify([["One.", "**Two**"], ["One.\n\n**Two**"]]), "a file between two thoughts: a new one stands between them; one written again doesn't, and a blank line does", shown);
+  }
   const kept = newThread("t-th2", "T");
   apply(kept, { seq: 1, turn_id: "k2", type: "turn_started" }, 1000);
   const kt = kept.entries.find((x) => x.kind === "turn");

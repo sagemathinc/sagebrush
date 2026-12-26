@@ -49,6 +49,7 @@ export function readConnect(text: string, port = ""): { code: string; port: numb
   const t = text.trim();
   if (!t) return { error: "Paste the link your agent gave." };
   let code = "", p = "";
+  if (/[#&]host=/.test(t) && /[#&]key=/.test(t)) return { error: "That's a host's pairing link: open it in a new tab to pair this browser with the host." };
   const q = /[?&]pair=([^&#\s]*)/.exec(t);
   if (q) {
     // (a malformed %-escape is a link that isn't the agent's, said as any other)
@@ -188,7 +189,7 @@ async function again(deadline: number, mine: () => boolean): Promise<boolean> {
 /** The page's pairing: a dialog to connect, a bar while connected.  Returns the button's handler. `reload` (A14) turns on
  * the reload record: its scope, and a callback for the restore's states; `quietLoss` leaves an involuntary loss to the
  * page's own bar (no dialog). */
-export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; extra?: (close: () => void) => HTMLElement; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null } = {}) {
+export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; hostLink?: (text: string, close: () => void) => boolean; extra?: (close: () => void) => HTMLElement; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true } } | null } = {}) {
   style();
   // `program`: the page's own program (the Agents page: sagebrush-agent) named in the dialog instead of sagebrush-mcp
   const named = (s: string) => o.program ? s.replace(/(the agent's |your agent's )?sagebrush-mcp/g, o.program) : s;
@@ -441,10 +442,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
         const chosen = all.checked ? ["/"] : boxes.filter((c) => c.checked).map((c) => c.value);
         if (!chosen.length) { err.textContent = "Choose at least one folder (or Everything)."; return; }
         try {
-          // Remember the choice submitted with this grant, even if the box changes while saving.
-          const submitted = x?.grant();
-          await p.allow({ folders: chosen, write: write.checked, run: run.checked, ...submitted, expires: how.value === "page" ? null : Date.now() + Number(how.value) }, remember.checked);
-          x?.allowed(submitted?.delegate === true);
+          await p.allow({ folders: chosen, write: write.checked, run: run.checked, ...x?.grant(), expires: how.value === "page" ? null : Date.now() + Number(how.value) }, remember.checked);
           close();
           showBar();
         } catch (e) { err.textContent = String((e as Error).message ?? e); }
@@ -522,6 +520,8 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
       cancel.onclick = close;
       go.onclick = async () => {
         err.textContent = "";
+        // (a host's pairing link: another thing, which the page may know what to do with)
+        if (o.hostLink?.(c.value, close)) return;
         const r = readConnect(c.value, c.value.trim() === code ? port : "");
         if ("error" in r) { err.textContent = r.error; return; }
         const n = r.port;
@@ -636,10 +636,16 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
    * stops after whatever it was awaiting, its socket dropped, and nothing is given (#1706). */
   async function reconnect(gen?: number): Promise<Kept["grant"] | null> {
     if (pairing?.cleanup) { showBar(); return null; }
-    const kept = (await ws.agentGrants()) as Record<string, Kept>;
-    if (fenced(gen)) return null;
+    // (they can't be read, the page being left as it opens, say: none, as remembered() has it)
+    const kept = (await ws.agentGrants().catch(() => null)) as Record<string, Kept> | null;
+    if (!kept || fenced(gen)) return null;
     for (const [id, k] of Object.entries(kept)) {
-      if (!k?.grant || !k.session || (k.grant.expires !== null && !(Date.now() < k.grant.expires))) { await ws.putAgentGrant(id, null); if (fenced(gen)) return null; continue; }
+      if (!k?.grant || !k.session || (k.grant.expires !== null && !(Date.now() < k.grant.expires))) {
+        // (it can't be removed, the workspace being closed: no other is asked for from here either)
+        try { await ws.putAgentGrant(id, null); } catch { return null; }
+        if (fenced(gen)) return null;
+        continue;
+      }
       const deadline = Date.now() + BUSY_FOR_MS;
       for (;;) {
         let p: AgentPairing | null = null;
@@ -674,6 +680,9 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
           }
           // (the old page's connection not yet seen closed: asked again, briefly, while this attempt still owns the page)
           const tried = p;
+          // (connected, and what was given couldn't be kept, the workspace being closed: let go, so no agent stays
+          //  connected to a page that doesn't show it; its remembered grant stays)
+          if (tried && tried.state !== "closed") { released.add(tried); tried.drop(PAGE_LEFT); return null; }
           if (tried && busy(tried) && (await again(deadline, () => pairing === tried && !fenced(gen)))) continue;
           if ((tried && pairing !== tried) || fenced(gen)) return null;
           /* (the server restarted, or the agent is gone: a new code is needed; the grant stays until it expires or is revoked) */

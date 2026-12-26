@@ -3,7 +3,7 @@ the ring where their entries meet, arithmetic beside another ring, values and
 substitution. Loaded on first use by _sage_matrix, _sage_matrix_sr and
 _sage_ffmat."""
 import functools as _ft
-from _sage_matrix import (Matrix, SeriesVector, Vector, _AmbientOther, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
+from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
                           _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _series_entry, _shape, _vector_dim)
 
 
@@ -226,22 +226,6 @@ def _series_ring(v):
     except (TypeError, ValueError, ArithmeticError, NotImplementedError):
         return None
     return R if type(R).__name__ == "SeriesRing_" else None
-
-
-def _space_elements(*args, **kwds):
-    raise NotImplementedError("the vectors of VectorSpace over a field of fractions are not available in sagebrush yet: use vector(field, entries)")
-
-
-class _FractionFieldSpace(_AmbientOther):
-    """VectorSpace(F, n) over a field F of fractions of polynomials: its ring
-    and dimension, not its elements."""
-
-    __call__ = __contains__ = __iter__ = _space_elements
-    zero = zero_vector = gen = gens = gens_dict = _space_elements
-    basis = basis_matrix = echelonized_basis = _space_elements
-    coordinates = coordinate_vector = linear_combination_of_basis = _space_elements
-    span = subspace = submodule = _space_elements
-    an_element = random_element = _space_elements
 
 
 def _symbolic_polynomial(x):
@@ -586,6 +570,13 @@ def _evaluated(P, xs, args, kw):
         return _evaluated_several(P, N, xs, args, kw)
     name, B = N.variable_name(), N.base_ring()
     values = _given(args, kw)
+    if type(N).__name__ == "_SeriesPolynomialRing":
+        # (a value of the series' variable leaves the ring)
+        import _sage_series_poly
+        values = _sage_series_poly._values((name, B.variable_name()), *((args, kw) if values is None else ((), values)))
+        Q = _parent_of(P.gen()(**values)) if name in values else P
+        _ffmat()._admit_vector(Q, len(xs))
+        return Q, [Q(x(**values)) for x in xs]
     if values is None:
         # (more values go to the variables of the coefficients, as Sage's f(y, x) over QQ['x']['y'])
         names = [name] + (list(map(str, _ffmat()._numerators(B).gens())) if type(N).__name__ == "_TowerRing" and B is not _sa().SR else [])

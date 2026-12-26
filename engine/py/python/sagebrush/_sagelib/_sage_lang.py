@@ -102,6 +102,9 @@ def _steps(start, end, step, tolerance):
         n = int(q.ceil()) if kind == "AlgebraicReal" else _m.ceil(q)
         return n, q == n
     if kind == "AlgebraicNumber" or kind.startswith("NumberField"):
+        if kind == "AlgebraicNumber":
+            from _sage_qqbar import AA
+            q = AA(q)  # (ceil is a method of the real ones only)
         n = int(q.ceil())
         return n, bool(q == n)
     if kind.startswith("RealInterval"):
@@ -792,6 +795,17 @@ class RealNumber(float):
         import _sage_real
         return _sage_real.RealField_(53)(self).sqrt()
 
+    def nth_root(self, n, algorithm=0):
+        """The n-th root, correctly rounded; n is cut to an integer.
+
+        EXAMPLES::
+
+            sage: RR(10).nth_root(4), RR(-32).nth_root(5), RR(2^-3000).nth_root(1000)
+            (1.77827941003892, -2.00000000000000, 0.125000000000000)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.real_number_root(self, n, algorithm)
+
     def _as_mp(self):
         # (a number past the doubles is its MP value, not the float's infinity or zero)
         mp = getattr(self, "_mp", None)
@@ -1117,20 +1131,6 @@ class RealNumber(float):
         # next to the zeros 1 and 2)
         return _rr_from_mp(_rr_mp()(x).log_gamma())
 
-    def nth_root(self, n):
-        """The real n-th root.
-
-        EXAMPLES::
-
-            sage: RR(8).nth_root(3), RR(-8).nth_root(3)
-            (2.00000000000000, -2.00000000000000)
-            sage: RR(125/2^30).nth_root(3).exact_rational(), RR(32).nth_root(3)
-            (5/1024, 3.17480210393640)
-        """
-        # correctly rounded, as MPFR's root: the 53-bit MP field's nth_root
-        # (an exact root exact; its errors for n <= 0 and an even root of a
-        # negative number), not the double abs(x) ** (1 / n)
-        return _rr_from_mp(_rr_mp()(self).nth_root(n))
 
     def sign(self):
         """-1, 0 or 1.
@@ -1150,10 +1150,15 @@ class RealNumber(float):
 
             sage: RR(0.5).exact_rational(), RR(1/3).exact_rational()
             (1/2, 6004799503160661/18014398509481984)
+            sage: RR(-3).exact_rational(), RR(-3).exact_rational().parent()
+            (-3, Rational Field)
         """
         from fractions import Fraction
-        from _sage_poly import _norm
-        return _norm(Fraction(float(self)))
+        from _sage_poly import QQ
+        x = float(self)
+        if x - x != 0:
+            raise ValueError("unable to convert %s to a rational number" % self)
+        return QQ(Fraction(x))
 
     def frac(self):
         """The fractional part, with the sign of self even for zero."""
@@ -1602,7 +1607,6 @@ class _RealBig(RealNumber):
     log10 = _mpf("log10")
     gamma = _mpf("gamma")
     log_gamma = _mpf("log_gamma")
-    nth_root = _mpf("nth_root")
     sin = _mpf("sin")
     cos = _mpf("cos")
     tan = _mpf("tan")
@@ -1909,7 +1913,7 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
 class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
@@ -1923,6 +1927,10 @@ class _RealField(_ParentMethods):
     _is_generic_field = True
     _numeric = True
 
+    def __pow__(self, n):
+        from sage_all import VectorSpace
+        return VectorSpace(self, n)
+
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].
 
@@ -1932,6 +1940,10 @@ class _RealField(_ParentMethods):
             Univariate Polynomial Ring in t over Real Field with 53 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
@@ -2112,11 +2124,7 @@ class _RealField(_ParentMethods):
         return RealNumber(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
-        try:
-            float(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _member(self, x)
 
     def _name(self):
         return "RealField53_RNDN"

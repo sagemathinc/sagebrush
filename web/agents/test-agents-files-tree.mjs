@@ -398,13 +398,16 @@ try {
 
   // ---- Copy address: the canonical address, to the clipboard
   await ev(`(navigator.clipboard.writeText = async (t) => { window.__copied = t; }, true)`);
+  // (what is said is there for 2.5 s: noted when it's shown, so that a slow machine doesn't look for it too late)
+  await ev(`(() => { const t = document.querySelector('#toast'); window.__said = []; (window.__saying = new MutationObserver(() => { if (t.matches(':not([hidden])') && t.offsetHeight) window.__said.push(t.textContent); })).observe(t, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }); return true; })()`);
   await rightClick(row("/notes.md"));
   await until(`!!document.querySelector('.ft-menu')`, 5000);
   const ctx = await menuItems();
   ok("FT-context-menu", ["Open", "New notebook", "Cut", "Copy", "Paste", "Copy address", "Rename", "Delete"].every((t) => ctx.some((x) => x.t === t)), "right-click: Open, the New section, Cut, Copy, Paste, Copy address, Rename, Delete", ctx.map((x) => x.t));
   await pick("Copy address");
-  await until(`window.__copied !== undefined`, 5000);
-  ok("FT-copy-address", (await ev(`window.__copied`)) === "browser:/notes.md" && /Copied browser:\/notes\.md/.test(await toastText()), "Copy address: browser:/notes.md copied, said", await ev(`window.__copied`));
+  const saidCopied = await until(`window.__copied !== undefined && window.__said.some((x) => x.includes("Copied browser:/notes.md"))`, 20000).catch(() => false);
+  ok("FT-copy-address", saidCopied && (await ev(`window.__copied`)) === "browser:/notes.md", "Copy address: browser:/notes.md copied, said", await ev(`[window.__copied ?? null, window.__said]`));
+  await ev(`(window.__saying.disconnect(), true)`);
 
   // ---- hidden files: hidden until shown (the place's menu)
   await make("/.secret.txt", "s");
@@ -497,6 +500,21 @@ try {
   await key("F2", { vk: 113 });
   await typeName("readme.md", true);
   ok("FT-rename-kind", await until(`!!document.querySelector('#artifacts [data-tab="/readme.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Big title")`, 10000).catch(() => false), "readme.txt, open, renamed to readme.md: shown as Markdown, its heading a heading", await ev(`[[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab), document.querySelector('#artifacts').textContent.slice(0, 200)]`));
+  // (open in Home, renamed while a chat is shown: Home has it open still)
+  await make("/homely.md", "# Homely\n");
+  await ev(`(document.querySelector("#brand").click(), true)`);
+  await until(`document.querySelector("#side-files-body") && document.body.classList.contains("file-main")`, 10000);
+  await until(`!!${row("/homely.md")}`, 10000);
+  await click(row("/homely.md"));
+  await until(`!!document.querySelector('#artifacts [data-tab="/homely.md"]')`, 10000);
+  await ev(`([...document.querySelectorAll("#threads .thread")].find((b) => b.dataset.thread).click(), true)`);
+  await until(`!document.body.classList.contains("file-main")`, 10000);
+  await focusRow(row("/homely.md"));
+  await key("F2", { vk: 113 });
+  await typeName("homelier.md", true);
+  await until(`!!${row("/homelier.md")}`, 10000);
+  await ev(`(document.querySelector("#brand").click(), true)`);
+  ok("FT-rename-home", await until(`!!document.querySelector('#artifacts .tab-wrap.on [data-tab="/homelier.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Homely")`, 10000).catch(() => false), "open in Home and renamed while a chat is shown: Home shows it still", await ev(`[location.href, [...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)]`));
   ok("FT-back-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: its file browser, as before; no tree

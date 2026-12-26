@@ -18,6 +18,7 @@
 //   After {timeout} or {closed} a call may have been done or not; with `unsent`, or after an error, it wasn't.
 // The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
 import { relayUrl } from "../../../host/src/relay/address.ts";
+import { paced, READS } from "../../../host/src/relay/paced.ts";
 import type { DeviceKey } from "./device-key";
 import { linkEpoch, trackLink } from "./sign-out";
 import { onThisDevice } from "./loopback";
@@ -53,6 +54,8 @@ const LATE = -32005, MARGIN_MS = 1100;
 /** a host's time older than this isn't counted on from: the host is asked first (a page in the background asks nothing for
  *  hours, and by then the clocks have drifted) */
 export const OLD_MS = 600_000;
+/** a host that has said nothing for so long after a ping isn't answering, for now */
+export const SLOW_MS = 3000;
 /** This browser's clocks: a steady one, which may stand still while the device sleeps, and the wall clock, which may be
  *  set. (Tests put others in.) */
 export const clocks = { steady: () => performance.now(), wall: () => Date.now() };
@@ -64,8 +67,11 @@ export type HostClient = {
   /** whether the host refuses a call that comes after this has stopped waiting for it */
   readonly dated: boolean;
   call(method: string, params?: unknown, ms?: number): Promise<Reply>;
-  /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. */
-  alive(ms?: number): Promise<boolean>;
+  /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. `slow`: told
+   *  once if nothing at all has been heard SLOW_MS after (and that longer). */
+  alive(ms?: number, slow?: () => void): Promise<boolean>;
+  /** how long ago (ms) anything was heard from the host */
+  silent(): number;
   close(code?: number, reason?: string): void;
   readonly closed: Promise<{ code: number; reason: string }>;
 };
@@ -129,7 +135,10 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     resolveClosed(ended);
     try { o.onClose?.(ended); } catch {}
   };
-  const kill = (code: number, reason: string) => { try { ws.close(code, reason); } catch {} end(code, reason); };
+  const kill = (code: number, reason: string) => { line?.stop(); try { ws.close(code, reason); } catch {} end(code, reason); };
+  const put = (m: Uint8Array | string) => ws.send(m as Uint8Array<ArrayBuffer>);
+  // (through the relay: what this browser sends waits here while the host is behind, not at the relay)
+  const line = viaRelay ? paced(put, () => kill(4413, "too much waiting for the host")) : null;
   // (open or opening, it's closed by a sign-out, in this tab or another)
   untrack = trackLink(() => kill(1000, "signed out"));
   // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
@@ -147,16 +156,20 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   // (the messages in, one at a time: message 2 needs one more WebCrypto step before the core may read it)
   let queue: Promise<void> = Promise.resolve();
   // (the messages heard; and the calls that may still be on their way out, with their size)
-  let heard = 0;
+  let heard = 0, heardAt = performance.now();
   const out = new Map<number, number>();
   ws.onopen = () => {
     opened = true;
     if (asks) { clearTimeout(shake); shake = setTimeout(late, limit); }
-    if (viaRelay) ws.send(JSON.stringify(token ? { t: "connect", token } : { t: "connect" }));
-    ws.send(hs.message as Uint8Array<ArrayBuffer>);
+    if (viaRelay) ws.send(JSON.stringify({ t: "connect", ...(token ? { token } : {}), ...READS }));
+    (line?.send ?? put)(hs.message);
   };
   ws.onmessage = (e: MessageEvent) => {
-    heard++;
+    // (the relay's own: the host is heard from only when it has read more)
+    const own = typeof e.data === "string" && line?.heard(e.data);
+    if (own === true) return;
+    heard++; heardAt = performance.now();
+    if (own) return;
     queue = queue.then(async () => {
       if (ended) return;
       if (!(e.data instanceof ArrayBuffer)) { kill(4400, "not a channel message"); return; }
@@ -182,7 +195,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     });
   };
   ws.onerror = () => {};
-  ws.onclose = (e: CloseEvent) => end(e.code, e.reason);
+  ws.onclose = (e: CloseEvent) => { line?.stop(); untrack(); end(e.code, e.reason); };
 
   // (the host's time, as last given, and when it came here: it was that late there, or later)
   let beat: { e: string; t: number; came: Moment } | null = null;
@@ -214,7 +227,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
             again = true;
             go();
           });
-          try { const text = JSON.stringify({ jsonrpc: "2.0", id, method, params, ...(by ? { by } : {}) }); out.set(id, text.length); for (const m of ch!.seal(text)) ws.send(m as Uint8Array<ArrayBuffer>); }
+          try { const text = JSON.stringify({ jsonrpc: "2.0", id, method, params, ...(by ? { by } : {}) }); out.set(id, text.length); for (const m of ch!.seal(text)) (line?.send ?? put)(m); }
           catch { waiting.delete(id); out.delete(id); done({ error: { code: -32603, message: "the call is too large to send" } }); }
         };
         const ready = () => {
@@ -228,13 +241,24 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
         ready();
       });
     },
-    async alive(ms = 10_000) {
+    silent: () => performance.now() - heardAt,
+    async alive(ms = 10_000, slow) {
       // (a big call goes before the ping on the same socket: a slow line gets the time for it, 50 KB a second)
       const at = heard, bytes = [...out.values()].reduce((a, b) => a + b, 0);
-      const r = await client.call("ping", {}, ms + bytes / 50);
+      const late = slow && setTimeout(() => { if (heard === at && !ended) slow(); }, SLOW_MS + bytes / 50);
+      const r = await client.call("ping", {}, ms + bytes / 50).finally(() => clearTimeout(late));
       return !!(r.result || r.error) || (!r.closed && heard !== at);
     },
-    close(code = 1000, reason = "") { kill(code, reason); },
+    close(code = 1000, reason = "") {
+      // (given up, or nothing waits here)
+      if (code === 4408 || !line?.waits) { kill(code, reason); return; }
+      if (ended) return; // (closing already)
+      // (what was sent before goes first, as from the socket itself; unless a sign-out comes meanwhile)
+      end(code, reason);
+      const shut = (c: number, why: string) => { line.stop(); untrack(); try { ws.close(c, why); } catch {} };
+      untrack = trackLink(() => shut(1000, "signed out"));
+      line.finish(() => shut(code, reason));
+    },
   };
   return up;
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -627,7 +627,8 @@ for f in (made, twin, kept, glob, inner, python):
         found = r[0] in r[1:] if f is twin else s[1] in [nan] if f in (kept, glob) else s[1] in [plain] if f is python else True
         print(f.__name__, on, now[0] - was[0], now[2] - was[2], found if on or f is python else "-")
 `), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 0 2 True", "kept False 2 0 -", "kept True 0 2 True",
-    "glob False 2 0 -", "glob True 0 0 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 0 0 True"]);
+    "glob False 2 0 -", "glob True 0 0 True", "inner False 2 0 -", "inner True 1 1 True", // (with a marker a number is a new one, as numba's: not the NaN object `plain`)
+    "python False 2 0 False", "python True 0 0 True"]);
 });
 
 test("a helper's tuple, a repeated element and a NumPy cast: nothing of one call or round stays for the next", () => {
@@ -1175,9 +1176,10 @@ print(_njit.signatures(square))
 
 test("the web worker's compiler gets every function of the runtime it uses (web/jit-host.ts)", () => {
   // A name missing there is no build error where it is read from a namespace: it is undefined in the browser only.
+  // (The files left out are the runtime's own side, not the compiler's.)
   const host = new Set([...readFileSync("web/jit-host.ts", "utf8").matchAll(/export \{([^}]*)\}/g)].flatMap(m => m[1].split(",").map(x => x.trim())));
   const missing: string[] = [];
-  for (const file of readdirSync("src/jit").filter(f => !["auto.ts", "dispatch.ts", "load.ts", "state.ts"].includes(f))) {
+  for (const file of readdirSync("src/jit").filter(f => !["auto.ts", "dispatch.ts", "matlab-dispatch.ts", "load.ts", "state.ts"].includes(f))) {
     const text = readFileSync("src/jit/" + file, "utf8").replace(/^\s*\/\/.*$/gm, "");
     for (const [, what] of text.matchAll(/^import (?!type )([^;]*?) from "(?:\.\.\/[^"]*|\.\/state)";/gm)) {
       const space = /^\* as (\w+)$/.exec(what)?.[1];
@@ -1208,6 +1210,97 @@ with warnings.catch_warnings():
     except DeprecationWarning: print("warned", b.tolist())
 `], { encoding: "utf8", timeout: 60000 });
   assert.equal(out, "(0,) [1.0, 1.0, 1.0] (3, 0)\n8.0 8.0\nwarned [1.0, 1.0, 1.0]\n");
+});
+
+test("fastmath=True: off by default; close to Python's results, with its errors and warnings; the report says so", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import math, numpy as np, warnings, _njit
+ns = {"math": math, "np": np}
+M = "exp log sin cos tan asin acos atan sinh cosh tanh log2 log10 log1p expm1 cbrt".split()
+N = "exp log sin cos tan arcsin arccos arctan sinh cosh tanh log2 log10 log1p expm1 cbrt".split()
+two = ["math.atan2(x, 0.7)", "math.pow(x, 1.3)", "x ** 1.7", "np.float64(x) ** -2.3"]
+points = [k / 997 for k in range(1, 997)]
+_njit.always(True)
+def made(expr, fast=None):
+    exec("def f(x): return " + expr, ns)
+    d = _njit.dispatcher(ns["f"])
+    if fast is not None: _njit.fastmath(d, fast)
+    return ns["f"], d
+bad, changed = [], 0
+for expr in ["math.%s(x)" % n for n in M] + ["np.%s(x)" % n for n in N] + two:
+    f, plain = made(expr)
+    _, fast = made(expr, True)
+    for x in points:
+        r, p, q = f(x), plain(x), fast(x)
+        if p != r or type(p) is not type(r) or type(q) is not type(r) or abs(q - r) > 4 * math.ulp(r): bad.append((expr, x, r, p, q))
+        changed += q != r
+    if _njit.stats(fast) != (len(points), 0, 0): bad.append((expr, _njit.stats(fast)))
+print(bad[:3], changed > 100)
+def said(g, x):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try: r = repr(g(x))
+        except Exception as e: r = repr(e)
+    return r, [str(m.message) for m in w]
+off = []
+for expr, xs in {"math.log(x)": [0.0, -1.5], "math.exp(x)": [1000.5], "math.asin(x)": [1.5], "math.sin(x)": [math.inf], "math.pow(x, 0.5)": [-2.5],
+                 "np.log(x)": [0.0, -1.5], "np.exp(x)": [1000.5, -1000.5], "np.arcsin(x)": [1.5], "x ** 0.5": [-2.5, 0.0], "x ** -1.5": [0.0], "np.float64(x) ** 0.5": [-2.5]}.items():
+    f, _ = made(expr)
+    for x in xs:
+        if said(f, x) != said(made(expr, True)[1], x): off.append((expr, x, said(f, x), said(made(expr, True)[1], x)))
+print(off)
+print("can differ from Python's" in _njit.report(), "can differ" in _njit.report().split("f:")[1])
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "[] True\n[]\nTrue False\n");
+});
+
+test("fastmath turned on or off for a function also changes the compiled ones that call it", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import math, _njit
+@_njit.dispatcher
+def inner(x):
+    a = 0.0
+    for i in range(2): a = math.cos(x)
+    return a
+@_njit.dispatcher
+def outer(x):
+    a = 0.0
+    for i in range(2): a = inner(x)
+    return a
+xs = [k / 997 for k in range(1, 997)]
+exact = [math.cos(x) for x in xs]
+for on in (False, True, False):
+    _njit.fastmath(inner, on)
+    print([outer(x) for x in xs] == exact, [outer(x) for x in xs] == [inner(x) for x in xs])
+print(_njit.stats(outer)[0] > 5000)
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "True True\nFalse True\nTrue True\nTrue\n");
+});
+
+test("the example of the page on @njit is compiled, in Python and as the page says for Sage", () => {
+  const page = readFileSync(join(__dirname, "..", "..", "web", "docs", "njit.md"), "utf8");
+  const code = /```python\n(from numba[^]*?)```/.exec(page)![1].replace("from numba import njit\n", "import _njit; njit = _njit.dispatcher\n") + "print(_njit.stats(energy))\n";
+  assert.match(page, /write `s = float\(0\)` for `s = 0\.0`/);
+  const run = (code: string, ...mode: string[]) => execFileSync(process.execPath, [CLI, ...mode, "-c", code], { encoding: "utf8", timeout: 60000 });
+  assert.equal(run(code), "(1, 0, 0)\n");
+  assert.equal(run(code.replace("s = 0.0", "s = float(0)"), "--sage"), "(1, 0, 0)\n");
+});
+
+test("an np.int64 beside a Python int that is no int64: // and % raise as unmarked", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, _njit
+def fdiv(x, y): return x // y
+def mod(x, y): return x % y
+def show(f, x, y):
+    try: r = f(x, y); return type(r).__name__, int(r)
+    except OverflowError: return "OverflowError"
+_njit.always(True)
+for f in (fdiv, mod):
+    d = _njit.dispatcher(f)
+    pairs = [(x, y) for x in (np.int64(7), np.int64(-3)) for y in (2**70, -2**70, 2**63, 2**53 + 2, 5)]
+    print([show(f, x, y) for x, y in pairs] == [show(d, x, y) for x, y in pairs], show(d, np.int64(7), 2**70), show(d, 2**70, 7), _njit.stats(d)[0] > 0)
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, `True OverflowError ('int', ${2n ** 70n / 7n}) True\nTrue OverflowError ('int', ${2n ** 70n % 7n}) True\n`);
 });
 
 test("a call on integers past 2**53 that is run both ways stores once, also into a whole array at its very end", () => {
@@ -1340,4 +1433,46 @@ for given in ({**vars(builtins), "len": lambda x: 2}, {"range": range}):
         try: print(f(np.ones(5)))
         except NameError as e: print(e)
 `), ["3.0", "3.0", "name 'len' is not defined", "name 'len' is not defined"]);
+});
+
+// (test/redefined.py: under `if`, `else`, `try`, `for`, `while`, `with`, `match`, in a function and a class, under a second
+// decorator, in one cell, in a module loaded again, each after another function of that name on that line was compiled)
+test("a function defined again on the line of an earlier one runs its own code, called directly and from compiled code", async () => {
+  const file = join(__dirname, "..", "..", "test", "redefined.py");
+  const run = (args: string[]) => new Promise<string[][]>((done, fail) => execFile(process.execPath, [CLI, ...args], { encoding: "utf8" },
+    (e, out, err) => e ? fail(new Error(err || e.message)) : done(out.trim().split("\n").map(l => l.split("|")))));
+  const modes = ["off", "marked", "unmarked"];
+  const runs = await Promise.all([[], ["--sage"]].flatMap(sage => modes.map(m => run([...sage, file, m]))));
+  const answers = (r: string[][]) => r.map(l => l.slice(0, -1).join("|"));
+  const want = answers(runs[0]);
+  assert.equal(want.length, 41);
+  // (the numbers go up from case to case, and every call of a case gives the one number)
+  assert.ok(want.includes("if|2.0") && want.includes("else|3.0") && want.includes("three in one cell|27.0") && want.includes("exec with its own locals|28.0|1.0") &&
+    want.includes("a caller with an earlier one in its locals|30.0|1.0") && want.includes("compile's optimize|0|31.0|4.0") && want.includes("compile's optimize|2|31.0|1.0"), want.join("\n"));
+  for (const r of runs) assert.deepEqual(answers(r), want);
+  const plain = (r: string[][]) => r.filter(l => l.at(-1) !== "True").map(l => l[0]);
+  assert.equal(plain(runs[0]).length, want.length);
+  // what is left to the interpreter: functions that are not a script's own, and one whose source is not under its name
+  const left = ["in a function", "global in a function", "in a class", "a second decorator inside", "functools.wraps", "renamed"];
+  for (const r of [runs[1], runs[4]]) assert.deepEqual(plain(r), left);
+  for (const r of [runs[2], runs[5]]) assert.ok(!plain(r).some(n => ["if", "else", "try", "for", "a module loaded again"].includes(n)), plain(r).join(", "));
+});
+
+test("the source shown in a report is the whole definition, whatever its strings hold", async () => {
+  const C = await import("../src/compile"), { sourceOf } = await import("../src/jit/compiler"), { jitOf } = await import("../src/jit/state"), { R } = await import("../src/runtime/index");
+  await C.initParser();
+  const def = `    def total(a):
+        """Add up.
+    Example input: an array of ones.
+at the left
+        """
+        s = 0
+        for x in a: s += x  # (a comment)
+        return (s +
+0)`;
+  for (const sage of [false, true]) {
+    const m = C.execModule("import _njit", `<source${sage}>`, `source${sage}`);
+    R.loader.exec(`if True:\n    @_njit.dispatcher\n${def}\n    # not part of it\n    y = 1\n`, m, "exec", "<cell>", { sage });
+    assert.equal(sourceOf(jitOf(m.total)!), def);
+  }
 });

@@ -66,6 +66,13 @@ test("a Sage cell shows a dict inside itself as {...}, sorted, not a RecursionEr
   assert.equal(nested.out, "{2: {1: {...}, 3: 0, 4: 0}}\n");
 });
 
+test("Sage displays a sequence class as a type even beside a sequence", async () => {
+  const run = await session();
+  const result = await run("v = Sequence([2, 3/5])\n(type(v), v)", true);
+  assert.equal(result.err, "");
+  assert.equal(result.out, "(<class 'sage.structure.sequence.Sequence_generic'>, [2, 3/5])\n");
+});
+
 // Sage 10.10 doctest display. A print() fixture alone misses wrapping.
 test("Sage wraps lists of matrices in bottom-aligned groups and long vector lists by element", async () => {
   const run = await session();
@@ -83,4 +90,30 @@ test("Sage wraps lists of matrices in bottom-aligned groups and long vector list
  (3, 6, 5, 4, 2),
  (1, 5, 3, 3, 0)]
 `);
+});
+
+test("Sage display sorts a Python set but leaves Sage Set in enumeration order", async () => {
+  const run = await session();
+  const got = await run("s = [1, 3, 1, 2/3]\nset(s), Set(s)", true);
+  assert.equal(got.err, "");
+  assert.equal(got.out, "({2/3, 1, 3}, {1, 3, 2/3})\n");
+});
+
+test("Sage Set of a large range supports bounded access", async () => {
+  const run = await session();
+  const got = await run("s = Set(range(10^9))\nlen(s), s[-1], s[3:8:2], 42 in s", true);
+  assert.equal(got.err, "");
+  assert.equal(got.out, "(1000000000, 999999999, [3, 5, 7], True)\n");
+});
+
+test("unpacking symbolic subsets keeps the existing deterministic order", async () => {
+  const run = await session();
+  for (const [source, expected] of [
+    ["SR.var('a,b,c')", "[(a, b), (a, c), (b, c)]"],
+    ["QQ['a,b,c'].gens()", "[(b, a), (c, a), (c, b)]"],
+  ]) {
+    const got = await run(`[tuple(p) for p in Subsets(list(${source}), 2)]`, true);
+    assert.equal(got.err, "");
+    assert.equal(got.out, expected + "\n");
+  }
 });

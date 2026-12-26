@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=25 runner=bun chrome
+// ci: web-artifacts.1 order=25 runner=bun chrome solo
 // The Agents page's shell (the next UI) at its edges. The chats read as the page's HTML is parsed (chats-early.js): one
 // deleted in another tab before the page's bundle arrived stays deleted, and a database another page holds shut doesn't
 // keep the page from starting. The page's messages (page/dom.ts toast): inside a phone's window beside its open side
@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +35,7 @@ try {
     let t;
     for (let i = 0; i < 100 && !t; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
     const cdp = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise((r) => (cdp.onopen = r));
+    await socketOpen(cdp);
     let n = 0;
     const waiting = new Map(), T = { paused: [], exceptions: [] };
     cdp.onmessage = (e) => {
@@ -44,9 +45,9 @@ try {
       else if (m.method === "Page.javascriptDialogOpening") void T.send("Page.handleJavaScriptDialog", { accept: true });
       else if (m.method === "Runtime.exceptionThrown") T.exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     };
-    T.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+    T.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
     T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
-    T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+    T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
     T.size = (width, height = 900) => T.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     T.go = async (path, ready) => { await T.send("Page.navigate", { url: origin + path }); if (ready && !(await T.until(`location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete' && (${ready})`))) throw new Error("the page didn't load: " + path); };
     T.close = () => fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).then(() => cdp.close());
@@ -62,9 +63,9 @@ try {
   /** A chat put in the store by a page of the site that opens no database of its own, everything else cleared. */
   const seed = async (T, ids) => {
     await T.go(BLANK, "true");
+    await clearDatabases(T.send, origin);
     await T.ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("${DB}"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       const db = await new Promise((r, no) => { const q = indexedDB.open("${DB}", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
       await new Promise((r) => { const tx = db.transaction("threads", "readwrite"); for (const id of ${JSON.stringify(ids)}) tx.objectStore("threads").put({ id, rev: 1, at: 1, json: JSON.stringify({ id, title: id, entries: [{ kind: "user", id: id + "1", text: "hello " + id, mode: "note", time: 1 }], artifacts: [], applied_seq: 0 }) }); tx.oncomplete = r; });
       db.close();
@@ -87,7 +88,7 @@ try {
     await B.go(AGENTS);
     const read = await B.until(`window.__sbChatsEarlyValue?.some((r) => r.id === 'gone' && r.json)`, 10000);
     await A.ev(`(document.querySelector('#threads [data-thread="gone"]').closest('.trow').querySelector('.thread-more').click(), true)`);
-    await A.ev(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Delete').click(), true)`).catch(() => {});
+    await A.ev(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Delete').click(), true)`).catch(notYet);
     const deleted = await A.until(`window.__sbChatStore.read().then((r) => r.deleted.includes('gone'))`, 5000);
     for (const requestId of B.paused) await B.send("Fetch.continueRequest", { requestId });
     await B.send("Fetch.disable");
@@ -109,7 +110,7 @@ try {
     const B = await newTab(), t0 = Date.now();
     await B.go(AGENTS);
     const started = await B.until(READY, 9000);
-    ok("SH-blocked-db", started && Date.now() - t0 < 8000, "the chats' database held shut by another page: the page starts all the same, on its fallback", { started, ms: Date.now() - t0, kind: await B.ev(`window.__sbChatStore?.kind()`).catch(() => null) });
+    ok("SH-blocked-db", started && Date.now() - t0 < 8000, "the chats' database held shut by another page: the page starts all the same, on its fallback", { started, ms: Date.now() - t0, kind: await B.ev(`window.__sbChatStore?.kind()`).catch(notYet) });
     await A.ev(`(window.held.close(), true)`);
     await B.close();
   }

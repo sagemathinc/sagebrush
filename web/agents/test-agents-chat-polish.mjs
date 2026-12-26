@@ -12,7 +12,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";
@@ -48,6 +50,17 @@ const ok = (id, cond, msg, detail) => {
   const turn = (id, answers, text) => ({ kind: "turn", turn_id: id, answers, parts: [{ kind: "message", id: "m" + id, revision: 1, text }], tools: {}, attention: {} });
   const q3 = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "b", "SAID-B"), turn("3", "c", "SAID-C")] };
   ok("CL-summary-queued", /ASK-C[^]*SAID-C/.test(clonePreamble(q3, 1)) && !/ASK-B|SAID-B|SAID-A/.test(clonePreamble(q3, 1)) && /ASK-B[^]*SAID-B[^]*ASK-C[^]*SAID-C/.test(clonePreamble(q3, 2)), "messages queued behind one another: each exchange its own message and answer", clonePreamble(q3, 1));
+  const marked = { ...q3, entries: q3.entries.map((e) => (e.answers ? { ...e, answers: "sbp.6." + e.answers } : e)) };
+  ok("CL-summary-marked", clonePreamble(marked, 1) === clonePreamble(q3, 1) && clonePreamble(marked, 2) === clonePreamble(q3, 2), "…also where a message is still under the id it had before it went out with a note", clonePreamble(marked, 1));
+  // (both sent before the clear and answered after it, the second stopped and tried again: its turns name it by either id)
+  const clear = { ...u("cl", "Context cleared", "note"), marker: "context-cleared" };
+  for (const [first, again, id] of [["sbp.6.b", "b", "sbp.6.b"], ["b", "sbp.6.b", "sbp.6.b"], ["b", "b", "b"]]) {
+    const re = { ...t, entries: [u("a", "ASK-A"), u(id, "ASK-B"), clear, turn("1", "a", "SAID-A"), turn("2", first, "PART-B"), turn("3", again, "SAID-B")] };
+    ok("CL-summary-again", /ASK-A[^]*SAID-A[^]*ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(re, 2)) && /ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(re, 1)) && !/SAID-A/.test(clonePreamble(re, 1)), `…and one stopped, then tried again (${first}, ${again}): one exchange, its message first`, clonePreamble(re, 2));
+    // (tried again only after another message's turn)
+    const late = { ...re, entries: [u("a", "ASK-A"), u(id, "ASK-B"), clear, turn("2", first, "PART-B"), turn("1", "a", "SAID-A"), turn("3", again, "SAID-B")] };
+    ok("CL-summary-again", /ASK-A[^]*SAID-A[^]*ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(late, 2)) && !/SAID-A/.test(clonePreamble(late, 1)), `…also after another's answer (${first}, ${again})`, clonePreamble(late, 2));
+  }
   // (C sent with Send now while B waited: answered before it)
   const now = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "c", "SAID-C"), turn("3", "b", "SAID-B")] };
   ok("CL-summary-now", /ASK-B[^]*SAID-B/.test(clonePreamble(now, 1)) && !/ASK-C|SAID-C/.test(clonePreamble(now, 1)) && /ASK-C[^]*SAID-C[^]*ASK-B[^]*SAID-B/.test(clonePreamble(now, 2)), "…a message sent ahead of one waiting: the exchanges in the order they were answered", clonePreamble(now, 2));
@@ -99,7 +112,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -108,12 +121,12 @@ try {
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
-  const maybe = (expr, ms) => until(expr, ms).then(() => true, () => false);
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const maybe = (expr, ms) => until(expr, ms).then(() => true, notYet);
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
   /** A fresh page: chats cleared, then `threads` (a chats' record, the old single key the store merges in) if given.
@@ -128,7 +141,8 @@ try {
     await ev(`window.__sbChatStore?.flush().then(() => true)`);
     await send("Page.navigate", { url: `${origin}/sagebrush-math.js` });
     await until(`location.pathname === "/sagebrush-math.js" && document.readyState === "complete"`);
-    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    await clearDatabases(send, origin);
+    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -319,7 +333,7 @@ try {
   await say("plot a Fourier series", `!document.querySelector('#stop').hidden`);
   await click("#stop");
   await until(`document.querySelector('#stop').hidden`, 10000);
-  await until(`!!document.querySelector('#log .turn button.retry')`, 5000).catch(() => {});
+  await until(`!!document.querySelector('#log .turn button.retry')`, 5000).catch(notYet);
   const rt = await ev(`[...document.querySelectorAll('#log .turn button.retry')].map((b) => b.textContent)`);
   ok("RT-offered", (await interrupted()) && rt.join() === "Retry", "an interrupted turn: Retry (and no other model to choose for this agent)", rt);
   await click("#log .turn button.retry");
@@ -459,7 +473,7 @@ try {
       { kind: "turn", turn_id: "T2", state: "error", outcome: "error", error: { code: "credit_limit", message: "Your OpenRouter key is out of credit." }, parts: [], tools: {}, attention: {}, started: 5, finished: 6, agent: "Agent 1B · OpenRouter in browser" },
     ] }] };
   await fresh({ threads: kept });
-  await until(`document.querySelectorAll('#log .turn').length === 2`, 10000).catch(() => {});
+  await until(`document.querySelectorAll('#log .turn').length === 2`, 10000).catch(notYet);
   const omView = await ev(`({ pi: !!document.querySelector('#log .turn .avatar svg.pi-mark'), retry: [...document.querySelectorAll('#log .turn button.retry')].map((b) => b.textContent), err: [...document.querySelectorAll('#log .turn-error')].map((x) => x.textContent) })`);
   ok("OM-pi", omView.pi, "an open model's turns: Pi's mark");
   ok("OM-retry-other", omView.retry.join() === "Retry,Retry with another model…", "its failed turn: Retry, and Retry with another model…", omView.retry);
@@ -532,7 +546,7 @@ try {
   await click(".cl-dlg .cl-clear-go");
   // (the whole request: its working folder is a new one too, not named by what was said before)
   const next = await heard("QUEUED-NEXT");
-  await until(`document.querySelector('#stop').hidden`, 10000).catch(() => {});
+  await until(`document.querySelector('#stop').hidden`, 10000).catch(notYet);
   const line = (await chats()).threads[0].entries.map((e) => e.marker ?? e.text ?? e.outcome);
   ok("CLR-queue", !!next && !/SLOW-ONE|2\+2|What is 2|It is 4/.test(next) && line.slice(-4).join() === "interrupted,context-cleared,QUEUED-NEXT,completed", "Stop and clear with a message queued: cleared first, then the message, with nothing of before", { line, next: next.slice(-400) });
   // (two messages queued, and Stop and clear in the first one's turn: the second is above the line, its answer below it.
@@ -548,7 +562,7 @@ try {
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
   await click(".cl-dlg .cl-clear-go");
   await heard("SUGGEST-A-TITLE");
-  await until(`document.querySelector('#stop').hidden`, 10000).catch(() => {});
+  await until(`document.querySelector('#stop').hidden`, 10000).catch(notYet);
   const split = (await chats()).threads[0], order = split.entries.map((e) => e.marker ?? e.text ?? e.outcome);
   await fresh({ threads: { current: "omchat", threads: [{ ...split, openModel: { ...om, model: "tiny/agent-2b", name: "Agent 2B" } }] } });
   await say("What did I just ask you?");
@@ -583,8 +597,14 @@ try {
   await send("Page.navigate", { url: `${origin}/agents/?ui=next&chat=nb2` });
   await sleep(300);
   await until(`!!document.querySelector('#artifacts .runb')`, 60000);
+  // (the running mark is a dot on the icon: neither the tab nor the notebook under it moves as a cell starts)
+  const boxes = () => ev(`[...document.querySelectorAll("#artifacts .tab-wrap, #artifacts .tab, #artifacts .sbnb .cell")].map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.width].map((n) => Math.round(n * 10) / 10).join(); }).join(" ")`);
+  const idle = await boxes();
   await click("#artifacts .runb");
   await until(`/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`, 120000);
+  await sleep(300);
+  const busy = await boxes(), dot = await ev(`(() => { const s = getComputedStyle(document.querySelector("#artifacts .tab.on .tab-ic.runs"), "::after"); return s.width + " " + s.position; })()`);
+  ok("RUN-same-size", idle && idle === busy && dot === "7px absolute", "a cell starts: a dot on the tab's icon says so, and nothing changes its size or place", { idle, busy, dot });
   const cloneIt = async () => {
     await click("#threads .thread.on + .thread-more");
     await until(`!!document.querySelector('.tmenu')`, 3000);
@@ -647,9 +667,25 @@ try {
     }
   }
   await fresh({ query: "&ui=classic", threads: { current: "e", threads: [{ id: "e", title: "E", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), { ...ended("T1", "u1", "error"), error: { code: "no_provider", message: "No provider" } }] }] } });
-  await until(`!!document.querySelector('#log .turn-error')`, 10000).catch(() => {});
+  await until(`!!document.querySelector('#log .turn-error')`, 10000).catch(notYet);
   ok("CL-classic-error", (await ev(`document.querySelector('#log .turn-error')?.textContent`)) === "Error: No provider", "classic: an open model's error said as before", await ev(`document.querySelector('#log .turn-error')?.textContent`));
   ok("CL-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  // ---- a message's own lines (two spaces at a line's end are Markdown's line break: one, not two)
+  for (const ui of ["next&chat", "classic"]) {
+    const name = ui.split("&")[0], text = "one\ntwo  \nthree $a\n+b$ x\n\n- four\n  fourth\n- filler\n\nseven<br>\neight\n\nnine\nten\n===\n\n| a |\n|---|\n| b |";
+    const pairs = [["one", "two"], ["two", "three"], ["four", "fourth"], ["seven", "eight"], ["nine", "ten"]];
+    await fresh({ query: `&ui=${ui}`, threads: { current: "l", threads: [{ id: "l", title: "L", applied_seq: 3, artifacts: [], entries: [said("u1", text), { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: "five\nsix" }] }] }] } });
+    // (how many lines lie between the words of each pair, by their places on the page)
+    const lines = (box, of) => ev(`(() => { const box = document.querySelector(${JSON.stringify(box)}); if (!box) return null; const at = (w) => { const t = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); while (t.nextNode()) { const i = t.currentNode.data.search(new RegExp("\\\\b" + w + "\\\\b")); if (i < 0) continue; const r = document.createRange(); r.setStart(t.currentNode, i); r.setEnd(t.currentNode, i + w.length); return [r.getBoundingClientRect().y, parseFloat(getComputedStyle(t.currentNode.parentElement).lineHeight) || 24]; } return [NaN, 1]; }; return ${JSON.stringify(of)}.map(([a, b]) => { const x = at(a), y = at(b); return Math.round((y[0] - x[0]) / y[1]); }).join(); })()`);
+    await maybe(`/five/.test(document.querySelector('#log').innerText) && !!document.querySelector('#log .user .bubble .katex')`, 10000);
+    const sent = await lines("#log .user .bubble", pairs), answer = await lines("#log .msg", [["five", "six"]]);
+    await field();
+    await send("Input.insertText", { text });
+    await ev(`(document.activeElement.blur(), true)`);
+    await maybe(`!!document.querySelector('#editor .mb-block p')`, 5000);
+    const box = await lines("#editor", pairs);
+    ok(`LB-${name}`, sent === "1,1,1,1,1" && box === "1,1,1,1,1" && answer === "0", "a message's lines are where the person broke them, in the chat and in the box; an answer's Markdown is as it was", { sent, box, answer });
+  }
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
