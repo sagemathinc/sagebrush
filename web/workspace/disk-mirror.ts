@@ -35,9 +35,9 @@ import { tauri } from "../tauri-ipc";
 import { parseNotebook } from "../../src/exact-json";
 import { boardPictureFiles } from "./board-pictures";
 
-/** `rev`: (what the mirror knows of a file, a notebook's) the workspace's revision of it that is on disk; `titles`: how
- * many renames since, each of which titled it anew, a revision more, if its title was its name. */
-export type DiskStat = { path: string; dir: boolean; size: number; mtime: number; sha256?: string | null; rev?: number; titles?: number };
+/** `rev`: (what the mirror knows of a file, a notebook's) the workspace's revision of it that is on disk; `text`: for
+ * one read from there, the SHA-256 of what this page would write for that revision (it may differ from the file's). */
+export type DiskStat = { path: string; dir: boolean; size: number; mtime: number; sha256?: string | null; rev?: number; text?: string };
 /** What the page expects a file to be (disk.rs Expect). */
 export type Expect = "any" | "absent" | DiskStat;
 /** The app's disk commands (disk.rs), or a test's.  A refused change's error says CONFLICT. */
@@ -200,10 +200,10 @@ async function importAt(ws: any, d: string, alias: Map<string, string>, rev: Map
 }
 
 const enc = new TextEncoder(), dec = new TextDecoder();
-/** The revision, and the title, of the notebook whose contents these bytes are (fileBytes). */
-const REVS = new WeakMap<Uint8Array, { rev: number; name?: string }>();
+/** The revision of the notebook whose contents these bytes are (fileBytes). */
+const REVS = new WeakMap<Uint8Array, number>();
 /** A notebook's revision as `create` makes it. */
-const MADE_REV = 1;
+const FIRST_REV = 1;
 export async function sha256Hex(b: Uint8Array): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
@@ -214,7 +214,7 @@ export async function fileBytes(ws: any, p: string): Promise<Uint8Array | null> 
   const { entry, content, rev } = await ws.read(p);
   if (entry.kind === "notebook") {
     const b = enc.encode(notebookFileText(content));
-    REVS.set(b, { rev, name: content.name });
+    REVS.set(b, rev);
     return b;
   }
   if (entry.kind === "board") {
@@ -223,6 +223,14 @@ export async function fileBytes(ws: any, p: string): Promise<Uint8Array | null> 
   }
   if (entry.kind === "file") return content instanceof Uint8Array ? content : typeof content === "string" ? enc.encode(content) : new Uint8Array(content);
   return null;
+}
+
+/** What is known (DiskStat) of the notebook at `p`, just read from the disk: made (`rev` not given), or written as
+ * revision `rev`; nothing if it was saved here since, which counts as not on disk (ahead). */
+async function readIn(ws: any, p: string, rev?: number): Promise<{ rev?: number; text?: string }> {
+  if (kindOf(p) !== "notebook") return {};
+  const b = await fileBytes(ws, p).catch(() => null), now = b ? REVS.get(b) : undefined;
+  return b && now === (rev ?? FIRST_REV) ? { rev: now, text: await sha256Hex(b) } : { rev: 0 };
 }
 
 /** The disk's tree made in `ws` (an empty workspace: this launch's): the disk's Trash first, then folders, then
@@ -236,7 +244,7 @@ export async function importDisk(ws: any, disk: Disk, now: () => number = () => 
     const b = await disk.read(e.path), kind = kindOf(p);
     const content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
     await ws.create(p, { content });
-    known.set(e.path, { ...e, sha256: await sha256Hex(b), ...(kind === "notebook" ? { rev: MADE_REV } : {}) });
+    known.set(e.path, { ...e, sha256: await sha256Hex(b), ...(await readIn(ws, p)) });
     files++;
     bytes += e.size;
   };
@@ -367,11 +375,11 @@ export async function reconcileDisk(ws: any, disk: Disk, st: MirrorState): Promi
       const content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
       // (the workspace's file whose disk path this is: its contents again; another disk name read back as a path
       // that is taken (by a file whose disk path is another): at a free path beside it)
-      let at = p, rev0: number | undefined = kind === "notebook" ? MADE_REV : undefined;
-      if (!w.alias && (await ws.stat(p))) { const out = await ws.write(p, content); if (kind === "notebook") rev0 = out?.rev; }
+      let at = p, rev0: number | undefined;
+      if (!w.alias && (await ws.stat(p))) rev0 = (await ws.write(p, content))?.rev;
       else { at = await freeIn(ws, p); await ws.create(at, { content }); }
       if (w.alias || at !== p) { alias.set(at, e.path); rev.set(e.path, at); }
-      known.set(e.path, { ...e, sha256: await sha256Hex(b), rev: rev0 });
+      known.set(e.path, { ...e, sha256: await sha256Hex(b), ...(await readIn(ws, at, rev0)) });
       imported.push(at);
     } catch (err: any) { skipped.push([e.path, err?.message ?? String(err)]); }
   }
@@ -532,11 +540,11 @@ export class DiskMirror {
         const b = await this.disk.read(e.path), sha256 = await sha256Hex(b);
         if (k?.sha256 === sha256 && (await this.ws.stat(p))) { this.known.set(e.path, { ...k, ...e, sha256 }); continue; }
         const kind = kindOf(p), content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
-        let at = p, rev0: number | undefined = kind === "notebook" ? MADE_REV : undefined;
-        if (there) { const out = await this.ws.write(p, content, { ...how(p), base }); if (kind === "notebook") rev0 = out?.rev; }
+        let at = p, rev0: number | undefined;
+        if (there) rev0 = (await this.ws.write(p, content, { ...how(p), base }))?.rev;
         else { if (w.alias) at = await freeIn(this.ws, p); await this.ws.create(at, { ...how(at), content }); }
         if (w.alias || at !== p) { this.alias.set(at, e.path); rev = reverse(this.alias); }
-        this.known.set(e.path, { ...e, sha256, rev: rev0 });
+        this.known.set(e.path, { ...e, sha256, ...(await readIn(this.ws, at, rev0)) });
         imported.push(at);
       } catch (err: any) {
         if (err === LEFT) continue;
@@ -571,9 +579,8 @@ export class DiskMirror {
   private async ahead(p: string, k: DiskStat | undefined): Promise<boolean> {
     if (k?.rev === undefined || kindOf(p) !== "notebook") return false;
     const b = await fileBytes(this.ws, p).catch(() => null);
-    if (!b) return false;
-    const { rev, name } = REVS.get(b)!;
-    if (rev === k.rev + (name === splitExt(nameOf(p))[0] ? k.titles ?? 0 : 0) || (await sha256Hex(b)) === k.sha256) return false;
+    // (a revision that says the same, as one with a new title only, which the file doesn't hold, isn't a save to keep)
+    if (!b || REVS.get(b) === k.rev || (await sha256Hex(b)) === (k.text ?? k.sha256)) return false;
     this.add(this.write(p));
     return true;
   }
@@ -809,7 +816,7 @@ export class DiskMirror {
     for (;;) {
       try {
         const st = await this.disk.write(d, bytes, this.expect(d));
-        if (st) this.known.set(d, { ...st, sha256: st.sha256 ?? (await sha256Hex(bytes)), rev: REVS.get(bytes)?.rev });
+        if (st) this.known.set(d, { ...st, sha256: st.sha256 ?? (await sha256Hex(bytes)), rev: REVS.get(bytes) });
         this.knew();
         return d;
       } catch (e) {
@@ -841,10 +848,10 @@ export class DiskMirror {
   }
   /** What it knows, moved with a move of workspace path `p` (disk path `from`) to `q` (disk path `to`). */
   private moved(p: string, from: string, q: string, to: string) {
-    const d = this.dkOrNull(p) ?? from, titled = !within(p, TRASH) && !within(q, TRASH) && splitExt(nameOf(p))[0] !== splitExt(nameOf(q))[0];
+    const d = this.dkOrNull(p) ?? from;
     for (const [k, v] of [...this.known]) if (within(k, from)) {
       this.known.delete(k);
-      this.known.set(to + k.slice(from.length), k === from && titled ? { ...v, titles: (v.titles ?? 0) + 1 } : v);
+      this.known.set(to + k.slice(from.length), v);
     }
     for (const [k, v] of [...this.alias]) {
       if (!within(k, p)) continue;

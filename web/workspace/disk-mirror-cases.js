@@ -960,20 +960,27 @@ async function cases() {
       check(!armed && (await says(ws)) === "last" && all(disk) === JSON.stringify([...(both ? [[copy, "last"]] : []), [p, both ? "theirs" : "last"], ["/other.txt", "o"]]) && told.length === (both ? 1 : 0) && pulls.every((x) => !x[2].length && !x[1].length) && !!(await ws.stat("/other.txt")), `${name} ${what} another window's change of it is made here: the save kept ` + all(disk) + JSON.stringify([told, pulls]));
       m.close();
     }
-    for (const from of ["made here", "from the disk", "read again"]) for (const moved of ["", "renamed", "in a folder renamed"]) for (const there of ["changed", "deleted"]) for (const saved of [true, false]) {
+    for (const from of ["made here", "from the disk", "read again"]) for (const moved of ["", "renamed", "in a folder renamed", "renamed while open", "titled, then renamed", "renamed twice"]) for (const there of ["changed", "deleted"]) for (const saved of [true, false]) {
       // (a notebook page's save in the workspace right before another window's change of the notebook is read, its word to
-      // this page only once all is done; the control: not saved here, the other window's change comes in, nothing told)
-      const ws = await launch(), disk = memDisk(), told = [], left = [], p0 = "/D/a.ipynb", p = moved === "renamed" ? "/D/b.ipynb" : moved ? "/E/a.ipynb" : p0;
+      // this page only once all is done; the control: not saved here, the other window's change comes in, nothing told.
+      // `while open`: its title left to its page, which saves it with the edit; `titled`: the new title saved first, its
+      // word on its way too)
+      const ws = await launch(), disk = memDisk(), told = [], left = [], p0 = "/D/a.ipynb", folder = moved.startsWith("in a"), p = folder ? "/E/a.ipynb" : moved ? "/D/b.ipynb" : p0;
+      const as = async (name, src) => { const c = (await ws.read(at0)).content, x = c.cells.map((y) => (src === undefined ? y : { ...y, code: src })); silent = true; await ws.write(at0, { ...c, cells: x, name }); silent = false; };
+      let at0 = p0;
       let known = new Map(), silent = false, armed = false;
       if (from !== "made here") { await disk.external(p0, JSON.stringify(NB("old"))); ({ known } = await W.importDisk(ws, disk)); }
-      const save = async () => { armed = false; silent = true; await ws.write(p, NB("last")); silent = false; };
+      const save = async () => { armed = false; if (moved === "renamed while open" || moved.startsWith("titled")) return as("b", "last"); silent = true; await ws.write(p, NB("last")); silent = false; };
       const at = (verb) => async (o, ...a) => { if (armed && a[0] === p) await save(); return o[verb](...a); };
       const m = mirror(over(ws, { write: at("write"), forget: at("forget"), watch: (o, f) => o.watch((c) => { if (!silent) f(c); }) }), disk, known, { conflict: (a, b) => told.push([a, b]), gone: (l) => left.push(...l.keys()) });
       if (from === "made here") await ws.create(p0, { content: NB("old") });
       const { ref } = await ws.stat(p0);
       await m.drain(5000);
       if (from === "read again") { await disk.external(p0, JSON.stringify(NB("newer"))); m.pull(); await m.drain(5000); }
-      if (moved) await ws.rename(...(moved === "renamed" ? [p0, p] : ["/D", "/E"]));
+      if (moved.startsWith("titled")) await as("b");
+      if (moved === "renamed twice") await ws.rename(p0, "/D/c.ipynb");
+      if (moved) await ws.rename(...(folder ? ["/D", "/E"] : [moved.endsWith("twice") ? "/D/c.ipynb" : p0, p]), { retitle: moved !== "renamed while open" });
+      at0 = p;
       await m.drain(5000);
       if (there === "deleted") await disk.remove(p, "any"); else await disk.external(p, JSON.stringify(NB("theirs")));
       armed = saved;
@@ -984,6 +991,26 @@ async function cases() {
       const here = (await ws.stat(p)) ? nbSource(dec(await W.fileBytes(ws, p))) : "nothing", copy = p.replace(".ipynb", " (from Sagebrush).ipynb"), both = saved && there === "changed";
       const want = !saved ? (there === "deleted" ? [] : [[p, "theirs"]]) : both ? [[copy, "last"], [p, "theirs"]] : [[p, "last"]];
       check(!armed && here === (saved ? "last" : there === "deleted" ? "nothing" : "theirs") && all(disk) === JSON.stringify(want) && told.length === (both ? 1 : 0) && !left.length, `a notebook ${from}${moved && ", " + moved}, ${there} in another window, ${saved ? "saved here, said only later: the save kept" : "not saved here: that comes in"} ` + here + all(disk) + JSON.stringify([told, left]));
+      m.close();
+    }
+    for (const there of ["changed", "deleted"]) {
+      // (a notebook's save, its word late, right after another window's change came in; then that window's next change)
+      const ws = await launch(), disk = memDisk(), told = [], p = "/a.ipynb";
+      let armed = false, silent = false;
+      const m = mirror(over(ws, { write: async (o, ...a) => { const out = await o.write(...a); if (armed) { armed = false; silent = true; await o.write(p, NB("last")); silent = false; } return out; }, watch: (o, f) => o.watch((c) => { if (!silent) f(c); }) }), disk, new Map(), { conflict: (a, b) => told.push([a, b]) });
+      const { ref } = await ws.create(p, { content: NB("old") });
+      await m.drain(5000);
+      await disk.external(p, JSON.stringify(NB("theirs")));
+      armed = true;
+      m.pull();
+      await m.drain(5000);
+      if (there === "deleted") await disk.remove(p, "any"); else await disk.external(p, JSON.stringify(NB("theirs again")));
+      m.pull();
+      await m.drain(5000);
+      m.docSaved(ref);
+      await m.drain(5000);
+      const want = there === "deleted" ? [[p, "last"]] : [["/a (from Sagebrush).ipynb", "last"], [p, "theirs again"]];
+      check(!armed && nbSource(dec(await W.fileBytes(ws, p))) === "last" && all(disk) === JSON.stringify(want) && told.length === want.length - 1, `a notebook saved right after another window's change came in, then ${there} there again: the save kept ` + all(disk) + JSON.stringify(told));
       m.close();
     }
     {
