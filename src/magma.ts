@@ -369,6 +369,7 @@ class Parser {
   // Each statement or function with collection loops owns a stack of iterators. Its existing try block
   // closes any left by a return or error, without costing another indentation level for every nested loop.
   private hasIterators = false;
+  private sharedSets = 0; // the sets of for x, y in S being parsed, one in another (sharedSet)
   /** Whether the top-level statement has a for loop outside functions. */
   topLoops = false;
   /** the factories (lambdaSafe) made in each func< > being parsed, innermost last */
@@ -1639,10 +1640,7 @@ class Parser {
    * (at: the first variable, where Magma says that S can't be iterated) */
   forIn(vars: string[], k: number, at: { line: number; col: number }) {
     const from = this.i, [own, restore] = this.loopVar(vars[k]);
-    const source = this.expr();
-    // (the first of these variables isn't yet itself in the set of the second: Magma's error, not modelled)
-    if (vars.length > 1 && this.toks.slice(from, this.i).some((t) => t.t === "id" && vars.includes(pyName(t.v))))
-      this.refuse(`for ${vars.join(", ")} in a set that names one of these variables is not supported yet`);
+    const source = vars.length > 1 ? this.sharedSet(vars, k) : this.expr();
     if (!this.at(",")) this.expect("do");
     this.hasIterators = true;
     this.emit(`_miters.append(_m._loop_iter(${source}, ${at.line}, ${at.col}))`);
@@ -1661,6 +1659,42 @@ class Parser {
       // Close a suspended iterator on break, before loop() propagates a labelled jump.
       this.emit("_miters.pop().close()");
     }, restore);
+  }
+
+  /** The set S of x, y in S as the loop of vars[k] evaluates it: the variables before that one have their values, a free
+   * read of it or of a later one is Magma's "Variable 'x' has not been initialized" there, and `assigned x` is false
+   * for its own (checked against Magma 2.18-5). A name bound inside S and a field's name are no such reads. */
+  private sharedSet(vars: string[], k: number): string {
+    // (S is parsed for each variable, so one in the set of another multiplies the work)
+    if (this.sharedSets >= 4) this.refuse("so many loops for x, y in S inside one another's sets are not supported yet");
+    const u0 = this.uses.length, top = !this.capturing && !this.compRead;
+    const defs = this.hoisted[this.hoisted.length - 1], d0 = defs.length;
+    let set: string;
+    this.sharedSets++;
+    if (top) this.compRead++;
+    try {
+      set = this.expr();
+    } finally {
+      this.sharedSets--;
+      if (top) this.compRead--;
+    }
+    for (const u of this.uses.slice(u0)) {
+      if (u.bound || u.done || !["r", "a", "s"].includes(u.kind) || vars.indexOf(u.name, k) < 0) continue;
+      // (whether a later one is assigned is asked of the name outside)
+      if (u.kind === "a" && u.name !== vars[k]) continue;
+      const name = JSON.stringify(magmaName(u.name)), at = u.tok ? `(${u.tok.line}, ${u.tok.col})` : "None";
+      const unset = `_m._uninitialized(${name}, ${at})`;
+      // (at top level a later one that no statement has declared is Magma's error for that)
+      u.res = u.kind === "a" ? "False" : u.kind === "s" ? `_m._enclosing_unset(${name})`
+        : top && u.name !== vars[k] ? `(_m._read_at(lambda: ${u.name}, ${at}), ${unset})` : unset;
+      u.bound = u.done = true;
+    }
+    if (!top) return set;
+    this.resolveTopReads(u0);
+    for (let j = d0; j < defs.length; j++) defs[j] = this.resolveUses(defs[j], u0, this.uses.length);
+    set = this.resolveUses(set, u0, this.uses.length);
+    this.uses.length = u0;
+    return set;
   }
 
   whileStmt() {
