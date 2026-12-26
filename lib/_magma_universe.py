@@ -875,6 +875,8 @@ def in_functions(x, F):
         return True
     if F._char and _is_ff(x) and _ffwrap(x.parent()).n == 1 and _ffwrap(x.parent()).p == F._char:
         return True
+    if isinstance(x, _MFFPoly) and x.R.F is F._ground:
+        return True
     if F._char and (_is_ff(x) or isinstance(x, _MFFPoly)):
         raise MagmaError("membership of this element in a rational function field is not supported yet", "'in'", True)
     raise MagmaError("Bad argument types", "'in'", True)

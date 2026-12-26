@@ -140,3 +140,14 @@ test("the bounded parent cache churns while live canonical identities survive", 
   assert.match(r.stdout, /^true\n127\n/m);
   assert.match(r.stdout, /\n1\n4194304\n$/);
 });
+
+test("a matrix without entries keeps its shape beside a rational function", () => {
+  // (Magma 2.18-5 refuses a matrix that isn't square beside a fraction; the shape is the mathematical one)
+  const r = run([
+    "P<t> := PolynomialRing(Rationals()); q := 1/t; M := Matrix(Rationals(), 0, 3, []); N := Matrix(Rationals(), 3, 0, []);",
+    "[Ncols(M*q), Ncols(q*M), Ncols(M/q), Nrows(M*q)];",
+    "[Nrows(N*q), Nrows(q*N), Nrows(N/q), Ncols(N*q)];",
+    "K := M*Matrix(3, 2, [q, q, q, q, q, q]); [Nrows(K), Ncols(K)];",
+  ].join("\n") + "\n");
+  assert.equal(r.stdout, "[ 3, 3, 3, 0 ]\n[ 3, 3, 3, 0 ]\n[ 0, 2 ]\n", r.stderr);
+});
