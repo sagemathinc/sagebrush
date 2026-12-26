@@ -104,7 +104,9 @@ export const SESSION = "__Host-sb_session", PENDING = "__Host-sb_pending";
 
 /**
  * A normal session for `account`, as core's own rows are: the token's SHA-256 stored, kind 'local', an idle limit, its
- * absolute end; in the same transaction as `also` (e.g. consuming a pending session).  Refused (null) at
+ * absolute end, and now as its last confirmed sign-in (reauth_ms: every caller has just checked, or set, the person's
+ * password; /auth/login signs in anew each time, so that is also how one confirms it); in the same transaction as `also`
+ * (e.g. consuming a pending session).  Refused (null) at
  * SESSIONS_MAX: nothing is evicted, so no live session ever loses its row without its sockets' revocation.
  */
 export function insertSession(db: Database, account: string, also?: () => boolean): { token: string; expires: number } | null {
@@ -116,8 +118,8 @@ export function insertSession(db: Database, account: string, also?: () => boolea
     const n = Number((db.query("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ? AND expires > ?").get(account, t) as Row).n);
     if (n >= SESSIONS_MAX) throw new Error("cap");
     // (its generation the account's now: an account-wide change bumps the account's, which ends it)
-    db.query("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, idle_s, last_used, generation) SELECT ?1, ?2, ?3, ?4, 'local', ?5, ?6, ?3, generation FROM accounts WHERE account_id = ?2")
-      .run(sha256Hex(token), account, t, t + SESSION_IDLE_S, t + SESSION_ABS_S, SESSION_IDLE_S);
+    db.query("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, idle_s, last_used, reauth_ms, generation) SELECT ?1, ?2, ?3, ?4, 'local', ?5, ?6, ?3, ?7, generation FROM accounts WHERE account_id = ?2")
+      .run(sha256Hex(token), account, t, t + SESSION_IDLE_S, t + SESSION_ABS_S, SESSION_IDLE_S, Date.now());
     db.query("UPDATE accounts SET last_login = ? WHERE account_id = ?").run(t, account);
     ok = true;
   })();
