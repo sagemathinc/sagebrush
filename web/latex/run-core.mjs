@@ -347,7 +347,8 @@ export const SANDBOX_START_MS = 60_000;
  * the runner: `classes` {WorkerKernel, RunnerWorker}), the runner page beside it at `base`, with no fallback. */
 export function sandboxEngine(classes, base) {
   return {
-    module: async () => classes,
+    // (or how to load them, `load`: the editor's own page, frame.ts, which fetches them at the first Run)
+    module: async () => (classes.load ? classes.load() : classes),
     worker: (mod) => new mod.RunnerWorker(new URL("runner/", base).href, {}),
   };
 }

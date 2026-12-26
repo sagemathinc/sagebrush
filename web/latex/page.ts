@@ -361,7 +361,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   mine = current;
   if (!document.getElementById("sb-tex-style")) { const style = el("style"); style.id = "sb-tex-style"; style.textContent = PAGE_CSS + PRINT_CSS; document.head.appendChild(style); }
   if (!document.getElementById("sb-katex")) {
-    const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("katex/katex.min.css", location.href).href; document.head.appendChild(link);
+    const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("katex/katex.min.css", import.meta.url).href; document.head.appendChild(link);
   }
   root.textContent = "";
   const page = el("div", "tex-page"); root.appendChild(page);
@@ -739,7 +739,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   life.signal.addEventListener("abort", () => unwatchInputs());
   const E = createEditor({
     left, right, preview, text: opened.text, large: read.content.length > 2 ** 20, say, images, sage: results, run: !!host.sandbox,
-    workerUrl: new URL("sagebrush-latex-worker.js", location.href),
+    workerUrl: new URL("sagebrush-latex-worker.js", import.meta.url),
     onImageRefs: (refs, tok) => void resolveImages(refs, tok),
     inputs, onInputRefs: (refs, tok) => void readInputs(refs, tok),
     // (an edit: its draft durable now, its write scheduled (autosave.ts); the last message is stale)

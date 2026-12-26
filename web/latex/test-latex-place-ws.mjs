@@ -48,6 +48,8 @@ for (const etags of [true, false]) {
   const s1 = await ws.stat("/home/u/paper/intro.tex"), s2 = await ws.stat("/home/u/paper/intro.tex");
   ok(s1 && s1.kind === "file" && s1.updated === s2.updated && s1.fid === s2.fid && (await ws.stat("/home/u/paper/none.tex")) === undefined, `${what}: a sibling's stat, the same twice; a missing one undefined`, [s1, s2]);
   ok((await ws.stat("/home/u/secret.txt")) === undefined && (await throws(ws.readUpTo("/home/u/secret.txt", 99)))?.code === "forbidden" && (await throws(ws.write("/home/u/secret.txt", enc("x"), {})))?.code === "forbidden", `${what}: nothing outside the document's folder (stat, read, write)`);
+  const inFolder = (await ws.list("/home/u/paper", { recursive: true })).map((e) => `${e.kind} ${e.path}`).sort();
+  ok(inFolder.join() === `file /home/u/paper/intro.tex,file ${DOC}` && (await ws.list("/home/u")).length === 0 && (await ws.list("/etc")).length === 0, `${what}: the document's folder listed, and none outside it`, inFolder);
   ok((await throws(ws.readUpTo(DOC, 5)))?.code === "limit", `${what}: a read past its bound refused (limit)`);
   const w = await ws.write(DOC, enc("mine"), { fid: FID, base: r1.entry.rev });
   ok(dec(P.f.get(DOC).bytes) === "mine" && w.rev !== r1.entry.rev, `${what}: a write over the revision read: written, a new revision`, w);
