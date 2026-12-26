@@ -15,6 +15,7 @@ import { mathHooks } from "./modules";
 import { admitHeap } from "./heap";
 import { bitLength } from "./ops";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
+import { raiseCtrlC } from "./ctrlc";
 import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import { loadNativeAddon } from "./native-load";
 import { stdout, stderr } from "./builtins";
@@ -406,9 +407,9 @@ let nextId = 1, liveId = 0;
 let creating = 0;
 /** Engine calls in progress (creation needs none). */
 let inCall = 0;
-/** The instance a call is using, from before its first step to after its last; else null.  Set and cleared by plain
- * assignments, which need no stack: a call that ended early (the stack ran out in it, or in the clean-up after it) leaves
- * its instance here, in no known state, and the next one retires it (engine). */
+/** The instance a call is using, or that is being created, from before its first step to after its last; else null.  Set
+ * and cleared by plain assignments, which need no stack: a call that ended early (the stack ran out in it, or in the
+ * clean-up after it) leaves its instance here, in no known state, and the next one retires it (engine). */
 let busy: Engine | null = null;
 /** The open host handles of this domain (O_host, by count) and their bytes. */
 let oHost = 0, oHostBytes = 0;
@@ -448,7 +449,8 @@ function collected(id: number, kind: "memory" | "buffer") {
   if (!(p.memoryGone && p.bufferGone)) return;
   pending.delete(id);
   if (!overflow) retiredSum -= p.bytes;
-  pushRetired();
+  // (a finalizer runs between calls: an instance still in use then is one whose call ended early, not to be called)
+  if (busy === null) pushRetired();
 }
 
 /** Push R_ret and the failed-creation fault to the live instance. */
@@ -645,7 +647,8 @@ function createInstance(): Engine {
       }
       throw err;
     }
-    E = exports;
+    // (in use until its last step here: one whose creation ends early is not kept)
+    E = busy = exports;
     liveId = id;
   } finally {
     creating = 0;
@@ -657,12 +660,15 @@ function createInstance(): Engine {
   clockSlot = clockSlotOf(e);
   frames = typeof e.sb_progress_ptr === "function" ? frameView(e) : null;
   if (frames) {
+    // (a call that does not come back leaves the instance in no known state: its error goes on, and busy stays)
+    const reply = rawCall(e, '{"fn":"progress_tables"}');
     try {
-      P.setEngineTables(JSON.parse(rawCall(e, '{"fn":"progress_tables"}')).ok);
+      P.setEngineTables(JSON.parse(reply).ok);
     } catch {
       frames = null;
     }
   }
+  busy = null;
   return e;
 }
 
@@ -693,10 +699,17 @@ export function pushShare(e: Engine) {
   shareAt = now;
   const [share, ageMs] = memoryShare();
   shareAt = now - ageMs;
+  busy = e;
   e.sb_set_memory_share(share);
+  busy = null;
   // the engine ledger's total (no-cliffs plan C r10 section 1), on the same
   // cadence; an engine without the export is left alone
-  if (typeof e.sb_set_memory_total === "function") pushTotals(e, admissionTotals());
+  if (typeof e.sb_set_memory_total === "function") {
+    const totals = admissionTotals();
+    busy = e;
+    pushTotals(e, totals);
+    busy = null;
+  }
 }
 /** The totals by row extent (no-cliffs C r16b): the instance-local one
  * (one memory's address space: retired instances are outside it), or null;
@@ -1370,7 +1383,9 @@ function engineError(err: any): any {
   // here in the builtins' catch, not in the call's own, whose frame still
   // holds the retired instance; a native session has no instance to free, so
   // its Ctrl-C is only taken)
-  if (NATIVE ? consumeCtrlC() : takeCtrlC()) return Obj.raise(Obj.T.KeyboardInterrupt);
+  raiseCtrlC(NATIVE ? consumeCtrlC : takeCtrlC);
+  // (the stack ran out: as anywhere else a RecursionError, which toPyExc makes where there is stack for it)
+  if (err instanceof RangeError && (err.message === "Maximum call stack size exceeded" || err.message === "Maximum call stack size exceeded.")) throw err;
   if (err instanceof CreationRefused) throw Obj.raiseExc(creationRefusal(err));
   if (err instanceof StagingRefused) throw Obj.raiseExc(stagingRefusal(err));
   if (err instanceof EnginePanic) return Obj.raise(Obj.T.SystemError, `internal error in the Sagebrush engine (a bug; please report it): ${err.message}`);

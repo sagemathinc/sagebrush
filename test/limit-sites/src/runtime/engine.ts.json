@@ -35,6 +35,10 @@
   "class": "2",
   "owner": "python"
  },
+ "src/runtime/engine.ts :: engineError :: if (err instanceof RangeError && (err.message === \"Maximum call stack size exceeded\" || err.message === \"Maximum call stack size exceeded.\")) throw err; #0": {
+  "class": "none",
+  "owner": "python"
+ },
  "src/runtime/engine.ts :: int :: const int = (n: bigint) => (n <= BigInt(MAX_SAFE) ? Number(n) : n); #0": {
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b"

@@ -71,6 +71,90 @@ test("Ctrl-C in an engine call next to the end of the stack isn't lost: it stays
   }
 });
 
+/** near, its recursion begun `shift` arguments further down (which end a step falls on differs with it) */
+const nearAt = (shift: number, up: number, f: () => unknown) => ((..._: unknown[]) => near(up, f)).apply(null, Array(shift).fill(0));
+
+/** the distances from the end of the stack tried where a call makes an instance (which takes far more stack) */
+const far = [...Array(60).keys(), ...Array.from({ length: 60 }, (_, i) => 60 + 7 * i)];
+
+test("a new instance made next to the end of the stack isn't kept half made: the next call is right", async () => {
+  // (the first engine call of a session, or the first after a Stop)
+  for (const call of [sym, calls.engineCall, calls.binCall]) {
+    const want = call();
+    for (const up of far) {
+      H.reset();
+      nearAt(up % 6, up, call);
+      assert.equal(H.state().inCall, 0, `${up} frames up`);
+      assert.equal(call(), want, `${up} frames up`);
+      await later();
+    }
+  }
+  H.reset();
+});
+
+test("a retired instance collected after a call that ended early: the instance that call left isn't called", async () => {
+  H.reset();
+  const want = sym();
+  for (const up of far) {
+    H.reset();
+    H.setRegister(() => {});
+    sym();
+    H.retire();
+    const { id } = H.state().pending[0];
+    nearAt(up % 6, up, sym);
+    // (the two finalizers, which run between calls: what they raise ends the process)
+    H.collected(id, "memory");
+    H.collected(id, "buffer");
+    assert.equal(sym(), want, `${up} frames up`);
+    await later();
+  }
+  H.reset();
+});
+
+test("two and three stack overflows in engine calls in a row, then an ordinary call: it is right", async () => {
+  const want = sym();
+  for (const first of [[15], [15, 20], [30]]) for (let up = 0; up < 60; up++) {
+    for (const k of first) nearAt(up % 6, k, sym);
+    nearAt(up % 6, up, sym);
+    assert.equal(sym(), want, `${first}, ${up} frames up`);
+    await later();
+  }
+});
+
+test("Ctrl-C where the stack runs out: KeyboardInterrupt in the call or at the next check, never lost", async () => {
+  const { R } = require("../src/runtime/index");
+  const Obj = require("../src/runtime/object");
+  const m = Obj.hooks.importModule("_sbengine"), math = Obj.hooks.importModule("math");
+  const isStop = (e: any) => e !== undefined && Obj.isinstance(Obj.toPyExc(e), Obj.T.KeyboardInterrupt);
+  const symPy = Obj.getattr(m, "sym"), gcd = Obj.getattr(math, "gcd");
+  const a = 3n ** 9000n * 7n ** 5000n, b = 3n ** 8000n * 11n ** 5000n;
+  const request = ["diff", "P{s1:x}{n3/1;}", "x", "1"].join("\x1f");
+  for (const [name, call] of [["sym", () => symPy(request)], ["gcd", () => gcd(a, b)], ["the check itself", () => R.interrupted()]] as [string, () => unknown][]) {
+    call();
+    let atOnce = 0, afterwards = 0;
+    for (const up of far) {
+      // (a new instance asks for a Ctrl-C at its first check)
+      H.retire();
+      I.requestCtrlC();
+      const got = near(up, call);
+      if (isStop(got.error)) atOnce++;
+      else {
+        let error: any;
+        try {
+          R.interrupted();
+        } catch (err) {
+          error = err;
+        }
+        assert.ok(isStop(error), `${name}, ${up} frames up: the Ctrl-C is lost`);
+        afterwards++;
+      }
+      assert.equal(I.INTR[0] & I.INTR_CTRL_C, 0, `${name}, ${up} frames up`);
+      await later();
+    }
+    assert.ok(atOnce > 0 && afterwards > 0, `${name}: ${atOnce} at once, ${afterwards} afterwards`);
+  }
+});
+
 /** the program's output */
 function run(name: string, text: string): string {
   const dir = mkdtempSync(join(tmpdir(), "sb-stack-"));
@@ -122,6 +206,9 @@ forget(); assume(abs(x) < a); print(bool(n < 2), bool(x < 2))
 forget(); assume(x^2 < 1); print(bool(n < 2))
 forget(); assume(abs(x) < 1, x > 0); print(bool(n < 2), bool(x > 0), abs(x).diff(x))
 forget(); print(bool(n < 2), diff(x^3, x))
+var('y')
+for r in [1/x >= abs(y), x*abs(x) <= abs(y), abs(x - y) <= x/2, x >= 0]:
+    forget(); assume(r); print(solve(x^2 == -1, x))
 `), `False True 1/2*(x + conjugate(x))/abs(x) 2
 False (x + 1)*(x - 1) -1
 False False
@@ -129,5 +216,9 @@ False False
 False
 False True 1
 False 3*x^2
+[x == -I if I >= abs(y), x == I if -I >= abs(y)]
+[x == -I if -I <= abs(y), x == I if I <= abs(y)]
+[x == -I if abs(-y - I) <= (-1/2*I), x == I if abs(-y + I) <= (1/2*I)]
+[]
 `);
 });
