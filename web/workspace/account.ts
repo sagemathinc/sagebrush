@@ -5,7 +5,7 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
+import { askOwner, copyOf, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -29,11 +29,11 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
   }
 }
 
-/** An answer that names another account than the one whose hosts these are takes all of that one's out of this browser. So
+/** An answer that names another account than the one whose hosts, or notes, these are takes all of that one's out of this browser. So
  *  the site is asked once more first, for what another tab has heard since comes to this one a moment late: the later
  *  answer counts, the first one only where there is no other. With when it was asked for. */
 export async function askedTwice(a: AccountState, asked: number): Promise<{ a: AccountState; asked: number }> {
-  if (a.state !== "in" || !a.id || (ownerNow() ?? a.id) === a.id) return { a, asked };
+  if (a.state !== "in" || !a.id || (ownerNow() ?? copyOf() ?? a.id) === a.id) return { a, asked };
   const at = Date.now(), b = await readAccount(AbortSignal.timeout(10_000));
   return b.state === "none" ? { a, asked } : { a: b, asked: at };
 }

@@ -87,7 +87,7 @@ async function ask(ms: number, behind = false) {
     if (id && ownerNow() !== null && ownerNow() !== id && linkEpoch() === epoch) {
       closeAll();
       let n = 0;
-      await askOwner(async () => (n++ ? readAccount(AbortSignal.timeout(10_000)) : first));
+      await askOwner(async () => (n++ ? (await askedTwice(await readAccount(AbortSignal.timeout(10_000)), 0)).a : first));
     }
     await setSignedInHere(id, at);
     // (hidden by it, or shown again: that's follow's)
