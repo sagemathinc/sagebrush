@@ -10,15 +10,21 @@
 //   none, or not to be read     an earlier version's, or what one leaves, or a store that can't be read: yes
 //
 // What that sync lists and hasn't brought yet is a name without contents, which never goes into My files. A file that is on
-// its way is waited for, whatever the person said; the rest (one that can't be had here, a notebook or a board, which may
+// its way is waited for, whatever the person said, and so is a large folder's move, or a rebuild, that is in the middle of
+// the files here; one that can't be finished is said, with what to do. The rest (one that can't be had here, a notebook or a board, which may
 // never come) is counted before the person is asked, and stays on that sync's server.
 import type { Entry, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { MY_FILES_KEY, myFilesIn, type MyFilesBinding } from "./my-files-bind";
 import { identOf } from "./my-files-ws";
 import { isElsewhere, type ContentHere } from "./row-meta";
+import { confirmedIndex } from "./sync-confirmed";
 import { detectOldSync, PROTO, PROTO_KEY, PROTO_UNSEALED } from "./sync-old";
 import { syncEnded, syncOffIn, type Ended } from "./sync-pins";
+import { showing } from "./sync-rebuild";
+import { forgetReplay, replayStopped, SENDER_HOLD } from "./sync-replay";
+import { dropPlan, movesNow, moveUnderWay } from "./sync-reset";
+import { dropView, entriesOf, fenceCheck } from "./sync-rewrite";
 
 export type OtherSync = {
   /** it is on now */
@@ -31,7 +37,11 @@ export type OtherSync = {
   coming: number;
   /** the others it lists whose contents aren't here */
   away: number;
+  /** it is in the middle of the files here (a large folder's move, a rebuild): "stuck", and doesn't get on by itself */
+  half?: "moving" | "stuck";
 };
+/** Whether the person can say yes to `o` now: nothing of it is on its way. */
+export const canSayYes = (o: OtherSync) => !o.coming && !o.half;
 
 /** That sync as it is read here (`seen`, seenIn); as the person was asked about it. */
 export type Was = { seen: string; other: OtherSync | null };
@@ -51,24 +61,52 @@ export async function seenIn(meta: IDBObjectStore): Promise<string> {
 
 /** The other sync here, or null; `seen`: what was there; `yes`: the person said that My files takes its place. */
 export async function otherSync(w: Workspace, account: string): Promise<Was & { yes: boolean }> {
-  const { seen, cur, proto, yes } = await inTx(w.ws, "meta", "readonly", async (tx) => {
+  const { seen, cur, proto, yes, half } = await inTx(w.ws, ["meta", "entries"], "readonly", async (tx) => {
     const meta = tx.objectStore("meta");
-    return { seen: await seenIn(meta), cur: (await req(meta.get("sync:current"))) as { ns?: unknown; off?: unknown } | undefined, proto: (await req(meta.get(PROTO_KEY))) as unknown, yes: (await req(meta.get(YES))) as Yes | undefined };
+    return { seen: await seenIn(meta), cur: (await req(meta.get("sync:current"))) as { ns?: unknown; off?: unknown } | undefined, proto: (await req(meta.get(PROTO_KEY))) as unknown, yes: (await req(meta.get(YES))) as Yes | undefined, half: await halfIn(tx) };
   });
-  if (cur?.off === true) return { seen, other: null, yes: false };
+  if (cur?.off === true && !half) return { seen, other: null, yes: false };
   const on = typeof cur?.ns === "string" && (cur.off === undefined || cur.off === false);
   if (!on && cur === undefined && !(await detectOldSync(w)).old) return { seen, other: null, yes: false };
   // (what comes only by a sync that this version can go on with)
   const brings = on && (proto === PROTO || proto === PROTO_UNSEALED);
-  const other = { on, otherAccount: on && (cur!.ns as string).split(":")[0] !== account, brings, ...(await missing(w, brings)) };
-  return { seen, other, yes: saidYes(yes, account, seen, other.away) };
+  const other: OtherSync = { on, otherAccount: on && (cur!.ns as string).split(":")[0] !== account, brings, ...(await missing(w, brings)), ...(half ? { half } : {}) };
+  const said = saidYes(yes, account, seen, other.away) && canSayYes(other);
+  // (said of something else than what is here now: not kept until that is so again, as the person is asked anew)
+  if (yes && yes.account === account && !said) await inTx(w.ws, "meta", "readwrite", async (tx) => {
+    const meta = tx.objectStore("meta");
+    if (JSON.stringify(await req(meta.get(YES))) === JSON.stringify(yes)) meta.delete(YES);
+  });
+  return { seen, other, yes: said };
+}
+/** Whether that sync is in the middle of the files here: a large folder's move of it has begun (its plan published in the
+ *  entries: a file may be on its way from one place to the other), or, while it's on, a rebuild shows them as the server has
+ *  them. Not a move of the person's own, which is read as it will be, nor one that hasn't begun in the files. */
+async function halfIn(tx: IDBTransaction): Promise<OtherSync["half"]> {
+  const meta = tx.objectStore("meta"), cur = (await req(meta.get("sync:current"))) as { ns?: unknown; off?: unknown } | undefined, proto = (await req(meta.get(PROTO_KEY))) as unknown;
+  const ns = typeof cur?.ns === "string" ? cur.ns : undefined, goesOn = ns !== undefined && !cur!.off && (proto === PROTO || proto === PROTO_UNSEALED);
+  if (await movesNow(tx)) return goesOn && !(await replayStopped(meta, ns)) ? "moving" : "stuck";
+  return goesOn && (await showing(meta, ns)) ? "moving" : undefined;
+}
+/** A large folder's move that such a sync, now off, had begun in the files here: brought to its end first, as no page goes on
+ *  with it (like sync-owner.ts applyRead). One that can't be: otherSync says so. */
+export async function finishMove(w: Workspace): Promise<void> {
+  const finish = async () => {
+    const cur = (await inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current")))) as { ns?: unknown; off?: unknown } | undefined;
+    if (cur?.off !== true || typeof cur.ns !== "string" || !(await moveUnderWay(w))) return;
+    try { await confirmedIndex(w)({ ns: cur.ns, ops: [] }); } catch (e) { console.warn("my files: a folder's move left by another sync:", e); }
+  };
+  const locks = globalThis.navigator?.locks;
+  await (locks ? locks.request("sagebrush-sync-reset:" + w.ws.name, finish) : finish());
 }
 
 /** How many are listed here without their contents: on their way, and the others. */
 async function missing(w: Workspace, brings: boolean): Promise<{ coming: number; away: number }> {
-  const [all, coming] = await inTx(w.ws, "entries", "readonly", async (tx) => [(await req(tx.objectStore("entries").getAll())) as Entry[], brings ? await toCome(tx) : 0] as const);
+  const [all, coming] = await inTx(w.ws, "entries", "readonly", async (tx) => [await filesIn(tx), brings ? await toCome(tx) : 0] as const);
   return { coming, away: awayOf(all, await contentHere(w, all), brings) };
 }
+/** Every entry here as its readers see it: a large move that is under way is in the same store, with its own records. */
+const filesIn = async (tx: IDBTransaction): Promise<Entry[]> => (await entriesOf(tx)).all();
 /** The files still to be fetched (sync-fetch.ts). */
 const toCome = (tx: IDBTransaction): Promise<number> => req(tx.objectStore("entries").index("byFetch").count());
 /** The documents whose contents are here, looked up only where one of these came by a sync. */
@@ -87,32 +125,43 @@ export const sayInstead = (w: Workspace, account: string, shown: Shown, away: ()
   });
 
 /** This browser made `account`'s copy of `vid`, in one transaction with all that has to be so: that sync is as it was when
- *  `was` was read; where there is one, the person said yes to it, none of its files is on its way, and no more of them are
- *  without their contents than the person was told of. Then every file here (`mine`) is held, and that sync is off: a page of
- *  it that is still at it is refused by its own check, and writes nothing after. "changed": it isn't so any more, and
- *  nothing is written. Null: another account, or nobody, is signed in here (`left`). A binding that is there already: that. */
+ *  `was` was read, and not in the middle of the files here; where there is one, the person said yes to it, none of its files is
+ *  on its way, and no more of them are without their contents than the person was told of. Then every file here (`mine`) is
+ *  held, and that sync is off: a page of it, or a file's contents, that is still at it is refused by the lease (sync-pins.ts
+ *  underLease), and what it had still to do with a large move is forgotten. (But a notebook's contents still on their way: they go
+ *  to another database, whole or not at all, and the notebook is held with them or without.) "changed": it isn't so any more,
+ *  and nothing is written; the yes is gone, as a yes counts once. Null: another account, or nobody, is signed in here
+ *  (`left`). A binding that is there already: that. */
 export async function bindHere(w: Workspace, b: { account: string; vid: string }, was: Was, left: () => boolean, mine: (e: Entry) => boolean): Promise<MyFilesBinding | "unreadable" | "changed" | null> {
   // (which contents are here is in another database: looked up before, so that one that came since counts as missing still,
   //  and is looked at again)
-  const all = async (tx: IDBTransaction) => (await req(tx.objectStore("entries").getAll())) as Entry[];
-  const here = await contentHere(w, was.other ? await inTx(w.ws, "entries", "readonly", all) : []);
-  let ended: Ended | null = null;
+  const here = await contentHere(w, was.other ? await inTx(w.ws, "entries", "readonly", filesIn) : []);
+  let ended: Ended | null = null, ns: unknown;
   const after = await inTx(w.ws, ["meta", "entries"], "readwrite", async (tx) => {
     const meta = tx.objectStore("meta"), cur = await myFilesIn(meta);
     if (cur !== null) return cur;
-    if ((await seenIn(meta)) !== was.seen) return "changed";
-    const entries = await all(tx);
-    if (was.other) {
-      const yes = (await req(meta.get(YES))) as Yes | undefined;
-      if (!saidYes(yes, b.account, was.seen, awayOf(entries, here, was.other.brings)) || (was.other.brings && (await toCome(tx)))) return "changed";
-    }
+    await fenceCheck(tx, []);
+    const entries = await filesIn(tx);
+    const asWas = async () => {
+      if ((await seenIn(meta)) !== was.seen || (await halfIn(tx))) return false;
+      if (!was.other) return true;
+      return saidYes((await req(meta.get(YES))) as Yes | undefined, b.account, was.seen, awayOf(entries, here, was.other.brings)) && !(was.other.brings && (await toCome(tx)));
+    };
+    if (!(await asWas())) { meta.delete(YES); return "changed"; }
     if (left()) return null;
     const made: MyFilesBinding = { ...b, at: Date.now(), held: entries.filter(mine).map((e) => identOf(e)) };
     meta.put(made, MY_FILES_KEY);
     meta.delete(YES);
+    ns = ((await req(meta.get("sync:current"))) as { ns?: unknown } | undefined)?.ns;
+    if (typeof ns === "string") await forgetReplay(tx, ns);
+    await dropPlan(tx);
+    dropView(tx);
     ended = await syncOffIn(meta, "myfiles");
     return made;
   });
-  if (after && typeof after === "object") syncEnded(w, ended);
+  if (after && typeof after === "object") {
+    if (typeof ns === "string") SENDER_HOLD.delete(ns);
+    syncEnded(w, ended);
+  }
   return after;
 }

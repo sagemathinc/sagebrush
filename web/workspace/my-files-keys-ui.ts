@@ -9,7 +9,7 @@
 // - A recovery code is shown once, on a sheet to print or save, and is never kept here.
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
-import type { Shown } from "./my-files-other";
+import { canSayYes, type Shown } from "./my-files-other";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
 
@@ -255,14 +255,15 @@ export class KeysUI {
           if (!shown || said === JSON.stringify(shown)) return;
           said = JSON.stringify(shown);
           const o = shown.other;
-          b.say(o.coming ? [
-            p(`${files(o.coming, "isn't", "aren't")} in this browser yet. Open the notebook page until ${o.coming === 1 ? "it is" : "they are"}, then try again.`),
+          b.say(!canSayYes(o) ? [
+            p(o.half === "stuck" ? `A folder's move isn't finished in this browser, and doesn't get on. Reload ${o.on ? "the notebook page" : "this page"}, then try again.`
+              : !o.coming ? "The notebook page is still moving your files here. Open it until that's done, then try again." : `${files(o.coming, "isn't", "aren't")} in this browser yet. Open the notebook page until ${o.coming === 1 ? "it is" : "they are"}, then try again.`),
           ] : [
             p("Your files here stay in this browser, and only here until you move them to Cloud."),
             ...(o.on ? [p(`The notebook page stops syncing them in this browser${o.otherAccount ? " (to another account)" : ""}.`)] : []),
             p("Nothing on the server is deleted."),
             ...(o.away ? [p(`${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
-          ], o.coming ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
+          ], !canSayYes(o) ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
         };
         draw(await this.mf.lookOther());
         if (!said) return void (await this.mf.unlock()); // (none there any more)

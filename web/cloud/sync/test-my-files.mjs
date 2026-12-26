@@ -132,6 +132,13 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { signOutGuard } from ${J(join(here, "account.ts"))};`,
   `export { browserName } from ${J(join(here, "browser-name.ts"))};`,
   `export { switchToIf } from ${J(join(here, "sync-outbox.ts"))};`,
+  // (the notebook page's sync itself, as its client calls it)
+  `export { confirmedIndex } from ${J(join(here, "sync-confirmed.ts"))};`,
+  `export { install, queued } from ${J(join(here, "sync-fetch.ts"))};`,
+  `export { Outbox, Fenced } from ${J(join(here, "sync-outbox.ts"))};`,
+  `export { syncOffIf } from ${J(join(here, "sync-pins.ts"))};`,
+  `export { REPLAY, replayOf } from ${J(join(here, "sync-replay.ts"))};`,
+  `export { configureD11 } from ${J(join(here, "sync-rewrite.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
   `export * as signedIn from ${J(join(here, "signed-in.ts"))};`,
   `export * as mfModule from ${J(join(here, "my-files.ts"))};`,
@@ -1393,9 +1400,11 @@ try {
     const listed = `const e = await ws.stat("/mine.txt"); await change("entries", (s) => s.put({ ...e, remote: true, fetch: e.sha256 }));`;
     const r2 = await inPage(p, `const own = await ws.stat("/mine.txt"); ${before(listed)} await yes(); const r = await is(); await sleep(1500); const later = await is(); await change("entries", (s) => s.put(own)); return { r, later };`);
     ok(!r2.r.bound && r2.r.v.state === "other-sync" && r2.r.other.coming === 1 && !r2.later.bound && !r2.later.lease.off, "49: the person says so, and that sync lists a file not here yet right before the binding: waited for", r2);
-    await quiet(p.until(`m.readMyFiles(ws).then((b) => !!b)`, 10000));
-    const r3 = await inPage(p, `return is();`);
-    ok(r3.bound && r3.lease.off === true, "49: …the file there: it goes on by itself", r3);
+    // (longer than two of its looks: MY_FILES.retryMs is 300 here, and it looks every other time)
+    const r3 = await inPage(p, `const word = await metaOf("myfiles-instead"); await sleep(2500); return { word, r: await is() };`);
+    ok(!r3.word && !r3.r.bound && r3.r.v.state === "other-sync" && !r3.r.lease.off, "49: …and that yes counts no more: the file there, and nothing said again, nothing changes by itself", r3);
+    const r3b = await inPage(p, `await yes(); return is();`);
+    ok(r3b.bound && r3b.lease.off === true, "49: …said again, it is", r3b);
     await closeTab(p);
     const c = await newTab("mf-49-word");
     const r4 = await inPage(c, `giveKey(${J(PASS)}); await m.switchToIf(ws, ns); await boot({ device: "dev-o" }); ${before(`await change("meta", (s) => { s.put({ ns, gen: 7 }, "sync:current"); s.put(9, "sync:epoch"); });`)} await yes(); return is();`);
@@ -1429,13 +1438,116 @@ try {
       ok(a3.said === null && !a3.yes && !a3.r.bound && a3.r.v.state === "other-sync" && !a3.r.lease.off, "49: another account signed in while the question was open: no yes is kept, and the first one is asked again once it's back", a3);
       await closeTab(q);
     }
+    // (that sync as its client runs it (sync-client.ts), without a server: `op`s of another device, kept in the index and shown
+    //  here by its own confirmedIndex, and the contents fetched put in place by its own install)
+    const SYNC = `const id = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const seqNow = async () => (await metaOf("sync:" + ns + ":cursor")) ?? 0;
+      const ops = async (list) => { const at = await seqNow(); return list.map((o, i) => ({ seq: at + 1 + i, device: "fedcba9876543210", dseq: at + 1 + i, t: 1900000000000 + at + i, by: "person", ...o })); };
+      const page = async (list) => m.confirmedIndex(ws)({ ns, ops: await ops(list), after: await seqNow() });
+      const on = async () => { await m.switchToIf(ws, ns); await new m.Outbox(ws, await metaOf("sync:current")).begin(await ws.lastSeq()); };
+      const file = async (path, text, more = {}) => ({ op: "create", path, kind: "file", fid: id(), sha256: await sha(text), size: text.length, ...more });
+      const bring = async (text) => { for (;;) { const list = await m.queued(ws, ns, 100); if (!list.length) return; for (const it of list) await m.install(ws, ns, it, new TextEncoder().encode(text)); } };
+      // (a folder of 24 files of that sync's, here with their contents; then its next steps are small: 10 files each)
+      const folder = async (path) => { const top = id(); await page([{ op: "mkdir", path, kind: "folder", fid: top }, ...(await Promise.all(Array.from({ length: 24 }, (_, i) => file(path + "/f" + i + ".txt", "srv", { parent: top }))))]); await bring("srv"); m.configureD11({ chunk: 10, page: 10, planPage: 100, validatePage: 10, backoffMin: 10, backoffMax: 20, fails: 3, deadlineMs: 900000 }); return top; };
+      const said = (p) => p.then(() => "done", (e) => (e instanceof m.Fenced ? "refused" : String(e?.message ?? e)));
+      // (its next write held as it is about to be made: what it is to write is known, and its transaction not begun)
+      const held = () => { const lk = ws.locked; let go, at; const there = new Promise((r) => (at = r)), on = new Promise((r) => (go = r)); ws.locked = async function (...x) { ws.locked = lk; at(); await on; return lk.apply(this, x); }; return { there, go }; };
+      // (a large move of it stopped for good before its step \`phase\` number \`k\`, as when its page is closed there)
+      const stopAt = (phase, k = 1) => new Promise((r) => { let n = 0; m.REPLAY.before = async (p) => { if (p !== phase || ++n < k) return; r(true); await new Promise(() => {}); }; });
+      const all = async (under) => { const out = []; for (const dir of ["/", "/Trash"]) for (const e of await ws.list(dir, { recursive: true })) if (e.kind === "file" && e.path.startsWith(under)) out.push([e.path, e.remote ? null : await get(e.path)]); return out; };
+      const whole = (list, n) => list.length === n && list.every((x) => x[1] === "srv");`;
+    const inSync = (P, code) => P.ev(`(async () => { ${DB} ${SYNC} ${code} })()`);
+    for (const [what, first, next, is] of [
+      ["a changed file", `await page([await file("/srv.txt", "srv")]); await bring("srv"); const f = (await ws.stat("/srv.txt")).fid;`, `{ op: "write", path: "/srv.txt", kind: "file", fid: f, sha256: await sha("newer"), base: await sha("srv"), size: 5 }`, `ws.stat("/srv.txt").then(async (e) => [!!e.remote, e.sha256 === (await sha("srv")), await get("/srv.txt")])`],
+      ["a new file", ``, `await file("/srv.txt", "srv")`, `ws.stat("/srv.txt").then((e) => !!e)`],
+      ["a notebook", ``, `{ op: "create", path: "/srv.ipynb", kind: "notebook", ref: crypto.randomUUID() }`, `ws.stat("/srv.ipynb").then((e) => !!e)`],
+    ]) {
+      const q = await newTab("mf-49-page-" + what.replace(/\W/g, ""));
+      const r = await inSync(q, `giveKey(${J(PASS)}); await put("/first.txt", "1"); await on(); ${first} await boot({ device: "dev-o" }); const before = await ${is};
+        const h = held(), run = said(page([${next}])); await h.there; await yes(); const r = await is(); h.go(); return { before, r, run: await run, after: await ${is}, why: (await metaOf("sync:current")).why };`);
+      ok(r.r.bound && r.r.lease.off && r.why === "myfiles" && r.run === "refused" && J(r.after) === J(r.before), `49: ${what} that sync's page was about to write as this browser is bound: refused, nothing of it is here`, r);
+      const c = await inSync(q, `mf.stop(); window.ws = null; await open_("mf-49-control-" + ${J(what.replace(/\W/g, ""))}); return true;`) && await inSync(q, `await on(); ${first} const before = await ${is}; const h = held(), run = said(page([${next}])); await h.there; h.go(); return { before, run: await run, after: await ${is} };`);
+      ok(c.run === "done" && J(c.after) !== J(c.before), "49: …which it writes where nothing changed", c);
+      await closeTab(q);
+    }
     {
-      // (what a page of that sync does as it applies the server's index: its lease checked in its transaction, as sync-outbox.ts has it)
-      const q = await newTab("mf-49-under-way");
-      const r = await inPage(q, `giveKey(${J(PASS)}); await put("/late.txt", "x"); const e = await ws.stat("/late.txt"); await change("entries", (s) => s.delete("/late.txt")); await m.switchToIf(ws, ns); const lease = await metaOf("sync:current"); await boot({ device: "dev-o" });
-        window.applied = null; ${at("behind", `const t = t0.call(db, ["entries", "meta"], "readwrite"), g = t.objectStore("meta").get("sync:current"); g.onsuccess = () => { window.applied = !g.result.off && g.result.gen === lease.gen; if (applied) t.objectStore("entries").put({ ...e, remote: true, fetch: e.sha256 }); };`)}
-        await yes(); return { r: await is(), applied, late: await ws.stat("/late.txt"), why: (await metaOf("sync:current")).why };`);
-      ok(r.r.bound && r.r.lease.off && r.why === "myfiles" && r.applied === false && !r.late, "49: a page of that sync still at it as this browser is bound: that sync is off with the binding, so it writes nothing after", r);
+      // (that sync on from before there was a marker: this version doesn't go on with it, so what isn't here isn't waited for)
+      const q = await newTab("mf-49-install");
+      const go = (yes) => `await on(); await page([await file("/late.txt", "srv")]); await change("meta", (s) => s.delete("sync:proto")); const [it] = await m.queued(ws, ns, 1); ${yes ? `await boot({ device: "dev-o" });` : ""}
+        const h = held(), run = m.install(ws, ns, it, new TextEncoder().encode("srv")).then((x) => x, (e) => (e instanceof m.Fenced ? "refused" : String(e))); await h.there; ${yes ? `await yes();` : ""} const r = ${yes ? `await is()` : "null"}; h.go(); const out = await run, e = await ws.stat("/late.txt"); return { r, out, remote: !!e.remote, bytes: await new Promise((r) => { const q = ws.ws.transaction("fileBytes").objectStore("fileBytes").get(e.fid); q.onsuccess = () => r(q.result?.length ?? null); }) };`;
+      const r = await inSync(q, `giveKey(${J(PASS)}); ${go(true)}`);
+      ok(r.r.bound && r.r.lease.off && r.out === "refused" && r.remote && r.bytes === null, "49: a file's contents about to be put in place as this browser is bound: refused, none of them are here", r);
+      const c = await inSync(q, `mf.stop(); window.ws = null; await open_("mf-49-install-control"); return true;`) && await inSync(q, go(false));
+      ok(c.out === "installed" && !c.remote && c.bytes === 3, "49: …which are put in place where nothing changed", c);
+      await closeTab(q);
+    }
+    // (a large folder's move of that sync cut off with its files on their way: some at a place of the move's own)
+    const cutOff = async (name, more = "") => {
+      const p = await newTab(name);
+      const was = await inSync(p, `await put("/first.txt", "1"); await on(); const top = await folder("/big"); const at = stopAt("sweep", 2); void page([{ op: "rename", path: "/big", to: "/bag", kind: "folder", fid: top }]).catch(() => {}); await at;
+        const rows = await new Promise((r) => { const q = ws.ws.transaction("entries").objectStore("entries").getAllKeys(); q.onsuccess = () => r(q.result); }); ${more} return { under: rows.filter((k) => k.startsWith("/big/")).length, record: rows.some((k) => k === "\\u0001rw"), other: rows.filter((k) => !k.startsWith("/")).length };`);
+      ok(was.record && was.under < 24 && was.other > 1, `49: (a folder's move of that sync cut off half way: ${was.under} of 24 files still at the old place)`, was);
+      await closeTab(p);
+      return newTab(name);
+    };
+    const MOVED = `const files = await all("/bag/"), old = await all("/big"); const heldNow = await mf.heldFiles();`;
+    const moved = (r) => r.r.bound && r.whole && r.old === 0 && r.r.held === 25 && r.held === 25;
+    const movedIs = `return { ...x, r: await is(), whole: whole(files, 24), old: old.length, held: heldNow.length };`;
+    {
+      const q = await cutOff("mf-49-move-off", `await m.syncOffIf(ws);`);
+      const r = await inSync(q, `giveKey(${J(PASS)}); const x = { first: await boot({ device: "dev-o" }).then(is) }; ${MOVED} ${movedIs}`);
+      ok(moved(r) && r.r.lease.off, "49: …that sync turned off then: its move is finished first, then this browser is My files' copy, every file at its new place and held", r);
+      await closeTab(q);
+    }
+    {
+      const q = await cutOff("mf-49-move-on");
+      const w = await inSync(q, `giveKey(${J(PASS)}); await boot({ device: "dev-o" }); const first = await is(); await yes(); return { first, then: await is(), word: await metaOf("myfiles-instead") };`);
+      ok(w.first.other?.half === "moving" && !w.then.bound && w.then.v.state === "other-sync" && !w.then.lease.off && !w.word, "49: …that sync on: its move is waited for, whatever the person says", w);
+      const r = await inSync(q, `await page([]); await sleep(1500); const x = { before: await is() }; await yes(); ${MOVED} ${movedIs}`);
+      ok(!r.before.bound && r.before.other?.half === undefined && moved(r), "49: …the notebook page having finished it, the person is asked again; every file at its new place and held", r);
+      await closeTab(q);
+    }
+    {
+      const q = await cutOff("mf-49-move-stuck");
+      const w = await inSync(q, `giveKey(${J(PASS)}); m.REPLAY.cut = () => { throw new Error("can't (test)"); }; m.configureD11({ fails: 2, backoffMin: 10, backoffMax: 20 }); const run = await said(page([])); await boot({ device: "dev-o" }); const first = await is(); await yes(); return { run, first, then: await is() };`);
+      ok(w.run !== "done" && w.first.other?.half === "stuck" && w.first.other.on && !w.then.bound && !w.then.lease.off, "49: …a move that doesn't get on, that sync on: said so, not as something on its way", w);
+      const off = await inSync(q, `await m.syncOffIf(ws); m.REPLAY.reload(); await mf.start(); return is();`);
+      ok(!off.bound && off.v.state === "other-sync" && off.other?.half === "stuck" && !off.other.on, "49: …the same with that sync off, as it can't be finished here either: never bound with files between two places", off);
+      const r = await inSync(q, `m.REPLAY.cut = null; m.REPLAY.reload(); await mf.start(); const x = {}; ${MOVED} ${movedIs}`);
+      ok(moved(r), "49: …and once it can be (a reload tries again), it is, and this browser My files' copy", r);
+      await closeTab(q);
+    }
+    {
+      const q = await newTab("mf-49-move-own");
+      const r = await inSync(q, `giveKey(${J(PASS)}); await on(); const top = await folder("/big"); let n = 0; m.Workspace.rewriteCut = () => { if (++n >= 2) throw new Error("held (test)"); }; await ws.rename("/big", "/bag"); while (n < 2) await sleep(10);
+        const rows = await new Promise((r) => { const q = ws.ws.transaction("entries").objectStore("entries").getAllKeys(); q.onsuccess = () => r(q.result); });
+        await boot({ device: "dev-o" }); const first = await is(); await yes(); const r = await is(); m.Workspace.rewriteCut = null; await ws.driveRewrite(); await ws.rewriteSettled(20000);
+        const files = await all("/bag/"), list = (await mf.heldFiles()).sort(); return { under: rows.filter((k) => k.startsWith("/big/")).length, first, r, whole: whole(files, 24), same: JSON.stringify(list) === JSON.stringify(files.map((x) => x[0]).sort()), held: list.length };`);
+      ok(r.under > 0 && r.under < 24 && r.first.other?.half === undefined && r.r.bound && r.r.held === 24 && r.whole && r.same, "49: a large move of the person's own under way: not waited for, and held are exactly the files, at the place they go to", r);
+      await closeTab(q);
+    }
+    {
+      // (another device deleted a large folder for good; that sync cut off as it takes it away here, 10 of its files gone)
+      const p = await newTab("mf-49-forget");
+      const was = await inSync(p, `await on(); const top = await folder("/gone"); m.configureD11({ planPage: 10 }); const at = stopAt("forget", 2); void page([{ op: "forget", path: "/gone", kind: "folder", fid: top }]).catch(() => {}); await at; await change("meta", (s) => s.put(m.PROTO_UNSEALED, "sync:proto")); return { left: (await all("/")).length, marker: (await m.replayOf(ws, ns))?.phase };`);
+      await closeTab(p);
+      const q = await newTab("mf-49-forget");
+      const r = await inSync(q, `giveKey(${J(PASS)}); await boot({ device: "dev-o" }); await yes(); const r = await is(), there = await all("/"); mf.stop();
+        const fake = async (url) => { const u = new URL(url, location.href).pathname; return u === "/api/share/me" ? new Response(JSON.stringify({ account_id: ${J(A)} }), { status: 200 }) : u.startsWith("/api/sync/v1/e2e/chain") ? new Response(JSON.stringify({ entries: [], head: null }), { status: 200 }) : new Response("{}", { status: 503 }); };
+        const owner = m.SyncOwner.of(ws, { origin: location.origin, fetch: fake, e2eStart: syncKeys }).start(); await owner.reconcile(); await page([]).catch(() => {}); await sleep(1000); const files = await all("/gone/"), more = (await all("/")).map((x) => x[0]).filter((x) => !x.startsWith("/gone/")); owner.destroy(); return { r, more, own: owner.own, there: there.length, whole: whole(files, there.length), after: files.length };`);
+      ok(was.marker === "forget" && was.left > 0 && was.left < 24 && r.r.bound && r.r.held === was.left && r.there === was.left && r.whole, `49: a large deletion of that sync cut off half way, then this browser bound and the notebook page opened: the ${was.left} files that were held are all there`, { was, r });
+      await closeTab(q);
+    }
+    {
+      // (a large move of that sync that hasn't begun in the files: what it has reserved goes with that sync)
+      const p = await newTab("mf-49-reserved");
+      const was = await inSync(p, `await on(); const top = await folder("/big"); await ws.mkdir("/own"); for (let i = 0; i < 24; i++) await put("/own/o" + i + ".txt", "srv"); const at = stopAt("pass"); void page([{ op: "rename", path: "/big", to: "/bag", kind: "folder", fid: top }]).catch(() => {}); await at; return (await m.replayOf(ws, ns))?.phase;`);
+      await closeTab(p);
+      const q = await newTab("mf-49-reserved");
+      const r = await inSync(q, `giveKey(${J(PASS)}); m.configureD11({ chunk: 10, page: 10 }); await boot({ device: "dev-o" }); const first = await is(); await yes(); const r = await is(); const move = await ws.rename("/own", "/mine").then(() => "done", (e) => e.code ?? String(e)); await ws.rewriteSettled(20000);
+        return { first, r, move, own: whole(await all("/mine/"), 24), theirs: whole(await all("/big/"), 24), marker: !!(await m.replayOf(ws, ns)) };`);
+      ok(was === "pass" && r.first.other?.half === undefined && r.r.bound && r.r.held === 48 && r.move === "done" && r.own && r.theirs && !r.marker, "49: a large move of that sync that hadn't begun in the files: not waited for, and a large folder of the person's own is moved after", { was, r });
       await closeTab(q);
     }
     {

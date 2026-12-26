@@ -321,7 +321,7 @@
    "class": "EXEMPT",
    "why": "finalize: fetchFailed recorded on the entry, content unchanged"
   },
-  "workspace/sync-fetch.ts|1|await w.locked(() => inTx(w.ws, [\"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-fetch.ts|2|await w.locked(() => inTx(w.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "noteFetchFailed: fetchFailed recorded on the entry, content unchanged"
   },

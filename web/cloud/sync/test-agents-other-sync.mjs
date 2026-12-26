@@ -127,6 +127,8 @@ try {
     ok(now && !(await is(g)).bound, "2: yes pressed as that sync became another account's: asked again, saying so");
     await press(g, DLG, "Cancel");
     await inWs(g, W, `await change("meta", (s) => s.put(window.lease, "sync:current"));`);
+    const none = await stays(g, SYNCED);
+    ok(none.ok && !none.v.lease.off, "2: …not given again: nothing is switched once that sync is this account's again", none.v);
 
     // (the notebook page closed, or it would bring the file at once)
     await p.close();
@@ -136,6 +138,12 @@ try {
     await inWs(g, W, `await change("entries", (s) => s.put(window.own));`);
     await g.must(`[...(${DLG}?.querySelectorAll("button") ?? [])].some((x) => x.textContent === "Use My files here")`, 15000);
     ok(!(await is(g)).bound, "3: …once it's here, the question is there again, and nothing was decided by itself");
+    // (a large folder's move of that sync begun in the files here, as its page was closed)
+    await inWs(g, W, `await change("entries", (s) => s.put({ path: "\\u0001rw", rid: "test", kind: "plan", published: true, rev: 1, n: 0, fails: 0, at: Date.now() }));`);
+    const mid = await g.until(`/still moving your files here/.test(${DLG}?.innerText ?? "")`, 15000), only = await g.ev(`[...${DLG}.querySelectorAll("button")].map((x) => x.textContent)`);
+    ok(mid && J(only) === J(["Close"]) && !(await is(g)).bound, "3: a folder's move of that sync in the middle of the files here: said, with no yes to give", { mid, only, said: await g.ev(`${DLG}?.innerText ?? null`) });
+    await inWs(g, W, `await change("entries", (s) => s.delete("\\u0001rw"));`);
+    await g.must(`[...(${DLG}?.querySelectorAll("button") ?? [])].some((x) => x.textContent === "Use My files here")`, 15000);
 
     await yes(g);
     const mine = await comes(g, (v) => v.bound && /stored only in this browser/.test(v.notice ?? "")), other = await comes(g2, (v) => v.bound && !/notebook page/.test((v.notice ?? "") + v.row));

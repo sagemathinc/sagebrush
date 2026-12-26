@@ -174,6 +174,19 @@ export async function changedPast(tx: IDBTransaction, ns: string): Promise<boole
 export async function notOver(tx: IDBTransaction, ns: string): Promise<void> {
   if (await changedOff(tx, ns)) throw changedSince();
 }
+/** What was asked for or read under a lease that isn't this browser's any more: nothing of it is written. */
+export class Fenced extends Error {
+  constructor(lease: { ns: string; gen: number }) { super(`sync: the lease for ${lease.ns} (generation ${lease.gen}) is no longer current`); }
+}
+/** Asked in every transaction of `ns`'s sync that writes what it brings (a page of the index, a file's contents, a step of a
+ * rebuild or of the first sync), before it writes: this browser's sync is on, as `ns`'s, and with `gen` it is that very lease.
+ * Else Fenced, and nothing is written: sync was turned off here, or its place taken (my-files-other.ts bindHere), while that
+ * was under way.  A large move that is published goes on to its end without (drainConfirmed, sync-replay.ts), as its files are
+ * between two places; and what clears away (sync-reset.ts, cleanStep).  (No lease at all: never on here) */
+export async function underLease(meta: IDBObjectStore, ns: string, gen?: number): Promise<void> {
+  const cur = await readOnce<Lease>(meta, "sync:current");
+  if (cur !== undefined && (cur.off || cur.ns !== ns || (gen !== undefined && cur.gen !== gen))) throw new Fenced({ ns, gen: gen ?? cur.gen });
+}
 export const changedSince = () => new ReplayHalted("sync was turned off here, and something was changed since");
 export const syncOn = async (meta: IDBObjectStore) => (await liveLease(meta)) !== undefined;
 export const epochOf = async (meta: IDBObjectStore) => (await readOnce<number>(meta, "sync:epoch")) ?? 0;
@@ -477,8 +490,8 @@ export async function syncOffIf(w: Workspace, expect?: LifeMark, why?: OffWhy): 
   syncEnded(w, r.ended);
   return r.applied;
 }
-/** The lease turned off in the transaction `meta` is of: from its commit on, a client still under way is refused by its own
- *  check, in each transaction that would write. What ended, for syncEnded after the commit; null: nothing was on. */
+/** The lease turned off in the transaction `meta` is of: from its commit on, a client still under way is refused in each
+ *  transaction that would write (its outbox's fence, `underLease`). What ended, for syncEnded after the commit; null: nothing was on. */
 export async function syncOffIn(meta: IDBObjectStore, why?: OffWhy): Promise<Ended | null> {
   const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
   if (!cur || cur.off) return null;
