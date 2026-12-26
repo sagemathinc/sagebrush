@@ -252,8 +252,13 @@ try {
   await click("#host-ask button");
   await until(`${drawer} && !!document.querySelector("#ask-drawer .ask-where")`, 5000);
   await ev(`(document.querySelector("#log").scrollTop = 0, true)`);
+  await ev(`(() => { let t0 = 0; new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains("turn") && !n.nextElementSibling && t0) { window.__anew = { ms: Math.round(performance.now() - t0), marked: n.classList.contains("ask-here") }; o.disconnect(); return; } }).observe(document.querySelector("#log"), { childList: true }); document.addEventListener("click", (e) => { if (e.target.closest?.(".ask-where")) t0 ||= performance.now(); }, true); return true; })()`);
   await click("#ask-drawer .ask-where");
-  ok("HQ-where", await seen(`(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`, 3000), "\"Show where it asked\" brings the log to that turn");
+  const marked = `(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`;
+  const looks = () => ev(`JSON.stringify([[...document.querySelectorAll("#log .turn")].map((t) => [t.className, Math.round(t.getBoundingClientRect().bottom)]), Math.round(document.querySelector("#log").getBoundingClientRect().bottom)])`);
+  ok("HQ-where", await seen(marked, 3000), "\"Show where it asked\" brings the log to that turn", await looks());
+  // (a turn that runs is drawn anew every second or so: the first time, unless that was after the two seconds a mark lasts)
+  ok("HQ-where-stays", await until(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
   // (the same in the Turns view)
   const viewed = (name) => ev(`(document.querySelector('.top [data-view="${name}"]').click(), true)`);
   await sleep(1700);

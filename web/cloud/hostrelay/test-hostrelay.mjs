@@ -1023,7 +1023,7 @@ const gone = (cookie) => db.prepare("DELETE FROM sessions WHERE token_hash = ?1"
 /** a host of an account, and pipes to it: {c, a}, both sides, one message through */
 async function hostOf(cookie, headers = {}) {
   const t = (await newToken(cookie, "ends")).body, s = newSigner(), h = await register(s, t.token, { headers });
-  const pipe = async (o) => { const c = await connect(h.id, o); const a = await accept(s, h.id, (await h.L.json())?.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
+  const pipe = async (o) => { const c = await connect(h.id, o), said = await h.L.json(15_000); if (!said?.pipe) throw new Error(`the host heard of no pipe within 15 s (it heard ${JSON.stringify(said)}; the client's end: ${c.leg?.closed ?? "open"}, the host's: ${h.L.closed ?? "open"})`); const a = await accept(s, h.id, said.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
   return { t, s, id: h.id, L: h.L, pipe };
 }
 const through = async (p) => { if (p.c.closed !== null || p.a.closed !== null) return false; p.c.send("still"); p.a.send("back"); return await p.a.next() === "still" && await p.c.next() === "back"; };

@@ -19,6 +19,7 @@ import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
+import { hooks } from "./hooks";
 import { md, renderedNode, typeset } from "./render";
 import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
@@ -286,6 +287,13 @@ function where(turn: string) {
   letGo();
   n.scrollIntoView({ block: n.getBoundingClientRect().height > $("#log").clientHeight ? "end" : "center" });
   n.classList.remove("ask-here"); void n.offsetWidth; n.classList.add("ask-here");
+  shown = { turn, at: performance.now() };
+}
+/** (the turn marked last: one that runs is drawn anew meanwhile, and stays marked for as long as it would have been) */
+let shown = { turn: "", at: 0 };
+function stillMarked(node: HTMLElement, turn: string) {
+  const ms = Math.round(performance.now() - shown.at);
+  if (turn === shown.turn && ms < 2000) { node.style.animationDelay = `-${ms}ms`; node.classList.add("ask-here"); }
 }
 
 const newId = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -504,6 +512,7 @@ export function forgetAnswers(chat: string, forever = false) {
 }
 
 export function mountQuestions(a: Asker) {
+  hooks.entryNode.push((node, _, e) => { if (e.kind === "turn") stillMarked(node, e.turn_id); });
   A = a;
   setInterval(() => { for (const e of document.querySelectorAll<HTMLElement>(".ask-ago[data-at]")) { const t = ago(Number(e.dataset.at)); if (e.textContent !== t) e.textContent = t; } }, 30_000);
   // (another tab wrote for one, sent it or let it go)
