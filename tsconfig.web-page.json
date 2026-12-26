@@ -26,6 +26,7 @@
     "web/agents/activity/view.ts",
     "web/agents/memory/view.ts",
     "web/agents/usage/view.ts",
+    "web/agents/bookmarks/view.ts",
     "web/agents/global/index.ts",
     "web/agents/fleet/page.ts",
     "web/agents/fleet/host-session.ts",
