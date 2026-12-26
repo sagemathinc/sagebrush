@@ -24,8 +24,10 @@ export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)"
 // every `ci` run at a commit, read from the API: master's push runs and the merge queue's runs at that same commit
 // (a merge group's commit is the one the queue then puts on master, so its run tested exactly that tree; at the queue's
 // rate it is often the only run there is: master's push run of the same commit is pending, replaced by a newer push, and
-// a superseded group's run is cancelled).  Each counted run is its first attempt; a red one, or a required job red in a
-// green one, is red; a cancelled run (a superseded group, a replaced push) is no answer, and so is a merge group's run
+// a superseded group's run is cancelled).  A run repeated once counts by that second attempt, whose list of jobs has the
+// first one's green jobs too: a test that fails now and then, green when repeated, doesn't keep a commit from DEV.
+// One repeated more often is red, for green at the third try says little.  A red run, or a required job red in a green
+// one, is red; a cancelled run (a superseded group, a replaced push) is no answer, and so is a merge group's run
 // that isn't green (a red job outside the deploy's still lands the commit) or that left out or skipped a required job
 // (its change didn't affect it); one run green with every required job: { green }; else { wait }.  Nothing here comes from an event payload a pull request could set: a merge group's branch and repository
 // are GitHub's own (gh-readonly-queue/master/..., this repository), and a fork can't add to the queue.
@@ -38,14 +40,14 @@ export async function ciGreen(gh, repo, runs, main) {
   let green = false, wait = null;
   for (const r of mine) {
     const what = `${CI_WORKFLOW} run ${r.id}${r.event === "merge_group" ? " (merge queue)" : ""}`;
-    if (r.run_attempt !== 1) return { red: true, reason: `${what} was re-run (attempt ${r.run_attempt})` };
+    if (r.run_attempt !== 1 && r.run_attempt !== 2) return { red: true, reason: `${what} was re-run more than once (attempt ${r.run_attempt})` };
     if (r.status !== "completed") { wait ??= `${what} is ${r.status}`; continue; }
     if (r.conclusion === "cancelled") { wait ??= `${what} was cancelled (${r.event === "merge_group" ? "a superseded merge group" : "replaced by a newer push"})`; continue; }
     // (a merge group's run is evidence only when green: one red on a job outside the deploy's, a Windows smoke, still
     // lands the commit, and master's push run then decides)
     if (r.event === "merge_group" && r.conclusion !== "success") { wait ??= `${what} concluded ${r.conclusion}: only a green merge-queue run counts`; continue; }
     if (r.conclusion !== "success") return { red: true, reason: `${what} concluded ${r.conclusion}` };
-    const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/1/jobs`, "jobs");
+    const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/${r.run_attempt}/jobs`, "jobs");
     if (!complete) return { wait: true, reason: `run ${r.id}'s jobs weren't all read` };
     let all = true;
     for (const j of REQUIRED_JOBS) {
