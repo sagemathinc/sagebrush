@@ -553,7 +553,7 @@ def _near_power(z, a, b, w, places):
         if rest == 0:
             turned, exact = turn * _half_pi_and_log_2(places)[0], True
     p, q, k = _exponential(min(growth, places + 1200 << places), turned, places)
-    blur, parts = int(abs(w.real) + abs(w.imag)) + 2 << 26, []
+    blur, parts = int(abs(w.real)) + int(abs(w.imag)) + 3 << 26, []
     for n in (p, q):
         if n == 0 and exact:
             parts.append(0.0)

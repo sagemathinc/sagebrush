@@ -53,7 +53,7 @@ doubles, and one division rounds it once.
   3. exp(x + iy): x - k log 2 and y - t pi/2, a 128th of each, the series, seven squarings. Every step cuts by less than 2 units.
   **Bound.** The series has n < P/7 + 5 terms, so for P < 8,000 its sum is off by less than 2^12 units, and by less than 2^20 after the squarings, which double an error each time and multiply it by the size, at most 1.42 in
   all. The logarithm is off by less than 2^22 with step 2 and the multiple of log 2. The exponent of the result is off by |w| times that, and by the multiples of log 2 and pi/2 that are taken off, fewer than 2^11 (|w| + 1) of them.
-  In all less than 2^26 (|w| + 2) units, the bound used. Both ends are rounded once; if they are the same double, it is the result, else P is doubled; at 8,000 places it is refused (an exact tie, possible only below the normal range). Error half a unit per part.
+  In all less than 2^26 (|w| + 3) units, the bound used. Both ends are rounded once; if they are the same double, it is the result, else P is doubled; at 8,000 places it is refused (an exact tie, possible only below the normal range). Error half a unit per part.
   A part beyond the doubles' range is infinite: the growth is held at P + 1200, where every part above the bound is too large already.
 * Infinite and NaN parts: exp(w log z) with annex G's special values (P16) for every exponent but 0 and 1; of the logarithm of a finite base the sign is enough, from the exact squared modulus (P22).
 * No largest exponent (P28).
