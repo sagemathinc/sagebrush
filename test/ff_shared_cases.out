@@ -17,7 +17,7 @@ subfields [('charge', 2), ('subfields_admit', 1), ('up', 1)] 3
 coerce_map_from [('charge', 1), ('up', 1)] [z4^2 + z4]
 prime value [] 1
 common field past 2^20 NotImplementedError arithmetic of elements of Finite Field in z11 of size 2^11 and Finite Field in z10 of size 2^10 is not supported yet
-embedding past 2^20 NotImplementedError coercion of elements of Finite Field in z3 of size 2^3 and Finite Field in z21 of size 2^21 is not supported yet
+embedding past 2^20 NotImplementedError a conversion of elements of Finite Field in z3 of size 2^3 and Finite Field in z21 of size 2^21 is not supported yet
 GF(2^21) itself 2097152
 prime degree past 2^20 refused NotImplementedError made 0 unchanged True subfields of Finite Field in u of size 3^13 are not supported yet
 prime degree past 2^20, itself refused NotImplementedError made 0 unchanged True subfields of Finite Field in u of size 3^13 are not supported yet
