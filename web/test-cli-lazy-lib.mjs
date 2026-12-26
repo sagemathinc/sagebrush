@@ -8,10 +8,10 @@
 //   - every CLI start path decodes it 0 times: -c, a .py file, -m, the REPL, --sage, --magma, --matlab;
 //   - importing pathlib decodes it exactly once, and pathlib, glob, fnmatch, stat, ntpath, errno and os's lazy part
 //     (os.walk, os.scandir) together still once;
-//   - its files are exactly LAZY_LIB's, and none of them is in the eager blob;
-//   - each keyed family (LAZY_FAMILIES: Magma's, Rill's and Sprig's, design/rill.md and design/sprig-mvp.md §6.3) is its own
-//     blob: no other mode's start decodes it, the Rill start decodes only Rill's and the Sprig start only Sprig's (and
-//     neither pathlib's), and its files are exactly the family's, in no other blob.
+//   - its files are exactly LAZY_LIB's;
+//   - each keyed family (LAZY_FAMILIES and LIB_FAMILIES, design/rill.md and design/sprig-mvp.md §6.3) is its own
+//     blob: a Python start decodes none, every other mode's start exactly the families named here, and the eager blob is empty, so that a
+//     new library file costs no start anything; a family's files are exactly its own, in no other blob.
 //   node web/test-cli-lazy-lib.mjs [bundle]      (default build/cli/pyjs.cjs)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -27,20 +27,20 @@ const check = (ok, what) => {
   if (!ok) fails.push(what);
 };
 // (the preload: each gunzip's output kept as the lazy one when it names pathlib's package and not sage_all, counted;
-// the eager blob's names and the lazy one's written at exit, for the split check)
+// every library blob's names, in order, the eager one's first, written at exit)
 const preload = join(dir, "count.cjs");
 writeFileSync(preload, `
 const zlib = require("zlib");
 const fs = require("fs");
 const orig = zlib.gunzipSync;
-const seen = { coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
+const seen = { blobs: [], coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
 zlib.gunzipSync = function (...a) {
   const out = orig.apply(this, a);
   try {
     const t = Buffer.from(out).toString("utf8");
+    if (t.startsWith("{")) { const names = Object.keys(JSON.parse(t)); if (names.every((n) => n.endsWith(".py"))) seen.blobs.push(names); }
     if (t.startsWith("{") && t.includes('"pathlib/__init__.py":') && !t.includes('"sage_all.py":')) { seen.lazy++; seen.lazyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_magma_coeffpoly.py":')) { seen.coeffpoly++; seen.coeffpolyNames = Object.keys(JSON.parse(t)); }
-    else if (t.startsWith("{") && t.includes('"sage_all.py":')) seen.eagerNames = Object.keys(JSON.parse(t));
     else if (t.startsWith("{") && t.includes('"_rill/__init__.py":')) { seen.rill++; seen.rillNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/datasets.py":')) { seen.datasets++; seen.datasetsNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/dplyr/__init__.py":')) { seen.dplyr++; seen.dplyrNames = Object.keys(JSON.parse(t)); }
@@ -51,6 +51,8 @@ zlib.gunzipSync = function (...a) {
 };
 process.on("exit", () => fs.writeFileSync(process.env.SB_LAZY_COUNT, JSON.stringify(seen)));
 `);
+// The keyed families decoded, sorted (a blob that isn't one whole family shows as "?").
+const familiesOf = (seen) => seen.blobs.slice(1).filter((names) => !names.some(isLazyLib)).map((names) => { const f = new Set(names.map(familyOf)); return f.size === 1 ? [...f][0] : "?"; }).sort().join(" ");
 const run = (args, input = undefined) => {
   const out = join(dir, "seen.json");
   rmSync(out, { force: true });
@@ -65,16 +67,17 @@ try {
   writeFileSync(join(dir, "prog.py"), "print('file')\n");
   writeFileSync(join(dir, "modx.py"), "print('module')\n");
   const starts = [
-    ["-c", ["-c", "print('c')"], "c"],
-    ["a .py file", ["prog.py"], "file"],
-    ["-m", ["-m", "modx"], "module"],
-    ["the REPL", [], null, "1 + 1\n"],
-    ["--sage", ["--sage", "-c", "print(2^3)"], "8"],
-    ["--magma", ["--magma", "-c", "print 2^3;"], "8"],
-    ["--matlab", ["--matlab", "-c", "disp(2^3)"], "8"],
+    ["-c", ["-c", "print('c')"], "c", ""],
+    ["a .py file", ["prog.py"], "file", ""],
+    ["-m", ["-m", "modx"], "module", ""],
+    ["the REPL", [], null, "", "1 + 1\n"],
+    ["--sage", ["--sage", "-c", "print(2^3)"], "8", "base sage"],
+    ["--magma", ["--magma", "-c", "print 2^3;"], "8", "base magma sage"],
+    ["--matlab", ["--matlab", "-c", "disp(2^3)"], "8", "base matlab numpy special"],
   ];
-  for (const [what, args, want, input] of starts) {
+  for (const [what, args, want, families, input] of starts) {
     const r = run(args, input);
+    check(familiesOf(r.seen) === families, `${what}: decodes ${families || "no family"} (${familiesOf(r.seen)}): a family more here makes every such start slower, scripts/lazy-lib.mjs`);
     check(want === null || r.stdout.trim().split("\n").pop() === want, `${what}: runs (${JSON.stringify(r.stdout.trim().slice(-40))})`);
     check(r.seen.coeffpoly === 0, `${what}: magma-more decoded 0 times at startup (${r.seen.coeffpoly})`);
     check(r.seen.lazy === 0, `${what}: the lazy library decoded 0 times at startup (${r.seen.lazy})`);
@@ -129,9 +132,27 @@ try {
   const names = all.seen.lazyNames ?? [];
   check(names.length > 0 && names.every((n) => isLazyLib(n)), `the lazy blob holds only LAZY_LIB's files (${names.length}: ${names.join(", ")})`);
   check(LAZY_LIB.every((e) => names.some((n) => (e.endsWith("/") ? n.startsWith(e) : n === e))), `…and every LAZY_LIB entry is in it (${LAZY_LIB.join(", ")})`);
-  const eager = all.seen.eagerNames ?? [];
-  check(eager.length > 100 && !eager.some((n) => isLazyLib(n)), `the eager blob (${eager.length} files) holds none of them`);
-  check(!eager.some((n) => familyOf(n) !== null) && !names.some((n) => familyOf(n) !== null), `no keyed family's file is in the eager or pathlib's blob`);
+  const eager = all.seen.blobs[0];
+  check(eager !== undefined && eager.length === 0, `the eager blob is empty: every file is in a blob read on use (${eager?.length} files)`);
+  check(!names.some((n) => familyOf(n) !== null), `no keyed family's file is in pathlib's blob`);
+  // (a library's import decodes its own family and those it uses; together with the starts above and "rest", each
+  // family's blob is read once, and holds exactly its family's files)
+  const libFiles = Object.keys((await import(new URL("../scripts/build-id.mjs", import.meta.url).href)).libFiles(new URL("..", import.meta.url).pathname));
+  const imports = [
+    ["numpy", "import numpy", "base numpy"],
+    ["scipy.stats", "import scipy.stats", "base numpy rest scipy special"],
+    ["sympy", "import sympy", "base sage sympy"],
+    ["matplotlib.pyplot", "import matplotlib.pyplot", "base matplotlib rest"],
+    ["one file of every family", `import json, sys; L = json.loads(${JSON.stringify(JSON.stringify([...new Set(libFiles.map((n) => familyOf(n)))].filter((f) => f !== null).map((f) => libFiles.find((n) => familyOf(n) === f))))}); print(sum(sys._sagebrush_lib_file(n) is not None for n in L) == len(L))`, null],
+  ];
+  for (const [what, code, families] of imports) {
+    const r = run(["-c", code]);
+    if (families !== null) { check(familiesOf(r.seen) === families, `import ${what}: decodes ${families} (${familiesOf(r.seen)})`); continue; }
+    const want = [...new Set(libFiles.map((n) => familyOf(n)))].filter((f) => f !== null);
+    check(r.stdout.trim() === "True" && familiesOf(r.seen) === want.sort().join(" "), `${what}: each blob decoded once (${JSON.stringify(r.stdout.trim())}, ${familiesOf(r.seen)})`);
+    const got = r.seen.blobs.flat().sort().join(), all = libFiles.filter((n) => familyOf(n) !== null).sort().join();
+    check(got === all, `${what}: the blobs hold exactly the library's files but pathlib's, each in one blob`);
+  }
 } catch (e) {
   check(false, "the test ran: " + String(e?.stack ?? e).slice(0, 400));
 } finally {
