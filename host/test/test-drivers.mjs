@@ -701,6 +701,8 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     session: (c) => ids.get(c) ?? (ids.set(c, { id: `00000000-0000-4000-9000-${String(ids.size).padStart(12, "0")}`, started: false }), ids.get(c)), started: (c) => { ids.get(c).started = true; },
   });
   const codex = (cwd) => new CodexDriver({ cwd, bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => threads.get(c), setThread: (c, t) => threads.set(c, t) });
+  // (what `setsid` does, which not every computer has)
+  const apart = join(home, "apart.mjs"); writeFileSync(apart, `import { spawn } from "node:child_process"; spawn(process.argv[2], process.argv.slice(3), { detached: true, stdio: "ignore" });`);
   for (const [name, make] of [["Claude Code", claude], ["Codex", codex]]) {
     // (0: not known, and never signalled: that would be this very test)
     const over = (f) => { const p = pid(f); if (p > 1) try { process.kill(p, "SIGKILL"); } catch {} };
@@ -708,7 +710,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     mkdirSync(cwd, { recursive: true });
     const D = make(cwd), acct = name === "Codex" ? [{ id: "st", configDir: join(home, "stop-cx") }] : [], turn = (id, text) => D.turn("s1", id, text, collect().emit, ...acct);
     ok((await within(turn("a", "shbg echo $$ > early; exec sleep 100").done)) === "completed" && await until(() => pid("early")), `${name}: a turn leaves a command running`);
-    const t = turn("b", "sh echo $$ > shell; sleep 100 & echo $! > child; setsid sh -c 'echo $$ > stay; exec sleep 100' & wait; echo went on > after");
+    const t = turn("b", `sh echo $$ > shell; sleep 100 & echo $! > child; '${process.execPath}' '${apart}' sh -c 'echo $$ > stay; exec sleep 100' & wait; echo went on > after`);
     await until(() => pid("child") && pid("stay")); const were = [pid("shell"), pid("child"), pid("stay")].every((p) => p > 1 && alive(p));
     t.interrupt();
     ok(were && await until(() => !alive(pid("shell")) && !alive(pid("child")), 5000) && !existsSync(join(cwd, "after")), `${name}: the next turn is stopped: its command has ended, with what that had started`, [were, pid("shell"), pid("child")].map((x) => (x > 1 ? alive(x) : x)));
