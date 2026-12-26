@@ -3223,6 +3223,9 @@ class Matrix:
             raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ValueError("matrix must be square")
+        if self._base is _sa().SR:
+            import _sage_matrix_sr
+            return _sage_matrix_sr.charpoly(self, var)
         from _sagebrush_lib import linalg
         from _sage_poly import PolynomialRing
         return PolynomialRing(self._base, var)(linalg.charpoly(self._rows))
@@ -3358,7 +3361,7 @@ class Matrix:
         """
         if self._base is _sa().SR:
             import _sage_matrix_sr
-            return _sage_matrix_sr.right_kernel(self)
+            return _sage_matrix_sr.right_kernel(self, basis)
         if _kernel_format(basis, self._base, self._base is _sa().ZZ) != "echelon":
             raise NotImplementedError("right_kernel(basis=%r) over %s is not available in sagebrush yet" % (basis, self._base))
         return _kernel(self, self._base)
