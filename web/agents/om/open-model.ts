@@ -22,7 +22,7 @@ import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
-import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, type FileToolsDeps } from "./file-tools";
+import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, search, type PyFolder } from "./py-tools";
 import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
@@ -65,11 +65,6 @@ export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UN
 export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40}:\s*/, "").replace(/\s*\(free\)\s*$/i, "").trim() || id.split("/").pop() || id).slice(0, 60);
 /** Who the model is, in one line, before its system prompt. */
 export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free\)\s*$/i, "")} (${m.model}), served by ${m.provider === "openrouter" ? "OpenRouter" : m.provider === "webllm" ? "this browser's GPU (WebLLM)" : `your endpoint ${whereOf(m)}`}, working as a Sagebrush agent in the person's browser.`;
-
-/** What the person is told, on the agent's turn, when a change was written but its file's history missed its result's
- *  version (S6): plain text, the file's address as code (its backticks dropped). */
-export const missedNotice = (shown: string) =>
-  `⚠ The change to \`${shown.replace(/[`\n\r]/g, "")}\` was made, but TimeTravel didn't keep a version of its result; the state before it is there. The notebook's next open records the result.`;
 
 /** Who an open model's changes are by, in the files' history (S6, web/workspace/author.ts): its name as the person
  * configured it (its id where that isn't plain text), "agent:" its id as a name, this browser, the person; null if no

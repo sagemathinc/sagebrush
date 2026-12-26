@@ -1113,7 +1113,7 @@ mod sign_tests {
             }
         }
         assert_eq!(lim("log(-1 + I*x)", "0", Dir::Minus), "-I*pi");
-        assert_eq!(lim("log(-2 + I*x)", "0", Dir::Plus), "log(2) + I*pi");
+        assert_eq!(lim("log(-2 + I*x)", "0", Dir::Plus), "I*pi + log(2)");
         assert_eq!(lim("log(-1 + I*x)", "0", Dir::Both), "not found");
         // a jump or a pole from one side, for a real argument: that side's value
         assert_eq!(lim("floor(x)", "0", Dir::Minus), "-1");

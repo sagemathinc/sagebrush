@@ -11,9 +11,11 @@ import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
 import { fileMode } from "./home";
+import { space3dHere } from "./files";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
+import { placeAt, toPlace } from "./read-place";
 import { loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -67,7 +69,7 @@ export function chatHeld() {
 let taking: Promise<unknown> | null = null;
 /** At the chat's very end (what's drawn in its place may be a pixel or two taller). */
 const atEnd = (l: HTMLElement) => l.scrollHeight - l.scrollTop - l.clientHeight <= 3;
-/** Whether the chat was drawn at its end, and the scroll it then had. */
+/** Whether the chat was drawn at its end or its place in this tab, and the scroll it then had. */
 let ended = false, scrolled = -1;
 /** The chat's drawn in the record's place, at the same scroll. */
 function takeChat() {
@@ -79,9 +81,16 @@ function takeChat() {
   renderThread();
   document.body.classList.remove("first-chat");
   const now = !end && at ? renderedNode(at.dataset.was!) : null;
-  if (now) log.scrollTop += now.getBoundingClientRect().top - y; else scrollToEnd(true);
+  if (now) placeAt(at!.dataset.was!, y - top);
+  // (left further up, and gone to its end since: its end; else where it was read in this tab (read-place.ts), or its end)
+  else if (end && was.length && F?.end === undefined) scrollToEnd(true);
+  else toPlace(state.current);
   ended = !now; scrolled = log.scrollTop;
 }
+export const NOT_SENT = "Your message wasn't sent: it's in the box.";
+let said = "";
+/** Whether the page says now that a message sent as it opened wasn't: nothing said after it may leave that out. */
+export const unsentShown = () => !!said && !$("#toast").hidden && $("#toast").textContent === said;
 /** The words typed in the first box, its caret and focus, into the page's own; the click made meanwhile, done. */
 function takeBox() {
   const ta = F!.box;
@@ -102,7 +111,7 @@ function takeBox() {
       newDraft(state.current, words);
       if (!id && !current().entries.length) landed = state.current;
       // (at the address of a chat that's gone another is shown: they're in its box, and only the person sends them)
-      else if (F!.send?.chat === id) { F!.send = null; toast(id ? "That chat isn't here any more. Your message wasn't sent: it's in the box." : "Your message wasn't sent: it's in the box.", 8000); }
+      else if (F!.send?.chat === id) { F!.send = null; toast(said = id ? `That chat isn't here any more. ${NOT_SENT}` : NOT_SENT, 8000); }
     }
   }
   ta.remove();
@@ -125,6 +134,8 @@ function place() {
 let fresh = "", landed = "";
 const known = new Set<string>(), began = Date.now();
 const isNew = (id: string) => (isNewHostChat(id) ? parseInt(id.split("-")[1], 36) >= began : !known.has(id) && !isHostChat(id));
+/** The chat shown is the new one asked for: it was there, and nobody has used it (page.ts newInBrowser). */
+export const takenAsNew = () => { known.delete(state.current); };
 function land() {
   if (!fresh || over || !isNew(state.current) || current().entries.length || draftOf !== state.current) return;
   const words = fresh;
@@ -335,7 +346,7 @@ function write() {
     // (whose the hosts are isn't known yet: the record stays as it was)
     if (!rows) return;
     const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on");
-    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, board: !$("#side-board").hidden, memory: !$("#side-memory").hidden, listTop: Math.round($("#side-agents .sec-b").scrollTop) };
+    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, board: !$("#side-board").hidden, memory: !$("#side-memory").hidden, listTop: Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
       Object.assign(rec, { chat: id, pane: is("has-artifact"), full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });

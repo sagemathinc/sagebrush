@@ -26,6 +26,7 @@ export function placeHead(o: { name: string; place: string; path: string; addres
   const status = el("span", "saved");
   const toggle = Object.assign(el("button", "mode-toggle"), { type: "button", hidden: true }) as HTMLButtonElement;
   const copyB = Object.assign(el("button", "mode-toggle place-copy", "Copy address"), { type: "button", title: o.address ?? "" }) as HTMLButtonElement;
+  copyB.setAttribute("aria-label", "Copy address");
   copyB.hidden = !o.address;
   copyB.onclick = () => o.address && copyAddress(o.address);
   const reloadB = Object.assign(el("button", "mode-toggle place-reload", "Reload"), { type: "button", title: "Read it again from where it is" }) as HTMLButtonElement;

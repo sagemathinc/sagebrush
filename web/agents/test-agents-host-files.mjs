@@ -19,6 +19,8 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { copyPath } from "../workspace/copy-name.ts";
 import { Place } from "../../host/src/files/place.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,7 +73,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); let bad = null; while (Date.now() - t < ms) { if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; })) return true; await sleep(50); } throw new Error(`timeout: ${expr}${bad ? `: ${bad.message}` : ""}`); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -137,6 +139,41 @@ try {
   ok("HF-keep-mine", await savedOnHost("# Notes\n\nfirst plus mine again"), "Keep mine: the person's text written over it, by their choice", readFileSync(file, "utf8"));
   // (and the page has heard so: a host stopped before that leaves the text in doubt, which HF-offline-saved then meets)
   await until(`/^Saved/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 10000);
+
+  // ---- a Markdown file with many pictures: read a few at a time, a large one not past its first part, and none once it's closed
+  {
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC", "base64"), padded = (n) => Buffer.concat([PNG, Buffer.alloc(n - PNG.length)]);
+    const small = Array.from({ length: 20 }, (_, i) => `p${i}.png`), dir = join(home, "proj");
+    writeFileSync(join(dir, "large.png"), padded(9_000_000));
+    // (one of the small ones is more than one part)
+    small.forEach((n, i) => writeFileSync(join(dir, n), i === 3 ? padded(300_000) : PNG));
+    for (const f of ["many.md", "again.md"]) writeFileSync(join(dir, f), `# ${f}\n\n![](large.png)\n\n${small.map((n) => `![](${n})`).join("\n\n")}\n`);
+    const call0 = VerbTable.prototype.call, reads = [];
+    let on = 0, most = 0;
+    VerbTable.prototype.call = async function (name, raw, ctx) {
+      if (name !== "fs.read" || !/\.png$/.test(raw?.path ?? "")) return call0.call(this, name, raw, ctx);
+      reads.push([raw.path.split("/").pop(), raw.offset ?? 0, raw.length ?? null]);
+      most = Math.max(most, ++on);
+      try { await sleep(150); return await call0.call(this, name, raw, ctx); } finally { on--; }
+    };
+    try {
+      await until(`!!${row("many.md")}`);
+      await press(row("many.md"));
+      const drawn = `[...document.querySelectorAll('#artifacts .place-view img')].filter((i) => i.offsetParent && i.naturalWidth === 8).length`;
+      const all = await seen(`${drawn} === 20`, 15000), large = reads.filter(([n]) => n === "large.png");
+      ok("HF-pictures", all && reads.some(([n, at]) => n === "p3.png" && at > 0), "a document's pictures: every small one shown, one of more than one part too", [await ev(drawn), reads.length]);
+      ok("HF-pictures-large", large.length === 1 && large[0][2] <= 1 << 17, "…one that is too large: its first part read, never the rest", large);
+      ok("HF-pictures-few", most > 1 && most <= 4, "…and a few read at a time", most);
+      const before = reads.length;
+      await press(row("again.md"));
+      for (const t = Date.now(); reads.length < before + 2 && Date.now() - t < 8000; ) await sleep(10);
+      await press(`[...document.querySelectorAll('#artifacts [data-close]')].find((x) => /again\\.md$/.test(x.dataset.close) && x.offsetParent)`);
+      await sleep(100); const then = reads.length; await sleep(1500);
+      ok("HF-pictures-closed", then - before >= 2 && then - before < 12 && reads.length === then, "closed while they're read: no other is asked for", [before, then, reads.length]);
+    } finally { VerbTable.prototype.call = call0; }
+    await press(row("notes.txt"));
+    await until(`/first plus mine again/.test(document.querySelector('#artifacts')?.textContent ?? "") && !!${toggle}`);
+  }
 
   // ---- the host stopped: said; started again: shown again by itself
   const hostPort = H.transport.loopbackPort;

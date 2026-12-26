@@ -1,4 +1,4 @@
-// ci: web-browser/notebook order=81
+// ci: web-browser/reactive order=81
 // A Run in the reactive notebook runs what the cell needs first, in headless Chromium on the full page (web/dist):
 //   - a cell typed and never run that the cell reads runs first (Python and Sage: a = 10, then print(a+1));
 //   - said over the cell while it runs ("Running 1 cell this needs…");

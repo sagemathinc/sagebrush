@@ -238,6 +238,17 @@ try {
   await run("after");
   ok("HN-stop-slow-kept", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 10000) && H.kernels.list({ device: "" }).kernels.map((k) => k.id).join() === kernelWas, "…its variables kept, in the same kernel", await ev(out("after")));
 
+  // (…and one that answers in time, whose cell takes a second more to stop)
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 10000);
+  await sleep(1200);
+  H.kernels.interrupt = async (...a) => { await sleep(1600); setTimeout(() => interrupt.apply(H.kernels, a), 1000); return {}; };
+  await run("long");
+  ok("HN-stop-late", await seen(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 20000), "Stop answered after a while, the cell stopping a second later: its two seconds are from the answer", await ev(out("long")));
+  H.kernels.interrupt = interrupt;
+  await run("after");
+  ok("HN-stop-late-kept", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 10000) && H.kernels.list({ device: "" }).kernels.map((k) => k.id).join() === kernelWas, "…its variables kept, in the same kernel", await ev(out("after")));
+
   // ---- the connection dropped while a cell runs
   await run("ticks");
   await until(`/t3;/.test(${out("ticks")})`, 10000);
