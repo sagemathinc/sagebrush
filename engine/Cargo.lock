@@ -848,6 +848,21 @@ name = "sagebrush-algos-chebyshev"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-chebyshev-barycentric",
+]
+
+[[package]]
+name = "sagebrush-algos-chebyshev-barycentric"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-chebyshev-barycentric-check",
+]
+
+[[package]]
+name = "sagebrush-algos-chebyshev-barycentric-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
 ]
 
 [[package]]
@@ -1138,6 +1153,33 @@ name = "sagebrush-algos-interpolate"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-interpolate-bspline",
+ "sagebrush-algos-interpolate-gridded-nd",
+ "sagebrush-algos-interpolate-piecewise-cubic",
+ "sagebrush-algos-interpolate-scipy-splines",
+]
+
+[[package]]
+name = "sagebrush-algos-interpolate-bspline"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-interpolate-gridded-nd"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-interpolate-bspline",
+ "sagebrush-algos-interpolate-piecewise-cubic",
+]
+
+[[package]]
+name = "sagebrush-algos-interpolate-piecewise-cubic"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-interpolate-scipy-splines"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-interpolate-bspline",
 ]
 
 [[package]]
@@ -1449,6 +1491,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-polyfit"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-polyfit-lsq-polyfit",
+]
+
+[[package]]
+name = "sagebrush-algos-polyfit-lsq-polyfit"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-polyfit-lsq-polyfit-check",
+]
+
+[[package]]
+name = "sagebrush-algos-polyfit-lsq-polyfit-check"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-polygons"
 version = "0.1.0"
 dependencies = [
@@ -1481,6 +1542,38 @@ name = "sagebrush-algos-quality"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-rational"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-rational-aaa",
+ "sagebrush-algos-rational-pade-fh",
+]
+
+[[package]]
+name = "sagebrush-algos-rational-aaa"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-rational-aaa-check",
+]
+
+[[package]]
+name = "sagebrush-algos-rational-aaa-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-rational-pade-fh"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-rational-pade-fh-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-rational-pade-fh",
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1568,7 +1661,20 @@ name = "sagebrush-algos-scattered"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-scattered-rbf",
+ "sagebrush-algos-scattered-scattered",
 ]
+
+[[package]]
+name = "sagebrush-algos-scattered-rbf"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-scattered-scattered"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-season"

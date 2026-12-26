@@ -1,0 +1,22 @@
+{
+ "engine/algo-interpolate-piecewise-cubic/src/lib.rs ::  :: pub const MAX_LEN: usize = isize::MAX as usize / 8; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/src/lib.rs :: fmt :: Error::Spacing => write!(f, \"the first or last step is too large beside its neighbour for a not-a-knot spline\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/src/lib.rs :: order :: if x.len() > MAX_LEN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/src/lib.rs :: size :: a.checked_mul(b).filter(|&n| n <= MAX_LEN).ok_or(Error::TooLarge) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

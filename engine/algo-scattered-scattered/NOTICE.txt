@@ -1,0 +1,3 @@
+the Clough-Tocher element and the iteration for its gradients (`src/cubic.rs`), and the scaling of the points (`rescale`), follow
+SciPy 1.18.1's `scipy/interpolate/_interpnd.pyx` (BSD 3-Clause), with other arithmetic; the triangulation, the nearest point and the
+natural neighbours are its own.

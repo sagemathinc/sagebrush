@@ -1,0 +1,67 @@
+{
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: (r.max_error - want).abs() <= 1e-14 * want + tiny + shift(1e-323 * fmax, ef) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: for (what, x) in [(\"max_error\", r.max_error), (\"relative_error\", r.relative_error), (\"error_bound\", r.error_bound)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: if fmax == 0.0 && (r.max_error, r.relative_error) != (0.0, 0.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: let agree = if r.max_error.is_infinite() || want.is_infinite() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: let fmax = ff.iter().fold(0.0f64, |m, f| m.max(f.abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: let said = r.relative_error * fmax; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: r.max_error.min(want) >= f64::MAX * (1.0 - 1e-13) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: return Err(\"max_error and relative_error don't agree\".into()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: check_fit :: return Err(format!(\"the error {:e} exceeds the bound {:e}\", shift(worst, ef), r.error_bound)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: finite :: pub max_error: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: level :: let (low, top) = c.iter().fold((i32::MAX, i32::MIN), |(l, t), c| (l.min(c.1), t.max(c.1))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: roots :: .map(|i| (0..n).filter(|&j| j != i && group[j] == group[i]).map(|j| gap(&list[i], &list[j]) + list[j].radius).fold(stray[i], f64::max)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa-check/src/lib.rs :: same :: let far = shift(want.to_f64().abs() + tol, e) >= f64::MAX * (1.0 - 1e-12); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 // lib/scipy/interpolate.py where it is not SciPy (scipy-tests/test_interpolate.py
 // compares the rest with SciPy itself): what it does not implement raises
@@ -16,16 +18,8 @@ import scipy.interpolate as si
 from scipy.interpolate import interp1d, CubicSpline, PPoly
 x, y = [0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 4.0, 9.0]
 cases = [
-    lambda: interp1d(x, y, kind="cubic"),
-    lambda: interp1d(x, y, kind=2),
-    lambda: si.make_smoothing_spline,
-    lambda: si.RegularGridInterpolator,
-    lambda: PPoly([[1.], [0.], [0.], [1.]], [0., 1.]).roots(),
-    lambda: si.BSpline.design_matrix([1, 2, 3], [0.]*4 + [2., 3., 4.] + [6.]*4, k=3),
-    lambda: si.make_lsq_spline(x, y, [0.]*4 + [3.]*4, method="norm-eq"),
-    lambda: si.make_interp_spline(x, [0, 1, 1, 0], bc_type="periodic"),
-    lambda: si.splrep(x, y, per=1, s=0.1),
-    lambda: si.splprep([x, y], per=1, s=0.1),
+    lambda: si.NdBSpline,
+    lambda: si.bisplrep([0, 1, 2, 3], [0, 1, 0, 1], y, kx=1, ky=1, task=1),
 ]
 for c in cases:
     try:
@@ -41,20 +35,38 @@ except AttributeError as e:
     print("AttributeError", e)
 `);
   assert.equal(out, [
-    "NotImplementedError scipy.interpolate.interp1d(kind='cubic')",
-    "NotImplementedError scipy.interpolate.interp1d(kind=2)",
-    "AttributeError scipy.interpolate.make_smoothing_spline",
-    "AttributeError scipy.interpolate.RegularGridInterpolator",
-    "NotImplementedError scipy.interpolate.PPoly.solve for degree >= 3",
-    "NotImplementedError BSpline.design_matrix requires scipy.sparse.csr_array",
-    "NotImplementedError make_lsq_spline(method='norm-eq') requires cholesky_banded",
-    "NotImplementedError make_interp_spline(bc_type='periodic') requires solve_banded",
-    "NotImplementedError FITPACK per=1 with smoothing or supplied knots",
-    "NotImplementedError FITPACK per=1 with smoothing or supplied knots",
+    "AttributeError scipy.interpolate.NdBSpline",
+    "NotImplementedError bisplrep(task=1), going on from an earlier fit,",
     // (and that it is not in Sagebrush yet: the _not_yet module, src/runtime/modules.ts)
     "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name': scipy.interpolate.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)",
     "",
   ].join("\n"));
+});
+
+test("scipy.interpolate.interp1d: the kinds that are splines, as SciPy", () => {
+  const cases = join(__dirname, "../../test/scipy_interp1d_cases");
+  assert.equal(execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), cases + ".py"], { encoding: "utf8" }), readFileSync(cases + ".expected", "utf8"));
+});
+
+// (the kernels are fetched at their first call: what computed without them before still does)
+test("scipy.interpolate: splines without the packs' kernels", () => {
+  const out = py(`
+import sys
+sys.modules["_algos"] = sys.modules["_packs"] = None
+import numpy as np
+from scipy.interpolate import BSpline, make_interp_spline, make_lsq_spline
+x = np.arange(60.0)
+print(abs(make_interp_spline(x, np.sin(x))(x) - np.sin(x)).max() < 1e-12, make_lsq_spline(x, x, [0.0] * 4 + [59.0] * 4).c.round(9).tolist() == [0, 19.666666667, 39.333333333, 59])
+t = 1.7e9 + 86400 * x
+s = make_interp_spline(t, np.where(x % 4 < 2, 1.0, -1.0), 5, bc_type=([(3, 0.0), (4, 0.0)],) * 2)
+print(abs(float(s((t[0] + t[1]) / 2)) - 1.4283387336924946) < 1e-12)
+for f in (lambda: BSpline.design_matrix(x, [0.0] * 4 + [59.0] * 4, 3), lambda: make_lsq_spline(x, x, [0.0] * 4 + [59.0] * 4, method="norm-eq")):
+    try:
+        f()
+    except ImportError:
+        print("ImportError")
+`);
+  assert.equal(out, "True True\nTrue\nImportError\nImportError\n");
 });
 
 // (#4409: a capability probe of a name not ported, hasattr() or getattr() with a default, answered False/None
@@ -64,16 +76,16 @@ test("scipy.interpolate: hasattr() of a name not ported is False, and its error 
 import inspect
 import scipy.interpolate as si
 names = [n for n in dir(si) if not n.startswith("_") and n not in si.__all__ and not inspect.ismodule(getattr(si, n, None))]
-print([n for n in ("KroghInterpolator", "NdBSpline", "griddata", "make_splrep", "RegularGridInterpolator", "interp2d") if n not in names])
-print(len(names) > 25, [n for n in names if hasattr(si, n)])
+print([n for n in ("NdPPoly", "NdBSpline", "lagrange", "make_splrep", "Rbf", "interp2d") if n not in names])
+print(len(names) > 10, [n for n in names if hasattr(si, n)])
 print(hasattr(si, "Akima1DInterpolator"), hasattr(si, "make_interp_spline"), hasattr(si, "interp1d"), hasattr(si, "no_such_name"))
 print(getattr(si, "NdBSpline", None), "Akima1DInterpolator" in dir(si), len(inspect.getmembers(si)) > 6)
 try:
-    si.KroghInterpolator
+    si.NdBSpline
 except AttributeError as e:
     print(e.name, e)
 try:
-    from scipy.interpolate import KroghInterpolator
+    from scipy.interpolate import NdBSpline
 except ImportError as e:
     print(e)
 `);
@@ -83,8 +95,8 @@ except ImportError as e:
     "True []",
     "True True True False",
     "None True True",
-    "KroghInterpolator module 'scipy.interpolate' has no attribute 'KroghInterpolator': " + hint("KroghInterpolator"),
-    "cannot import name 'KroghInterpolator' from 'scipy.interpolate': " + hint("KroghInterpolator"),
+    "NdBSpline module 'scipy.interpolate' has no attribute 'NdBSpline': " + hint("NdBSpline"),
+    "cannot import name 'NdBSpline' from 'scipy.interpolate': " + hint("NdBSpline"),
     "",
   ].join("\n"));
 });
@@ -483,7 +495,8 @@ print(splev(.5, tck).tolist(), sproot(tck).tolist())
     "[1.0, 6.666666666666667, -5.666666666666667, 0.0] () 2.5",
     "() 2",
     "[0.5871290708247231, 2.4128709291752766]",
-    "2.4999999999999996 [1.6513878188659972]",
+    // (SciPy's sproot loses the zero at the last knot: y(3) = 0.  The exact zeros are (6 + sqrt(52))/8 and 3)
+    "2.4999999999999996 [1.6513878188659978, 3.0]",
     "",
   ].join("\n"));
 });

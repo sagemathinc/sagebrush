@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-rational-aaa"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "AAA rational approximation in barycentric form, with poles, residues and zeros; real and complex"
+
+[lib]
+name = "aaa"
+
+[dev-dependencies]
+aaa_check = { path = "../algo-rational-aaa-check", package = "sagebrush-algos-rational-aaa-check" }
+
+[lints]
+workspace = true

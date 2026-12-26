@@ -1,0 +1,3 @@
+`pade` and the options `FhOptions::scipy` after SciPy 1.18.1's `scipy/interpolate/_pade.py` and `_bary_rational.py`
+(BSD 3-Clause): see the section SciPy; `_bary_rational.py` has the Chebfun notice (BSD 3-Clause), which is in the crate's LICENSE-CHEBFUN.txt. `algorithm2` in `src/pade.rs` after the listing of
+Chebfun's `padeapprox` printed in Gonnet, Guettel and Trefethen, SIAM Review 55 (2013): the same licence.

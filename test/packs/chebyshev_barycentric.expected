@@ -1,0 +1,102 @@
+B scalar ndarray float64 () 3.317024
+B grid ndarray float64 (2, 2) 3.317024 2.5 2.5 1.352096
+B none ndarray float64 (0,)
+B nan ndarray float64 (2,) nan 3.317024
+B int ndarray float64 () 3
+B bool ndarray float64 () 0.75
+B float32 ndarray float64 (2,) 3.4765625 2.5
+B strided ndarray float64 (2,) 3.317024 2.919776
+B read-only ndarray float64 (2,) 3.317024 2.919776
+B complex ndarray complex128 (2,) 3.317024+6.634048j 2.919776+5.839552j
+B complex point ndarray complex128 (2,) 26.9596907-38.57152j 10.4024427+46.32736j
+B axis ndarray float64 (3, 2, 2, 2) 3.317024 6.634048 3.317024 6.634048 3.317024 6.634048 3.317024 6.634048
+B axis -2 ndarray float64 (2, 3, 2, 2) 3.317024 6.634048 2.919776 5.839552 10.378384 20.756768 8.352016 16.704032
+B one ndarray float64 (2,) 5 5
+B no columns ndarray float64 (2, 0)
+B missing ndarray float64 (2,) nan 2.28
+B derivative ndarray float64 (2,) -3.53152 -4.24736
+B second ndarray float64 () -12.0853333
+B eighth ndarray float64 (1,) 0
+B derivatives ndarray float64 (6,) 3.317024 -3.53152 -12.0853333 95.04 166.4 -2304
+B 9 derivatives ndarray float64 (2, 1) 0 0
+B lengths ValueError x and y arrays must be equal in length along interpolation axis.
+B equal ValueError Interpolation points xi must be distinct.
+B axis? ValueError no interpolation axis specified
+B text ValueError could not convert string to float: np.str_('a')
+B der text ValueError complex() arg is a malformed string
+K scalar ndarray float64 () 3.317024
+K grid ndarray float64 (2, 2) 3.317024 2.5 2.5 1.352096
+K none ndarray float64 (0,)
+K nan ndarray float64 (2,) nan 3.317024
+K int ndarray float64 () 3
+K bool ndarray float64 () 0.75
+K float32 ndarray float64 (2,) 3.4765625 2.5
+K strided ndarray float64 (2,) 3.317024 2.919776
+K read-only ndarray float64 (2,) 3.317024 2.919776
+K complex ndarray complex128 (2,) 3.317024+6.634048j 2.919776+5.839552j
+K complex point ndarray complex128 (2,) 26.9596907-38.57152j 10.4024427+46.32736j
+K axis ndarray float64 (3, 2, 2, 2) 3.317024 6.634048 3.317024 6.634048 3.317024 6.634048 3.317024 6.634048
+K axis -2 ndarray float64 (2, 3, 2, 2) 3.317024 6.634048 2.919776 5.839552 10.378384 20.756768 8.352016 16.704032
+K one ndarray float64 (2,) 5 5
+K no columns ndarray float64 (2, 0)
+K missing ndarray float64 (2,) nan 2.28
+K derivative ndarray float64 (2,) -3.53152 -4.24736
+K second ndarray float64 () -12.0853333
+K eighth ndarray float64 (1,) 0
+K derivatives ndarray float64 (6,) 3.317024 -3.53152 -12.0853333 95.04 166.4 -2304
+K 9 derivatives ndarray float64 (2, 1) 0 0
+K lengths ValueError x and y arrays must be equal in length along interpolation axis.
+K equal ValueError Elements of `xi` can't be equal.
+K axis? ValueError no interpolation axis specified
+K text ValueError could not convert string to float: np.str_('a')
+K der text ValueError complex() arg is a malformed string
+two in a row ndarray float64 (2,) 0.5 -4
+rows ndarray float64 (3, 2) 1 1 2 2 3 3
+warns ndarray float64 () 1
+[('UserWarning', "31 degrees provided, degrees higher than about thirty cause problems with numerical instability with 'KroghInterpolator'")]
+barycentric_interpolate 0 ndarray float64 (2,) 3.317024 2.919776
+barycentric_interpolate 1 ndarray float64 (2,) -3.53152 -4.24736
+barycentric_interpolate [0, 1] ndarray float64 (2, 2) 3.317024 2.919776 -3.53152 -4.24736
+barycentric_interpolate [2] ndarray float64 (1, 2) -12.0853333 -2.16533333
+barycentric_interpolate 1 ndarray float64 (2,) -3.53152 -4.24736
+krogh_interpolate 0 ndarray float64 (2,) 3.317024 2.919776
+krogh_interpolate 1 ndarray float64 (2,) -3.53152 -4.24736
+krogh_interpolate [0, 1] ndarray float64 (2, 2) 3.317024 2.919776 -3.53152 -4.24736
+krogh_interpolate [2] ndarray float64 (1, 2) -12.0853333 -2.16533333
+krogh_interpolate 1 ndarray float64 (2,) -3.53152 -4.24736
+later ndarray float64 () 3.317024
+other ndarray float64 (3, 2) 3.317024 6.634048 10.378384 20.756768 -3.317024 -6.634048
+no y ValueError No update to yi provided!
+weights ndarray float64 (4,) -0.0375 0.1875 -0.3375 0.1875
+wi ndarray float64 (2,) 3.317024 1.5
+wi derivative ndarray float64 (2,) -12.0853333 -2.16533333
+other wi ndarray float64 (1,) 0.182952401
+both TypeError __init__() got multiple values for argument now known as `rng`. Specify one of `rng` or `random_state`.
+seed ValueError 'a' cannot be used to seed a numpy.random.RandomState instance
+stream float float64 () 0.0539307024
+global stream float float64 () 0.611743863
+copy ndarray float64 () 3.317024
+exact: 30 equispaced nodes, 0.017 True
+exact: 30 equispaced nodes, 0.017, Krogh True
+exact: 30 equispaced nodes, 0.017, among 300 points True
+exact: 30 equispaced nodes, 0.52 True
+exact: 30 equispaced nodes, 0.52, Krogh True
+exact: 30 equispaced nodes, 0.52, among 300 points True
+exact: 30 equispaced nodes, 0.983 True
+exact: 30 equispaced nodes, 0.983, Krogh True
+exact: 30 equispaced nodes, 0.983, among 300 points True
+exact: nodes of size 1e+300 True
+exact: nodes of size 1e-300 True
+exact: nodes added to 1 True
+exact: nodes added to 2 True
+exact: nodes added to 3 True
+exact: nodes added to 4 True
+exact: nodes added to 7 True
+exact: 66 derivatives at a node True
+exact: order 36 of 41 True
+exact: order 25 of 26 nodes True
+exact: derivatives of 70 nodes True
+exact: a constant True
+exact: complex nodes with real data True True True complex128
+exact: Interpolation points xi must be distinct.
+exact: `xi` must contain only finite values.

@@ -1,0 +1,22 @@
+{
+ "engine/algo-chebyshev-barycentric/tests/weights.rs :: closed_forms :: assert_eq!(refused(kind, MAX_FAMILY + 1, 0.0, 1.0), Some(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/weights.rs :: lebesgue_is_a_lower_bound :: assert!(share > 1.0 - 1e-14 || best.at_least == f64::MAX, \"{share}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/weights.rs :: matrix :: let gap = x.iter().flat_map(|a| x.iter().map(move |b| (a - b).abs())).filter(|d| *d > 0.0).fold(f64::MAX, f64::min); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/weights.rs :: sets :: vec![-1.7e308, 1.7e308, f64::MAX, -f64::MAX, 0.0, 5e-324, -5e-324, 1.0, 1e-160], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

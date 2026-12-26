@@ -277,6 +277,12 @@ def _fit(vander_f, x, y, deg, rcond=None, full=False, w=None):
     # Solve the least squares problem.
     c, resids, rank, s = np.linalg.lstsq(lhs.T / scl, rhs.T, rcond)
     c = (c.T / scl).T
+    better = np._refit(vander_f, np.arange(order) if deg.ndim == 0 else deg, x, y, w, rcond, s) if rank == order else None
+    if better:
+        # (float32 stays float32)
+        c, resids, s = (a.astype(b.dtype) for a, b in zip(better, (c, resids, s)))
+        if deg.ndim > 0:
+            c = c[deg]
 
     # Expand c to include non-fitted coefficients which are set to zero
     if deg.ndim > 0:

@@ -1,0 +1,62 @@
+{
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: add_knot :: return Ok(Some(Status::KnotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: default :: GridOptions { bounds: None, degrees: (3, 3), smoothing: 0.0, maxit: 20 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: default :: SurfaceOptions { weights: None, bounds: None, degrees: (3, 3), smoothing: None, knots: None, max_knots: None, eps: 1e-16 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: full_knots :: pub maxit: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: rect_bivariate :: if options.maxit == 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: rect_bivariate :: let status = find_p(1.0, fp0 - s, excess, s, acc, options.maxit, |p| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: rect_bivariate :: pub max_knots: Option<(usize, usize)>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: solve_or_reduce :: let top = (0..qr.n).map(|r| qr.diagonal(r)).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: stage :: let top = self.points.iter().map(|p| p.1).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: surface :: let (lx, ly) = o.max_knots.unwrap_or((limit(kx), limit(ky))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: surface :: let limit = |k: usize| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/bivariate.rs :: surface :: let most = |l: usize, k: usize| l.checked_sub(2 * k + 2).ok_or(Error::KnotLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

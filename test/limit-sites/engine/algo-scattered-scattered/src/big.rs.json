@@ -1,0 +1,22 @@
+{
+ "engine/algo-scattered-scattered/src/big.rs :: doubles :: for x in [0.0, 1.0, -3.5, 5e-324, f64::MIN_POSITIVE, f64::MAX, -0.1, 1e300] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/big.rs :: doubles :: let (v, e) = integers(&[5e-324, 1.0, -f64::MAX, 0.0]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/big.rs :: integers :: (xs.iter().map(|&x| integer(x, e)).collect(), if e == i32::MAX { 0 } else { e }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/big.rs :: integers :: let e = xs.iter().fold(i32::MAX, |e, &x| lowest(e, x)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -184,11 +184,16 @@ class BSpline:
             x = t[k] + (x - t[k]) % (t[n] - t[k])
             extrapolate = False
         elif not extrapolate and (
-            (min(x) < t[k]) or (max(x) > t[t.shape[0] - k - 1])
+            # (Python's min, SciPy's choice, for its errors: no points, a matrix)
+            ((x.min() if x.ndim == 1 and x.size else min(x)) < t[k]) or
+            (x.max() > t[t.shape[0] - k - 1])
         ):
             # Checks from `find_interval` function
             raise ValueError(f'Out of bounds w/ x = {x}.')
-        raise NotImplementedError("BSpline.design_matrix requires scipy.sparse.csr_array")
+        if x.ndim > 1 or np.iscomplexobj(x) or np.iscomplexobj(t):
+            raise ValueError("Expected a 1-dim C contiguous array  of dtype = 12\n")
+        from _packs.interpolate_bspline import design
+        return design(np.atleast_1d(x), t, operator.index(k), extrapolate)
 
     @property
     def tck(self):
@@ -497,12 +502,33 @@ def _collocation(t, k, x, y, left, right, check_finite):
     # each row aligned at column zero as we eliminate. A pivot can widen
     # the original upper band of k columns to 2*k.
     n = len(t) - k - 1
-    rows = np.zeros((n, 2*k+1))
     if x[0] < t[k] or x[-1] > t[n]:
         raise np.linalg.LinAlgError("Colocation matrix is singular.")
     if not np.isfinite(x).all():
         # (with check_finite=False) every pivot of the elimination is NaN.
         return np.full((n,) + y.shape[1:], np.nan)
+    for orders, _ in (left, right):
+        if len(orders) and not np.issubdtype(orders.dtype, np.integer):
+            raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % orders.dtype.name)
+    # The right side is a matrix, as SciPy's, whatever the shape of y.
+    rhs = np.empty((n, math.prod(y.shape[1:])), dtype=y.dtype)
+    rhs[len(left[0]):n-len(right[0])] = y.reshape((len(x), -1))
+    for rows_, (orders, values) in [(slice(0, len(left[0])), left), (slice(n-len(right[0]), n), right)]:
+        if len(orders):
+            if values.size % rhs.shape[1]:
+                raise ValueError(f"cannot reshape array of size {values.size} into shape ({rhs.shape[1]})")
+            rhs[rows_] = values.reshape((-1, rhs.shape[1]))
+    if n >= 40:
+        # (a compiled kernel solves the same equations; without it, below)
+        c = None
+        try:
+            from _packs.interpolate_bspline import interpolate
+            c = interpolate(t, k, x, left[0], right[0], rhs)
+        except (ImportError, MemoryError, RuntimeError):
+            pass
+        if c is not None:
+            return c.reshape((n,) + y.shape[1:])
+    rows = np.zeros((n, 2*k+1))
     offsets, h = _basis(t, k, x)
     for i, offset in enumerate(offsets.tolist()):
         row = i + len(left[0])
@@ -512,21 +538,20 @@ def _collocation(t, k, x, y, left, right, check_finite):
         rows[row, start:start+k+1] = h[:, i]
     for start, point, orders in [(0, x[:1], left[0]), (n-len(right[0]), x[-1:], right[0])]:
         for row, order in enumerate(orders, start):
-            if not isinstance(order, np.integer):
-                raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % orders.dtype.name)
             offset, h = _basis(t, k, point, int(order))
             j = int(offset[0]) - max(0, row-k)
             rows[row, j:j+k+1] = h[:, 0]
-    # The right side is a matrix, as SciPy's, whatever the shape of y.
-    rhs = np.empty((n, math.prod(y.shape[1:])), dtype=y.dtype)
-    rhs[len(left[0]):n-len(right[0])] = y.reshape((len(x), -1))
-    for rows_, (orders, values) in [(slice(0, len(left[0])), left), (slice(n-len(right[0]), n), right)]:
-        if len(orders):
-            if values.size % rhs.shape[1]:
-                raise ValueError(f"cannot reshape array of size {values.size} into shape ({rhs.shape[1]})")
-            rhs[rows_] = values.reshape((-1, rhs.shape[1]))
     if check_finite and not (np.isfinite(rows).all() and np.isfinite(rhs).all()):
         raise ValueError("array must not contain infs or NaNs")
+    # A row of derivatives is as large as a power of the knots' distance.  Far
+    # from 1 (times in seconds) the pivots would come from the wrong rows, as
+    # they do in SciPy, and the spline be wrong: then each row is brought to
+    # about 1 by a power of 2.  Else the operations are SciPy's.
+    size = np.abs(rows).max(axis=1).tolist()
+    if any(v and not 2.**-10 < v < 2.**10 for v in size):
+        scale = np.array([math.ldexp(1., min(1000, -math.frexp(v)[1])) for v in size])
+        rows *= scale[:, None]
+        rhs *= scale[:, None]
     for i in range(n):
         end = min(n, i+k+1)
         p = i + int(np.argmax(np.abs(rows[i:end, 0])))
@@ -545,6 +570,21 @@ def _collocation(t, k, x, y, left, right, check_finite):
         for j in range(max(0, i-2*k), i):
             rhs[j] = rhs[j] - rows[j, i-j] * rhs[i]
     return rhs.reshape((n,) + y.shape[1:])
+
+
+# From this many points on the compiled loops of engine/algo-interpolate-scipy-splines pay for their loading.
+_MANY = 100
+
+
+def _by_kernel(least, name, x, *rest):
+    """What the kernel gives, or None where the loops here are to do it: for few points, without a connection, if it refuses."""
+    if len(x) < least:
+        return None
+    try:
+        from _packs import interpolate_scipy_splines as kernels
+        return getattr(kernels, name)(x, *rest)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
 
 
 def make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=True):
@@ -581,9 +621,10 @@ def make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=Tru
     if k < 0:
         raise ValueError("Expect non-negative k.")
     if bc_type == 'periodic':
-        raise NotImplementedError("make_interp_spline(bc_type='periodic') requires solve_banded")
-    if np.iscomplexobj(y):
-        raise NotImplementedError("make_interp_spline with complex band solve")
+        if t is not None:
+            raise NotImplementedError("For periodic case t is constructed automatically and can not be passed manually")
+        from _packs import interpolate_scipy_splines as kernels
+        return kernels.periodic(x, y, k, axis)
     if t is None:
         if dl is None and dr is None:
             t = _knots(x, k, x[0], x[-1])
@@ -603,7 +644,11 @@ def make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=Tru
         raise ValueError("The number of derivatives at boundaries does not "
                          f"match: expected {n-len(x)}, got {len(left[0])}+{len(right[0])}")
     if y.size:
-        c = _collocation(t, k, x, y, left, right, check_finite)
+        c = _by_kernel(0 if np.iscomplexobj(y) else _MANY, "interpolate", x, y, t, k, left, right)
+        if c is None:
+            if np.iscomplexobj(y):
+                raise NotImplementedError("make_interp_spline with complex band solve")
+            c = _collocation(t, k, x, y, left, right, check_finite)
     else:
         c = np.zeros((n,) + y.shape[1:])
     return BSpline.construct_fast(t, c, k, axis=axis)
@@ -661,7 +706,13 @@ def make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, *, method="
     if method == "norm-eq":
         if np.any(x[1:] <= x[:-1]):
             raise ValueError("Expect x to be a 1D strictly increasing sequence.")
-        raise NotImplementedError("make_lsq_spline(method='norm-eq') requires cholesky_banded")
+        if w.ndim != 1 or w.dtype.kind == "c" or x.dtype.kind == "c" or t.dtype.kind == "c":
+            raise ValueError("Expected a 1-dim C contiguous array  of dtype = 12\n")
+        if not y.size:
+            raise ValueError("cannot reshape array of size 0 into shape (0)")
+        from _packs.interpolate_bspline import least_squares
+        c = least_squares(x, y.reshape((len(x), -1)), t, k, w)
+        return BSpline.construct_fast(t, c.reshape((len(t)-k-1,) + y.shape[1:]), k, axis=axis)
     if method != "qr":
         raise ValueError(f"Unknown method ={method!r}.")
     if np.any(x[1:] < x[:-1]):
@@ -678,6 +729,9 @@ def make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, *, method="
     outside = ~((x >= t[k]) & (x <= t[n]))
     if outside.any():
         raise RuntimeError("find_interval: out of bounds with x = %f" % x[outside][0])
+    c = _by_kernel(_MANY, "least_squares", x, y, t, k, w)
+    if c is not None:
+        return BSpline.construct_fast(t, c, k, axis=axis)
     offset, h = _basis(t, k, x)
     R = h.T * w[:, None]
     # A complex y is two real columns.

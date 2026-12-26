@@ -1,0 +1,107 @@
+{
+ "engine/algo-rational-aaa/tests/fixed.rs ::  :: max_error: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs ::  :: mmax: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: a_singular_matrix_gives_weights_without_zeros :: assert!(fit.dropped.is_empty() && fit.support.len() == 5 && fit.max_error < 1e-12, \"{fit:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: a_singular_matrix_gives_weights_without_zeros :: let o = Options { tol: 0.0, mmax: 5, clean_up: None }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: case :: assert!(close(fit.error_bound - fit.max_error, e.rounding, 0.05), \"{n}: {:e}\", fit.error_bound - fit.max_error); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: case :: assert!(close(fit.max_error, e.max_error, 1e-9), \"{n}: {:e}\", fit.max_error); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: case :: let fit = aaa(&z, &f, Options { tol: e.tol, mmax: e.mmax, clean_up: e.clean_up }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: clean_up_alone :: assert_eq!((&got.r, &got.support, got.clean_up, got.max_error), (&want.r, &want.support, want.clean_up, want.max_error)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: clean_up_alone :: let o = Options { tol: 0.0, mmax: 25, clean_up: None }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: constants_exact_functions_and_a_dropped_point :: assert_eq!((fit.max_error, fit.relative_error, fit.converged, fit.clean_up), (1.0, 1.0, false, CleanUp::NotRun)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: constants_exact_functions_and_a_dropped_point :: assert_eq!((fit.support, fit.errors, fit.max_error, fit.relative_error, fit.converged), (vec![2], vec![5.0], 5.0, 1.0, false)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: constants_exact_functions_and_a_dropped_point :: assert_eq!((fit.support.clone(), fit.errors.clone(), fit.max_error, fit.relative_error), (vec![0], vec![0.0], 0.0, 0.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: constants_exact_functions_and_a_dropped_point :: let fit = aaa(&z, &[1.0, 2.0, 8.0], Options { tol, mmax: 1, clean_up: None }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: constants_exact_functions_and_a_dropped_point :: let fit = aaa(&z, &[1.0, 2.0, 8.0], Options { tol, mmax: 2, clean_up: None }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: constants_exact_functions_and_a_dropped_point :: let fit = aaa(&z, &f, Options { mmax: 1, ..Options::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: front_end_options_limits_and_messages :: (run(&[1.0, 2.0], &[1.0; 2], Options { mmax: 0, ..o }), AaaError::Option(\"at least one support point is needed\"), \"at least one support point is needed\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: front_end_options_limits_and_messages :: assert_eq!(Options::default(), Options { tol: 1e-13, mmax: 100, clean_up: Some(1e-13) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: front_end_options_limits_and_messages :: assert_eq!(scipy_options(), Options { tol: 1.8189894035458565e-12, mmax: 100, clean_up: Some(1e-13) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: front_end_options_limits_and_messages :: fn front_end_options_limits_and_messages() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: no_limit_on_support_points :: fn no_limit_on_support_points() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/fixed.rs :: wide_ranges :: assert_eq!((fit.max_error, fit.support.len() + fit.dropped.len()), (fit.errors[fit.errors.len() - 1], fit.errors.len())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

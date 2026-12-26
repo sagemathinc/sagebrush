@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+int_rbf = { path = "../algo-scattered-rbf", package = "sagebrush-algos-scattered-rbf" }
+scattered = { path = "../algo-scattered-scattered", package = "sagebrush-algos-scattered-scattered" }
 
 [lints]
 workspace = true

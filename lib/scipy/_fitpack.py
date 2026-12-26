@@ -24,6 +24,8 @@ _iermess = {
     3: ["The maximal number of iterations (20) allowed for finding smoothing\n"
         "spline with fp=s has been reached. Probable cause: s too small.\n"
         "(abs(fp-s)/s>0.001)", ValueError],
+    5: ["No more knots can be added: every site between two knots is a knot\n"
+        "already. Probable cause: s is below what the data at repeated sites allow. (fp>s)", ValueError],
     10: ["Error on input data", ValueError],
     'unknown': ["An error occurred", TypeError]
 }
@@ -331,6 +333,45 @@ def _fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric):
         t = _add_knots(x, t, k, counts, errors, offsets, number, nest)
 
 
+# From this many points on a fit is the kernel's (engine/algo-interpolate-scipy-splines), which agrees with these loops to
+# rounding and is much faster; below, loading it would cost more than it saves.
+_MANY = 100
+
+
+def _best_fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric, per):
+    """A fit by the loops above, or by the kernel where they are slow or don't reach."""
+    finite = all(np.isfinite(v).all() for v in (x, y, w, xb, xe, interior) if v is not None)
+    beyond = per and (s != 0 or task != 0) and task != 1
+    if not beyond and (task == 1 or not finite or len(x) < _MANY):
+        try:
+            fit = _periodic(x, y, w, k, s, task) if per else _fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric)
+            if not finite or np.isfinite(fit[1]).all():
+                return fit
+        except NotImplementedError:
+            if task == 1 or not finite:
+                raise
+    if per:
+        if np.any(x[:-1] >= x[1:]) or np.any(w[:-1] <= 0) or task >= 0 and s < 0:
+            raise _BadInput(10)
+    else:
+        if xb > x[0] or xe < x[-1] or np.any(x[:-1] > x[1:]) or task >= 0 and s < 0:
+            raise _BadInput(10)
+        if task == -1:
+            _checked_knots(x, np.concatenate((np.full(k+1, xb), interior, np.full(k+1, xe))), k)
+    try:
+        from _packs import interpolate_scipy_splines as kernels
+        return kernels.fit(x, y, w, xb, xe, k, s, interior if task == -1 else None, nest, parametric, per)[:4]
+    except ValueError as e:
+        if per and task == -1 and getattr(e, 'code', 0) in (-19, -20):
+            raise _BadInput(10) from None
+        if beyond or len(x) < _MANY:
+            raise
+    except (ImportError, MemoryError, RuntimeError):
+        if beyond or len(x) < _MANY:
+            raise
+    return _periodic(x, y, w, k, s, task) if per else _fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric)
+
+
 def _bad_input(ier, value, full_output):
     # With full_output, SciPy returns uninitialised memory for the arrays
     # of splrep and for fp. They are NaN here.
@@ -394,10 +435,7 @@ def splrep(x, y, w=None, xb=None, xe=None, k=3, task=0, s=None, t=None,
     k, weight = _c_int(k), _c_double(s)
     x, y, w = _c_vector(x), _c_vector(y), _c_vector(w)
     try:
-        if per:
-            t, c, fp, ier = _periodic(x, y[:, None], w, k, weight, task)
-        else:
-            t, c, fp, ier = _fit(x, y[:, None], w, xb, xe, k, task, weight, interior, nest, False)
+        t, c, fp, ier = _best_fit(x, y[:, None], w, xb, xe, k, task, weight, interior, nest, False, bool(per))
     except _BadInput as e:
         return _bad_input(e.args[0], (np.full(nest, np.nan), np.full(nest, np.nan), degree), full_output)
     tck = t, np.concatenate((c[:, 0], np.zeros(k+1))), degree
@@ -460,12 +498,9 @@ def splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None, t=None,
             u[0], u[-1] = 0., 1.
         if np.any(u[:-1] >= u[1:]) or np.any((w[:-1] if per else w) <= 0):
             raise _BadInput(10)
-        if per:
-            t, c, fp, ier = _periodic(u, x, w, k, weight, task)
-        else:
-            if task == -1 and len(t) > nest:
-                raise _BadInput(10)
-            t, c, fp, ier = _fit(u, x, w, ub, ue, k, task, weight, t[k+1:-k-1], nest, True)
+        if task == -1 and len(t) > nest:
+            raise _BadInput(10)
+        t, c, fp, ier = _best_fit(u, x, w, ub, ue, k, task, weight, t[k+1:-k-1], nest, True, bool(per))
     except _BadInput as e:
         return _bad_input(e.args[0], ([np.empty(0), [np.empty(0) for _ in range(dim)], degree], u), full_output)
     return _result(([t, list(c.T), degree], u), fp, ier, degree, len(t), m, s, quiet, full_output)
@@ -577,8 +612,42 @@ def sproot(tck, mest=10):
         mest = 3 * (len(t) - 7)
     if np.any(t[:3] > t[1:4]) or np.any(t[-3:] < t[-4:-1]) or np.any(t[3:-4] >= t[4:-3]):
         raise TypeError("Invalid input data. t1<=..<=t4<t5<..<tn-3<=..<=tn must hold.")
-    t, c = t.tolist(), c.tolist()
+    zeros, sure = _sproot(t.tolist(), c.tolist()) if len(t) < _MANY else (None, False)
+    if not sure and np.isfinite(t).all() and np.isfinite(c).all():
+        # FITPACK's loop can lose a zero at or near a knot, or give it twice: where the kernel, which decides by the signs at
+        # the knots, finds others, these are the answer.  (Asked only in doubt: loading it takes longer than a small spline.)
+        try:
+            from _packs import interpolate_scipy_splines as kernels
+            found = kernels.zeros(t, c)
+        except (ImportError, MemoryError, RuntimeError):
+            found = None
+        if found is not None and (zeros is None or len(zeros) != len(found) or
+                                  np.any(np.abs(zeros - found) > 1e-9 * max(abs(t[3]), abs(t[-4])))):
+            zeros = found
+    if zeros is None:
+        zeros, _ = _sproot(t.tolist(), c.tolist())
+    if len(zeros) > mest:
+        warnings.warn(RuntimeWarning("The number of zeros exceeds mest"), stacklevel=2)
+    return zeros[:mest]
+
+
+def _changes(a3, a2, a1, a0, b0, small):
+    """How many zeros a cubic has in (0, 1), by the signs at the ends and the extrema; None if one is too near 0 to say."""
+    values, disc = [a0], a2*a2 - 3.*a3*a1
+    if disc > 0.:
+        q = -(a2 + math.copysign(math.sqrt(disc), a2))
+        for r in sorted(n/d for n, d in ((q, 3.*a3), (a1, q)) if d != 0. and 0. < n/d < 1.):
+            values.append(((a3*r+a2)*r+a1)*r+a0)
+    values.append(b0)
+    if not min(map(abs, values)) > small:
+        return None
+    return sum((u < 0.) != (v < 0.) for u, v in zip(values, values[1:]))
+
+
+def _sproot(t, c):
+    """FITPACK's zeros, and whether their number is sure to be right."""
     zeros = []
+    sure, small = True, 1e-6*max(map(abs, c[:len(t)-4]))
     # Evaluate s and s' once per knot. Construct the Hermite polynomial
     # in the unit coordinate on the interval just completed.
     for j in range(3, len(t)-3):
@@ -594,15 +663,14 @@ def sproot(tck, mest=10):
             a2 = 3.*(b0-a0) - b1 - 2.*a1
             a3 = 2.*(a0-b0) + b1 + a1
             z2, z3, z4 = a2 >= 0., b1 >= 0., 3.*a3+a2 >= 0.
+            before = len(zeros)
             if (a0*b0 <= 0. or
                     (a0 >= 0. and ((not z1 and (z3 or (z2 and not z4))) or (not z2 and z3 and z4))) or
                     (a0 < 0. and ((z1 and (not z3 or (not z2 and z4))) or (z2 and not z3 and not z4)))):
                 for r in _fpcuro(a3, a2, a1, a0):
                     if not (r < 0. or r > 1.):
-                        if len(zeros) >= mest:
-                            warnings.warn(RuntimeWarning("The number of zeros exceeds mest"), stacklevel=2)
-                            return np.asarray(zeros, dtype=float)
                         zeros.append(t[j-1] + h1*r)
+            sure = sure and _changes(a3, a2, a1, a0, b0, small) == len(zeros) - before
         a0, ah, z1 = b0, bh, bh >= 0. if j == 3 else z3
     # An insertion sort, which a NaN stops, then equal neighbours dropped.
     for i in range(1, len(zeros)):
@@ -613,4 +681,4 @@ def sproot(tck, mest=10):
     for z in zeros[1:]:
         if z != kept[-1]:
             kept.append(z)
-    return np.asarray(kept, dtype=float)
+    return np.asarray(kept, dtype=float), sure and len(kept) == len(zeros)

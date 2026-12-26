@@ -1,0 +1,22 @@
+[package]
+name = "sagebrush-algos-chebyshev-barycentric"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Barycentric Lagrange and Hermite interpolation with weights that cannot overflow and an error bound for every value"
+
+[lib]
+name = "int_barycentric"
+
+[features]
+default = ["std"]
+# (read by src/dd.rs: f64::sqrt, and a fused multiply-add where the target has one)
+std = []
+
+# standard library only
+
+[dev-dependencies]
+int_barycentric_check = { path = "../algo-chebyshev-barycentric-check", package = "sagebrush-algos-chebyshev-barycentric-check" }
+
+[lints]
+workspace = true

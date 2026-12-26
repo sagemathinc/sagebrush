@@ -1,0 +1,22 @@
+{
+ "engine/algo-rational-pade-fh-check/src/lib.rs :: check_exact :: if x.iter().zip(y).any(|(x, y)| abs(&(&q(*x) - y)) > limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh-check/src/lib.rs :: check_exact :: let limit = &q(tol) * &largest(y); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh-check/src/lib.rs :: check_order :: if abs(e) > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh-check/src/lib.rs :: check_order :: let limit = &(&q(tol) * &largest(&c)) * &(&largest(&qb) * &int(n as i64 + 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

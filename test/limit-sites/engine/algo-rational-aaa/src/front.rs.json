@@ -1,0 +1,7 @@
+{
+ "engine/algo-rational-aaa/src/front.rs :: scipy_options :: Options { tol: f64::EPSILON.powf(0.75), mmax: 100, clean_up: Some(1e-13) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

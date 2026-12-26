@@ -26,18 +26,6 @@
         "warnings": []
       }
     },
-    "interpolate-singleton-grid-axis": {
-      "reason": "scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'RegularGridInterpolator' from 'scipy.interpolate': scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet (to find what is: sagebrush --search RegularGridInterpolator --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "interpolate-singleton-grid-axis",
-        "warnings": []
-      }
-    },
     "special-sici": {
       "reason": "Missing scipy.special.sici.",
       "observed": {

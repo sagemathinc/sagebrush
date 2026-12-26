@@ -1,0 +1,27 @@
+{
+ "engine/algo-chebyshev-barycentric/tests/fixed.rs ::  :: const ALL: u64 = u64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/fixed.rs :: lagrange :: let most = c.lebesgue.iter().map(|l| l[0]).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/fixed.rs :: limits_and_numbers :: assert_eq!((family(1048576), family(1048577)), (Error::MemoryLimit { needed: 8388608 }, Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/fixed.rs :: limits_and_numbers :: assert_eq!(MAX_FAMILY, 1048576); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/fixed.rs :: limits_and_numbers :: fn limits_and_numbers() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

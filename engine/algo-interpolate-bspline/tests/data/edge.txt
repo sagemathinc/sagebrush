@@ -1,0 +1,114 @@
+# call | expected; hand-computed from the definitions
+B 0 0 0 2 0. 1. 0. | 0 1.
+B 0 0 0 2 0. 1. 1. | 0 1.
+B 0 0 0 4 0. 1. 1. 2. 1. | 2 1.
+B 0 1 0 2 0. 1. .5 | 0 0.
+B 0 0 1 2 0. 1. inf | 0 1.
+B 0 0 0 2 0. 1. inf | ERR PointOutside 0
+B 1 0 0 4 0. 0. 1. 1. .25 | 0 .75 .25
+B 1 1 0 4 0. 0. 1. 1. .25 | 0 -1. 1.
+B 1 2 0 4 0. 0. 1. 1. .25 | 0 0. 0.
+B 1 0 0 4 0. 0. 1. 1. 1. | 0 0. 1.
+B 1 0 0 4 0. 0. 1. 1. nan | ERR PointNaN 0
+B 1 0 0 4 0. 0. 1. 1. 1.0000001 | ERR PointOutside 0
+B 1 0 1 4 0. 0. 1. 1. 2. | 0 -1. 2.
+B 1 0 1 4 0. 0. 1. 1. -1. | 0 2. -1.
+B 1 0 1 4 0. 0. 1. 1. inf | ERR Overflow 0
+B 1 1 1 4 0. 0. 1. 1. inf | 0 -1. 1.
+# the right end when the last interval is degenerate: SciPy gives zeros
+B 1 0 0 6 0. 0. 1. 2. 2. 2. 2. | 1 0. 1.
+B 2 0 0 9 0. 0. 0. 1. 2. 2. 2. 2. 2. 2. | 1 0. 0. 1.
+B 1 0 1 6 0. 0. 0. 1. 2. 2. -1. | 1 2. -1.
+# interior knot of multiplicity k+1: limit from the right
+B 1 0 0 6 0. 0. 1. 1. 2. 2. 1. | 2 1. 0.
+B 2 0 0 9 0. 0. 0. 1. 1. 1. 2. 2. 2. 1. | 3 1. 0. 0.
+# signed zeros: x - t_a = -0 - 0 = -0, as SciPy
+B 1 0 0 4 -0. 0. 1. 1. -0. | 0 1. -0.
+# huge and tiny knots (the last derivative is 2^-1024)
+B 1 0 0 4 -1.5e308 -1.5e308 1.5e308 1.5e308 0. | 0 .5 .5
+B 2 0 0 6 -1e308 -1e308 -1e308 1e308 1e308 1e308 0. | 0 .25 .5 .25
+B 1 0 0 4 0. 0. 1e-320 1e-320 1e-320 | 0 0. 1.
+B 1 0 0 4 0. 0. 5e-324 5e-324 0. | 0 1. 0.
+B 2 0 0 6 0. 0. 0. 4e-323 4e-323 4e-323 2e-323 | 0 .25 .5 .25
+B 1 1 0 4 0. 0. 1e-320 1e-320 0. | ERR Overflow 0
+B 1 1 0 4 -8.98846567431158e307 -8.98846567431158e307 8.98846567431158e307 8.98846567431158e307 0. | 0 x8004000000000000 x0004000000000000
+A 1 3 0 4 0. 0. 1. 1. .25 | 0 .75 .25 -1. 1. 0. 0. 0. 0.
+# knots
+B 101 0 0 2 0. 1. 0. | ERR KnotCount 0
+B 18446744073709551615 0 0 2 0. 1. 0. | ERR KnotCount 0
+B 1 0 0 3 0. 0. 1. 0. | ERR KnotCount 0
+B 0 0 0 0 0. | ERR KnotCount 0
+B 1 0 0 4 0. nan 1. 1. 0. | ERR KnotNotFinite 1
+B 1 0 0 4 0. 0. 1. inf 0. | ERR KnotNotFinite 3
+B 1 0 0 4 0. 1. .5 2. 1. | ERR KnotDecreasing 2
+B 1 0 0 4 0. 1. 1. 2. 1. | ERR KnotSpan 0
+# design policies
+D 1 0 Error 4 0. 0. 1. 1. 0 |
+D 1 0 Error 4 0. 0. 1. 1. 2 .5 nan | ERR PointNaN 1
+D 1 0 Error 4 0. 0. 1. 1. 2 .5 2. | ERR PointOutside 1
+D 1 0 Nan 4 0. 0. 1. 1. 3 .5 2. nan | 0 0 0 .5 .5 nan nan nan nan
+D 1 0 Zero 4 0. 0. 1. 1. 3 .5 2. nan | 0 0 0 .5 .5 0. 0. nan nan
+D 1 0 Extrapolate 4 0. 0. 1. 1. 3 .5 2. nan | 0 0 0 .5 .5 -1. 2. nan nan
+D 1 0 Extrapolate 4 0. 0. 1. 1. 2 .5 -inf | ERR Overflow 1
+# collocation: bands kl=ku=1, one row of fill
+C 1 5 0. 0. 1. 2. 2. 3 0. 1. 2. 0 0 | 0. 0. 1. 0. 0. 0. 1. 0. 0. 0. 1. 0.
+C 0 3 0. 1. 2. 2 0. 1. 0 0 | 1. 1.
+C 1 5 0. 0. 1. 2. 2. 2 0. 1. 0 0 | ERR Length 0
+C 1 5 0. 0. 1. 2. 2. 0 3 0 1 0 0 | ERR Length 0
+C 1 5 0. 0. 1. 2. 2. 3 0. 0. 2. 0 0 | ERR Unsorted 1
+C 1 5 0. 0. 1. 2. 2. 3 0. nan 2. 0 0 | ERR PointNaN 1
+C 1 5 0. 0. 1. 2. 2. 3 0. 1. 3. 0 0 | ERR PointOutside 2
+C 1 5 0. 0. 1. 2. 2. 2 0. 1. 1 2 0 | ERR Order 0
+C 3 8 0. 0. 0. 0. 1. 1. 1. 1. 1 0. 1 1 2 2 2 | ERR Order 2
+# B_2(1) = 0, B_0(.5) and B_1(.7) are fine
+C 1 5 0. 0. 1. 2. 2. 3 .5 .7 1. 0 0 | ERR SchoenbergWhitney 2
+C 1 5 0. 0. 1. 2. 2. 3 1. 1.5 2. 0 0 | ERR SchoenbergWhitney 0
+C 1 5 0. 0. 1. 2. 2. 3 0. .1 .2 0 0 | ERR SchoenbergWhitney 2
+# Gram: k=0 lengths, k=1 hat functions, h/3 and h/6; m above k
+G 0 0 4 0. 1. 1. 3. | 1. 0. 2.
+G 1 1 5 0. 0. 1. 3. 3. | 1. -1. 1.5 -.5 .5 0.
+G 1 2 4 0. 0. 1. 1. | 0. 0. 0. 0.
+G 21 0 44 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. | ERR Degree 0
+G 0 0 2 -1.5e308 1.5e308 | ERR Overflow 0
+# normal matrix
+N 1 4 0. 0. 1. 1. 2 .5 1. 2 2. 3. | 1. 1. 10. 0.
+N 1 4 0. 0. 1. 1. 2 .5 1. 1 2. | ERR Length 0
+N 1 4 0. 0. 1. 1. 2 .5 1. 2 2. inf | ERR NotFinite 1
+N 1 4 0. 0. 1. 1. 1 .5 1 1e200 | ERR Overflow 0
+# solvers
+L 1 0 0 1 4. 1 1 2. | .5
+L 2 1 1 8 9. 0. 0. 1. 9. 1. 0. 0. 1 2 3. 5. | 5. 3.
+L 2 1 1 8 0. 0. 1. 1. 0. 1. 1. 0. 1 2 3. 5. | ERR Singular 1
+L 2 1 1 8 0. 0. 0. 1. 0. 1. 0. 0. 0 0 |
+L 2 1 1 8 0. 0. 0. nan 0. 1. 0. 0. 0 0 | ERR NotFinite 3
+L 2 2 1 12 0. 0. 0. 1. 0. 1. 0. 0. 0. 0. 0. 0. 0 0 | ERR Length 0
+L 0 0 0 0 0 0 | ERR Length 0
+L 1 0 0 1 4. 1 2 2. 3. | ERR Length 0
+L 1 0 0 1 1e-300 1 1 1e300 | ERR Overflow 0
+L 1 0 0 1 4. 1 1 nan | ERR NotFinite 0
+# rows of different sizes: x + 2^60 y = 2^60, x + y = 2 has x = 1 + 1/(2^60-1), y = 1 - 1/(2^60-1); without scaling x = 0
+L 2 1 1 8 0. 0. 1. 1. 0. 1152921504606846976. 1. 0. 1 2 1152921504606846976. 2. | 1. 1.
+# x - 2^60 y = -2^60, x + y = 2
+L 2 1 1 8 0. 0. 1. 1. 0. -1152921504606846976. 1. 0. 1 2 -1152921504606846976. 2. | 1. 1.
+# the largest and the smallest rows
+L 2 0 0 2 1.7976931348623157e308 5e-324 1 2 -1.7976931348623157e308 1e-323 | -1. 2.
+L 2 1 1 8 0. 0. 1. 0. 0. 1. 0. 0. 1 2 3. 5. | ERR Singular 1
+# 3 x + 2.1 y = 7, 3 x + 2.5 y = 1.3: equal pivots, the first is taken (the second gives x = 12.308333333333335)
+L 2 1 1 8 0. 0. 3. 3. 0. 2.1 2.5 0. 1 2 7. 1.3 | 12.308333333333337 -14.250000000000004
+# 13/3/3: two divisions by the pivot 3, not products with 1/3 (1.4444444444444442)
+S 1 0 1 9. 1 1 13. | 1.4444444444444444
+S 1 0 1 4. 1 1 2. | .5
+S 2 1 4 4. 2. 5. 0. 2 4 8. 14. 4. 2. | .75 2.5 1. 0.
+S 2 1 4 1. 2. 1. 0. 1 2 1. 1. | ERR NotPositiveDefinite 1
+S 1 0 1 0. 1 1 2. | ERR NotPositiveDefinite 0
+S 1 0 1 -1. 1 1 2. | ERR NotPositiveDefinite 0
+S 2 2 6 1. 0. 0. 1. 0. 0. 1 2 1. 1. | ERR Length 0
+# hh/d overflows in the second step, the values do not: t = 0 and h = 2^-800, x = 2^-500, u = x/h = 2^300: (1-u)^2, 2u(1-u), u^2
+B 2 0 1 6 0. 0. 0. x0df0000000000000 x0df0000000000000 x0df0000000000000 x20b0000000000000 | 0 x6570000000000000 xe580000000000000 x6570000000000000
+# the knots outside [t_k, t_n] are too far apart
+G 1 0 4 -1.5e308 0. 1. 1.5e308 | ERR Overflow 0
+G 1 1 4 -1. 0. 1. 2. | 1. -1. 1. 0.
+# a knot difference of 2^-953: the step divides last, which here gives the exact values rounded to double (dividing first changes last bits)
+B 2 0 0 6 0. 0. 0. 1.0056115163181022e-287 1.0056115163181022e-287 1.0056115163181022e-287 7.182939402272158e-289 | 0 0.8622448979591837 0.1326530612244898 0.00510204081632653
+# a row whose largest entry is above 2^1022: exact solution rounded to double; another power of 2 for that row takes the other pivot, with other last bits
+L 2 1 1 8 0. 0. 4.49423283715579e+307 1.375 0. 1.1235582092889474e+308 0.875 0. 1 2 3.3706746278668423e+307 0.5 | 0.23170731707317074 0.2073170731707317

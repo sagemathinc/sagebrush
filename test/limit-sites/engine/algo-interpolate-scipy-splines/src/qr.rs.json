@@ -1,0 +1,17 @@
+{
+ "engine/algo-interpolate-scipy-splines/src/qr.rs :: find_p :: for step in 1..=maxit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/qr.rs :: find_p :: if step == maxit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/qr.rs :: find_p :: pub(crate) fn find_p(start: f64, f0: f64, finf: f64, s: f64, acc: f64, maxit: usize, mut f: impl FnMut(f64) -> Result<f64, Error>) -> Result<Status, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

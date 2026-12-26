@@ -1,0 +1,7 @@
+{
+ "engine/algo-polyfit-lsq-polyfit/src/numpy.rs :: shallow :: let tilt = sp.rho[..l].iter().fold(0.0, |s, r| s + r * r).sqrt().min(f64::MAX); // (how far the q_k are off at the nodes: it turns the space the data are projected on) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

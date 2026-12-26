@@ -1,0 +1,12 @@
+{
+ "engine/algo-rational-pade-fh/tests/fh.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/fh.rs :: repeated_nodes_and_bad_values :: assert_eq!(Real::new(&[0.0], &[], usize::MAX, &o(0), &no), Err(Error::Shape)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

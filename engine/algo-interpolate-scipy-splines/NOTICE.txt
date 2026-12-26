@@ -1,0 +1,3 @@
+The fits, the calculus of splines and `splder`/`splantider` follow SciPy 1.18.1's `scipy/interpolate` (BSD 3-Clause):
+`src/dfitpack.c` (a C translation of P. Dierckx's FITPACK), `_fitpack_impl.py`, `_fitpack2.py`, `_bsplines.py`,
+`_interpolate.py`; the bounded search is `_minimize_scalar_bounded` of its `scipy/optimize/_optimize.py`.

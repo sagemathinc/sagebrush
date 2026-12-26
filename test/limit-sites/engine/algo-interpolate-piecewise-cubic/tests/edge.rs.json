@@ -1,0 +1,37 @@
+{
+ "engine/algo-interpolate-piecewise-cubic/tests/edge.rs :: enormous_orders_of_derivative :: assert_eq!(p.derivative(usize::MAX, &no).unwrap().eval(&[0.5], 0, Nan, &no).unwrap(), [0.0]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/tests/edge.rs :: enormous_orders_of_derivative :: for nu in [4, 1 << 38, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/tests/edge.rs :: integers_and_single_precision :: assert_eq!(i.iter().map(|i| i.map_or(0, |i| v[i])).collect::<Vec<_>>(), [i64::MAX - 1, i64::MIN + 1, i64::MAX, 0, 0]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/tests/edge.rs :: integers_and_single_precision :: let v = [i64::MAX, i64::MAX - 1, i64::MIN + 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/tests/edge.rs :: limits_matter :: fn limits_matter() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/tests/edge.rs :: periodic_near_the_limit_and_infinite_values :: fn periodic_near_the_limit_and_infinite_values() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/tests/edge.rs :: too_large_is_said_at_once :: let k = MAX_LEN / 5; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

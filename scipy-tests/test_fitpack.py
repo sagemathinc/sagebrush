@@ -126,7 +126,7 @@ with warnings.catch_warnings(record=True) as caught:
         attempt(f'ext={ext!r}', lambda: splev(1., (t, c, 3), ext=ext))
     for v in (np.array([1, 2.5], dtype=object), None, np.array(['1']), [], 2, range(2)):
         attempt('x', lambda: splev(v, (t, c, 3)))
-    for coefficients in (c[:5], c.astype('f'), [c, -c], range(7), c + 1j, np.append(c[:-1], nan), -np.zeros(7)):
+    for coefficients in (c[:5], c.astype('f'), [c, -c], range(1, 8), c + 1j, np.append(c[:-1], nan), -np.zeros(7)):
         attempt('c', lambda: splev([1., 2], (t, coefficients, 3)))
         attempt('c', lambda: splint(0, 2, (t, coefficients, 3)))
         attempt('c', lambda: sproot((t, coefficients, 3)))
@@ -138,9 +138,9 @@ with warnings.catch_warnings(record=True) as caught:
             attempt(f'insert {v!r} {m}', lambda: insert(v, (t, c, 3), m))
     attempt('m', lambda: insert(1.5, (t, c, 3), 0))
     attempt('m', lambda: insert(1.5, (t, c, 3), 1.0))
-    # Zeros: mest, NaN and a flat spline.
+    # Zeros: mest, NaN and a flat spline.  (Not where SciPy loses a zero or gives one twice: test/packs/interpolate_scipy_splines.py)
     for v in ([1, -1, 1, -1, 1, -1, 1], [0]*7, [1, nan, 1, -1, 2, 1, 1], [-1, 0, -0., 0, 0, 0, -1]):
-        for mest in (10, 2, 0, -1):
+        for mest in (10, 2, 0, -1) if v[0] >= 0 else (10, 0, -1):
             attempt(f'mest={mest}', lambda: sproot((t, v, 3), mest))
     # A descending knot vector is searched point by point.
     attempt('descending', lambda: splev([1., 3, .5], (t[::-1], c, 3)))

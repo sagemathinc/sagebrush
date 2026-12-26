@@ -1,0 +1,52 @@
+{
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: add_node :: let meter = &mut Meter::new(max_bytes, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: add_node :: pub fn add_node(&mut self, x: T, row: &[T], max_bytes: u64, cancel: Cancel) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: derivatives :: let meter = &mut Meter::new(max_bytes, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: derivatives :: pub fn derivatives(&self, points: &[T], order: usize, max_bytes: u64, cancel: Cancel) -> Result<Derivatives<T>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: evaluate :: let meter = &mut Meter::new(max_bytes, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: evaluate :: pub fn evaluate(&self, points: &[T], form: Form, max_bytes: u64, cancel: Cancel) -> Result<Evaluation<T>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: new :: let (values, tame) = take(values, columns, nodes.len(), &[], &mut Meter::new(max_bytes, cancel)?)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: new :: pub fn new(nodes: Nodes<T>, values: &[T], columns: usize, max_bytes: u64, cancel: Cancel) -> Result<Self, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: replace_values :: (self.values, self.tame) = take(values, columns, self.nodes.len(), &[], &mut Meter::new(max_bytes, cancel)?)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/lagrange.rs :: replace_values :: pub fn replace_values(&mut self, values: &[T], columns: usize, max_bytes: u64, cancel: Cancel) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

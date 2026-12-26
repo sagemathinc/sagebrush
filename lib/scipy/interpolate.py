@@ -1,6 +1,9 @@
-"""scipy.interpolate for Sagebrush: interp1d (linear, nearest, nearest-up,
-previous and next), the piecewise polynomials PPoly, CubicHermiteSpline,
-CubicSpline, Akima1DInterpolator, PchipInterpolator, BPoly, B-splines and FITPACK.
+"""scipy.interpolate for Sagebrush: interp1d, the piecewise polynomials PPoly,
+CubicHermiteSpline, CubicSpline, Akima1DInterpolator, PchipInterpolator and
+BPoly, B-splines, FITPACK's splines of one and two variables; and over kernels
+of our own (lib/_packs) pade, FloaterHormannInterpolator, AAA,
+BarycentricInterpolator, KroghInterpolator, RBFInterpolator, griddata and its
+interpolators, RegularGridInterpolator and interpn.
 
 The algorithms are SciPy 1.18's scipy/interpolate (BSD 3-Clause, see
 NOTICE.md), followed line for line so that the results are SciPy's to the
@@ -8,8 +11,10 @@ last bit: _interpolate.py's interp1d and PPoly, _polyint.py's
 _Interpolator1D, _cubic.py's splines.  PPoly's evaluation, fix_continuity
 and integrate, which SciPy has in Cython (_ppoly.pyx), are the same loops in
 numpy, and CubicSpline's tridiagonal solve is LAPACK's dgtsv (as SciPy's
-solve_banded calls it), in its order of operations.  What is not ported (the
-spline kinds of interp1d, n-dimensional interpolation) raises an error
+solve_banded calls it), in its order of operations; splines of 2000 points or
+more, and integrals and antiderivatives over 200 pieces or more, are a kernel's
+(_packs.interpolate_piecewise_cubic), whose last bits differ from SciPy's.
+What is not ported (such as splines on n-dimensional grids) raises an error
 saying it is not in Sagebrush yet (an AttributeError for a missing name,
 so that hasattr() is False; NotImplementedError for a missing option or
 method), never a plausible answer.  (Under CPython, use SciPy
@@ -28,19 +33,22 @@ from scipy._bsplines import BSpline, make_interp_spline, make_lsq_spline, splder
 
 __all__ = ["interp1d", "PPoly", "CubicHermiteSpline", "CubicSpline", "PchipInterpolator",
            "pchip_interpolate", "Akima1DInterpolator", "BPoly", "BSpline", "make_interp_spline",
-           "make_lsq_spline", "splder", "splantider", "splev", "splint", "insert", "splprep", "splrep", "sproot"]
+           "make_lsq_spline", "splder", "splantider", "splev", "splint", "insert", "splprep", "splrep", "sproot",
+           "pade", "FloaterHormannInterpolator", "AAA", "BarycentricInterpolator", "KroghInterpolator",
+           "barycentric_interpolate", "krogh_interpolate", "RBFInterpolator", "griddata", "LinearNDInterpolator",
+           "NearestNDInterpolator", "CloughTocher2DInterpolator", "RegularGridInterpolator", "interpn"]
+
+# Fetched with the kernels they are made of, when first asked for.
+_KERNELS = ("UnivariateSpline", "InterpolatedUnivariateSpline", "LSQUnivariateSpline", "BivariateSpline",
+            "SmoothBivariateSpline", "LSQBivariateSpline", "RectBivariateSpline", "make_smoothing_spline", "spalde",
+            "bisplrep", "bisplev")
+__all__ += _KERNELS
 
 # scipy.interpolate's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
-_NOT_YET = ("BarycentricInterpolator", "CloughTocher2DInterpolator",
-            "FloaterHormannInterpolator", "InterpolatedUnivariateSpline", "KroghInterpolator",
-            "LSQBivariateSpline", "LSQSphereBivariateSpline", "LSQUnivariateSpline", "LinearNDInterpolator",
-            "NdBSpline", "NdPPoly", "NearestNDInterpolator", "RBFInterpolator", "Rbf", "RectBivariateSpline",
-            "RectSphereBivariateSpline", "RegularGridInterpolator", "SmoothBivariateSpline",
-            "SmoothSphereBivariateSpline", "UnivariateSpline", "AAA", "approximate_taylor_polynomial",
-            "barycentric_interpolate", "bisplev", "bisplrep", "generate_knots", "griddata", "interp2d",
-            "interpn", "krogh_interpolate", "lagrange",
-            "make_smoothing_spline", "make_splprep", "make_splrep", "pade", "spalde")
+_NOT_YET = ("LSQSphereBivariateSpline", "NdBSpline", "NdPPoly", "Rbf", "RectSphereBivariateSpline",
+            "SmoothSphereBivariateSpline", "approximate_taylor_polynomial",
+            "generate_knots", "interp2d", "lagrange", "make_splprep", "make_splrep")
 
 
 def _unsupported(what):
@@ -49,12 +57,41 @@ def _unsupported(what):
 
 
 def __getattr__(name):
+    if name in _KERNELS:
+        try:
+            from _packs import interpolate_scipy_splines as kernels
+        except ImportError as e:
+            # (without a connection: `import *` still works, and calling says what is missing)
+            why = e
+
+            def unavailable(*args, **kwargs):
+                raise why
+            return unavailable
+        found = globals()[name] = getattr(kernels, name)
+        return found
     msg = "module 'scipy.interpolate' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 
 
 def __dir__():
-    return sorted(list(globals()) + list(_NOT_YET))
+    return sorted({*globals(), *_KERNELS, *_NOT_YET})
+
+
+# From this many pieces on the kernels of _packs.interpolate_piecewise_cubic take the place of loops over the pieces.
+# (Below it the loops give SciPy's last bit, and cost less than loading the kernels, about 0.1 s once.  A spline's loop is
+# quicker than those of an integral and an antiderivative.)
+_KERNEL_FROM = 200
+_SPLINE_KERNEL_FROM = 2000
+
+
+def _pack(name, *args):
+    """What a function of _packs.interpolate_piecewise_cubic returns, or None where it isn't there (no connection) or
+    has no answer: then the loop does it."""
+    try:
+        from _packs import interpolate_piecewise_cubic as pack
+        return getattr(pack, name)(*args)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
 
 
 def _prod(shape):
@@ -255,7 +292,8 @@ def _search_points(a, vs, left):
 
 class interp1d(_Interpolator1D):
     """Interpolate a 1-D function (legacy): kind 'linear', 'nearest',
-    'nearest-up', 'previous' or 'next'."""
+    'nearest-up', 'previous', 'next', or a spline: 'zero', 'slinear',
+    'quadratic', 'cubic' or its degree."""
 
     def __init__(self, x, y, kind='linear', axis=-1,
                  copy=True, bounds_error=None, fill_value=np.nan,
@@ -286,10 +324,12 @@ class interp1d(_Interpolator1D):
         _Interpolator1D.__init__(self, x, y, axis=axis)
         self.bounds_error = bounds_error
         self.copy = copy
-        if kind in ['zero', 'slinear', 'quadratic', 'cubic'] or isinstance(kind, int):
-            raise NotImplementedError("scipy.interpolate.interp1d(kind=%r): its spline kinds (make_interp_spline) "
-                                      "are not in Sagebrush yet; 'linear', 'nearest', 'nearest-up', 'previous' "
-                                      "and 'next' are, and CubicSpline is" % (kind,))
+        if kind in ['zero', 'slinear', 'quadratic', 'cubic']:
+            order = {'zero': 0, 'slinear': 1, 'quadratic': 2, 'cubic': 3}[kind]
+            kind = 'spline'
+        elif isinstance(kind, int):
+            order = kind
+            kind = 'spline'
         elif kind not in ('linear', 'nearest', 'nearest-up', 'previous', 'next'):
             raise NotImplementedError(f"{kind} is unsupported: Use fitpack "
                                       "routines for other types.")
@@ -347,6 +387,22 @@ class interp1d(_Interpolator1D):
             if _do_extrapolate(fill_value):
                 self._check_and_update_bounds_error_for_extrapolation()
                 fill_value = (np.take(self.y, 0, axis), np.nan)
+        elif kind == 'spline':
+            minval = order + 1
+            nan, xx, yy = False, self.x, self._y
+            if order > 1:
+                # (with one NaN the whole spline is NaN: the shape is got from other data)
+                mask = np.isnan(self.x)
+                if mask.any():
+                    if mask.all():
+                        raise ValueError("`x` array is all-nan")
+                    xx = np.linspace(np.nanmin(self.x), np.nanmax(self.x), len(self.x))
+                    nan = True
+                if np.isnan(self._y).any():
+                    yy = np.ones_like(self._y)
+                    nan = True
+            self._spline = make_interp_spline(xx, yy, k=order, check_finite=False)
+            self._call = self.__class__._call_nan_spline if nan else self.__class__._call_spline
         else:
             np_dtypes = (np.dtype(np.float64), np.dtype(int))
             cond = self.x.dtype in np_dtypes and self.y.dtype in np_dtypes
@@ -513,6 +569,14 @@ class interp1d(_Interpolator1D):
                     rows[k] = fill_below
         return np.array(rows, dtype=dtype).reshape((len(vs), ncols)), False
 
+    def _call_spline(self, x_new):
+        return self._spline(x_new)
+
+    def _call_nan_spline(self, x_new):
+        out = self._spline(x_new)
+        out[...] = np.nan
+        return out
+
     def _call_linear_np(self, x_new):
         return np.interp(x_new, self.x, self.y)
 
@@ -672,6 +736,8 @@ def _fix_continuity(c, x, order):
     """Make the added low-order coefficients of an antiderivative continuous
     up to `order` across each breakpoint (_ppoly's fix_continuity)."""
     k = c.shape[0]
+    if c.shape[1] >= _KERNEL_FROM and c.shape[2] and _pack("continuous", c, x, order):
+        return
     for ip in range(1, c.shape[1]):
         s = np.array([x[ip] - x[ip - 1]])
         for dx in range(order, -1, -1):
@@ -698,6 +764,10 @@ def _ppoly_integrate(c, x, a, b, extrapolate):
             return np.full(c.shape[2], complex(np.nan, np.nan), dtype=c.dtype)
         return np.full(c.shape[2], np.nan)
     start, end = int(ia[0]), int(ib[0])
+    if end - start >= _KERNEL_FROM and c.shape[2] and np.isfinite(a) and np.isfinite(b):
+        out = _pack("integral", c[:, start:end + 1], x[start:end + 2], a, b)
+        if out is not None:
+            return -out if down else out
     out = np.zeros(c.shape[2], dtype=c.dtype)
     for k in range(start, end + 1):
         hi = xb - x[k] if k == end else np.array([x[k + 1] - x[k]])
@@ -874,12 +944,18 @@ class PPoly:
             extrapolate = self.extrapolate
         c = self._c3()
         _c_double(c)
+        if not len(c):
+            raise ValueError("polynomial must be at least of order 0")
+        if np.any(c[:-3]):
+            from _packs import interpolate_scipy_splines as kernels
+            return kernels.solve(self, c, float(y), discontinuity, extrapolate)
+        y = float(y)
         if self.c.ndim == 2:
-            return _real_roots(c[:, :, 0], self.x, float(y), discontinuity, extrapolate)
+            return _real_roots(c[:, :, 0], self.x, y, discontinuity, extrapolate)
         roots = np.empty(c.shape[2], dtype=object)
         last = np.nan
         for j in range(c.shape[2]):
-            r = _real_roots(c[:, :, j], self.x, float(y), discontinuity, extrapolate, last)
+            r = _real_roots(c[:, :, j], self.x, y, discontinuity, extrapolate, last)
             roots[j] = r
             if len(r):
                 last = r[-1]
@@ -923,9 +999,7 @@ def _local_roots(c, y):
         if b < 0:
             return [(2*d) / (-b+r), (-b+r) / (2*a)]
         return [(-b-r) / (2*a), (2*d) / (-b-r)]
-    # Higher degrees use LAPACK dgeev on a companion matrix. The
-    # available eigvals backend can round differently even after refinement.
-    raise _unsupported("PPoly.solve for degree >= 3")
+    raise _unsupported("PPoly.solve for degree >= 3")  # (PPoly.solve has seen to it that none comes here)
 
 
 def _power(c, s, dx=0):
@@ -1573,6 +1647,17 @@ class CubicSpline(CubicHermiteSpline):
                 extrapolate = 'periodic'
             else:
                 extrapolate = True
+        if all(isinstance(b, str) and b == 'not-a-knot' for b in bc) and n > 3 and y.size:
+            # (a kernel for many points, and for few where the elimination below loses digits, as SciPy's does: 4 points
+            # with a long first or last step, wrong by about its ratio to the next one squared, in units of rounding, and
+            # a short first or last step, whose cubic then goes wrong outside by the cube of the ratio)
+            first, last = dx[0] / dx[1], dx[-1] / dx[-2]
+            uneven = min(first, last) < 1 / 30 or (n == 4 and max(first, last) > 10)
+            c = _pack("coefficients", x, y.reshape(n, -1), "spline") if uneven or n >= _SPLINE_KERNEL_FROM else None
+            if c is not None:
+                PPoly.__init__(self, c.reshape((4, n - 1) + y.shape[1:]), x, extrapolate=extrapolate)
+                self.axis = axis
+                return
         if y.size == 0:
             s = np.zeros_like(y)
         else:
@@ -1726,7 +1811,322 @@ class CubicSpline(CubicHermiteSpline):
         return validated_bc, y
 
 
+# ------------------------------------------------------------ rational functions (lib/_packs/rational_pade_fh.py)
+
+def pade(an, m, n=None):
+    """Pade approximation p/q, as two poly1d, of the function with the Taylor coefficients an: q of order m, p of order n
+    (default len(an) - 1 - m).  Deprecated by SciPy, which will remove it in 1.20."""
+    import warnings
+    warnings.warn("`pade` is deprecated and will be removed in SciPy 1.20.0. Use `mpmath.pade` instead.",
+                  DeprecationWarning, stacklevel=2)
+    from _packs import rational_pade_fh
+    return rational_pade_fh.pade(an, m, n)
+
+
+class FloaterHormannInterpolator:
+    """Floater-Hormann barycentric rational interpolation: no poles on the real axis, and an error of order h^(d+1).
+
+    points: (n,), real or complex, finite; values: (n, ...), whose rows with NaN or infinity are left out; d: 0 <= d < n, the
+    degree of the polynomials that are blended; axis: that of values which belongs to points.  Of equal points the first
+    counts.  Attribute: weights.
+
+    Unlike SciPy's: complex points have the weights of the definition (SciPy takes the absolute values of the differences,
+    which gives another function); far outside real points the values keep their digits; NaN stands where no digit is certain, and
+    at infinity where the limit isn't finite; when fewer than d + 1 different points with finite values are left, it is a
+    ValueError.  As with SciPy's, digits of the values are lost, unseen, with a large d on clustered points.
+    """
+
+    def __init__(self, points, values, *, d=3, axis=0):
+        from _packs import rational_pade_fh
+        rational_pade_fh.build(self, points, values, d, axis)
+
+    def __call__(self, z):
+        """The values at z, of the shape of z and then that of a row of values."""
+        from _packs import rational_pade_fh
+        return rational_pade_fh.values(self, z)
+
+    def poles(self):
+        """The poles, in no particular order."""
+        from _packs import rational_pade_fh
+        return rational_pade_fh.poles(self)
+
+    def residues(self):
+        """The residues at poles()."""
+        from _packs import rational_pade_fh
+        return rational_pade_fh.residues(self)
+
+    def roots(self):
+        """The zeros of the numerator, in no particular order."""
+        from _packs import rational_pade_fh
+        return rational_pade_fh.roots(self)
+
+
+class AAA:
+    """AAA(x, y, *, rtol=None, max_terms=100, clean_up=True, clean_up_tol=1e-13)
+
+    The AAA rational approximation of the values y at the real or complex points x, in barycentric form: r(z) is its
+    value, r.poles(), r.residues() and r.roots() what they say.  Attributes: support_points, support_values, weights, and
+    errors, the largest error after each step.  At most (len(x) + 1) // 2 terms, and poles at infinity aren't listed."""
+
+    # (the kernel is loaded at the first call, not with this module)
+    def __init__(self, x, y, *, rtol=None, max_terms=100, clean_up=True, clean_up_tol=1e-13):
+        from _packs import rational_aaa
+        rational_aaa.fit(self, x, y, rtol, max_terms, clean_up, clean_up_tol)
+
+    @property
+    def support_points(self):
+        return self._support_points
+
+    @property
+    def support_values(self):
+        return self._support_values
+
+    def __call__(self, z):
+        """The values at the points z."""
+        from _packs import rational_aaa
+        return rational_aaa.evaluate(self, z)
+
+    def poles(self):
+        """The poles, repeated according to their multiplicity."""
+        from _packs import rational_aaa
+        return rational_aaa.poles(self)
+
+    def residues(self):
+        """The residues at the poles."""
+        from _packs import rational_aaa
+        return rational_aaa.residues(self)
+
+    def roots(self):
+        """The zeros, repeated according to their multiplicity."""
+        from _packs import rational_aaa
+        return rational_aaa.roots(self)
+
+    def clean_up(self, cleanup_tol=1e-13):
+        """Remove spurious poles (Froissart doublets): how many were removed."""
+        from _packs import rational_aaa
+        return rational_aaa.clean_up(self, cleanup_tol)
+
+
+class RBFInterpolator:
+    """Radial basis function interpolation (or smoothing) of the values d at the points y, the rows of an (n, ndim) array.
+
+    An instance is called with the points to evaluate at, the rows of x.  neighbors: use only that many nearest
+    points for each of them.  kernel: 'linear', 'thin_plate_spline', 'cubic', 'quintic', 'multiquadric',
+    'inverse_multiquadric', 'inverse_quadratic' or 'gaussian'; the last four need epsilon, their shape.  degree: of the
+    polynomial that is added.
+
+    It differs from SciPy where the equations can't be solved reliably: a LinAlgError for equal points
+    without smoothing, and where rounding errors might change the values at the data points by more than 1e-6 of the largest
+    (often so for the last four kernels with a small epsilon).  A degree below the kernel's least is a
+    NotImplementedError, negative smoothing a ValueError.
+    """
+
+    __class_getitem__ = classmethod(__import__("types").GenericAlias)
+
+    def __init__(self, y, d, neighbors=None, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None):
+        from _packs import scattered_rbf as _side
+        _side.setup(self, y, d, neighbors, smoothing, kernel, epsilon, degree)
+
+    def __call__(self, x):
+        """the values at the rows of x"""
+        from _packs import scattered_rbf as _side
+        return _side.evaluate(self, x)
+
+    def __getstate__(self):
+        return ((self.y, self.d, self.d_shape, self.d_dtype, self.neighbors, self.smoothing, self.kernel, self.epsilon,
+                 self.powers), (self._shift, self._scale, self._coeffs) if self.neighbors is None else ())
+
+    def __setstate__(self, state):
+        ((self.y, self.d, self.d_shape, self.d_dtype, self.neighbors, self.smoothing, self.kernel, self.epsilon,
+          self.powers), fitted) = state
+        if self.neighbors is None:
+            self._shift, self._scale, self._coeffs = fitted
+
+
+# ------------------------------------------------------------ scattered data
+# (lib/_packs/scattered_scattered.py, and in a page its kernels too, are fetched where one is made)
+
+class LinearNDInterpolator:
+    """LinearNDInterpolator(points, values, fill_value=np.nan, rescale=False): piecewise linear on the Delaunay
+    triangulation of points in 2 or 3 dimensions; fill_value outside their convex hull.  Call it with xi of shape (..., ndim)
+    or with x1, x2, ...; simplex_tolerance multiplies the tolerance at the hull."""
+
+    def __init__(self, points, values, fill_value=np.nan, rescale=False):
+        from _packs import scattered_scattered
+        scattered_scattered.linear(self, points, values, fill_value, rescale)
+
+    def __call__(self, *args, simplex_tolerance=1.0):
+        from _packs import scattered_scattered
+        return scattered_scattered.evaluate(self, args, simplex_tolerance)
+
+
+class CloughTocher2DInterpolator:
+    """CloughTocher2DInterpolator(points, values, fill_value=np.nan, tol=1e-06, maxiter=400, rescale=False): piecewise
+    cubic, C1 smooth and approximately curvature-minimizing, on the Delaunay triangulation of points in the plane.  tol and
+    maxiter are those of the iteration for the gradients.  Called as a LinearNDInterpolator."""
+
+    def __init__(self, points, values, fill_value=np.nan, tol=1e-06, maxiter=400, rescale=False):
+        from _packs import scattered_scattered
+        scattered_scattered.cubic(self, points, values, fill_value, tol, maxiter, rescale)
+
+    __call__ = LinearNDInterpolator.__call__
+
+
+class NearestNDInterpolator:
+    """NearestNDInterpolator(x, y, rescale=False, tree_options=None): the value of the nearest point, of equally near ones
+    the first.  Call it with xi of shape (..., ndim) or with x1, x2, ..., and with options of scipy.spatial.KDTree.query."""
+
+    def __init__(self, x, y, rescale=False, tree_options=None):
+        from _packs import scattered_scattered
+        scattered_scattered.nearest(self, x, y, rescale, tree_options)
+
+    def __call__(self, *args, **query_options):
+        from _packs import scattered_scattered
+        return scattered_scattered.evaluate_nearest(self, args, query_options)
+
+
+def griddata(points, values, xi, method="linear", fill_value=np.nan, rescale=False, simplex_tolerance=1.0):
+    """The values at xi of an interpolant of scattered data: method "linear", "nearest" or "cubic" (in 1 or 2 dimensions).
+    xi: an array of shape (m, D) or a tuple of D coordinate arrays; fill_value outside the convex hull of the points."""
+    from _packs import scattered_scattered
+    return scattered_scattered.griddata(points, values, xi, method, fill_value, rescale, simplex_tolerance)
+
+
 try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass
+
+
+# ------------------------------------------------------------ _polyint.py: polynomials
+
+def _poly():
+    # (with the kernels' code, which a page fetches: only where one is called)
+    from _packs import chebyshev_barycentric
+    return chebyshev_barycentric
+
+
+class _NotGiven:
+    def __repr__(self):
+        return "None"  # (what a signature shows)
+
+
+_NOT_GIVEN = _NotGiven()
+
+
+class _Interpolator1DWithDerivatives(_Interpolator1D):
+    def _prepare_x(self, x):
+        x = np.asarray(x)
+        if x.dtype.kind == "O":
+            raise ValueError("object arrays are not supported")
+        return super()._prepare_x(x)
+
+    def _evaluate(self, x):
+        return _poly().evaluate(self, x)
+
+    def derivatives(self, x, der=None):
+        """The derivatives 0 to der - 1 at x (None: all that can differ from 0), the order being the first axis."""
+        return _poly().derivatives(self, x, der)
+
+    def derivative(self, x, der=1):
+        """The derivative of order der at x."""
+        return _poly().derivative(self, x, der)
+
+
+class KroghInterpolator(_Interpolator1DWithDerivatives):
+    """The polynomial through yi at xi.  An x given s times in a row has the value there and s - 1 derivatives in yi.
+
+    Call it for values; derivative(x, der) and derivatives(x, der) evaluate its derivatives."""
+
+    def __init__(self, xi, yi, axis=0):
+        super().__init__(xi, yi, axis)
+        _poly().krogh(self, xi, yi)
+
+    def _data(self):
+        return self._y
+
+
+class BarycentricInterpolator(_Interpolator1DWithDerivatives):
+    """The polynomial through yi at the distinct points xi, in any order.
+
+    wi: the barycentric weights, if they are known.  Call it for values; derivative(x, der) and derivatives(x, der)
+    evaluate its derivatives, set_yi changes the values, add_xi adds points.  rng is taken as SciPy takes it, but
+    results don't depend on it."""
+
+    def __init__(self, xi, yi=None, axis=0, *, wi=None, rng=_NOT_GIVEN, random_state=_NOT_GIVEN):
+        # (rng=None is a new generator; without rng it is NumPy's global one)
+        gen = _poly().generator(rng, random_state, _NOT_GIVEN)
+        super().__init__(xi, yi, axis)
+        _poly().barycentric(self, xi, yi, wi, gen)
+
+    def _data(self):
+        return self.yi
+
+    def set_yi(self, yi, axis=None):
+        """Other values for the same points; None: they come later."""
+        _poly().set_yi(self, yi, axis)
+
+    def add_xi(self, xi, yi=None):
+        """More points, with their values if the interpolator has values."""
+        _poly().add_xi(self, xi, yi)
+
+
+def _derivatives_of(P, x, der):
+    if der is None:  # (as SciPy's manual says; SciPy 1.18.1 raises a TypeError)
+        return P.derivatives(x)
+    if der == 0:
+        return P(x)
+    if np.isscalar(der) or (hasattr(der, 'shape') and der.shape == ()):
+        return P.derivative(x, der=der)
+    return P.derivatives(x, der=np.amax(der) + 1)[der]
+
+
+def barycentric_interpolate(xi, yi, x, axis=0, *, der=0, rng=None):
+    """BarycentricInterpolator(xi, yi, axis)(x), or its derivative der, or those of a list der."""
+    return _derivatives_of(BarycentricInterpolator(xi, yi, axis=axis, rng=rng), x, der)
+
+
+def krogh_interpolate(xi, yi, x, der=0, axis=0):
+    """KroghInterpolator(xi, yi, axis)(x), or its derivative der, or those of a list der."""
+    return _derivatives_of(KroghInterpolator(xi, yi, axis=axis), x, der)
+
+
+class RegularGridInterpolator:
+    """RegularGridInterpolator(points, values, method='linear', bounds_error=True, fill_value=nan, *, solver=None,
+    solver_args=None): interpolation on a regular or rectilinear grid in any number of dimensions.
+
+    points: a tuple of 1-D arrays, each strictly ascending or descending; values: an array of shape
+    (len(points[0]), ..., len(points[-1]), ...), real or complex.  method: 'linear', 'nearest', 'slinear', 'cubic',
+    'quintic' or 'pchip'.  A point outside the grid is an error, or with bounds_error=False gets fill_value (None:
+    the values are extrapolated).  Calling it with xi, an array of shape (..., ndim) or a tuple of arrays, one for each
+    coordinate, gives the values there; nu, a tuple of orders, a derivative ('slinear', 'cubic', 'quintic').
+
+    'cubic' and 'quintic' solve their equations directly, so the interpolant goes through the data, which SciPy's default
+    solver misses by up to 1e-4; solver and solver_args are taken and not used.  A NaN or infinite value is not read where its weight
+    is 0, 'pchip' takes a NaN coordinate, points must be finite, and 'cubic' and 'quintic' refuse grids too uneven for doubles."""
+
+    def __init__(self, points, values, method="linear", bounds_error=True, fill_value=np.nan, *, solver=None, solver_args=None):
+        from _packs.interpolate_gridded_nd import prepare
+        prepare(self, points, values, method, bounds_error, fill_value, solver, solver_args)
+
+    def __call__(self, xi, method=None, *, nu=None):
+        """The values at xi, of shape xi.shape[:-1] + values.shape[ndim:]; by another method, or a derivative of orders nu."""
+        from _packs.interpolate_gridded_nd import evaluate
+        return evaluate(self, xi, method, nu)
+
+    @property
+    def grid(self):
+        """The points of each dimension, ascending."""
+        return self._grid
+
+    @property
+    def values(self):
+        """The values, in the order of `grid`."""
+        return self._values
+
+
+def interpn(points, values, xi, method="linear", bounds_error=True, fill_value=np.nan):
+    """interpn(points, values, xi, method='linear', bounds_error=True, fill_value=nan): interpolation on a regular or rectilinear
+    grid, RegularGridInterpolator(points, values, ...)(xi); also with method 'splinef2d', the cubic spline of 2-D data."""
+    from _packs.interpolate_gridded_nd import interpn as f
+    return f(points, values, xi, method, bounds_error, fill_value)

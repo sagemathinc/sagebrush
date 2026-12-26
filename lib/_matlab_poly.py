@@ -171,10 +171,12 @@ def mode_(nargout, x, *args):
 
 @_bi("polyval")
 def polyval_(nargout, p, x, S=None, mu=None):
-    """polyval(p, x), and polyval(p, x, [], mu) at (x - mu(1))/mu(2) as its page says; the error
-    estimate delta is not computed"""
+    """polyval(p, x), and polyval(p, x, [], mu) at (x - mu(1))/mu(2) as its page says; [y, delta] = polyval(p, x, S, mu)
+    with polyfit's S: delta is the standard error of a new observation at x"""
     if nargout >= 2:
-        raise _err("[y, delta] = polyval(...): the error estimate delta is not supported in Sagebrush.")
+        if type(S) is not _m.Struct or len(S.a) != 1 or not {"R", "df", "normr"} <= set(S.fields):
+            raise _err("[y, delta] = polyval(p, x, S): S must be the structure that polyfit returns.")
+        return [polyval_(1, p, x, None, mu), _delta(p, x, S.a[0], mu)]
     if sum(1 for k in _dims(p) if k != 1) > 1:
         raise _err("polyval: p must be a vector of coefficients.")
     for v in (p, x):
@@ -225,9 +227,50 @@ def polyval_(nargout, p, x, S=None, mu=None):
     return _finish(y, cls)
 
 
+def _delta(p, x, S, mu):
+    """polyval's delta, by lib/_packs/polyfit_lsq_polyfit.py"""
+    c, X, R = _farr(p).reshape(-1), _farr(x), _mat(S["R"])
+    m = (0.0, 1.0) if mu is None else _farr(mu).reshape(-1)
+    if len(m) != 2:
+        raise _err("polyval: centerScale must be a two-element vector.")
+    if R.shape != (c.size, c.size):
+        raise _err("polyval: S.R must be a square matrix with as many rows as p has coefficients.")
+    df, normr = _scalar(S["df"]), _scalar(S["normr"])
+    cls = "single" if "single" in (class_(p), class_(x), class_(S["R"]), class_(S["normr"])) else "double"
+    from _packs.polyfit_lsq_polyfit import matlab_delta
+    d = matlab_delta(c, _m._contig(X).reshape(-1), R, df, normr, m, class_(S["R"]) == "single")
+    if d is None:
+        raise _err("polyval: S.R is too ill-conditioned for an error estimate with any correct digit. Center and scale x "
+                   "with [p, S, mu] = polyfit(x, y, n), or reduce the degree.")
+    if df == 0:
+        _m.warning_("Zero degrees of freedom implies infinite error bounds.", "MATLAB:polyval:ZeroDOF")
+    return _finish(d.reshape(X.shape), cls)
+
+
+def _collinearity(R):
+    """how nearly dependent the columns of a matrix with the triangular factor R are: the greatest norm(R(:,j)) *
+    norm(row j of inv(R)), a lower bound for the condition number with columns of norm 1"""
+    with np.errstate(all="ignore"):
+        s = np.sqrt((np.abs(R) ** 2).sum(axis=0))
+        try:
+            c = float(np.sqrt((np.linalg.inv(R / s) ** 2).sum(axis=1)).max())
+        except np.linalg.LinAlgError:
+            return _math.inf
+    return c if c == c else _math.inf
+
+
+def _polyfit_kernel(x, y, n, normalize):
+    """lib/_packs/polyfit_lsq_polyfit.py's fit, or None (without a connection its kernel isn't there)"""
+    try:
+        from _packs.polyfit_lsq_polyfit import matlab_fit
+        return matlab_fit(x, y, n, normalize)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+
+
 @_bi("polyfit")
 def polyfit_(nargout, x, y, n, *opts):
-    """p (highest power first); [p,S]: S.R, S.df, S.normr; [p,S,mu]: fitted on (x - mu(1))/mu(2),
+    """p (highest power first); [p,S]: S.R, S.df, S.normr, S.rsquared; [p,S,mu]: fitted on (x - mu(1))/mu(2),
     with Normalize=true (the default with three outputs), mu = [0 1] with Normalize=false"""
     _m._need_float(x, "polyfit")
     _m._need_float(y, "polyfit")
@@ -243,10 +286,15 @@ def polyfit_(nargout, x, y, n, *opts):
         if not (_istext(opts[k]) and _text(opts[k]).lower() == "normalize"):
             raise _err("polyfit: the option %s is not supported in Sagebrush." % (_text(opts[k]) if _istext(opts[k]) else "given"))
         normalize = _m._flag_arg(opts[k + 1], "Normalize")
-    mu = None
+    if xv.size != yv.size:
+        raise _err("polyfit: x and y must have the same number of elements.")
+    not_unique = ("polyfit with degree n of at least the number of %spoints is not supported in Sagebrush: "
+                  "the polynomial is not unique.")
+    x0, mu = xv, None
     if nargout >= 3 and not normalize:
         mu = (0.0, 1.0)
-    if normalize:
+    cplx = "c" in (xv.dtype.kind, yv.dtype.kind)
+    if normalize and xv.dtype.kind != "c":
         m = float(np.mean(xv))
         with np.errstate(over="ignore", under="ignore"):
             t = float(np.sum((xv - m) ** 2))
@@ -260,10 +308,36 @@ def polyfit_(nargout, x, y, n, *opts):
     if n + 1 > xv.size:
         # (MATLAB warns that the polynomial is not unique and returns one of them; which one is not
         # documented, so it is refused)
-        raise _err("polyfit with degree n of at least the number of points is not supported in Sagebrush: the polynomial is not unique.")
-    V = np.array([[xi ** (n - k) for k in range(n + 1)] for xi in xv]).reshape((xv.size, n + 1))
-    Q, R = np.linalg.qr(V)
-    p = np.linalg.solve(R, Q.T @ yv)
+        raise _err(not_unique % "")
+    if np.all(np.isfinite(x0)) and np.unique(x0).size <= n:
+        raise _err(not_unique % "different ")
+    fit = None
+    if cplx:
+        fit = _polyfit_kernel(x0, yv, n, normalize)
+        if fit is None:
+            raise _err("polyfit: this fit to complex values could not be computed in Sagebrush.")
+        p, R, normr, rsquared, m, ill = fit
+        mu = m if normalize else mu
+    else:
+        V = xv.reshape((-1, 1)) ** np.arange(n, -1, -1)
+        Q, R = np.linalg.qr(V)
+        c = _collinearity(R)
+        finite = bool(np.all(np.isfinite(xv)) and np.all(np.isfinite(yv)))
+        ill = finite and c >= 1.0 / (max(xv.size, n + 1) * _m._EPS)
+        # (QR in doubles loses about as many digits as c has: such a fit is solved again without that loss, and R keeps the
+        # signs of the first)
+        if finite and c > 1e7:
+            fit = _polyfit_kernel(x0, yv, n, normalize)
+        if fit is not None:
+            p, R1, normr, rsquared, m, ill = fit
+            R = np.where(np.diag(R) < 0, -1.0, 1.0).reshape((-1, 1)) * R1
+            mu = m if normalize else mu
+        else:
+            p = np.linalg.solve(R, Q.T @ yv)
+    if ill:
+        _m.warning_("Polynomial is badly conditioned. Add points with distinct X values" +
+                    (" or reduce the degree of the polynomial." if normalize else ", reduce the degree of the polynomial, or "
+                     "try centering and scaling as described in HELP POLYFIT."), "MATLAB:polyfit:RepeatedPointsOrRescale")
     # (single x or y gives single p and S.normr; S.R, the factor of the Vandermonde matrix of x,
     # and mu are single when x is: MathWorks' polyfit page takes single data; Sagebrush computes
     # in double and rounds once, as its eig does)
@@ -272,13 +346,20 @@ def polyfit_(nargout, x, y, n, *opts):
     P = _finish(_m._contig(p.reshape((-1, 1))), "single" if single else "double")
     if nargout <= 1:
         return P
-    r = yv - V @ p
-    with np.errstate(over="ignore", under="ignore"):
-        t = float(np.sum(r * r))
-    normr = _math.sqrt(t) if 1e-290 < t < _math.inf or t != t else float(_m._col_norms(r.reshape((-1, 1)))[0])
+    def norm(r):
+        with np.errstate(over="ignore", under="ignore"):
+            t = float(np.sum(r * r))
+        return _math.sqrt(t) if 1e-290 < t < _math.inf or t != t else float(_m._col_norms(r.reshape((-1, 1)))[0])
+
+    if fit is None:
+        normr = norm(yv - V @ p)
+        # (the coefficient of determination: NaN for y that doesn't vary)
+        total = norm(yv - np.mean(yv))
+        rsquared = 1.0 - (normr / total) ** 2 if total else _math.nan
     S = _m._struct1({"R": _finish(_farr(_unmat(np.array(R))), "single") if xsingle else _unmat(np.array(R)),
                   "df": float(max(0, xv.size - (n + 1))),
-                  "normr": _finish(np.array([[normr]]), "single") if single else normr})
+                  "normr": _finish(np.array([[normr]]), "single") if single else normr,
+                  "rsquared": _finish(np.array([[rsquared]]), "single") if single else rsquared})
     out = [P, S]
     if mu is not None:
         M = np.array([mu[0], mu[1]]).reshape((1, 2))
@@ -950,7 +1031,12 @@ def interp1_n(*args):
         if any(abs(X[t + 1] - X[t] - h) > tol for t in range(len(X) - 1)):
             method = "spline"
     cubic = nofill or method in ("cubic", "spline")
+    got = None
     if cubic:
+        # (many samples or queries: a kernel; None: the loops below, one sample and one query at a time)
+        from _matlab_numeric import _CUBIC_KERNEL_FROM, _cubic_kernel
+        got = _cubic_kernel(method, np.array(X), V, np.where(qs != qs, X[0], qs), qs.size * V.shape[1] >= _CUBIC_KERNEL_FROM)
+    if cubic and got is None:
         # (the slopes are set up one sample at a time, a complex column as two real ones; a
         # spline's tridiagonal system is solved in its band, but densely when an entry is not
         # finite: n^2 entries and about n^3 steps for n samples, admitted by dense() below)
@@ -998,7 +1084,9 @@ def interp1_n(*args):
     with np.errstate(all="ignore"):
         for j in range(V.shape[1]):
             col = V[:, j]
-            if cubic:
+            if got is not None:
+                vals = got[:, j]
+            elif cubic:
                 def piecewise(y):
                     d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
                         _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)

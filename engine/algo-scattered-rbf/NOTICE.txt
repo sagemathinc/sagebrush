@@ -1,0 +1,2 @@
+`LocalRbf::run` and `shift_scale` follow SciPy 1.18.1's `scipy/interpolate/_rbfinterp.py` (BSD 3-Clause: see the section SciPy),
+written anew in Rust; so are the arguments, checks and messages of `RBFInterpolator` in `lib/_packs/scattered_rbf.py`.

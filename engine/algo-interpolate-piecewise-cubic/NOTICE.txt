@@ -1,0 +1,2 @@
+`DPCHIM` and `DPCHST` of the SLATEC Common Mathematical Library 4.1 (F. N. Fritsch, Lawrence Livermore National
+Laboratory; public domain, LICENSE-SLATEC.txt), rewritten in Rust: the slopes of the shape-preserving cubic.

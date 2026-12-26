@@ -1,0 +1,164 @@
+linear float64 (5,) 0.046984518 1 -0.711741783 0.152212587 0.049951211 3.1495152
+linear grid points bool (2,) 1 1 1
+linear out of bounds ValueError One of the requested xi is out of bounds in dimension 0
+linear filled float64 (3,) -1 -1 0.372110527 1.5
+linear nan outside float64 (3,) nan nan 1 0.55816579
+linear extrapolated float64 (3,) -0.145388066 -1 0.023958995 23.296712
+linear data sets float64 (2, 2, 3) 0.535241815 0.159941978 0.174110276 -0.634320152 -0.126586851 -0.274540295 1 0.04244373 -0.478895549 -0.245721521 0.143066783 0.857668454 4.5713984
+linear float32 float64 (5,) 0.046984519 1 -0.711741767 0.152212609 0.049951221 3.1495152
+linear complex complex128 (5,) 0.036947214 0.4069903 0.786369956 -0.116590662 -0.559692355 -1 0.119695406 -0.060078605 0.039280131 0.275856614 4.0051317
+linear integers float64 (2,) 0.650505051 1 12.375
+linear one row float64 (1,) 1 0.14797846
+linear no rows float64 (0,)  1
+linear nan data float64 (1,) 1 0.14797846
+linear derivative ValueError Can only compute derivatives for methods
+linear two points float64 (1,) 1 2.0226104
+linear asked for bool (5,) 1 1 1 1 1 1
+nearest float64 (5,) -0.232118533 0.378049545 -0.537961424 -0.503316373 -1 4.1669188
+nearest grid points bool (2,) 1 1 1
+nearest out of bounds ValueError One of the requested xi is out of bounds in dimension 0
+nearest filled float64 (3,) -1 -1 0.298865826 1.5
+nearest nan outside float64 (3,) nan nan 1 0.44829874
+nearest extrapolated float64 (3,) -1 0.836451895 0.463492445 0.96721909
+nearest data sets float64 (2, 2, 3) 0.91996488 0.690357954 1 -0.930584608 0.295716486 -0.202934362 0.995164651 -0.920603614 -0.905452071 -0.751578796 0.739676452 0.926905407 4.9988546
+nearest float32 float32 (5,) -0.232118544 0.378049552 -0.537961418 -0.503316354 -1 4.1669188
+nearest complex complex128 (5,) -0.232118533 0.663703342 0.378049545 0.939381821 -0.537961424 -0.961173436 -0.503316373 -0.947700523 -1 0.06376869 4.1669188
+nearest integers float64 (2,) 0.307692308 1 13
+nearest one row float64 (1,) -1 0.96721909
+nearest no rows float64 (0,)  1
+nearest nan data float64 (1,) -1 0.96721909
+nearest derivative ValueError Can only compute derivatives for methods
+nearest two points float64 (1,) 1 4.5464871
+nearest asked for bool (5,) 1 1 1 1 1 1
+slinear float64 (5,) 0.046984518 1 -0.711741783 0.152212587 0.049951211 3.1495152
+slinear grid points bool (2,) 1 1 1
+slinear out of bounds ValueError One of the requested xi is out of bounds in dimension 0
+slinear filled float64 (3,) -1 -1 0.372110527 1.5
+slinear nan outside float64 (3,) nan nan 1 0.55816579
+slinear extrapolated float64 (3,) -0.145388066 -1 0.023958995 23.296712
+slinear data sets float64 (2, 2, 3) 0.535241815 0.159941978 0.174110276 -0.634320152 -0.126586851 -0.274540295 1 0.04244373 -0.478895549 -0.245721521 0.143066783 0.857668454 4.5713984
+slinear float32 float64 (5,) 0.046984519 1 -0.711741767 0.152212609 0.049951221 3.1495152
+slinear complex complex128 (5,) 0.036947214 0.4069903 0.786369956 -0.116590662 -0.559692355 -1 0.119695406 -0.060078605 0.039280131 0.275856614 4.0051317
+slinear integers float64 (2,) 0.650505051 1 12.375
+slinear one row float64 (1,) 1 0.14797846
+slinear no rows float64 (0,)  1
+slinear nan data ValueError RHS must contain only finite numbers
+slinear derivative float64 (5,) 0 0 0 0 0 1
+slinear two points float64 (1,) 1 2.0226104
+slinear asked for bool (5,) 1 1 1 1 1 1
+cubic float64 (5,) -0.465954988 1 -0.699946069 0.295437888 0.311487771 3.2025919
+cubic grid points bool (2,) 1 1 1
+cubic out of bounds ValueError One of the requested xi is out of bounds in dimension 0
+cubic filled float64 (3,) -1 -1 -0.35864789 1.5
+cubic nan outside float64 (3,) nan nan -1 0.53797184
+cubic extrapolated float64 (3,) -0.053177479 1 -0.007519265 71.545802
+cubic data sets float64 (2, 2, 3) 0.224907336 -0.283477466 -0.199023523 -0.391976584 -0.312604439 -0.545790842 1 0.15965132 0.045396403 0.327672429 -0.140283391 0.798067054 6.7404599
+cubic float32 float64 (5,) -0.465954975 1 -0.699946039 0.295437924 0.311487768 3.2025919
+cubic complex complex128 (5,) -0.372587912 0.755760362 0.799622113 -0.329223124 -0.559692355 -1 0.236238668 -0.663523615 0.249072509 -0.450701379 4.0051317
+cubic integers float64 (2,) 0.772216962 1 12.865639
+cubic one row float64 (1,) -1 1.4922637
+cubic no rows float64 (0,)  1
+cubic nan data ValueError RHS must contain only finite numbers
+cubic derivative float64 (5,) -0.467160799 0.455763839 -1 -0.223528414 0.008584618 51.755346
+cubic two points ValueError There are 2 points in dimension 0, but method cubic requires at least  4 points per dimension.
+cubic asked for bool (5,) 1 1 1 1 1 1
+quintic float64 (5,) -0.106008426 0.034950874 -0.035840413 0.114183969 1 62.545082
+quintic grid points bool (2,) 1 1 1
+quintic out of bounds ValueError One of the requested xi is out of bounds in dimension 0
+quintic filled float64 (3,) -1 -1 -0.542110798 1.5
+quintic nan outside float64 (3,) nan nan -1 0.8131662
+quintic extrapolated float64 (3,) 0.014683383 1 -2.506e-05 32448.868
+quintic data sets float64 (2, 2, 3) 0.054767377 -0.594241395 -0.432178561 0.220224818 -0.902719644 -0.617227998 1 -0.127109773 0.162018002 0.502192207 -0.097855367 0.881297641 9.0846239
+quintic float32 float64 (5,) -0.106008426 0.034950877 -0.035840412 0.114183973 1 62.545082
+quintic complex complex128 (5,) -0.077009661 0.108043872 0.02539001 0.020779024 -0.026036214 -0.046518796 0.082948772 -0.091028759 0.726448493 -1 86.097063
+quintic integers float64 (2,) 0.800502233 1 12.409046
+quintic one row float64 (1,) -1 6.6303057
+quintic no rows float64 (0,)  1
+quintic nan data ValueError RHS must contain only finite numbers
+quintic derivative float64 (5,) 0.015557737 -0.022434935 -1 -0.038529416 -0.054021535 3344.9804
+quintic two points ValueError There are 2 points in dimension 0, but method quintic requires at least  6 points per dimension.
+quintic asked for bool (5,) 1 1 1 1 1 1
+pchip float64 (5,) -0.045228568 1 -0.593116561 0.2166905 0.00670106 3.7794284
+pchip grid points bool (2,) 1 1 1
+pchip out of bounds ValueError One of the requested xi is out of bounds in dimension 0
+pchip filled float64 (3,) -1 -1 0.332493148 1.5
+pchip nan outside float64 (3,) nan nan 1 0.49873972
+pchip extrapolated float64 (3,) 0.141383036 -1 0.016118338 30.94238
+pchip data sets float64 (2, 2, 3) 0.495193907 0.048307352 0.183313846 -0.775159815 -0.023774119 -0.398750336 1 0.421882081 -0.213085407 0.05665788 -0.122694764 0.880174367 4.7511049
+pchip float32 float32 (5,) -0.045228567 1 -0.593116534 0.216690522 0.006701071 3.7794285
+pchip complex ValueError `PchipInterpolator` only works with real values. If you are trying to use the real components of the passed array, use `np.real` on the array before passing to `RegularGridInterpolator`.
+pchip integers float64 (2,) 0.741491883 1 12.785156
+pchip one row float64 (1,) -1 0.17093814
+pchip no rows float64 (0,)  1
+pchip nan data ValueError `y` must contain only finite values.
+pchip derivative ValueError Can only compute derivatives for methods
+pchip two points ValueError There are 2 points in dimension 0, but method pchip requires at least  4 points per dimension.
+pchip asked for bool (5,) 1 1 1 1 1 1
+cubic_legacy float64 (5,) -0.465954988 1 -0.699946069 0.295437888 0.311487771 3.2025919
+cubic_legacy grid points bool (2,) 1 1 1
+cubic_legacy out of bounds ValueError One of the requested xi is out of bounds in dimension 0
+cubic_legacy filled float64 (3,) -1 -1 -0.35864789 1.5
+cubic_legacy nan outside float64 (3,) nan nan -1 0.53797184
+cubic_legacy extrapolated float64 (3,) -0.053177479 1 -0.007519265 71.545802
+cubic_legacy data sets float64 (2, 2, 3) 0.224907336 -0.283477466 -0.199023523 -0.391976584 -0.312604439 -0.545790842 1 0.15965132 0.045396403 0.327672429 -0.140283391 0.798067054 6.7404599
+cubic_legacy float32 float32 (5,) -0.46595499 1 -0.699946042 0.295437927 0.311487764 3.2025919
+cubic_legacy complex complex128 (5,) -0.372587912 0.755760362 0.799622113 -0.329223124 -0.559692355 -1 0.236238668 -0.663523615 0.249072509 -0.450701379 4.0051317
+cubic_legacy integers float64 (2,) 0.772216962 1 12.865639
+cubic_legacy one row float64 (1,) -1 1.4922637
+cubic_legacy no rows float64 (0,)  1
+cubic_legacy nan data ValueError Array must not contain infs or nans.
+cubic_legacy derivative ValueError Can only compute derivatives for methods
+cubic_legacy two points ValueError There are 2 points in dimension 0, but method cubic_legacy requires at least  4 points per dimension.
+cubic_legacy asked for bool (5,) 1 1 1 1 1 1
+columns float64 (7, 2) 0.139044043 0.172988953 -0.805814712 0.005348715 -1 -0.552238639 0.484121251 0.100441609 -0.279011717 -0.563570982 -0.106630909 0.471782277 4.3513461
+one point axis float64 (2,) 1 1 3
+complex fill complex128 (4,) 1 -0.5 1 -0.5 0.224149369 0 nan 0 2
+linear a part float64 (9,) 0.469626589 0.288373981 -0.713315116 -1 -0.977581824 -0.344355911 -0.239989251 0.34006651 -0.041041422 2.1374812
+linear the ends float64 (2,) -1 0.17900608 2.108802
+linear all float64 (11,) 1 0.96652601 0.212406801 -0.060438127 0.703062007 -0.391984296 -0.453144265 0.539323621 -0.484458928 0.036086199 -0.338233097 4.2073549
+nearest a part float64 (9,) 0.803275281 0.803275281 -1 -0.877291702 -0.877291702 0.392034663 0.187978371 0.187978371 -0.451798175 4.4356479
+nearest the ends float64 (2,) 1 -0.115893139 1.6891137
+nearest all float64 (11,) 0.841579416 1 0.790483931 0.177191162 0.994568016 -0.211304571 -0.891307986 0.917845669 -0.920822635 -0.991523913 -0.99680113 4.9993558
+slinear a part float64 (9,) 0.469626589 0.288373981 -0.713315116 -1 -0.977581824 -0.344355911 -0.239989251 0.34006651 -0.041041422 2.1374812
+slinear the ends float64 (2,) -1 0.17900608 2.108802
+slinear all float64 (11,) 1 0.96652601 0.212406801 -0.060438127 0.703062007 -0.391984296 -0.453144265 0.539323621 -0.484458928 0.036086199 -0.338233097 4.2073549
+cubic a part float64 (9,) 0.714097279 0.568608929 -0.328570163 -1 -0.828102102 -0.363151548 -0.268498828 0.625394407 0.082458557 3.3226176
+cubic the ends float64 (2,) -0.166682136 -1 356.24482
+cubic all float64 (11,) 0.917508283 1 0.659867656 -0.038485625 0.664109337 -0.341219308 -0.662018033 0.691657298 -0.636260384 -0.225935594 0.249594839 4.5856315
+quintic a part float64 (9,) 0.68304704 0.571706406 -0.222279432 -1 -0.743176228 -0.34998415 -0.346948554 0.64099796 0.101824512 3.7792889
+quintic the ends float64 (2,) 0.024580558 -1 4655.865
+quintic all float64 (11,) 0.929516474 1 0.794404515 -0.07806046 0.606091777 -0.304447709 -0.71175966 0.746278229 -0.596720602 -0.430085337 0.369956963 4.5263909
+pchip a part float64 (9,) 0.675771229 0.48222472 -0.850187413 -1 -0.997000266 -0.488209375 -0.25691697 0.600763228 0.014182332 2.4232197
+pchip the ends float64 (2,) -1 -0.707952287 21.273057
+cubic derivative [1, 0] float64 (9,) -0.039431967 0.167796573 1 0.545720689 0.015762186 -0.46641486 -0.041365869 -0.3221298 -0.562195131 7.4556924
+cubic derivative [0, 2] float64 (9,) -1 -0.755175974 -0.310906738 0.862634127 0.58895454 -0.247072456 0.185393836 -0.251218668 -0.372723721 21.524329
+cubic derivative [3, 1] float64 (9,) 0.962965854 -0.491013913 0.697009843 -1 -0.308725701 -0.303969347 0.447432743 -0.454727016 0.310309547 16.681945
+cubic derivative [0, 6] float64 (9,) 0 0 0 0 0 0 0 0 0 1
+interpn linear float64 (5,) 0.754475184 -0.041793933 -1 0.191533972 0.181707688 2.9237899
+interpn filled linear float64 (2,) 1 -0.542179215 4
+interpn nearest float64 (5,) 0.936312533 1 -0.688002262 0.812060799 0.663297459 4.2496806
+interpn filled nearest float64 (2,) 1 -0.369020951 4
+interpn pchip float64 (5,) 0.436911676 -0.628192899 -1 0.279465328 0.544994865 2.9237899
+interpn filled pchip float64 (2,) 1 -0.542179215 4
+interpn splinef2d float64 (5,) 0.380413904 -0.361480255 -0.746544027 0.54882402 1 3.9164333
+interpn filled splinef2d float64 (2,) 1 -0.618484494 4
+interpn columns float64 () 1 3.763299
+interpn 3-D ValueError The method splinef2d can only be used for 2-dimensional input data
+interpn extrapolated ValueError The method splinef2d does not support extrapolation.
+interpn method ValueError interpn only understands the methods 'linear', 'nearest', 'slinear', 'cubic', 'quintic', 'pchip', and 'splinef2d'. You provided spline.
+interpn points ValueError There are 2 point arrays, but values has 1 dimensions
+interpn xi ValueError The requested sample points xi have dimension 3, but this RegularGridInterpolator has dimension 2
+interpn bounds ValueError One of the requested xi is out of bounds in dimension 1
+method ValueError Method 'spline' is not defined
+method asked for ValueError Method 'spline' is not defined
+order ValueError The points in dimension 0 must be strictly ascending or descending
+lengths ValueError There are 7 points and 6 values in dimension 1
+dimensions ValueError There are 3 point arrays, but values has 2 dimensions
+2-D points ValueError The points in dimension 0 must be 1-dimensional
+fill ValueError fill_value must be either 'None' or of a type compatible with values
+xi ValueError The requested sample points xi have dimension 2 but this RegularGridInterpolator has dimension 3
+derivatives ValueError invalid number of derivative orders nu = array([1]) for ndim = 3.
+negative derivative ValueError derivatives must be positive, got nu = array([ 1, -1,  0])
+complex pchip ValueError `PchipInterpolator` only works with real values. If you are trying to use the real components of the passed array, use `np.real` on the array before passing to `RegularGridInterpolator`.
+few points asked for ValueError There are 2 points in dimension 0, but order 3 requires at least  4 points per dimension.
+linear True nan [[0.0, 0.4, 1.0, 2.0, 2.3, 3.1, 4.0, 5.5], [-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0]] True

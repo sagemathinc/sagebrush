@@ -1,0 +1,108 @@
+linear ndarray float64 (9,) -0.037869517 -1 -1 0.46014127 0.70059688 -1 -1 -1 -1
+linear two arguments ndarray float64 (9,) -0.037869517 -1 -1 0.46014127 0.70059688 -1 -1 -1 -1
+linear broadcast ndarray float64 (2, 3) -0.037869517 -1 -0.030125343 0.1063491 -1 0.05565852
+linear one query ndarray float64 () 0.54393473
+linear no query ndarray float64 (0,)
+linear a stack ndarray float64 (2, 3) -0.037869517 -1 -1 0.46014127 0.70059688 -1
+linear lists ndarray float64 (9,) -0.037869517 nan nan 0.46014127 0.70059688 nan nan nan nan
+linear tuple ndarray float64 (9,) -0.037869517 nan nan 0.46014127 0.70059688 nan nan nan nan
+linear columns ndarray float64 (3, 3) -0.037869517 -0.075739034 0.0035140418 nan nan nan nan nan nan
+linear no columns ndarray float64 (9, 0)
+linear complex ndarray complex128 (9,) -0.037869517-0.45428581j 2+3j 2+3j 0.46014127-0.14449429j 0.70059688-0.27574598j 2+3j 2+3j 2+3j 2+3j
+linear integers ndarray float64 (9,) -3.2520046 nan nan 45.983931 69.706323 nan nan nan nan
+linear float32 ndarray float64 (9,) -0.037869508 nan nan 0.46014127 0.70059688 nan nan nan nan
+linear read-only strides ndarray float64 (9,) -0.037869517 nan nan 0.46014127 0.70059688 nan nan nan nan
+linear far and thin ndarray float64 (9,) -0.037869517 nan nan 0.46014127 0.70059689 nan nan nan nan
+linear points ndarray bool (60,) 1 1 1 1 1 1 1 1 1 1 1 1
+linear refuses none ValueError No points given
+linear refuses one QhullError (in words of its own)
+linear refuses a line QhullError (in words of its own)
+linear refuses lengths ValueError different number of values and points
+linear refuses one dimension ValueError Need at least 2-D data
+linear refuses NaN ValueError Points cannot contain NaN
+linear refuses three dimensions ValueError Input points array must have 2 dimensions.
+linear refuses a query of three ValueError number of dimensions in xi does not match x
+linear tolerance ValueError simplex_tolerance must be positive
+linear queries that are no numbers ndarray float64 (4,) -1 0.30295093 -1 -1
+cubic ndarray float64 (9,) -0.042688989 -1 -1 0.50113445 0.73456059 -1 -1 -1 -1
+cubic two arguments ndarray float64 (9,) -0.042688989 -1 -1 0.50113445 0.73456059 -1 -1 -1 -1
+cubic broadcast ndarray float64 (2, 3) -0.042688989 -1 -0.03021959 0.12105249 -1 0.085329837
+cubic one query ndarray float64 () 0.5464292
+cubic no query ndarray float64 (0,)
+cubic a stack ndarray float64 (2, 3) -0.042688989 -1 -1 0.50113445 0.73456059 -1
+cubic lists ndarray float64 (9,) -0.042688989 nan nan 0.50113445 0.73456059 nan nan nan nan
+cubic tuple ndarray float64 (9,) -0.042688989 nan nan 0.50113445 0.73456059 nan nan nan nan
+cubic columns ndarray float64 (3, 3) -0.042688989 -0.085377979 0.001166282 nan nan nan nan nan nan
+cubic no columns ndarray float64 (9, 0)
+cubic complex ndarray complex128 (9,) -0.042688989-0.4482448j 2+3j 2+3j 0.50113445-0.27796055j 0.73456059-0.41655528j 2+3j 2+3j 2+3j 2+3j
+cubic integers ndarray float64 (9,) -3.2332411 nan nan 50.14548 73.265834 nan nan nan nan
+cubic float32 ndarray float64 (9,) -0.042688999 nan nan 0.50113444 0.73456057 nan nan nan nan
+cubic read-only strides ndarray float64 (9,) -0.042688989 nan nan 0.50113445 0.73456059 nan nan nan nan
+cubic far and thin ndarray float64 (9,) -0.042693997 nan nan 0.5011936 0.73457555 nan nan nan nan
+cubic points ndarray bool (60,) 1 1 1 1 1 1 1 1 1 1 1 1
+cubic refuses none ValueError No points given
+cubic refuses one QhullError (in words of its own)
+cubic refuses a line QhullError (in words of its own)
+cubic refuses lengths ValueError different number of values and points
+cubic refuses one dimension ValueError Need at least 2-D data
+cubic refuses NaN ValueError Points cannot contain NaN
+cubic refuses three dimensions ValueError Input points array must have 2 dimensions.
+cubic refuses a query of three ValueError number of dimensions in xi does not match x
+cubic tolerance ValueError simplex_tolerance must be positive
+cubic queries that are no numbers ndarray float64 (4,) -1 0.30188331 -1 -1
+nearest ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+nearest two arguments ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+nearest broadcast ndarray float64 (2, 3) -0.014562443 -0.00046262805 -0.014562443 0.066007995 0.040333691 0.066007995
+nearest one query ndarray float64 () 0.50164836
+nearest no query ndarray float64 (0,)
+nearest a stack ndarray float64 (2, 3) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817
+nearest lists ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+nearest tuple ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+nearest columns ndarray float64 (3, 3) -0.014562443 -0.029124886 0.00021206475 0.040333691 0.080667383 0.0016268067 0.0026786817 0.0053573635 7.1753358e-06
+nearest no columns ndarray float64 (9, 0)
+nearest complex ndarray complex128 (9,) -0.014562443-0.75602296j 0.040333691+0.0026786817j 0.0026786817+0.040333691j 0.35155621-0.1458986j 0.81235541-0.32590446j 0.0026786817+0.040333691j 0.24118201+0.0450641j -0.017385588-0.014573468j -0.18265046-0.21889905j
+nearest integers ndarray float64 (9,) -1 4 0 35 81 0 24 -1 -18
+nearest float32 ndarray float64 (9,) -0.014562443 0.040333692 0.0026786816 0.35155621 0.8123554 0.0026786816 0.24118201 -0.017385589 -0.18265046
+nearest read-only strides ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+nearest far and thin ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+nearest points ndarray bool (60,) 1 1 1 1 1 1 1 1 1 1 1 1
+nearest refuses lengths ValueError different number of values and points
+nearest refuses one dimension ValueError input data must be at least 2-D
+nearest refuses NaN ValueError data must be finite, check for nan or inf values
+nearest refuses three dimensions ValueError different number of values and points
+nearest refuses a query of three ValueError number of dimensions in xi does not match x
+hull ndarray float64 (6,) 1.5 1.5 -9 2 2 -9
+hull, wider ndarray float64 (2,) 1.5 -9
+cubic unfinished ndarray float64 (0,)
+   GradientEstimationWarning Gradient estimation did not converge, the results may be inaccurate
+cubic in space ValueError this mode of interpolation available only for 2-D data
+linear in space ndarray float64 (9,) 0.14383464 -2 -0.025125697 -2 -0.013451353 -0.034254774 0.023485075 0.31242259 0.16693667
+nearest in space ndarray float64 (9,) 0.29537944 -0.1279279 0.001932399 0.50885187 -0.1458986 -0.18265046 0.25541225 -0.75602296 0.25541225
+nearest in 5 dimensions ndarray float64 (9,) -0.061072078 0.066007995 0.001932399 0.85262071 0.674406 0.066007995 0.81235541 -0.13013462 -0.13013462
+nearest {'p': 1} ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+nearest {'distance_upper_bound': 0.05} ndarray float64 (9,) nan nan nan nan 0.81235541 nan nan nan -0.18265046
+nearest {'workers': -1} ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+nearest {'workers': 0} ValueError Invalid number of workers 0, must be -1 or > 0
+nearest {'foo': 1} TypeError KDTree.query() got an unexpected keyword argument 'foo'
+nearest, a box ndarray float64 (9,) -0.014562443 0.066007995 0.24118201 0.35155621 0.81235541 0.24118201 0.24118201 -0.061072078 0.0026786817
+nearest NaN ValueError 'x' must be finite, check for nan or inf values
+griddata linear ndarray float64 (9,) -0.037869517 7 7 0.46014127 0.70059688 7 7 7 7
+griddata rescaled linear ndarray float64 (9,) -0.037869517 nan nan 0.46014127 0.70059688 nan nan nan nan
+griddata in space linear ndarray float64 (9,) 0.14383464 nan -0.025125697 nan -0.013451353 -0.034254774 0.023485075 0.31242259 0.16693667
+griddata on a line linear ndarray float64 (5,) 7 0.42103682 0.28524679 0.05794847 7
+griddata on a line, columns linear ndarray complex128 (2, 1, 2) 0.29598482+0j 0+0.29598482j 0.27434569+0j 0+0.27434569j
+griddata cubic ndarray float64 (9,) -0.042688989 7 7 0.50113445 0.73456059 7 7 7 7
+griddata rescaled cubic ndarray float64 (9,) -0.042693997 nan nan 0.5011936 0.73457555 nan nan nan nan
+griddata in space cubic ValueError Unknown interpolation method 'cubic' for 3 dimensional data
+griddata on a line cubic ndarray float64 (5,) 7 -0.63407538 0.96701339 -0.065398451 7
+griddata on a line, columns cubic ndarray complex128 (2, 1, 2) -0.16354053+0j 0-0.16354053j 1.752734+0j 0+1.752734j
+griddata nearest ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+griddata rescaled nearest ndarray float64 (9,) -0.014562443 0.040333691 0.0026786817 0.35155621 0.81235541 0.0026786817 0.24118201 -0.017385588 -0.18265046
+griddata in space nearest ndarray float64 (9,) 0.29537944 -0.1279279 0.001932399 0.50885187 -0.1458986 -0.18265046 0.25541225 -0.75602296 0.25541225
+griddata on a line nearest ndarray float64 (5,) 0.79189527 0.56050197 0.28902735 0.039111263 0.21258802
+griddata on a line, columns nearest ndarray complex128 (2, 1, 2) 0.25526444+0j 0+0.25526444j 0.31244549+0j 0+0.31244549j
+griddata natural ValueError Unknown interpolation method 'natural' for 2 dimensional data
+griddata tolerance ValueError simplex_tolerance must be positive
+linear (5000,) -1408.8265 -0.9999265 0.97350213
+cubic (5000,) -1409.25641 -1.0001199 0.97373187
+nearest (5000,) -1407.59878 -0.9999994 0.97198708

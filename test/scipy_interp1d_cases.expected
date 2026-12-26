@@ -1,0 +1,65 @@
+zero (7,) float64 1 1 -2 0.5 3 2 4
+zero (2,) float64 1 4
+slinear (7,) float64 1 -0.2857142857 -2 2.722222222 3 0.8 4
+slinear (2,) float64 3.142857143 5.25
+quadratic (7,) float64 1 -1.604850967 -2 2.854421329 3 0.7704320939 4
+quadratic (2,) float64 9.738540551 8.297342409
+cubic (7,) float64 1 -2.373802145 -2 2.864123225 3 0.8658690374 4
+cubic (2,) float64 18.27698249 12.18810214
+0 (7,) float64 1 1 -2 0.5 3 2 4
+0 (2,) float64 1 4
+1 (7,) float64 1 -0.2857142857 -2 2.722222222 3 0.8 4
+1 (2,) float64 3.142857143 5.25
+2 (7,) float64 1 -1.604850967 -2 2.854421329 3 0.7704320939 4
+2 (2,) float64 9.738540551 8.297342409
+3 (7,) float64 1 -2.373802145 -2 2.864123225 3 0.8658690374 4
+3 (2,) float64 18.27698249 12.18810214
+4 (7,) float64 1 -2.65205224 -2 2.898646127 3 0.8954303819 4
+4 (2,) float64 24.06055782 14.8028215
+5 (7,) float64 1 -2.888699303 -2 2.900149393 3 0.9582294219 4
+5 (2,) float64 29.76189847 18.33112629
+zero (3,) float64 nan -2 nan
+zero (2, 2) float64 -9 -2 3 9
+zero ValueError A value (6
+zero (7,) float64 1 1 -2 0.5 3 2 4
+zero (2,) complex128 1 4 2 0.5
+zero (2, 2) float64 1 2 1 4
+zero (2, 1, 2) float64 1 1 2 4
+zero () float64 4
+zero (2,) float64 1 2
+zero (2,) float64 1 2
+zero (2,) float64 1 -2
+zero ValueError Expect x to not have duplicates
+zero ValueError A value (5
+quadratic (3,) float64 nan -0.1435097778 nan
+quadratic (2, 2) float64 -9 -0.1435097778 3.574744438 9
+quadratic ValueError A value (6
+quadratic (7,) float64 1 -1.604850967 -2 2.854421329 3 0.7704320939 4
+quadratic (2,) complex128 -1.604850967 0.002272935196 0.7704320939 -0.5317909064
+quadratic (2, 2) float64 -1.604850967 0.7704320939 4.207875887 2.513598653
+quadratic (2, 1, 2) float64 -1.604850967 4.207875887 0.7704320939 2.513598653
+quadratic () float64 6.25
+quadratic (2,) float64 nan nan
+quadratic (2,) float64 nan nan
+quadratic (2,) float64 -1.435064935 -0.4123376623
+quadratic ValueError Expect x to not have duplicates
+quadratic ValueError A value (5
+cubic (3,) float64 nan -0.1189822843 nan
+cubic (2, 2) float64 -9 -0.1189822843 3.595530577 9
+cubic ValueError A value (6
+cubic (7,) float64 1 -2.373802145 -2 2.864123225 3 0.8658690374 4
+cubic (2,) complex128 -2.373802145 -1.171648339 0.8658690374 -0.4573381662
+cubic (2, 2) float64 -2.373802145 0.8658690374 6.335403306 2.50040984
+cubic (2, 1, 2) float64 -2.373802145 6.335403306 0.8658690374 2.50040984
+cubic () float64 6.25
+cubic (2,) float64 nan nan
+cubic (2,) float64 nan nan
+cubic ValueError The number of derivatives at boundaries does not match: expected 1, got 0+0
+cubic ValueError Expect x to not have duplicates
+cubic ValueError A value (5
+long (5,) float64 0.009999834045 0.7749226158 -0.9775301156 0.445573435 0.4212090404
+a bool (2,) float64 -0.2857142857 0.8
+-1 ValueError Expect non-negative k
+4.0 NotImplementedError 4
+7 ValueError The number of derivatives at boundaries does not match: expected 1, got 0+0
+nan ValueError `x` array is all-nan

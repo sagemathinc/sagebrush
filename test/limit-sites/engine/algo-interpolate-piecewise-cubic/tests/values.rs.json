@@ -1,0 +1,12 @@
+{
+ "engine/algo-interpolate-piecewise-cubic/tests/values.rs :: constants_and_messages :: (Error::Spacing, \"the first or last step is too large beside its neighbour for a not-a-knot spline\"), (Error::Degree, \"polynomial degree not supported\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-piecewise-cubic/tests/values.rs :: constants_and_messages :: assert_eq!((MAX_LEN, AKIMA_TIE), (isize::MAX as usize / 8, 1e-9)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

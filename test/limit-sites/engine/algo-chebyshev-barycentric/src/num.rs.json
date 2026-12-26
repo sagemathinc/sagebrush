@@ -1,0 +1,12 @@
+{
+ "engine/algo-chebyshev-barycentric/src/num.rs :: scaling :: assert_eq!((exponent(tiny), exponent(1.0), exponent(-f64::MAX), exponent(f64::MIN_POSITIVE / 2.0)), (-1074, 0, 1023, -1023)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/num.rs :: scaling :: assert_eq!((ldexp(f64::MAX, 1), ldexp(-1.0, i64::MAX), ldexp(0.0, 5), ldexp(tiny, 2097)), (f64::INFINITY, f64::NEG_INFINITY, 0.0, pow2(1023))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

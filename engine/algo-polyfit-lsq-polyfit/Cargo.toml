@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-polyfit-lsq-polyfit"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+
+[lib]
+name = "lsq_polyfit"
+
+[features]
+default = ["std"]
+std = []
+
+[dev-dependencies]
+lsq_polyfit_check = { path = "../algo-polyfit-lsq-polyfit-check", package = "sagebrush-algos-polyfit-lsq-polyfit-check" }
+
+[lints]
+workspace = true

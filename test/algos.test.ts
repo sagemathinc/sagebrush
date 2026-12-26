@@ -254,11 +254,18 @@ sys.modules["_packs"] = None
 from scipy.cluster import hierarchy
 from scipy.optimize import differential_evolution
 from scipy.spatial.distance import cdist, pdist
+from scipy.interpolate import CubicSpline, griddata
 from sagebrush import kmeans, ml
-from scipy import optimize, differentiate
+from scipy import optimize, differentiate, interpolate
 import numpy as np
+from scipy.interpolate import *
+print(interp1d([0, 1], [0, 2])(0.5), hasattr(__import__("scipy.interpolate").interpolate, "KroghInterpolator"))
+print(round(float(CubicSpline([0, 1, 2, 3], [0, 1, 8, 27])(1.5)), 6))
 print(pdist([[0, 0], [3, 4]]).tolist(), cdist([[0]], [[3]], "sqeuclidean").tolist())
 Z = [[0.0, 1.0, 3.0, 2.0], [2.0, 3.0, 4.0, 3.0]]
+x = [float(i) for i in range(2100)]
+s = CubicSpline(x, x)
+print([round(float(v), 6) for v in (s(1.5), s.integrate(0, 300), s.antiderivative()(300.0))], PPoly([[1.0], [-1.0], [0.0]], [0.0, 1.0]).roots().tolist())
 from difflib import SequenceMatcher
 print(SequenceMatcher(None, [str(i) for i in range(15000)], [str(i) for i in range(1, 15001)]).get_matching_blocks()[0])
 print(hierarchy.is_valid_linkage(Z), hierarchy.is_monotonic(Z), hierarchy.num_obs_linkage(Z), hierarchy.to_mlab_linkage(Z).shape, hierarchy.to_tree(Z).count)
@@ -268,13 +275,41 @@ for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolut
           lambda: optimize.minimize(lambda x: x @ x, [1.0], method="TNC"), lambda: optimize.curve_fit(lambda x, a: a * x, [0.0, 1.0], [0.0, 2.0]), lambda: differentiate.derivative(np.exp, 1.0),
           lambda: ml.dbscan([[0.0]]), lambda: ml.hdbscan([[0.0], [1.0]]), lambda: ml.birch_tree(), lambda: ml.bisecting_kmeans([[0.0], [1.0]], 2, [0.1, 0.9]),
           lambda: ml.rand_score([0, 1], [0, 1]), lambda: ml.ranking_pairs([0, 1], [[1, 0], [0, 1]]),
-          lambda: ml.gaussian_mixture([[0.0], [1.0]])):
+          lambda: ml.gaussian_mixture([[0.0], [1.0]]),
+          lambda: interpolate.KroghInterpolator([0, 1], [1, 2]), lambda: interpolate.BarycentricInterpolator([0, 1]), lambda: interpolate.AAA([0.0, 1.0], [1.0, 2.0]),
+          lambda: interpolate.griddata([[0, 0], [1, 0], [0, 1]], [1, 2, 3], [[0.2, 0.2]]), lambda: interpolate.RBFInterpolator([[0.0], [1.0]], [0.0, 1.0]),
+          lambda: interpolate.pade([1.0, 1.0, 0.5], 1), lambda: RegularGridInterpolator(([0, 1],), [2, 3]), lambda: interpn(([0, 1],), [2, 3], [0.5])):
     try:
         f()
     except ImportError:
         print("ImportError")
 `], { encoding: "utf8" });
-  assert.equal(got, "[5.0] [[9.0]]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n" + "ImportError\n".repeat(18));
+  assert.equal(got, "1.0 True\n3.375\n[5.0] [[9.0]]\n[1.5, 45000.0, 45000.0] [0.0, 1.0]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n" + "ImportError\n".repeat(26));
+});
+
+// (from 100 points on their kernels are asked, but what the loops in Python can do needs none)
+test("without the packs scipy.interpolate does what it did before them; what needs a kernel says that it isn't there", () => {
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+import sys
+sys.modules["_algos"] = None
+sys.modules["_packs"] = None
+from scipy.interpolate import *
+import numpy as np
+x = np.arange(150) * .1
+y = np.sin(x + .1)
+closed = np.r_[y[:-1], y[0]]
+t = splrep(x, y)
+print(sproot(t).round(6).tolist(), len(splrep(x, y, s=.5)[0]), make_interp_spline(x, y)(1.05).round(8))
+print(len(splrep(x, closed, per=1)[0]), len(make_lsq_spline(x, y, [0]*4 + [5] + [x[-1]]*4).c), len(splprep([x, y], s=1)[0][0]))
+for f in (lambda: UnivariateSpline(x, y), lambda: make_smoothing_spline(x, y), lambda: splrep(x, closed, s=1, per=1),
+          lambda: make_interp_spline(x, closed, bc_type="periodic"), lambda: CubicSpline(x, y).roots(),
+          lambda: RectBivariateSpline(x, x, np.outer(y, y))):
+    try:
+        f()
+    except ImportError:
+        print("ImportError")
+`], { encoding: "utf8" });
+  assert.equal(got, "[3.041593, 6.183185, 9.324778, 12.466371] 13 0.9127637\n156 5 13\n" + "ImportError\n".repeat(6));
 });
 
 test("a call after smaller ones of other sizes: the idle instance's free pieces are not taken for one", () => {

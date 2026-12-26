@@ -1,0 +1,12 @@
+{
+ "engine/algo-chebyshev-barycentric/tests/derivatives.rs :: hermite_against_the_certificate :: assert!((0..n).all(|j| p.multiplicity(j) == Some(s[j])) && p.multiplicity(n).is_none() && p.multiplicity(usize::MAX).is_none()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/tests/derivatives.rs :: overflow_in_one_column :: let both: Vec<f64> = f.iter().enumerate().flat_map(|(i, f)| [*f, if i % 2 == 0 { f64::MAX } else { -f64::MAX }]).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

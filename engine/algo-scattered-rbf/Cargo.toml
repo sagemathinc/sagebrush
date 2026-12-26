@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-scattered-rbf"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Radial basis function interpolation and smoothing in d dimensions"
+
+[lib]
+name = "int_rbf"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[lints]
+workspace = true

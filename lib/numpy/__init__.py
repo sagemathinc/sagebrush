@@ -11041,6 +11041,20 @@ def polyder(p, m=1):
     return poly1d(val) if truepoly else val
 
 
+def _refit(vander, degrees, x, y, w, rcond, s, cov=False):
+    """A polynomial fit again, without the digits that a solution in doubles loses (lib/_packs/polyfit_lsq_polyfit.py), or None:
+    the singular values s say that it lost few (of a covariance: twice as many), or the kernel isn't there."""
+    # (a float32 basis has 7 digits to begin with, and singular values below 1e-7 are noise)
+    few = 1e-3 if s.dtype == float32 else 1e-4 if cov else 1e-7
+    if not (len(s) and s[-1] < few * s[0] or cov and x.dtype.kind == "c"):
+        return None
+    try:
+        from _packs.polyfit_lsq_polyfit import refit
+        return refit(vander, degrees, x, y, w, rcond, cov)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+
+
 def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
     order = int(deg) + 1
     # (+ 0.0: float32 stays float32, and its eps sets rcond)
@@ -11067,6 +11081,7 @@ def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
         if w.shape[0] != y.shape[0]:
             raise TypeError("expected w and y to have the same length")
         lhs *= w[:, newaxis]
+        rhs = y.copy()
         if rhs.ndim == 2:
             rhs *= w[:, newaxis]
         else:
@@ -11076,16 +11091,24 @@ def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
     lhs /= scale
     c, resids, rank, s = linalg.lstsq(lhs, rhs, rcond)
     c = (c.T / scale).T
+    better = _refit(vander, arange(order), x, y, w, rcond, s, not full and cov) if rank == order else None
+    if better:
+        c, resids, s = better[0][::-1], *better[1:3]
     if rank != order and not full:
         import warnings
         warnings.warn("Polyfit may be poorly conditioned", exceptions.RankWarning, stacklevel=2)
     if full:
         return c, resids, rank, s, rcond
     elif cov:
-        Vbase = linalg.inv(dot(lhs.T, lhs))
-        Vbase /= outer(scale, scale)
+        if better:
+            Vbase = better[3][::-1, ::-1]
+        else:
+            Vbase = linalg.inv(dot(lhs.T, lhs))
+            Vbase /= outer(scale, scale)
         if cov == "unscaled":
             fac = 1
+        elif better:
+            fac = better[4]
         else:
             if len(x) <= order:
                 raise ValueError("the number of data points must exceed order to scale the covariance matrix")

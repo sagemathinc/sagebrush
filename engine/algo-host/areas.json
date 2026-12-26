@@ -44,6 +44,8 @@
  "waves": "partial differential equations: elements and spectral methods",
  "approx": "polynomials and Taylor expansions",
  "roots": "roots of polynomials",
+ "rational": "rational approximation and interpolation",
+ "polyfit": "least-squares fits by polynomials",
  "chebyshev": "Chebyshev, minimax and rational approximation",
  "interpolate": "interpolation and splines",
  "scattered": "scattered data and the sphere",

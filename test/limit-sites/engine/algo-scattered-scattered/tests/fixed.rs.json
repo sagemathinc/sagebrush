@@ -1,0 +1,22 @@
+{
+ "engine/algo-scattered-scattered/tests/fixed.rs :: errors_in_words :: (Error::TooLarge, \"the triangulation or the result is too large\"), (Error::Memory, \"out of memory\"), (Error::Option(\"so\"), \"so\"), (Error::Interrupted, \"interrupted\"), (Error::Internal(\"so\"), \"internal error: so\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/fixed.rs :: options_and_limits :: assert_eq!((d.duplicates, d.rescale, d.max_cells, d.at_once, d.max_results), (Duplicates::First, false, 536_870_912, false, usize::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/fixed.rs :: options_and_limits :: fn options_and_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/fixed.rs :: options_and_limits :: let f = |max_results| Interp2::new(&P2, V2.as_flattened(), 2, &Options { max_results, ..Options::default() }, GO).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

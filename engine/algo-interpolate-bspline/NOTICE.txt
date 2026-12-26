@@ -1,0 +1,2 @@
+`_deBoor_D` and `norm_eq_lsq` of SciPy 1.18.0's `scipy/interpolate/src/__fitpack.cc` (BSD 3-Clause; `LICENSE-SCIPY.txt`), and
+`dgbtf2.f`, `dgbtrs.f`, `dpbtf2.f`, `dpbtrs.f` and `dtbsv.f` of LAPACK 3.12.0 (modified BSD; `LICENSE-LAPACK.txt`), rewritten in Rust.

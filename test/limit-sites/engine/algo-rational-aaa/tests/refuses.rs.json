@@ -1,0 +1,72 @@
+{
+ "engine/algo-rational-aaa/tests/refuses.rs :: a_pole_listed_twice_is_refused :: let fit = aaa(&x, &f, Options { mmax: 6, ..Options::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: a_zero_function_has_no_error :: let [max_error, relative_error, error_bound] = n; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: a_zero_function_has_no_error :: let r = FitReport { support: &[0], dropped: &[], points: &z[..1], values: &o[..1], weights: &[(1.0, 0.0)], tol: 1e-13, max_error, relative_error, error_bound, converged }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: an_infinite_error_only_out_of_range :: let fit = checked(&x, &f, Options { mmax: 1, ..Options::default() }, \"largest\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: an_infinite_error_only_out_of_range :: let r = FitReport { support: &fit.support, dropped: &[], points: &z, values: &v, weights: &w, tol: 1e-13, max_error: bad, relative_error: 2.0, error_bound: fit.error_bound, converged: false }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: broken_results_are_refused :: let fit = aaa(&x, &f, Options { mmax: 9, ..Options::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: broken_results_are_refused :: max_error: fit.max_error * (relative / fit.relative_error), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: each :: check_fit(&xs, &ys, &FitReport { support, dropped, points: &z, values: &v, weights: w, tol: o.tol, max_error, relative_error, error_bound, converged }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: each :: let [max_error, relative_error, error_bound] = n; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: each :: let n = [fit.max_error, fit.relative_error, fit.error_bound]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: every_number_counts :: each(&x, &y, Options { mmax, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: every_number_counts :: let real = |f: &dyn Fn(f64) -> f64, n: usize, mmax: usize| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: every_number_counts_complex :: each(&z, &f, Options { mmax: 5, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/refuses.rs :: which_part_of_an_error_at_rounding_level_is_refused :: max_error: fit.max_error * part, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

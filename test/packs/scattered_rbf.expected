@@ -1,0 +1,65 @@
+linear float64 (4,) -0.1915393 1.1333945 1.2671328 0.1410261
+  smoothing, degree 2 float64 (4,) -0.2136200 1.1234849 1.2600729 0.2025670
+  neighbors float64 (4,) -0.1856339 1.0879929 1.2264997 0.1478716
+thin_plate_spline float64 (4,) -0.2421568 1.1556452 1.2852106 0.1438395
+  smoothing, degree 2 float64 (4,) -0.2162205 1.1293966 1.2606093 0.1996702
+  neighbors float64 (4,) -0.2535190 1.1251792 1.2461193 0.1410566
+cubic float64 (4,) -0.2564622 1.1560436 1.2882167 0.1418397
+  smoothing, degree 2 float64 (4,) -0.2180569 1.1282017 1.2599326 0.2040623
+  neighbors float64 (4,) -0.2668390 1.1424685 1.2553263 0.1399328
+quintic float64 (4,) -0.2684886 1.1556114 1.2885244 0.1435585
+  smoothing, degree 2 float64 (4,) -0.2244927 1.1602617 1.2631149 0.1862415
+  neighbors float64 (4,) -0.2980017 1.1561844 1.2901934 0.1397561
+multiquadric float64 (4,) -0.2687607 1.1600288 1.2892390 0.1448968
+  smoothing, degree 2 float64 (4,) -0.2259975 1.1128282 1.2613150 0.2150346
+  neighbors float64 (4,) -0.2718185 1.1463244 1.2689439 0.1470667
+inverse_multiquadric float64 (4,) -0.2161531 1.1501861 1.2709359 0.1528229
+  smoothing, degree 2 float64 (4,) -0.2225098 1.1179636 1.2606172 0.2113420
+  neighbors float64 (4,) -0.2144274 1.1241278 1.2440756 0.1614293
+inverse_quadratic float64 (4,) -0.1082796 1.1317157 1.2425017 0.1585704
+  smoothing, degree 2 float64 (4,) -0.2189523 1.1256206 1.2604023 0.2052721
+  neighbors float64 (4,) -0.1565707 1.1088789 1.2297995 0.1655805
+gaussian float64 (4,) -0.0659150 1.1281472 1.2682134 0.1778619
+  smoothing, degree 2 float64 (4,) -0.2187218 1.1279578 1.2595447 0.2061245
+  neighbors float64 (4,) -0.2049501 1.1258471 1.2853480 0.1787220
+no polynomial float64 (4,) -0.2293308 1.0795919 1.2593087 0.1498701
+values of three axes float64 (4, 2, 3) 85.9821221 86.9821221 87.9821221 88.9821221 89.9821221 90.9821221
+complex complex128 (4,) -0.2332002+0.3225650j 1.1553894+2.6274311j 1.2695813+3.1735857j 0.1435213+0.0646937j
+complex64 complex128 (4,) -0.2421568+0.2948580j 1.1556453+2.6225198j 1.2852106+3.2554330j 0.1438395+0.0650186j
+float32 float64 (4,) -0.2421567 1.1556453 1.2852107 0.1438395
+lists, integers float64 (2,) 0.3937194 7.1546118
+read-only, strided float64 (4,) -0.2421568 1.1556452 1.2852106 0.1438395
+one point float64 (4,) 5.0000000 5.0000000 5.0000000 5.0000000
+nothing to evaluate float64 (0,) -
+no values float64 (4, 0) -
+30 coordinates float64 (2,) 0.3369553 0.3369553
+a copy float64 (4,) -0.2421568 1.1556452 1.2852106 0.1438395
+attributes (40, 2) (40, 2) (2,) 40 (40,) quintic 1.0 [[0, 0], [1, 0], [0, 1], [2, 0], [1, 1], [0, 2]] int64
+NaN value float64 (4, 2) nan -0.2421568 nan 1.1556452 nan 1.2852106
+NaN in x float64 (4,) nan 1.1556452 1.2852106 0.1438395
+infinity in x float64 (4,) 0.6904189 1.1281472 1.2682134 0.1778619
+NaN in x, neighbors ValueError 'x' must be finite, check for nan or inf values
+1-D y ValueError `y` must be a 2-dimensional array.
+d too short ValueError Expected the first axis of `d` to have length 40.
+smoothing's shape ValueError Expected `smoothing` to be a scalar or have shape (40,).
+degree -2 ValueError `degree` must be at least -1.
+too few points ValueError At least 45 data points are required when `degree` is 8 and the number of dimensions is 2.
+too few neighbors ValueError At least 3 data points are required when `degree` is 1 and the number of dimensions is 2.
+epsilon not a number ValueError could not convert string to float: 'q'
+1-D x ValueError `x` must be a 2-dimensional array.
+x with 3 columns ValueError Expected the second axis of `x` to have length 2.
+points on a line LinAlgError Singular matrix. The matrix of monomials evaluated at the data point coordinates does not have full column rank (2/3).
+points on a line, neighbors LinAlgError Singular matrix. The matrix of monomials evaluated at the data point coordinates does not have full column rank (2/3).
+Sagebrush
+equal points LinAlgError Singular matrix. Data points 0 and 40 are equal and have no smoothing.
+equal points, far away float64 (4,) -0.2535190 1.1251792 1.2461193 0.1410566
+equal points, near LinAlgError Singular matrix. Data points near an evaluation point are equal and have no smoothing.
+flat kernel LinAlgError Ill-conditioned matrix: rounding errors may change the interpolant at the data points by more than 1e-6 of the largest value. What may help: a larger `epsilon`, `smoothing` above 0, `neighbors` or another `kernel`.
+flat kernel on a line LinAlgError Ill-conditioned matrix: rounding errors may change the interpolant at the data points by more than 1e-6 of the largest value. What may help: a larger `epsilon`, `smoothing` above 0, `neighbors` or another `kernel`.
+degree too small NotImplementedError RBFInterpolator with `degree` below 1 is not in Sagebrush for the kernel 'thin_plate_spline': the interpolant may not be uniquely solvable
+no polynomial NotImplementedError RBFInterpolator with `degree` below 1 is not in Sagebrush for the kernel 'thin_plate_spline': the interpolant may not be uniquely solvable
+negative smoothing ValueError `smoothing` must not be negative.
+epsilon 0 LinAlgError Singular matrix. `epsilon` must be finite and not 0.
+NaN value, neighbors ValueError `d` must be finite if `neighbors` is given
+out of range OverflowError RBFInterpolator: the numbers leave the range of float64
+refused after the start: 0

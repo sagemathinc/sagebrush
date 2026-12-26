@@ -1,0 +1,79 @@
+rational 3 [] 3 True [(-0.317460317, 0.0), (-0.116959064, 0.0), (0.0, 0.0)]
+   [(-2.25, 0.0), (1.5, 0.0)] [(0.32, 0.0), (0.68, 0.0)] [(0.3, 0.0)]
+   residue of [(-2.25, 0.0)] is [(0.68, 0.0)]
+pair 3 [] 3 True [(0.047058824, 0.0), (0.047058824, 0.0), (0.1, 0.0)]
+   [(0.0, -0.2), (0.0, 0.2)] [(0.0, -0.1), (0.0, 0.1)] []
+   residue of [(0.0, -0.2)] is [(0.0, 0.1)]
+exp 6 [] 6 True [(0.40656966, 0.0), (0.548811636, 0.0), (0.740818221, 0.0)]
+spiral 3 [] 3 True [(-0.861904762, 0.0), (-0.566666667, 0.0), (-0.464102564, 0.0)]
+complex values 6 [] 6 True [(0.621609968, -0.78332691), (0.621609968, 0.78332691), (0.825335615, -0.564642473)]
+True 1.0 nan (0.64-0.48j)
+ndarray float64 () -0.5
+ndarray float64 () -2.0
+ndarray float64 (0,) []
+ndarray float64 (2, 0) [[], []]
+ndarray float64 (1, 2) [[-0.071429, -0.153846]]
+ndarray float64 () -0.5
+ndarray float64 (1,) [-2.0]
+ndarray complex128 () (0.1-0.3j)
+ndarray float64 () -2.0
+ndarray float64 (2, 2) [[-0.0, -2.0], [4.0, 2.0]]
+d d ['float64', 'float64', 'float64', 'float64', 'complex128', 'complex128', 'complex128', 'float64']
+f f ['float32', 'float32', 'float32', 'float32', 'complex64', 'complex64', 'complex64', 'float32']
+f d ['float64', 'float64', 'float64', 'float64', 'complex128', 'complex128', 'complex128', 'float64']
+F f ['complex64', 'complex64', 'complex64', 'float32', 'complex64', 'complex64', 'complex64', 'complex64']
+D d ['complex128', 'complex128', 'complex128', 'float64', 'complex128', 'complex128', 'complex128', 'complex128']
+i i ['float64', 'float64', 'float64', 'float64', 'complex128', 'complex128', 'complex128', 'float64']
+True True
+True
+[True, True, True, True]
+[1.] [2.] [1.] [0.] [] [] [] 2.0
+[2.] [1.] [1.] [0.] [] [] [] 1.0
+[-1.] [3.] [1.] [0.] [] [] [] 3.0
+[-1.] [-0.] [1.] [0.] [] [] [] 0.0
+{'max_terms': 1} 1 1 ['RuntimeWarning: AAA failed to converge within 1 iterations.']
+{'max_terms': np.int64(3)} 3 3 ['RuntimeWarning: AAA failed to converge within 3 iterations.']
+{'rtol': 0.001} 3 3 []
+{'rtol': inf} 1 1 []
+{'rtol': -1, 'max_terms': 4} 4 4 ['RuntimeWarning: AAA failed to converge within 4 iterations.']
+{'rtol': nan, 'max_terms': 4} 4 4 ['RuntimeWarning: AAA failed to converge within 4 iterations.']
+{'clean_up_tol': nan} 6 6 []
+{'clean_up_tol': -1} 6 6 []
+{'clean_up': 'no'} 6 6 []
+TypeError: AAA.__init__() takes 3 positional arguments but 4 were given
+TypeError: AAA.__init__() missing 1 required positional argument: 'y'
+ValueError: `x` be of size 2 but got size 3.
+ValueError: `y` must be 1-D.
+ValueError: `x` must be 1-D.
+ValueError: cannot reshape array of size 0 into shape (0,newaxis)
+ValueError: `y` must be 1-D.
+ValueError: `x` must be finite.
+ValueError: `x` must be finite.
+TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.
+TypeError: ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+TypeError: ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+ValueError: `max_terms` must be an integer value greater than or equal to one.
+TypeError: 'float' object cannot be interpreted as an integer
+TypeError: 'NoneType' object cannot be interpreted as an integer
+TypeError: expected a sequence of integers or a single integer, got 'True'
+ValueError: `max_terms` must be an integer value greater than or equal to one.
+ValueError: attempt to get argmax of an empty sequence
+True
+True
+True
+True
+True
+AttributeError
+True True
+True
+ours
+True
+True
+3 ['RuntimeWarning: AAA failed to converge within 3 iterations.']
+['RuntimeWarning: AAA failed to converge within 1 iterations.']
+2 100.0 0 [(0.0, 0.0)]
+True True True 1 True True True ((0, 0), [])
+True
+True
+ValueError: AAA: two points are too close together for the size of the points
+refused halfway: 0

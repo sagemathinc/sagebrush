@@ -1,0 +1,32 @@
+{
+ "engine/algo-chebyshev-barycentric/src/taylor.rs :: both_nodes_are_uncertain :: let d = crate::Lagrange::new(nodes, &f, 1, u64::MAX, &mut || false).unwrap().derivatives(&at, 1, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/taylor.rs :: both_nodes_are_uncertain :: let nodes = Nodes::family(crate::Family::Equispaced, 9, 1.0, 1.0 + 16.0 * U, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/taylor.rs :: both_nodes_are_uncertain :: let row = nodes.matrix(u64::MAX, &mut || false).unwrap().entries[9 * m..][..9].to_vec(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/taylor.rs :: uncertainty_counts_with_every_division :: let bound = |nodes| crate::Lagrange::new(nodes, &f, 1, u64::MAX, &mut || false).unwrap().derivatives(&at, 8, u64::MAX, &mut || false).unwrap().bounds[8]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/taylor.rs :: uncertainty_counts_with_every_division :: let closed = Nodes::family(crate::Family::Equispaced, 9, 1.0, 1.0 + 16.0 * U, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/taylor.rs :: uncertainty_counts_with_every_division :: let plain = Nodes::new(&closed.x, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

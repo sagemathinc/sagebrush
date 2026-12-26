@@ -1,0 +1,12 @@
+{
+ "engine/algos-rational/src/aaa.rs :: clean :: let options = Options { tol, mmax: 1, clean_up: Some(clean_up) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-rational/src/aaa.rs :: fit :: let options = Options { tol, mmax: most as usize, clean_up: (!clean.is_nan()).then_some(clean) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

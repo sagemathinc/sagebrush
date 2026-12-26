@@ -1,0 +1,12 @@
+{
+ "engine/algos-interpolate/src/bspline.rs :: unsupported :: fn unsupported(d: &Design, weights: &[f64], polls: &mut Polls) -> Result<Option<usize>, i32> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-interpolate/src/bspline.rs :: unsupported :: if let Some(i) = unsupported(&d, &weights, &mut polls)? { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

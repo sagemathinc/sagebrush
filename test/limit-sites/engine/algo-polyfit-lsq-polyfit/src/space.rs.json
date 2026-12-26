@@ -1,0 +1,12 @@
+{
+ "engine/algo-polyfit-lsq-polyfit/src/space.rs :: most :: pub(crate) fn most(v: impl Iterator<Item = f64>) -> f64 { v.fold(f64::NEG_INFINITY, f64::max) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polyfit-lsq-polyfit/src/space.rs :: new :: sp.rho = sum.iter().zip(&most).enumerate().map(|(j, (s, x))| { let r = (s * m as f64 / even as f64 + x).sqrt() * SHADOW + (j + 1) as f64 * pow2(-101); if r.is_finite() { r } else { f64::MAX } }).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

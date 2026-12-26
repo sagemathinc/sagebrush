@@ -1,0 +1,27 @@
+{
+ "engine/algo-scattered-rbf/tests/rbf.rs :: cancel_everywhere :: assert!(run(usize::MAX).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/rbf.rs :: interpolates_smooths_and_reproduces :: close(&f.eval(&x, NEVER).unwrap(), &y, f.report().residual + 1e-14); // (max |y| < 1 here) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/rbf.rs :: nothing_panics :: let odd = [0.0, -0.0, 1.0, -1.0, 1e-320, 5e-324, 1e-160, 1e160, 1e300, f64::MAX, -f64::MAX, f64::MIN_POSITIVE, 1.0 + f64::EPSILON, 2f64.powi(1000), f64::NAN, f64::INFINITY]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/rbf.rs :: refusals :: assert_eq!(err(&x, 2, &y, 0.0, opt(Kernel::Quintic, 1.0, Some(i32::MAX))), Error::TooFewPoints { needed: None }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/rbf.rs :: refusals :: assert_eq!(l(usize::MAX), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

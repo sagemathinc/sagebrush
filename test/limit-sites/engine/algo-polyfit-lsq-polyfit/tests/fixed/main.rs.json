@@ -1,0 +1,12 @@
+{
+ "engine/algo-polyfit-lsq-polyfit/tests/fixed/main.rs :: too_large :: for n in [n, n - 1, usize::MAX] { e(numpy_polyfit(&X, &Y1, 1, n, &o, GO).map(|_| ())); e(numpy_series_fit(Basis::Power, &X, &Y1, 1, &[n], None, None, &o, GO).map(|_| ())); e(matlab_polyfit(&X, &Y1, n, false, RankDeficient::Basic, GO).map(|_| ())); e(orth_fit(&X, &Y1, None, n, GO).map(|_| ())); } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polyfit-lsq-polyfit/tests/fixed/main.rs :: too_large :: let e = |r: Result<(), Error>| assert_eq!(r, Err(Error::TooLarge)); let o = Options::default(); let n = isize::MAX as usize / 8; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

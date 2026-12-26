@@ -1,0 +1,12 @@
+{
+ "engine/algo-scattered-scattered/tests/kept.rs :: numbers_of_others_are_an_error_and_no_panic :: assert!(bad(&|k| k.cells[0][1] = u32::MAX) && bad(&|k| k.across[2][0] = 1 << 20) && bad(&|k| k.across.truncate(3)) && bad(&|k| k.finite = 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/kept.rs :: room_taken_at_once :: let make = |max_cells| Interp2::triangulate(&p, &Options { max_cells, at_once: true, ..Options::default() }, GO); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

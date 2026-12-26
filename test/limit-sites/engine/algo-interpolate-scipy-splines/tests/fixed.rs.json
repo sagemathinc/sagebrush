@@ -1,0 +1,22 @@
+{
+ "engine/algo-interpolate-scipy-splines/tests/fixed.rs :: curves :: same(rep(&FitOptions { smoothing: Some(0.01), max_knots: Some(11), ..o }), SCIPY_REP_NEST_T, SCIPY_REP_NEST, REF_REP_NEST, Status::KnotLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/fixed.rs :: grids :: let short = rect_bivariate(IN_GX, IN_GY, IN_GZ, &GridOptions { maxit: 1, ..o(2, 2, 0.15) }, go!()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/fixed.rs :: scattered :: fit(l, SCIPY_SURF_LIMIT_TX, SCIPY_SURF_LIMIT_TY, SCIPY_SURF_LIMIT, REF_SURF_LIMIT, Status::KnotLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/fixed.rs :: scattered :: let l = SurfaceOptions { degrees: (1, 1), smoothing: Some(0.01), max_knots: Some((5, 5)), ..o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
