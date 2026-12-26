@@ -10,7 +10,8 @@
 //   - a yes given to another account in this browser counts for nothing; an error of the site's changes nothing;
 //   - a chat Claude in the browser was in never goes to the scripted demo once the account may not: nothing is sent, what
 //     waits stays, and it goes on with a yes, for the same account; Try again asks anew, also who is signed in;
-//   - what was written to the demo stays the demo's when a yes comes later; an open chooser goes with a no;
+//   - what was written before a yes comes is answered by nobody: it stays in the box till the person sends it; an open
+//     chooser goes with a no;
 //   - a message that waited as the page was loaded again is said to be not sent, with Send and Remove, none goes ahead of it;
 //   - another account signed in, or nobody, as this page or its frame hears of it: nothing goes on, and nothing waiting goes;
 //   - from a click on Sign out on, in this tab or another, nothing begins and nothing is sent till the site has said who is
@@ -143,7 +144,7 @@ try {
     return { ...at, ...o };
   };
   const all = (o) => o.button && /Choose an agent/.test(o.who) && JSON.stringify(o.cards.slice(0, 2)) === JSON.stringify(["Claude", "Codex"]) && o.open;
-  const nothing = (o) => !o.button && !/Choose an agent|in your browser/.test(o.who) && o.cards.length === 0 && o.popover && o.open;
+  const nothing = (o) => !o.button && !/Claude|Codex|in your browser/.test(o.who) && o.cards.length === 0 && o.popover && o.open;
   const tokenAsks = () => site.asked.filter((a) => / \/api\/relay\/token$/.test(a));
 
   // ---- one that may not: not a word of it, on either site
@@ -556,26 +557,27 @@ try {
   ok("LO-sign-out-asked", !(await ev(BUTTON)) && await ev(`localStorage.getItem("sb-linux-may") === null`), "a yes to what was asked before a sign-out began: it counts for nothing, and isn't kept", await ev(`localStorage.getItem("sb-linux-may")`));
   await ev(`(localStorage.removeItem("sb-hosts-leaving"), true)`);
   signIn("a"); site.out = { ms: 0, ok: true, held: null };
-  // ---- a yes that comes late: what was written to the demo is answered by it, also what waits there
-  await ev(`(localStorage.setItem("lp-agent", "claude"), true)`);
-  for (const how of ["as it ends", "stopped"]) {
-    await ev(`(localStorage.removeItem("sb-linux-may"), true)`);
+  // ---- a yes that comes late: what was written before it was answered by nobody, and is the person's to send
+  for (const last of ["claude", null]) {
+    await ev(`(localStorage.removeItem("sb-linux-may"), ${last ? `localStorage.setItem("lp-agent", "${last}")` : `localStorage.removeItem("lp-agent")`}, true)`);
     site.hold = new Promise((r) => (release = r));
     const t = `t=late${++loads}`; site.asked.length = 0;
     await send("Page.navigate", { url: `${PROD}/agents/?speed=1&ui=next&chat&${t}` });
     if (!(await until(`location.search.endsWith('${t}') && ${READY}`, 30000))) throw new Error("the page wasn't drawn: a late yes");
     await sleep(1200); await newChat();
-    await say("show me the demo"); await say("queued for demo", "send-now");
-    const d0 = await chat();
+    await say("before the yes");
+    const d0 = await chat(), how = last ? "Claude the last one used here" : "none used here yet";
+    ok("LO-late", !d0.demo && d0.turns === 0 && !d0.busy && d0.box === "before the yes" && /Choose an agent/.test(d0.who), `sent before the site has said yes (${how}): nobody answers, and it stays in the box`, d0);
     release(); site.hold = null;
-    await until(BUTTON, 5000); await sleep(300);
+    await until(BUTTON, 5000); await sleep(1500);
     const d1 = await chat();
-    if (how === "stopped") await ev(`(document.getElementById("stop").click(), true)`);
-    ok("LO-late", d0.demo && d0.busy && /queued for demo\s+Queued/.test(d0.log) && /scripted demo/.test(d1.who), `a yes while the demo answers, another message waiting for it (${how}): the chat is still the demo's`, { d1, d0 });
-    const quiet = await until(`!/Queued/.test(document.getElementById("log").innerText) && document.getElementById("stop").hidden`, 60000);
-    ok("LO-late-went", quiet && !said().length && !site.asked.some((a) => a.includes("/linux/frame")), "...it answers what waits there too, and nothing goes to Claude", { said: said(), frames: site.asked.filter((a) => a.includes("/linux/frame")), end: await chat() });
-    const d2 = await chat();
-    ok("LO-late-after", (d2.log.match(/scripted|canned/gi) ?? []).length >= 1 && await until(`/in your browser/.test(document.getElementById('who').textContent)`, 3000), "...then the chat says who answers next", d2);
+    ok("LO-late-kept", d1.box === "before the yes" && d1.turns === 0 && !said().length && !site.asked.some((a) => a.includes("/linux/frame")), "...it is there still as the yes comes, and nothing goes by itself", { d1, said: said() });
+    await ev(`(document.getElementById("send").click(), true)`);
+    if (last) ok("LO-late-sent", await until(`document.getElementById("log").innerText.includes("frame: before the yes")`, 5000) && said().join() === "before the yes", "...Send: it goes to Claude, once", { said: said(), now: await chat() });
+    else {
+      ok("LO-late-asks", await until(`document.querySelectorAll('.lp-dlg .lp-agent').length === 3`, 3000) && !said().length, "...Send asks which agent", await chat());
+      await ev(`([...document.querySelectorAll('.lp-dlg button')].find((b) => b.textContent === 'Cancel')?.click(), true)`);
+    }
   }
   await ev(`(localStorage.removeItem("lp-agent"), true)`);
   // ---- an agent chosen, and nothing sent yet, as the no comes

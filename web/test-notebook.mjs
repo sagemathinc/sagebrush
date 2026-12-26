@@ -54,7 +54,8 @@ async function runAndStop(code, ms) {
   return ev("[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1).querySelector('.out').textContent");
 }
 try {
-  await send("Page.navigate", { url });
+  // (Markdown is written in the plain box here; the Markdown editor has a suite of its own, notebook/test-md-editor.mjs)
+  await send("Page.navigate", { url: `${url}?editor=plain` });
   await ready();
   await until("document.querySelectorAll('.cell').length > 0");
   ok((await ev("document.querySelector('#nbname').value")) === "Welcome", "fresh profile opens the Welcome notebook");
