@@ -5629,6 +5629,10 @@ async function s5SidebarLine() {
   const line = W.sidebarLine({ state: "offline", waiting: 2 }, now, { waiting: 3, stopped: 1 });
   check(line === "Offline: 2 changes and edits in 3 notebooks wait · 1 notebook can't sync" && W.sidebarLine({ state: "off", used: true }, now, { waiting: 3, stopped: 1 }) === "Sync off", "sidebar line: the notebooks' words while on, none when off: " + J(line));
   let state = "offline", reads = 0, answer = { ids: ["n1", "n2", "n3"], over: false };
+  const nbLine = (nb) => W.sidebarLine({ state: "synced", lastSynced: now }, now, nb), at = { waiting: 0, stopped: 0 };
+  const words = [nbLine({ ...at, waiting: 3, full: 1 }), nbLine({ ...at, behind: 1 }), nbLine({ ...at, behind: 2, unsure: 1 }), nbLine({ ...at, unsure: 1 }), nbLine({ ...at, waiting: 1, behind: 1 }), nbLine({ ...at, stopped: 1 }), nbLine({ ...at, unknown: true })];
+  check(J(words) === J(["Storage full: edits in 3 notebooks wait", "Edits made on another device before encryption aren't here yet. Open Sagebrush there once.", "Edits made on another device before encryption aren't here yet (2 notebooks). Open Sagebrush there once.", "Edits made on another device before encryption may not be here yet. Open Sagebrush there once.", "Syncing edits in 1 notebook…", "1 notebook can't sync · the rest synced · just now", "Notebooks not checked · files synced just now"]), "sidebar line: notebooks the server has no room for, and those that lack, or may lack, another device's edits: never Synced alone: " + J(words));
+  check(W.sidebarTitle({ state: "synced" }, { ...at, behind: 1 }).startsWith(words[1]) && /storage is full/.test(W.sidebarTitle({ state: "synced" }, { ...at, waiting: 1, full: 1 })) && W.sidebarTitle({ state: "synced" }, at) === undefined && /^1 notebook can't sync/.test(W.sidebarTitle({ state: "synced" }, { ...at, stopped: 1, behind: 1 })) && /isn't known/.test(W.sidebarTitle({ state: "synced" }, { ...at, unknown: true })), "sidebar line: its tooltip has the whole of it, as the line is cut short there");
   const fake = { view: () => ({ s: { state } }), stoppedDocs: () => ["n3"] };
   const read = async () => { reads++; if (answer === "fail") throw new Error("x"); return answer; };
   const r = {};
@@ -5638,6 +5642,14 @@ async function s5SidebarLine() {
   answer = "fail"; r.failed = await W.readNotebooks(fake, read);
   r.none = await W.readNotebooks({ view: () => ({ s: { state: "synced" } }), stoppedDocs: () => [] }, read);
   check(J(r.offline) === J({ waiting: 2, stopped: 1 }) && J(r.synced) === J({ waiting: 0, stopped: 1 }) && r.syncedReads === 0 && J(r.over) === J({ waiting: 0, stopped: 1, unknown: true }) && J(r.failed) === J({ waiting: 0, stopped: 1, unknown: true }) && r.none === undefined, "readNotebooks: offline counted less the stopped; synced reads nothing, the stopped said; over and failed unknown; nothing to say, none: " + J(r));
+  // (on a page that syncs notebooks' contents, synced is Files alone: the notebooks still going up are read, and said)
+  state = "synced"; answer = { ids: ["n1", "n3"], over: false };
+  let place;
+  const page = { ...fake, docPlace: () => "acct:1" }, read2 = async (p) => { place = p; return answer; };
+  const busy = await W.readNotebooks(page, read2), says = W.sidebarLine({ state: "synced", lastSynced: now }, now, busy);
+  answer = { ids: ["n3"], over: false };
+  const done = W.sidebarLine({ state: "synced", lastSynced: now }, now, await W.readNotebooks(page, read2));
+  check(place === "acct:1" && says === "1 notebook can't sync · Syncing edits in 1 notebook…" && done === "1 notebook can't sync · the rest synced · just now", "sidebar line: Files synced, notebooks still going up: not Synced until they are: " + J([says, done]));
   // (the Files sidebar, mounted: its line reads the owner's view and the notebooks; a stopped notebook is said there)
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "e"));
@@ -5707,7 +5719,7 @@ async function s5Notebooks() {
     off: W.foot({ state: "off" }, now, 1, { waiting: 1, stopped: 1 }),
     before: W.foot({ state: "offline", waiting: 1 }, now),
   };
-  check(words.both === "Offline: 2 changes and edits in 3 notebooks wait" && words.one === "Offline: edits in 1 notebook wait" && words.unknown === "Offline: 2 changes and notebook edits wait" && words.none === "Offline: 0 changes wait" && words.syncing === "Syncing 1 change and edits in 2 notebooks…" && words.stopped === "Synced · 1 notebook can't sync" && words.all === `Offline: 1 change and edits in 1 notebook wait · 2 notebooks can't sync · 2 changes couldn't sync (see "the server refused" below)` && words.off === "Sync off" && words.before === "Offline: 1 change wait" && !/patch/.test(J(words)), "notebooks: the foot's words: " + J(words));
+  check(words.both === "Offline: 2 changes and edits in 3 notebooks wait" && words.one === "Offline: edits in 1 notebook wait" && words.unknown === "Offline: 2 changes and notebook edits wait" && words.none === "Offline: 0 changes wait" && words.syncing === "Syncing 1 change and edits in 2 notebooks…" && words.stopped === "1 notebook can't sync · the rest synced" && words.all === `Offline: 1 change and edits in 1 notebook wait · 2 notebooks can't sync · 2 changes couldn't sync (see "the server refused" below)` && words.off === "Sync off" && words.before === "Offline: 1 change wait" && !/patch/.test(J(words)), "notebooks: the foot's words: " + J(words));
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "e"));
   const owner = W.SyncOwner.of(w), view = owner.view, stoppedDocs = owner.stoppedDocs;
@@ -5738,7 +5750,7 @@ async function s5Notebooks() {
     const over = await drawn("offline");
     answer = "fail";
     const failed = await drawn("offline");
-    check(off1 === "Sync is on: Offline: 2 changes and edits in 2 notebooks wait · 1 notebook can't sync" && r1 >= 1 && syn === "Sync is on: Synced · 1 notebook can't sync" && r2 === r1 && over === "Sync is on: Offline: 2 changes and notebook edits wait · 1 notebook can't sync" && failed === over, "notebooks: the panel's foot: offline counted less the stopped, synced read nothing, over and failed say \"notebook edits\": " + J({ off1, syn, over, failed, reads: [r1, r2] }));
+    check(off1 === "Sync is on: Offline: 2 changes and edits in 2 notebooks wait · 1 notebook can't sync" && r1 >= 1 && syn === "Sync is on: 1 notebook can't sync · the rest synced" && r2 === r1 && over === "Sync is on: Offline: 2 changes and notebook edits wait · 1 notebook can't sync" && failed === over, "notebooks: the panel's foot: offline counted less the stopped, synced read nothing, over and failed say \"notebook edits\": " + J({ off1, syn, over, failed, reads: [r1, r2] }));
   } finally {
     owner.view = view;
     owner.stoppedDocs = stoppedDocs;
@@ -7719,6 +7731,8 @@ async function trashReadBefore(off, phase, tries = 5) {
       // (nothing changed: the move was past that step before it could be set.  Once more, then)
       if (at === null && tries > 1) return await trashReadBefore(off, phase, tries - 1);
       const now = await filesHere(b);
+      // (step "pass" is about a file of the folder.  It was in Trash already, or refused: the other one is there, and once more)
+      if (phase === "pass" && at === "/other.txt" && now[at] === "mine, since" && tries > 1) return await trashReadBefore(off, phase, tries - 1);
       check(at !== null && (phase !== "pass" || at === "/big/3.txt") && now[at] === "mine, since", `${what}: what was changed since is where it was: ` + J([at, now[at], await live()]));
       // (nothing of the move is left behind: another large one is made)
       await b.mkdir("/other folder");
@@ -11198,6 +11212,82 @@ async function sealedRefusedEdit() {
   }
 }
 
+async function sealedRefusedHeld() {
+  // (edits past the bound for versions kept here: the newest waits for the one before it, and what each was made from is known
+  // when one before it is refused, so the last one is the file on both devices, with no copy)
+  const cap = W.PINS.capBytes;
+  for (const [how, saves, nth, last] of [
+    // (the third has the text the refused first had, and goes up: the last one is made from it)
+    ["the same text saved again", ["x", "two", "x", "last"], 0, "last"],
+    // (the last is the first again, which is up: the third is made from that one, not from the last)
+    ["back to the version before", ["first", "two", "three", "first"], 1, "first"],
+  ]) {
+    const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = `sealed, a refused edit, the newest one held, ${how}`, p = "/f.txt";
+    await f.provider.chain(true);
+    let a = viewClient(wa, sealedWith(f));
+    const b = viewClient(wb, sealedWith(f, pb)), both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
+    await ctl("set", { set: { serverNotices: true } });
+    try {
+      await wa.create(p, { content: "original" });
+      // (the third's text is up already, in a file of its own, for no version of it is kept here)
+      await wa.create("/k.txt", { content: saves[2] });
+      check(await until(async () => (await contentOf(wb, p)) === "original" && (await contentOf(wb, "/k.txt")) === saves[2] && (await both()), 15_000), `${t}: (there on both)`);
+      const ns = nsOf(a), n = await metaGet(wa.ws, `sync:${ns}:dseq`);
+      await stop(a);
+      const ob = new W.Outbox(wa, await W.switchTo(wa, ns));
+      for (const [i, text] of saves.entries()) {
+        if (i === saves.length - 1) W.PINS.capBytes = 0;
+        await wa.write(p, text);
+        await ob.scan();
+      }
+      W.PINS.capBytes = cap;
+      const recs = await ob.records(), st = (await all(wa.ws, "pending")).find((x) => x.id === recs[0].id)?.byNs?.[ns];
+      check(recs.length === 3 && st?.held === true, `${t}: (three to go up, the last held): ` + J([recs.map((r) => r.op.op), st]));
+      await ctl("refuseSealed", { dseq: n + nth, code: "invalid" });
+      a = viewClient(wa, sealedWith(f));
+      check(await until(async () => (await contentOf(wb, p)) === last && (await contentOf(wa, p)) === last && (await outbox(wa)) === 0 && (await both()), 20_000), `${t}: the last on both: ` + J([await contentOf(wa, p), await contentOf(wb, p), a.status]));
+      const names = await Promise.all([wa, wb].map(async (w) => (await w.list("/")).map((e) => e.path).sort().join()));
+      check(names.every((x) => x === "/f.txt,/k.txt"), `${t}: no copy: ` + J(names));
+      const up = (await serverOps(wa)).mine.filter((o) => o.dseq >= n).map((o) => o.dseq - n);
+      check(up.length === 3 && !up.includes(nth), `${t}: (all but the refused one went up): ` + J(up));
+    } finally {
+      W.PINS.capBytes = cap;
+      await ctl("refuseSealed", { dseq: -1, code: "invalid" });
+      await ctl("set", { set: { serverNotices: false } });
+      await stop(a);
+      await stop(b);
+    }
+  }
+}
+
+async function sealedAddressLate() {
+  // (where a file's contents are comes with the log's page, which may be kept just between a download's look for it and its
+  // look whether the log is read: looked for once more, and downloaded)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed, a download as its page is kept";
+  await f.provider.chain(true);
+  const a = viewClient(wa, sealedWith(f)), b = viewClient(wb, sealedWith(f, pb)), get = b.metaGet;
+  let looked = 0, there = false, between = 0;
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b)), 15_000), `${t}: (both synced)`);
+    b.metaGet = async function (k) {
+      if (/:addr:/.test(k) && !there) { looked++; return undefined; }
+      const v = await get.call(this, k), c = this.conn;
+      // (all of the log read, and no rebuild: from here on it is there)
+      if (/:rebuild$/.test(k) && looked && !there && c && !v && !c.rebuilding && !c.discover && !this.unread(c) && this.cursor >= c.target) { there = true; between++; }
+      return v;
+    };
+    await wa.create("/f.txt", { content: "its text" });
+    check(await until(async () => (await contentOf(wb, "/f.txt").catch(() => undefined)) === "its text" && (await settled(wb, b)), 15_000), `${t}: downloaded: ` + J([looked, between, b.status, await refusedOf(wb, b)]));
+    check(looked > 0 && between === 1, `${t}: (it came between the two looks): ` + J([looked, between]));
+  } finally {
+    delete b.metaGet;
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
 async function sealedRefusedTwice() {
   // (the same content saved twice with another between, as an undo does, and some of it refused: each later edit is made from
   // the one before it, so the last one is the file on both devices, with no copy)
@@ -12068,13 +12158,17 @@ async function editInRemovedFolder() {
   }
 }
 
-async function editInReusedFolder() {
+async function editInReusedFolder(kitOf) {
   // (the same, where the folder's path was used by others too: the save goes with its own folder, never with another that was at
   // that path, and costs the same whatever Trash holds)
-  const t0 = "a save in a folder removed elsewhere";
+  // (`kitOf`: the sealing kit's fixture: the same with encryption, only the saves a rebuild finds)
+  const t0 = "a save in a folder removed elsewhere" + (kitOf ? ", encrypted" : "");
+  let kit, keysB;
+  const e2e = (keys) => (kitOf ? { e2e: { keys, kit } } : {});
   const setUp = async (t, before) => {
-    await account();
-    const wa = await fresh(), wb = await fresh(), a = viewClient(wa), b = viewClient(wb);
+    const id = await account(), f = await kitOf?.(id);
+    if (f) { kit = f.kit; keysB = await f.device(); await f.provider.chain(true); }
+    const wa = await fresh(), wb = await fresh(), a = viewClient(wa, e2e(f?.provider)), b = viewClient(wb, e2e(keysB));
     await ctl("set", { set: { serverNotices: true } });
     const both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
     check(await until(both), `${t}: both synced`);
@@ -12096,21 +12190,28 @@ async function editInReusedFolder() {
   };
   // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
   // reads the log again and sends what it has as new)
-  const again = async (w) => {
+  const again = async (w, held = false, n = 2) => {
     const nm = names(), had = await W.Workspace.open(nm);
     had.close();
     await new Promise((ok, no) => { const q = indexedDB.open(nm.name); q.onsuccess = () => { const db = q.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(w.device, "device"); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => no(tx.error); }; q.onerror = () => no(q.error); });
-    const w2 = await W.Workspace.open(nm), c = viewClient(w2);
+    const w2 = await W.Workspace.open(nm), c = viewClient(w2, e2e(keysB));
     used.push(w2);
     try {
       check(await until(() => settled(w2, c), 20_000), `${t0}: (the copy synced)`);
-      for (const d of ["/z1", "/z2"]) await w2.mkdir(d);
+      for (const d of ["/z1", "/z2"].slice(0, n)) await w2.mkdir(d);
       check(await until(() => settled(w2, c), 20_000), `${t0}: (its two changes up)`);
     } finally { await stop(c); w2.close(); }
-    return viewClient(w);
+    if (!held) return viewClient(w, e2e(keysB));
+    const max = W.OUTBOX.maxRecords;
+    W.OUTBOX.maxRecords = 0;
+    try {
+      const b = viewClient(w, e2e(keysB));
+      check(await until(() => b.stats.rebuildPasses > 0 && b.stats.rebuildDoneAt > 0, 20_000), `${t0}: (rebuilt, nothing looked at before) ` + J(b.status));
+      return b;
+    } finally { W.OUTBOX.maxRecords = max; }
   };
 
-  for (const rebuild of [false, true]) {
+  for (const rebuild of kitOf ? [] : [false, true]) {
     const r = rebuild ? ", then a rebuild" : "";
     {
       const t = `${t0}, an older folder of its path in Trash, its own deleted for good${r}`;
@@ -12132,7 +12233,7 @@ async function editInReusedFolder() {
         check(!!op.after && op.after.parent === null, `${t}: the save names no folder, its own is gone for good: ` + J([op.after, x.own]));
         await stop(x.b);
         await ctl("set", { set: { fakeHttp: [] } });
-        b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+        b2 = rebuild ? await again(x.wb) : viewClient(x.wb, e2e(keysB));
         await end(x, b2, t);
         if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
         for (const w of [x.wa, x.wb]) {
@@ -12162,7 +12263,7 @@ async function editInReusedFolder() {
         check(op.after?.parent === x.own.c, `${t}: the save names its own folder: ` + J([op.after, x.own, other]));
         await x.wa.restore((await inTrash(x.wa, other.b)).path);
         await ctl("set", { set: { fakeHttp: [] } });
-        b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+        b2 = rebuild ? await again(x.wb) : viewClient(x.wb, e2e(keysB));
         await end(x, b2, t);
         if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
         for (const w of [x.wa, x.wb]) {
@@ -12182,8 +12283,8 @@ async function editInReusedFolder() {
     ["then renamed here", { own: true }, "d"],
     ["that one deleted for good here after the save", { drop: true }, null],
     ["that one deleted for good on both before the save", { gone: true }, null],
-  ]) for (const rebuild of act.drop ? [true] : [true, false]) {
-    const t = `${t0}, its file moved there by the other device, ${how}${rebuild ? ", then a rebuild" : ""}`, x = await setUp(t);
+  ].filter(([, act]) => !kitOf || act.own)) for (const rebuild of act.own ? ["queued before it", "queued after it", false] : act.drop ? [true] : [true, false]) {
+    const t = `${t0}, its file moved there by the other device, ${how}${rebuild ? ", then a rebuild" + (act.own ? ", the save " + rebuild : "") : ""}`, x = await setUp(t);
     let b2 = x.b, at = "/d/e.txt", dir = "/d";
     try {
       await x.wa.mkdir("/d");
@@ -12207,17 +12308,49 @@ async function editInReusedFolder() {
       if (act.empty) { await x.wb.remove("/b/c"); await x.wb.emptyTrash([(await inTrash(x.wb, x.own.c)).path]); }
       if (act.drop) await x.wb.emptyTrash([(await inTrash(x.wb, to)).path]);
       await ctl("set", { set: { fakeHttp: [] } });
-      b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+      // (in the queue as the rebuild begins, after two whose numbers are taken by then; or not looked at until it is done)
+      if (rebuild === "queued before it") {
+        const out = new W.Outbox(x.wb, await W.switchTo(x.wb, nsOf(x.b)));
+        out.sealing = !!kitOf;
+        await out.scan();
+        check(J((await all(x.wb.ws, "outbox")).map((r) => r.op.op)) === J(["write", "rename", "write"]), `${t}: (queued)`);
+      }
+      b2 = rebuild ? await again(x.wb, rebuild === "queued after it") : viewClient(x.wb, e2e(keysB));
       await end(x, b2, t);
       if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
       for (const w of [x.wa, x.wb]) {
         const es = (await w.list("/", { recursive: true })).filter((e) => !e.path.startsWith("/Trash")), with4 = [];
         for (const e of es) if (e.kind === "file" && (await contentOf(w, e.path)) === "four") with4.push(e);
         const e = with4[0], c = e && es.find((q) => q.path === e.path.slice(0, e.path.lastIndexOf("/")));
-        check(with4.length === 1 && (want === null || (e.fid === x.own.e && c?.fid === to)), `${t}: the last text there once${want ? ", in the folder it was moved to" : ""}: ` + (await tree(w)));
+        check(with4.length === 1 && (want === null || (e.fid === x.own.e && c?.fid === to && e.path.split("/").at(-1) === at.split("/").at(-1))), `${t}: the last text there once${want ? ", in the folder it was moved to, by its name here" : ""}: ` + (await tree(w)));
       }
     } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
   }
+  // (two saves in the queue as the rebuild begins, the number of the first taken, or of both; the other device meanwhile saved
+  // the first one's text too: the last is made from that, with no copy; or another text: both are kept)
+  for (const n of [1, 2]) for (const theirs of ["one two", "theirs"]) {
+    const t = `two saves, then a rebuild, ${n} of their numbers taken, "${theirs}" saved by the other device${kitOf ? ", encrypted" : ""}`, x = await setUp(t);
+    let b2 = x.b;
+    try {
+      await stop(x.b);
+      await ctl("set", { set: { fakeHttp: [] } });
+      await x.wb.write("/b/c/e.txt", "last");
+      const out = new W.Outbox(x.wb, await W.switchTo(x.wb, nsOf(x.b)));
+      out.sealing = !!kitOf;
+      await out.scan();
+      check(J((await all(x.wb.ws, "outbox")).map((r) => r.op.op)) === J(["write", "write"]), `${t}: (queued)`);
+      await x.wa.write("/b/c/e.txt", theirs);
+      check(await until(() => settled(x.wa, x.a), 10_000), `${t}: (the other one's there)`);
+      b2 = await again(x.wb, false, n);
+      await end(x, b2, t);
+      check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
+      for (const w of [x.wa, x.wb]) {
+        const texts = (await Promise.all((await w.list("/", { recursive: true })).filter((e) => e.kind === "file").map((e) => contentOf(w, e.path)))).sort();
+        check(J(texts) === J(theirs === "theirs" ? ["last", "theirs"] : ["last"]), `${t}: ${theirs === "theirs" ? "both texts, each once" : "the last text alone"}: ` + (await tree(w)));
+      }
+    } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
+  }
+  if (kitOf) return;
   // (what a save costs)
   const cost = async (many) => {
     const t = `${t0}, ${many} older ones of its path in Trash`, kept = [];
@@ -12243,10 +12376,12 @@ async function editInReusedFolder() {
   // (the first may still do what was left from before)
   check(few[2] > 0 && J(few.slice(1)) === J(many.slice(1)), `${t0}: a save costs the same whatever Trash holds: ` + J([few, many]));
 }
+// (its queue sealed again: a record sealed before the start over names the text before it, too)
+async function sealedInReusedFolder() { await editInReusedFolder(sealedFixture); }
 
 const CASES = {
   requestsAtTheirCap, sealedRequestsAtTheirCap,
-  editInReusedFolder,
+  editInReusedFolder, sealedInReusedFolder,
   editInRemovedFolder,
   sealedNewer,
   t14Figures,
@@ -12469,7 +12604,7 @@ const CASES = {
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
-  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
+  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedHeld, sealedAddressLate, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
