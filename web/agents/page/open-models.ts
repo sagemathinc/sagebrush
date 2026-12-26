@@ -22,6 +22,7 @@ import { personName } from "./account";
 import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { addressOf, resolve } from "../../workspace/address";
 import { mayUse, pinPlaces, placesFor } from "./may-use";
+import { myFilesView } from "./my-files";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -38,6 +39,7 @@ const fileDeps = {
   // (into the chat whose agent asked: another may be shown by the time the call answers)
   open: (loc: FileLocation, e: LocationEntry, _shown: string, chat?: string) => openLocationFile(loc, e, chat),
   person: personName,
+  cloud: () => { const v = myFilesView(); return !!v && v.state !== "other-account"; },
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
 };

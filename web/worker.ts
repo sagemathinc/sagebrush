@@ -10,6 +10,9 @@
 //           {fsAskable: true}          the page answers a change a run waits on ({fsAsk} below); else refused at once
 //           {mount: [[path, {url, sha256, size}]]}  a shared collection's files,
 //                                       fetched when Python first reads them (web/shims/fs.ts)
+//           {liveRoots: [path], livePlaces?: {place: path}}  these folders are the page's, each operation asked on the
+//                                       file channel (web/file-relay.ts {fileReq}), an address of a place its path below
+//                                       one of them; answered {liveRootsOn: boolean}
 //           {init: {limits}}          the engine's limits (src/limits.ts), the
 //                                       deployment's or course's JSON text or null
 //                                       (the defaults): required before any run, and
@@ -283,6 +286,8 @@ function forgetChangedModules() {
 // is final, and every run is then answered with its message.
 // (this worker's files are a cocalc.ai project's, on the page's file channel: {projectFiles}, at most once)
 let projectMode = false;
+// (these folders are the page's ({liveRoots}: an agent's Python, My files), at most once)
+let liveRootsMode = false;
 let gate: "awaiting-init" | "validating" | "ready" | "failed" = "awaiting-init";
 let failure = "";
 let giveLimits: (l: LimitsText) => void = () => {}, refuseLimits: (e: Error) => void = () => {};
@@ -628,6 +633,22 @@ self.onmessage = async (ev: MessageEvent) => {
     listingEpoch.n++;
     return;
   }
+  if (m.liveRoots !== undefined) {
+    // (an agent's Python in the Agents page: these folders are the page's (/cloud, My files), each operation on them asked
+    // of the page on the channel a project's use; every other path stays this worker's own. Once, never with a project's,
+    // and only with shared memory. Answered {liveRootsOn}, so the page knows)
+    const roots = Array.isArray(m.liveRoots) ? m.liveRoots.filter((x: unknown) => typeof x === "string" && startDirOf(x) !== null && x !== "/") : [];
+    if (!projectMode && !liveRootsMode && roots.length > 0 && typeof SharedArrayBuffer === "function" && R.INTR.buffer instanceof SharedArrayBuffer) {
+      mediate(relayChannel((x) => postMessage(x), R.INTR), () => {
+        consumeCtrlC(R.INTR);
+        return raise(T.KeyboardInterrupt);
+      }, roots, m.livePlaces ?? {});
+      liveRootsMode = true;
+      listingEpoch.n++;
+    }
+    postMessage({ liveRootsOn: liveRootsMode });
+    return;
+  }
   if (m.fsDir !== undefined) {
     changedModules.add(m.fsDir);
     return putDir(m.fsDir, m.present);
@@ -671,7 +692,7 @@ self.onmessage = async (ev: MessageEvent) => {
   }
   if (m.code !== undefined) {
     // (inside a project, its folders can change between runs, elsewhere: the import search lists them again)
-    if (projectMode) listingEpoch.n++;
+    if (projectMode || liveRootsMode) listingEpoch.n++;
     if (pkgsetUnfetched !== null) loadSet(pkgsetUnfetched);
     await pkgsetReady;
     await prefetchFor(m.code, fetchBytes);

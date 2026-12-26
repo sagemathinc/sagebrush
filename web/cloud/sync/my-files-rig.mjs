@@ -114,7 +114,7 @@ export async function rig({ account, n = 2, built = false, more = {} }) {
   };
   try {
     for (let i = 0; i < n; i++) {
-      origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(account), pages, ...(built ? { files: DIST } : {}) }));
+      origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(account), pages, ...(built ? { files: DIST, isolated: true } : {}) }));
       devices.push(await device());
     }
     const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
