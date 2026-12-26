@@ -2992,6 +2992,8 @@ class Matrix:
                 v = _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
             v._space = None  # (not in the subspace that holds other)
             return v
+        if isinstance(other, _parents.FactorizationOrder):
+            return NotImplemented
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
