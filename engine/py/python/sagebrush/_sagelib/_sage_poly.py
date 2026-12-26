@@ -1610,8 +1610,13 @@ def _univariate_subs(f, args, kwds, strict=False):
 
 def _dense_beside(R, p):
     """The ring R in which the polynomial p over another base ring meets R's: its dense one when R is sparse and p's ring
-    is not (dense wins, as in Sage)."""
-    return PolynomialRing(R._base, R._name, _internal=True) if R.is_sparse() and not p.parent().is_sparse() else R
+    is not (dense wins, as in Sage), over Z/n the NTL one when p's ring is an NTL one."""
+    S = p.parent()
+    if S.is_sparse() or not R.is_sparse():
+        return R
+    import _sage_ff
+    ntl = getattr(S, "_implementation", None) == "NTL" and isinstance(R._base, _sage_ff.IntegerModRing_)
+    return PolynomialRing(R._base, R._name, implementation="NTL" if ntl else None, _internal=True)
 
 
 def _preferred_parent(a, b):
