@@ -135,7 +135,7 @@ async function union() {
 
 // (OLD1's signals, the test's own copies of the agreed lists (sync-docs' classification, `a` local by its ruling), so a
 // signal dropped from the detector's constants fails its case instead of dropping it)
-const SIGNALS = { families: ["l", "m", "s", "k", "c", "o", "x", "z"], meta: ["b:d:"], stores: ["outbox", "syncIndex", "adoptJournal", "pins", "pending", "syncLedger"] };
+const SIGNALS = { families: ["l", "m", "s", "k", "w", "c", "o", "x", "z"], meta: ["b:d:"], stores: ["outbox", "syncIndex", "adoptJournal", "pins", "pending", "syncLedger"] };
 
 /** OLD1: each signal alone fires it (one case per entry of the agreed lists), seen by the owner, the sidebar and the
  * panel. */

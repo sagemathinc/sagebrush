@@ -3562,6 +3562,37 @@ class Polynomial:
             return all(e == 1 for _, e in self.factor())
         return all(e == 1 for _, e in self.factor())
 
+    def radical(self):
+        """The product of the distinct irreducible factors, with the
+        leading coefficient; over ZZ times the radical of the content.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (5*(x - 2)^3*(x + 1)).radical()
+            5*x^2 - 5*x - 10
+            sage: S.<y> = ZZ[]; (18*y^4*(y - 1)).radical()
+            6*y^2 - 6*y
+        """
+        import _sage_nthroot
+        return _sage_nthroot.poly_radical(self)
+
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root in
+        QQ or ZZ, positive for n even.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (9/4*(x - 2)^2).nth_root(2), ((x - 2)^3).nth_root(3)
+            (-3/2*x + 3, x - 2)
+            sage: (x^3 + 8).nth_root(3)
+            Traceback (most recent call last):
+            ...
+            ValueError: not a 3rd power
+        """
+        import _sage_nthroot
+        return _sage_nthroot.poly_root(self, n)
+
     def squarefree_decomposition(self):
         """The square-free decomposition, as Sage's: one factor for each
         exponent, by the exponent; over QQ monic ones, the leading

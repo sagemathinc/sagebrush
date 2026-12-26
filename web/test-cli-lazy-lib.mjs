@@ -58,6 +58,9 @@ const run = (args, input = undefined) => {
   return { stdout, seen: JSON.parse(readFileSync(out, "utf8")) };
 };
 
+// (the bundle in ASCII, scripts/ascii-source.mjs: with one character above U+00FF, V8 holds all of it twice as wide)
+check(!readFileSync(bundle).some((b) => b > 127), "the bundle is ASCII");
+
 try {
   writeFileSync(join(dir, "prog.py"), "print('file')\n");
   writeFileSync(join(dir, "modx.py"), "print('module')\n");
