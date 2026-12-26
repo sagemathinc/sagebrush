@@ -131,6 +131,8 @@ const latexBudgetPaths = [
   /^web\/safe-(?:preview|markup)\.ts$/, /^web\/safe-svg-values\.js$/,
   /^web\/workspace\/(?:agent-ui|agent-pair|agent-made-tex|pair-link|notebook-edit|notebook-form|agent-grant|agent-schema|verbs|verbs-page|branch-rules|git-branch|view-state|entry-url|image-store)\.ts$/, /^src\/modes\.ts$/,
   /^web\/code\/(?:langs|url)\.ts$/,
+  // (and what the pages keep for work without a connection)
+  /^web\/keep-offline\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
