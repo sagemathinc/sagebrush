@@ -374,6 +374,14 @@ class ContourSet(_Mappable):
         from matplotlib.pyplot import _clip
         _clip([self._prim], b)
 
+    def get_zorder(self):
+        from _graphics import _z_of
+        return _z_of(self._prim)
+
+    def set_zorder(self, z):
+        """The bands' place among what the Axes draws, as matplotlib's (None: 0)."""
+        self._prim.options["zorder"] = 0 if z is None else z
+
     def __init__(self, levels, cmap, colors, extend, alpha, norm=None, log=None):
         import numpy as np
         # (levels: an ndarray, as matplotlib's; _L the same floats, for drawing)

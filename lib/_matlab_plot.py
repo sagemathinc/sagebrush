@@ -4860,6 +4860,8 @@ def render(fig):
         max_._opts["markup"] = _mtex.MARKUP
         # (MATLAB's log axes: its own log-domain rule, not matplotlib's log autoscaling and nonpositive-limit warning)
         max_._opts["log_autoscale"] = "domain"
+        # (MATLAB's order: what is plotted later over what was there, not matplotlib's zorders)
+        max_._opts["as_added"] = True
         if ax.is3d():
             _draw_axes3d(ax, max_, mfig, _MCmap(ax.get_prop("Colormap")), _vec(ax.get_prop("CLim")))
         else:

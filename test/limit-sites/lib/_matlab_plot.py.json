@@ -211,6 +211,11 @@
   "owner": "MATLAB front end",
   "reason": "axis limits of a plot, not a resource limit"
  },
+ "lib/_matlab_plot.py :: render :: max_._opts[\"as_added\"] = True #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "max_ is the matplotlib Axes a MATLAB figure is drawn with, not a limit"
+ },
  "lib/_matlab_plot.py :: render :: max_._opts[\"log_autoscale\"] = \"domain\" #0": {
   "class": "none",
   "owner": "matplotlib",
