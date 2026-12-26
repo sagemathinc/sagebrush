@@ -8,6 +8,16 @@
   "owner": "Sage codes",
   "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
  },
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder._entry :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
+ },
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decoder_type :: safe = D._max <= (self._grs_code._length - self._grs_code._dimension) // 2 #0": {
+  "class": "none",
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
+ },
  "lib/_sage_coding.py :: GeneralizedReedSolomonCode.__init__ :: except (AttributeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "sage",
@@ -42,6 +52,16 @@
   "class": "none",
   "owner": "sage"
  },
+ "lib/_sage_coding.py :: _distance :: except (ArithmeticError, AttributeError, TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
+ },
+ "lib/_sage_coding.py :: _distance :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
+ },
  "lib/_sage_coding.py :: _gs_decoding_radius :: tau = _gs_max_radius(C._length, C._dimension) #0": {
   "class": "none",
   "owner": "coding theory",
@@ -58,11 +78,6 @@
   "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
  },
  "lib/_sage_coding.py :: _place :: except (ArithmeticError, AttributeError, TypeError, ValueError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage codes",
-  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
- },
- "lib/_sage_coding.py :: _radius :: except (AttributeError, TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage codes",
   "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"

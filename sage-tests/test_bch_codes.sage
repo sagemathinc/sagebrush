@@ -76,3 +76,41 @@ S = codes.encoders.LinearCodeSystematicEncoder
 T('encoder', lambda: (S(G3), S(G3).generator_matrix(), S(G3).systematic_positions(), S(G3).systematic_permutation(), S(G3, (3,2)).generator_matrix(), S(G3).encode(vector(GF(3),[1,2]))))
 for i, H in enumerate([codes.HammingCode(GF(3),2), codes.GolayCode(GF(3))]):
     T(('systematic code', i), lambda: (H.systematic_generator_matrix(), S(H).systematic_positions()))
+
+# words over other rings, systematic matrices, names of arguments, parameters, kinds of decoders, radius, erasures, embeddings
+F=GF(2); B=codes.BCHCode; C=B(F,7,3); D=codes.decoders.BCHUnderlyingGRSDecoder; S=codes.encoders.LinearCodeSystematicEncoder; w=vector(F,[1]*7); m=vector(F,[1]*4)
+def row(l,f):
+    try: r="=> "+str(f()).replace("\n"," / ")
+    except Exception as e: r="=> "+type(e).__name__
+    print(l,r,flush=True)
+from sage.coding.linear_code import AbstractLinearCode
+class Rep(AbstractLinearCode):
+    def generator_matrix(self,*args,**kw): return matrix(GF(2),[[1,1,1]])
+C5=B(F,15,5); v=[1]*3+[0]*12
+for n,R in [("RR",RR),("RDF",RDF),("QQbar",QQbar),("SR",SR),("Zmod4",Zmod(4)),("Zmod6",Zmod(6)),("ZZx",ZZ['x']),("GF2x",GF(2)['x'])]:
+    row("word "+n,lambda:(C5.decode_to_code(vector(R,v)),C5.decode_to_message(vector(R,v))))
+row("word floats",lambda:(C5.decode_to_code([1.0]*15),C5.decode_to_message([1.0]*15))); row("word 2.0",lambda:C5.decode_to_code(vector(RR,[2.0]*15)))
+row("word 0.5",lambda:C5.decode_to_code(vector(RR,[0.5]*15))); row("word CC",lambda:C5.decode_to_code(vector(CC,v))); row("word x",lambda:C5.decode_to_code(vector(QQ['x'],[QQ['x'].gen()]*15)))
+row("sgm bch",lambda:C.systematic_generator_matrix()); row("sgm ham",lambda:codes.HammingCode(F,3).systematic_generator_matrix())
+row("spos",lambda:(S(C).systematic_positions(),S(C).systematic_permutation(),S(C,[6,1,3,0]).generator_matrix()))
+row("sgm gf4",lambda:B(GF(4,'a'),15,5).systematic_generator_matrix([14,0,3,2,7,8,9,10])); row("sgm QQ",lambda:LinearCode(matrix(GF(7),[[2,4,1],[4,1,3]])).systematic_generator_matrix((2,1)))
+row("gme",lambda:codes.encoders.LinearCodeGeneratorMatrixEncoder(C).encode(m)); row("Rep",lambda:Rep(F,3,"Systematic","Syndrome").systematic_generator_matrix())
+row("r=",lambda:C.decoder().decode_to_message(r=w)); row("m=",lambda:S(C)(m=m))
+for n,x in [("float",float(2)),("Mod",Mod(2,7)),("RR",RR(2)),("QQ",QQ(2)),("ZZx",ZZ['x'](2)),("RDF",RDF(2)),("Mod15",Mod(2,15))]:
+    row("off "+n,lambda:B(F,7,3,offset=x).generator_polynomial()); row("jump "+n,lambda:B(F,7,3,jump_size=x).generator_polynomial()); row("delta "+n,lambda:B(F,7,x)); row("given "+n,lambda:(B(F,7,3,offset=x).offset(),B(F,7,3,jump_size=x).jump_size()))
+row("jump 3 of 5",lambda:B(F,5,3,jump_size=3)); row("jump 7 of 9",lambda:B(F,9,3,jump_size=7)); row("jump 11 of 9",lambda:B(F,9,3,jump_size=11).defining_set())
+T=B(F,3,3)
+for n,kw in [("Syndrome",{}),("Syndrome",{"maximum_error_weight":1}),("NearestNeighbor",{}),("InformationSet",{"number_errors":1}),("Gao",{}),("BerlekampWelch",{}),("KeyEquationSyndrome",{}),("ErrorErasure",{}),("GuruswamiSudan",{"tau":1})]: row("type %s %s"%(n,sorted(kw)),lambda:sorted(D(T,n,**kw).decoder_type()))
+E=codes.GeneralizedReedSolomonCode(GF(7).list()[1:],2).decoder("ErrorErasure")
+for n,x in [("0.5",float(0.5)),("GF7",GF(7)(1)),("RDF",RDF(1)),("RR",RR(1)),("ZZx",ZZ['x'](1)),("QQx",QQ['x'].gen()),("CC",CC(1,1)),("Z4",Zmod(4)(1)),("neg",float(-1)),("big",float(9))]: row("radius "+n,lambda:E.decoding_radius(x))
+G4=codes.GeneralizedReedSolomonCode(GF(7).list()[1:],2); y=G4.encoder("EvaluationVector").encode(vector(GF(7),[1,1])); DE=G4.decoder("ErrorErasure")
+for e in [[0,1,0,0,0,0],[0,3,0,0,0,0],[2,2,0,0,0,0],[0,-1,0,0,0,0],[2,0,0,0,0,0]]: row("erasures %s"%(e,),lambda:DE.decode_to_code((y,vector(ZZ,e))))
+# the implementation of the splitting field shows in the embedding, for odd p from 2^16 elements on
+def image(C): return D(C).bch_word_to_grs(vector(C.base_field(),[C.base_field().gen()]*int(C.length())))[0]
+R.<x>=GF(3)[]
+for f,q,N in [(x^2+1,9^6,35),(x^2+x+2,9^6,35),(x^2+2*x+2,9^6,35),(x^2+1,9,8)]:
+    K=GF(9,'a',modulus=f); row("embedding %s %s"%(f,q),lambda:image(B(K,N,2)))
+    T1=GF(q,'c',modulus=GF(q).modulus()); row("given root %s %s"%(f,q),lambda:image(B(K,N,2,primitive_root=T1.gen()^((q-1)//N))))
+R5.<x>=GF(5)[]
+for f in [x^2+2,x^2+x+1,x^2+3]:
+    K=GF(25,'a',modulus=f); row("embedding5 %s"%f,lambda:image(B(K,32,2))); row("embedding5g %s"%f,lambda:B(K,32,2).generator_polynomial())
