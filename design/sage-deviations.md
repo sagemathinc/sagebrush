@@ -1017,7 +1017,7 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `f = AA['t'].gen()^2 - 2; g = f.change_ring(QQbar); f == g, g in {f}, len({f, g})` | `(True, False, 2)` | `(True, True, 1)` | Equal objects must have equal hashes, so a set holds one of them |
 | `t = AA['t'].gen(); pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` | $t^2 \equiv -1$ modulo $t^2+1$, so $t^{-2} \equiv -1$; Sage's value isn't reduced |
 | `AA(1/10) < 0.1, AA(1/10) == 0.1` | `(False, True)` | `(True, False)` | The double 0.1 is a little more than 1/10. Sage rounds 1/10 first; here order, `==` and `hash` all use the exact values, so sorting is consistent |
-| `AA(2) < oo, AA(2).sqrt() < pi` | `(True, 1.414213562373095? < pi)` | `(True, True)` | An irrational algebraic number isn't written in SR here, so the comparison is decided at once; `AA(2) < pi` stays the relation `2 < pi` |
+| `AA(2) < oo, AA(2).sqrt() < pi` | `(True, 1.414213562373095? < pi)` | `(True, sqrt(2) < pi)` | The same relation, true in both; a square root is written as a root |
 | `QQbar(0)^RR(1.5)` | `NaN + NaN*I` | `0.000000000000000` | $0^{3/2} = 0$; Sage gives 0 too for `AA(0)^RR(1.5)` |
 | `(SR(1+I) + QQbar(3)).parent()` | `Symbolic Ring` | `Algebraic Field` | The same number, 4 + I, exact; `I` is in the Symbolic Ring here, and `I + QQbar(3)` is in the Algebraic Field in both |
 | `AA(2)^I, QQbar(2)^(1+I)` | `TypeError` | `(2^I, 2^(I + 1))` | `I` is in the Symbolic Ring here, where these powers have a value: Sage gives the same ones for `AA(2)^SR(I)` and `2^I` |
@@ -1360,3 +1360,21 @@ domain=['b','c','a'])`, and the same for the automorphism groups of the paths `a
 
 Pinned by "a permutation of labelled points is in a group only if the group has that permutation" in
 `test/groups.test.ts`.
+
+## Intervals, relations and algebraic coefficients in the symbolic ring
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `bool(sqrt(2) < RIF(1,2))`, also with `==`, `!=` | `TypeError` | `False` | The constant lies inside the interval, so none of the three is certain; the same as between two intervals |
+| `bool(x < RIF(1,2))` | `False` | `TypeError` | Nothing is known of the variable |
+| `bool(SR['y'](0) < 1/w^2)`, w the generator of `QQ['x']['y']` | `True` | `TypeError` | A symbolic variable may be I, and the quotient is negative then |
+| `SR(I) == 1` | `I == 1` | `False` | `I` is one number, in the Symbolic Ring or not: `I == 1` is False in both. Beside a constant such as pi the relation stays |
+| `(sqrt(2) < pi)*(-1)`, `2 - (sqrt(2) < pi)` | `-sqrt(2) < -pi`, `-sqrt(2) + 2 < -pi + 2` | `-sqrt(2) > -pi`, `-sqrt(2) + 2 > -pi + 2` | A negative factor turns the relation round |
+| `(SR(AA(2).sqrt())*x)^2` | `2.000000000000000?*x^2` | `2*x^2` | The square is exactly 2 |
+| `(x^SR(AA(2))*(x+1)).coefficient(x, 2)` | `x + 1` | `1` | The product is x^3 + x^2 |
+| `CyclotomicField(5).gen() < 1` | `False` | `True` | By real part, then imaginary part, under the embedding, as `QQbar`; Sage answers False to every `<` there |
+
+A constant whose value the certified logarithms give, such as `log(27)/log(3)`, equals `AA(3)` and has its hash, so both are one key
+of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
+`test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
+doesn't commute with the factors; Sage 10.10 moves the unit to the front.
