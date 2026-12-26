@@ -1760,8 +1760,6 @@ class PermutationGroup:
         return classes
 
     def _class_index(self, g):
-        if isinstance(g, PermutationGroupElement) and not _same_positions(g, self):
-            raise NotImplementedError("Class indices require the same ordering of labelled points")
         x = self(g)
         classes = self._classes()
         if "class_types" in self._cache:
@@ -1810,8 +1808,6 @@ class PermutationGroup:
             raise GAPError("a conjugacy orbit requires a permutation group element")
         if not isinstance(g, PermutationGroupElement):
             raise TypeError("the group %s cannot be defined as a GAP group" % self)
-        if not _same_positions(g, self):
-            raise NotImplementedError("Conjugation requires the same ordering of labelled points")
         return _ConjugacyClass(self, g, None)
 
     # rewritten from public sources: Sage 10.10 printed answers.
@@ -3009,10 +3005,6 @@ class _Subgroup(PermutationGroup):
 _Center = _Subgroup  # (pickles made before centers were a _Subgroup name this class)
 
 
-def _same_positions(g, group):
-    return g._labels() == group._labels
-
-
 class _ClassOrbit:
     def __init__(self, group, rep, size):
         self._group, self._rep, self._size = group, rep, size
@@ -3035,11 +3027,17 @@ class _ClassOrbit:
         group, rep = self._group, self.representative()
         n = max(group._n, len(rep._im))
         parent = rep.parent()
-        if parent is not group and not (isinstance(parent, SymmetricGroup) and parent._n == n):
-            parent = SymmetricGroup(group._labels if group._labels is not None else n)
+        if parent._labels != group._labels:
+            # Keep the acting group's positions and append any extra points.
+            domain = list(dict.fromkeys(list(group.domain()) + list(parent.domain())))
+            n, parent = len(domain), SymmetricGroup(domain)
+            first = tuple(parent._images(rep))
+        else:
+            if parent is not group and not (isinstance(parent, SymmetricGroup) and parent._n == n):
+                parent = SymmetricGroup(group._labels if group._labels is not None else n)
+            first = rep._im + tuple(range(len(rep._im), n))
         _admit_images(n, len(group._gens) + 1)
         generators = [g + tuple(range(len(g), n)) for g in group._gens]
-        first = rep._im + tuple(range(len(rep._im), n))
         seen, todo = {first}, [first]
         while todo:
             x = todo.pop()
@@ -3084,11 +3082,15 @@ class _ConjugacyClass(_ClassOrbit):
     def __eq__(self, other):
         if not isinstance(other, _ClassOrbit):
             return False
-        if self._group == other._group and self._group._labels == other._group._labels:
+        if self is other:
+            return True
+        if (self._rep._parent is self._group and other.representative()._parent is other._group
+                and self._group._labels == other._group._labels and self._group == other._group):
             return other.representative() in self
         if self.cardinality() != other.cardinality():
             return False
-        return all(x in other for x in self)
+        members = set(self)
+        return all(x in members for x in other)
 
 
 class CycleTypeSample(dict):

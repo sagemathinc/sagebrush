@@ -98,6 +98,11 @@
   "class": "coverage",
   "owner": "Sage groups"
  },
+ "lib/_sage_groups.py :: _member_entries :: raise NotImplementedError(\"matrix membership needs compatible finite field embeddings\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/_sage_groups.py :: _watched :: limit = total // 4 * 3 #0": {
   "class": "2",
   "disposition": {
