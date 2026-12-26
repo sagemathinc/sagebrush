@@ -15,6 +15,9 @@ export const CLIENT_KINDS = ["browser", "cli", "app"] as const;
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 export type PeerKind = ClientKind | "host";
 
+/** The verbs another host of the person's may call too (peers/peers.ts), by name: everything else is refused it. */
+export const AND_HOSTS: readonly PeerKind[] = [...CLIENT_KINDS, "host"];
+
 /** The connection a call came on (transport.ts): its channel's device key, and the way in. Only hello pairs it. */
 export type ConnInfo = {
   /** the device's Noise static key, base64url: who the caller is, whichever way it came */
@@ -22,7 +25,7 @@ export type ConnInfo = {
   via: "relay" | "loopback";
   readonly paired: boolean;
   /** hello only: the connection is now this device's, at this protocol version */
-  pair(kind: ClientKind, protocol: number): void;
+  pair(kind: PeerKind, protocol: number): void;
   /** this connection's own id (stable for its life, never reused): what a verb keeps per connection is keyed by it */
   id?: string;
   /** a notification to this connection only (false: it couldn't go: too large, or the connection is gone) */

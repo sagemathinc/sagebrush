@@ -449,6 +449,14 @@ ok(!warned.some((w) => /X-Forwarded-For/.test(w)), "(no warning so far)");
 for (let i = 0; i < 2; i++) await at("/", { headers: { "x-forwarded-for": "203.0.113.9" } });
 ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9")).length === 1, "X-Forwarded-For from a peer that isn't trusted_proxy: one warning, without the address", warned);
 
+// ---- two whole hosts, each with a token of its own, that work together through this relay with no client there
+{
+  const [a, b] = [await newToken(annC), await newToken(annC)];
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../../../../host/test/hostrelay-e2e-host.mjs")], { env: { ...process.env, RELAY: `${origin}/relay`, HOST_TOKEN: a.token, CLIENT_TOKEN: b.token }, stdout: "pipe", stderr: "inherit" });
+  const text = await new Response(p.stdout).text(), o = JSON.parse(text.trim().split("\n").at(-1) || "{}") as { paired?: string; together?: boolean; crossed?: boolean; lines?: string[] };
+  ok(o.paired === "new" && o.together === true && o.crossed === true, "two hosts of one account: connected with each other through this relay, and a note crosses each way", o.lines?.slice(-12));
+}
+
 // ---- a restart, with a real host's link connected
 {
   const lines: string[] = [];

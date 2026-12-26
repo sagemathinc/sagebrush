@@ -329,7 +329,8 @@ try {
     const C = await B.copy(); await sleep(500);
     await K.ev(`(localStorage.setItem("x-hosts", localStorage.getItem("sb-hosts-v1")), localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget"), true)`);
     await sleep(1500);
-    // (paired again after: the first page, back, hasn't heard)
+    // (paired again after: the first page, back, hasn't heard. With the key it had, as only the word of the sign-out went out)
+    for (const S of [H, H2].map((h) => h.transport.sessions)) for (const d of S.list().left) S.hello(d.key, { code: S.newCode().code, kind: "browser", name: d.name });
     await K.ev(`(localStorage.setItem("sb-hosts-v1", JSON.stringify(JSON.parse(localStorage.getItem("x-hosts")).map((h) => ({ ...h, paired: h.paired + 1 })))), localStorage.removeItem("x-hosts"), true)`);
     await A.back(); await sleep(3000);
     const all = (await A.all()) + (await B.all()) + (await C.all());

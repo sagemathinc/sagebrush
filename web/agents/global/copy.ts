@@ -6,7 +6,9 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
+import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
+import { openShares, spent } from "../../../host/src/global/shares";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
 /** A record as it's kept. got: when it came; since: when there was one (records.ts), if earlier; from: the host it came from, none: made in this browser. there: some host has it
@@ -18,10 +20,10 @@ export type Db = {
   put(rows: Row[]): Promise<void>;
   /** what each chat was told of the board (board.ts) */
   told?(next?: unknown): Promise<unknown>;
+  /** those that went to make room (shares.ts), by id: not taken again. drop: these go now, and are among them */
+  gone?(): Promise<string[]>; drop?(ids: string[], gone: string[]): Promise<void>;
 };
 export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** later, it may be taken */ later?: true }[] };
-/** What one host may put here that isn't the person's: in an hour, and in all (of what a copy holds, a sixth). */
-export const HOST_HOUR = 1000, HOST_ALL = 4000, HOST_BYTES = COPY_BYTES / 6;
 
 const enc = new TextEncoder();
 export const hashOf = (s: string | Uint8Array) => sha256Hex(typeof s === "string" ? enc.encode(s) : s);
@@ -31,25 +33,27 @@ export const idOf = (r: Rec) => hashOf(textOf(r)).slice(0, 40);
 const DIGITS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const codeOf = (key: string) => [...BigInt(`0x${hashOf(key).slice(0, 25)}`).toString(32).padStart(20, "0")].map((c) => DIGITS[parseInt(c, 32)]).join("").replace(/(.{5})(?=.)/g, "$1 ");
 
-export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** another tab is told */ tell?: (ids: string[]) => void; verify?: typeof signedBy };
+export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** another tab is told */ tell?: (ids: string[]) => void; verify?: typeof signedBy; /** (tests) how many records one share is, and the whole copy */ share?: number; most?: number };
 export async function openCopy(o: CopyOptions) {
-  const now = o.now ?? Date.now, verify = o.verify ?? signedBy;
+  const now = o.now ?? Date.now, verify = o.verify ?? signedBy, most = o.most ?? COPY_MAX;
   const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), size = new Map<string, number>(), listeners = new Set<(ids: string[]) => void>();
   let bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
-  const key = await o.signer(), { rows: had, id: me } = await o.db.load();
+  const key = await o.signer(), { rows: had, id: me } = await o.db.load(), shares = openShares(o.share), looked = new Map<string, number>();
+  let gone = new Set(await o.db.gone?.() ?? []);
 
   function hold(r: Row) {
     if (!all.has(r.id)) { const n = bytesOf(JSON.stringify(r.rec)); size.set(r.id, n); bytes += n; }
     const k: Kept = { id: r.id, rec: r.rec, person: isSigned(r.rec.by) && keys.has(r.rec.by.key), since: Math.min(r.since ?? r.got, now()), ...(r.from ? { from: r.from } : {}) };
     rows.set(r.id, r);
     all.set(r.id, k);
+    shares.hold(k, size.get(r.id)!, r.got);
     const l = about.get(r.rec.of) ?? [];
     about.set(r.rec.of, [...l.filter((x) => x.id !== r.id), k]);
   }
   /** Not kept after all. */
   function drop(r: Row) {
     bytes -= size.get(r.id) ?? 0;
-    size.delete(r.id); rows.delete(r.id); all.delete(r.id);
+    size.delete(r.id); rows.delete(r.id); all.delete(r.id); shares.drop(r.id);
     const l = (about.get(r.rec.of) ?? []).filter((x) => x.id !== r.id);
     if (l.length) about.set(r.rec.of, l); else about.delete(r.rec.of);
   }
@@ -64,18 +68,28 @@ export async function openCopy(o: CopyOptions) {
   for (const r of had) if (check(r.rec).ok) hold(r);
   settle();
 
+  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" ? everTheirs([key.key], all.values()) : keys, all.values());
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it. */
-  function full(r: Rec, from: string | undefined, with1 = 0): { why: string; later?: true } | null {
-    // (what the person says of their browsers always has room: that one isn't theirs mustn't fail because others filled this)
-    if (r.kind === "browser" && isSigned(r.by) && keys.has(r.by.key) && all.size < COPY_MAX + WORDS_MAX) return null;
-    if (all.size >= COPY_MAX || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
+  function full(r: Rec, with1 = 0): { why: string } | null {
+    // (what the person says of their browsers and hosts always has room: a no mustn't fail because others filled this)
+    const more = room1(r);
+    if (more && all.size < most + more) return null;
+    if (all.size >= most || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
     if (isSigned(r.by) && keys.has(r.by.key)) return null;
     if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
-    if (!from) return null;
-    let n = 0, hour = 0, held = bytesOf(JSON.stringify(r));
-    const since = now() - 3_600_000;
-    for (const x of rows.values()) if (x.from === from && !all.get(x.id)!.person) { n++; held += size.get(x.id)!; if (x.got > since) hour++; }
-    return n >= HOST_ALL || held > HOST_BYTES ? { why: "that host gave as many as it may" } : hour >= HOST_HOUR ? { why: "that host gave as many as it may in an hour", later: true } : null;
+    return null;
+  }
+  /** Room in a host's share: the oldest it brought that says nothing any more goes. False: there is none. */
+  async function room(from: string, share: string): Promise<boolean> {
+    if (Math.abs(now() - (looked.get(share) ?? -Infinity)) < 60_000) return false;
+    looked.set(share, now());
+    const l = shares.oldest(spent(all.values(), from, now()), share).map((k) => k.id);
+    if (!l.length) return false;
+    const next = new Set([...gone, ...l].slice(-COPY_MAX));
+    await o.db.drop?.(l, [...next]);
+    gone = next;
+    for (const id of l) drop(rows.get(id)!);
+    return true;
   }
   /** One thing after another; nothing more once this copy is over (signed out). */
   function turn<T>(run: () => Promise<T>): Promise<T> {
@@ -90,16 +104,21 @@ export async function openCopy(o: CopyOptions) {
       if (!c.ok) { got.refused.push({ at, why: (c as { why: string }).why }); continue; }
       const id = idOf(c.rec);
       if (rows.has(id)) { got.had++; continue; }
+      if (gone.has(id)) { got.refused.push({ at, id, why: "it went from here, to make room" }); continue; }
       if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); continue; }
-      const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec, from);
+      const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec);
       if (no) { got.refused.push({ at, id, ...no }); continue; }
+      const free = (isSigned(c.rec.by) && keys.has(c.rec.by.key)) || !!room1(c.rec), over1 = () => (free ? null : shares.no(c.rec, from, bytesOf(JSON.stringify(c.rec)), now()));
+      let no1 = over1();
+      if (no1?.full && await room(from, no1.full)) no1 = over1();
+      if (no1) { got.refused.push({ at, id, why: no1.why, later: true }); continue; }
       const got1 = now(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true };
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
     }
     if (over) throw new Error("signed out");
     // (what couldn't be kept isn't here: it's asked for again)
-    if (add.length) try { await o.db.put(add); } catch (e) { for (const r of add) drop(r); tell([], false); throw e; }
+    if (add.length) try { await o.db.put(add.filter((r) => rows.has(r.id))); } catch (e) { for (const r of add) drop(r); tell([], false); throw e; }
     settle();
     if (add.length) tell(got.took);
     return got;
@@ -114,7 +133,7 @@ export async function openCopy(o: CopyOptions) {
       const who: Rec["by"] = by === "person" ? { key: key.key } : { host: me, name: "the browser page", ...by };
       const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l), by: who, data }));
       if (person) rec.sig = await key.sign(textOf(rec));
-      const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined, with1.length) ?? (all.size + rows1.length >= COPY_MAX ? { why: "this browser holds the records it can" } : null);
+      const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, with1.length) ?? (all.size + rows1.length >= most && !room1(rec) ? { why: "this browser holds the records it can" } : null);
       if (no) { out.push({ why: no.why }); continue; }
       const r: Row = { id: idOf(rec), rec, got: now() };
       rows1.push(r); out.push(r);
@@ -136,8 +155,8 @@ export async function openCopy(o: CopyOptions) {
     turn, make, makeAll,
     /** Records from a host (its id), and how long it has had each. */
     add: (list: unknown[], from: string, ages: readonly unknown[] = []) => turn(() => take(list, from, ages)),
-    age: (r: Row) => Math.max(0, now() - (r.since ?? r.got)),
-    all: () => all.values(), of: (x: string): Kept[] => about.get(x) ?? [], get: (id: string) => all.get(id), ids: () => [...all.keys()].sort(), rows: () => rows.values(),
+    age: (r: { id: string }) => { const x = rows.get(r.id); return x ? Math.max(0, now() - (x.since ?? x.got)) : 0; },
+    all: () => all.values(), of: (x: string): Kept[] => about.get(x) ?? [], get: (id: string) => all.get(id), gone: (id: string) => gone.has(id), ids: () => [...all.keys()].sort(), rows: () => rows.values(),
     /** What this browser's agents wrote in the last hour, of those kinds, by who wrote it. From the records, so a page
      *  opened again or another tab begins no new hour. */
     lastHour: (is: (r: Rec) => boolean): Said[] => { const t = now(), l: Said[] = []; for (const r of rows.values()) if (!r.from && Math.abs(t - r.got) < 3_600_000 && !isSigned(r.rec.by) && r.rec.by.host === me && r.rec.by.conversation !== undefined && is(r.rec)) l.push(r.rec.by); return l; },
