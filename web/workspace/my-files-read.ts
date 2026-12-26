@@ -27,7 +27,8 @@ export class ReadBack {
       for (const [p, sha] of Object.entries(base.files)) if (!not.has(p)) this.seen.set(p, sha);
     }
   }
-  private key() { return `sagebrush-myfiles-read:${this.o.sync.vid}`; }
+  // (beside the sync's own record, whose generation it names: another workspace's copy of the volume read back other files)
+  private key() { return `sagebrush-myfiles-read:${this.o.sync.baseKey()}`; }
   private kept(): Kept | null {
     try {
       const v = JSON.parse(this.o.store?.get(this.key()) ?? "null") as Kept | null;
