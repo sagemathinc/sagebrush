@@ -12,7 +12,7 @@ runs --check (see that script for what it verifies).
 NAMES = {
     'AA': '_sage_qqbar',
     'AbelianGroup': '_sage_groups',
-    'AdditiveAbelianGroup': '_sage_groups',
+    'AdditiveAbelianGroup': '_sage_additive_groups',
     'AffineSpace': '_sage_mpoly',
     'AlphabeticStrings': '_sage_coding',
     'AlternatingGroup': 'sage_permgroup',
@@ -355,6 +355,7 @@ NAMES = {
 
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
+    '_sage_additive_groups': ('_sage_groups',),
     '_sage_characters': ('_sage_nf',),
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
