@@ -1,0 +1,97 @@
+// The page of test-cloud-marks-page.mjs: marks-model.mjs's random runs on real workspaces of this browser, one for each of
+// the two "browsers", and what contents.ts promises beyond what those need.
+import * as M from "./ws.js";
+import { round } from "./marks-model.mjs";
+
+const enc = new TextEncoder(), dec = new TextDecoder(), VID = "a".repeat(26);
+let opened = 0;
+
+/** A real workspace, as marks-model.mjs uses one (memWorkspace). */
+async function make() {
+  const n = ++opened, ws = await M.Workspace.open({ name: "marks-" + n, mainName: "marks-main-" + n }), C = await ws.cloudFiles();
+  const list = () => ws.list("/", { recursive: true, trash: true });
+  const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction("entries", "readwrite"); f(tx.objectStore("entries")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
+  const all = async () => Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
+  const own = "stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
+  const verbs = Object.fromEntries(own.map((m) => [m, (...args) => ws[m](...args)]));
+  return {
+    real: ws, C, ...verbs, all,
+    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args) }) }),
+    files: async () => (await all()).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")),
+    trash: async () => (await all()).filter((e) => e.trashed),
+    cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args) }),
+    letGo: async (path, sha, { vid, at, v }) => (await C.letGo(ws, vid, [{ path, sha, mark: { at, v } }]))[0],
+    install: (id, was, bytes) => C.install(ws, id, was, bytes),
+    save: async () => new Map((await list()).map((e) => [e.path, e])),
+    lose: (p) => raw((st) => st.delete(p)), older: (p, e) => raw((st) => st.put(e)),
+  };
+}
+
+export async function runs(seed, rounds) {
+  const count = {};
+  for (let i = 0; i < rounds; i++) {
+    const bad = await Promise.race([round(M, seed + i, count, make).catch((e) => ({ what: e.stack, log: [] })), new Promise((ok) => setTimeout(() => ok({ what: "it never ends", log: [] }), 60000))]);
+    if (bad) return { count, bad: { ...bad, seed: seed + i } };
+  }
+  return { count };
+}
+
+/** What a file that isn't here refuses, and what stays with it. */
+export async function rules() {
+  const out = [], ok = (is, what) => out.push([!!is, what]), code = (f) => f.then(() => "done", (e) => e.code ?? String(e));
+  const { real: ws, C } = await make(), sha = async (p) => (await ws.stat(p)).sha256, mark = (at) => ({ at, v: "1".repeat(64), size: 3 });
+  const bytesOf = (fid) => new Promise((yes, no) => { const r = ws.ws.transaction("fileBytes").objectStore("fileBytes").get(fid); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
+
+  // listed anew
+  ok(String(await C.place(ws, VID, [{ path: "/d/e/x.txt", mark: mark("d/e/x.txt"), now: null }, { path: "/n.ipynb", mark: mark("n.ipynb"), now: null }])) === "true,true", "two files are listed without their contents, one in folders made for it");
+  const x = await ws.stat("/d/e/x.txt"), n = await ws.stat("/n.ipynb");
+  ok(x?.remote && x.cloud.vid === VID && x.size === 3 && n?.kind === "notebook" && n.remote && n.ref, "each is an entry that says so, a notebook one of a notebook");
+  ok((await ws.list("/d", { recursive: true })).length === 2 && !(await ws.list("/", { recursive: true })).some((e) => e.missing), "they are listed like any other, and nothing is said to be missing");
+  for (const [what, f] of Object.entries({
+    "read": () => ws.read("/d/e/x.txt"), "a read of its bytes": () => ws.readBytes("/d/e/x.txt", 100), "a notebook's read": () => ws.read("/n.ipynb"),
+    "written": () => ws.write("/d/e/x.txt", enc.encode("new")), "a notebook's write": () => ws.write("/n.ipynb", { cells: [] }), "duplicated": () => ws.duplicate("/d/e/x.txt"),
+  })) { if (what === "a read of its bytes" && !ws.readBytes) continue; ok((await code(f())) === "missing", `${what}: refused, for it isn't on this device`); }
+  ok((await ws.contents(await ws.stat("/d/e/x.txt"))) === undefined && (await ws.stat("/d/e/x.txt")).remote, "…and it is as it was");
+  ok((await code(ws.create("/d/e/x.txt", { content: enc.encode("mine") }))) === "exists", "nothing is made over it");
+  ok(String(await C.place(ws, VID, [{ path: "/d/e/x.txt", mark: { ...mark("d/e/x.txt"), v: "2".repeat(64) }, now: null }])) === "false", "listed where something is that the caller didn't see: no");
+  await ws.create("/mine.txt", { content: enc.encode("mine") });
+  ok(String(await C.place(ws, VID, [{ path: "/mine.txt", mark: mark("mine.txt"), now: null }, { path: "/mine.txt", mark: mark("mine.txt"), now: M.tokenOf(mark("mine.txt")) }, { path: "/ok.txt", mark: mark("ok.txt"), now: null }])) === "false,false,true", "never in the place of a file with contents; the others are");
+  ok(String(await C.place(ws, VID, [{ path: "/mine.txt/y", mark: mark("mine.txt/y"), now: null }, { path: "/ok2.txt", mark: mark("ok2.txt"), now: null }])) === "false,true", "nor in a folder that is a file");
+
+  // moved, deleted, put back
+  await ws.rename("/d", "/f");
+  ok((await ws.stat("/f/e/x.txt")).cloud.at === "d/e/x.txt", "a folder renamed takes its mark along, as it was");
+  await ws.remove("/f");
+  const t = (await ws.list("/", { recursive: true, trash: true })).find((e) => e.cloud?.at === "d/e/x.txt");
+  ok(t.path.startsWith("/Trash/") && t.remote, "so does Trash");
+  ok(!(await ws.list("/", { recursive: true })).some((e) => e.path.startsWith("/Trash")), "which only a list asked for it has");
+  await ws.restore("/Trash/f");
+  ok((await ws.stat("/f/e/x.txt")).cloud.at === "d/e/x.txt", "and what is put back has it still");
+
+  // fetched
+  const was = (await ws.stat("/f/e/x.txt")).cloud, id = (await ws.stat("/f/e/x.txt")).ident;
+  ok(!(await C.install(ws, id, { ...was, v: "3".repeat(64) }, enc.encode("old"))), "contents of another version aren't put in");
+  ok(await C.install(ws, id, was, enc.encode("one")), "those of its own are, wherever it is by now");
+  const here = await ws.read("/f/e/x.txt");
+  ok(dec.decode(here.content) === "one" && !here.entry.remote && here.entry.sha256 === here.entry.cloud.sha, "it is read as any other, and says what was fetched");
+  ok(!(await C.install(ws, id, was, enc.encode("two"))) && dec.decode((await ws.read("/f/e/x.txt")).content) === "one", "a second answer changes nothing");
+  await ws.write("/f/e/x.txt", enc.encode("edited"));
+  ok((await ws.stat("/f/e/x.txt")).cloud?.sha === here.entry.sha256, "written, it still says what was fetched, until the sync has it in its record");
+  await ws.duplicate("/f/e/x.txt");
+  ok((await ws.list("/f/e")).filter((e) => e.cloud).length === 1, "a copy of it is a file of its own, without the mark");
+  const [e1] = (await ws.list("/f/e")).filter((e) => e.cloud);
+  ok(String(await C.mark(ws, [{ was: { id, path: "f/e/x.txt", trashed: false, mark: { ...e1.cloud, out: true } }, mark: null }])) === "false" && String(await C.mark(ws, [{ was: { id, path: "f/e/x.txt", trashed: false, mark: e1.cloud }, mark: null }])) === "true" && !(await ws.stat("/f/e/x.txt")).cloud, "its mark goes only if it is the one the caller saw");
+
+  // let go of
+  const s = await sha("/f/e/x.txt"), fid = (await ws.stat("/f/e/x.txt")).fid;
+  ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: "0".repeat(64), mark: mark("f/e/x.txt") }])) === "false" && (await bytesOf(fid)), "contents changed since aren't let go of");
+  ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }])) === "true" && !(await bytesOf(fid)), "those the volume has are, and the browser has room again");
+  const g = await ws.stat("/f/e/x.txt");
+  ok(g.remote && g.cloud.at === "f/e/x.txt" && g.size === 6 && g.sha256 === undefined, "the file stays listed, with its size");
+  ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }, { path: "/n.ipynb", sha: s, mark: mark("n.ipynb") }])) === "false,false", "one that isn't here can't be");
+
+  // off the list
+  ok(String(await C.unlist(ws, VID, [{ path: "/f/e/x.txt", now: "@no" }, { path: "/mine.txt", now: M.tokenOf(g.cloud) }])) === "false,false", "only one that isn't here goes off the list, with the mark the caller saw");
+  ok(String(await C.unlist(ws, VID, [{ path: "/f/e/x.txt", now: M.tokenOf(g.cloud) }])) === "true" && !(await ws.stat("/f/e/x.txt")), "…and it does");
+  return out;
+}

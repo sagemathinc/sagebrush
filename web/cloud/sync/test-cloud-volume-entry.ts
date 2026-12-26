@@ -8,3 +8,5 @@ export { mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } from "../.
 export { myFilesFiles } from "../../workspace/my-files-ws.ts";
 export { claimFor } from "../../workspace/my-files-bind.ts";
 export { Given } from "../../workspace/given.ts";
+export { volumeFetch } from "../../workspace/cloud-volume.ts";
+export { tokenOf } from "../../workspace/cloud-marks.ts";

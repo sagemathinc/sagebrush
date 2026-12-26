@@ -437,7 +437,7 @@ export class MyFiles {
   /** Made while this account was signed in here: since it was read as the one (moved on whenever another account, or
    *  nobody, was in between). */
   private madeHere(e: Entry): boolean {
-    return e.kind !== "folder" && !e.trashed && !DRIVE_FOLDER.test(e.path.slice(1)) && this.following() && e.created >= Math.max(this.since ?? Infinity, signedInSince());
+    return e.kind !== "folder" && !e.trashed && !e.cloud && !DRIVE_FOLDER.test(e.path.slice(1)) && this.following() && e.created >= Math.max(this.since ?? Infinity, signedInSince());
   }
   private claimable(e: Entry): boolean { return this.madeHere(e) && e.created < unreadSince(); }
   /** Made while a page here has asked who is signed in and has no answer yet: this account's once it's read as the same
@@ -465,7 +465,8 @@ export class MyFiles {
     const b = await this.claim(entries);
     if (!b || b.account !== this.me) return () => false;
     const held = new Set(b.held), owners = ownersOf(b), me = this.me;
-    return (e) => { const id = identOf(e); return !held.has(id) && owners.get(id) === me; };
+    // (one listed here without its contents, or fetched since: the volume's in its mark)
+    return (e) => { const id = identOf(e); return !held.has(id) && (owners.get(id) === me || e.cloud?.vid === b.vid); };
   }
   /** A file pulled from this account's My files, new here: its. */
   private async adopt(e: Entry) {
@@ -1055,7 +1056,7 @@ export class MyFiles {
       if (e.kind === "folder" || e.trashed || DRIVE_FOLDER.test(e.path.slice(1))) continue;
       const id = identOf(e);
       if (kept.has(id)) held.push(e);
-      else if (owners.has(id) || this.claimable(e)) continue;
+      else if (owners.has(id) || e.cloud?.vid === b.vid || this.claimable(e)) continue;
       else (this.undecided(e) ? undecided : held).push(e);
     }
     return { held, undecided };
@@ -1070,7 +1071,7 @@ export class MyFiles {
   async moveHeld(): Promise<number> {
     await this.withIds();
     // (one whose contents aren't in this browser can't go up from here: it stays held, said)
-    const ids = (await this.heldOf(await this.h.ws.list("/", { recursive: true }))).filter((e) => !e.remote && !e.missing).map((e) => identOf(e));
+    const ids = (await this.heldOf(await this.h.ws.list("/", { recursive: true }))).filter((e) => (!e.remote || e.cloud) && !e.missing).map((e) => identOf(e));
     const move = new Set(ids);
     const after = await updateMyFiles(this.h.ws, (cur) => {
       if (!cur || cur === "unreadable" || cur.account !== this.me) return undefined;
