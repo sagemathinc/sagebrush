@@ -9,6 +9,8 @@ import type { Artifact } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
+import { picturesOf } from "./pictures";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
 import { hostKey, renderArtifacts, type Host } from "./pane";
@@ -23,12 +25,14 @@ import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } from "../../workspace/files-tree";
 import { placeIOOf } from "../../workspace/place-io";
 import { copyPath } from "../../workspace/copy-name";
+import { lf, withEnds } from "../../workspace/line-ends";
 import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { uiNext } from "./ui-flag";
+import { myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -61,6 +65,7 @@ type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => P
 const FILE_COLOR_MAX = 256 * 1024;
 export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
   const path = a.path!;
+  if (a.kind === "markdown") void mdComing();
   // (✎ Edit / View, before the status: shown for a code or text file, below)
   const toggle = Object.assign(document.createElement("button"), { type: "button", className: "mode-toggle", hidden: true });
   saved.before(toggle);
@@ -75,14 +80,13 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   let writes = 0; // (those not ended yet: until then, what the file has isn't known)
   let stopped = false; // (a conflict or refusal: nothing more is written from here)
   let latest: () => string = () => text; // (the editor's current text, its unsent edits included)
-  // (an editor may give the file's text in a form of its own: without its last line end or first blank lines, with \n for \r\n. `drawn`: the
-  //  file's text as this one gives it, so one that's untouched is never taken for an edit; `asFile`: an edited text with
-  //  the file's own line ends)
+  // (an editor may give the file's text in a form of its own: without its last line end or first blank lines, with \n for
+  //  its other line ends. `drawn`: the file's text as this one gives it, so one that's untouched is never taken for an edit;
+  //  `asFile`: an edited text with the file's own line ends, each that wasn't changed as it is there)
   let drawn: string | null = null, asFile = (t: string) => t;
   const drew = () => {
-    const t = savedText ?? "", d = (drawn = latest()), end = t.startsWith(d) ? t.slice(d.length) : "";
-    const crlf = !end && t !== d && t.replace(/\r\n/g, "\n") === d && !/(^|[^\r])\n/.test(t);
-    asFile = crlf ? (x) => x.replace(/\r?\n/g, "\r\n") : /^(\r?\n)+$/.test(end) ? (x) => (/\n$/.test(x) ? x : x + end) : (x) => x;
+    const t = lf(savedText ?? ""), d = lf((drawn = latest())), rest = t.startsWith(d) ? t.slice(d.length) : "", end = /^\n+$/.test(rest) ? rest : "";
+    asFile = (x) => withEnds(savedText ?? "", lf(x) + (/\n$/.test(x) ? "" : end));
   };
   /** The text as the file would have it: the file's own where nothing was edited. */
   const value = () => { const t = latest(); return t === drawn && savedText !== null ? savedText : asFile(t); };
@@ -169,7 +173,45 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
       fid = r.entry.kind === "file" ? r.entry.fid : undefined;
       text = savedText = content;
       say("Saved");
-      if (a.kind === "markdown") {
+      if (a.kind === "markdown" && uiNext()) {
+        // (the next UI: as in every other place, read, and written in after ✎ Edit, as the person last left it)
+        const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
+        let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
+        const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); };
+        const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
+        view.className = "doc board-text place-view";
+        fileLinks(box, () => locations().find((l) => l.id === "browser"), path);
+        // (`tried`: its editor was waited for: as it is now, whichever is here)
+        const show = (focus = false, tried = false) => {
+          const wait = mode === "edit" && !tried ? mdComing() : null;
+          const was = ed;
+          ed = null;
+          toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
+          toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
+          if (mode === "edit" && !wait) {
+            const f = (ed = mdFile(text, { label: path, scroller: box, pictures, changed, turned: () => format.show() }));
+            inPlace(box, f.el, was, f, focus);
+          } else {
+            read();
+            inPlace(box, view, was);
+          }
+          format.show();
+          // (its editor still on its way: read until then)
+          void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(focus, true); });
+        };
+        toggle.hidden = false;
+        toggle.onclick = () => turned(() => ed, () => {
+          if (guard !== "open") return;
+          text = latest();
+          mode = mode === "edit" ? "view" : "edit";
+          if (key) rememberMode(key, mode);
+          show(true);
+        });
+        latest = () => ed?.value ?? text;
+        draw = (t) => { if (ed) ed.follow(t); else show(); };
+        destroyEditor = () => { ed?.destroy(); pictures.end(); };
+        show();
+      } else if (a.kind === "markdown") {
         const ed = new BlockEditor(text, { render: md, typeset: (el) => typeset(el), onChange: changed });
         ed.el.classList.add("doc");
         box.append(ed.el);
@@ -463,7 +505,13 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" }));
+  // (this browser's files, where My files is on: "☁ My files", its status line; the same files, the same place id, so
+  //  every address and open file stays as it was: this browser's storage is My files' copy, never a place of its own.
+  //  Offline it stays usable (local first): only its line says offline)
+  const places = (): TreePlace[] => locations().map((loc) => {
+    const mine = loc.id === "browser" ? myFilesView() : null;
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine ? "connected" : loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" };
+  });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
   //  view keeps what a refused save left as a copy, as its close does)
@@ -564,8 +612,69 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
   onQuiet.add(() => tree?.redraw());
+  // (My files: its line, and its notice at the top of Files)
+  onMyFiles(() => { tree?.redraw(); myFilesNotice(); });
+  myFilesNotice();
   tree.refresh();
   // (the pane's file changed: the highlight follows)
   let shownKey = "";
   hooks.paneShown.push((a) => { const f = fileOf(a); const key = f ? `${f.place}\u0000${f.path}` : ""; if (key !== shownKey) { shownKey = key; tree?.redraw(); } });
+}
+
+// ---- My files' notice at the top of Files (page/my-files.ts): the files that were only in this browser before it became
+//      My files' copy, "N files are stored only in this browser. [Move them to Cloud] [Not now]" (the prototype's); Not now
+//      hides it for this tab, and it's back on the next visit until they're moved (they're never dropped, and nothing of
+//      theirs is uploaded without this); what My files' keys wait for (my-files-keys-ui.ts); another account's copy, said.
+const NOT_NOW = "sagebrush-myfiles-notnow";
+const J = JSON.stringify;
+let noticeBox: HTMLElement | null = null, noticeBusy = false, noticeKey = "";
+function myFilesNotice() {
+  const v = myFilesView(), m = myFiles();
+  if (!tree || noticeBusy) return;
+  // (drawn again only when what it says changes: a button being reached with the keyboard keeps its focus)
+  let notNowKey = "";
+  try { notNowKey = sessionStorage.getItem(NOT_NOW) ?? ""; } catch {}
+  const key = J([v?.state, v?.held, myFilesKeys()?.key, !!m, notNowKey]);
+  if (key === noticeKey) return;
+  noticeKey = key;
+  const el = (tag: string, props: Record<string, unknown>): HTMLElement => Object.assign(document.createElement(tag), props);
+  const button = (text: string, title?: string, primary?: boolean) => Object.assign(document.createElement("button"), { type: "button" as const, textContent: text, ...(title ? { title } : {}), ...(primary ? { className: "primary" } : {}) });
+  const box = (noticeBox ??= el("div", { className: "ft-notice", role: "status" }));
+  const acts = (...b: HTMLElement[]) => { const r = el("div", { className: "ft-notice-acts" }); r.append(...b); return r; };
+  let notNow = false;
+  // (as many as were there then: one held back since is said)
+  try { notNow = !!v && v.held <= Number(sessionStorage.getItem(NOT_NOW) ?? 0); } catch {}
+  // (first what keeps My files from opening, or its keys from being in order: the files held back wait for it too)
+  const keys = m && myFilesKeys();
+  if (keys) {
+    box.replaceChildren(el("span", { textContent: keys.text }), acts(...keys.acts.map((a) => { const b = button(a.label, a.title, a.primary); b.onclick = a.run; return b; })));
+    tree.notice(box);
+    return;
+  }
+  if (v && m && v.held > 0 && !notNow) {
+    const n = v.held;
+    const move = button("Move them to Cloud", "Into My files, where they are now, then uploaded", true);
+    const later = button("Not now", "They stay in this browser, not in Cloud; asked again next time");
+    move.onclick = async () => {
+      noticeBusy = true;
+      noticeKey = "";
+      box.replaceChildren(el("span", { textContent: `Moving ${n} file${n === 1 ? "" : "s"} to Cloud…` }));
+      try {
+        const moved = await m.moveHeld();
+        treeToast(`Moved ${moved} file${moved === 1 ? "" : "s"} into My files: ${moved === 1 ? "it's" : "they're"} uploading to Cloud. Where Cloud had a file of the same name, both are kept.`, { ms: 8000 });
+      } catch (e) {
+        treeToast(`Not moved: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing was lost; try again.`, { ms: 8000 });
+      } finally { noticeBusy = false; noticeKey = ""; myFilesNotice(); }
+    };
+    later.onclick = () => { try { sessionStorage.setItem(NOT_NOW, String(n)); } catch {} myFilesNotice(); };
+    box.replaceChildren(el("span", { textContent: `${n} file${n === 1 ? " is" : "s are"} stored only in this browser.` }), acts(move, later));
+    tree.notice(box);
+    return;
+  }
+  if (v && v.state === "other-account") {
+    box.replaceChildren(el("span", { textContent: "This browser holds another account's My files. Nothing here is synced for you, and nothing of it is lost: sign in as that account to sync it." }));
+    tree.notice(box);
+    return;
+  }
+  tree.notice(null);
 }

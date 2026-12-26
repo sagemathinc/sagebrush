@@ -20,6 +20,7 @@ import { HOSTS_CHANGED, hostRecords, keepPort, openHost, type HostRecord } from 
 import { knowOwner } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { portOf, type HostClient, type Reply } from "../../workspace/hostlink/host-client";
+import { deploymentOf } from "../../workspace/hostlink/deployment";
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { changes, InTurn } from "../../workspace/hostlink/in-turn";
 import { directOf, type DirectMode } from "../../../host/src/link/direct-offer.ts";
@@ -29,6 +30,8 @@ export type WayIn = "near" | "direct" | "relay";
 export type HostLink = {
   record: HostRecord;
   client: HostClient | null;
+  /** how it says it's deployed (hostlink/deployment.ts), as it last answered hello here; only ever shown */
+  deployment?: string;
   /** why it isn't connected (the last attempt's or the close's words) */
   down?: string;
   /** what to say instead, while an update restarts it (page/host-update.ts) */
@@ -141,6 +144,7 @@ export function connection(L: HostLink) {
       L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = L.quiet = false; clearTimeout(L.timer);
       L.port = portOf(hello);
       L.direct = directOf(hello);
+      L.deployment = deploymentOf(hello.result);
       // (one that works is kept as it is: it may be a tunnel's)
       if (L.port && !L.port.refused && way !== "near") keepPort(L.record.id, L.record.key, L.port.port);
       if (was) leave(L, was);

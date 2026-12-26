@@ -236,7 +236,7 @@ $S delete someone@example.edu          # shows what the account holds; deletes n
 $S delete someone@example.edu --confirm someone@example.edu
 ```
 
-- It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
+- It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, the folders its hosts saved here (section 16), and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
 - If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. The server goes on by itself once a day; to go on sooner, run the same command again after five minutes.
 - The last active admin can't be deleted: promote somebody else first.
 - What stays: backups made before, and the site's log of admin commands, which keeps the email. Files in the person's own browser aren't on the site.
@@ -557,7 +557,7 @@ Connections that haven't yet said who they are are also few: at most 64 in all a
 - **Resetting or changing a password, demoting an admin, and changing how someone signs in** end every connection the person's browser sessions opened, also one whose session had already ended. Relay tokens keep working: revoke those too if a computer was lost.
 - **When a session expires,** the connections it opened end too. Using the relay alone doesn't keep a session alive; using the site does.
 - **Signing in again without signing out** leaves the earlier session, and its connections, until that session ends or one of the above happens. To end it at once, reset the password.
-- **A connection whose reader stops reading** is ended (code 4413) once about 1 MiB waits for it.
+- **A connection whose reader stops reading** is ended after 60 seconds, when more than 1 MiB waits for it. A slow reader isn't cut off, unless more than 20 MiB waits for it, or its line is so slow (under about 1 Mbit/s) that one large message takes minutes: that connection can end, and is made again. All connections to one host together may have 64 MiB waiting; past that, the one with the most waiting is ended.
 - **Restarting the server** ends all of them. Hosts register again by themselves.
 
 ### Plain HTTP
@@ -602,3 +602,23 @@ sudo userdel sagebrush
 If you made `/etc/sagebrush/backup.env` (section 12), delete it as well: it holds the bucket's credentials. Backups in a bucket stay there until you delete them.
 
 Then delete the DNS records of the site's two names, and don't give the names to anyone else: browsers still hold people's notebooks under them.
+
+## 16. Hosts' folders
+
+A person can have one folder of each of their agent hosts saved on the site, so they can open its files while the host is off. **It is off unless you turn it on.**
+
+```sh
+D="sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server drive --data /var/lib/sagebrush/site"
+$D on --accounts you@example.edu,someone@example.edu   # only these accounts
+$D on                                                  # or every account
+$D on --bytes 50000000000                              # how much each host may take (20 GB unless you say)
+$D off                                                 # what is stored stays (a deleted account's is removed)
+sudo systemctl restart sagebrush                       # either takes effect at the next start
+```
+
+- **`on` sets who may use it anew each time:** without `--accounts` that is every account, strangers too if people can make their own.
+- **It can take a lot of disk:** up to 20 hosts for each account, each up to its limit. It is in `data/host-drives`, and backups include it (section 12).
+- **Files are encrypted on the host.** The site keeps no key to them, so you can't read them, and you can't get them back for someone who has lost the host and every browser paired with it.
+- **Keep `drives.store_key` in `config.json`.** Without it nothing stored can be reached. A backup has it.
+- A host sends what it saves to `/sb-store/` on the site. The proxy must let request bodies of up to 64 MB through there. Caddy does.
+- An account's deletion takes its hosts' copies with it, also while this is off. Someone who deletes everything they shared keeps them: each host's copy is deleted on its own.

@@ -1,0 +1,113 @@
+order (['z', 'a', 3, 7], [0, 4])
+mixed TypeError
+claw ('Claw graph', [(0, 1), (0, 2), (0, 3)])
+Moore ('Hoffman-Singleton graph', 50, 175, 5, True, [7, 8, 25, 31, 37, 43, 49])
+Kneser ('Kneser graph with parameters 5,2', {1, 2}, 15, 15, True)
+Kneser-invalid ValueError
+Kneser-colours [6, 4, 2]
+complement ('complement(Path graph)', True, True)
+union (15, (1, 4), True)
+copies [15, 15, 3]
+nonpositive TypeError
+regular (True, False, False, True)
+transitive [True, False, False, False, True]
+girth [+Infinity, 5, 4, 3, 1]
+planarity [False, False, False, True, True]
+unlabelled [1, 1, 2, 4, 11, 34]
+filter 8
+planar-count 142
+show True
+dfs [0, 5, 8, 6, 9, 7, 2, 3, 4, 1]
+bfs [(0, 0), (1, 1), (4, 1), (5, 1)]
+lex ([0, 1, 4, 6, 9, 5, 2, 7, 3, 8, 11, 10], [5, 6, 9, 0, 7, 1, 8, 4, 2, 3])
+outside LookupError
+absent-start [None]
+forbidden [0, 1]
+boundary [(0, 1), (0, 5), (3, 4), (4, 9)]
+connectivity [3, 0, 1, 3, 4]
+cut [1, [(0, 1)], [{1, 2, 3, 4}, {0}]]
+tree [(1, 0, None), (2, 1, None), (3, 2, None), (4, 3, None)]
+product (1, 2)
+permutation [0, 1, 2, 3, 4, 5]
+empty (None, 0, [])
+colours [[0, 2, 6], [1, 3, 5, 9], [4, 7, 8]]
+hex [('#00ffff', [3, 8, 5]), ('#7f00ff', [11]), ('#7fff00', [1, 4, 6, 9]), ('#ff0000', [0, 2, 7, 10])]
+loop ValueError
+rounds [[(0, 5), (1, 4), (2, 3)], [(0, 2), (1, 5), (3, 4)], [(0, 4), (1, 3), (2, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 3), (1, 2), (4, 5)]]
+odd-rounds [[(1, 4), (2, 3)], [(0, 2), (3, 4)], [(0, 4), (1, 3)], [(0, 1), (2, 4)], [(0, 3), (1, 2)]]
+edge-hex [('#0000ff', [(0, 3)]), ('#00ff00', [(0, 2)]), ('#ff0000', [(0, 1)])]
+class-two 4
+edge-colours (4, True, True)
+induced (True, True)
+claw-search True
+restrict ([0, 1], [(0, 2, 'b')], 0)
+Hamiltonian (True, 'TSP from Chvatal graph')
+non-Hamiltonian EmptySetError
+singleton ValueError
+minor ((True, True, True, True), (True, True, True, True))
+no-minor ValueError
+independence [4, 4, 3, 4]
+independent ([1, 2, 3], 0)
+matching [5, 6, 2, 1, 2]
+label [(1, 2, 'red')]
+bridge (1, 3)
+augment 2
+induced-minor ValueError
+product-edge (True, True, 1)
+empty-errors ('EmptySetError', True)
+mixed-relabel [(1, 2, 3)]
+mixed-tutte x
+mst-weighted 3
+mst-function 12
+mst-invalid ValueError
+mst-missing [(1, 2, 2), (2, 0, None)]
+weighted-unions [12, 12, 2]
+cycle-weights (3, [(0, 1, 10), (0, 2, 2), (1, 2, 1)])
+copy-weights (32, 32)
+single-string ['foo']
+single-number [1]
+single-tuple [(1, 2)]
+reversed 1
+selected-edges [(0, 1, 10)]
+prune ([0, 1], [0])
+prune-large ([0, 1], [0])
+prune-root 0
+mapped-bfs ['p', 'z', 'a']
+mapped-dfs ['p', 'a', 'z']
+negative-depth ValueError
+fractional-depth ValueError
+integral-depth [0, 1]
+repeat-start [0, 0, 1, 2, 3, 4]
+repeat-distances [(4, 0), (0, 0), (4, 0), (3, 1), (1, 1), (2, 2)]
+unused-edges []
+unused-in-list LookupError
+mixed-union TypeError
+complement-pos {0: (0.0, 1.0), 1: (-0.9510565163, 0.3090169944), 2: (-0.5877852523, -0.8090169944), 3: (0.5877852523, -0.8090169944), 4: (0.9510565163, 0.3090169944)}
+custom-pos {'p': (1, 2), 'z': (0, 0), 'a': (2, 0)}
+path-pos ({0: (0, 0), 1: (1, 0), 2: (2, 0), 3: (3, 0), 4: (4, 0)}, (-0.5406408175, 0.8412535328), (9, -1))
+Moore-pos (True, True)
+loop-pattern ValueError
+loop-host ValueError
+collision NotImplementedError
+after-collision (4, [(0, 1, 5), (1, 2, 7), (2, 3, 9)])
+collision-copy NotImplementedError
+collision-sequence NotImplementedError
+swap [(0, 1, 7), (0, 3, 9), (1, 2, 5)]
+relabel-bfs [0, 4, 2, 3]
+relabel-dfs ([0, 4, 2, 3], [0, 3, 2, 4])
+relabel-copy [0, 5, 3, 4]
+mixed-predicate 1
+mixed-reverse (True, 1)
+mixed-implicit 1
+mixed-mst [(0, 'root', None), (1, 'root', None)]
+bipartite-edges [(7, True, True, True), (8, True, True, True), (12, True, True, True), (12, True, True, True)]
+odd-edges [(9, True, True, True), (11, True, True, True), (5, True, True, True), (3, True, True, True)]
+even-edges [(19, True, True, True), (5, True, True, True), (7, True, True, True), (3, True, True, True)]
+snark-edges (4, True, True, True)
+search-colours [(50, 270, 5, (True, True, True)), (40, 251, 6, (True, True, True))]
+unlabelled-order [[], [(0, 3)], [(0, 3), (1, 3)], [(0, 3), (1, 3), (2, 3)], [(0, 2), (1, 3)], [(0, 2), (0, 3), (1, 3)], [(0, 2), (0, 3), (2, 3)], [(0, 2), (0, 3), (1, 3), (2, 3)], [(0, 2), (0, 3), (1, 2), (1, 3)], [(0, 2), (0, 3), (1, 2), (1, 3), (2, 3)], [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]]
+unlabelled-first [0, 0, 0]
+unlabelled-loop [0, 0, 0, 0, 1, 1, 1, 3]
+unlabelled-count 1044
+parts-edges [(9, True, True, True), (9, True, True, True), (9, True, True, True), (4, True, True, True), (3, True, True, True)]
+tied-edges [(9, True, True, True), (9, True, True, True), (9, True, True, True), (7, True, True, True)]

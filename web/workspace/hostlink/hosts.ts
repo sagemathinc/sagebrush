@@ -69,7 +69,8 @@ export type PairOptions = Omit<ConnectOptions, "device"> & {
   onCode?: () => void;
 };
 
-/** Connect to `a`; once more when the person allowed this device meanwhile but the socket was already lost (loopback.ts).
+/** Connect to `a`; once more when the person allowed this device meanwhile but the socket was already lost (loopback.ts),
+ *  and a little later when a relay asks for that.
  *  Nothing was sent on a socket that never opened, the pairing code included. Signed out meanwhile (sign-out.ts):
  *  no socket is opened, nor opened again. */
 async function dial(a: HostAddress, o: ConnectOptions & Pick<PairOptions, "connect" | "loopback">): ReturnType<typeof connectHost> {
@@ -77,9 +78,24 @@ async function dial(a: HostAddress, o: ConnectOptions & Pick<PairOptions, "conne
   const epoch = linkEpoch();
   const asks = onThisDevice(a.way) && (await state()) === "prompt";
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out", unopened: true } };
-  const c = await connect(a, o);
-  return asks && "failed" in c && c.failed.unopened && (await state()) === "granted" && !o.signal?.aborted && linkEpoch() === epoch ? connect(a, o) : c;
+  let c = await connect(a, o);
+  if (asks && "failed" in c && c.failed.unopened && (await state()) === "granted" && !o.signal?.aborted && linkEpoch() === epoch) c = await connect(a, o);
+  // (nothing is wrong when a relay says SOON: asked again after a second or so, each at a moment of its own, and twice at most)
+  for (let n = 0; n < 2 && soon(c); n++) {
+    await pause(1000 + 500 * Math.random(), o.signal);
+    if (o.signal?.aborted || linkEpoch() !== epoch) break;
+    c = await connect(a, o);
+  }
+  return soon(c) ? { failed: { code: SOON, reason: "new connections to it have to wait a moment" } } : c;
 }
+/** A relay's code for "no new connection to this host just now, try again shortly" */
+const SOON = 4430;
+const soon = (c: Awaited<ReturnType<typeof connectHost>>) => "failed" in c && c.failed.code === SOON;
+/** `ms`, or until it's stopped */
+const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((r) => {
+  const over = () => { clearTimeout(t); signal?.removeEventListener("abort", over); r(); }, t = setTimeout(over, ms);
+  if (signal?.aborted) over(); else signal?.addEventListener("abort", over);
+});
 
 /** Whether this browser can keep one more host record (a full localStorage is found before the host is asked). */
 function roomFor(storage: Storage): boolean {

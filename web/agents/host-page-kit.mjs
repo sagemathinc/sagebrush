@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { openAdmission } from "../../host/src/relay/admission.ts";
 import { startRelay } from "../../host/src/relay/relay.ts";
@@ -89,7 +90,7 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
     const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr); };
     globalThis.look = () => ev(`[document.body.innerText.slice(0, 900), document.querySelector('dialog[open]')?.innerText ?? ''].join(' -- ')`);
     await send("Runtime.enable");
-    await send("Page.enable");
+    await send("Page.enable"); await plainBox(send);
     await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`); await sleep(300); };
     const CONN = `document.querySelector("#threads .thost .conn")?.classList`, LOG = `(document.querySelector("#log")?.innerText ?? "")`;

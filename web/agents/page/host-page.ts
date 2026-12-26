@@ -8,6 +8,7 @@
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
 import { openLink, type HostLink, whyAway } from "./host-live";
 import { signIns } from "./host-accounts";
+import { asYou, NOT_KNOWN } from "../../workspace/hostlink/deployment";
 import { pairedBrowsers } from "./host-browsers";
 import { factsOf } from "./host-facts";
 import { hooks, saysWaits } from "./hooks";
@@ -68,10 +69,14 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el), paired.note,
     el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
 
+  // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)
+  const lines = (l: string[]) => el("p", {}, ...l.map((textContent) => el("span", { textContent }))), plain = lines(asYou("on this host")), other = lines(NOT_KNOWN);
+
   views.main = el("section", { className: "hp-main" },
     el("div", { className: "hp-row hp-state" }, dot, state, again),
     el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
     el("div", { className: "hp-row hp-in" }, el("span", { className: "hp-v", textContent: "Sign-ins" }), button("Manage…", () => show("signins"), "hp-act")),
+    el("div", { className: "hp-reach" }, plain, other),
     el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
     details);
   details.addEventListener("toggle", () => watch(details.open));
@@ -91,6 +96,8 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     // (its place is kept while there's nothing to press)
     again.classList.toggle("off", !!link.client);
     again.disabled = !!link.client || h.state() === "wait";
+    plain.classList.toggle("on", facts.deployment === "account");
+    other.classList.toggle("on", !!facts.deployment && facts.deployment !== "account");
     down.textContent = why ? `Not connected: ${why}` : "";
     paired.draw();
     drawVersion(); drawReached();

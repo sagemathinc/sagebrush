@@ -656,7 +656,7 @@ export function leftText(dir: string, home = homedir()): string {
   if (existsSync(dir)) {
     const { own, other } = ownEntries(dir);
     out.push(`- ${dir}: conversations, messages between agents, memory, the devices paired, this host's keys${existsSync(relayTokenFile(dir)) ? ", its relay sign-in token (state/relay-token)" : ""}, and the programs it installed${existsSync(join(dir, "drive", "drive.json")) ? ". Its key to the folder saved in Cloud is there too (drive/drive.json): without it, only a browser paired with this host can open that copy" : ""}`);
-    if (other.length) out.push(`It also holds what isn't the host's (${other.slice(0, 3).map((p) => p.slice(dir.length + 1)).join(", ")}${other.length > 3 ? ", …" : ""}), which the command below leaves alone.`);
+    if (other.length) out.push(`It also holds what isn't the host's (${other.slice(0, 3).map((p) => p.slice(dir.length + 1) || "files that can't be read").join(", ")}${other.length > 3 ? ", …" : ""}), which the command below leaves alone.`);
     rm.push(...(other.length ? own : [dir]));
   }
   if (existsSync(priv)) {

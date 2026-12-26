@@ -20,8 +20,11 @@ import { uiNext } from "./ui-flag";
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
+  /** the page's own words to the person, in the chat's turn that runs now (false: none does) */
+  tell(chat: string, text: string): boolean;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
-  showChat(chat: string): void;
+  /** the chat shown, for its menus; null: another agent's is, so they go, and nothing the frame says brings them back */
+  showChat(chat: string | null): void;
   clear(chat: string): void;
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
@@ -272,6 +275,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     box.hidden = false;
   }
 
+  // (the turns that run, each by its chat, for tell)
+  const telling = new Map<string, { emit: (d: ChatDraft) => void }>();
+  let told = 0;
   return {
     agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },
     turn(prompt, emit, id) {
@@ -306,10 +312,26 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
       const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
+      telling.set(id, mine);
+      void t.done.then(over, over);
       return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
     },
+    tell(id, text) {
+      const t = telling.get(id), message = `page-${++told}`;
+      if (!t) return false;
+      t.emit({ type: "message_revised", message, revision: 1 });
+      t.emit({ type: "text_delta", message, revision: 1, text });
+      return true;
+    },
     choose,
-    showChat: (id) => drawOptions(id),
+    showChat(id) {
+      if (id !== null) return drawOptions(id);
+      shownChat = null;
+      // (the line there may be an open model's own: only these menus are taken away)
+      const box = document.getElementById("agent-opts");
+      if (box?.querySelector(":scope > .lp-ver")) { box.replaceChildren(); box.hidden = true; }
+    },
     clear(id) { const c = chatOf(id); delete c.preamble; forget(id, c); putChat(id, c); },
     setPreamble(id, log) {
       const c = chatOf(id);

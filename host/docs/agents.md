@@ -29,13 +29,19 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
 - `codex login --device-auth`.
 
 The host reads `auth status` / `login status` to know whether an account is signed in. A yes is cached for 10
-minutes and a no for 5 seconds, so a fresh sign-in shows at once.
+minutes and a no for 5 seconds, so a fresh sign-in shows at once. Codex keeps the sign-in it started with in memory:
+once a sign-in's terminal has ended, or a turn failed because the sign-in was refused, the next turn has a new process.
 
 ## What an agent may do
 
 Each conversation's agent has a mode, its program's own (`src/agents/modes.ts`): Claude Code's permission modes, or
 Codex's sandbox and approvals. The default does everything without asking. The program is what holds to its mode; the
 host only passes it on, and shows the person what the program asks.
+
+The host and its agents run as the person's own user, so by default an agent can read and change what that user can. The
+host says that this is how it's deployed in its answer to `hello` (`deployment: "account"`, the only way there is), and
+the page says it in words where a host is added and in the host's own window. It's the host's word, for the person to
+read: nothing is allowed because of it.
 
 - **On any other mode it works in a folder of its own** (`src/agents/folder.ts`), never the home folder or one that holds
   the host's files: the one the person chose for the conversation, else the host's `--work` folder if that will do, else

@@ -51,7 +51,7 @@ const world = (make) => {
   w.find = (query, o = {}) => w.I.search({ query, ...o });
   // (an agent's search, through the index or by reading every text)
   w.agents = (query, me = [...w.logs.keys()][0], by = () => w.I) => {
-    const x = openXchat({ dir: join(home, "x"), chats: { get: (id) => w.logs.get(id) ?? null, list: () => [...w.logs.values()].map((l) => l.meta), isRunning: () => false }, ...(by ? { index: by } : {}) });
+    const x = openXchat({ dir: join(home, "x"), chats: { get: (id) => w.logs.get(id) ?? null, titleOf: (id) => w.logs.get(id)?.meta.title ?? "", list: () => [...w.logs.values()].map((l) => l.meta), isRunning: () => false }, ...(by ? { index: by } : {}) });
     return x.search(me, query);
   };
   w.turn = (id, turn, event) => w.logs.get(id).append("turn.event", { turn_id: turn, agent: "claude", event });
@@ -296,6 +296,12 @@ await w.start();
   call("c7", "long"); over("c7", { body: `${"b".repeat(4200)}dragonfruit${"b".repeat(9000)}` }); call("c8", "a's"); over("c8", { body: "a".repeat(8050) }); await x.quiet();
   ok(await n("dragonfruit") === 1 && await n("…") === 0, "all of a long body, and nothing that isn't in it");
 
+  // (a result of another kind than text)
+  for (const [i, body] of [7, true, ["papaya"], { a: "papaya" }, { toString: 1 }].entries()) { call(`odd${i}`, `odd ${i}`); over(`odd${i}`, { body }); }
+  call("odd9", "odd 9"); over("odd9", { diff: { path: { toString: 1 }, before: "", after: "" } });
+  tell("odd", "after the papaya"); await x.quiet();
+  ok(!x.I.problem && x.I.ready && await n("after the papaya") === 1 && await n("papaya") === 3 && await n("odd 3") === 1, "a tool's result that isn't text, and one that can't be read as one: everything else is found", x.said);
+
   // (the index holds the redacted text: whole first, then in parts)
   for (const [id, at] of [["k1", 5990], ["k2", 31_985], ["k3", 30_990]]) { call(id, id); over(id, { body: `${"c".repeat(at)} ${KEY} the ${id} end${"c".repeat(3000)}` }); }
   write("k4", KEY.slice(0, 20)); x.turn(A, "t1", { type: "text_delta", message: "k4", revision: 1, text: `${KEY.slice(20)} was it` }); await x.quiet();
@@ -303,6 +309,33 @@ await w.start();
   ok(parts.every((k) => k === 0) && await n("[key] the k") === 3 && await n("[key] was it") === 1, "no part of a credential, wherever a long text is cut", parts);
   x.I.stop();
   ok(!x.rows().some((r) => r.text.includes(KEY.slice(0, 12))) && !readFileSync(join(x.idx, "index.db")).includes(KEY.slice(0, 12)), "…nor in its file");
+}
+
+// ---- an agent finds a text by what chat_read shows of it
+{
+  const x = blank(), KEY = `sk-ant-${"Ab1".repeat(12)}`, tell = (id, text) => x.logs.get(A).append("chat.message", { id, author: "person", text });
+  await x.start();
+  const inside = `${KEY.slice(0, 12)}\u200b${KEY.slice(12)}`, tail = `${KEY}\u200bplum`;
+  tell("i1", `the lychee ${inside}`); tell("i2", `the lychee ${tail}`); tell("i3", "the \u{1f469}\u200d\u{1f680} lychee"); await x.quiet();
+  for (const by of [() => x.I, null]) {
+    const got = await x.agents("lychee", A, by), none = [await x.agents(KEY.slice(0, 10), A, by), await x.agents("plum", A, by)], astro = await x.agents("\u{1f469}\u200d\u{1f680} lychee", A, by);
+    ok(got.split("the lychee [key]\n").length + (got.endsWith("the lychee [key]") ? 1 : 0) === 3 && none.every((r) => r.includes("(nothing found)")) && astro.includes("\u{1f469}\u{1f680} lychee"), `an agent finds a text by what it would read of it, ${by ? "through the index" : "or by reading every chat"}`, { got, none, astro });
+  }
+  // (hidden characters in a word: it's found by the word that is read; and in the query too)
+  tell("i4", "the blue\u200bberry\r\npie"); x.turn(A, "t9", { type: "turn_started" });
+  x.turn(A, "t9", { type: "message_revised", message: "m1", revision: 1 }); x.turn(A, "t9", { type: "text_delta", message: "m1", revision: 1, text: "a goose\u00ad" }); x.turn(A, "t9", { type: "text_delta", message: "m1", revision: 1, text: "\u2060berry too" });
+  x.turn(A, "t9", { type: "tool_call_started", call: "k1", tool: "terminal", name: "Bash", summary: "pick rasp\ufeffberry" });
+  for (const state of ["as it's written", "done"]) {
+    if (state === "done") x.turn(A, "t9", { type: "turn_finished", outcome: "completed" });
+    await x.quiet();
+    for (const by of [() => x.I, null]) {
+      const got = []; for (const q of ["blueberry", "BLUE\u200bberry", "blueberry\npie", "gooseberry too", "raspberry"]) got.push(await x.agents(q, A, by));
+      const none = await x.agents("\u200b\u200b\u200b", A, by);
+      ok(got.slice(0, 3).every((r) => r.includes("> the blueberry\n> pie") && r.split("UTC:").length === 2) && got[3].includes("> a gooseberry too") && got[4].includes("pick raspberry") && none.includes("(nothing found)"), `a word with hidden characters in it, ${state}: found as it's read, once, ${by ? "through the index" : "or by reading every chat"}`, { got, none });
+    }
+  }
+  ok((await x.find("blue\u200bberry")).hits.length === 1 && (await x.find("berry")).hits.length === 3, "…the person's own search has each text once, as the page has it", (await x.find("berry")).hits);
+  x.I.stop();
 }
 
 // ---- searched while it reads, and as conversations go
@@ -341,7 +374,7 @@ await w.start();
 {
   const x = blank(A, B); x.logs.get(A).append("chat.message", { id: "m", author: "person", text: "a marmot" }); await x.start();
   let now = 0, most = 0; const slow = { texts: async (...a) => { most = Math.max(most, ++now); await new Promise((f) => setTimeout(f, 5)); now--; return x.I.texts(...a); } };
-  const chats = { get: (id) => x.logs.get(id) ?? null, list: () => [...x.logs.values()].map((l) => l.meta), isRunning: () => false }, X = openXchat({ dir: join(home, "x"), chats, index: () => slow });
+  const chats = { get: (id) => x.logs.get(id) ?? null, titleOf: (id) => x.logs.get(id)?.meta.title ?? "", list: () => [...x.logs.values()].map((l) => l.meta), isRunning: () => false }, X = openXchat({ dir: join(home, "x"), chats, index: () => slow });
   const all = await Promise.all(Array.from({ length: 20 }, () => X.search(A, "marmot"))), found = all.filter((t) => t.includes("a marmot")).length;
   ok(most === 1 && found >= 5 && all.every((t) => t.includes("a marmot") || /wait for/.test(t)) && (await X.search(A, "marmot")).includes("a marmot"), "an agent's searches: one at a time, the ones beyond a few refused, and then it can search again", { most, found });
   let open; const gate = new Promise((f) => { open = f; }), Y = openXchat({ dir: join(home, "x"), chats, index: () => ({ texts: async (q, ...a) => { if (q === "slow one") await gate; return x.I.texts(q, ...a); } }) });

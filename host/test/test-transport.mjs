@@ -45,6 +45,7 @@ let A;
   A = await pair("cli");
   const res = A.reply?.result;
   ok(res && res.protocol === 1 && res.host.id === T.keys.id && res.host.name === "test host" && res.client.kind === "cli" && res.device.fingerprint === fingerprint(keyOf(A.device)) && res.paired === "new", "the code over loopback: paired; hello answers the version, the host, the client's kind and its fingerprint", A.reply);
+  ok(res?.deployment === "account", "…and how the host is deployed: its agents run as the person's own user", res?.deployment);
   const echo = await A.client.call("chat.echo", { text: "hi" });
   ok(echo.result?.said === "hi" && echo.result.kind === "cli" && echo.result.id === keyOf(A.device), "calls run with the caller's kind and device key from the channel, not from params", echo);
   const again = await A.client.hello({ kind: "cli" });

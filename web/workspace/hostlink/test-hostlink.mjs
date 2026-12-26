@@ -20,6 +20,7 @@ import { askNote, loopbackState, whyNot } from "./loopback.ts";
 import { DirectSocket, offerDirect, openDirect } from "./direct.ts";
 import { directOf, sdpOf } from "../../../host/src/link/direct-offer.ts";
 import { forgetHost, hostRecords, keepPort, openHost, pairFromLink } from "./hosts.ts";
+import { startRelay } from "../../../host/src/relay/relay.ts";
 import { forgetHosts, linkEpoch } from "./sign-out.ts";
 import { hostReleasesFrom, installLine, maySite, releaseFolder } from "./install-line.ts";
 import { compare, losses, plain, readStatus, troubleWords, versionWords } from "./host-update.ts";
@@ -375,6 +376,26 @@ const rec = hostRecords(storage)[0];
   ok((await openDirect(rec, relay(yes), "on", { device: opts.device })) === null, "…a browser without WebRTC: none");
   globalThis.RTCPeerConnection = was;
   over.client.close();
+}
+// ---- a relay that takes no new connection just now (4430): asked again soon, and nothing said to the person
+{
+  const port = await freePort(), url = `ws://127.0.0.1:${port}`, R = startRelay({ origin: url, port, admit: () => ({ account: "a" }), limits: { pipeOpenBurst: 1, pipeOpensPerMinute: 60 } });
+  const H2 = startTransport({ stateDir: join(home, "soon"), verbs: new VerbTable(), host: { name: "soon" }, relay: { url }, log: () => {} });
+  await until(() => H2.link.up, 10_000);
+  const codes = [], seen = async (a, o) => { const c = await connectHost(a, o); codes.push(c.failed?.code ?? "open"); return c; };
+  const st = memStorage(), so = { device: await deviceKey(memStore()), relays: [], storage: st, connect: seen }, link = () => readPairing(pairingUrl("https://sagebrush.example", H2.pairing().query)).pairing;
+  const p = await pairFromLink(link(), so), o = p.ok ? await openHost(p.record, so) : {};
+  ok("client" in o && codes.join() === "open,4430,open", "opened again too soon after it was closed: a second later it's open", [p.message, o.failed, codes]);
+  o.client?.close(); codes.length = 0;
+  const again = await pairFromLink(link(), { ...so, device: await deviceKey(memStore()), storage: memStorage() });
+  ok(again.ok && codes.join() === "4430,open", "…and so for a pairing", [again.message, codes]);
+  let n = 0; const never = async () => (n++, { failed: { code: 4430, reason: "pipes opened too fast: try again shortly" } });
+  const t0 = Date.now(), no = await openHost(p.record, { ...so, connect: never }), took = Date.now() - t0;
+  ok(n === 3 && took < 3500 && no.failed === "new connections to it have to wait a moment" && !no.refused, "…always too soon: three times in all, then that's said in plain words, and the page may try again", [n, took, no]);
+  const ac = new AbortController(), t1 = Date.now(); setTimeout(() => ac.abort(), 100);
+  const off = await pairFromLink(link(), { ...so, storage: memStorage(), connect: never, signal: ac.signal });
+  ok(!off.ok && /cancelled/.test(off.message) && Date.now() - t1 < 600 && n === 4, "…cancelled while it waits: over at once, and not asked again", [off.message, Date.now() - t1, n]);
+  H2.stop?.(); await R.stop?.();
 }
 {
   const o = await openHost(rec, opts);

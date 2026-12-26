@@ -518,6 +518,20 @@ test("block_matrix of ragged block rows: scalars alone are square blocks of one 
   ].join("\n"));
 });
 
+test("a fraction of polynomials in one variable: a power that is no integer is refused, not cut to an integer", () => {
+  // (the first three have a root, as in Sage 10.10; the others were cut to x/(x + 1), y/(y + 1) and 1/z^2)
+  const src = `
+x = polygen(QQ, "x"); y = polygen(ZZ, "y"); z = polygen(GF(7), "z")
+for f in (lambda: (1/x^2)^(1/2), lambda: (1/x^2)^(-1/2), lambda: (x^2/(x + 1)^2)^(3/2), lambda: (x/(x + 1))^(1/2), lambda: (y/(y + 1))^(1/3), lambda: (1/z)^(5/2)):
+    try: print(f())
+    except (ValueError, TypeError) as e: print(type(e).__name__, e)
+`;
+  assert.equal(cli("--sage", "-c", src), [
+    "1/x", "x", "x^3/(x^3 + 3*x^2 + 3*x + 1)",
+    "ValueError not a 2nd power", "ValueError not a 3rd power", "TypeError unable to convert rational 5/2 to an integer", "",
+  ].join("\n"));
+});
+
 test("block_matrix of ragged block rows: a zero in a row of scalars alone leaves its height unknown (PR #10429 review 3)", () => {
   // (values and refusals as Sage 10.10's: a row of scalars alone is as high as
   // its nonzero scalars' square blocks; with a zero in it Sage refuses, where

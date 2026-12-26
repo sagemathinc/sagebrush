@@ -153,11 +153,12 @@ export async function envHashOf(envB64: string): Promise<string> {
  * What pull has verified so far, kept with the cursor (in the same transaction): the floor, the largest chain position
  * of any op verified in this log (heads only move forward in an honest log, since the server accepts an op only at the
  * chain's current head), with the chain generation it was taken under; and each sync device's newest verified envelope
- * (its dseq and hash), the per-device envelope chain's last link.
+ * (its dseq and hash), the per-device envelope chain's last link.  `log`: one hash over every op verified so far, each with
+ * its place, in the log's order (none in a state kept by a build before this one, nor after it).
  */
-export type PullState = Readonly<{ seq: number; floor: number; chainGen: string | null; devices: Readonly<Record<string, { dseq: number; hash: string }>> }>;
+export type PullState = Readonly<{ seq: number; floor: number; chainGen: string | null; devices: Readonly<Record<string, { dseq: number; hash: string }>>; log?: string }>;
 /** (`seq`: the last op verified, so one read again from an earlier cursor, as an echo's match, isn't verified twice) */
-export const PULL_START: PullState = Object.freeze({ seq: 0, floor: -1, chainGen: null, devices: Object.freeze({}) });
+export const PULL_START: PullState = Object.freeze({ seq: 0, floor: -1, chainGen: null, devices: Object.freeze({}), log: "" });
 
 /** A sealed op that doesn't verify: pull stops there (deterministically, for every device reading the same log against
  * the same verified chain), nothing from it on applied. */
@@ -314,5 +315,6 @@ export async function verifyRow(keys: OpKeys, syncGeneration: number, row: Recor
     docKey = Object.freeze({ eligible, head });
   }
   const hash = b64url(await opHash(env));
-  return { op, state: Object.freeze({ seq, floor: p!, chainGen: chain.generation, devices: Object.freeze({ ...st.devices, [device]: { dseq: dseq as number, hash } }) }), ...(docKey ? { docKey } : {}) };
+  const log = st.log === undefined ? undefined : b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`sagebrush sync log 1\n${st.log}\n${seq}\n${hash}`))));
+  return { op, state: Object.freeze({ seq, floor: p!, chainGen: chain.generation, devices: Object.freeze({ ...st.devices, [device]: { dseq: dseq as number, hash } }), ...(log !== undefined ? { log } : {}) }), ...(docKey ? { docKey } : {}) };
 }
