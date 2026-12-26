@@ -522,12 +522,38 @@ class SeriesRing_(_ParentMethods):
                 raise TypeError("%s is not a constant polynomial" % (x,))
             return self._element(x[0], prec)
         if type(x).__name__ == "FractionFieldElement" and not (type(x.numerator()).__name__ == "_TowerPolynomial" and self._in_base(x)):
-            num, den = self(x.numerator()), self(x.denominator())
-            r = num / den
+            r = self._own(self(x.numerator()) / self(x.denominator()), x)
             return r.add_bigoh(prec) if prec is not None else r
         c = self._base(x)
         r = Series(self, 0, [c], None)
         return r.add_bigoh(prec) if prec is not None else r
+
+    def _own(self, r, x):
+        """The quotient r, to which x converts, as an element of this ring: division may lead to Laurent series
+        or to fractions of the coefficients, and what doesn't lie in this ring is refused.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: t = QQ['t'].gen(); S = QQ[['t']]; f = S((t + t^2)/(2*t)); f, f.parent() is S
+            (1/2 + 1/2*t, True)
+            sage: try: S(1/t)
+            ....: except TypeError as e: print(e)
+            unable to convert 1/t to an element of Power Series Ring in t over Rational Field
+        """
+        # (polynomials in two levels: Sage has 1/x as t^-1 only where their coefficients are this ring's own,
+        # as Q[y][x] for Laurent series over Q[y])
+        n = x.numerator()
+        poles = self._laurent and (type(n).__name__ != "_TowerPolynomial" or _same_ring(n.parent().base_ring(), self._base))
+        if poles or (r._v >= 0 if any(not _is_zero(c) for c in r._c) else r._prec is None or r._prec >= 0):
+            if r._R is self:
+                return r
+            try:
+                return Series(self, r._v, r._c if _same_ring(r._R._base, self._base) else [self._base(c) for c in r._c], r._prec)
+            except (TypeError, ValueError, ArithmeticError):
+                pass
+        raise TypeError("unable to convert %s to an element of %r" % (x, self))
 
     def _coefficient(self, c):
         """c in the base; an element of GF(p) that the base does not take, by its integer lift
@@ -545,7 +571,7 @@ class SeriesRing_(_ParentMethods):
     def _in_base(self, x):
         """Whether x, over polynomials in two levels, lies in the base with its variables in their order."""
         from _sage_common_ring import lies_in
-        return lies_in(x.parent(), self._base)
+        return _symbolic_base(self._base) or lies_in(x.parent(), self._base)  # (symbolic coefficients take every variable)
 
     def _var_poly(self, x):
         """Whether x is a polynomial in the series variable that is not an element of the base
