@@ -382,6 +382,23 @@ test("a symbolic range whose length needs simplifying is counted (Sage 10.10: Ty
   assert.deepEqual(out, ["3", "unable to simplify to float approximation"]);
 });
 
+test("ranges: no number before the end is lost, and list and iterator agree (Sage 10.10: other lists)", () => {
+  const rows: [string, string][] = [
+    ["srange(0, 1.00001)", "[0.000000000000000, 1.00000000000000]"],
+    ["srange(0, 1.1, endpoint_tolerance=0.1)", "[0.000000000000000, 1.00000000000000]"],
+    ["list(ellipsis_iter(1, Ellipsis, 5, 9))", "[1, 2, 3, 4, 5, 9]"],
+    ["list(ellipsis_iter(1, 2, 3))", "[1, 2, 3]"],
+    ["list(ellipsis_iter(2, Ellipsis, 2, Ellipsis, 4))", "[2, 3, 4]"],
+    ["ellipsis_range(1, 2, oo)", "[1, 2, +Infinity]"],
+    ["ellipsis_range(1.0, Ellipsis, 3, 'x')", "[1.00000000000000, 2.00000000000000, 3.00000000000000, 'x']"],
+    ["ellipsis_range(QQbar(1/2), Ellipsis, 3)", "[1/2, 3/2, 5/2]"],
+    ["ellipsis_range(1, Ellipsis, None)", "TypeError"],
+  ];
+  const src = ["def show(f):", "    try: print(f())", "    except Exception as e: print(type(e).__name__)", ...rows.map(([c]) => `show(lambda: ${c})`)].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, rows.map((r) => r[1])); // Sage 10.10's answers: design/sage-deviations.md
+});
+
 test("radicals and logarithms by the principal branch under assumptions (Sage 10.10: by the one for x > 0)", () => {
   const rows: [string, string, string, string][] = [
     ["x < 0", "log(x^2)", "2*log(x)", "2*log(-x)"],

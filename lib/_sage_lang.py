@@ -67,171 +67,6 @@ def _common(vals):
     return convert
 
 
-def _steps(start, end, step, tolerance):
-    """(n, hit): how many of start, start + step, ... are before end, and whether step n is end.  Inexact and
-    symbolic counts are taken tolerance short of (end - start)/step, as in Sage; exact ones as they are."""
-    if type(step) is int and type(start) is type(end) is int:
-        q = _Fraction(end - start, step)
-    else:
-        q = (end - start) / step
-    kind = type(q).__name__
-    if type(tolerance).__name__ == "Expression":
-        tolerance = float(tolerance)
-    if isinstance(q, RealNumber) or kind == "RealNumberMP":
-        # (at q's own precision: neither 10^-20 nor 10^400 steps are a double's)
-        if q - q != 0:
-            raise ValueError("Calling ceil() on infinity or NaN")
-        r = q - (q.parent()(tolerance) if kind == "RealNumberMP" else tolerance)
-        n = int(r.ceil()) if r - r == 0 else _m.ceil(float(r))
-        return n, abs(q - n) <= tolerance
-    if kind in ("Polynomial", "FractionFieldElement"):
-        # (a universe of polynomials: the count is a constant one)
-        import sage_all
-        q = sage_all.QQ(q.numerator()) / sage_all.QQ(q.denominator())
-    elif kind.startswith("IntegerMod"):
-        q = int(q)
-    elif kind == "Expression":
-        import sage_all
-        try:
-            q = sage_all.QQ(q) - sage_all.QQ(tolerance)
-            n = _m.ceil(q)
-            return n, abs(q + sage_all.QQ(tolerance) - n) <= tolerance
-        except TypeError:
-            pass
-    if isinstance(q, (int, _Fraction)) and not isinstance(q, bool) or kind == "AlgebraicReal":
-        n = int(q.ceil()) if kind == "AlgebraicReal" else _m.ceil(q)
-        return n, q == n
-    if kind == "AlgebraicNumber" or kind.startswith("NumberField"):
-        if kind == "AlgebraicNumber":
-            from _sage_qqbar import AA
-            q = AA(q)  # (ceil is a method of the real ones only)
-        n = int(q.ceil())
-        return n, bool(q == n)
-    if kind.startswith("RealInterval"):
-        raise TypeError("a range of intervals has no number of steps")
-    q = float(q)
-    n = _m.ceil(q - tolerance)
-    return n, abs(q - n) <= tolerance
-
-
-_COUNTED = frozenset((
-    "ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement", "FiniteFieldElement", "Polynomial", "Polynomial_ff",
-    "Polynomial_nf", "Polynomial_padic", "PolynomialInexact", "_TowerPolynomial", "MPolynomial"))
-
-
-def _counted(vals):
-    """vals in their common parent if a complex number, an element of a finite field or of a number field without
-    a real order, a polynomial or a symbolic expression with a variable is among them, else None.  These have an
-    order that isn't the real line's: counting up until an end is passed may never stop, so the number of steps
-    is found first, as in Sage."""
-    nf = [v for v in vals if _unordered_nf(v)]
-    if not nf and not any(type(v).__name__ in _COUNTED or type(v).__name__ == "Expression" and v.variables() for v in vals):
-        return None
-    fields = [v.parent() for v in vals if type(v).__name__.startswith("Complex")]
-    if any(type(v).__name__ == "Expression" for v in vals):
-        # (a + b*I with rational a and b is symbolic here, but in Sage a number that a complex field beside it takes;
-        # anything else symbolic makes the range symbolic, so that pi stays pi)
-        from sage_all import SR
-        if not fields or not all(_is_gaussian(v) for v in vals if type(v).__name__ == "Expression"):
-            return [SR(v) for v in vals]
-        C = min(fields, key=lambda F: F.precision())
-        vals = [C(v) if type(v).__name__ == "Expression" else v for v in vals]
-    if fields:
-        low = min((v.parent() for v in vals if type(v).__name__ in ("RealNumber", "RealNumberMP")),
-                  key=lambda F: F.precision(), default=None)
-        if low is not None and low.precision() < min(F.precision() for F in fields):
-            from sage_all import ComplexField
-            C = ComplexField(low.precision())
-            vals = [C(v) for v in vals]
-    zero = sum((v * 0 for v in vals[1:]), vals[0] * 0)
-    if nf and type(zero).__name__ in ("RealNumber", "RealNumberMP", "RealDoubleElement"):
-        return None  # (rational elements beside real numbers: a range of real numbers)
-    return [v + zero for v in vals]
-
-
-def _unordered_nf(x):
-    """Whether x is an element of a number field without a real order (see _sage_nf._real_order)."""
-    nf = _sys.modules.get("_sage_nf")
-    return nf is not None and issubclass(type(x), nf.NumberFieldElement) and not nf._real_order(x._K)
-
-
-def _is_gaussian(x):
-    """Whether the symbolic x is a + b*I with rational a and b."""
-    from sage_all import QQ
-    try:
-        QQ(x.real()), QQ(x.imag())
-        return True
-    except (TypeError, ValueError, ArithmeticError, RuntimeError):
-        return False
-
-
-def _count(start, stop, step, tolerance=1e-5):
-    """(n, hit): (stop - start)/step rounded up, for elements of one parent as _counted gives them, and whether
-    start + n*step is stop (up to tolerance steps for complex and symbolic numbers, as in Sage)."""
-    if not step:
-        raise ValueError("step argument must not be zero")
-    name = type(start).__name__
-    if name == "Expression":
-        q = _symbolic_float((stop - start) / step)
-        n = _m.ceil(q - float(tolerance))
-        return n, abs(q - n) <= tolerance
-    if name.startswith("Complex"):
-        q = (stop - start) / step
-        re, im = q.real(), q.imag()
-        if re != re or im != im or abs(re) == _m.inf:
-            raise ValueError("cannot convert %r, the length of the range, to an integer" % (q,))
-        if im != 0:
-            raise TypeError("unable to convert %r to float; use abs() or real_part() as desired" % (q,))
-        tolerance = _Fraction(float(tolerance))
-        n = -int((tolerance - _exact(re)) // 1)
-        return n, abs(_exact(re) - n) <= tolerance
-    R = start.parent()
-    if _unordered_nf(start):
-        from sage_all import QQ
-        q = (stop - start) / step
-        if q not in QQ:
-            raise (ValueError if start._K.degree() == 2 else TypeError)("cannot convert %r, the length of the range, to an integer" % (q,))
-        q = QQ(q)
-        n = _m.ceil(q)
-        return n, q == n
-    if name not in _COUNTED or name in ("FiniteFieldElement", "PolynomialInexact", "Polynomial_padic") or (
-            name == "Polynomial_ff" and not R.base_ring().is_field()):
-        raise TypeError("a range over %r has no length" % (R,))
-    n = -((start - stop) // step)
-    if n.degree() > 0:
-        raise TypeError("cannot convert nonconstant polynomial")
-    from sage_all import ZZ
-    n = n.constant_coefficient()
-    if type(n).__name__ == "FiniteFieldElement":
-        n = _prime_int(n)
-    n = int(ZZ(n))
-    return n, start + n * step == stop
-
-
-def _symbolic_float(q):
-    """The float of a symbolic number of steps: a TypeError if it isn't a real number, as for t in srange(0, t, pi)."""
-    try:
-        q = float(q)
-    except TypeError:
-        q = float(q.simplify_rational())
-    if abs(q) == _m.inf:
-        raise OverflowError("cannot convert float infinity to integer")
-    return q
-
-
-def _prime_int(x):
-    """The least integer n >= 0 that x is in its finite field."""
-    c = x.polynomial().list() if x.parent().degree() > 1 else [x]
-    if len(c) > 1:
-        raise TypeError("not in prime subfield")
-    return int(c[0]) if c else 0
-
-
-def _exact(x):
-    """The rational number that a real number is."""
-    return _Fraction(x.exact_rational()) if hasattr(x, "exact_rational") else _Fraction(float(x))
-
-
 class _Room:
     """What a list being made may still take: refused before its elements are made, each about 40 bytes (8 for a small
     int), by a quarter of the heap; 2^27 elements at most."""
@@ -252,44 +87,6 @@ class _Room:
             raise _memguard.memory_guard(what, self.need, self.need * 2**27 // self.count, "one list", fixed=True)
 
 
-def progression(start, end, step, endpoint, room, tolerance=1e-5):
-    """start, start + step, ... before end, to iterate over; with endpoint, end too if it is hit.  room: that of the
-    list the caller makes of it, or None.  The steps are counted first (_steps), so the sum always ends: a sum of real
-    numbers may pass or never reach end.  Values without a real order meet in one parent (_counted).
-
-    EXAMPLES::
-
-        sage: t = ZZ['t'].gen(); srange(0, 3*t, t), srange(CC(0), CC(0, 2), I)
-        ([0, t, 2*t], [0.000000000000000, 1.00000000000000*I])
-        sage: srange(0, pi*t, t), srange(CC(0), pi, pi/2), [x, 2*x..4*x]
-        ([0, t, 2*t, 3*t], [0.000000000000000, 1/2*pi], [x, 2*x, 3*x, 4*x])
-        sage: srange(t)
-        Traceback (most recent call last):
-        ...
-        TypeError: cannot convert nonconstant polynomial
-    """
-    if not step:
-        raise ValueError("step argument must not be zero")
-    if isinstance(start, int) and isinstance(end, int) and isinstance(step, int):
-        r = range(start, end + (1 if step > 0 else -1) if endpoint else end, step)
-        # (counted here: len() refuses a range of 2^63)
-        n, last = max(0, (r.stop - r.start + step + (-1 if step > 0 else 1)) // step), []
-        if type(start) is int:
-            if room is not None:
-                room.take(n, start)
-            return r
-        # (srange(False, True, True) is [False])
-    else:
-        counted = _counted((start, end, step))
-        if counted is not None:
-            start, end, step = counted
-        n, hit = _steps(start, end, step, tolerance) if counted is None else _count(start, end, step, tolerance)
-        last = [end] if endpoint and hit and n >= 0 else []
-    if room is not None and n > 0:
-        room.take(n + len(last), start)
-    return _sums(start, step, n, last)
-
-
 def _sums(x, step, n, last):
     for _ in range(n):
         yield x
@@ -297,101 +94,818 @@ def _sums(x, step, n, last):
     yield from last
 
 
-def _ellipsis(args, step, infinite):
-    """Sage's semantics (its doctests are in sage-tests/test_language.sage):
-    plain values are kept; at each Ellipsis the segment starts at the value
-    before it, which is (1) the previous segment's endpoint, then shared and
-    not repeated if it was hit, or (2) at the first Ellipsis only, without
-    an explicit step, b in `a, b, ..`, which sets the step to b - a, or (3)
-    a lone start; later segments inherit the step (so [1..3, 7, 10..13]
-    continues by 1 after 10, not by 10 - 7); an empty segment contributes
-    nothing.  The values, one at a time."""
-    cur = 1 if step is None else step
-    typed = args  # (as written: b - a is taken before the numbers get one type, 10^16 + 1 - 10^16 with a real end)
-    vals = [a for a in args if a is not Ellipsis] + [cur]
-    counted = _counted(vals)
-    if counted is None:
-        convert = _common(vals)
-        args = [a if a is Ellipsis else convert(a) for a in args]
-        cur = convert(cur)
-    else:
-        cur = counted.pop()
-        vals = iter(counted)
-        typed = args = [a if a is Ellipsis else next(vals) for a in args]
+# Ranges and the [1,2,..,n] notation.  Rewritten from public sources: Sage 10.10's Reference Manual ("Ranges and
+# the [1,2,..,n] notation"), Sage's printed answers, and elementary counting.
 
-        def convert(v):
-            return v
-    room = None if infinite else _Room()
-    n = len(args)
-    hit = False
-    first = True  # no Ellipsis processed yet
-    i = 0
-    while i < n:
-        if args[i] is not Ellipsis:
-            # (a value before an Ellipsis starts its segment; the one before that may set the step)
-            if i + 1 >= n or args[i + 1] is not Ellipsis:
-                if not (first and step is None and i + 2 < n and args[i + 2] is Ellipsis):
-                    yield args[i]
-            i += 1
-            continue
-        if i == 0:
-            raise SyntaxError("an ellipsis range needs a start")
-        start = args[i - 1]
-        shared = i >= 2 and args[i - 2] is Ellipsis
-        if first and step is None and i >= 2:
-            cur = typed[i - 1] - typed[i - 2]
-            cur = convert(cur) if cur else cur
-            start = args[i - 2]
-        first = False
-        if i + 1 >= n:
-            if not infinite:
-                raise IndexError("Ellipsis range must have an endpoint, use (n..) for infinite sequence.")
-            if shared and hit:
-                start = start + cur
-            while True:
-                yield start
-                start = start + cur
-        end = args[i + 1]
-        last = start if shared and hit else None
-        skip = last is not None
-        for last in progression(start, end, cur, True, room):
-            if not skip:
-                yield last
-            skip = False
-        hit = last is not None and last == end
-        i += 2
+_NOT_COUNTED = ("RealInterval", "ComplexInterval", "RealBall", "ComplexBall", "Decimal")
+_POLYNOMIALS = ("Polynomial", "MPolynomial", "_TowerPolynomial")
+_DEFAULT_TOLERANCE = _Fraction(1, 10**5)
+_ENDLESS = "cannot convert float infinity to integer"
+_UNKNOWN = "cannot convert float NaN to integer"
+_NOT_REAL = "floor is not defined for complex quadratic number field"
+
+
+def _boundless(v):
+    """Whether v is oo or -oo.  (An infinity of RR, RDF or float is a number like any other of its kind.)"""
+    if type(v).__name__ != "Expression":
+        return False
+    try:
+        return _m.isinf(float(v)) and bool(v + v == v)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return False
+
+
+# kinds whose sums with an int are known: r, d floating-point, q rational, x polynomials, s symbolic
+_KNOWN = {"RealNumber": "r", "_RealLiteral": "r", "float": "d", "Rational": "q", "Polynomial": "x", "Expression": "s"}
+_NUMBERS = (*_KNOWN, "int", "AlgebraicReal")
+_EPS = 2.0**-50
+
+
+def _near(v, deep=9):
+    """(x, u) with |v - x| <= u, for a symbolic v made of rationals, pi and e by sums, products and powers of positive
+    numbers with a rational exponent; None for others and for deeply nested ones.  Every operation of doubles counts with
+    4 times its rounding."""
+    s = str(v)
+    if s == "pi" or s == "e":                           # (they may be names of variables)
+        return None if v.variables() else (_m.pi, _EPS * 4) if s == "pi" else (_m.e, _EPS * 4)
+    try:
+        c = v.pyobject()
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        c = None
+    try:
+        if c is not None:
+            if type(c) is not int and type(c).__name__ != "Rational":
+                return None
+            x, u = float(c), 0.0
+            u = abs(x) * _EPS
+        else:
+            op = getattr(v.operator(), "__name__", "")
+            if not op.startswith(("add", "mul", "pow")):
+                return None
+            parts = v.operands()
+            near = []
+            for w in parts:
+                w = _near(w, deep - 1) if deep else None
+                if w is None:
+                    return None
+                near.append(w)
+            if op[0] == "a":
+                x = sum(y for y, _ in near)
+                u = sum(t + abs(y) * _EPS * len(near) for y, t in near)
+            elif op[0] == "m":
+                x, u = 1.0, 0.0
+                for y, t in near:
+                    x, u = x * y, (abs(x) * t + abs(y) * u + u * t) * 1.001 + abs(x * y) * _EPS
+            else:
+                if len(near) != 2:
+                    return None
+                (y, t), (z, _) = near
+                c = parts[1].pyobject()                 # (TypeError: no number)
+                if y <= 0 or t > y * 1e-6 or abs(z) > 100:
+                    return None
+                x = y**z                                # (z is rounded: the logarithm of y counts)
+                u = x * ((t / y * 1.001 + _EPS) * (abs(z) + 1) + abs(z * _m.log(y)) * _EPS) * 1.1
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return None
+    return (x, u) if x == 0 == u or 1e-200 < abs(x) < 1e200 else None
+
+
+def _count(q, u):
+    """_place for a q known to u with the tolerance 1/100000; None at its border, or if q is large."""
+    if not -1e9 < q < 1e9:
+        return None
+    k = _m.floor(q + 0.5)
+    f = abs(q - k)                                      # (exact for |q| >= 1/2, and for k = 0)
+    if abs(f - 1e-5) <= u + 1e-12:
+        return None
+    if f < 1e-5:
+        return (k, True) if k >= 0 else (0, False)
+    return max(0, _m.floor(q) + 1), False
+
+
+def _part_at_once(start, end, step, tolerance):
+    """_part for three numbers of a kind known well, None where more is to be asked."""
+    kind = _KNOWN.get(type(step).__name__) if type(step) is not int else "q"
+    if kind is None or kind == "x":
+        return None
+    for v in (start, end):
+        if (_KNOWN.get(type(v).__name__) if type(v) is not int else "q") != kind:
+            return None
+    if kind == "q":
+        (a, b), (c, d), (n, m) = (v.as_integer_ratio() for v in (start, end, step))
+        n, m = (c * b - a * d) * m, b * d * n
+        if not m:
+            return None
+        k = n // m
+        return (0, False) if k < 0 else (k, True) if k * m == n else (k + 1, False)
+    if type(tolerance) is not float or tolerance != 1e-5:
+        return None
+    if kind == "s":
+        a, e, s = _near(start), _near(end), _near(step)
+        if not (a and e and s) or abs(s[0]) <= 1e6 * s[1]:
+            return None
+        x = abs(s[0])
+        q = (e[0] - a[0]) / s[0]
+        return _count(q, ((a[1] + e[1] + (abs(a[0]) + abs(e[0])) * _EPS) / x + abs(q) * (s[1] / x + _EPS)) * 1.1)
+    if step == 0:
+        return None
+    q = float((end - start) / step)
+    return _count(q, 0.0)
+
+
+def _symbolic(vals):
+    return any(type(v).__name__ == "Expression" and not _boundless(v) for v in vals)
+
+
+def _parts(v):
+    """(a, b) if v is a symbolic a + b*i with numbers a, b, else None."""
+    if type(v).__name__ != "Expression" or v.variables():
+        return None
+    try:
+        return v.real_part().pyobject(), v.imag_part().pyobject()
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return None
+
+
+def _imaginary(v):
+    """_parts(v) if b != 0: such a number counts as one of QQ(i) or of a complex field, as it is no symbol in Sage."""
+    if type(v).__name__ != "Expression":
+        return None
+    try:
+        float(v)
+        return None                                     # (float refuses every b != 0)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        pass
+    ab = _parts(v)
+    return ab if ab and ab[1] != 0 else None
+
+
+def _floating(v):
+    """(complex, bits, double) for a floating-point number, double for float, RDF and CDF; None for other values."""
+    kind = type(v).__name__
+    if kind in ("ComplexNumberMP", "RealNumberMP"):
+        return kind[0] == "C", v.parent().precision(), False
+    if kind in ("ComplexNumber", "ComplexDoubleElement"):
+        return True, 53, kind != "ComplexNumber"
+    return (False, 53, not isinstance(v, RealNumber)) if isinstance(v, float) or kind == "RealDoubleElement" else None
+
+
+def _joined(a, b):
+    """The format of two kinds together: the lower precision counts, of two like ones the first.  "I" is a number of
+    QQ(i), "R" an exact irrational real one, "Q" one of QQbar."""
+    if a is None or a == b:
+        return b
+    exact = [k for k in (a, b) if type(k) is str]
+    if len(exact) == 2:
+        if "Q" not in exact:
+            raise TypeError("no common parent of a real and an imaginary number")
+        return "Q"
+    if exact:
+        k = b if type(a) is str else a
+        return k if exact == ["R"] else (True,) + k[1:]
+    if a[0] == b[0]:
+        return b if b[1] < a[1] else a
+    c, x = (a, b) if a[0] else (b, a)
+    return (True, x[1], False) if x[1] < c[1] else c
+
+
+def _beside_polynomials(vals, symbol, i):
+    """Whether a symbol, or I (i) where the ring is one over polynomials, takes polynomials among vals into SR."""
+    rings = [v.parent() for v in vals if type(v).__name__.startswith(_POLYNOMIALS)
+             and (symbol or i and type(v).__name__ == "_TowerPolynomial")]
+    return bool(rings) and not any(P.characteristic() for P in rings)
+
+
+def _in_complex_field(vals):
+    """vals in the complex field, in QQbar, or beside polynomials in SR, as they have it in common; None where that is not
+    the question."""
+    pairs = [_imaginary(v) for v in vals]
+    kinds = [_floating(v) for v in vals]
+    import sage_all
+    symbol = any(p is None and type(v).__name__ == "Expression" for v, p in zip(vals, pairs))
+    if _beside_polynomials(vals, symbol, any(pairs)) or symbol and any(k and k[0] for k in kinds):
+        try:
+            return tuple(map(sage_all.SR, vals))
+        except TypeError:                               # (of QQ['x,y']['t'] our SR takes no element)
+            return None
+    if symbol:
+        return None
+    has_i, known, late = any(pairs), None, []
+    for v, p, k in zip(vals, pairs, kinds):
+        kind = type(v).__name__
+        if p:
+            late += [(True,) + f[1:] for f in map(_floating, p) if f]
+            k = "I"
+        elif k is None:
+            if kind == "AlgebraicNumber":
+                k = "Q"
+            elif kind == "AlgebraicReal":
+                k = "R"
+            elif has_i and (kind.startswith("NumberField") or "OrderElement" in kind):
+                try:                                    # (by the field's embedding: a real one, a complex one or none)
+                    k = "I" if complex(v.parent().gen() if hasattr(v.parent(), "gen") else v).imag else "R"
+                except (TypeError, ValueError):
+                    return None
+            elif isinstance(v, (int, _Fraction)) and not kind.startswith("IntegerMod"):
+                continue
+            else:
+                return None
+        known = _joined(known, k)
+    for k in late:                                      # (the format of 1.5 + I, unless the others have one as coarse)
+        if type(known) is str or k[1] < known[1]:
+            known = _joined(known, k)
+    if known == "Q" and has_i:
+        return tuple(map(sage_all.QQbar, vals))
+    if type(known) is not tuple or not known[0]:
+        return None
+    F = sage_all.CDF if known[2] else sage_all.CC if known[1] == 53 else sage_all.ComplexField(known[1])
+    return tuple(F(*p) if p else F(v) for v, p in zip(vals, pairs))
+
+
+def _symbols_to_infinity(vals):
+    """Beside oo: (vals, True) in SR if one of them has its place there, unlike a real number; (vals, False) if they are
+    real, None if they have nothing in common with oo."""
+    def real(v):
+        kind = type(v).__name__
+        if kind.startswith(("IntegerMod", "Complex", "Expression", "AlgebraicNumber") + _POLYNOMIALS):
+            return False
+        try:
+            float(v)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return isinstance(v, _Fraction)
+        return not isinstance(v, str)
+    near = [v for v in vals if not _boundless(v)]
+    if all(map(real, near)):
+        return vals, False
+    try:
+        if any(_zero(v) is None for v in near):
+            return None
+        if any(map(_imaginary, near)) and not _symbolic([v for v in near if not _imaginary(v)]):
+            _in_complex_field(near)                     # (TypeError for I beside AA)
+        import sage_all
+        return tuple(v if _boundless(v) else sage_all.SR(v) for v in vals), True
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return None
+
+
+def _settled(v, zero):
+    """v in zero's parent.  (Of RR and RDF the first one counts, so v + zero may still be in v's own.)"""
+    P = getattr(zero, "parent", None)
+    return v if type(zero) is int or not callable(P) or _same(v, zero) else P()(v)
+
+
+def _not_written(vals):
+    """Whether a symbol stands beside an algebraic number, which our SR can't hold in general."""
+    return _symbolic(vals) and any(type(v).__name__.startswith("Algebraic") for v in vals)
+
+
+def _at_once(vals):
+    """_together(vals) for ints beside numbers of one kind that is known well, None where more is to be asked."""
+    first = kind = None
+    for v in vals:
+        if type(v) is not int:
+            k = _KNOWN.get(type(v).__name__)
+            if k is None or k != (kind or k):
+                return None
+            if k == "x" and not _same(first or v, v) or k == "s" and not _near(v):
+                return None
+            kind, first = k, first or v
+    if kind is None:
+        return tuple(vals)
+    if all(type(v) is not int for v in vals):
+        return tuple(vals)
+    if kind == "s":
+        import sage_all
+        return tuple(sage_all.SR(v) if type(v) is int else v for v in vals)
+    if kind == "x":
+        zero = 0
+        for v in vals:
+            if type(v) is not int:
+                zero = zero + (v - v)
+    else:
+        first = next(v for v in vals if type(v) is not int)
+        zero = first - first
+        if zero != zero:                                # (inf - inf)
+            return None
+    try:
+        return tuple(v + zero if type(v) is int else v for v in vals)
+    except ArithmeticError:                             # (10^400 + 0.0)
+        return None
+
+
+def _together(vals):
+    """(vals in one parent, True), or (vals, False) if they have none.  oo is left as it is, and so are bools alone."""
+    quick = _at_once(vals)
+    if quick is not None:
+        return quick, True
+    if all(type(v) is bool for v in vals):
+        return tuple(vals), True
+    vals = tuple(int(v) if type(v) is bool else v for v in vals)
+    far = [_boundless(v) for v in vals]
+    near = [v for v, f in zip(vals, far) if not f]
+    if not near:
+        return vals, True
+    if any(_zero(v) is None for v in near):
+        return vals, False
+    try:
+        there = None if any(far) else _in_complex_field(near)
+        if there:
+            return there, True
+        convert = _common(near)
+        zero = convert(0)
+        if type(zero).__name__.startswith("Algebraic"):     # (1 + (sqrt(2) - sqrt(2)) is 1, but isn't written so)
+            plain = zero.parent()
+            near = [plain(v) if isinstance(v, (int, _Fraction)) else _settled(convert(v), zero) for v in near]
+        else:
+            near = [_settled(convert(v), zero) for v in near]
+    except NotImplementedError:
+        if _not_written(vals):
+            raise
+        return vals, False
+    except (TypeError, ValueError, ArithmeticError):
+        return vals, False
+    near = iter(near)
+    return tuple(v if f else next(near) for v, f in zip(vals, far)), True
+
+
+def _counted(vals):
+    """For srange: vals converted, or as they are if they have no common parent; None for ints."""
+    for v in vals:
+        if type(v) is not int:
+            return _together(vals)[0]
+    return None
+
+
+def _ratio(r):
+    """An int or a rational number as a Fraction (numerator is a method of some of them)."""
+    n, d = r.numerator, r.denominator
+    return _Fraction(int(n() if callable(n) else n), int(d() if callable(d) else d))
+
+
+def _endless(*vals):
+    """The error where one of vals is NaN or infinite and no number of steps comes out."""
+    for v in vals:
+        if isinstance(v, RealNumber) or type(v).__name__ == "RealNumberMP" and v.parent().precision() <= 53:
+            return ValueError("Calling ceil() on infinity or NaN")
+    return ValueError(_UNKNOWN) if any(_m.isnan(float(v)) for v in vals) else OverflowError(_ENDLESS)
+
+
+def _binary(x):
+    """The exact value of a real floating-point number."""
+    if not x - x == 0:
+        raise _endless(x)
+    if type(x).__name__ == "RealDoubleElement":
+        x = float(x)
+    if isinstance(x, float):
+        return _Fraction(*x.as_integer_ratio())
+    return _ratio(x.exact_rational())
+
+
+def _allowance(tolerance, q):
+    """The tolerance as a Fraction; a decimal is what its digits say, 1e-5 = 1/100000.  (q is for the error only.)"""
+    if type(tolerance) is float and tolerance == 1e-5:
+        return _DEFAULT_TOLERANCE
+    if isinstance(tolerance, (int, _Fraction)):
+        return _ratio(tolerance)
+    if isinstance(tolerance, str):
+        raise TypeError("the tolerance must be a number")
+    if _boundless(tolerance):
+        raise OverflowError(_ENDLESS)
+    t = float(tolerance)
+    if not _m.isfinite(t):
+        raise _endless(tolerance, q)
+    return _Fraction(repr(t))
+
+
+def _place(q, tol):
+    """(n, hit) for the rational q = (end - start)/step: n numbers of the range lie before the end, and hit says
+    whether number n is the end, that is, whether an integer n >= 0 lies within tol of q (the least such one).
+    With tol < 0 nothing is hit, and the numbers are those with an index below q - tol, some of them past the end."""
+    k = _m.ceil(q - tol)
+    if tol < 0:
+        return max(0, k), False
+    if k <= q + tol:
+        return (k, True) if k >= 0 else (0, False)
+    return max(0, _m.floor(q) + 1), False
+
+
+def _cancelled(q):
+    """The number that a symbolic q with variables is after all: (3x - 3)/(x - 1) is 3; an irrational one only if no sum
+    is cancelled, (pi*x - x)/x.  Otherwise an error."""
+    import sage_all
+    if not q.variables():
+        sage_all.QQ(q.real_part()), sage_all.QQ(q.imag_part())      # (TypeError; else q is a + bi, b != 0)
+        raise ValueError(_NOT_REAL)
+    if not q.denominator().variables():
+        raise TypeError("unable to simplify to float approximation")
+    k = q.simplify_rational()
+    if getattr(q.denominator().operator(), "__name__", "").startswith("add"):
+        return sage_all.QQ(k)
+    if k.variables():                                   # (term by term: (3*sqrt(2)*x - x)/x)
+        k = q.expand()
+    return sage_all.QQ(k) if k.variables() else k
+
+
+def _place_symbolic(q, tol):
+    import sage_all
+    try:
+        return _place(_ratio(sage_all.QQ(q)), tol)
+    except (TypeError, ValueError, ArithmeticError):
+        pass
+    # an enclosure, until both its ends say the same.  They go on differing only if q is n - tol or n + tol in a form
+    # not recognized; "within" includes that, so it is a hit.
+    bits = 64
+    while bits <= 4096:
+        try:
+            around = sage_all.RealIntervalField(bits)(q)
+            low, high = _place(_binary(around.lower()), tol), _place(_binary(around.upper()), tol)
+        except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError):
+            break
+        if low == high:
+            return low
+        bits *= 2
+    else:
+        return low if low[1] else high
+    try:
+        x = float(q)
+    except TypeError:
+        return _place_symbolic(_cancelled(q), tol)
+    return _place(_binary(x), tol)
+
+
+def _place_algebraic(q):
+    if type(q).__name__ != "AlgebraicReal":             # (that has a floor in any case)
+        import sage_all
+        try:
+            return _place(_ratio(sage_all.QQ(q)), 0)
+        except (TypeError, ValueError, ArithmeticError):
+            pass
+    if type(q).__name__ == "AlgebraicNumber":
+        from _sage_qqbar import AA
+        q = AA(q)                                       # (ValueError if it isn't real)
+    try:
+        n = int(q.floor())
+    except (AttributeError, TypeError):                 # (a field without a real embedding)
+        if q.parent().degree() == 2:
+            raise ValueError(_NOT_REAL) from None
+        raise TypeError("ceil not uniquely defined since no real embedding is specified") from None
+    if q == n:
+        return (n, True) if n >= 0 else (0, False)
+    return max(0, n + 1), False
+
+
+def _constant(k):
+    """The integer that the polynomial k is; TypeError, over AA and QQbar also ValueError, if it is none."""
+    import sage_all
+    if type(k).__name__ != "MPolynomial" and k.degree() > 0:
+        raise TypeError("cannot convert nonconstant polynomial")
+    while type(k).__name__ == "_TowerPolynomial":       # (constant in the last variable, perhaps not in the others)
+        k = k[0]
+    return int(sage_all.ZZ(k))
+
+
+def _place_polynomial(d, step):
+    """The multiple k*step that division with remainder in the ring finds in d is counted, k an integer: k numbers, and
+    a hit if nothing remains.  In ZZ['t'] there is one number more if the leading coefficients leave a remainder."""
+    import sage_all
+    P = d.parent()
+    try:
+        exact = P.is_exact()
+    except NotImplementedError:
+        exact = False
+    except AttributeError:
+        exact = "padic" not in type(d).__name__
+    if not exact:
+        raise TypeError("the steps of a range of polynomials with inexact coefficients can't be counted")
+    if P.base_ring() is not sage_all.QQ:
+        d / step                                        # (TypeError if the coefficients have divisors of zero)
+    try:
+        k = d // step
+    except (ZeroDivisionError, NotImplementedError):
+        raise TypeError("the steps of a range of these polynomials can't be counted") from None
+    n = _constant(k)
+    if k * step == d:
+        return (n, True) if n >= 0 else (0, False)
+    if n > 0 and type(d).__name__ == "Polynomial" and P.base_ring() is sage_all.ZZ:
+        n += d.leading_coefficient() % step.leading_coefficient() != 0
+    return max(0, n), False
+
+
+def _place_fraction(q):
+    """A quotient of polynomials: an integer, or TypeError."""
+    if q.parent().characteristic():
+        raise TypeError("the steps of a range in a function field over a finite field can't be counted")
+    try:
+        import sage_all
+        n = int(sage_all.ZZ(q))
+    except (ValueError, ArithmeticError, NotImplementedError):
+        raise TypeError("the number of steps isn't an integer") from None
+    return (n, True) if n >= 0 else (0, False)
+
+
+def _place_of(q, tolerance):
+    """_place for q of any kind; the tolerance is looked at for floating-point and symbolic q only."""
+    kind = type(q).__name__
+    if type(q) is complex or kind.startswith(_NOT_COUNTED) or "Series" in kind:
+        raise TypeError("the steps of a range of %s can't be counted" % kind)
+    if kind.startswith("IntegerMod"):                   # (first: it may be a kind of int)
+        return int(q), True
+    if isinstance(q, (int, _Fraction)) or kind in ("Integer", "Rational"):
+        return _place(_ratio(q), 0)
+    if kind.startswith("Complex"):
+        r, i = q.real(), q.imag()
+        if r != r and kind != "ComplexDoubleElement":
+            raise ValueError(_UNKNOWN)
+        if i != 0 or r - r != 0:
+            raise TypeError("a range in the complex numbers needs a real number of steps")
+        return _place_of(r, tolerance)
+    if isinstance(q, float) or kind == "RealDoubleElement" or hasattr(q, "exact_rational"):
+        return _place(_binary(q), _allowance(tolerance, q))
+    if kind == "Expression":
+        return _place_symbolic(q, _allowance(tolerance, q))
+    if kind in ("AlgebraicReal", "AlgebraicNumber") or kind.startswith("NumberField") or "OrderElement" in kind:
+        return _place_algebraic(q)
+    if kind in ("FractionFieldElement", "MFraction"):
+        return _place_fraction(q)
+    q = float(q)
+    return _place(_binary(q), _allowance(tolerance, q))
+
+
+def _quotient(d, step):
+    """d/step; of two vectors in one direction, their ratio."""
+    if isinstance(d, int) and isinstance(step, int) and not type(d).__name__.startswith("IntegerMod"):
+        return _Fraction(int(d), int(step))             # (int / int may round)
+    try:
+        return d / step
+    except (TypeError, ValueError, ArithmeticError):
+        try:
+            pairs = list(zip(d, step, strict=True))
+        except (TypeError, ValueError):
+            pairs = []
+        ratios = [_quotient(u, v) for u, v in pairs if v != 0]
+        if not ratios or any(r != ratios[0] for r in ratios) or any(v == 0 and u != 0 for u, v in pairs):
+            raise
+        return ratios[0]
+
+
+def _towards_infinity(end, step):
+    """Sage's error for the end oo: by the step."""
+    if _symbolic((step,)):
+        try:
+            import sage_all
+            sage_all.QQ(step)
+        except (TypeError, ValueError, ArithmeticError):
+            return NotImplementedError("the steps from a number to infinity with a symbolic step")
+    elif _is_inexact(step) and step != step:
+        return ValueError("step argument must not be zero")
+    elif _is_inexact(step) and step - step != 0:
+        try:
+            end - end
+        except ArithmeticError as e:                    # (its class, SignError)
+            return type(e)("cannot multiply infinity by zero")
+    return OverflowError(_ENDLESS)
+
+
+def _part(start, end, step, tolerance):
+    """(n, hit) for one part, as _place gives it."""
+    quick = _part_at_once(start, end, step, tolerance)
+    if quick:
+        return quick
+    for v in (start, end, step):
+        if type(v).__name__ not in _NUMBERS and _zero(v) is None and not _boundless(v):
+            raise TypeError("a range needs numbers, not %s" % type(v).__name__)
+    if not _boundless(step) and bool(step == _zero(step)):
+        raise ValueError("step argument must not be zero")
+    if _boundless(start) or _boundless(step):
+        raise ValueError("the start and the step of a range must be finite")
+    if _boundless(end):
+        if any(type(v).__name__.startswith("IntegerMod") for v in (start, step)):
+            raise TypeError("the direction of the step is not known")
+        raise _towards_infinity(end, step)
+    if any(map(_imaginary, (start, end, step))) and any(
+            type(v).__name__.startswith(("AlgebraicReal", "NumberField", "RealInterval")) for v in (start, end, step)):
+        raise TypeError("no common parent of a real and an imaginary number")
+    try:
+        d = end - start
+        if type(d).__name__.startswith(_POLYNOMIALS) and _same(d, step):
+            return _place_polynomial(d, step)
+        q = d if type(d).__name__ == "AlgebraicReal" and step == 1 else _quotient(d, step)
+    except NotImplementedError:
+        if _not_written((start, end, step)):
+            raise
+        raise TypeError("the steps of a range of %s can't be counted" % type(start).__name__) from None
+    if _imaginary(q) and any(type(v).__name__ == "Expression" and not _parts(v) for v in (start, end, step)):
+        raise TypeError("unable to simplify to float approximation")
+    return _place_of(q, tolerance)
+
+
+def _unending(x, step):
+    while True:
+        yield x
+        x = x + step
+
+
+def _run(start, end, step, n, last, room):
+    """n numbers from start on, then the end if last."""
+    if room is not None:
+        room.take(n + last, start)
+    if type(start) is type(end) is type(step) is int:
+        return range(start, start + (n + last) * step, step)
+    return _sums(start, step, n, (end,) if last else ())
+
+
+def progression(start, end, step, endpoint, room, tolerance=1e-5):
+    """The numbers start, start + step, ... before end, and end itself if endpoint is true and it is hit, one by one
+    (three ints give a range object).  The end is hit if (end - start)/step is an integer, for floating-point and
+    symbolic numbers if it is within the tolerance of one.  A list being made gives its _Room, which hears the count
+    before the first number is made.
+
+    The n-th floating-point number comes from n additions, each rounded to nearest: it is at most n*u*M(1 + u) from
+    start + n*step, u = 2^-precision, M the largest absolute value met."""
+    if type(start) is type(end) is type(step) is int and step:
+        n = (end - start) // step + 1                   # (with the end, if it is hit)
+        if n <= 0:
+            n = 0
+        elif not endpoint and start + (n - 1) * step == end:
+            n -= 1
+        if room is not None:
+            room.take(n, start)
+        return range(start, start + n * step, step)
+    n, hit = _part(start, end, step, tolerance)
+    return _run(start, end, step, n, bool(hit and endpoint), room)
+
+
+def _beside_infinity(start, end, far):
+    """Sage's answer to a part between numbers when oo stands elsewhere in the list and nothing is symbolic."""
+    if start == 0 and end == 0:
+        return
+    if start == 0 or end == 0 or bool(start > 0) != bool(end > 0):
+        raise TypeError("the steps of a range can't be counted beside an infinity")
+    try:
+        far - far
+    except ArithmeticError as e:                        # (its class, SignError)
+        raise type(e)("cannot add positive finite value to negative finite value") from None
+
+
+def _pieces(args, step, room):
+    """What ellipsis_range(*args, step=step) consists of, piece by piece in order; room is None for the iterator."""
+    places = [i for i, v in enumerate(args) if v is Ellipsis]
+    values = [v for v in args if v is not Ellipsis]
+    first = places[0] if places else None
+    if first == 0:
+        raise IndexError("a range can't begin with an ellipsis")
+    at = None if first is None else first - 1
+    if step is None:
+        values = [int(v) if type(v) is bool else v for v in values]
+        if first is not None and first > 1:             # (the difference before the numbers are converted)
+            at, step = first - 2, values[first - 1] - values[first - 2]
+            if _parts(step) and all(map(_imaginary, values[first - 2:first])):
+                step = _parts(step)[0] if not _imaginary(step) else step        # (I + 1 - I is 1, no symbol)
+        elif first == 1:
+            step = 1
+    values = tuple(values) if step is None else (*values, step)
+    far, one_parent = [v for v in values if _boundless(v)], False
+    if far:
+        lifted = _symbols_to_infinity(values)
+        if lifted is None or lifted[1]:
+            far = []
+        if lifted:
+            values, one_parent = lifted
+            if far:
+                values, one_parent = _together(values)
+    else:
+        values, one_parent = _together(values)
+    if step is not None:
+        step = values[-1]
+    values = iter(values)
+    args = [v if v is Ellipsis else next(values) for v in args]
+
+    def given(some):
+        if room is not None and some:
+            room.take(len(some), some[0])
+        return some
+
+    if not places:
+        yield given(args)
+        return
+    yield given(args[:at])
+    start, again = args[at], False              # again: start was the last number given
+    for here, after in zip(places, places[1:] + [len(args)]):
+        if here + 1 == len(args):
+            if room is not None:
+                raise IndexError("a list needs an end after its last ellipsis; (n..) is an endless iterator")
+            if _boundless(start) or _boundless(step):
+                raise ValueError("the start and the step of a range must be finite")
+            yield _unending(start + step if again else start, step)
+            return
+        if after == here + 1:
+            raise TypeError("two ellipses with no number between them")
+        end, by = args[here + 1], step
+        if not one_parent:
+            start, end, by = _together((start, end, by))[0]
+        n, hit = _part(start, end, by, 1e-5)
+        if far:
+            _beside_infinity(start, end, far[0])
+        if not again:
+            yield _run(start, end, by, n, hit, room)
+        elif n > 0:
+            yield _run(start + by, end, by, n - 1, hit, room)
+        elif hit and not start == end:                  # (the part is the end alone, and that isn't given yet)
+            yield given([end])
+        more = args[here + 2:after]
+        if after == len(args):
+            yield given(more)
+        elif more:
+            yield given(more[:-1])
+            start, again = more[-1], False
+        else:
+            start, again = end, hit
+
+
+_SMALL = 1000                                           # (so few numbers surely have room)
+
+
+def _ints(args, step):
+    """(n, range) for [a,..,c] or [a,b,..,c] with ints, None for other arguments."""
+    if len(args) == 3:
+        a, dots, c = args
+        s = 1 if step is None else step
+    elif len(args) == 4 and step is None:
+        a, b, dots, c = args
+        if type(a) is not int or type(b) is not int:
+            return None
+        s = b - a
+    else:
+        return None
+    if dots is not Ellipsis or not type(a) is type(c) is type(s) is int or not s:
+        return None
+    n = max(0, (c - a) // s + 1)
+    return n, range(a, a + n * s, s)
 
 
 def ellipsis_range(*args, step=None):
-    """[a..b], [a,b..c], [a..b, step=s] as Sage computes them.  All the
-    values have one type, as in Sage: a Rational among them makes them all
-    Rationals, a real number real.
+    """The list that [a,b,..,c] stands for.
+
+    The step is the difference of the two numbers before the first ellipsis, taken before all are converted to one
+    parent, 1 if there is only one, or step; its sign alone gives the direction.  Every later ellipsis goes on with it.
+    An end that is hit is given once.  How it is counted, and how exact floating-point numbers are (n*u*M(1 + u) after
+    n steps): see progression.
 
     EXAMPLES::
 
-        sage: [1..5], [1, 3..11], [10, 8..0]
-        ([1, 2, 3, 4, 5], [1, 3, 5, 7, 9, 11], [10, 8, 6, 4, 2, 0])
-        sage: [k/2 for k in [1..6/2]], [0, 0.3..0.9]
-        ([1/2, 1, 3/2], [0.000000000000000, 0.300000000000000, 0.600000000000000, 0.900000000000000])
-        sage: [1, 1..3]
+        sage: ellipsis_range(1,Ellipsis,11,100)
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 100]
+        sage: ellipsis_range(0,2,Ellipsis,11,Ellipsis,20)
+        [0, 2, 4, 6, 8, 10, 11, 13, 15, 17, 19]
+        sage: ellipsis_range(0,2,Ellipsis,11,Ellipsis,20, step=3)
+        [0, 2, 5, 8, 11, 14, 17, 20]
+        sage: ellipsis_range(10,Ellipsis,0)
+        []
+        sage: ellipsis_range(10,8,Ellipsis,1)
+        [10, 8, 6, 4, 2]
+        sage: ellipsis_range(0,0.1,Ellipsis,0.3)
+        [0.000000000000000, 0.100000000000000, 0.200000000000000, 0.300000000000000]
+        sage: ellipsis_range(1,Ellipsis,5,step=0)
         Traceback (most recent call last):
         ...
         ValueError: step argument must not be zero
     """
-    return list(_ellipsis(args, step, False))
+    ints = _ints(args, step)
+    if ints:
+        if ints[0] >= _SMALL:
+            _Room().take(ints[0], args[0])
+        return list(ints[1])
+    room = _Room()
+    pieces = list(_pieces(args, step, room))    # (every count is known, and has room, before a number is made)
+    out = []
+    for piece in pieces:
+        out.extend(piece)
+    return out
 
 
 def ellipsis_iter(*args, step=None):
-    """(a..b), (a,b..), (a..): an iterator, possibly infinite.
+    """The iterator that (a,b,..,c) stands for: the numbers of ellipsis_range one by one, without end after an
+    ellipsis at the end.  Nothing is looked at before the first number is asked for.
 
     EXAMPLES::
 
-        sage: list((1..4))
-        [1, 2, 3, 4]
-        sage: next(k for k in (1..10^12) if k^2 > 50)
-        8
+        sage: A = ellipsis_iter(1,2,Ellipsis)
+        sage: [next(A) for _ in range(10)]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        sage: A = ellipsis_iter(1,2,Ellipsis,5,10,Ellipsis)
+        sage: [next(A) for _ in range(10)]
+        [1, 2, 3, 4, 5, 10, 11, 12, 13, 14]
+        sage: list(ellipsis_iter(1,Ellipsis,5,Ellipsis,9))
+        [1, 2, 3, 4, 5, 6, 7, 8, 9]
     """
-    return _ellipsis(args, step, True)
+    ints = _ints(args, step)
+    if ints:
+        for x in ints[1]:                               # (not "yield from": in our program it takes four times as long)
+            yield x
+        return
+    for piece in _pieces(args, step, None):
+        for x in piece:
+            yield x
 
 
 # ------------------------------------------------------------------ RealNumber
@@ -2669,7 +3183,6 @@ def _integer_class(sa, methods):
     Integer.__module__ = "sagebrush.sage"
     Integer.__qualname__ = Integer.__name__ = "Integer"
     return Integer
-
 
 
 # ---------------------------------------------------------------- proof flags

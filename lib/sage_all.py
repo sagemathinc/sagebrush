@@ -6297,9 +6297,11 @@ def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
         start, end, step = universe(start), universe(end), universe(step)
     elif not step:
         step = 0  # (progression refuses it)
-    elif coerce and _counted((start, end, step)) is None:  # (else progression converts them)
-        convert = _common([start, end, step])
-        start, end, step = convert(start), convert(end), convert(step)
+    elif coerce:
+        together = _counted((start, end, step))
+        if together is None:
+            together = map(_common([start, end, step]), (start, end, step))
+        start, end, step = together
     return progression(start, end, step, endpoint, room, tolerance)
 
 
