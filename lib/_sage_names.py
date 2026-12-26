@@ -357,7 +357,7 @@ NAMES = {
 
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
-    '_sage_characters': ('_sage_nf',),
+    '_sage_characters': ('_sage_nf', 'sage_permgroup'),
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
     '_sage_enumerated': ('_sage_combinat',),
