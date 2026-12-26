@@ -131,7 +131,8 @@ export class Questions {
     } else if (e.method === "chat.receipt" && id !== undefined) {
       if (p.state === "dropped" || p.state === "unread") this.lost(id);
       else if (p.state === "read") this.had(id);
-      else if (p.state === "queued") this.back(id);
+      // (an answer whose turn never had it, waiting again: its question is closed again)
+      else if (p.state === "queued") { this.back(id); this.sentAgain(id); }
       else if (turn) { if (p.state === "started") this.sentAgain(id); this.give(id, turn, p.state !== "started"); }
     }
   }

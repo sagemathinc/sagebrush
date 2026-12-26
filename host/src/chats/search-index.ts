@@ -299,7 +299,7 @@ export class ChatIndex {
       const u = this.unit(c, USER, typeof p.id === "string" ? p.id : `#${e.seq}`, "");
       if (p.author === "person" && typeof p.id === "string") {
         // (sent again: it's no longer in the turn it went into)
-        if (u.p) for (const t of this.turnsAt(c, u.e)) for (let i = 0; i < t.cuts.length; i += 2) if (t.cuts[i] === u.p) { t.cuts[i + 1] = e.seq; t.dirty = true; }
+        this.outOf(c, u, e.seq);
         u.e = e.seq; u.p = 0;
       }
       this.touch(u, e);
@@ -308,6 +308,10 @@ export class ChatIndex {
       // (it isn't in the chat any more, and has no text; sent again after all, it's as if for the first time)
       const u = this.unit(c, USER, p.id, "", true);
       if (u) { u.e = u.p = 0; this.touch(u, e); this.settle(u); }
+    } else if (e.method === "chat.receipt" && p.state === "queued" && typeof p.id === "string") {
+      // (nor is one whose turn was over before its agent had it)
+      const u = this.unit(c, USER, p.id, "", true);
+      if (u?.p) { this.outOf(c, u, e.seq); u.e = u.spans.at(-1)!; u.p = 0; u.dirty = true; c.units.set(at(u), u); if (!u.queued) { u.settled = false; this.settle(u); } }
     } else if (e.method === "chat.receipt" && p.state === "delivered" && typeof p.id === "string" && c.run) {
       const u = this.unit(c, USER, p.id, "", true), t = this.turn(c, c.run)!;
       if (u?.e && !(u.p && u.e === t.first)) { u.e = t.first; u.p = e.seq; u.dirty = true; c.units.set(at(u), u); t.cuts.push(e.seq, 0); t.dirty = true; if (!u.queued) { u.settled = false; this.settle(u); } }
@@ -327,6 +331,10 @@ export class ChatIndex {
       if (u ? u.kind === SAID || ev.type === "tool_call_started" : ev.type === "turn_finished") for (const x of c.units.values()) if (x !== u && !x.settled && x.entry === turn && (!u || x.kind === SAID)) this.settle(x);
     }
     if (c.last % SETTLE_EVENTS === 0) for (const x of c.units.values()) if (!x.settled && e.seq - x.spans.at(-1)! > SETTLE_EVENTS) this.settle(x);
+  }
+  /** A steer is taken out of the turn it went into. */
+  private outOf(c: Chat, u: Unit, seq: number) {
+    if (u.p) for (const t of this.turnsAt(c, u.e)) for (let i = 0; i < t.cuts.length; i += 2) if (t.cuts[i] === u.p) { t.cuts[i + 1] = seq; t.dirty = true; }
   }
   private touch(u: Unit, e: LogEvent) {
     if (u.spans.length && u.spans.at(-1) === e.seq - 1) u.spans[u.spans.length - 1] = e.seq; else u.spans.push(e.seq, e.seq);

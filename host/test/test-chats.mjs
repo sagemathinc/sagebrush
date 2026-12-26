@@ -761,7 +761,7 @@ C.stopAll();
     const Q = R3(D4), of = (chat, id) => receipts3(Q.get(chat), id).join(), queued = (chat) => Q.list().find((c) => c.id === chat).queued;
     ok(of(id, "u3") === "dropped:restart" && of(id, "u1") === "" && Q.send(id, { id: "u1", text: "ran" }) === "duplicate", "reopened: one with no turn and no receipt is dropped (restart); one whose turn ran: as it was, a duplicate");
     ok(Q.get(id).after(0, 1e9).filter((e) => e.params.turn_id === "tA" && e.params.event).map((e) => e.params.event.code ?? e.params.event.outcome ?? "").join() === ",persist,error", "…a turn that said why, and had no end, is ended, with no second reason");
-    ok(queued(id) === 1 && of(id, "u4") === "dispatching,delivered" && of(id, "u5") === "dispatching,delivered,read", "…a steer that the turn cut off isn't known to have had waits; one it read doesn't", [of(id, "u4"), queued(id)]);
+    ok(queued(id) === 1 && of(id, "u4") === "dispatching,delivered,queued:ended" && of(id, "u5") === "dispatching,delivered,read", "…a steer that the turn cut off isn't known to have had waits; one it read doesn't", [of(id, "u4"), queued(id)]);
     ok(queued(L7.meta.id) === 1 && of(L7.meta.id, "x1") === "queued,started" && Q.send(L7.meta.id, { id: "x1", text: "queued" }) === "duplicate", "…a queued message whose turn began, its receipt lost: it ran; one whose own turn never began waits", of(L7.meta.id, "x1"));
     ok(queued(L8.meta.id) === 0 && of(L8.meta.id, "y1") === "queued,dropped:restart", "…one that waited days ago doesn't run now: dropped, and said so");
     Q.resume();
