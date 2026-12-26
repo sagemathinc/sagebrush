@@ -55,6 +55,7 @@ JOINED = {
     "order3": Function(Closure("a", DOTS, "b", required=("a",))),
     "exprs": Function(Closure("x", DOTS), expressions=True),
     "where": Function(Closure("x"), env=True),
+    "finds": Function(Closure("x"), env=True),
     "asked": Function(Closure("x"), evaluated=False),
     "lazily": Function(Closure("x", "env"), evaluated=False),
     "applied": Function(Closure("f", "x", required=("f",))),

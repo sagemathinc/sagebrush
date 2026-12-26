@@ -837,6 +837,21 @@ test("a part's function that asks for its arguments as it goes works wherever a 
   });
 });
 
+// (finds() looks for a function from the environment it was given: at top level, in functions, closures and calls)
+const FOUND: [string, string][] = [
+  ["finds(\"sum\"); f <- function() finds(\"sum\"); f()", "[1] \"sum\"\n[1] \"sum\"\n"],
+  ["f <- function(sum) finds(\"sum\"); f(1); g <- function() { h <- function() finds(\"clamp\"); h() }; g(); local(finds(\"max\"))", "[1] \"sum\"\n[1] \"clamp\"\n[1] \"max\"\n"],
+  ["sapply(\"sum\", function(n) finds(n)); (function() lapply(\"sum\", finds))()", "  sum \n\"sum\" \n[[1]]\n[1] \"sum\"\n\n"],
+  ["f <- function() { nosuch <- 1; finds(\"nosuch\") }; f()", "Error in match.fun(FUN) : could not find function \"nosuch\"\nCalls: f\n"],
+];
+
+test("match_function() works in the environment a part was given", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, FOUND.map(([src]) => src));
+    for (const [i, [src, want]] of FOUND.entries()) assert.equal(got[i], want, src);
+  });
+});
+
 test("R's start imports no part, nor does a call of another function; a part comes with the first use of a name of its", { timeout: 240000 }, () => {
   beside((run) => {
     const out = run(`import sys

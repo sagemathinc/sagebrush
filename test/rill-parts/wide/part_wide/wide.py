@@ -1,6 +1,6 @@
 """wide: the code of a second part, small functions that use what the form gives and say what they got."""
 from ...adapt import (EMPTY, GLOBAL_ENV, NULL, Call, Eval, Force, Name, Promise, RError, Run, RVector, assign, chr_, deparse,
-                      dbl, find_function, frame, int_, invisible, is_env, lgl, make_call, method_for, names_in, to_strings)
+                      dbl, find_function, frame, int_, invisible, is_env, lgl, make_call, match_function, method_for, names_in, to_strings)
 
 
 def said(name, value):
@@ -72,6 +72,10 @@ def exprs(sess, call, args):
 
 def where(sess, call, args, env):
     return chr_(["global" if env is GLOBAL_ENV else " ".join(names_in(env))])
+
+
+def finds(sess, call, args, env):
+    return chr_([match_function(sess, args[0][1], env).name])
 
 
 def lazily(sess, call, args):
@@ -213,7 +217,7 @@ FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_cl
              "[<-.money": set_part, "mean.money": called("mean"), "Ops.money": called("Ops"), "+.coin": called("+"),
              "length.money": called("length"), "abs.money": called("abs"), "summary.coin": says("summary"),
              "needs.money": says("needs"), "needs": says("needs own"), "@": says("@ own"), "total": total,
-             "total<-": lambda sess, call, args: args[-1][1], "loose": says("loose"), "order3": says("order3"), "exprs": exprs, "where": where,
+             "total<-": lambda sess, call, args: args[-1][1], "loose": says("loose"), "order3": says("order3"), "exprs": exprs, "where": where, "finds": finds,
              "$<-.money": set_field, "max.money": called("max"), "is.na.money": called("is.na"), "+.both": called("+"),
              "Ops.both": called("Ops"), "opens": opens, "opens.coin": says("opens"), "opens.money": says("opens"), "gen<-.coin": says("gen<-"),
              "opens.both": prim, "gen.both": says("gen"), "mean.both": lazily, "hands": hands, "prim": prim, "callers": callers, "closes": closes, "lazily": lazily, "asked": lambda sess, call, args: args[0][1].value(), "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,

@@ -896,7 +896,7 @@ def is_function(v):
 def match_function(sess, value, env=None):
     """The function meant by a function, a name or a text, as match.fun() finds it from the call's environment."""
     seen, call = _here()
-    if env is not None and env is not _env(seen.rill.frame):
+    if env is not None and env.frame is not seen.rill.frame:
         raise NotSupported("a function looked for from another environment")
     if isinstance(value, Sym):
         value = RVector("character", [value.name])
