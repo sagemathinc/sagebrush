@@ -983,46 +983,6 @@ const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.js
   writeFileSync(join(DIST, "offline-inventory.json"), inventoryBytes(inv, (b) => gzipSync(b, { level: 9 })));
   console.log(`offline: ${inv.items.length} items; totals (bytes, against the caps in web/offline-inventory.mts): files ${inv.totals.files}/${OFFLINE_CAPS.files}, stored ${inv.totals.stored}/${OFFLINE_CAPS.stored}, transfer ${inv.totals.transfer}/${OFFLINE_CAPS.transfer}, maxEntry ${inv.totals.maxEntry}/${OFFLINE_CAPS.maxEntry}`);
 }
-const shellHash = new Bun.CryptoHasher("sha256");
-for (const f of ["index.html", "sagebrush-app.js", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json"]) shellHash.update(readFileSync(join(DIST, f)));
-shellHash.update(engineHash + libManifestHash);
-// (each of them by its SHA-256, and the response it is served as: the service
-// worker serves a kept copy only if it still has those bytes, and then as a
-// response it makes, with this status and these headers, never the kept
-// response's own; design/security.md, SEC-8D6-1, SEC-522-1)
-const { machinePagePolicy, pagePolicy, frameOptions } = await import("./csp-policy.mts");
-const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
-  const file = p === "./" ? "index.html" : p.split("?")[0];
-  const bytes = readFileSync(join(DIST, file));
-  const mime = MIME[file.split(".").pop()!];
-  if (!mime) throw new Error(`sw.js: no type for ${file}`);
-  // (as web/_headers and web/csp.ts give it: every file cross-origin isolated, a page its policy)
-  const headers: Record<string, string> = { "Content-Type": mime, "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
-  // (the notebook page's kept copy as "/" is served, web/csp.ts: with the machines' ways in)
-  if (file.endsWith(".html")) Object.assign(headers, { "Content-Security-Policy": (file === "index.html" ? machinePagePolicy : pagePolicy)([...scriptHashes(bytes.toString("utf8")), ...outputShellScriptHashes]), "X-Frame-Options": frameOptions(pagePolicy())! });
-  return [p.split("?")[0], { sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"), size: bytes.length, headers }];
-}));
-// (written in the short form, web/sw-digests.mjs: a page keeps its headers, every other entry's are the default sw.js
-// rebuilds, about 140 B less per file; the build checks below that sw.js serves each with exactly these headers)
-const { shortDigests, checkExpansion } = await import("./sw-digests.mjs");
-const DIGESTS = shortDigests(FULL_DIGESTS);
-{
-  // (the shipped service worker is web/sw.js minus its test-only hook block, byte for byte, asserted in
-  // web/sw-hook.mts; a test build, SAGEBRUSH_OFFLINE_TEST=1, also writes the file with the block as dist/sw.test.js)
-  const { stripHook } = await import("./sw-hook.mts");
-  // (the stall bound the page's and the worker's chunk fetches use, web/stall-fetch.js: one constant, given to sw.js)
-  const { STALL_LIMIT_MS } = await import("./stall-fetch.js");
-  const template = readFileSync(join(here, "sw.js"), "utf8");
-  // (sw.js serves an entry without headers with the type its TYPES gives the extension: the same table as MIME, and
-  // every entry's served headers the full record's, or the build fails)
-  const types = /^const TYPES = (\{.*\});$/m.exec(template);
-  if (!types || JSON.stringify(JSON.parse(types[1])) !== JSON.stringify(MIME)) throw new Error("web/sw.js: TYPES is not web/build.ts's MIME");
-  checkExpansion(template, FULL_DIGESTS, DIGESTS);
-  const full = template.replace("__STALL_LIMIT_MS__", String(STALL_LIMIT_MS)).replace("__VERSION__", shellHash.digest("hex").slice(0, 16)).replace("__SHELL__", JSON.stringify(SHELL)).replace("__LAZY__", JSON.stringify(LAZY)).replace("__DIGESTS__", JSON.stringify(DIGESTS));
-  writeFileSync(join(DIST, "sw.js"), stripHook(full));
-  if (!OUT_DIR) rmSync(join(here, "dist-test"), { recursive: true, force: true });
-  if (!OUT_DIR && process.env.SAGEBRUSH_OFFLINE_TEST === "1") (mkdirSync(join(here, "dist-test")), writeFileSync(join(here, "dist-test", "sw.test.js"), full));
-}
 // (the app's icons, which the manifest names and the service worker precaches)
 if (hasSite) mkdirSync(join(siteDir, "public", "icons"), { recursive: true });
 if (hasSite) for (const f of ICONS) copyFileSync(join(DIST, f), join(siteDir, "public", f));
@@ -1183,6 +1143,61 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
     for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "global.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
+}
+// The service worker, once every page it keeps is written
+const shellHash = new Bun.CryptoHasher("sha256");
+for (const f of ["index.html", "sagebrush-app.js", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json"]) shellHash.update(readFileSync(join(DIST, f)));
+shellHash.update(engineHash + libManifestHash);
+// (each of them by its SHA-256, and the response it is served as: the service
+// worker serves a kept copy only if it still has those bytes, and then as a
+// response it makes, with this status and these headers, never the kept
+// response's own; design/security.md, SEC-8D6-1, SEC-522-1)
+const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await import("./csp-policy.mts");
+// The site's other pages that work offline once they were opened (web/sw.js), each with its scripts: the Agents page,
+// with the notebook it opens beside a chat, and the whiteboard; and the LaTeX editor, which starts in the notebook
+// page, by its first script.
+// (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
+const PAGES: Record<string, string[]> = {
+  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^agents-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
+  "board/": ["board/board.js"],
+  ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort() } : {}),
+};
+const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY, ...Object.entries(PAGES).flatMap(([p, files]) => [...files, p])].map((p) => {
+  const file = p === "./" ? "index.html" : p.endsWith("/") ? p + "index.html" : p.split("?")[0];
+  const bytes = readFileSync(join(DIST, file));
+  const mime = MIME[file.split(".").pop()!];
+  if (!mime) throw new Error(`sw.js: no type for ${file}`);
+  // (as web/_headers and web/csp.ts give it: every file cross-origin isolated, a page its policy)
+  const headers: Record<string, string> = { "Content-Type": mime, "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
+  // (the notebook page's kept copy as "/" is served, web/csp.ts: with the machines' ways in)
+  if (file.endsWith(".html")) {
+    const policy = (file === "index.html" ? machinePagePolicy : file.startsWith("agents/") ? agentsPagePolicy : pagePolicy)([...scriptHashes(bytes.toString("utf8")), ...outputShellScriptHashes]);
+    Object.assign(headers, { "Content-Security-Policy": policy, "X-Frame-Options": frameOptions(policy)! });
+  }
+  return [p.split("?")[0], { sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"), size: bytes.length, headers }];
+}));
+// (written in the short form, web/sw-digests.mjs: a page keeps its headers, every other entry's are the default sw.js
+// rebuilds, about 140 B less per file; the build checks below that sw.js serves each with exactly these headers)
+const { shortDigests, checkExpansion } = await import("./sw-digests.mjs");
+const DIGESTS = shortDigests(FULL_DIGESTS);
+// (a change of one of those pages is a new version too)
+shellHash.update(JSON.stringify(Object.entries(PAGES).flatMap(([p, files]) => [...files, p].map((f) => [f, FULL_DIGESTS[f].sha256]))));
+{
+  // (the shipped service worker is web/sw.js minus its test-only hook block, byte for byte, asserted in
+  // web/sw-hook.mts; a test build, SAGEBRUSH_OFFLINE_TEST=1, also writes the file with the block as dist/sw.test.js)
+  const { stripHook } = await import("./sw-hook.mts");
+  // (the stall bound the page's and the worker's chunk fetches use, web/stall-fetch.js: one constant, given to sw.js)
+  const { STALL_LIMIT_MS } = await import("./stall-fetch.js");
+  const template = readFileSync(join(here, "sw.js"), "utf8");
+  // (sw.js serves an entry without headers with the type its TYPES gives the extension: the same table as MIME, and
+  // every entry's served headers the full record's, or the build fails)
+  const types = /^const TYPES = (\{.*\});$/m.exec(template);
+  if (!types || JSON.stringify(JSON.parse(types[1])) !== JSON.stringify(MIME)) throw new Error("web/sw.js: TYPES is not web/build.ts's MIME");
+  checkExpansion(template, FULL_DIGESTS, DIGESTS);
+  const full = template.replace("__STALL_LIMIT_MS__", String(STALL_LIMIT_MS)).replace("__VERSION__", shellHash.digest("hex").slice(0, 16)).replace("__SHELL__", JSON.stringify(SHELL)).replace("__LAZY__", JSON.stringify(LAZY)).replace("__PAGES__", JSON.stringify(PAGES)).replace("__DIGESTS__", JSON.stringify(DIGESTS));
+  writeFileSync(join(DIST, "sw.js"), stripHook(full));
+  if (!OUT_DIR) rmSync(join(here, "dist-test"), { recursive: true, force: true });
+  if (!OUT_DIR && process.env.SAGEBRUSH_OFFLINE_TEST === "1") (mkdirSync(join(here, "dist-test")), writeFileSync(join(here, "dist-test", "sw.test.js"), full));
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:
 // three.js in its own bundle, chunks split out, nothing in any other page's bundle. None of it in a build without the
