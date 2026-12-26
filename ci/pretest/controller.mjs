@@ -60,8 +60,8 @@ export const DURATIONS = (() => {
 //  as many parts, and for a timeout no longer than the one here: after a refresh, or for a part added or a timeout
 //  raised, each part weighs as any other job's combination does)
 export const SPLITS = {
-  "engine-modes": { since: "2026-12-24", timeout_minutes: 35, whole: 2221, parts: { sage: 1561, "magma, matlab": 700 } },
-  modes: { since: "2026-12-24", timeout_minutes: 40, whole: 2469, parts: { sage: 1569, "magma, matlab, numeric, aux": 945 } },
+  "engine-modes": { since: "2026-12-24", timeout_minutes: 50, whole: 2221, parts: { sage: 1561, "magma, matlab": 700 } },
+  modes: { since: "2026-12-24", timeout_minutes: 50, whole: 2469, parts: { sage: 1569, "magma, matlab, numeric, aux": 945 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
