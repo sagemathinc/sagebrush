@@ -4782,11 +4782,18 @@ def _resize(cur, dims, filled=None):
     # containers: positions of the old elements in the new layout
     fill = (lambda: _empty_double()) if t is Cell else None
     total = _prod(nw)
+    if t is HandleArr:
+        # (placeholders where nothing is assigned)
+        from _matlab_fn.graphics_objects import Placeholder
+        items = [Placeholder() for _ in range(total)]
+        for k, p in enumerate(_combine([np.arange(x, dtype=np.int64) for x in o], nw).reshape(-1) if cur.a else ()):
+            items[int(p)] = cur.a[k]
+        return HandleArr(items, tuple(nw))
     if t is ObjArr:
         return _cd().resize_array(cur, o, nw, total, filled)
     if t is Struct:
         items = [{f: _empty_double() for f in cur.fields} for _ in range(total)]
-    elif t is StrArr or t is HandleArr:
+    elif t is StrArr:
         items = [None] * total
     elif isinstance(cur, ValueObj):
         items = [cur.fill] * total
@@ -4803,11 +4810,6 @@ def _resize(cur, dims, filled=None):
         pos = _combine(vecs, nw).reshape(-1)
         for k, p in enumerate(pos):
             items[int(p)] = cur.a[k]
-    if t is HandleArr:
-        # (only where every new element is assigned)
-        if {i for i, x in enumerate(items) if x is None} - set(() if filled is None else filled.tolist()):
-            raise _err("Unable to grow an array of graphics objects with gaps: assign every element in order.")
-        return HandleArr(items, tuple(nw))
     return cur._like(items, tuple(nw))
 
 
@@ -5185,7 +5187,7 @@ def class_(v):
     if isinstance(v, HandleObj):
         return v._mclass
     if t is HandleArr:
-        return v.a[0]._mclass if v.a else "matlab.graphics.Graphics"
+        return v.a[0]._mclass if v.a else "matlab.graphics.GraphicsPlaceholder"
     if t is int:
         return "double"
     if t is Sparse:
@@ -6050,6 +6052,9 @@ def _brief(v, in_cell):
     if isinstance(v, HandleObj):
         n = v._mclass.split(".")[-1]
         return "1×1 %s" % n if in_cell else "[1×1 %s]" % n
+    if t is HandleArr:
+        n = "%s %s" % (_dimstr(v.shape), class_(v).split(".")[-1] if len(set(o._mclass for o in v.a)) < 2 else "Graphics")
+        return n if in_cell else "[%s]" % n
     return str(v)
 
 
@@ -6178,7 +6183,9 @@ def _blocks(v):
         # (objects of different classes: a "graphics array", as MATLAB calls it)
         kinds = set(o._mclass for o in v.a)
         name = class_(v).split(".")[-1] if len(kinds) == 1 else "graphics"
-        return ["  %s %s array:" % (_dimstr(v.shape), name)], ["\n".join(v.a[0].list_rows(v.a) if v.a and hasattr(v.a[0], "list_rows") else ["    %s" % o._mclass.split(".")[-1] for o in v.a])], False
+        if not v.a:
+            return [], ["  %s empty GraphicsPlaceholder array." % _dimstr(v.shape)], False
+        return ["  %s %s array:" % (_dimstr(v.shape), name)], ["\n".join(v.a[0].list_rows(v.a) if hasattr(v.a[0], "list_rows") else ["    %s" % o._mclass.split(".")[-1] for o in v.a])], False
     if t is MException:
         return ["  MException with properties:"], ["\n".join([
             "    identifier: '%s'" % v.identifier,
@@ -15372,7 +15379,7 @@ def _handle_blocks(v):
     if type(v) is MapObj:
         return ["  Map with properties:"], ["        Count: %d\n      KeyType: %s\n    ValueType: %s" % (len(v.d), v.keytype, v.valuetype)]
     name = v._mclass.split(".")[-1]
-    if not getattr(v, "valid", True):
+    if not getattr(v, "valid", True) and v.props:
         # (closed or deleted: what close(f1); f1 shows)
         return ["  handle to deleted %s" % name], []
     if hasattr(v, "blocks"):
@@ -15387,7 +15394,7 @@ def _handle_blocks(v):
     w = max([len(k) for k in keys] + [0])
     lines = ["    %s: %s" % (k.rjust(w), _brief(p, False) if p is not None else "[]") for k in keys
              for p in [getattr(v, "get_prop", v.props.get)(k) if v.props[k] is None else v.props[k]]]
-    return ["  %s with properties:" % name], ["\n".join(lines)] if lines else []
+    return ["  %s with %s" % (name, "properties:" if lines else "no properties.")], ["\n".join(lines)] if lines else []
 
 # (lib/_matlab_validate.py: the validation functions, in the chunk matlab-more)
 _lazy_family("_matlab_validate", ("mustBeNumeric", "mustBeNumericOrLogical", "mustBeReal", "mustBeNonempty", "mustBeScalarOrEmpty",

@@ -180,10 +180,12 @@ class GObj(_m.HandleObj):
                     GObj.mset(self, name, _m.cp(v))
 
     def list_rows(self, objs):
-        """an array's display: a line for each object, its class and, for one that has a name (its DisplayName, or a
-        text's String), the name"""
+        """an array's display: a line for each object, its class and, for one that has a name (its DisplayName, a
+        text's String or a figure's Number), the name"""
         cls = [o._mclass.split(".")[-1] for o in objs]
-        names = [_m._text(t) if _m._istext(t) else "" for t in (o.props.get("String" if isinstance(o, Text) else "DisplayName") for o in objs)]
+        names = ["" if not o.valid else "%d" % o.props["Number"] if isinstance(o, Figure) else
+                 "" if t is None else _m._text(t) if _m._istext(t) else _m._brief(t, True)
+                 for o in objs for t in [o.props.get("String" if isinstance(o, Text) else "DisplayName")]]
         w = max(map(len, cls))
         return ["    " + ("%s    (%s)" % (c.ljust(w), n) if n else c) for c, n in zip(cls, names)]
 
@@ -252,6 +254,12 @@ class GObj(_m.HandleObj):
         old = self.parent
         if old is new:
             return
+        up = new
+        while up is not None:
+            if up is self:
+                raise _m._err("Parent: an object can't be put in itself.", "MATLAB:hg:InvalidParent")
+            up = up.parent
+        new.adopting(self)
         self.touch()
         f = self.figure()
         if old is not None and self in old.children:
@@ -262,7 +270,10 @@ class GObj(_m.HandleObj):
         new.children.append(self)
 
     def PARENTS(self):
-        return (Axes,)
+        return (Axes, Group)
+
+    def adopting(self, o):
+        """called before o is put in this object: a transform refuses what it can't move"""
 
     def set_children(self, value):
         """Children: the same objects in another order (the first is in front)"""
@@ -303,6 +314,8 @@ class GObj(_m.HandleObj):
             self.props[k] = None
         self.set_prop(k, _converted(self, k, value))
         self.touch()
+        for g in _AFTER:
+            g()
 
     def set_prop(self, k, value):
         self.props[k] = value
@@ -313,6 +326,12 @@ class GObj(_m.HandleObj):
             self.parent.children.remove(self)
         self.touch()
         _prune_links()
+
+
+# (called after each graphics function and each property set, and before figures are shown:
+# lib/_matlab_fn/graphics_objects.py's linkprop and linkdata)
+_AFTER = []
+_BEFORE_SHOWN = []
 
 
 def _invalidate(o):
@@ -426,6 +445,33 @@ def _harr(objs):
     if len(objs) == 1:
         return objs[0]
     return _m.HandleArr(list(objs), (len(objs), 1))
+
+
+class Group(GObj):
+    """hggroup's object: axes objects handled as one (hgtransform's, which also moves them, is made in
+    lib/_matlab_fn/graphics_objects.py)"""
+    _mclass = "matlab.graphics.primitive.Group"
+    TYPE = "hggroup"
+
+    def defaults(self):
+        return {"Visible": _m.Char("on"), "DisplayName": _m.Char("")}
+
+    def adopting(self, o):
+        self.parent.adopting(o)
+
+    def drawn(self):
+        """what is drawn of it: its objects, none while it is invisible"""
+        return [] if _m._text(self.props["Visible"]) == "off" else _drawn(self.children)
+
+
+def _drawn(objs):
+    """the objects to draw, the groups' in the groups' places"""
+    return [d for c in objs if c.valid for d in (c.drawn() if isinstance(c, Group) else [c])]
+
+
+def _members(objs):
+    """the objects themselves, those in groups too"""
+    return [d for c in objs for d in (_members(c.children) if isinstance(c, Group) else [c])]
 
 
 class Root(GObj):
@@ -584,6 +630,8 @@ class Text(GObj):
                     new = type(self)(None, **({"FontWeight": _m.Char("bold")} if name == "title" else {}))
                     new.parent = self.parent
                     new.inherit()
+                    if isinstance(self.parent, Axes):
+                        new.props["HandleVisibility"] = _m.Char("off")
                 setattr(self.parent, name, new)
         o = self.parent
         k = "Title" if isinstance(o, Legend) else "Label"
@@ -648,6 +696,7 @@ class Axes(GObj):
         for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
             t.parent = self
             t.inherit()
+            t.props["HandleVisibility"] = _m.Char("off")
         self.legend = None
         self.colorbar = None
 
@@ -676,6 +725,11 @@ class Axes(GObj):
                 "Layer": _m.Char("bottom"), "TickDir": _m.Char("in"), "LineWidth": 0.5,
                 # (properties computed when read: get_prop)
                 "Title": None, "XLabel": None, "YLabel": None, "ZLabel": None, "Subtitle": None, "Legend": None}
+
+    def mget(self, name):
+        if name.lower() == "layout" and self.valid and self.in_tiles():
+            return TileOptions(self)
+        return GObj.mget(self, name)
 
     def get_prop(self, k):
         if k == "Title":
@@ -792,6 +846,13 @@ class Axes(GObj):
             self.props[k] = _m.cp(value)
             self.recolor(old)
             return
+        if k in ("Position", "InnerPosition", "OuterPosition") and _m._istext(value) and _m._text(value).lower() == "default":
+            # (the default place: the only axes of its figure's)
+            if isinstance(self.parent, TiledLayout):
+                raise _m._err("%s: the place of an axes in a tiled layout is its tile's." % k)
+            self.manual_pos = self.grid = self.tile = None
+            self.props.pop("OuterPosition", None)
+            return
         if k in ("Position", "InnerPosition"):
             v = _vec(value)
             if len(v) != 4 or not all(math.isfinite(t) for t in v) or v[2] < 0 or v[3] < 0:
@@ -807,7 +868,7 @@ class Axes(GObj):
                 raise _m._err("LineStyleCyclingMethod must be 'aftercolor', 'beforecolor' or 'withcolor'.")
             self.props[k] = _m.Char(w)
             self.recolor()
-            for ln in self.children:
+            for ln in _members(self.children):
                 if isinstance(ln, Line):
                     self.restyle(ln)
             self.touch()
@@ -821,7 +882,7 @@ class Axes(GObj):
             # line's series index; a line given a style keeps it)
             if _m._text(self.props["LineStyleCyclingMethod"]) == "beforecolor":
                 self.recolor()
-            for ln in self.children:
+            for ln in _members(self.children):
                 if isinstance(ln, Line):
                     self.restyle(ln)
             self.touch()
@@ -886,7 +947,7 @@ class Axes(GObj):
         """what was drawn in an automatic color takes the one its position has now (old: the color order before); a
         color given on the object stays"""
         rows = self.color_rows()
-        for c in self.children:
+        for c in _members(self.children):
             p = _order_color(c)
             if p is None or c.fixed_color:
                 continue
@@ -938,26 +999,30 @@ class Axes(GObj):
     def newplot(self):
         """before a plotting function: with hold off, start over (MATLAB's newplot)"""
         mode = _m._text(self.props["NextPlot"]).lower()
+        # (the group the new plot's Parent names stays: _axes_arg)
+        keep = self.__dict__.pop("keep", None)
+        while keep is not None and keep.parent is not self:
+            keep = keep.parent
         if mode == "replacechildren":
             # (the objects go, the axes' properties, title and labels stay)
-            self.clear_children()
+            self.clear_children(keep=keep)
         elif mode != "add":
-            self.reset()
+            self.reset(keep)
         self.touch()
 
-    def clear_children(self, hidden=False):
+    def clear_children(self, hidden=False, keep=None):
         """the objects gone (those with hidden handles only if hidden), the colors and styles started again"""
         for c in list(self.children):
-            if hidden or c.shown_handle():
+            if c is not keep and (hidden or c.shown_handle()):
                 c.delete()
         self.color_index = 0
         self.series_index = 0
         if self.legend is not None:
             self.legend.delete()
 
-    def reset(self):
+    def reset(self, keep=None):
         """cla reset: every object gone, and every property but Position and Units at its default"""
-        self.clear_children(True)
+        self.clear_children(True, keep)
         self.__dict__.pop("zoom_base", None)
         self.index_set = False
         if self.colorbar is not None:
@@ -967,11 +1032,12 @@ class Axes(GObj):
         self.props["Units"] = units
         for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
             t.reset_props()
+            t.props["HandleVisibility"] = _m.Char("off")
         self.title.props["FontWeight"] = _m.Char("bold")
 
     def bar_ticks(self, axis):
         """a bar chart of a few bars has a tick at each bar, on the axis they stand on; None otherwise"""
-        bars = [c for c in self.children if type(c) is Bar and c.valid]
+        bars = [c for c in _drawn(self.children) if type(c) is Bar]
         if not bars or axis != ("Y" if _m._text(bars[0].props["Horizontal"]) == "on" else "X"):
             return None
         at = sorted(set(t for c in bars for t in _vec(c.props["XData"])))
@@ -983,7 +1049,7 @@ class Axes(GObj):
     def data_range(self, axis):
         axis = axis.lower()
         lo, hi = math.inf, -math.inf
-        for c in self.children:
+        for c in _drawn(self.children):
             r = c.extent(axis) if hasattr(c, "extent") else None
             if r is not None:
                 lo, hi = min(lo, r[0]), max(hi, r[1])
@@ -1001,7 +1067,7 @@ class Axes(GObj):
         # (each child judged by its own axes, so the group's decision, and its limits, are the same whichever linked
         # axes is asked: TESTS on #8833, a 3-D surface linked with a 2-D line)
         tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and a.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
-                    for a in group for c in a.children)
+                    for a in group for c in _drawn(a.children))
         # (axis tight and axis image: the limit method 'tight', the limits still automatic, so they follow the data as
         # it changes, MathWorks' XLimitMethod)
         tight = tight or any(a.tight_method(axis) for a in group)
@@ -1032,7 +1098,7 @@ class Axes(GObj):
 
     def auto_clim(self):
         lo, hi = math.inf, -math.inf
-        for c in self.children:
+        for c in _drawn(self.children):
             r = c.crange() if hasattr(c, "crange") else None
             if r is not None:
                 lo, hi = min(lo, r[0]), max(hi, r[1])
@@ -1476,8 +1542,16 @@ class Surface(Contour):
         for k in ("ContourMatrix", "ShowText", "LevelList", "Fill"):
             del d[k]
         d.update({"CData": np.zeros((0, 0)), "FaceColor": _m.Char("flat"), "EdgeColor": _rgb_value((0, 0, 0)), "FaceAlpha": 1.0,
-                  "CDataMapping": _m.Char("scaled"), "FaceLighting": _m.Char("flat")})
+                  "CDataMapping": _m.Char("scaled"), "FaceLighting": _m.Char("flat"), "CDataMode": _m.Char("manual")})
         return d
+
+    def set_prop(self, k, value):
+        Contour.set_prop(self, k, value)
+        if k == "CData":
+            self.props["CDataMode"] = _m.Char("manual")
+        elif k in ("ZData", "CDataMode") and _m._text(self.props["CDataMode"]) == "auto":
+            # (automatic colors are the heights')
+            self.props["CData"] = _m.cp(self.props["ZData"])
 
     def extent(self, axis):
         if axis == "z":
@@ -1670,6 +1744,9 @@ class ConstantLine(GObj):
     _mclass = "matlab.graphics.chart.decoration.ConstantLine"
     TYPE = "constantline"
 
+    def PARENTS(self):
+        return (Axes,)
+
     def defaults(self):
         return {"Value": 0.0, "InterceptAxis": _m.Char("x"), "Color": _rgb_value((0.15, 0.15, 0.15)), "LineStyle": _m.Char("-"),
                 "LineWidth": 0.5, "Label": _m.Char(""), "DisplayName": _m.Char(""), "LabelOrientation": _m.Char("aligned"),
@@ -1759,16 +1836,30 @@ def gca():
 
 def _axes_arg(args):
     """(axes, remaining args): a plotting function's optional first argument, or its 'Parent' property; the current
-    axes stay the current ones"""
-    args = list(args)
+    axes stay the current ones.  A group as Parent: its axes, whose next newplot keeps the group; the pair stays among
+    the arguments, so that the object made is put there"""
+    ax, args, group = _axes_named(list(args))
+    ax.keep = group
+    return ax, args
+
+
+def _axes_named(args):
+    """(axes, remaining args, the group given as Parent or None)"""
     if args and isinstance(args[0], Axes):
         args[0].check_valid()
-        return args[0], args[1:]
+        g = [args[i + 1] for i in range(1, len(args) - 1) if isinstance(args[i + 1], Group) and _m._istext(args[i]) and _m._text(args[i]).lower() == "parent"]
+        return args[0], args[1:], g[-1] if g else None
     for i in range(len(args) - 1):
+        if isinstance(args[i + 1], Group) and _m._istext(args[i]) and _m._text(args[i]).lower() == "parent":
+            o = args[i + 1]
+            o.check_valid()
+            while not isinstance(o, Axes):
+                o = o.parent
+            return o, args, args[i + 1]
         if isinstance(args[i + 1], Axes) and _m._istext(args[i]) and _m._text(args[i]).lower() == "parent":
             args[i + 1].check_valid()
-            return args[i + 1], args[:i] + args[i + 2:]
-    return gca(), args
+            return args[i + 1], args[:i] + args[i + 2:], None
+    return gca(), args, None
 
 
 def _split_props(args, start=0):
@@ -2080,6 +2171,8 @@ def call(name, nargout, args):
     if f is None:
         raise _m._err("'%s' is not supported yet." % name)
     r = f(nargout, list(args)) if _around is None else _around(f, name, nargout, list(args))
+    for g in _AFTER:
+        g()
     if nargout == 0 and name not in _RETURN_ALWAYS and not (name in _QUERIES and r is not None):
         return _m.NOVAL
     return _m.NOVAL if r is None else r
@@ -3287,7 +3380,8 @@ def _surface(args, mesh):
         Y = _colvec(list(range(1, d[0] + 1)))
     view3 = not ax.holding()
     ax.newplot()
-    s = Surface(ax, XData=_m.cp(X), YData=_m.cp(Y), ZData=_m.cp(Z), CData=_m.cp(pos[3] if len(pos) > 3 else Z),
+    s = Surface(ax, XData=_m.cp(X), YData=_m.cp(Y), ZData=_m.cp(Z), CData=_m.cp(pos[3] if len(pos) > 3 else pos[1] if len(pos) == 2 else Z),
+                CDataMode=_m.Char("manual" if len(pos) > 3 or len(pos) == 2 else "auto"),
                 FaceColor=_rgb_value((1, 1, 1)) if mesh else _m.Char("flat"))
     if mesh:
         s.props["EdgeColor"] = _m.Char("flat")
@@ -3702,7 +3796,7 @@ def lighting_(nargout, args):
     t = _m._text(args[0]).lower() if args else "flat"
     if t not in ("flat", "gouraud", "none"):
         raise _m._err("lighting: the method is flat, gouraud or none.")
-    for c in ax.children:
+    for c in _members(ax.children):
         if isinstance(c, (Surface, Patch)):
             c.props["FaceLighting"] = _m.Char(t)
             c.touch()
@@ -3726,7 +3820,7 @@ def material_(nargout, args):
     else:
         v = _vec(args[0])
         ka, kd, ks, n = (v + [None] * 4)[:4]
-    for c in ax.children:
+    for c in _members(ax.children):
         if isinstance(c, (Surface, Patch)):
             for k, val in zip(("AmbientStrength", "DiffuseStrength", "SpecularStrength", "SpecularExponent"), (ka, kd, ks, n)):
                 if val is not None:
@@ -3755,7 +3849,7 @@ def pcolor_(nargout, args):
 def shading_(nargout, args):
     ax, args = _axes_arg(args)
     t = _m._text(args[0]).lower() if args else "faceted"
-    for c in ax.children:
+    for c in _members(ax.children):
         if isinstance(c, (Surface, Patch)):
             if t == "flat":
                 c.props["FaceColor"], c.props["EdgeColor"] = _m.Char("flat"), _m.Char("none")
@@ -4666,7 +4760,7 @@ def findobj_(nargout, args):
                 walk(f)
         else:
             walk(r)
-    return _harr(out) if out else np.zeros((0, 1))
+    return _harr(out) if out else _m.HandleArr([], (0, 0))
 
 
 def _same_color(k, have, v):
@@ -5076,7 +5170,7 @@ def _draw_axes(ax, mx, mfig):
     global _FLIP
     _FLIP = _m._text(ax.props["YDir"]) == "reverse"
     labels = _legend_labels(ax)
-    for c in ax.children:
+    for c in _drawn(ax.children):
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
         label = labels.get(id(c))
@@ -5224,7 +5318,7 @@ def _draw_line_labels(ax, mx, xl, yl):
         return l[0] + f * (l[1] - l[0])
     xlog, ylog = (_m._text(ax.props[k + "Scale"]) == "log" for k in "XY")
     dl = [-yl[1], -yl[0]] if _FLIP else yl
-    for c in ax.children:
+    for c in _drawn(ax.children):
         if not isinstance(c, ConstantLine) or not c.valid or _m._text(c.props["Visible"]) == "off":
             continue
         t = _text_value(c.props["Label"])
@@ -5878,7 +5972,7 @@ def _lights(ax):
     out = []
     lim = [_vec(ax.get_prop(k + "Lim")) for k in "XYZ"]
     mid = [(l[0] + l[1]) / 2 for l in lim]
-    for c in ax.children:
+    for c in _drawn(ax.children):
         if isinstance(c, Light) and c.valid and _m._text(c.props["Visible"]) != "off":
             p = (_vec(c.props["Position"]) + [0.0, 0.0, 0.0])[:3]
             d = [p[i] - mid[i] for i in range(3)] if _m._text(c.props["Style"]) == "local" else p
@@ -6053,7 +6147,7 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
         mx._add(GLine(ex, ey, color="#262626", thickness=0.6))
     # the surfaces' faces, far to near
     faces = []
-    for c in ax.children:
+    for c in _drawn(ax.children):
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
         if hasattr(c, "faces3d"):
@@ -6069,7 +6163,7 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
     # (the legend's entries, in the children's order, as in 2-D)
     shown = ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on" and bool(ax.legend.shown())
     labels = _legend_labels(ax)
-    for c in ax.children:
+    for c in _drawn(ax.children):
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
         label = labels.get(id(c))
@@ -6483,7 +6577,7 @@ def figure_scene(fig):
     objs = []
     budget = [_SCENE_MAX_VERTICES]
     lit = bool(_lights(ax))
-    for c in ax.children:
+    for c in _drawn(ax.children):
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off" or isinstance(c, Light):
             continue
         if hasattr(c, "scene3d"):
@@ -6665,6 +6759,8 @@ class FigureView(_InlineFigure):
 def flush(animated=True):
     """show every visible figure drawn or changed since it was last shown; those of animations only if animated"""
     from _graphics import show as _gshow
+    for g in _BEFORE_SHOWN:
+        g()
     for f in list(_state["figs"]):
         if not f.valid or not f.dirty or not animated and f.__dict__.get("animated"):
             continue
@@ -6768,6 +6864,40 @@ class TiledLayout(GObj):
         GObj.set_parent(self, new)
         if new is not f and f is not None and f.current_axes is not None and f.current_axes.parent is self:
             f.current_axes = None
+
+
+class TileOptions(_m.HandleObj):
+    """an axes' Layout in a tiled layout: its Tile and TileSpan, read and set there"""
+    _mclass = "matlab.graphics.layout.TiledChartLayoutOptions"
+
+    def __init__(self, ax):
+        _m.HandleObj.__init__(self)
+        self.ax = ax
+        self.props = {"Tile": float(ax.tile[0]), "TileSpan": np.array([[float(ax.tile[1])], [float(ax.tile[2])]])}
+
+    def mset(self, name, value):
+        k, ax = self._key(name), self.ax
+        ax.check_valid()
+        v = _vec(value) if _m._isnumlike(value) and not _m._istext(value) else []
+        if len(v) != (1 if k == "Tile" else 2) or not all(math.isfinite(x) and x == math.floor(x) and x >= 1 for x in v):
+            raise _m._err("Layout.%s must be %s." % (k, "the number of a tile" if k == "Tile" else "two positive integers, the rows and columns covered"))
+        v = [int(x) for x in v]
+        tile = (v[0],) + tuple(ax.tile[1:]) if k == "Tile" else (ax.tile[0], v[0], v[1])
+        t = ax.parent
+        grid = _tile_grid(t, *tile)
+        if grid is None and t.flow:
+            here = [a for a in t.children if isinstance(a, Axes) and a is not ax and getattr(a, "tile", None)]
+            size = _grown(t, [a.tile for a in here], tile)
+            if size is not None:
+                t.props["GridSize"] = _colvec(size)
+                for a in here:
+                    a.grid = _tile_grid(t, *a.tile)
+                grid = _tile_grid(t, *tile)
+        if grid is None:
+            raise _m._err("Layout.%s: that is outside the layout." % k)
+        ax.tile, ax.grid = tile, grid
+        self.props[k] = _m.cp(value)
+        ax.touch()
 
 
 def _layout(f):
