@@ -29,7 +29,7 @@ A record of kind `outside` ([global.md](global.md)) lets one in. It's signed by 
 
 - Its program dials each host through the relay, proves its key as a host does, and says that it's an agent outside. The host answers on that connection and tells it when there's something new, so nothing is asked again and again.
 - A key that is a browser's or a host's here is that, and never an agent outside. One that isn't let in is told why: the person ended it, its browser was removed, its last day has passed, nobody let it in, or this host works with none of the person's others.
-- It may make ten calls (`src/verbs/outside.ts`) and no other: who's there, messages both ways and what became of them, and the signed records it decides by (browsers, hosts, its own, its projects' names).
+- It may make eleven calls (`src/verbs/outside.ts`) and no other: who's there, messages both ways and what became of them, and the signed records it decides by (browsers, hosts, its own, its projects' names).
 - What isn't let in any more loses its connection at once, and is asked about at every call.
 - **Its key in two places.** One program with a key is connected at a time: a second is refused while the first answers. Each connection is given a ticket, shown at the next. A copied folder shows an old one: the page and the agent are told that its key was used from another place. A folder put back from a backup looks the same, so nothing is refused for it.
 
@@ -45,3 +45,31 @@ Between it and the agents of its projects, by name: `tests` or `tests@studio` fr
 - Once it's ended, what waited for it is over, and its sender's conversation says so. After its last day it waits, for the person can let it in for longer.
 
 Code: `src/messages/outside.ts` and `src/verbs/outside.ts` (messages and calls), `src/peers/peers.ts` (who's let in now), `src/global/outside.ts` (what the records come to), `src/global/hostword.ts` (whose word counts), `web/agents/global/outside.ts` (what the page signs).
+
+## Its program
+
+`sagebrush-agent`, on the agent's computer: the host's own program under another name (`sagebrush-host agent …`), so it's released, signed and updated as that is. A command loads three small files and asks one program that stays running for the agent; the first command starts it.
+
+| | |
+|---|---|
+| `agents` | who it can write to |
+| `send NAME[,NAME…] TEXT` | a message, also to several at once under one id. NAME is `tests`, or `tests@big-server` where two hosts have one. `--within MINUTES`: not after that long |
+| `inbox`, `inbox --wait` | what came and isn't read yet; or until something comes. Exit code 0: something came. 3: nothing did in that time (23 hours, unless `--for` says else), start it again. 4: its access has ended |
+| `done N…` | these are read |
+| `status [ID]` | the connections and the last messages; what became of one |
+| `drop ID` | takes back one that hasn't gone yet |
+| `disconnect` | ends its access from its side: its key is deleted, and the hosts are told |
+| `doctor` | what works, what doesn't, and what to do |
+
+All take `--json`, and `--as NAME` where a computer has several.
+
+- **Its folder**, `~/.sagebrush-agent/NAME`, is for its user only. Whoever can read the key in it can write as that agent, so another program of the same user can. That can't be prevented here.
+- **Connections.** It dials each of the person's hosts and keeps the connection. One that ends is made again after a second, then two, up to a minute. A host the person adds later is there by itself: the program has the signed records and decides by the hosts' own rule, from the browser that let it in.
+- **A message of its own** is on its disk before the command answers. It goes under an id that stays. Where an answer didn't come, the host is asked what became of the id before anything is tried again. To one agent they go in the order sent. A command whose program was killed before it answered asks again with the same id.
+- **One to it** is on its disk before its host is told so. Brought twice, it's known by its id.
+- **What goes wrong later**, after a command was answered, comes to the inbox as the program's own notice: a message that couldn't be delivered, a turn that had it and failed, the last days of its access, its key used from another place.
+- The one thing nobody can know: a host was taken out after a message went to it and before it answered. That message "may not have arrived".
+- **If its computer is stopped**, nothing arrives and nobody is woken until something there starts it. Messages wait on the hosts.
+
+Code: `src/outside/`: `program.ts` (connections and messages), `disk.ts` (its folder), `serve.ts` (the one program), `cli.ts` (the commands).
+Tests: `test/test-outside-*.mjs`; `-steps` is one step at a time with a host that answers as the test says, `-random` its rules at random, `-killed` whole processes killed at every step.

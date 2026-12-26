@@ -83,7 +83,7 @@ Not built: an `http-ok` kind. A stored URL the host fetches would reach this mac
 
 ## Messages between agents (part 2)
 
-A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes. Where that could mean two hosts, four letters of its id are added, and where that could too, it's the whole id. What `list_agents` says means one agent only. A name that could mean two is refused, and so is anything but a handle, or a handle and one host.
+A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes. Where that could mean two hosts, four letters of its id are added, and where that could too, it's the whole id. What `list_agents` says means one agent only. A name that could mean two is refused, and so is anything but a handle, or a handle and one host. `NAME@outside` is an agent outside Sagebrush that the person let in ([outside.md](outside.md)); no host is called `outside`.
 
 **Handles and tags**
 - The person gives a conversation a **handle** and **tags** (`messages.set`). A **project** is a tag whose name can change ([global.md](global.md), Projects); the page gives those.

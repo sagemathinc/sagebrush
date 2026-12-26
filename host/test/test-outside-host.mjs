@@ -39,8 +39,8 @@ ok(hello.me.called === "sagebrush" && JSON.stringify(hello.me.projects) === JSON
 
 // ================= the calls it may make
 {
-  const may = new Set(["ping", "outside.hello", "outside.here", "outside.agents", "outside.send", "outside.became", "outside.take", "outside.took", "outside.done", "outside.records"]), all = [...verbs.keys()], wrong = [];
-  for (const v of all) { const r = await c.call(v, v === "outside.hello" ? { ticket } : {}), no = r.error?.code === -32003 && /isn't for an agent outside/.test(r.error.message); if (v !== "hello" && no === may.has(v)) wrong.push([v, r]); if (r.result?.ticket) ticket = r.result.ticket; }
+  const may = new Set(["ping", "outside.hello", "outside.here", "outside.agents", "outside.send", "outside.became", "outside.take", "outside.took", "outside.done", "outside.leave", "outside.records"]), all = [...verbs.keys()], wrong = [];
+  for (const v of all) { if (v === "outside.leave") continue; const r = await c.call(v, v === "outside.hello" ? { ticket } : {}), no = r.error?.code === -32003 && /isn't for an agent outside/.test(r.error.message); if (v !== "hello" && no === may.has(v)) wrong.push([v, r]); if (r.result?.ticket) ticket = r.result.ticket; }
   ok(all.length > 100 && !wrong.length, `of the host's ${all.length} calls it may make ${may.size}, and no other`, wrong);
   const theirs = [...verbs.values()].filter((v) => v.name.startsWith("outside.") && !["outside.list", "outside.known"].includes(v.name));
   ok(theirs.every((v) => v.peers?.join() === "outside") && (await page.call("outside.take", {})).error && (await page.call("outside.list", {})).result.agents[0].connected === true, "…and nobody else may make those; the person's page sees that it's connected");

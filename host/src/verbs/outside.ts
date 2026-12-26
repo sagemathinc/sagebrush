@@ -10,10 +10,11 @@
 //   outside.became {messages: [{id, to}]} -> {states: [{state, ago?, turn?} | null]}
 //   outside.take {}                     -> {messages: [{id, from, at, text, projects, re?}], more?}
 //   outside.took {ids}, outside.done {ids} -> {}     they're on its disk; it has read them
+//   outside.leave {}                    -> {}     it disconnects itself, for good till it's connected again
 //   outside.records {have?}             -> {records, ids, more?}   the signed records it decides by: of browsers and hosts, its own,
 //                                          and its projects' names. have: the ids it has. ids: all that it should have now
 // Notifications to it: outside.news {all?} (something to take, or to ask about; all: also who is there, and the records), outside.there {n}
-//   outside.list {}  -> {agents: [{key, id, called, connected, seen?, waiting, unread, twice?}]}   for the person's clients, who are
+//   outside.list {}  -> {agents: [{key, id, called, connected, seen?, left?, waiting, unread, twice?}]}   for the person's clients, who are
 //                       told when it changed: outside.changed {}
 //   outside.known {id} -> {}            the person has seen that its key was used from another place
 import { placeOf } from "../address.ts";
@@ -95,6 +96,7 @@ export function registerOutsideVerbs(t: VerbTable, w: { peers: Pick<Peers, "outs
   t.register({ name: "outside.take", peers, params: none, handler: (_p, ctx) => desk.take(from(ctx).id) });
   t.register({ name: "outside.took", peers, params: (raw) => ({ ids: listOf(obj(raw).ids, "ids", LIST, id1) }), handler: (p, ctx) => { desk.took(from(ctx).id, p.ids); return {}; } });
   t.register({ name: "outside.done", peers, params: (raw) => ({ ids: listOf(obj(raw).ids, "ids", LIST, id1) }), handler: (p, ctx) => { desk.read(from(ctx).id, p.ids); return {}; } });
+  t.register({ name: "outside.leave", peers, params: none, handler: (_p, ctx) => { desk.leave(from(ctx).id); return {}; } });
   t.register({
     name: "outside.records", peers,
     params: (raw) => ({ have: listOf(obj(raw ?? {}).have, "have", HAVE, (x) => { if (typeof x !== "string" || !REC_ID.test(x)) throw new VerbError(ERR.BAD_PARAMS, "have: records' ids"); return x; }) }),

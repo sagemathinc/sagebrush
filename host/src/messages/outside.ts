@@ -12,10 +12,10 @@ import type { Agent } from "../peers/peers.ts";
 import { type Heard, idHere, type openAway, type Received } from "./away.ts";
 import { type Core, type Held, MASKED, MAX_HELD, type Named } from "./messages.ts";
 
-/** What a host remembers of one. seen: when it was last connected; ticket, before: the ones its program was given last (hello);
+/** What a host remembers of one. left: when it disconnected itself, by a command there (till it connects again); seen: when it was last connected; ticket, before: the ones its program was given last (hello);
  *  twice: when its key was used from another place; unread: what's on its computer and not said to be read. */
-export type Desk = { seen: number; ticket?: string; before?: string; twice?: number; unread: { id: string; by: string; at: number }[] };
-export const isDesk = (x: any): x is Desk => !!x && Number.isFinite(x.seen) && (x.ticket === undefined || typeof x.ticket === "string") && (x.before === undefined || typeof x.before === "string") && (x.twice === undefined || Number.isFinite(x.twice)) && Array.isArray(x.unread) && x.unread.every((u: any) => !!u && typeof u.id === "string" && typeof u.by === "string" && Number.isFinite(u.at));
+export type Desk = { seen: number; left?: number; ticket?: string; before?: string; twice?: number; unread: { id: string; by: string; at: number }[] };
+export const isDesk = (x: any): x is Desk => !!x && Number.isFinite(x.seen) && (x.left === undefined || Number.isFinite(x.left)) && (x.ticket === undefined || typeof x.ticket === "string") && (x.before === undefined || typeof x.before === "string") && (x.twice === undefined || Number.isFinite(x.twice)) && Array.isArray(x.unread) && x.unread.every((u: any) => !!u && typeof u.id === "string" && typeof u.by === "string" && Number.isFinite(u.at));
 
 export type Outsiders = {
   /** those let in here, also one whose day has passed (ended) */
@@ -49,7 +49,7 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
   function reachable(conversation: string) {
     const tags = c.entry(conversation)?.tags ?? [];
     return list().filter((x) => share(x.projects, tags)).map((x) => ({
-      to: `${x.called}@${OUTSIDE}`, tags: x.projects.filter((p) => tags.includes(p)), computer: x.computer, connected: !!o?.connected(x.id), ended: !!x.ended, seen: lastSeen(x.id),
+      to: `${x.called}@${OUTSIDE}`, tags: x.projects.filter((p) => tags.includes(p)), computer: x.computer, connected: !!o?.connected(x.id), ended: !!x.ended, left: !!desk(x.id).left, seen: lastSeen(x.id),
       unread: desk(x.id).unread.filter((u) => u.by === conversation).length,
     }));
   }
@@ -62,6 +62,7 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     if (!x || !share(x.projects, me.tags)) return `There's no agent @${name}@${OUTSIDE} in a project with you (list_agents shows who you can write to). The person decides that.`;
     const to = named(x);
     if (x.ended) return `Not sent: ${to} was let in until ${day(x.until!)}, and that has passed. The person can let it in for longer.`;
+    if (desk(x.id).left) return `Not sent: ${to} disconnected itself ${ago(desk(x.id).left!)} ago. The person can connect it again.`;
     // (a retried send is one message: while it waits, or within 20 s of its coming there)
     const key = c.sendKey(fromConversation, `${x.id}@${OUTSIDE}`, text);
     let same = held(x.id).find((m) => c.keyOf(m) === key);
@@ -167,11 +168,13 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     if (held(id).some((m) => m.went)) c.commit({ ...st, held: st.held.map((m) => { if (!m.outside || m.host !== id || !m.went) return m; const { went: _w, ...rest } = m; return rest; }) });
     const d = desk(id), known = !d.ticket || ticket === d.ticket || (ticket !== undefined && ticket === d.before), next = randomBytes(12).toString("hex");
     // (the answer with the last one may never have come: the one before it is as good, until the last is shown)
-    put(id, { seen: now(), ticket: next, before: ticket === d.ticket || !known ? ticket : d.before, ...(known ? {} : { twice: now() }) });
+    put(id, { seen: now(), left: undefined, ticket: next, before: ticket === d.ticket || !known ? ticket : d.before, ...(known ? {} : { twice: now() }) });
     if (!known) log(`[outside] the key of ${by(id)?.called ?? id} was used from another place`);
     const twice = desk(id).twice;
     return { ticket: next, ...(twice ? { twice } : {}) };
   }
+  /** It disconnected itself: what waited for it is over, and nothing more is taken until it's back. */
+  function leave(id: string) { put(id, { left: now(), seen: now() }); for (const m of held(id)) away.over(m, { no: "it disconnected itself.", ...(m.went ? { unsure: true as const } : {}) }); o?.changed?.(); }
   /** It's gone, or still there: when it was last seen. */
   function seen(id: string) { if (by(id)) try { put(id, { seen: now() }); } catch (e) { log(`[outside] ${(e as Error).message}`); } }
   /** Who's let in may have changed. What waits for one that isn't any more goes to the one in its place, or is over. */
@@ -188,13 +191,13 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     for (const id of moved) o?.tell(id);
   }
   return {
-    reachable, send, take, took, read, agents, became, receive, hello, seen, changed, happened,
+    reachable, send, take, took, read, agents, became, receive, hello, leave, seen, changed, happened,
     /** the person let messages go again */
     resumed() { for (const id of new Set(held().map((m) => m.host!))) o?.tell(id); },
     /** now and then: what's past its deadline is over, also with its program away */
     tidy() { for (const m of held()) if (late(m)) drop(m); if (held().some((m) => !by(m.host!))) changed(); },
     /** for the person's pages */
-    list: () => list().map((x) => { const d = desk(x.id); return { key: x.key, id: x.id, called: x.called, connected: !!o?.connected(x.id), ...(d.seen ? { seen: d.seen } : {}), waiting: held(x.id).length, unread: d.unread.length, ...(d.twice ? { twice: d.twice } : {}) }; }),
+    list: () => list().map((x) => { const d = desk(x.id); return { key: x.key, id: x.id, called: x.called, connected: !!o?.connected(x.id), ...(d.seen ? { seen: d.seen } : {}), ...(d.left ? { left: d.left } : {}), waiting: held(x.id).length, unread: d.unread.length, ...(d.twice ? { twice: d.twice } : {}) }; }),
     /** the person has seen that its key was used from another place */
     known(id: string) { if (desk(id).twice) { const { twice: _t, ...d } = desk(id), st = c.state(); c.commit({ ...st, outside: { ...st.outside, [id]: d } }); } },
   };
