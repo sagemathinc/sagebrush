@@ -425,7 +425,7 @@ class Session:
                             val, self.visible, mode = e, True, "return"
                         elif isinstance(e, Sym):
                             val = self._lookup(e.name)
-                            if val is MISSING:
+                            if val is MISSING and not self._empty_subscript(konts):
                                 raise _missing_error(e.name)
                             if isinstance(val, _Promise):
                                 expr = val
@@ -458,7 +458,9 @@ class Session:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
                         elif e is EMPTY_DOT:
-                            raise RError("argument is missing, with no default")
+                            if not self._empty_subscript(konts):
+                                raise RError("argument is missing, with no default")
+                            val, self.visible, mode = MISSING, True, "return"
                         elif isinstance(e, Formals):
                             # (a user's `function` forcing its first argument, _function_call: R's pairlist, NULL
                             # when there are no formals)
@@ -801,6 +803,38 @@ class Session:
                 else:
                     expanded.append((tag, arg))
             return expanded
+
+    def _empty_subscript(self, konts):
+        """Whether the missing argument just read is a subscript of `[`, or its drop =, where it counts as left out:
+        with f <- function(m, i, j) m[i, j], f(m, 1) is m[1, ] (R 4.5.3).  It is an error everywhere else, and for a
+        value whose class has its own `[`; a data frame's takes a missing subscript, but not a missing drop =.  The
+        promises that only hand the argument on, g(m, i, j), are left unforced."""
+        at = len(konts) - 1
+        while at >= 0 and konts[at][0] == "promise" and isinstance(konts[at][1].expr, Sym):
+            at -= 1
+        if at < 0 or konts[at][0] != "args":
+            return False
+        _, e, f, done, i, _, order = konts[at]
+        if i < 2 or f is not self.builtins.get("["):
+            return False
+        arg = e.args[order[i - 1]][1]
+        cls = (getattr(done[0][1], "attrs", None) or {}).get("class")
+        if cls is not None and arg is not EMPTY_DOT and (
+                list(cls.data) != ["data.frame"] or e.args[order[i - 1]][0] == "drop"):
+            return False
+        # (each name on the way is an argument of its own function, R 4.5.3: one of an enclosing function is an error,
+        # and so is one that comes to m[...] in the dots, where only an argument left empty counts)
+        links = [(k[1].expr, k[1].env) for k in konts[at + 1:]]
+        if arg is not EMPTY_DOT:
+            links.append((arg, konts[at + 1][2] if links else self.frame))
+        if not all(isinstance(arg, Sym) and frame is not None and
+                   (arg.name in frame.bindings or frame.dots is not None and _dot_index(arg.name) is not None)
+                   for arg, frame in links):
+            return False
+        while len(konts) > at + 1:
+            _, promise, self.frame = konts.pop()
+            promise.forcing = False
+        return True
 
     def _is_missing(self, name, frame):
         if name in frame.missing:

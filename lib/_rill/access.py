@@ -111,10 +111,15 @@ _PLAIN = frozenset(("names", "dim", "dimnames"))
 _reader = None
 
 
+def _assigning(call):
+    """Whether `[` reads as a step of an assignment, whose call it then has: names(m[1:2]) <- v."""
+    return isinstance(call.fn, Sym) and call.fn.name in ("<-", "<<-", "=")
+
+
 def _by_part(sess, call, args, refused):
     """x[...] by the part one-index (parts/one_index/), which reads parts of matrices, arrays, one-way tables and
     vectors with other attributes.  refused: what a step of an assignment (names(m[1:2]) <- v) isn't done for."""
-    if isinstance(call.fn, Sym) and call.fn.name in ("<-", "<<-", "="):
+    if _assigning(call):
         raise NotSupported(refused)
     cls = (getattr(args[0][1], "attrs", None) or {}).get("class")
     for name in cls.data if isinstance(cls, RVector) else ():
@@ -171,6 +176,9 @@ def index(sess, call, args):
             return cell if cell is not None else _by_part(sess, call, given, "indexing a matrix by row and column")
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
             return _by_part(sess, call, given, "indexing an array")
+        if not isinstance(x, (RVector, RList, Lang)) and not _assigning(call):
+            # (NULL, a function or a name, whose rules are the part's: NULL[1, 2] is NULL)
+            return _by_part(sess, call, given, "`[` of this kind of value")
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
         from .lists import index_list
