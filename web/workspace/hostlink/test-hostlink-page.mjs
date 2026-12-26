@@ -888,6 +888,16 @@ try {
         await clean(); await left([{ id: "b", rec: {}, got: 1, there: true }]); await A.ev(`o.between("writes")`);
         const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows(), m = await mark();
         ok(got[0] === (who ? "in" : "out") && n === 1 && m === (who ? "1" : null), `G-10: a note written as that is settled, ${who ? `${who} signed in` : "nobody signed in"}: it stays${who ? " and waits for their word" : ""}`, [got, n, m]);
+        // (they don't say, and are signed out by the site; then somebody signs in)
+        const out = await A.ev(`h.seen(null, true)`), n1 = await rows(), next = await A.ev(`h.seen("acct-3", true)`), n2 = await rows(), m2 = await mark();
+        ok(out[0] === "out" && n1 === 1 && next[0] === "in" && n2 === 1 && m2 === "1", "G-10: …nobody says whose it is, nobody is signed in, and then another one is: it's there still, and waits for their word", [out, n1, next, n2, m2]);
+      }
+      // (written while what a host has is being taken out: behind that, with nothing of nobody's there before)
+      for (const who of ["acct-1", "acct-2"]) {
+        await clean(); await left(Array.from({ length: 500 }, (_, i) => ({ id: `b${i}`, rec: {}, got: 1, there: true }))); await A.ev(`o.behind()`);
+        const got = await A.ev(`h.seen("${who}", true)`), m = await mark(); let n = 0; for (let i = 0; i < 60 && (n = await rows()) !== 1; i++) await new Promise((r) => setTimeout(r, 50));
+        const next = await A.ev(`h.seen("acct-3", true)`), n1 = await rows();
+        ok(got[0] === "in" && m === "1" && n === 1 && next[0] === "in" && n1 === 1, `G-10: …written behind what is taken out then, ${who} signed in: it waits for their word, also as another one signs in`, [got, m, n, next, n1]);
       }
       for (const who of [null, "acct-1"]) {
         await clean(); await left([{ id: "a", rec: {}, got: 1 }]); await A.ev(`o.between("deletes")`);
