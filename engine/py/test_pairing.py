@@ -1078,7 +1078,7 @@ def test_every_test_file_is_run():
             with open(os.path.join(flows, name), encoding="utf-8") as f:
                 for line in f:
                     # (a command of its own on the line; a comment that names a file doesn't run it)
-                    m = re.match(r"\s*(?:-\s+)?(?:run:\s*)?(?:\w+=\S+\s+)*python3? engine/py/(test_\w+\.py)\b", line)
+                    m = re.match(r"""\s*(?:-\s+)?(?:run:\s*)?["']?(?:\w+=\S+\s+)*python3? engine/py/(test_\w+\.py)\b""", line)
                     if m:
                         run.add(m[1])
     files = {n for n in os.listdir(HERE) if n.startswith("test_") and n.endswith(".py")}
