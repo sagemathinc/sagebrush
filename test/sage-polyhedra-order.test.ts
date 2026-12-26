@@ -111,6 +111,21 @@ def sound(P):
 def show(name, P, *more): print(name, P.dim(), P.f_vector(), sound(P), *more)
 `;
 
+test("equal polyhedra over different rings have one hash, and unequal ones are told apart", () => {
+  assert.equal(run(`S = [[(0, 0), (0, 1), (1, 0)], [(0, 0), (0, 1), (1, 0), (1, 1)], [(0, 0), (2, 0)], [(1, 1)]]
+for V in S:
+    A = [Polyhedron(vertices=V, base_ring=R) for R in (ZZ, QQ, RDF)]
+    print(all(P == Q and hash(P) == hash(Q) and Q in {P} for P in A for Q in A), len(set(A)))
+print([[Polyhedron(vertices=V) == Polyhedron(vertices=W, base_ring=QQ) for W in S] == [V == W for W in S] for V in S])
+# (another vertex on an edge, moved by rounding: equal, with another number of vertices)
+T = Polyhedron(vertices=[(0, 0), (1, 0), (1/2, 1)], base_ring=QQ); U = Polyhedron(vertices=[(0, 0), (1, 0), (1/2, 1), (1/2, -1e-10)], base_ring=RDF)
+print(T != U or hash(T) == hash(U))
+A = Polyhedron(vertices=[(0, 0)], rays=[(1, 0)], lines=[(0, 1)]); B = Polyhedron(vertices=[(0, 5)], rays=[(2, 3)], lines=[(0, -2)])
+C = Polyhedron(vertices=[(0, 0)], rays=[(1, 0), (0, 1)]); D = Polyhedron(vertices=[(0, 0)], rays=[(2, 0), (1, 1)])
+print(A == B, len({A, B}), C == D, C == Polyhedron(vertices=[(0, 0)], rays=[(0, 3), (2, 0)]))
+`), "True 1\n".repeat(4) + "[True, True, True, True]\nTrue\nTrue 1 False True\n");
+});
+
 test("RDF: rows, faces, volume and membership are of one body", () => {
   assert.equal(run(BODY + `V = [(x, y, z) for x, y in [(2, 0), (1, 1), (-1, 1), (-2, 0), (-1, -1), (1, -1)] for z in (-1, 1)]
 show('a lid', R(vertices=V + [(0, 0, 1.000000015)]))

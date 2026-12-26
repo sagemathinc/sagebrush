@@ -637,14 +637,21 @@ class Polyhedron_:
             return False
         if self._empty or other._empty:
             return self._empty == other._empty and self._n == other._n
-        return self._n == other._n and self._gens_in(other) and other._gens_in(self)
+        if self._n != other._n:
+            return False
+        if "RDF" not in (self._ring, other._ring):
+            if len(self._V) != len(other._V):
+                return False
+            if all(v._kind == "vertex" for P in (self, other) for v in P._V):
+                return {v._v for v in self._V} == {v._v for v in other._V}
+        return self._gens_in(other) and other._gens_in(self)
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        # (over RDF equal ones can have different numbers of vertices)
-        return hash((self._n, 0 if self._ring == "RDF" else len(self._V)))
+        # (equal ones have one hash, and one over RDF can equal one over QQ with another number of vertices)
+        return hash(("Polyhedron", self._n))
 
     def _same_space(self, other, op=None):
         # (polyhedra in spaces of different dimensions don't meet, as in Sage)
