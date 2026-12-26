@@ -195,6 +195,23 @@ test("Magma reports a memory guard's refusal as a runtime error in the guard's w
   assert.doesNotMatch(f.stdout, /not supported yet/);
 });
 
+test("nested Magma sequence comparisons propagate the original memory guard error", () => {
+  const r = run("--sage", [
+    "import _magma as m",
+    "refusal = m._collect_refusal()",
+    "class Element:",
+    "    def __eq__(self, other):",
+    "        raise refusal",
+    "try:",
+    "    print(m._eq(m.MSeq([Element()]), m.MSeq([Element()])))",
+    "except m.MagmaError as e:",
+    "    print(type(e) is m.MagmaError, e is refusal)",
+    "print(m._cmpeq(1, '1'))",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "True True\nFalse\n");
+});
+
 test("MATLAB's error report keeps a memory guard's words; other MemoryErrors stay MATLAB's 'Out of memory.'", () => {
   const r = run("--sage", [
     "import _matlab, _memguard",
