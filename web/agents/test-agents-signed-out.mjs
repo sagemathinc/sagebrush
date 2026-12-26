@@ -464,7 +464,9 @@ try {
     const q2 = await Q.ev(`${HID} && ${CHECKS}`); await P.send("Page.bringToFront"); const p = await seen(P, `${HID} && ${CHECKS}`, 3000); await sleep(500);
     ok(q && q2 && p && await P.ev(`${HID} && ${CHECKS}`) && !next.length && H.transport.connections() === 0 && !(await stays()), `${out ? "signed out, then t" : "t"}wo tabs: another account is named in one, and an older answer comes late in the other: hidden in both, and not connected`, { q, q2, p, left: next.length, open: H.transport.connections(), k: await stays(), text: await Promise.all([P, Q].map((T) => T.ev(`${NOTICE}?.innerText`))), said });
     who = "acct-1";
-    ok(await seen(P, again, 40_000) && !(await stays()), "…till an answer asked for since: all of it is back", said);
+    // (a page loaded signed out doesn't open its chat by itself: it's in the list, and its words are kept)
+    const back = out ? `!${NOTICE} && /first words/.test(${SIDE}) && !!document.querySelector("#threads .thost .conn.on")` : again;
+    ok(await seen(P, back, 40_000) && !(await stays()), "…till an answer asked for since: all of it is back", [await stays(), said]);
   }
   who = "acct-1"; await P.go(`&chat=${chat}`); await seen(P, again, 15_000);
   await P.ev(`(window.__same = true)`); await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`); await P.send("Page.bringToFront");
