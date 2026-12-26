@@ -22,6 +22,11 @@ so the limits below are the whole of what it can do outside its own Linux.
   are a picture's), never a web address or a picture named in a conversation carried over, at most 8 and
   8 MiB of base64 together, drawn again as above. The page picks and checks them, and the frame checks them again
   (`web/workspace/message-pictures.ts`).
+- **Its terminal's window:** the frame's terminal is a tab in the page's terminal panel. The frame can ask for its tab to be
+  shown or hidden, and says how it's going in a line of plain text. It never takes a host's shell away from the person using
+  it. A browser lets a frame take the keyboard at any time; the page takes it back when it sees that a tab out of sight has
+  it. The page tells it the colours to draw in, and nothing else; what's typed in it is typed in the frame, and the page
+  never sees it.
 - **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin
   share no storage. Each account has a disk of its own there, with its agents' sign-ins on it. The frame
   asks the site who is signed in right before each message goes to an agent, at each opening of its terminal, and every
