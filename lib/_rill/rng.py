@@ -369,10 +369,16 @@ def _sample_error(message, call, via):
     return err
 
 
+# (the classes with which a number is still a number, and those whose values is.numeric() says aren't)
+_NUMBER_CLASSES = frozenset(("AsIs", "table", "summaryDefault"))
+_NO_NUMBER_CLASSES = frozenset(("factor", "Date", "difftime"))
+
+
 def _whole(v):
     """A numeric argument's first element as a float (NaN for NA), or None when it isn't a number."""
     cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not v.data or cls is not None:
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not v.data or \
+            cls is not None and not _NUMBER_CLASSES.issuperset(cls.data):
         return None
     e = v.data[0]
     return math.nan if e is None else float(e)
@@ -540,7 +546,11 @@ def sample_int(sess, call, args):
 
 def _sample_steps(sess, call, a):
     x = yield a["x"]
-    n = _whole(x) if isinstance(x, RVector) and x.type in ("integer", "double") and len(x.data) == 1 else None
+    n = None
+    if isinstance(x, RVector) and x.type in ("integer", "double") and len(x.data) == 1:
+        n = _whole(x)
+        if n is None and _NO_NUMBER_CLASSES.isdisjoint(x.attrs["class"].data):
+            raise NotSupported("sample() of one number of this class")
     whole = n is not None and math.isfinite(n) and n >= 1
     if not whole:
         if x is NULL:
