@@ -14,7 +14,7 @@ from math import gcd as _gcd
 
 import _sage_ff as _ff
 from fractions import Fraction as _F
-from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal
+from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders
 
 
 def _sa():
@@ -2236,8 +2236,10 @@ class FFVector:
         return hash(tuple(self._e))
 
     def _order(self, o, op):
-        """self op o for "<", "<=", ">", ">=", when either is over a number
-        field; NotImplemented otherwise."""
+        """Compare with integral zero or a vector over a number field."""
+        if type(o) in (int, bool):
+            from _sage_order import _relations
+            return _integer_order(self, o, _relations[op])
         S = _vec_base(o)
         if S is None or not (_nf_ring(self._base) or _nf_ring(S)) or len(o) != len(self._e):
             return NotImplemented
@@ -3159,6 +3161,8 @@ class FFMatrix:
             [1, 2, 3, 4]
         """
         return [x for r in self._rows for x in r]
+
+    __lt__, __le__, __gt__, __ge__ = _integer_orders()
 
     def __eq__(self, o):
         # through coercion, as Sage: the images in the common parent

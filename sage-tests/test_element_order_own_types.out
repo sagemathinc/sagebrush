@@ -1,0 +1,12 @@
+equal-rings T F F T F T | T F F T F T
+equal-rings-tail F T T T F F | F T F F T T
+subclass-poly F T T T F F | F T F F T T
+subclass-QQ T F F T F T | T F F T F T
+subclass-int F T F F T T | F T T T F F
+subclass-poly-pair F T F F T T | F T T T F F
+subclass-QQ-pair F T F F T T | F T F F T T
+native T F F T F T | T F F T F T
+RR-native F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+RDF-native F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+CC-native F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+AA-native F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError

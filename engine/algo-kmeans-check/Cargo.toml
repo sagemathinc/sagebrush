@@ -1,0 +1,9 @@
+[package]
+name = "kmeans-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of k-means results and seedings: exact certificates and a plain replay"
+
+[lints]
+workspace = true

@@ -158,6 +158,11 @@
   "owner": "power series",
   "reason": "the memory guard of a series' dense coefficient list (a dict of exponents): its slots against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
+ "lib/_sage_series.py :: _beside_vector.g :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "an equality that the common ring can't decide is asked of the numerators; else the refusal is passed on; refuses nothing itself"
+ },
  "lib/_sage_series.py :: _characteristic_zero :: except (TypeError, AttributeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "series rings",

@@ -18,6 +18,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "algohost"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-wasmheap",
+]
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -195,6 +202,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "diffevol"
+version = "0.1.0"
+
+[[package]]
+name = "diffevol-check"
+version = "0.1.0"
+dependencies = [
+ "diffevol",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -350,6 +368,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
+name = "kmeans"
+version = "0.1.0"
+dependencies = [
+ "kmeans-check",
+]
+
+[[package]]
+name = "kmeans-check"
+version = "0.1.0"
+
+[[package]]
 name = "libc"
 version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -363,6 +392,17 @@ checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
 dependencies = [
  "cfg-if",
  "windows-link",
+]
+
+[[package]]
+name = "linkage"
+version = "0.1.0"
+
+[[package]]
+name = "linkage-check"
+version = "0.1.0"
+dependencies = [
+ "linkage",
 ]
 
 [[package]]
@@ -727,6 +767,16 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "sagebrush-algos"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "diffevol",
+ "kmeans",
+ "linkage",
+]
 
 [[package]]
 name = "sagebrush-ap"
