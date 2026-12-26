@@ -1345,3 +1345,25 @@ points, listed one after the other in one session. For the other 30 the elements
 Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
 another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
 and the arithmetic don't depend on the order.
+
+## Finite fields: names, prefixes and the maps between them
+
+`GF(q)` has the generator's name `z` + degree, and fields with a prefix (`GF(q)`, `GF(q, prefix='w')`,
+`GF(q, 'a', prefix='z')`) map into each other: for $m \mid n$ the generator of $\mathbb{F}_{p^m}$ goes to
+$g^{(p^n-1)/(p^m-1)}$. That is a ring map exactly when this power is a root of the smaller field's modulus, which holds
+for Conway polynomials, and then all triangles of such maps commute.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `K = GF(16, 'b', prefix='z', modulus=x^4+x^3+1)`; `K.has_coerce_map_from(GF(4))` | `True` | `False` | The next field up is no longer reached: `GF(256).has_coerce_map_from(K)` is a `ValueError` in Sage, `False` here. Only Conway moduli map, so the answer doesn't depend on the partner. |
+| the same with `modulus=x^4+x^3+x^2+x+1` | `ValueError` | `False` | Whether there is a map is a question with an answer. |
+| `GF(16, 'b')(u + 1)`, `u` in `GF(4, impl='pari_ffelt')` | `b + 1` | `TypeError` | Sage copies the coordinates: `u^2 + u + 1 = 0` and `b^2 + b + 1 != 0`. |
+| `GF(4, 'a')(v)`, `v` in `GF(9, impl='pari_ffelt')` | `a` | `TypeError` | The characteristics differ. |
+| `GF(4, 'a', check_irreducible=False) == GF(4, 'a')`, `proof=False` | `False` | `True` | The field is the same. |
+| `GF(4, 'a', modulus=x^2+1, check_irreducible=False)` | a "field" | `ValueError` | $x^2+1 = (x+1)^2$ over $\mathbb{F}_2$, so the quotient isn't a field. |
+| `GF(7, prefix='w') == GF(7)`, `impl='givaro'` | `False` | `True` | A prime field has no generator to name. |
+| `GF(4, 'a', prefix=5)` | the field | `TypeError` | A prefix is text; without the name `a` Sage refuses it too. |
+| `GF(64, 'c').has_coerce_map_from(GF(8, 'd'))` after `GF(64, 'c').subfield(3, 'd')` | `True` | `False`, as before the call | An answer doesn't depend on what was asked earlier; `subfield(3, 'd', map=True)` gives the map. |
+| `GF(64).subfield(3, 'a') is GF(8, 'a')` | `False` | `True` | One field for one name and modulus. |
+
+`sage-tests/test_ff_name_prefix.sage` pins what is as in Sage, among it all pairs of ten fields.

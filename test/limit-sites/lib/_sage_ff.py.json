@@ -63,11 +63,6 @@
   },
   "owner": "sage"
  },
- "lib/_sage_ff.py :: GF :: raise NotImplementedError(\"a named modulus (%r) for a finite field without a name is not available in sagebrush yet\" % modulus) #0": {
-  "class": "coverage",
-  "owner": "finite fields",
-  "reason": "a named modulus for a field without a name: a missing feature, no size bound"
- },
  "lib/_sage_ff.py :: IntegerMod._reduce_mod :: raise TypeError(\"unsupported modulus: %s\" % type(modulus).__name__) #0": {
   "class": "none",
   "owner": "sage",
@@ -649,5 +644,10 @@
   },
   "explained": true,
   "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _restore_field :: or K._q > _ffsub().CONWAY_MAX and prefix is text): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "no refusal: above the bound of the Conway search a field with a generated name keeps its prefix, since its modulus is the one this program chooses for that size; a field with a name has no canonical map there"
  }
 }

@@ -2785,10 +2785,10 @@ class FiniteField_ext(_ParentMethods):
         (x^2 + 2*x + 2, [0, a, a + 1, 2*a + 1, 2, 2*a, 2*a + 2, a + 2, 1])
     """
 
-    _given_prefix = None  # (as given, whatever the modulus: part of the field's identity)
+    _given_prefix = None
     _impl = None
     _key_impl = None  # (as given: "pari" is not "pari_ffelt" in Sage's cache)
-    _prefix = None  # (the prefix of a prefix field, GF made it; None for a named one)
+    _prefix = None
 
     def __init__(self, p, n, name, modulus):
         self._p, self._n, self._name = p, n, name
@@ -3850,10 +3850,10 @@ class FiniteFieldElement:
             Traceback (most recent call last):
             ...
             ValueError
-            sage: GF(9, 'a')(0).log(GF(25, 'b').gen())
+            sage: GF(9, 'a')(0).log(GF(25, 'b').gen())  # sagebrush only
             Traceback (most recent call last):
             ...
-            TypeError: unable to coerce from a finite field other than the prime subfield
+            TypeError: no natural map from Finite Field in b of size 5^2 to Finite Field in a of size 3^2
             sage: GF(9, 'a')(0).log("bogus")
             Traceback (most recent call last):
             ...
@@ -3925,7 +3925,31 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         Traceback (most recent call last):
         ...
         ValueError: the degree of the modulus does not equal the degree of the field
+
+    Without a name the generator is prefix + degree, z by default. Such
+    fields coerce into one another when the degrees divide, and so does a
+    named field that is given a prefix::
+
+        sage: GF(3, 2), GF(16, prefix='w'), GF(4, 'a', prefix='w')
+        (Finite Field in z2 of size 3^2, Finite Field in w4 of size 2^4, Finite Field in a of size 2^2)
+        sage: GF(16)(GF(4).gen()), GF(16)(GF(4, 'a', prefix='w').gen())
+        (z4^2 + z4, z4^2 + z4)
+        sage: GF(16).has_coerce_map_from(GF(4, 'a')), GF(4, 'z2') == GF(4)
+        (False, False)
+
+    A modulus needs a name. A prefix has no effect beside a modulus that is
+    not the Conway polynomial::
+
+        sage: GF(4, modulus=[1, 1, 1])  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        ValueError: give the field a name to choose its modulus: GF(q, 'a', modulus=...)
+        sage: K = GF(16, 'b', prefix='w', modulus=[1, 0, 0, 1, 1])
+        sage: K.has_coerce_map_from(GF(4))  # sagebrush only
+        False
     """
+    if isinstance(name, int) and not isinstance(name, bool):
+        order, name = (order, name), None  # (GF(p, n))
     unknown = set(kwds) - {"prefix", "check_irreducible", "check_prime", "elem_cache", "repr"}
     if unknown:
         raise TypeError("GF() got an unexpected keyword argument %r" % min(unknown))
@@ -3961,7 +3985,10 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         raise ValueError("the degree must be at least 2")
     if impl not in ("modn", "givaro", "ntl", "pari_ffelt"):
         raise ValueError("no such finite field implementation: %r" % impl)
+    given = name if names is None else names
     if n == 1:
+        if isinstance(given, str):
+            _ff_var_name(given)
         # (a modulus x - r: the field whose generator is r, as Sage's; it
         # is GF(p) itself for r = 1)
         r = 1 if modulus is None else _prime_field_generator(p, modulus)
@@ -3974,16 +4001,20 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
                 K._root = r
             _RINGS[key] = K
         return _RINGS[key]
-    # a field given no name is a prefix field (Sage's: GF(4) is z2, GF(16,
-    # prefix='w') w4): prefix fields of one characteristic coerce into those
-    # of a multiple degree (Conway-compatibly, lib/_sage_ffsub.py); a named
-    # field, even GF(4, 'z2'), is another field, with no coercions but its
-    # prime field's (checked with Sage 10.9)
-    given = _gf_name(q, names) or _gf_name(q, name)
-    prefix = None if given is not None else str(kwds.get("prefix") or "z")
-    name = _ff_var_name(given) if given is not None else "%s%d" % (prefix, n)
-    if given is None and isinstance(modulus, str):
-        raise NotImplementedError("a named modulus (%r) for a finite field without a name is not available in sagebrush yet" % modulus)
+    prefix = kwds.get("prefix")
+    if prefix is not None and not isinstance(prefix, str):
+        raise TypeError("prefix must be a string")
+    if given is not None:
+        given = given.split(",") if isinstance(given, str) else given if isinstance(given, (tuple, list)) else [given]
+        if len(given) != 1:
+            raise IndexError("a finite field has one generator, so it takes one name")
+        name = _ff_var_name(given[0])
+        prefix = None if prefix is None else (prefix,)
+    elif modulus is not None:
+        raise ValueError("give the field a name to choose its modulus: GF(q, 'a', modulus=...)")
+    else:
+        prefix = "z" if prefix is None else prefix
+        name = _ff_var_name(prefix + str(n))
     if modulus is not None:
         if isinstance(modulus, str):
             import _sage_ff_more
@@ -3991,13 +4022,13 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         f = _modulus_coeffs(p, modulus)
         if len(f) - 1 != n:
             raise ValueError("the degree of the modulus does not equal the degree of the field")
-        if not _is_irreducible_poly(f, p, n):
+        if ("GF", p, n, name, tuple(f), prefix, key_impl) not in _RINGS and not _is_irreducible_poly(f, p, n):
             raise ValueError("finite field modulus must be irreducible but it is not")
     else:
         f = _conway(p, n)
     # (the modulus is in the key whether it was given or not: GF(4, 'a',
     # modulus=[1, 1, 1]) is GF(4, 'a'), as in Sage)
-    return _restore_field(p, n, name, f, prefix if modulus is None or given is None or kwds.get("prefix") is None else (None,), key_impl)
+    return _restore_field(p, n, name, f, prefix, key_impl)
 
 
 def _default_impl(p, n):
@@ -4005,23 +4036,28 @@ def _default_impl(p, n):
 
 
 def _restore_field(p, n, name, f, prefix, impl=None):
-    """The one field GF(p^n) in name with the monic modulus f (constant
-    first), the prefix (a pickled field's, too), (None,) for a field with a name, a modulus and a prefix,
-    which has no coercions, and the implementation."""
-    if impl is None:
-        impl = _default_impl(p, n)
-    key = ("GFext", p, n, name, tuple(f), prefix, impl)
-    if key not in _RINGS:
-        f = list(f)
-        K = _RINGS[key] = FiniteField_ext(p, n, name, f)
-        K._given_prefix = prefix
-        K._key_impl = impl
+    """The one extension field of these data. prefix: None (a name, no
+    prefix), the text (no name was given), or (text,) (both; (None,) for a
+    prefix without effect)."""
+    impl = impl or _default_impl(p, n)
+    key = ("GF", p, n, name, tuple(f), prefix, impl)
+    K = _RINGS.get(key)
+    if K is None:
+        K = FiniteField_ext(p, n, name, f)
+        K._given_prefix, K._key_impl = prefix, impl
         K._impl = "pari_ffelt" if impl == "pari" else impl
-        if type(prefix) is tuple:
-            prefix = prefix[0]
-        # (a field with a modulus of its own: no coercions)
-        K._prefix = prefix if prefix is None or f == _CONWAY.get((p, n)) or _ffsub().conway_ok(K, 10 ** 7) else None
-    return _RINGS[key]
+        text = prefix[0] if isinstance(prefix, tuple) else prefix
+        if text is not None:
+            # (the embeddings are those of Conway polynomials. One that isn't
+            # known yet is searched for, so that the answer doesn't depend on
+            # the fields made before; past CONWAY_MAX it isn't, and only a
+            # field without a given name is taken to have it)
+            c = _CONWAY.get((p, n))
+            if (c == K._f if c is not None else _ffsub().conway_ok(K, K._q)
+                    or K._q > _ffsub().CONWAY_MAX and prefix is text):
+                K._prefix = text
+        _RINGS[key] = K
+    return K
 
 
 def _modulus_coeffs(p, modulus):
@@ -4515,23 +4551,22 @@ def _ff_bounded(what, A, B):
 
 
 def _ff_convert(x, K):
-    """K(x) for x in another finite field, as Sage: up along a coercion,
-    down by value along one into x's field (ValueError if x isn't in K),
-    else TypeError."""
-    A, S = x._parent, _ffsub()
+    """K(x) for x in another finite field: along the coercion into K, or
+    back along the one from K, else refused, even for 0 and 1."""
+    A = x._parent
     if A._impl == "pari_ffelt" and K._impl != "pari_ffelt" and (A._p, A._n) == (K._p, K._n):
         # (as Sage: by its coordinates in the generator's powers, whatever
         # the target's name or modulus; Sage 10.9 refuses the other way)
         return K._make(x._c)
+    S, refuse = _ffsub(), _ff_bounded("a conversion", A, K)
     if _ff_embeds(A, K):
-        return S.up(x, K, [S.WORK], _ff_bounded("coercion", A, K))
-    if _ff_embeds(K, A):
-        y = S.down(x, K, [S.WORK], _ff_bounded("coercion", A, K))
-        if y is None:
-            raise ValueError("%s is not in the image of (map internal to coercion system -- copy before use)\nRing morphism:\n  From: %r\n  To:   %r" % (x, K, A))
-        return y
-    # (Sage's message for its givaro fields)
-    raise TypeError("unable to coerce from a finite field other than the prime subfield")
+        return S.up(x, K, [S.WORK], refuse)
+    if not _ff_embeds(K, A):
+        raise TypeError("no natural map from %r to %r" % (A, K))
+    y = S.down(x, K, [S.WORK], refuse)
+    if y is None:
+        raise ValueError("%s does not lie in the subfield %r" % (x, K))
+    return y
 
 
 def _ff_pair(a, b, op):
@@ -4703,14 +4738,14 @@ def _ff_has_coerce_map_from(self, S):
 
 
 def _ff_coerce_map_from(self, S):
-    """The coercion from the finite field S into this field, as a morphism,
-    or None."""
+    """The coercion from S into this field, or None: a subfield's generator
+    goes to the power of this one's that has its order (_sage_ffsub)."""
     if not (_is_finite_field(S) and _ff_embeds(S, self)):
         return _other_coerce_map(self, S)
     if S is self:
         return FiniteFieldHomomorphism(self, self, self.gen(), identity=True)
-    Sub = _ffsub()
-    img = Sub.up(S.gen(), self, [Sub.WORK], _ff_bounded("coercion", S, self)) if _ff_degree(S) > 1 else self(S._root)
+    sub = _ffsub()
+    img = self(S._root) if _ff_degree(S) == 1 else sub.up(S.gen(), self, [sub.WORK], _ff_bounded("a map", S, self))
     return FiniteFieldHomomorphism(S, self, img)
 
 
