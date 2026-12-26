@@ -10,6 +10,7 @@ and gives the results Sage's methods and printing.
 
 import math as _m
 import re as _re
+import struct as _struct
 import types as _types
 from fractions import Fraction as _Fraction
 import sys as _sys
@@ -99,8 +100,26 @@ class _AlgebraicWire(str):
         return _atoms()._with_atoms(s, kept) if kept else s
 
 
+def _descending(value):
+    """32 hexadecimal digits that put a larger real part first, then a larger imaginary part: the engine orders terms by
+    the names in them, and this is Sage's order of cos(a) + cos(b)."""
+    out = ""
+    for part in value._approx(20):
+        try:
+            d = float(part)
+        except OverflowError:
+            d = float("inf") if part > 0 else float("-inf")
+        bits = _struct.unpack(">Q", _struct.pack(">d", d or 0.0))[0]
+        out += "%016x" % (bits if bits >> 63 else (1 << 63) - 1 - bits)
+    return out
+
+
 def _atom_s(value):
-    name = "@aa:%x:" % id(value)
+    try:
+        order = value._place
+    except AttributeError:
+        order = value._place = _descending(value)
+    name = "@aa:%s%x:" % (order, id(value))
     key = "F%d:%s1{n1/1;}" % (len(name), name)
     return _AlgebraicWire(key, {key: value})
 
@@ -1740,6 +1759,8 @@ class Expression:
                     return self.operator()(a.pyobject(), b.pyobject())
                 if a._s == b._s or _atoms()._signs_out((a - b)._s, True) == "n0/1;":
                     return self.operator()(0, 0)
+            elif _atoms()._signs_out(self._s, True) == "n0/1;":
+                return False
             try:
                 return bool(Expression(self._s.image()))
             except NotImplementedError:
@@ -6802,6 +6823,8 @@ def _function(name, numeric=None, cnumeric=None):
             if name in ("sgn", "heaviside", "dirac_delta") and _algebraic(args[0]):
                 return _atoms()._sign_function(name, args[0])
             ss = [_operand(a)._s for a in args]
+        if kw.get("hold") and any(isinstance(s, _AlgebraicWire) for s in ss):
+            return Expression(_atoms()._held(name, ss))
         r = Expression(_call("fun", name, *ss)[0])
         if _ASSUMPTIONS and name in ("sin", "cos", "tan") and len(args) == 1 and r._op()[0] == "fun:" + name:
             k = _integer_multiple_of_pi(_operand(args[0]))
@@ -8199,8 +8222,12 @@ class FDerivativeOperator:
             raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (self._f, nargs, len(args)))
         name = self._f._key if isinstance(self._f, NewSymbolicFunction) else self._f.name()
         idx = "".join(["%d," % i for i in self._parameter_set])
-        return Expression("D%d:%s%d,%s%d%s" % (len(name.encode()), name, len(self._parameter_set), idx, len(args),
-                                               "".join(["{%s}" % _argument(a)._s for a in args])))
+        ss = [_argument(a)._s for a in args]
+        made = any(isinstance(s, _AlgebraicWire) for s in ss)
+        if made:
+            ss = [_atoms()._function_argument(s) for s in ss]
+        text = "D%d:%s%d,%s%d%s" % (len(name.encode()), name, len(self._parameter_set), idx, len(args), "".join(["{%s}" % s for s in ss]))
+        return Expression(_atoms()._with_atoms(text, _atoms()._atoms_in(ss)) if made else text)
 
     def __repr__(self):
         return "D[%s](%s)" % (", ".join(map(str, self._parameter_set)), self._f)
@@ -11005,7 +11032,7 @@ def _symbolic_max(terms):
     best = key = None
     for t in terms:
         v = _py_number(t._s)
-        if t._op()[0] == "complex":
+        if t._op()[0] == "complex" or _algebraic(v) and not v._is_real():
             k = tuple(_py_number(_real_imag(t, i)._s) for i in (0, 1))
         elif v is not None:
             k = (v, 0)

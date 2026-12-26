@@ -850,7 +850,7 @@ class AlgebraicNumber:
         (x^2 - 2, True)
     """
 
-    __slots__ = ("_gen", "_c", "_interval", "_gauss", "_explicit_unit")
+    __slots__ = ("_gen", "_c", "_interval", "_gauss", "_explicit_unit", "_place")
 
     def __init__(self, gen, c, civ=None, gauss=False):
         if gen is not None and len(_trim(c)) <= 1:

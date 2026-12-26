@@ -108,6 +108,11 @@ def _function_argument(t):
     return t
 
 
+def _is_negative(t):
+    """Whether the term t of a sum has a minus sign."""
+    return t.startswith("n-") or t.startswith("M") and "{n-" in t[:6] or _atom(t) is not None and str(_atom(t)).startswith("-")
+
+
 def _reduce_atoms(s):
     """Combine numeric factors and like terms after engine operations."""
     if not isinstance(s, _AlgebraicWire) or _atom(s) is not None:
@@ -123,7 +128,13 @@ def _reduce_atoms(s):
     if tag == "fun:sin" and terms != args:
         return _call("fun", "sin", *terms)[0]
     if tag == "mul":
-        return _term(*_split_term(terms))
+        c, body = _split_term(terms)
+        if c.startswith("n-"):
+            for i, t in enumerate(terms):                  # -(-x - a)*y is (x + a)*y
+                if t.startswith("A") and all(map(_is_negative, parts := _call("operator", t)[1:])):
+                    terms[i] = _fold("add", [_reduce_atoms(_call("neg", u)[0]) for u in parts])
+                    return _term(_call("neg", c)[0], _split_term(terms)[1])
+        return _term(c, body)
     if tag == "add":
         groups = {}
         for t in terms:
@@ -359,22 +370,27 @@ def _signs_out(s, every=False):
                 r = _positive_argument(name, value) if every and negative else _call("fun", name, _atom_s(value))[0]
                 if r != f:
                     rules.extend((f, r))
-    return _combine("subs", s, *rules) if rules else s
+    return _one_of_each(_combine("subs", s, *rules)) if rules else s
 
 
-_NUMBERS = {}   # (parent, text) -> the first number with them that was a function's argument
+def _held(name, args):
+    """The call of a function with hold=True: the arguments as they are."""
+    return _combine("fun", name, *[_function_argument(t) for t in args])
 
 
-def _same_number(s):
-    """The atom s, or the one of an equal number with the same text that a function had before (cos(a) - cos(b) is 0 for
-    equal numbers a and b)."""
-    value = _atom(s)
-    if value is None:
+def _one_of_each(s):
+    """s with one private name for numbers of one parent that are equal: cos(a) - cos(b) is 0 for equal a and b."""
+    if not isinstance(s, _AlgebraicWire) or len(s.atoms) < 2 or "{F" not in s:
         return s
-    if len(_NUMBERS) > 1000:
-        _NUMBERS.clear()
-    first = _NUMBERS.setdefault((value.parent(), str(value)), value)
-    return _atom_s(first) if first is not value and str(first) == str(value) and first == value else s
+    kept, rules = {}, []
+    for t, value in s.atoms.items():
+        alike = kept.setdefault((value.parent(), str(value)), [])
+        first = next((k for k, v in alike if v == value), None)
+        if first is None:
+            alike.append((t, value))
+        else:
+            rules.extend((t, _atom_s(s.atoms[first])))
+    return _reduce_atoms(_combine("subs", s, *rules)) if rules else s
 
 
 def _algebraic_call(op, args):
@@ -404,7 +420,7 @@ def _algebraic_call(op, args):
     if op in ("is_zero", "zero_status") and _signs_out(args[0], True) == "n0/1;":
         return ["1"]
     if op == "fun":
-        reduced = (args[0],) + tuple(_same_number(_function_argument(t)) for t in args[1:])
+        reduced = (args[0],) + tuple(_function_argument(t) for t in args[1:])
         if reduced != args:
             return _call(op, *reduced)
     if op == "fun" and args[0] == "sin":
@@ -453,7 +469,7 @@ def _algebraic_call(op, args):
     atoms = _atoms_in(args)
     result = [_with_atoms(t, atoms) for t in _engine(op, *args)]
     if op in ("add", "sub", "mul", "div", "pow", "neg", "subs", "expand", "diff", "coefficient"):
-        result[0] = _reduce_atoms(result[0])
+        result[0] = _one_of_each(_reduce_atoms(result[0]))
     return result
 
 

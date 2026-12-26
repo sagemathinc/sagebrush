@@ -49,3 +49,12 @@ print(bool(tan(c) == tan(-c)), bool(arctan(c) == tan(c)), bool(cos(r) == cos(h))
 y = SR.var('y'); assume(y > 0); assume(x, 'integer')
 print([f(v) for f in [sin, cos, tan, exp, log, arctan, gamma] for v in (r, -r, QQbar(2).sqrt())], sin(pi*x), tan(pi*x))
 forget()
+# the size of non-real numbers, the operator of a derivative, hold=True, and a proved zero as a condition
+v = QQbar(-2).sqrt(); D = function('f')(x).diff(x).operator(); D2 = function('f')(x, y).diff(y).operator(); s = AA(3).sqrt()
+print(max_symbolic(QQbar(I), 2*I), max_symbolic(2*I, QQbar(I)), max_symbolic(x, v, 2*I), max_symbolic(v, -v), max_symbolic(QQbar(1 + I), 2*I), max_symbolic(QQbar(2 + I), 2))
+print(D(AA(2)), bool(D(AA(2)) == D(2)), D(s), D(s) - D(r), D(v), D2(s, x), D2(x, s).subs(x=1), D(s).operands())
+print(cos(SR(-r), hold=True), cos(SR(-r), hold=True).operands(), sin(SR(-r), hold=True), tan(SR(v), hold=True).operator() == tan)
+print(bool(arctan(-v) + arctan(v)), bool(cos(r) - cos(-r)), bool(arccos(-h) + arccos(h) - pi), bool(sin(r)), bool(sin(r) - sin(h)))
+# two numbers with one text stay two, and equal ones are one, whatever was computed before
+near = r + 1/10^20; first = cos(SR(near)); zero = cos(SR(r)) - cos(SR(s))
+print(zero, zero.n(), bool(cos(SR(near)) == cos(SR(r))), (cos(SR(near)) - cos(SR(r))).is_zero(), cos(SR(near)) - cos(SR(r + 1/10^20)))

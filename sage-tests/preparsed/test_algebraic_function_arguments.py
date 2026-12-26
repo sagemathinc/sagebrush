@@ -1,5 +1,5 @@
 # Generated from ../test_algebraic_function_arguments.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_5 = Integer(5); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_0 = Integer(0); _sage_const_7 = Integer(7); _sage_const_100 = Integer(100); _sage_const_4 = Integer(4)# A function of an element of QQbar or AA itself, not of SR(it), is symbolic: exp(QQbar(2).sqrt()) is e^1.414213562373095?.
+_sage_const_5 = Integer(5); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_0 = Integer(0); _sage_const_7 = Integer(7); _sage_const_100 = Integer(100); _sage_const_4 = Integer(4); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20)# A function of an element of QQbar or AA itself, not of SR(it), is symbolic: exp(QQbar(2).sqrt()) is e^1.414213562373095?.
 # Rational and Gaussian ones give what they gave; sgn, heaviside and dirac_delta of a real one are integers.
 x = SR.var('x'); t = polygen(QQ, 't'); Q = (t**_sage_const_5  - t - _sage_const_1 ).roots(QQbar, multiplicities=False)
 V = [QQbar(_sage_const_2 ).sqrt(), -AA(_sage_const_3 ).sqrt(), Q[_sage_const_0 ], Q[_sage_const_1 ], AA(Q[_sage_const_0 ]) - _sage_const_2 , QQbar(I)*QQbar(_sage_const_3 ).sqrt()]
@@ -50,3 +50,12 @@ print(bool(tan(c) == tan(-c)), bool(arctan(c) == tan(c)), bool(cos(r) == cos(h))
 y = SR.var('y'); assume(y > _sage_const_0 ); assume(x, 'integer')
 print([f(v) for f in [sin, cos, tan, exp, log, arctan, gamma] for v in (r, -r, QQbar(_sage_const_2 ).sqrt())], sin(pi*x), tan(pi*x))
 forget()
+# the size of non-real numbers, the operator of a derivative, hold=True, and a proved zero as a condition
+v = QQbar(-_sage_const_2 ).sqrt(); D = function('f')(x).diff(x).operator(); D2 = function('f')(x, y).diff(y).operator(); s = AA(_sage_const_3 ).sqrt()
+print(max_symbolic(QQbar(I), _sage_const_2 *I), max_symbolic(_sage_const_2 *I, QQbar(I)), max_symbolic(x, v, _sage_const_2 *I), max_symbolic(v, -v), max_symbolic(QQbar(_sage_const_1  + I), _sage_const_2 *I), max_symbolic(QQbar(_sage_const_2  + I), _sage_const_2 ))
+print(D(AA(_sage_const_2 )), bool(D(AA(_sage_const_2 )) == D(_sage_const_2 )), D(s), D(s) - D(r), D(v), D2(s, x), D2(x, s).subs(x=_sage_const_1 ), D(s).operands())
+print(cos(SR(-r), hold=True), cos(SR(-r), hold=True).operands(), sin(SR(-r), hold=True), tan(SR(v), hold=True).operator() == tan)
+print(bool(arctan(-v) + arctan(v)), bool(cos(r) - cos(-r)), bool(arccos(-h) + arccos(h) - pi), bool(sin(r)), bool(sin(r) - sin(h)))
+# two numbers with one text stay two, and equal ones are one, whatever was computed before
+near = r + _sage_const_1 /_sage_const_10 **_sage_const_20 ; first = cos(SR(near)); zero = cos(SR(r)) - cos(SR(s))
+print(zero, zero.n(), bool(cos(SR(near)) == cos(SR(r))), (cos(SR(near)) - cos(SR(r))).is_zero(), cos(SR(near)) - cos(SR(r + _sage_const_1 /_sage_const_10 **_sage_const_20 )))
