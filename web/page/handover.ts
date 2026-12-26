@@ -74,6 +74,13 @@ function docOk(d: any): boolean {
 }
 // (two documents equal as whole documents: every field but the store's envelope, each cell whole)
 const sameDoc = (a: any, b: any) => docValue(a) === docValue(b);
+// (the document shown is the record: a record with no cells is shown with one blank code cell, which it gets with the
+// next save; that cell as it was made is no change)
+const showsRecord = (shown: any, rec: any) => {
+  const [c, more] = rec.cells?.length ? [] : shown.cells ?? [];
+  const blank = c && !more && (c.type ?? "code") === "code" && !c.code && !c.outputs?.length && !Object.keys(c.metadata ?? {}).length && c.ms == null;
+  return sameDoc(blank ? { ...shown, cells: [] } : shown, rec);
+};
 // (a record as a document: the store's own fields left out)
 const plainDoc = (r: any) => { if (!r) return null; const { j: _j, hash: _h, unjournaled: _u, rev: _r, updated: _d, baseRev: _b, at: _a, from: _f, proof: _p, ...doc } = r; return doc; };
 
@@ -434,7 +441,7 @@ export function writerHandover(page: HandoverPage) {
     // (typed here since that save, or a base that isn't the record's revision: a conflict, with what is there now)
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
-    if (!sameDoc(shown, rec) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
+    if (!showsRecord(shown, rec) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
     // (an agent's write: only while this notebook's TimeTravel is recording, its latest version the notebook as it is
     // now (every save is one under the journal), so the state before the change is kept; else refused, nothing written)
     if (w.author && !(await st.recordingHolds?.(rec).catch(() => false))) return end(req, w, { t: "failed", req, why: "TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history" });
@@ -458,7 +465,7 @@ export function writerHandover(page: HandoverPage) {
     // (the whole document shown still the record it got ready on: an output, a count, metadata changed since is a change)
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
-    if (!sameDoc(shown, w.rec)) return end(req, w, { t: "conflict", req, current: plainDoc(w.rec) });
+    if (!showsRecord(shown, w.rec)) return end(req, w, { t: "conflict", req, current: plainDoc(w.rec) });
     // (a whole write: the notebook-level fields it doesn't name go, as a write with no holder leaves the record)
     const gone = Object.fromEntries(Object.keys(shown).filter((k) => k !== "cells" && k !== "mode" && !ENVELOPE.includes(k) && !(k in w.doc)).map((k) => [k, undefined]));
     const next = { ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev };
