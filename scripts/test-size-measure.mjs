@@ -592,4 +592,13 @@ for (const r of [compare({ x: 1000 }, { x: 51001 }), compare({ "examples/corpus"
   assert(r.problems.every((q) => trackGrowth.test(q)), "growth wording matches the track-pull filter: " + r.problems);
 }
 assert(!recordProblems(undefined).some((q) => trackGrowth.test(q)), "a record problem is never excused as growth");
+// The recorder runs to its end: here to its complaint that there is no build. (It imports size-budget.mjs while it runs;
+// if that imported it back, node would leave with 13 and record nothing.)
+{
+  const empty = mkdtempSync(join(tmpdir(), "size-measure-"));
+  const r = spawnSync(process.execPath, [new URL("./size-measure.mjs", import.meta.url).pathname, "--census", "--root", empty], { encoding: "utf8" });
+  rmSync(empty, { recursive: true });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /Error: .*(isn't built|not built|recording requires node|web\/dist|build)/);
+}
 console.log("test-size-measure: stateless boundaries, records, normalization, transitions and CI all pass");

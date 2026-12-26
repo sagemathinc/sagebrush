@@ -30,7 +30,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { packNames } from "./size-measure.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FILE = join(root, "size-budget.json");
@@ -43,7 +42,8 @@ function pathFreeSize(file, rootDir) {
   return bytes.length - n * needle.length;
 }
 
-export function measure(rootDir = root) {
+/** `packNames`: size-measure.mjs's, given and not imported, as that script imports this one while it runs. */
+export function measure(packNames, rootDir = root) {
   const out = {};
   const dist = join(rootDir, "web", "dist");
   const latest = JSON.parse(readFileSync(join(dist, "engine", "latest.json"), "utf8"));
@@ -102,14 +102,14 @@ export function optionalLeaks(rootDir = root) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const mode = process.argv[2];
+  const mode = process.argv[2], { packNames } = await import("./size-measure.mjs");
   if (mode === "--update") {
     const problems = buildProblems(root);
     if (problems.length) {
       console.error("not recorded, since this isn't the CI build:\n  " + problems.join("\n  "));
       process.exit(1);
     }
-    const now = measure();
+    const now = measure(packNames);
     writeFileSync(FILE, JSON.stringify({ note: "exact bytes of the core's artifacts: scripts/size-budget.mjs; any increase must be made here, in review", toolchain: { bun: bunVersion() }, sizes: now }, null, 1) + "\n");
     console.log(`size-budget.json: ${Object.keys(now).length} artifacts recorded (bun ${bunVersion()})`);
   } else if (mode === "--check") {
@@ -119,7 +119,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error("the core's size budget can't be checked against this build:\n  " + problems.join("\n  "));
       process.exit(1);
     }
-    const now = measure();
+    const now = measure(packNames);
     const budget = recorded.sizes;
     const grew = [], shrank = [];
     for (const [k, v] of Object.entries(now)) {

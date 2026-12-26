@@ -4,6 +4,11 @@
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
  },
+ "lib/_magma.py ::  :: \"Modinv InverseMod Max Maximum Min Minimum Quotrem Resultant\".split()) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Maximum is an intrinsic's name, not a cap"
+ },
  "lib/_magma.py ::  :: \"Roots\": {\"Max\": _param_int}, \"Determinant\": {\"Divisor\": _param_int, \"Proof\": _param_bool}, #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -159,6 +164,11 @@
   "explained": true,
   "owner": "Magma compatibility",
   "reason": "Admit the sequence length before materializing a range as separate return values"
+ },
+ "lib/_magma.py :: Factorial :: raise _arg_error(\"Factorial\", \"Argument 1 (%d) is too large\" % n) #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Magma 2.18-5's own error for n >= 2^30, in its words"
  },
  "lib/_magma.py :: FourDescent :: except NotImplementedError as e: #0": {
   "class": "coverage",

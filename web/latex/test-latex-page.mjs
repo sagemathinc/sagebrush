@@ -138,6 +138,9 @@ try {
   // ---- no flag (on by default; ?latex=1 below is ignored, kept from when it was the switch)
   await go(base);
   await until(`!!${W}`, 60000);
+  // (left only once the first visit's notebook is this browser's current one, and listed: a page left before that has
+  //  the next one make a Welcome of its own, listed late, so again after a section below has removed the first)
+  if (!(await until(`(async () => { const id = localStorage.getItem("sagebrush-current"); return !!id && (await ${W}.stat("/Welcome.ipynb"))?.ref === id; })()`, 60000))) throw new Error("the first visit's /Welcome.ipynb not open and listed within 60 s");
   await ev(`localStorage.removeItem("sagebrush-latex-preview"); true`);
   // (LATEX_PAGE_PART: CI runs the sections before "opening, the banner" as part 1 and the rest as part 2, at the same
   //  time (WORKERS in scripts/web-tests.mjs); unset, all of them in order. The two blocks are not re-indented, so the
