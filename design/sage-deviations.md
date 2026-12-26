@@ -1277,3 +1277,25 @@ and not in others: with `assume(x < 0)` it has `sqrt(x^2)` right, `-x`, and `sqr
 An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)` is `x`.
 
 Pinned by `test/sage-deviations.test.ts`.
+
+## The order of the elements of a number field without an embedding
+
+In a number field of degree above 2 without an embedding, Sage 10.10 can answer `a > b` and `b > a` both with True, so
+`sorted`, `max` and `min` depend on the order in which the elements are given. Sagebrush orders the elements by their
+images under one embedding into the complex numbers, the one that sends the generator to its first root by real part
+and then by imaginary part; elements are compared by real part and then by imaginary part. Rational numbers keep their
+order. The order depends on the choice of the root, and products don't respect it.
+
+| `r = NumberField(x^3 - 2, 'r').gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `r < 1`, `r > 1`, `1 > r` | `False`, `True`, `True` | `True`, `False`, `True` |
+| `sorted([r, 1, 0])` | `[0, r, 1]` | `[r, 0, 1]` |
+
+Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `test_nf_coordinates` and `test_nf_order_ranges`, each with its
+`.deviations.md`.
+
+## An irrational algebraic number beside a rounded one
+
+`AA(2).sqrt() == RR(2).sqrt()` is True in Sagebrush and False in Sage 10.10. An irrational algebraic number equals a number of a
+fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
+`AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.

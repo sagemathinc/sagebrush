@@ -1597,6 +1597,10 @@ def _to_real(R, x, base=10):
         return _to_real(R, x._re)
     s = getattr(x, "_s", None)
     if s is not None:
+        if hasattr(s, "atoms"):
+            if rnd != "RNDN":
+                raise NotImplementedError("Choose rounding to nearest for an algebraic expression.")
+            return _to_real(R, x.n(prec))
         v = evaluate(x, prec + 20)
         if isinstance(v, ComplexNumberMP):
             if not v._im.is_zero():
@@ -4803,6 +4807,8 @@ class ComplexField_(_ParentMethods):
             return ComplexNumberMP(self, R(z.real), R(z.imag))
         s = getattr(x, "_s", None)
         if s is not None:
+            if hasattr(s, "atoms"):
+                return self(x.n(self._prec))
             v = evaluate(x, self._prec + 20)
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
@@ -6272,6 +6278,154 @@ def _simplify(v):
     if isinstance(v, ComplexNumberMP) and v._im.is_zero():
         return v._re
     return v
+
+
+# rewritten from public sources: Sage 10.10 printed answers, DECISIONS-8, SPEC-7
+def _algebraic_box(s, bits, proof):
+    """Enclose an SR constant with exact algebraic leaves. Return dyadic
+    endpoints in the same order as the engine's enclose_ball."""
+    import _sage_expr as sym
+    from _sage_qqbar import _convert
+    F = RealIntervalField(bits)
+    zero = F(0)
+
+    class Refine(Exception):
+        pass
+
+    def point(t):
+        box = sym._engine("enclose_ball", t, str(bits), proof)
+        if box[0] == "retry":
+            raise Refine
+        if len(box) != 8:
+            raise NotImplementedError("Cannot enclose this function at an algebraic argument.")
+        ends = []
+        for i in range(0, 8, 2):
+            e = int(box[i + 1])
+            if abs(e) > _EXACT_BITS:
+                raise NotImplementedError("This enclosure exceeds the exact arithmetic budget.")
+            ends.append(_F(int(box[i], 16)) * _F(2)**e)
+        return F._mk(*ends[:2]), F._mk(*ends[2:])
+
+    def atom(v):
+        x, y, r = v._ball(bits // 3 + 1)
+        a = zero if abs(x) <= r and not v.real() else F._mk(x-r, x+r)
+        b = zero if abs(y) <= r and v._is_real() else F._mk(y-r, y+r)
+        return a, b
+
+    def mul(u, v):
+        a, b = u
+        c, d = v
+        return a*c - b*d, a*d + b*c
+
+    def integer_power(z, n):
+        if n < 0:
+            a, b = z
+            norm = a*a + b*b
+            if norm.contains_zero():
+                raise Refine
+            z, n = (a/norm, -b/norm), -n
+        result = F(1), zero
+        while n:
+            if n & 1:
+                result = mul(result, z)
+            n >>= 1
+            if n:
+                z = mul(z, z)
+        return result
+
+    def middle(a):
+        return (a._lo + a._hi) / 2
+
+    def trig(a):
+        # Both derivatives are bounded by one on the real axis.
+        m = middle(a)
+        delta = F._mk(a._lo - m, a._hi - m)
+        t = sym._to_s(m)
+        return tuple(point(sym._engine("fun", name, t)[0])[0] + delta for name in ("sin", "cos"))
+
+    def exponential(z):
+        a, b = z
+        mag = a.exp()
+        if b._lo == b._hi == 0:
+            return mag, zero
+        sn, cs = trig(b)
+        return mag*cs, mag*sn
+
+    def logarithm(z):
+        a, b = z
+        real = b._lo == b._hi == 0
+        d = max(a._lo, -a._hi, b._lo, -b._hi)
+        if d <= 0 or (not real and b.contains_zero() and a._lo <= 0):
+            raise Refine
+        m = sym._expr(middle(a)) + sym.I * sym._expr(middle(b))
+        x, y = point(sym._engine("fun", "log", m._s)[0])
+        # Integrate 1/z on the segment from the center to any point.
+        r = (a._hi - a._lo + b._hi - b._lo) / (2*d)
+        delta = F._mk(-r, r)
+        return x + delta, y if real else y + delta
+
+    def visit(t):
+        if not isinstance(t, sym._AlgebraicWire):
+            return point(t)
+        value = sym._atom(t)
+        if value is not None:
+            return atom(value)
+        tag, *args = sym._call("operator", t)
+        if tag == "pow" and args[0] == "ce":
+            return exponential(visit(args[1]))
+        z = visit(args[0])
+        if tag in ("add", "mul"):
+            for arg in args[1:]:
+                w = visit(arg)
+                z = mul(z, w) if tag == "mul" else (z[0]+w[0], z[1]+w[1])
+            return z
+        a, b = z
+        if tag == "pow":
+            q = sym._py_number(args[1])
+            if isinstance(q, int):
+                return integer_power(z, q)
+            if args[1] == "n1/2;" and b._lo == b._hi == 0:
+                if a._hi < 0:
+                    return zero, (-a).sqrt()
+                if a._lo >= 0:
+                    return a.sqrt(), zero
+                raise Refine
+            return exponential(mul(logarithm(z), visit(args[1])))
+        if tag == "fun:abs":
+            return (a*a + b*b).sqrt(), zero
+        if tag == "fun:log":
+            return logarithm(z)
+        if tag in ("fun:sin", "fun:cos", "fun:sinh", "fun:cosh"):
+            if tag.endswith("h"):
+                a, b = b, a
+            sn, cs = trig(a)
+            pos, neg = b.exp(), (-b).exp()
+            ch, sh = (pos + neg)/2, (pos - neg)/2
+            if tag == "fun:sin":
+                return sn*ch, cs*sh
+            if tag == "fun:cos":
+                return cs*ch, -sn*sh
+            if tag == "fun:sinh":
+                return cs*sh, sn*ch
+            return cs*ch, sn*sh
+        raise NotImplementedError("Cannot certify this operation on algebraic constants.")
+
+    try:
+        if proof:
+            try:
+                value = _convert(sym.Expression(s))
+            except (NotImplementedError, TypeError, ValueError, ArithmeticError):
+                value = None
+            z = visit(s) if value is None else atom(value)
+        else:
+            z = visit(s)
+    except Refine:
+        return ["retry"]
+    result = []
+    for part in z:
+        for q in (part._lo, part._hi):
+            result.extend(("%x" % q.numerator, str(1 - q.denominator.bit_length())))
+    return result
 
 
 def _certified_n(expr, prec):

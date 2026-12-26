@@ -37,7 +37,17 @@ def _is_symbolic_function(v):
 
 def _call(op, *args):
     q = _SEP.join((op,) + args)
-    if q.count(_SEP) != len(args):
+    if "@aa:" in q and any(isinstance(t, _AlgebraicWire) for t in args):
+        return _algebraic_call(op, args)
+    return _engine_result(q, len(args))
+
+
+def _engine(op, *args):
+    return _engine_result(_SEP.join((op,) + args), len(args))
+
+
+def _engine_result(q, count):
+    if q.count(_SEP) != count:
         # (it would end the argument there, the rest of it dropped, #22454)
         raise ValueError("a name or text in a symbolic expression can't have the character U+001F")
     r = _raw(q).split(_SEP)
@@ -55,6 +65,233 @@ def _one(op, *args):
 
 
 # ------------------------------------------------------------------ conversion
+
+# rewritten from public sources: Sage 10.10 printed answers, DECISIONS-7, SPEC-6
+class _AlgebraicWire(str):
+    """Keep exact coefficients local to the expression. The engine sees
+    functions of a fixed integer, so differentiation treats them as constants."""
+    def __new__(cls, s, atoms):
+        obj = str.__new__(cls, s)
+        obj.atoms = atoms
+        return obj
+
+    def __reduce__(self):
+        return _AlgebraicWire, (str(self), self.atoms)
+
+    def image(self):
+        rules = []
+        for key, value in self.atoms.items():
+            t = value._symbolic_()
+            rules.extend((key, (_coefficient_image(value) if t is None else _expr(t))._s))
+        return _call("subs", str(self), *rules)[0]
+
+
+def _atom_s(value):
+    name = "@aa:%x:" % id(value)
+    key = "F%d:%s1{n1/1;}" % (len(name), name)
+    return _AlgebraicWire(key, {key: value})
+
+
+def _atom(s):
+    return s.atoms.get(s) if isinstance(s, _AlgebraicWire) else None
+
+
+def _with_atoms(s, atoms):
+    if "@aa:" not in s:
+        return s
+    kept = {k: v for k, v in atoms.items() if k in s}
+    if not kept:
+        raise NotImplementedError("Cannot preserve this algebraic constant. Simplify the expression first.")
+    return _AlgebraicWire(s, kept)
+
+
+def _numeric_op(op, a, b):
+    """A numeric result or None for a symbolic operation."""
+    from _sage_qqbar import AA, QQbar, _apply
+    reverse = _atom(a) is None
+    value, other = (_atom(b), a) if reverse else (_atom(a), b)
+    if value is None or (_atom(other) is None and other[0] not in "nzfgdhmw"):
+        return None
+    symbol = "**" if op == "pow" else _REL_OPS[op]
+    if op == "pow":
+        from _sage_qqbar import _zero_power
+        if _atom(a) is not None and value == 1:
+            return "n1/1;"
+        exponent = _atom(b)
+        if exponent is not None:
+            if not exponent:
+                return "n1/1;"
+            if exponent == 1:
+                return a
+            if not Expression(a):
+                return _zero_power(exponent)._s
+        elif not value and b.startswith("n"):
+            return _zero_power(AA(_py_number(b)))._s if b != "n0/1;" else "n1/1;"
+    if other[0] in "fgdhmw":
+        r = value._inexact_symbolic(Expression(other), symbol, reverse)
+        if r is NotImplemented:
+            raise NotImplementedError("Cannot combine these numeric fields. Choose a common precision first.")
+        return _atom_s(r) if _algebraic(r) else r._s
+    if op == "pow":
+        if reverse or not other.startswith("n") or not other.endswith("/1;"):
+            return None
+        if other == "n0/1;":
+            return "n1/1;"
+    if other.startswith("z"):
+        if value.parent() is AA:
+            raise TypeError("Use QQbar to combine a real algebraic number with I.")
+        number = QQbar(Expression(other))
+    else:
+        number = _py_number(other)
+    return _atom_s(_apply(symbol, value, number, reverse))
+
+
+def _combine(op, *args):
+    return _with_atoms(_engine(op, *args)[0], _atoms_in(args))
+
+
+def _atoms_in(args):
+    return {k: v for t in args if isinstance(t, _AlgebraicWire) for k, v in t.atoms.items()}
+
+
+def _fold(op, terms):
+    result = terms[0]
+    for t in terms[1:]:
+        result = _numeric_op(op, result, t) or _combine(op, result, t)
+    return result
+
+
+def _term(c, body):
+    value = _atom(c)
+    if body == "n1/1;":
+        return c
+    if value is not None:
+        if not value:
+            return "n0/1;"
+        if body.startswith("A"):
+            return _fold("add", [_reduce_atoms(_combine("mul", c, t))
+                                 for t in _call("operator", body)[1:]])
+        if value._is_rational() and value._q() in (1, -1):
+            return _combine("mul", _to_s(value._q()), body)
+    return _combine("mul", c, body)
+
+
+def _split_term(factors):
+    numbers, rest = [], []
+    for t in factors:
+        (numbers if _atom(t) is not None or t[0] in "nzfgdhmw" else rest).append(t)
+    return (_fold("mul", numbers) if numbers else "n1/1;",
+            _fold("mul", rest) if rest else "n1/1;")
+
+
+def _reduce_atoms(s):
+    """Combine numeric factors and like terms after engine operations."""
+    if not isinstance(s, _AlgebraicWire) or _atom(s) is not None:
+        return s
+    tag, *args = _call("operator", s)
+    terms = [_reduce_atoms(t) for t in args]
+    if tag == "pow":
+        return _fold(tag, terms)
+    if tag == "fun:sin" and terms != args:
+        return _call("fun", "sin", *terms)[0]
+    if tag == "mul":
+        return _term(*_split_term(terms))
+    if tag == "add":
+        groups = {}
+        for t in terms:
+            c, body = _split_term(_call("operator", t)[1:] if t.startswith("M") else [t])
+            groups.setdefault(body, []).append(c)
+        parts = [_term(_fold("add", cs), body) for body, cs in groups.items()]
+        if len(parts) > 1:
+            parts = [t for t in parts if _atom(t) is None or _atom(t)]
+        return _fold("add", parts)
+    rules = [v for t, u in zip(args, terms) if t != u for v in (t, u)]
+    return _combine("subs", s, *rules) if rules else s
+
+
+def _atom_text(s):
+    value = _atom(s)
+    if value is not None:
+        return str(value._q()) if value._is_rational() else str(value)
+    tag, *args = _call("operator", s)
+    if tag in ("add", "mul"):
+        for t in args:
+            if _atom(t) is not None:
+                a = _atom_text(t)
+                rest = [u for u in args if u != t]
+                b = _fold(tag, rest)
+                text = str(Expression(b))
+                if tag == "add":
+                    return text + (" - " + a[1:] if a.startswith("-") else " + " + a)
+                if " + " in a or " - " in a:
+                    a = "-(" + str(-_atom(t)) + ")" if a.startswith("-") else "(" + a + ")"
+                if b.startswith("A"):
+                    text = "(" + text + ")"
+                return a + (text[1:] if text.startswith("1/") else "*" + text)
+    text = _engine("str", s)[0]
+    for t in args:
+        if isinstance(t, _AlgebraicWire):
+            v = _atom_text(t)
+            if (_atom(t) is not None and (tag.startswith("rel:") or tag == "pow" and "sqrt(" not in text)
+                    and (" " in v or "*" in v or "/" in v or v.startswith("-"))):
+                v = "(" + v + ")"
+            raw = _engine("str", t)[0]
+            if raw.startswith("1/") and raw not in text:
+                raw, v = raw[1:], v[1:]
+            text = text.replace(raw, v)
+    if any(_engine("str", key)[0] in text for key in s.atoms):
+        raise NotImplementedError("Cannot display this combination of algebraic coefficients. Simplify it first.")
+    return text.replace(" + -", " - ")
+
+
+def _algebraic_call(op, args):
+    if op == "str":
+        return [_atom_text(args[0])]
+    if op == "operator" and _atom(args[0]) is not None:
+        return ["algebraic"]
+    if op in ("is_zero", "zero_status") and _atom(args[0]) is not None:
+        return ["0" if _atom(args[0]) else "1"]
+    if op in ("add", "sub", "mul", "div", "pow"):
+        r = _numeric_op(op, *args)
+        if r is not None:
+            return [r]
+    if op == "neg" and _atom(args[0]) is not None:
+        return [_atom_s(-_atom(args[0]))]
+    if op == "fun" and args[0] == "abs" and _atom(args[1]) is not None:
+        return [_atom_s(abs(_atom(args[1])))]
+    if op == "fun" and args[0] == "sin":
+        t = args[1]
+        c, body = _split_term(_call("operator", t)[1:] if t.startswith("M") else [t])
+        value = _atom(c)
+        if value is not None:
+            if not value.real() and value.imag():
+                return [(I * sinh(SR(value.parent()(value.imag())) * Expression(body)))._s]
+            if c == t and value._is_real() and value.real() < 0:
+                return [(-sin(SR(-value)))._s]
+    if op == "enclose_ball":
+        from _sage_real import _algebraic_box
+        try:
+            return _algebraic_box(args[0], int(args[1]), args[2])
+        except NotImplementedError as err:
+            try:
+                image = args[0].image()
+            except NotImplementedError:
+                raise err from None
+            box = _engine(op, image, *args[1:])
+            if box[0] == "base":
+                raise err
+            return box
+    if op == "n":
+        z = complex(Expression(args[0]).n())
+        return [repr(z.real), repr(z.imag)]
+    if op in ("const_sign", "is_zero", "simplify_full", "simplify_rational", "latex"):
+        return _engine(op, *(t.image() if isinstance(t, _AlgebraicWire) else t for t in args))
+    atoms = _atoms_in(args)
+    result = [_with_atoms(t, atoms) for t in _engine(op, *args)]
+    if op in ("add", "sub", "mul", "div", "pow", "neg", "subs", "expand", "diff", "coefficient"):
+        result[0] = _reduce_atoms(result[0])
+    return result
+
 
 def _is_poly(v):
     return hasattr(v, "_c") and hasattr(v, "variable_name") and hasattr(v, "_ring")
@@ -372,7 +609,11 @@ def _algebraic(v):
 
 def _sum_with_i(e):
     """Whether the expression e is a sum of constants with a term a + b*I (sqrt(2) + I, pi + I)."""
-    return e._s[:1] == "A" and not e.variables() and any(t._s[:1] == "z" for t in e.operands())
+    if not e._s.startswith("A") or e.variables():
+        return False
+    terms = e.operands()
+    return (any(t._s.startswith("z") for t in terms)
+            and all(t._s.startswith("z") or _finite_real(t) for t in terms))
 
 
 def _nonreal_algebraic(e):
@@ -390,6 +631,8 @@ SR = _expr
 
 def _py_number(s):
     """The Python value of an exact rational or a float expression, or None."""
+    if _atom(s) is not None:
+        return _atom(s)
     r = _call("number", s)
     if r[0] == "q":
         p, q = r[1].split("/")
@@ -639,6 +882,8 @@ def _nonzero_proved(v):
             e = v.subs({w: pt[j % 3] + j for j, w in enumerate(v.variables())})
         except (ValueError, ZeroDivisionError, ArithmeticError):
             continue
+        if _atom(e._s) is not None and _atom(e._s):
+            return True
         if not e.variables() and _struct_sign(e._s) not in (None, "0"):
             return True
     return False
@@ -646,6 +891,13 @@ def _nonzero_proved(v):
 
 def _log_form(e, hashing=False):
     s = e._s
+    if hashing and isinstance(s, _AlgebraicWire):
+        try:
+            return hash(Expression(s.image()))
+        except NotImplementedError:
+            if _atom(s) is not None:
+                return hash(_atom(s))
+            raise
     logs = "F3:log" in s or "cp" in s or "P{ce}" in s
     if hashing and s == "ce":
         return hash(_hash_form(s))  # exp(1)
@@ -951,6 +1203,7 @@ def _relop(sym):
 
 _DUNDER_REL = {"__eq__": "==", "__ne__": "!=", "__lt__": "<", "__le__": "<=", "__gt__": ">", "__ge__": ">="}
 _REL_FLIP = {"Lt": "Gt", "Le": "Ge", "Gt": "Lt", "Ge": "Le"}
+_REL_NEG = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "=="}
 _REL_OPS = {"add": "+", "sub": "-", "mul": "*", "div": "/", "pow": "^"}
 
 
@@ -1306,7 +1559,7 @@ class Expression:
         if self._s[:1] == "z" and op != "pow" and _algebraic(other):
             # (I + QQbar(3) is in QQbar, as QQbar(3) + I)
             return NotImplemented
-        o = _to_s(other)
+        o = _atom_s(other) if _algebraic(other) else _to_s(other)
         if o is None:
             return NotImplemented
         if self._s[:1] == "R" or o[:1] == "R":
@@ -1377,19 +1630,35 @@ class Expression:
 
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
-        if (self._s[:1] in ("z", "R") or getattr(self, "_gaussian", False)
+        if type(other) is _Fraction:
+            from _sage_order import incompatible, _relations
+            if self._s in ("c+", "c-"):
+                sign = 1 if self._s == "c+" else -1
+                return _relations[op](-sign if left else sign, 0)
+            return incompatible(self, other, _relations[op])
+        if (self._s[:1] in ("z", "R", "g", "h", "w") or getattr(self, "_gaussian", False)
                 or self._s in ("c+", "c-") or isinstance(other, Expression)
-                and (other._s.startswith("z") or getattr(other, "_gaussian", False))):
+                and (other._s.startswith(("z", "g", "h", "w")) or getattr(other, "_gaussian", False))):
             from _sage_order import expression_order
             result = expression_order(self, other, op, left)
             if result is not None:
                 return result
+        if (_algebraic(other) and _sum_with_i(self)
+                and (type(other).__name__ == "AlgebraicReal" or not _algebraic_constant(self))):
+            o = _atom_s(other)
+            return _one("rel", op, o, self._s) if left else _one("rel", op, self._s, o)
         if type(other).__name__ == "RealIntervalElement" and other._lo == other._hi:
             other = other._lo
         if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
             return op == "!="
         if type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
             return NotImplemented  # (as in _bin)
+        if (type(other).__name__ == "NumberFieldElement" and other._K._n > 2
+                and not other._is_rational() and not self.variables() and _finite_real(self)):
+            from _sage_nf import _nf_embedded
+            from _sage_nf_more import _algebraic as image
+            if _nf_embedded(other._K) and image(other)._is_real():
+                return _AlgebraicRelation(self, other, op, left)
         try:
             o = _to_s(other)
         except NotImplementedError:
@@ -1409,13 +1678,8 @@ class Expression:
             if op in ("==", "!=") and type(other).__name__ == "FractionFieldElement":
                 return NotImplemented  # (over AA, QQbar or GF(7): the fraction compares, a constant one as a number)
             raise
-        if o is None and _algebraic(other) and not other._is_real():
-            re, im = other.real(), other.imag()
-            if re._is_rational() and not any(im._minpoly_coeffs()[1:-1]):
-                coeffs = im._minpoly_coeffs()
-                q = abs(_Fraction(coeffs[0], coeffs[-1]))
-                radius = _expr(q) ** _Fraction(1, len(coeffs) - 1)
-                o = _to_s(_expr(re._q()) + I * (radius if im._cmp(0) > 0 else -radius))
+        if _algebraic(other) and not other._is_real() and (o is None or self._s in ("c+", "c-")):
+            return _AlgebraicRelation(self, other, op, left)
         if o is None and _algebraic(other) and other._is_real():
             coeffs = other._minpoly_coeffs()
             if not any(coeffs[1:-1]):
@@ -1428,11 +1692,8 @@ class Expression:
                 radius = _expr(mid * mid - c / a) ** _Fraction(1, 2)
                 o = _to_s(_expr(mid) + (radius if other._cmp(mid) > 0 else -radius))
         if o is None:
-            # A non-Gaussian QQbar element has no SR serialization.
-            if op in ("==", "!=") and _algebraic(other) and "F3:log" in self._s:
-                equal = self._log_equal(self, other)
-                if equal is not None:
-                    return equal == (op == "==")
+            if _algebraic(other):
+                return _AlgebraicRelation(self, other, op, left)
             return NotImplemented
         relation = _one("rel", op, o, self._s) if left else _one("rel", op, self._s, o)
         if op in ("==", "!="):
@@ -1607,6 +1868,36 @@ class Expression:
 
         A relation with an infinity: see _infinite_relation.
         """
+        if isinstance(self._s, _AlgebraicWire):
+            if _atom(self._s) is not None:
+                return bool(_atom(self._s))
+            if self.is_relational():
+                a, b = self.lhs(), self.rhs()
+                for t, other in ((a, b), (b, a)):
+                    v = _atom(t._s)
+                    if type(v).__name__ == "AlgebraicReal" and v and _sum_with_i(other):
+                        raise TypeError("Cannot compare a real algebraic number with this complex sum.")
+                if a.is_numeric() and b.is_numeric() and not (a._s.startswith("z") or b._s.startswith("z")):
+                    return self.operator()(a.pyobject(), b.pyobject())
+                if a._s == b._s:
+                    return self.operator()(0, 0)
+            try:
+                return bool(Expression(self._s.image()))
+            except NotImplementedError:
+                if self.variables():
+                    if not self.is_relational() and _nonzero_proved(self):
+                        return True
+                    raise
+                d = a - b if self.is_relational() else self
+                re, im = _quick_signs(d)
+                if not self.is_relational():
+                    if re or im:
+                        return True
+                elif im:
+                    return _relop(self._op()[0][4:]) == "!="
+                elif im == 0 and re is not None:
+                    return self.operator()(re, 0)
+                raise
         self = self._log2_value()
         op = self._op()
         if op[0].startswith("rel:"):
@@ -1622,6 +1913,12 @@ class Expression:
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf
+            if (kind not in ("==", "!=") and a.is_numeric() and b.is_numeric()
+                    and (a._s[0] in "zghw" or b._s[0] in "zghw")):
+                from _sage_order import _relations
+                def scalar(v):
+                    return v._gaussian_value() if v._s.startswith("z") else v.pyobject()
+                return _relations[kind](scalar(a), scalar(b))
             if a._s[:1] == "R" or b._s[:1] == "R":
                 # relations compared as expressions: the engine's difference
                 # (a - b of two relations is a relation, 0 == 0: the
@@ -1789,6 +2086,12 @@ class Expression:
     left = left_hand_side = lhs
     right = right_hand_side = rhs
 
+    def negation(self):
+        """The complementary relation, with the same operands."""
+        _need_rel(self)
+        tag, a, b = _rel_sides(self)
+        return _one("rel", _REL_NEG[_relop(tag)], a._s, b._s)
+
     # --- printing
     def __repr__(self):
         if self._repr is None:
@@ -1920,7 +2223,7 @@ class Expression:
             sage: SR(2/3).is_numeric(), pi.is_numeric()
             (True, False)
         """
-        return self._s[0] in "nzfgdhmw"
+        return self._s[0] in "nzfgdhmw" or _atom(self._s) is not None
 
     def is_constant(self):
         """Whether the expression has no variables.
@@ -2159,10 +2462,13 @@ class Expression:
         """
         pairs = []
 
+        def replacement(v):
+            return _atom_s(v) if _algebraic(v) else _expr(v)._s
+
         def add(a):
             if isinstance(a, dict):
                 for k, v in a.items():
-                    pairs.extend((_expr(k)._s, _expr(v)._s))
+                    pairs.extend((_expr(k)._s, replacement(v)))
             elif isinstance(a, (list, tuple)):
                 for r in a:
                     add(r)
@@ -2173,7 +2479,7 @@ class Expression:
         for a in args:
             add(a)
         for k, v in kw.items():
-            pairs.extend((_sym_s(k), _expr(v)._s))
+            pairs.extend((_sym_s(k), replacement(v)))
         if not pairs:
             return self
         # (one expression with two values: Sage's error; the first value won,
@@ -2277,6 +2583,8 @@ class Expression:
         """
         if self.is_relational():
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
+        if _atom(self._s) is not None:
+            return _atom(self._s).n(prec, digits)
         if "F9:integrate4{" in self._s:
             from _sage_real import digits_to_prec
             bits = digits_to_prec(digits) if digits is not None else prec
@@ -2531,6 +2839,8 @@ class Expression:
         """A Python function of the variables (in sorted order) computing this
         expression in floating point (for plots)."""
         names = list(names) if names is not None else (self._names() or ["x"])  # a constant: f(x) = c
+        if isinstance(self._s, _AlgebraicWire):
+            return _numeric_callable(self, names, float)
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
             functions = [t._fast_callable(names) for t in self.operands()]
             return lambda *args: max(g(*args) for g in functions)
@@ -2824,6 +3134,8 @@ class Expression:
             sage: (x^2 - 1).roots(), ((x - 1)^2*(x + 2)).roots()
             ([(-1, 1), (1, 1)], [(-2, 1), (1, 2)])
         """
+        if isinstance(self._s, _AlgebraicWire):
+            self = Expression(self._s.image())
         x = x if x is not None else self.variables()[0]
         if isinstance(x, str):
             # (the variable by name, roots('s', ring=RR): its symbol (Codex round-3 review of #13442))
@@ -2956,6 +3268,8 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
+        if isinstance(self._s, _AlgebraicWire):
+            self = Expression(self._s.image())
         self = _release(self)._log2_value()
         if _log_form(self) is True:
             return _expr(0)
@@ -3507,6 +3821,9 @@ def _real_imag(e, k):
         raise NotImplementedError("real and imaginary parts of expressions with variables")
     if _is_directed(e._s):
         return _one("fun", ("real_part", "imag_part")[k], e._s)
+    v = _atom(e._s)
+    if v is not None:
+        return Expression(_atom_s(v.imag() if k else v.real()))
     r = _number_parts(e)
     if r is not None:
         return r[k]
@@ -4042,6 +4359,108 @@ class _SeriesExpr(Expression):
         return Expression(self._s)
 
 
+class _AlgebraicRelation(Expression):
+    """Keep an exact algebraic operand even when it has no scalar wire form."""
+    __slots__ = ("_symbol", "_reverse")
+
+    def __init__(self, expr, number, op, left):
+        self._sides = expr, number
+        self._symbol, self._reverse = op, left
+
+    def __getattr__(self, name):
+        if name == "_s":
+            raise NotImplementedError("This relation contains an algebraic number. Compare its two sides directly.")
+        raise AttributeError(name)
+
+    def is_relational(self):
+        return True
+
+    def _side(self, index):
+        expr, number = self._sides
+        if not index:
+            return expr
+        try:
+            return _expr(number)
+        except (TypeError, NotImplementedError):
+            return _ObjectExpression(number)
+
+    def lhs(self):
+        return self._side(self._reverse)
+
+    def rhs(self):
+        return self._side(not self._reverse)
+
+    left = left_hand_side = lhs
+    right = right_hand_side = rhs
+
+    def operator(self):
+        from _sage_order import _relations
+        return _relations[self._symbol]
+
+    def negation(self):
+        return _AlgebraicRelation(*self._sides, _REL_NEG[self._symbol], self._reverse)
+
+    def variables(self):
+        return self._sides[0].variables()
+
+    def __repr__(self):
+        def side(v):
+            text = str(v)
+            if (" + " in text or " - " in text or text.startswith("-") and "*" in text
+                    or text.endswith("*I") and v is self._sides[0] and v.is_numeric()
+                    or "/" in text and not isinstance(v, _ObjectExpression) and v.is_numeric()):
+                return "(" + text + ")"
+            return text
+        a, b = self.lhs(), self.rhs()
+        if not isinstance(a, _ObjectExpression) and not isinstance(b, _ObjectExpression):
+            return str(_one("rel", self._symbol, a._s, b._s))
+        return "%s %s %s" % (side(a), self._symbol, side(b))
+
+    __str__ = __repr__
+
+    def __bool__(self):
+        expr, number = self._sides
+        test = self.operator()
+        if type(number).__name__ == "NumberFieldElement":
+            from _sage_nf_more import _algebraic
+            from _sage_order import embedded_sign
+            sign = embedded_sign(_algebraic(number), expr)
+            return test(sign if self._reverse else -sign, 0)
+        if expr._s in ("c+", "c-"):
+            if not number._is_real():
+                _, im, err = number._ball(20)
+                if im > err or abs(im) <= err and number.imag() > 0:
+                    return False
+            sign = 1 if expr._s == "c+" else -1
+            return test(-sign if self._reverse else sign, 0)
+        try:
+            value = expr.pyobject()
+        except TypeError:
+            value = None
+        if value is not None:
+            return test(number, value) if self._reverse else test(value, number)
+        if expr.variables():
+            return self._symbol == "!="
+        from _sage_qqbar import _symbolic_value
+        if self._symbol in ("==", "!="):
+            value = _symbolic_value(expr)
+            return (value is not None and number == value) == (self._symbol == "==")
+        if not number._is_real():
+            if expr._s.startswith(("A", "M")) and "z" in expr._s and _algebraic_constant(expr):
+                value = _symbolic_value(expr)
+                if (value is not None and not value._is_real() and value.real()._is_rational()
+                        and number.imag() == value.imag()):
+                    return test(number, value) if self._reverse else test(value, number)
+            return False
+        sign = number._order_constant(expr)
+        if sign is NotImplemented:
+            raise NotImplementedError("Cannot establish the order of these real constants exactly.")
+        return sign is not None and test(sign if self._reverse else -sign, 0)
+
+
+_AlgebraicRelation.__name__ = "Expression"
+
+
 class _ObjectExpression(Expression):
     """An SR entry whose Python object cannot round-trip through the scalar engine."""
 
@@ -4093,34 +4512,56 @@ class _ObjectExpression(Expression):
 _ObjectExpression.__name__ = "Expression"
 
 
-def _algebraic_mpoly(v, xs):
-    # Algebraic multiplication cannot coerce a free variable.
-    # Convert the coefficients before forming symbolic terms.
-    total = _expr(0)
-    radical = False
-    for powers, c in v._terms():
-        t = c._symbolic_()
-        if t is None:
-            # Recover a quadratic exactly, choosing the conjugate
-            # by the sign of its real offset or imaginary part.
-            m = c._minpoly_coeffs()
-            if len(m) != 3:
-                raise NotImplementedError("symbolic conversion requires quadratic algebraic coefficients")
-            d, b, a = m
+def _quadratic_image(c, m):
+    d, b, a = m
+    mid = _Fraction(-b, 2*a)
+    delta = _expr(mid*mid - _Fraction(d, a)).sqrt()
+    positive = c._cmp(mid) > 0 if c._is_real() else c.imag() > 0
+    return _expr(mid) + (delta if positive else -delta)
+
+
+def _coefficient_image(c):
+    """An exact radical or rational turn for an algebraic coefficient."""
+    g = c._gen
+    from _sage_qqbar import AlgebraicNumber, _rational_sqrt
+    z = AlgebraicNumber(g, [0, 1])
+    if len(g.g) == 3:
+        root = _quadratic_image(z, g.g)
+    elif g.phase is not None:
+        root = exp(_expr(2*g.phase) * pi * I)
+    elif g.real and (not any(g.g[1:-1]) or len(g.g) == 5 and not any(g.g[1::2])):
+        if not any(g.g[1:-1]):
+            q = _Fraction(-g.g[0], g.g[-1])
+            root = _expr(abs(q)) ** _Fraction(1, len(g.g)-1)
+        else:
+            d, b, a = g.g[::2]
             mid = _Fraction(-b, 2*a)
-            delta = _expr(mid*mid - _Fraction(d, a)).sqrt()
-            positive = c.real() > mid if c._is_real() else c.imag() > 0
-            t = _expr(mid) + (delta if positive else -delta)
-            radical = True
-        t = _expr(t)
+            h = _rational_sqrt(_Fraction(d, a))
+            if h is not None and h <= mid:
+                u = _expr((mid + h)/2).sqrt()
+                v = _expr((mid - h)/2).sqrt()
+                root = u + v if (z*z)._cmp(mid) > 0 else u - v
+            else:
+                root = _quadratic_image(z*z, g.g[::2]).sqrt()
+        if z._cmp(0) < 0:
+            root = -root
+    else:
+        m = c._minpoly_coeffs()
+        if len(m) == 3:
+            return _quadratic_image(c, m)
+        raise NotImplementedError("Cannot express this algebraic number in radicals. "
+                                  "Keep the original algebraic value instead.")
+    return sum((_expr(a) * root**k for k, a in enumerate(c._c) if a), _expr(0))
+
+
+def _algebraic_polynomial(xs, terms):
+    total = _expr(0)
+    for powers, c in terms:
+        t = Expression(_atom_s(c))
         for x, k in zip(xs, powers):
             if k:
                 t *= x ** k
         total += t
-    if radical:
-        # Preserve interval notation on conversion. Arithmetic
-        # on the expression uses the exact radicals above.
-        total._repr = repr(v)
     return total
 
 
@@ -4232,18 +4673,14 @@ class _SymbolicRing:
             # polynomial (where evaluation returns a scalar).
             xs = [self.var(n) for n in v.parent().variable_names()]
             if v._d and _algebraic(next(iter(v._d.values()))):
-                return _algebraic_mpoly(v, xs)
+                return _algebraic_polynomial(xs, v._terms())
             return _expr(v(*xs))
-        try:
-            return _expr(v)
-        except TypeError:
-            # (only rational and Gaussian rational ones convert:
-            # AlgebraicNumber._symbolic_; _expr itself keeps the TypeError,
-            # so floor(AA(2).sqrt()) still falls to the number's own floor)
-            if not _algebraic(v):
-                raise
-        raise NotImplementedError("%r, an algebraic number that is not rational or a Gaussian rational, "
-                                  "has no symbolic form in sagebrush yet" % (v,))
+        if _is_poly(v) and v._c and _algebraic(v._c[0]):
+            terms = (((k,), c) for k, c in enumerate(v._c) if c)
+            return _algebraic_polynomial([self.var(v.variable_name())], terms)
+        if _algebraic(v):
+            return Expression(_atom_s(v))
+        return _expr(v)
 
     def var(self, *names, **kw):
         """Symbolic variables: SR.var('t') (not injected into the globals).
@@ -6102,6 +6539,8 @@ def _is_real(e, sage=False):
     complete: x*conjugate(x) is real, and not known so (nor in Sage).  With
     sage, a symbol is real as in Sage's is_real(): declared or assumed real,
     integer or even, or assumed > 0 or < 0."""
+    if _atom(e._s) is not None:
+        return _atom(e._s)._is_real()
     if e.is_numeric():
         q = _py_number(e._s)
         if q is not None and q != q:
@@ -9618,6 +10057,8 @@ def solve(f, *args, **kw):
         sage: assume(x > 0); s = solve(sin(x) == 0, x)[0]; z = s.rhs().variables()[0]; bool(s.rhs() == pi*z), s.conditions() == [pi*z > 0]; forget()  # sagebrush only (Sage: [])
         (True, True)
     """
+    if isinstance(f, Expression) and isinstance(f._s, _AlgebraicWire):
+        f = Expression(f._s.image())
     import _sage_expr_more   # (the kernel method, lazily: it is outside Sage mode's start)
     from _sage_expr_more import (_about, _assumed, _checked_roots, _generic, _kernel_families, _mults_by_count,
                                  _root_mult)
@@ -11224,6 +11665,33 @@ class _NIntegralPoint(float):
         if self > 0 and n % 1:
             return _m.exp(n * _m.log(self))
         return float(self) ** n
+
+
+# rewritten from public sources: Sage 10.10 printed answers, DECISIONS-8, SPEC-7
+def _numeric_callable(expr, names, domain):
+    def evaluate(*values):
+        if len(values) != len(names):
+            raise TypeError("Supply one value per variable.")
+        # Avoid rounding a coefficient to the precision of the sample.
+        if isinstance(expr._s, _AlgebraicWire):
+            values = [_exact_values(_expr(v)) if _inexact(v) else v for v in values]
+            if any(v is None for v in values):
+                raise ValueError("Supply finite numerical arguments.")
+        result = expr.subs(dict(zip(names, values)))
+        try:
+            return domain(result)
+        except TypeError as err:
+            raise ValueError("Cannot evaluate this expression in the requested field.") from err
+    return evaluate
+
+
+def fast_callable(expr, vars, domain):
+    """Evaluate a symbolic expression in a floating point field."""
+    import sage_all as sa
+    from _sage_real import RealField_, ComplexField_
+    if not isinstance(domain, (RealField_, ComplexField_)) and domain not in (sa.RR, sa.RDF, sa.CC, sa.CDF):
+        raise NotImplementedError("Choose a real or complex floating point field.")
+    return _numeric_callable(_expr(expr), [_var_name(x) for x in vars], domain)
 
 
 def _compose_fast(expr, names, marker):

@@ -637,6 +637,9 @@ def polynomial_order(a, b, op):
     if type(b).__name__ == "Expression":
         from _sage_order import symbolic
         return symbolic(a, b, op)
+    if _is_a(b, _SEVERAL):
+        # Its ring owns variable merging, also for constants and zero.
+        return NotImplemented
     if type(b).__name__ == "RealIntervalElement":
         if _is_a(a, (("_sage_rpoly", "PolynomialInexact"),)):
             from _sage_order import incompatible

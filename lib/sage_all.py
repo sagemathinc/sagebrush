@@ -388,6 +388,7 @@ __all__ = [
     "solve",
     "expand",
     "simplify",
+    "fast_callable",
     "find_root",
     "find_local_minimum",
     "find_local_maximum",
@@ -476,7 +477,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, log2, e, I, oo, 
                         derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
                         desolve_rk4, piecewise, taylor, limit,
                         lim, solve, expand, simplify,
-                        find_root, find_local_minimum, find_local_maximum, latex, _py_number)
+                        fast_callable, find_root, find_local_minimum, find_local_maximum, latex, _py_number)
 i = I
 
 

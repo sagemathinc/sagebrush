@@ -7965,6 +7965,10 @@ class ComplexNumber(complex):
     def __pow__(self, e, mod=None):
         # (pow(z, e, m): Sage's CC ignores the modulus)
         if type(e).__name__ == "Expression":
+            if not self:
+                from _sage_expr import _atom
+                if _atom(e._s) is not None:
+                    return _sa().SR(self) ** e
             # (a symbolic exponent: exp(log(z)*e), the logarithm in CC, as Sage:
             # CC(1, 2)^x is e^((0.804718956217050 + 1.10714871779409*I)*x))
             return _sa().exp(_sa().log(self) * e)
@@ -8018,7 +8022,7 @@ class ComplexNumber(complex):
         if isinstance(o, _RR_BIG):
             return NotImplemented
         if type(o).__name__ == "Expression":
-            if o._s.startswith("z") or getattr(o, "_gaussian", False):
+            if o._s.startswith(("z", "g", "h", "w")) or getattr(o, "_gaussian", False):
                 return o._rel("==", self, left=True)
             c = _cc_of_nonreal_number(o)
             if c is not None:

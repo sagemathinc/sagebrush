@@ -80,3 +80,18 @@ try:
     K=NumberField(q^3-5,'v')
     print(sorted([K(3),K(1),K(2)]),K(1)<K(3),K(3)>K(1))
 except Exception as err:print('FATAL',type(err).__name__,str(err))
+
+try:
+    c=DirichletGroup(5).gen()
+    for v in [1.0*I,I*RDF(1),I*RealField(100)(1)]:
+        print(c(2)==v,v==c(2),c(2)!=v,c(2)<v,c(2)>v)
+    C=CyclotomicField(17)
+    u=C.gen()+2
+    v=CyclotomicField(34)(u)
+    print(len({u,v}),{v:1}[u])
+    f=factor(RDF['t'].gen()^2-3)
+    print(f==factor(RR['t'].gen()^2-3),f==factor(CC['t'].gen()^2-3))
+    for K in [AA,QQbar]:
+        try: print(sin(pi^2) in K)
+        except NotImplementedError as err: print(type(err).__name__,str(err))
+except Exception as err: print('FATAL',type(err).__name__,str(err))

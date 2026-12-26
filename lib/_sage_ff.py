@@ -6068,7 +6068,8 @@ class Polynomial_ff:
             return self._order(b, _parents._op.eq) if r is None else r
         if is_generic_polynomial(self) and (_inexact_polynomial(b) or type(b).__name__ == "Polynomial_nf"):
             return self._order(b, _parents._op.eq)
-        if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
+        if isinstance(b, Polynomial_ff) and (b._ring._name != self._ring._name or
+                                             _is_ff_base(b.base_ring()) != _is_ff_base(self.base_ring())):
             return False
         if isinstance(b, Polynomial_ff) and _both_algebraic(self, b):
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)

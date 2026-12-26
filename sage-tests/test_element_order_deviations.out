@@ -93,3 +93,10 @@ True True
 [0, 1, 0, 0, 1, 1] False False True
 [0, 1, 1, 1, 0, 0] True True False
 [1, 2, 3] True True
+True True False False False
+True True False False False
+True True False False False
+1 1
+True True
+NotImplementedError Cannot decide if this constant is algebraic. Give an exact radical or root of unity.
+NotImplementedError Cannot decide if this constant is algebraic. Give an exact radical or root of unity.

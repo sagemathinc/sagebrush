@@ -47,8 +47,35 @@ def expression_order(x, y, symbol, left):
     def compare(a, b):
         return op(b, a) if left else op(a, b)
 
+    def floating(v):
+        return type(v).__name__ == "Expression" and v._s.startswith(("g", "h", "w"))
+
+    if floating(x) or floating(y):
+        if (floating(y) and floating(x) or isinstance(y, (int, model._Fraction))
+                or model._is_real(y)):
+            return None
+        if model._is_a(y, model._ALGEBRAIC):
+            from _sage_expr import _AlgebraicRelation
+            return _AlgebraicRelation(x, y, symbol, left)
+
+        def numeric(v):
+            if floating(v):
+                return v.pyobject()
+            if type(v).__name__ == "Expression":
+                if v._s.startswith("z") or getattr(v, "_gaussian", False):
+                    return v._gaussian_value()
+                return None
+            return v
+        a, b = numeric(x), numeric(y)
+        if a is not None and b is not None:
+            return compare(a, b)
+        return None
+
     field = model._is_a(y, model._NUMBER_FIELD)
     if x._s[:1] == "R" or x._s in ("c+", "c-"):
+        if (x._s in ("c+", "c-") and not getattr(x, "_sr_infinity", False)
+                and (isinstance(y, (int, model._Fraction)) or model._is_real(y) and model._finite(y))):
+            return compare(1 if x._s == "c+" else -1, 0)
         if field or model._is_a(y, model._ALGEBRAIC):
             if field and not model._has_embedding(y._K):
                 return incompatible(x, y, op)
@@ -81,17 +108,44 @@ def expression_order(x, y, symbol, left):
     return compare(z, y)
 
 
+def embedded_sign(number, expr):
+    """Sign of a real embedded image minus a real symbolic constant."""
+    from _sage_expr import _call
+    from _sage_real import _cmp_dyadic, _EXACT_BITS
+    value = number._coerce(expr)
+    if value is not None and value._is_real():
+        return number._cmp(value)
+    bits = 64
+    while bits <= _EXACT_BITS:
+        box = _call("enclose_ball", expr._s, str(bits), "proof")
+        if box[0] != "retry":
+            if len(box) != 8 or int(box[4], 16) or int(box[6], 16):
+                break
+            mid, _, radius = number._ball(bits // 3)
+            lo, hi = mid - radius, mid + radius
+            if _cmp_dyadic(int(box[0], 16), int(box[1]), hi.numerator, 0, hi.denominator) > 0:
+                return -1
+            if _cmp_dyadic(int(box[2], 16), int(box[3]), lo.numerator, 0, lo.denominator) < 0:
+                return 1
+        bits *= 2
+    raise NotImplementedError("Cannot separate these real constants. Give an exact algebraic value instead.")
+
+
 def field_pair(a, b):
     """Two exact images in a common parent, or None for incompatible fields."""
-    from _sage_nf import _cyclo_order
+    from _sage_nf import _cyclo_order, _cyclo_maps
     from _sage_nf_more import _algebraic, _embedded_image
     A, B = a._K, b._K
     if A is B or A == B:
         return a, b
     if not model._has_embedding(A) or not model._has_embedding(B):
         return None
-    if (_cyclo_order(A) and _cyclo_order(B) or
-            A._embedding_key and B._embedding_key and
+    if _cyclo_order(A) and _cyclo_order(B):
+        from _sage_nf_more import _cyclo_pushout
+        if _cyclo_maps(B, A):
+            return a, A.coerce(b)
+        return _cyclo_pushout(a, b)
+    if (A._embedding_key and B._embedding_key and
             A._embedding_key[0] == B._embedding_key[0] == "AlgebraicReal"):
         return _algebraic(a), _algebraic(b)
     for x, y in ((a, b), (b, a)):
@@ -123,6 +177,13 @@ def field_order(a, b, op):
         if (a._K is not b._K and a._is_rational() and b._is_rational()
                 and model._has_embedding(a._K) and model._has_embedding(b._K)):
             return op(a._c[0], b._c[0])
+        if op in (operator.eq, operator.ne):
+            from _sage_nf import _cyclo_order, _cyclo_maps
+            m, n = _cyclo_order(a._K), _cyclo_order(b._K)
+            if m and n and not (_cyclo_maps(a._K, b._K) or _cyclo_maps(b._K, a._K)):
+                # Compare in the intersection without building the compositum.
+                from _sage_nf_more import _cyclo_lowest
+                return op(_cyclo_lowest(m, a._c), _cyclo_lowest(n, b._c))
         pair = field_pair(a, b)
         if pair is None:
             if model._has_embedding(a._K) and model._has_embedding(b._K):
@@ -203,8 +264,6 @@ def polynomial_pair(a, b, op):
             return None
         return pair[::-1]
     poly = model._is_a(b, model._POLYNOMIALS)
-    if model._is_a(b, model._SEVERAL):
-        return NotImplemented
     if isinstance(b, model.FactorizationOrder):
         return NotImplemented
     if isinstance(Q, type) and not isinstance(b, (int, float, complex, model._Fraction)):

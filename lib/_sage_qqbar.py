@@ -614,6 +614,8 @@ class _AlgebraicField(_ParentMethods):
         if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
             # (a rational element converts from any field; it coerces from one with an embedding)
             x = _F(x._rational_())
+        if type(x).__name__ == "Expression" and x._s == "ce":
+            raise ValueError("The exponential constant is transcendental.")
         a = _from_expr(x, real_radicals=True) if self._real and hasattr(x, "_s") else _convert(x)
         if self._real:
             if not a._is_real():
@@ -645,6 +647,9 @@ class _AlgebraicField(_ParentMethods):
         return self.gen() if n == 4 else _root_of_unity(n)
 
     def __contains__(self, x):
+        if type(x).__name__ == "Expression" and not x.is_relational() and not x.variables():
+            value = _symbolic_value(x)
+            return value is not None and (not self._real or value._is_real())
         c = x if _is_a(x, _NUMBER_FIELD) else _layer(x)[1] if hasattr(x, "degree") else None
         if _is_a(c, _NUMBER_FIELD):
             return _embedded(c, self._real)
@@ -1186,7 +1191,7 @@ class AlgebraicNumber:
         with a constant of SR in SR (AA(2) + SR(4), #11062) unless it is a + b*I with b != 0, as the I of
         Sagebrush is one of SR and Sage's of QQbar; with a number of RR, RDF or RealField(p) in that field, or
         its complex field for an element of QQbar; with a polynomial in the polynomials over AA or QQbar.  An
-        irrational algebraic number has no form in SR here: it stays an algebraic number.
+        irrational coefficient in SR keeps its exact value.
 
         EXAMPLES::
 
@@ -1198,6 +1203,8 @@ class AlgebraicNumber:
             (Univariate Polynomial Ring in t over Algebraic Real Field, 2*t + 1.732050807568878?)
         """
         if type(o).__name__ == "Expression":
+            if hasattr(o._s, "atoms"):
+                return _apply(op, _sa().SR(self), o, rev)
             r = self._inexact_symbolic(o, op, rev)
             if r is not NotImplemented or o._s[:1] == "z" and op != "**":
                 return r
@@ -1248,28 +1255,9 @@ class AlgebraicNumber:
         return _ffmat()._meet_ring(self.parent(), P)
 
     def _beside_symbol(self, o, op, rev):
-        """self op o (o op self when rev) for a symbolic expression o that is
-        no algebraic number (pi, x) and self of degree 2 over QQ, written as
-        r + sqrt(d) or r - sqrt(d) in SR; else NotImplemented.
-
-        TESTS::
-
-            sage: s = AA(2).sqrt(); x*s, s*x, x/s, QQbar(-3).sqrt() + x
-            (sqrt(2)*x, sqrt(2)*x, 1/2*sqrt(2)*x, x + I*sqrt(3))
-        """
         if type(o).__name__ != "Expression" or o.is_relational():
             return NotImplemented
-        f = self.minpoly()
-        if f.degree() != 2:
-            return NotImplemented
-        from _sage_expr import SR
-        r = -_F(f[1]) / 2
-        d = r * r - _F(f[0])
-        z = QQbar(self) - r
-        w = SR(d).sqrt()
-        e = SR(r) + w if (z.real() if d > 0 else z.imag()) > 0 else SR(r) - w
-        a, b = (o, e) if rev else (e, o)
-        return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b
+        return _apply(op, _sa().SR(self), o, rev)
 
     def _binop(self, o, op, rev=False):
         if not isinstance(o, (int, _F, AlgebraicNumber)):
@@ -1728,10 +1716,7 @@ class AlgebraicNumber:
 
     def _symbolic_(self, R=None):
         """SR(self): a rational number or a Gaussian rational a + b*I exactly,
-        as Sage prints them; None for any other algebraic number (Sage keeps
-        it in SR as a numeric constant printed as its interval, which
-        sagebrush's symbolic numbers don't have), so an operation with an
-        expression falls to the algebraic number's own and SR() refuses it.
+        for simplification. Other algebraic numbers have no such image.
 
         EXAMPLES::
 
@@ -2659,6 +2644,23 @@ def _convert(x):
     raise TypeError("Illegal initializer for algebraic number")
 
 
+def _symbolic_value(expr):
+    """An exact algebraic image, or None for known exclusions only."""
+    try:
+        return _from_expr(expr)
+    except (TypeError, ValueError):
+        if expr._s in ("cp", "ce", "c+", "c-", "cu") or expr.is_numeric():
+            return None
+        op = expr._op()
+        if op[0] in ("fun:log", "fun:sin", "fun:cos") and len(op) == 2 and op[1].startswith("n"):
+            q = _F(op[1][1:-1])
+            if q and (op[0] != "fun:log" or q > 0 and q != 1):
+                return None
+        if op[0] == "mul" and len(op) == 3 and op[1].startswith("n") and op[2] in ("cp", "ce"):
+            return None
+        raise NotImplementedError("Cannot decide if this constant is algebraic. Give an exact radical or root of unity.") from None
+
+
 def _turns(e):
     """q with 0 <= q < 1 for e = e^(2*pi*I*q), written as a power of e (e^(2/7*I*pi)); None for any other e."""
     import _sage_expr
@@ -2671,6 +2673,8 @@ def _turns(e):
 
 def _from_expr(e, real_radicals=False):
     s = e._s
+    if hasattr(s, "atoms") and s in s.atoms:
+        return s.atoms[s]
     if s.startswith("n"):
         num, den = s[1:].rstrip(";").split("/")
         return AlgebraicNumber(None, [_F(int(num), int(den))], None)
