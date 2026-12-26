@@ -53,8 +53,10 @@ for src, want in (('as.Date("2024 60", "%Y %j")', '[1] "2024-02-29"'), ('as.diff
 for src in ('as.Date("12", "%d")', 'as.Date("2024", "%Y")', 'as.Date("05-12", "%m-%d")', "Sys.Date()"):
     ok(src, "clock is nondeterministic" in shows(src), True)
 
-# R's seq() asks the first argument alone for its class (R 4.5.3 gives errors or bare numbers for these)
-for src in ('seq("week", from = d, to = d + 9)', "seq(3, from = d, length.out = 2)", 'seq(length.out = 2, from = d, by = "day")', "seq(0, d, length.out = 3)"):
+# R's seq() asks the first argument alone for its class (R 4.5.3 gives errors or bare numbers for these); without a step
+# and with two values it is answered as R does
+ok("a number's seq() from a date", shows('d <- as.Date("2024-01-01"); seq(3, from = d, length.out = 2)'), "[1] 19723     3")
+for src in ('seq("week", from = d, to = d + 9)', 'seq(length.out = 2, from = d, by = "day")', "seq(0, d, length.out = 3)"):
     got = shows(SAY + src)
     ok(src, got.startswith(("REFUSED", "Error")), True)
 ok("the end first", shows(SAY + 'seq(to = d, by = "day", length.out = 2)'), '[1] "2024-03-14" "2024-03-15"')
