@@ -1,4 +1,4 @@
-// ci: web-artifacts.4 order=12 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=12 runner=bun chrome
 // A notebook that runs on a paired host while the way to that host changes (page/host-way.ts), in headless Chromium against
 // the assembled host, the built sagebrush program and a real relay that is far away (100 ms each way). The page goes over
 // from the relay to the host's own port in the middle of a cell, and back when that port breaks: what the cell prints comes

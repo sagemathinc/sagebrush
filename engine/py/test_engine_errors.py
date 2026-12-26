@@ -147,9 +147,9 @@ def memory_refusals():
 
 
 def group_order_refusal():
-    from sagebrush.sage import SymmetricGroup
+    from sagebrush.sage import PermutationGroup
 
-    group = SymmetricGroup(2)
+    group = PermutationGroup([(1, 2)])
     real = _engine._native.call
     _engine._native.call = lambda req: json.dumps({"memory": MEMORY})
     try:

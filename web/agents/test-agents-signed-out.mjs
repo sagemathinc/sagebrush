@@ -38,7 +38,9 @@ const H = startHost({ dir: join(home, ".sagebrush-host"), name: "lab box", home,
 
 const B = await browser({ plain: true });
 let said = "";
-const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch (e) { said = String(e?.message ?? e).slice(0, 200); return false; } };
+const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch (e) { said = `${String(e?.message ?? e).slice(0, 200)} ${await P.ev(SHOWN).catch((x) => String(x))}`; return false; } };
+// (what the page shows: said when something didn't come)
+const SHOWN = `JSON.stringify([location.search.slice(0, 60), document.readyState, document.querySelector("#threads")?.innerText.slice(0, 200), document.querySelector("#log")?.innerText.slice(-200), document.querySelector("dialog[open]")?.innerText.slice(0, 200), document.querySelector("#threads .thost .conn")?.outerHTML, JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length])`;
 // (all of the page's text and labels: what a person, or a screen reader, could find in it)
 const ALL = `(document.body.innerText + [...document.querySelectorAll("[title], [aria-label], textarea, input")].map((e) => e.title + e.getAttribute("aria-label") + (e.value ?? "")).join(" "))`;
 const NOTICE = `document.getElementById("signed-out")`, HID = `(!!${NOTICE} && !/lab box|first words/.test(${ALL}))`;
@@ -93,6 +95,22 @@ try {
   const Q = await tab("Q");
   await Q.go("&home");
   ok(await seen(Q, `/first words/.test(${SIDE})`), "(and in another tab)", said);
+
+  // ---- what other tabs do reaches a page whose modules still load (it waits there for the chats, when they weren't read
+  //      before it): nothing is called that isn't there yet, and it opens as ever
+  for (const [what, events] of [
+    ["storage cleared, an answer typed elsewhere, the hosts written", `for (const key of [null, "sb-host-answers-v1", "sb-host-sent-v1", "sb-host-new-v1", "sb-hosts-v1", "sb-global-whose", "sagebrush-signed-in"]) window.dispatchEvent(new StorageEvent("storage", { key, newValue: null }));`],
+    ["the hosts changed, somebody signed in", `for (const e of ["sb-hosts-changed", "sb-hosts-forgotten", "sagebrush:signed-in", "sb-global-ask"]) window.dispatchEvent(new CustomEvent(e));`],
+    ["looked at again, and the network back", `document.dispatchEvent(new Event("visibilitychange")); for (const e of ["focus", "online", "resize"]) window.dispatchEvent(new Event(e));`],
+  ]) {
+    const { identifier } = await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { window.__early = 0; const go = () => { window.__early++; ${events} };
+      Object.defineProperty(window, "__sbChatsEarlyValue", { get: () => undefined, set() {} });
+      Object.defineProperty(window, "__sbChatsEarly", { get() { queueMicrotask(go); return undefined; }, set() {} }); })()` });
+    const from = Q.errors.length;
+    await Q.go("&home"); await Q.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    const there = await seen(Q, `/first words/.test(${SIDE}) && !!document.querySelector("#threads .thost .conn.on")`), errors = Q.errors.slice(from);
+    ok(await Q.ev("window.__early") === 1 && !errors.length && there, `another tab's doings while the page still loads (${what}): no error, and its hosts are there`, { said, errors });
+  }
 
   who = "?";
   await P.look(); await sleep(700);
@@ -357,13 +375,15 @@ try {
   await N.ev(`(window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
   const n5 = N.loads;
   who = null; await P.go("&home"); await N.send("Page.bringToFront"); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
-  ok(await R.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`), "(another page has the turn)");
+  // (a page of the site's with nothing on it: one of these pages may load again by itself, and give the turn away)
+  const L = await B.tab(); await L.send("Page.navigate", { url: `${origin}/serve-nothing` }); await sleep(500);
+  ok(await L.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`), "(another page has the turn)");
   await N.ev(`(window.__saw = 0, setInterval(() => { if (${WORDS}) window.__saw++; }, 30), true)`);
   who = "acct-2"; await P.go("&home");
   await seen(P, `!!localStorage.getItem("sagebrush-signed-in")`, 3000);
   for (let i = 0; i < 4; i++) { await memory(N); await sleep(700); }
   const early = { saw: await N.ev("window.__saw"), n: await count(N) };
-  await R.ev(`(window.__free(), true)`);
+  await L.ev(`(window.__free(), true)`);
   let left; for (let i = 0; i < 100 && (left = await count(N)); i++) await sleep(100);
   await memory(N); await sleep(1500);
   ok(early.saw === 0 && early.n > 0 && left === 0 && await N.ev("window.__saw") === 0 && N.loads === n5, "in a page that stays, another account signs in in another tab, and its turn comes late: nothing of the one before is shown meanwhile, nor after", { early, left, saw: await N.ev("window.__saw"), loads: N.loads - n5 });

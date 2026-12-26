@@ -46,8 +46,8 @@ const exec = async (bin, args, env = {}, cwd = undefined, input = undefined) => 
   return { code, out: o + e };
 };
 let r;
-await part("a direct connection, by the packaged host", async () => {
-  // (the process of the direct connections is this same program: it has the WebRTC library in it, and needs nothing else)
+await part("the process of the direct connections", async () => {
+  // (it's this same program: it has the WebRTC library in it, and needs nothing else)
   const got = [], p = Bun.spawn([v1, "direct-link"], { env: {}, cwd: tmpdir(), stdin: "pipe", stdout: "pipe", stderr: "ignore" });
   const frames = new Frames([KIND.answer, KIND.ended], (f) => got.push(f));
   void (async () => { for await (const b of p.stdout) frames.take(b); })().catch((e) => got.push(String(e)));
