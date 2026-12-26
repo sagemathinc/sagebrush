@@ -17,7 +17,8 @@ Since round 2 `noquote()` and `I()` values work.
 ## Refused, rare
 - A program's own method for `[`, such as `"[.table" <- function(x, i) ...`: Rill doesn't call it yet. Where the part would read the value, it refuses. **For a factor, a date or a data frame, which Rill's own `[` reads, such a method is passed over without a word**, and Rill's own answer comes; it was so before this part.
 - A summary's part printed when it is empty or has lost its names (`summary(x)[0]`), or with `quote = TRUE` or `na.print =`.
-- The head of a quoted call, `quote(f(1))[[1]]`, in `format()`, `names()`, `sprintf()` and other functions that aren't in row 60 of BASIS.md. With a string, `quote("f"(1))[[1]]`, `format()`, `names()` and an operator's error (`+ 1`) worked before, since the head was text then.
+- The head of a quoted call written with a name, `quote(f(1))[[1]]`, in `format()`, `names()`, `sprintf()` and other functions that aren't in row 60 of BASIS.md.
+- An operator with too few or too many arguments for a value with a class, `"+"(as.Date(1), 1, 2)`: R stops too, or warns (`"&"(factor(1))`).
 - A step of an assignment that reads a part of a matrix, `m[1:3][2] <- 0`, as before.
 - A subscript called `x` for a one-way table, `t[x = 1]`: R then handles the class differently (b71, d77, d78).
 - Three or more subscripts for a time series with as many extents (made up; `ts()` doesn't make them).
@@ -26,6 +27,9 @@ Since round 2 `noquote()` and `I()` values work.
 - `[` called without any object.
 
 ## Still printed differently
+- **The head of a quoted call written with a string**, `quote("f"(1))[[1]]`, is the text `"f"`, as before this part; in R it is the name `f` (`typeof()` "symbol"), which `startsWith()`, `do.call()` and some others don't take. An operator of further calls is shown as written, `quote("*"("+"(a, b), c))` as `"*"(a + b, c)`, R's `(a + b) * c`; with backticks it loses its brackets, as before.
+- **Three subscripts on a data frame in a function**, `f <- function(d, i, j, k) d[i, j, k]; f(mtcars, 1, 1)`: "incorrect number of dimensions", where R, and Rill before, name the missing argument `k`.
+- **The header of an operator's error** when the operator is written before a bracket: `"*"(4)` is "Error in `*`(4)", R's "Error in *4".
 - **An array without rows and columns**, `array(1:8, c(2, 2, 2))[0, 0, ]`: the value is R's, but each layer prints as `<0 x 0 matrix>`, where R prints an empty line of labels. `array(integer(0), c(0, 0, 2))` printed so before.
 - **A missing argument in other places than a read with `[`**: `x[[i]]` says that the argument is missing (R: "missing subscript"), and `x[i] <- v` stops with that error where R assigns to all of x. Both as before.
 - A class from a package that has its own way of reading and isn't in the list of refused classes: we give the general result. 274 class names were tried in round 2 (g1261 to g1534), with R's standard packages loaded; the two found by the second reader, `Surv` and `shingle`, are refused now.

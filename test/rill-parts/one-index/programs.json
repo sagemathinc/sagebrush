@@ -946,5 +946,445 @@
 [
 "summary(c(1, 2, 3))[, drop = FALSE]",
 "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"+\"(), error = m); tryCatch(\"+\"(4), error = m); tryCatch(`+`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] 4\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"-\"(), error = m); tryCatch(\"-\"(4), error = m); tryCatch(`-`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] -4\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"*\"(), error = m); tryCatch(\"*\"(4), error = m); tryCatch(`*`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"/\"(), error = m); tryCatch(\"/\"(4), error = m); tryCatch(`/`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"^\"(), error = m); tryCatch(\"^\"(4), error = m); tryCatch(`^`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"%%\"(), error = m); tryCatch(\"%%\"(4), error = m); tryCatch(`%%`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"%/%\"(), error = m); tryCatch(\"%/%\"(4), error = m); tryCatch(`%/%`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"%*%\"(), error = m); tryCatch(\"%*%\"(4), error = m); tryCatch(`%*%`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '%*%' which requires at least 2\"\n[1] \"1 argument passed to '%*%' which requires at least 2\"\n     [,1]\n[1,]    8\nWarning message:\nIn `%*%`(4, 2, 1) : more than 2 arguments passed to default method of '%*%'\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"%in%\"(), error = m); tryCatch(\"%in%\"(4), error = m); tryCatch(`%in%`(4, 2, 1), error = m)",
+"[1] \"argument \\\"x\\\" is missing, with no default\"\n[1] \"argument \\\"table\\\" is missing, with no default\"\n[1] \"unused argument (1)\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"==\"(), error = m); tryCatch(\"==\"(4), error = m); tryCatch(`==`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"!=\"(), error = m); tryCatch(\"!=\"(4), error = m); tryCatch(`!=`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"<\"(), error = m); tryCatch(\"<\"(4), error = m); tryCatch(`<`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\">\"(), error = m); tryCatch(\">\"(4), error = m); tryCatch(`>`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"<=\"(), error = m); tryCatch(\"<=\"(4), error = m); tryCatch(`<=`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\">=\"(), error = m); tryCatch(\">=\"(4), error = m); tryCatch(`>=`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"&\"(), error = m); tryCatch(\"&\"(4), error = m); tryCatch(`&`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '&' which requires 2\"\n[1] \"1 argument passed to '&' which requires 2\"\n[1] \"3 arguments passed to '&' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"|\"(), error = m); tryCatch(\"|\"(4), error = m); tryCatch(`|`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '|' which requires 2\"\n[1] \"1 argument passed to '|' which requires 2\"\n[1] \"3 arguments passed to '|' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"!\"(), error = m); tryCatch(\"!\"(4), error = m); tryCatch(`!`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '!' which requires 1\"\n[1] FALSE\n[1] \"3 arguments passed to '!' which requires 1\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"&&\"(), error = m); tryCatch(\"&&\"(4), error = m); tryCatch(`&&`(4, 2, 1), error = m)",
+"[1] \"'&&' operator requires 2 arguments\"\n[1] \"'&&' operator requires 2 arguments\"\n[1] \"'&&' operator requires 2 arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"||\"(), error = m); tryCatch(\"||\"(4), error = m); tryCatch(`||`(4, 2, 1), error = m)",
+"[1] \"'||' operator requires 2 arguments\"\n[1] \"'||' operator requires 2 arguments\"\n[1] \"'||' operator requires 2 arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"(\"(), error = m); tryCatch(\"(\"(4), error = m); tryCatch(`(`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '(' which requires 1\"\n[1] 4\n[1] \"3 arguments passed to '(' which requires 1\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\":\"(), error = m); tryCatch(\":\"(4), error = m); tryCatch(`:`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to ':' which requires 2\"\n[1] \"1 argument passed to ':' which requires 2\"\n[1] \"3 arguments passed to ':' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"[\"(), error = m); tryCatch(\"[\"(4), error = m); tryCatch(`[`(4, 2, 1), error = m)",
+"NULL\n[1] 4\n[1] \"incorrect number of dimensions\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"$\"(), error = m); tryCatch(\"$\"(4), error = m); tryCatch(`$`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '$' which requires 2\"\n[1] \"1 argument passed to '$' which requires 2\"\n[1] \"3 arguments passed to '$' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"<-\"(), error = m); tryCatch(\"<-\"(4), error = m); tryCatch(`<-`(4, 2, 1), error = m)",
+"[1] \"incorrect number of arguments to \\\"<-\\\"\"\n[1] \"incorrect number of arguments to \\\"<-\\\"\"\n[1] \"incorrect number of arguments to \\\"<-\\\"\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"<<-\"(), error = m); tryCatch(\"<<-\"(4), error = m); tryCatch(`<<-`(4, 2, 1), error = m)",
+"[1] \"incorrect number of arguments to \\\"<<-\\\"\"\n[1] \"incorrect number of arguments to \\\"<<-\\\"\"\n[1] \"incorrect number of arguments to \\\"<<-\\\"\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"=\"(), error = m); tryCatch(\"=\"(4), error = m); tryCatch(`=`(4, 2, 1), error = m)",
+"[1] \"incorrect number of arguments to \\\"=\\\"\"\n[1] \"incorrect number of arguments to \\\"=\\\"\"\n[1] \"incorrect number of arguments to \\\"=\\\"\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"[<-\"(), error = m); tryCatch(\"[<-\"(4), error = m); tryCatch(`[<-`(4, 2, 1), error = m)",
+"[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"SubAssignArgs: invalid number of arguments\"\n[1] 4 1\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"[[<-\"(), error = m); tryCatch(\"[[<-\"(4), error = m); tryCatch(`[[<-`(4, 2, 1), error = m)",
+"[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"SubAssignArgs: invalid number of arguments\"\n[1] 4 1\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"names<-\"(), error = m); tryCatch(\"names<-\"(4), error = m); tryCatch(`names<-`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to 'names<-' which requires 2\"\n[1] \"1 argument passed to 'names<-' which requires 2\"\n[1] \"3 arguments passed to 'names<-' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"dim<-\"(), error = m); tryCatch(\"dim<-\"(4), error = m); tryCatch(`dim<-`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to 'dim<-' which requires 2\"\n[1] \"1 argument passed to 'dim<-' which requires 2\"\n[1] \"3 arguments passed to 'dim<-' which requires 2\"\n"
+],
+[
+"\"+\"()",
+"Error in `+`() : operator needs one or two arguments\n"
+],
+[
+"\"-\"(4, 2, 1)",
+"Error in `-`(4, 2, 1) : operator needs one or two arguments\n"
+],
+[
+"\"==\"(4)",
+"Error: operator needs two arguments\n"
+],
+[
+"\"<-\"(4)",
+"Error: incorrect number of arguments to \"<-\"\n"
+],
+[
+"\"names<-\"(4)",
+"Error in `names<-`(4) : 1 argument passed to 'names<-' which requires 2\n"
+],
+[
+"`+`()",
+"Error in `+`() : operator needs one or two arguments\n"
+],
+[
+"`[`()",
+"NULL\n"
+],
+[
+"f <- function(...) \"[\"(...); f()",
+"NULL\n"
+],
+[
+"f <- function() \"==\"(4); f()",
+"Error in f() : operator needs two arguments\n"
+],
+[
+"f <- function() \"+\"(); f()",
+"Error in `+`() : operator needs one or two arguments\nCalls: f\n"
+],
+[
+"tryCatch(do.call(\"+\", list()), error = function(e) conditionMessage(e))",
+"[1] \"operator needs one or two arguments\"\n"
+],
+[
+"tryCatch(sapply(1:2, \"==\"), error = function(e) conditionMessage(e))",
+"[1] \"operator needs two arguments\"\n"
+],
+[
+"tryCatch(sapply(1:2, `%in%`), error = function(e) conditionMessage(e))",
+"[1] \"argument \\\"table\\\" is missing, with no default\"\n"
+],
+[
+"tryCatch(outer(1:2, 1:2, \"+\", 3), error = function(e) conditionMessage(e))",
+"[1] \"operator needs one or two arguments\"\n"
+],
+[
+"tryCatch(with(mtcars, \"&\"(mpg)), error = function(e) conditionMessage(e))",
+"[1] \"1 argument passed to '&' which requires 2\"\n"
+],
+[
+"\"+\"(\"a\"())",
+"Error in a() : could not find function \"a\"\n"
+],
+[
+"w <- function(s) { cat(s, \"\"); 1 }; \"==\"(w(\"a\"), w(\"b\"), w(\"c\"))",
+"a b c Error: operator needs two arguments\n"
+],
+[
+"w <- function(s) { cat(s, \"\"); 1 }; \"&&\"(w(\"a\"))",
+"Error: '&&' operator requires 2 arguments\n"
+],
+[
+"\"(\"(stop(\"early\"), 2)",
+"Error: early\n"
+],
+[
+"\"%%\"(1i)",
+"Error in `%%`(0+1i) : invalid complex unary operator\n"
+],
+[
+"\"*\"(I(2), 3, 4)",
+"Error in `*`(I(2), 3, 4) : operator needs one or two arguments\n"
+],
+[
+"\"+\"(table(1), 1, 2)",
+"Error in `+`(table(1), 1, 2) : operator needs one or two arguments\n"
+],
+[
+"\"%in%\"(table = 1)",
+"Error in `%in%`(table = 1) : argument \"x\" is missing, with no default\n"
+],
+[
+"\"%*%\"(1:2, 1:2, 3)",
+"     [,1]\n[1,]    5\nWarning message:\nIn `%*%`(1:2, 1:2, 3) :\n  more than 2 arguments passed to default method of '%*%'\n"
+],
+[
+"\"+\" <- function(...) \"mine\"; \"+\"()",
+"[1] \"mine\"\n"
+],
+[
+"\"(\" <- function(...) \"mine\"; \"(\"()",
+"[1] \"mine\"\n"
+],
+[
+"\"names<-\" <- function(x) \"mine\"; \"names<-\"(1)",
+"[1] \"mine\"\n"
+],
+[
+"nrow()",
+"Error in nrow() : argument \"x\" is missing, with no default\n"
+],
+[
+"ncol()",
+"Error in ncol() : argument \"x\" is missing, with no default\n"
+],
+[
+"\"nrow\"()",
+"Error in nrow() : argument \"x\" is missing, with no default\n"
+],
+[
+"tryCatch(head(), error = function(e) conditionMessage(e))",
+"[1] \"argument \\\"x\\\" is missing, with no default\"\n"
+],
+[
+"tryCatch(tail(), error = function(e) conditionMessage(e))",
+"[1] \"argument \\\"x\\\" is missing, with no default\"\n"
+],
+[
+"e <- list2env(list(f = 3)); q <- quote(\"f\"(1))[[1]]; get(q, e); get0(q, e); exists(q, e); exists(quote(\"sum\"(1))[[1]])",
+"[1] 3\n[1] 3\n[1] TRUE\n[1] TRUE\n"
+],
+[
+"f <- function(x, ...) paste(\"got\", x); q <- quote(\"f\"(1))[[1]]; sapply(1:2, q); apply(matrix(1:4, 2), 1, q); eapply(list2env(list(a = 1)), q)",
+"[1] \"got 1\" \"got 2\"\n     [,1]    [,2]   \n[1,] \"got 1\" \"got 2\"\n[2,] \"got 3\" \"got 4\"\n$a\n[1] \"got 1\"\n\n"
+],
+[
+"q <- quote(\"f\"(1))[[1]]; list(f = 1)[[q]]; data.frame(f = 1:2)[[q]]",
+"[1] 1\n[1] 1 2\n"
+],
+[
+"q <- quote(\"f\"(1))[[1]]; dim(q); nrow(q); ncol(q); environment(q); seq_along(q); seq(q); names(q)",
+"NULL\nNULL\nNULL\nNULL\n[1] 1\n[1] 1\nNULL\n"
+],
+[
+"factor(\"f\", labels = quote(\"f\"(1))[[1]])",
+"[1] f\nLevels: f\n"
+],
+[
+"tryCatch(stop(\"bad \", quote(\"f\"(1))[[1]]), error = function(e) conditionMessage(e))",
+"[1] \"bad f\"\n"
+],
+[
+"tryCatch(sqrt(quote(\"f\"(1))[[1]]), error = function(e) conditionMessage(e))",
+"[1] \"non-numeric argument to mathematical function\"\n"
+],
+[
+"tryCatch(quote(\"f\"(1))[[1]] + 1, error = function(e) conditionMessage(e))",
+"[1] \"non-numeric argument to binary operator\"\n"
+],
+[
+"tryCatch(!quote(\"f\"(1))[[1]], error = function(e) conditionMessage(e))",
+"[1] \"invalid argument type\"\n"
+],
+[
+"tryCatch(-quote(\"f\"(1))[[1]], error = function(e) conditionMessage(e))",
+"[1] \"invalid argument to unary operator\"\n"
+],
+[
+"format(quote(\"f\"(1))[[1]])",
+"[1] \"f\"\n"
+],
+[
+"\"names\"(x) <- \"a\"",
+"Error: object 'x' not found\n"
+],
+[
+"x <- 1:2; \"names\"(x) <- c(\"a\", \"b\"); \"names\"(x)[2] <- \"z\"; x",
+"a z \n1 2 \n"
+],
+[
+"1:3 |> \"sum\"()",
+"[1] 6\n"
+],
+[
+"f <- function(n) if (n <= 1) 1 else n * \"Recall\"(n - 1); f(5)",
+"[1] 120\n"
+],
+[
+"for (i in 1:3) { if (i == 2) \"break\"(); print(i) }",
+"[1] 1\n"
+],
+[
+"f <- function(x) \"return\"(x); f(3)",
+"[1] 3\n"
+],
+[
+"f <- function(x) \"missing\"(x); f()",
+"[1] TRUE\n"
+],
+[
+"f <- function(x) { \"sum\"(x) }; f",
+"function (x) \n{\n    sum(x)\n}\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]; tryCatch(round(factor(\"a\"), v), error = function(e) conditionMessage(e))",
+"[1] \"\u2018round\u2019 not meaningful for factors\"\n"
+],
+[
+"tryCatch(round(factor(1), cbind(d = 2)[1, 1]), error = function(e) conditionMessage(e))",
+"[1] \"\u2018round\u2019 not meaningful for factors\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]; tryCatch(prop.table(table(c(1, 2)), v), error = function(e) conditionMessage(e))",
+"[1] \"'MARGIN' does not match dim(X)\"\n"
+],
+[
+"\"$\"(list(a = 1), a)",
+"[1] 1\n"
+],
+[
+"y ~ \"log\"(x)",
+"y ~ log(x)\n"
+],
+[
+"\"no such\"(1)",
+"Error in `no such`(1) : could not find function \"no such\"\n"
+],
+[
+"sum <- function(...) \"mine\"; \"sum\"(1:3)",
+"[1] \"mine\"\n"
+],
+[
+"sum <- 3; \"sum\"(1:3)",
+"[1] 6\n"
+],
+[
+"f <- function(x, i) x[i]; g <- function(x, i) f(x, i); h <- function(x, i) g(x, i); h(1:3)",
+"[1] 1 2 3\n"
+],
+[
+"f <- function(x, i) g(x, i); g <- function(x, i) { x[i]; i }; f(1:3)",
+"Error in f(1:3) : argument \"i\" is missing, with no default\nCalls: f -> g\n"
+],
+[
+"f <- function(x, ...) x[...]; f(I(1:2), )",
+"[1] 1 2\n"
+],
+[
+"f <- function(x, ...) x[...]; f(factor(1:3), )",
+"[1] 1 2 3\nLevels: 1 2 3\n"
+],
+[
+"f <- function(x, ...) { g <- function() x[..1]; g() }; f(1:3, )",
+"Error in g() : argument \"..1\" is missing, with no default\nCalls: f -> g\n"
+],
+[
+"matrix(1:4, 2, dimnames = list(NULL, NULL))[1, 1]",
+"[1] 1\n"
+],
+[
+"x <- cbind(a = 1:3, b = 4:6); names(x[]) <- \"q\"; x",
+"     a b\n[1,] 1 4\n[2,] 2 5\n[3,] 3 6\n"
+],
+[
+"paste0(\"a\", quote(X))",
+"[1] \"aX\"\n"
+],
+[
+"v <- cbind(a = c(\"no\", \"x\"), b = \"x\")[1, 1]; table(c(1, NA), useNA = v)",
+"\n1 \n1 \n"
+],
+[
+"v <- cbind(a = c(NA, 1), b = 1)[1, 1]; table(c(1, NA), exclude = v)",
+"\n1 \n1 \n"
+],
+[
+"matrix(1:6, 2)[1, , drop = 2]",
+"[1] 1 3 5\n"
+],
+[
+"matrix(1:6, 2)[1, drop = FALSE, drop = TRUE]",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n"
+],
+[
+"array(1:24, c(2, 3, 4))[0, \"a\"]",
+"Error in array(1:24, c(2, 3, 4))[0, \"a\"] : incorrect number of dimensions\n"
+],
+[
+"matrix(1:6, 2)[matrix(1:3, 1)]",
+"[1] 1 2 3\n"
+],
+[
+"head(1:3, 1)",
+"[1] 1\n"
+],
+[
+"x <- c(1, 4); names(data.frame(\"sqrt\"(x), \"+\"(x, 1)))",
+"[1] \"sqrt.x.\" \"x...1\"  \n"
+],
+[
+"aggregate(mpg ~ cyl, mtcars, \"mean\")",
+"  cyl      mpg\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n"
+],
+[
+"names(model.frame(\"log\"(dist) ~ speed, cars))",
+"[1] \"log(dist)\" \"speed\"    \n"
+],
+[
+"q <- quote(f(1))[[1]]; as.character(q); q == \"f\"; q != \"f\"; \"g\" != q; paste(q); nchar(q); toupper(q); cat(q, \"\\\\n\")",
+"[1] \"f\"\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] \"f\"\n[1] 1\n[1] \"F\"\nf \\n"
+],
+[
+"tryCatch(\"*\"(NULL), error = function(e) conditionMessage(e))",
+"[1] \"invalid argument to unary operator\"\n"
 ]
 ]

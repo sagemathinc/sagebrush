@@ -89,6 +89,21 @@ test("refused in words: what belongs to other parts, a class with its own way of
     ["mtcars[1:2, I(2)]", no("selecting columns with this index")],
     ["print(summary(c('a', 'b'))[], quote = TRUE)", no("print(quote =) of this kind of value")],
     ["print(summary(c(1, 2))[], na.print = '-')", no("print(na.print =) of this kind of value")],
+    ["summary(c(1, 2))[0]", no("printing a table with attributes other than dim and dimnames")],
+    ["s <- summary(c(1, 1, 1)); mtcars[1:2, s[1]]", no("selecting columns with this index")],
+    // (a name is read as its text by some functions, BASIS.md row 60, and by no others)
+    ["names(quote(x))", no("names() of this kind of value")],
+    ["quote(f(1))[[1]] + 1", no("this operand type")],
+    ["!quote(x)", no("this operand type")],
+    // (the head of a call written with a string is that string, where R has a name; an operator of further calls is shown
+    // as it was written, R's (a + b) * c)
+    ["q <- quote('f'(1)); typeof(q[[1]]); q", '[1] "character"\nf(1)\n'],
+    // (the header is Rill's; R's error has none)
+    ["round(factor(1), cbind(d = 2)[1, 1])", "Error in Math.factor(1L, c(d = 2)) : ‘round’ not meaningful for factors\n"],
+    ["quote('*'('+'(a, b), c))", '"*"(a + b, c)\n'],
+    // (an operator's own method for a class gets them in R)
+    ["\"&\"(factor(1))", no("`&` with 1 argument for a value with a class")],
+    ["\"+\"(as.Date(1), 1, 2)", no("`+` with 3 arguments for a value with a class")],
   ]);
 });
 
@@ -112,10 +127,26 @@ test("a function's own missing argument is an empty subscript of `[`, and an err
     // (R says "missing subscript" for `[[`, and assigns to all of x; Rill did and does stop here)
     ["f <- function(x, i) x[[i]]; f(1:3)", missing("i", "f(1:3)")],
     ["f <- function(x, i) { x[i] <- 0L; x }; f(1:3)", missing("i", "f(1:3)")],
+    // (R: argument "k" is missing)
+    ["f <- function(d, i, j, k) d[i, j, k]; f(mtcars, 1, 1)", "Error in d[i, j, k] : incorrect number of dimensions\nCalls: f\n"],
     // (a second drop for a table: R's message, without a header of its own there)
     ["t <- table(c(1, 1, 2)); t[1, drop = TRUE, drop = FALSE]",
       'Error in t[1, drop = TRUE, drop = FALSE] : \n  formal argument "drop" matched by multiple actual arguments\n'],
   ]);
+});
+
+test("no call with too few or too many arguments, of any function of base, ends in a Python exception", { timeout: 120000 }, () => {
+  // (each program by itself: run_cases() lets a Python exception through)
+  const text = engine(["-c", `import _rill
+from _rill import base
+bad = []
+for name in list(base.BUILTINS) + ["(", "&&", "||", "<-", "<<-", "=", "~", "{", "if", "for", "while", "switch", "quote", "return"]:
+    for args in ("", "4", "4, 2, 1", "NULL", "list(1)", "quote(a)", "sum"):
+        call = "'%s'(%s)" % (name, args)
+        try: _rill.run_cases([[0, call]])
+        except Exception as e: bad.append((call, type(e).__name__))
+print(len(base.BUILTINS) > 280, bad)`]);
+  assert.equal(text, "True []\n");
 });
 
 test("assignments are as they were, those that read before they write too", { timeout: 60000 }, () => {
@@ -127,6 +158,10 @@ test("assignments are as they were, those that read before they write too", { ti
     ["m <- matrix(1:6, 2); m[1, ][2] <- 0L", no("indexing a matrix by row and column")],
     ["a <- array(1:24, c(2, 3, 4)); a[1, 2, 3] <- 0L", no("<-() of an array")],
     ["t <- table(c(1, 1, 2)); t[1][1] <- 5L", no("<-() of a table")],
+    ["m <- matrix(1:4, 2); g <- function() { m[1:2][1] <<- 9L; m }; g()", no("`[` of a vector with attributes other than names")],
+    // (R: attempt to set an attribute on NULL)
+    ["x <- NULL; names(x[1, 2]) <- 'a'", "Error in names(x[1, 2]) <- \"a\" : incorrect number of dimensions\n"],
+    ["x <- y ~ x; x[1, ]", "Error in x[1, ] : incorrect number of dimensions\n"],
     // (a value read with x[] and x never change each other)
     ["m <- matrix(1:4, 2); y <- m[]; y[1] <- 9L; z <- y[]; z[2] <- 8L; m[1:2]; y[1:2]; z[1:2]", "[1] 1 2\n[1] 9 2\n[1] 9 8\n"],
     ["x <- I(1:3); y <- x[]; y[2] <- 9L; x", "[1] 1 2 3\n"],
