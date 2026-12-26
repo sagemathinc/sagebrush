@@ -5,6 +5,7 @@ import { webcrypto } from "node:crypto";
 import { join } from "node:path";
 import { startHost } from "../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
+import { Gone, livedAt } from "../../host/src/global/records.ts";
 import { openBoard } from "./global/board.ts";
 import { openCarry } from "../../host/src/global/carry.ts";
 import { idOf, openCopy } from "./global/copy.ts";
@@ -12,6 +13,8 @@ import { openNotes } from "./global/notes.ts";
 import { openServe } from "./global/serve.ts";
 import { openTogether } from "./global/together.ts";
 import { openTools } from "./global/tools.ts";
+/** Asked as the window asks: a change names the records the note is shown from, as it is now where the test names none. */
+const asWindow = (serve, notes) => { const as = (x) => (x && x.shown === undefined && notes.get(x.id) ? { ...x, shown: notes.get(x.id).shown } : x); return (m, p) => serve(m, /^memory\.(edit|change)$/.test(m) ? as(p) : m === "memory.confirm" && Array.isArray(p?.notes) ? { ...p, notes: p.notes.map(as) } : p); };
 
 export const signer = async () => {
   const k = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
@@ -21,8 +24,8 @@ export const signer = async () => {
 let ids = 0;
 const memDb = () => {
   const rows = new Map(), id = `page-${String(++ids).padStart(12, "0")}`;
-  let told;
-  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); }, remove: async (l) => { for (const id of l) rows.delete(id); } };
+  let told, lived, gone = new Gone();
+  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()], lived, gone: gone.list() }), put: async (l, back = []) => { for (const r of l) rows.set(r.id, structuredClone(r)); for (const of of back) gone.back(of); }, remove: async (l, went = []) => { for (const id of l) rows.delete(id); for (const [of, ids] of went) gone.add(of, ids); }, lived: async (now) => (lived = lived ? livedAt(lived, now) : { lived: 0, wall: now }) };
 };
 /** the page's clock: ms ahead of the real one */
 export const clock = { ahead: 0 };
@@ -31,7 +34,7 @@ const now = () => Date.now() + clock.ahead;
 export const browser = async (o = {}) => {
   const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now, most: o.most }), notes = openNotes(copy, now);
   const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
-  return { db, key, copy, notes, board, carry, together: openTogether(copy), tools: openTools(notes, board), call: openServe(notes, board) };
+  return { db, key, copy, notes, board, carry, together: openTogether(copy), tools: openTools(notes, board), call: asWindow(openServe(notes, board), notes) };
 };
 export const host = (home, name) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: () => {} });
 /** A page's connection to a host, as carry.ts has it. */

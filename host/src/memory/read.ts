@@ -40,6 +40,9 @@ export type Note = {
   untrusted?: true;
   /** a global one signed by a browser that isn't known here: it waits for the person */
   claims?: true;
+  /** a global one: which of its records it's shown from. What the person confirms or changes names these, for the version
+   *  is only a number (records.ts) */
+  shown?: string;
   /** a global one the person signed a version of: only they change it */
   signed?: true;
   /** it came from a file the person chose: nobody has said it's right */

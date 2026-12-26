@@ -7,8 +7,8 @@ import { type Copy, hashOf } from "./copy";
 import { newId, NOTES_MAX, SECRET } from "./notes";
 
 type Uploaded = { id: string; at: number; action: "import"; by: "person"; summary: string; changes: { id: string; before: null; after: Note }[]; undone?: number };
-export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; noteAt: (id: unknown, version: unknown) => Note }, now: () => number) {
-  const { all, noteAt } = notes, no = (why: string) => ({ ok: false as const, why });
+export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; asShown: (p: Record<string, unknown>) => Note }, now: () => number) {
+  const { all, asShown } = notes, no = (why: string) => ({ ok: false as const, why });
   /** Notes from a file, as a host's memory.import has them (host/src/memory/store.ts): nobody's word yet, but for those the
    *  file marks as the person's when they say, as they upload it, that its marks hold (`confirmed`: signed here, by that
    *  press); and undone (put away) as one. entry: an earlier part of the same upload had that one. */
@@ -55,9 +55,9 @@ export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; no
    *  the person put it away here and brought it back. */
   const uploadedHere = (id: string) => { const l = copy.of(id), c = currentOf(l); return !!c && !c.from && l.some((k) => !k.from && !isSigned(k.rec.by) && k.rec.data.imported === true); };
   /** Many at once are the person's word, each as they were shown it. */
-  const confirmAll = (list: { id?: unknown; version?: unknown }[]) => copy.turn(async () => {
+  const confirmAll = (list: { id?: unknown; shown?: unknown }[]) => copy.turn(async () => {
     const refused: { at: number; why: string }[] = [], ok = new Map<string, { at: number; n: Note }>();
-    list.forEach((x, at) => { try { if (at >= IMPORT_MAX) throw new Error(`at most ${IMPORT_MAX} notes at a time`); if (!x || x.version === undefined) throw new Error("version: the note as you were shown it"); const n = noteAt(x.id, x.version); if (!waitsFor(n)) throw new Error("nothing changed"); ok.set(n.id, { at, n }); } catch (e) { refused.push({ at, why: (e as Error).message }); } });
+    list.forEach((x, at) => { try { if (at >= IMPORT_MAX) throw new Error(`at most ${IMPORT_MAX} notes at a time`); const n = asShown(x ?? {}); if (!waitsFor(n)) throw new Error("nothing changed"); ok.set(n.id, { at, n }); } catch (e) { refused.push({ at, why: (e as Error).message }); } });
     const l = [...ok], got = await copy.makeAll(l.map(([, x]) => vouched(x.n))), confirmed: string[] = [];
     got.forEach((r, i) => { if ("why" in r) refused.push({ at: l[i][1].at, why: `it couldn't be kept: ${r.why}` }); else confirmed.push(l[i][0]); });
     return { confirmed, refused };

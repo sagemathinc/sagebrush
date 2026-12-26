@@ -7,7 +7,7 @@
 //   - What an agent of this page posts is stamped with this browser and its chat, whatever its call says.
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../../../host/src/board/kept";
 import { cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "../../../host/src/board/words";
-import { boardOf, CLAIM_MS, type GBy, type GPost, type GThread, type Kept, type PostData } from "../../../host/src/global/records";
+import { boardOf, CLAIM_MS, type GBy, type GPost, type GThread, type Kept, type PostData, waitsIn } from "../../../host/src/global/records";
 import type { R } from "../../../host/src/memory/read";
 import { hasCredential } from "../../../host/src/secrets";
 import type { Peer, Reply } from "../../../host/src/global/carry";
@@ -56,10 +56,9 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   /** One to ask the person about: signed as theirs, with a key nobody here knows. */
   const doubt = (p: GPost) => p.by !== "person" && "unknown" in p.by && !p.ended && !notTheirs(p.by.unknown);
   const who = (b: GBy) => (b === "person" ? { person: true as const } : "unknown" in b ? { conversation: `key-${b.unknown.slice(1, 13)}/`, place: "a browser that isn't known", claims: true as const } : { conversation: `${b.host}/${b.conversation ?? ""}`, ...(b.handle ? { handle: b.handle } : {}), place: b.name });
-  const same = (a: GBy, b: GBy) => JSON.stringify(who(a)) === JSON.stringify(who(b));
   const isMine = (b: GBy, chat: string) => b !== "person" && !("unknown" in b) && b.host === copy.me && b.conversation === chat;
   const stateOf = (t: GThread): State => (t.done ? "done" : t.claim ? "claimed" : t.updated + QUIET_DAYS * 86_400_000 <= now() ? "quiet" : "open");
-  const waiting = (t: GThread) => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !same(q.by, p.by)));
+  const waiting = waitsIn;
   const holds = (p: GPost) => p.by === "person" && !p.ended && (p.until === undefined || p.until > now());
   const list = (states: readonly State[] = SHOW.open) => [...all().values()].filter((t) => states.includes(stateOf(t))).sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : -1));
   const memory = { all: () => [...notes.all().values()], get: (id: string) => notes.get(id) };
@@ -138,13 +137,13 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     let note = k?.note, warn: string | undefined;
     if (is && read !== undefined && read !== (note && (was || note.archived) ? k!.words : keepable(p.text))) return no(CHANGED);
     if (!is) {
-      if (note && !k!.replaced && !note.archived) { const r = await notes.change({ id: note.id, archived: true }); if (r.ok === false) return r; note = r.note; }
+      if (note && !k!.replaced && !note.archived) { const r = await notes.change({ id: note.id, shown: note.shown, archived: true }); if (r.ok === false) return r; note = r.note; }
       const r = await settle("dropped", note?.id);
       return r.ok ? { ...r, ...(note ? { note } : {}), ...(k?.replaced && k.holds ? { stands: k.now } : {}) } : r;
     }
     if (k?.replaced) return no(`you've replaced it in memory since, with ${k.now.id}${k.now.archived ? " (archived)" : ""}: change that one there`);
     if (note && text !== undefined) return no(`it's kept already, as ${note.id}: change it in memory`);
-    if (note?.archived) { const r = await notes.change({ id: note.id, archived: false }); if (r.ok === false) return r; note = r.note; }
+    if (note?.archived) { const r = await notes.change({ id: note.id, shown: note.shown, archived: false }); if (r.ok === false) return r; note = r.note; }
     if (!note) {
       const said = keepable(text ?? p.text), first = headOf(said);
       if (!said) return no("a decision needs a text");
