@@ -14620,10 +14620,10 @@ newBuiltinModule("_numpy", (m) => {
   // the one for a Python int and the other for a Python float, would give another number or type than Sage)
   O.NP_RIGHT.check = (a: any, b: any, op: string) => {
     const bool = Obj.typeOf(b) === O.NP_RIGHT.bool;
-    if (!(bool ? /^(add|sub|mul|truediv|floordiv|mod|pow|divmod)$/ : /^divmod$/).test(op) || !isRational(a)) return;
+    if (!(bool ? /^(floordiv|mod|divmod)$/ : /^divmod$/).test(op) || !isRational(a)) return;
     if (bool) {
-      // (an integer past int64 is an object to NumPy, whose own operator answers)
-      if (op !== "mod" && op !== "divmod" && pastInt64(a)) return;
+      // (a fraction's // is its quotient, 1/2, where Sage rounds down, 0.0; an integer's is the same number)
+      if (op === "floordiv" && Number(rationalPart(a, "denominator")) === 1) return;
     } else {
       const v = pyScalar(b, true)!.v;
       if (v === 0 || !Number.isFinite(v) || Number(rationalPart(a, "numerator")) === 0 || decimal32(v)) return;

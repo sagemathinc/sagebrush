@@ -2131,6 +2131,38 @@ divmod(z, np.True_) -> TypeError
 divmod(o, np.True_) -> TypeError
 divmod(w, np.True_) -> TypeError
 divmod(big, np.True_) -> TypeError
+# a NumPy bool on the right: the number is Sage's, its type stays Rational; // of a fraction refused
+(QQ(1)/2) + np.True_ -> 3/2 Rational
+(QQ(1)/2) + np.False_ -> 1/2 Rational
+(QQ(1)/2) - np.True_ -> -1/2 Rational
+(QQ(1)/2) - np.False_ -> 1/2 Rational
+(QQ(1)/2) * np.True_ -> 1/2 Rational
+(QQ(1)/2) * np.False_ -> 0 Rational
+(QQ(1)/2) / np.True_ -> 1/2 Rational
+(QQ(1)/2) ** np.True_ -> 1/2 Rational
+(QQ(1)/2) ** np.False_ -> 1 Rational
+(QQ(1)/2) // np.True_ -> TypeError
+(QQ(-7)/3) + np.True_ -> -4/3 Rational
+(QQ(-7)/3) + np.False_ -> -7/3 Rational
+(QQ(-7)/3) - np.True_ -> -10/3 Rational
+(QQ(-7)/3) - np.False_ -> -7/3 Rational
+(QQ(-7)/3) * np.True_ -> -7/3 Rational
+(QQ(-7)/3) * np.False_ -> 0 Rational
+(QQ(-7)/3) / np.True_ -> -7/3 Rational
+(QQ(-7)/3) ** np.True_ -> -7/3 Rational
+(QQ(-7)/3) ** np.False_ -> 1 Rational
+(QQ(-7)/3) // np.True_ -> TypeError
+(QQ(4)) + np.True_ -> 5 Rational
+(QQ(4)) + np.False_ -> 4 Rational
+(QQ(4)) - np.True_ -> 3 Rational
+(QQ(4)) - np.False_ -> 4 Rational
+(QQ(4)) * np.True_ -> 4 Rational
+(QQ(4)) * np.False_ -> 0 Rational
+(QQ(4)) / np.True_ -> 4 Rational
+(QQ(4)) ** np.True_ -> 4 Rational
+(QQ(4)) ** np.False_ -> 1 Rational
+(QQ(4)) // np.True_ -> 4 Rational
+sum([QQ(1)/2, np.True_]) -> 3/2 Rational
 # a NumPy bool on the right of an integer past int64
 QQ(2**64) + np.True_ -> 18446744073709551617 Rational
 QQ(2**64) + np.False_ -> 18446744073709551616 Rational

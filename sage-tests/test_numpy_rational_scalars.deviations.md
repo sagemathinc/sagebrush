@@ -35,7 +35,7 @@ The test rounds one more power, and there the name `round` differs: Sage's `roun
 
 ## A NumPy number on the right
 
-**4. `np.bool` on the right of `+ - * / // % ** divmod`, and `np.float32` on the right of `divmod`, are refused with a TypeError where the Rational's own operator would give another number or type (by choice, O2).** Answered as in Sage are an integer past int64 with a bool, but for `%` and `divmod`, which Sage refuses; and `divmod` of 0, by 0, or by a float32 whose shortest decimal is its value (3.25, not 0.1: Sage reads the decimal, 1/10). With `np.False_` as with `b1`.
+**4. `np.bool` on the right of `+ - * / // % ** divmod`, and `np.float32` on the right of `divmod`.** With a NumPy bool, `+ - * / **`, and `//` of an integral Rational, are the Rational's own operators: the number is Sage's, exact, but its type is Rational where Sage has an np.int64 or np.float64 (`1/2 + b1` is 3/2 for np.float64(1.5), `4 * b1` is 4 for np.int64(4)), and dividing by `np.False_` is a ZeroDivisionError. Refused with a TypeError, because the number would be another one than Sage's: `//` of a fraction (its own `//` is the exact quotient), `%` and `divmod` with a NumPy bool, and `divmod` with a float32 whose shortest decimal isn't its value (0.1, not 3.25: Sage reads the decimal, 1/10); 0 and divisors 0 are answered.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
@@ -43,36 +43,9 @@ The test rounds one more power, and there the name `round` differs: Sage's `roun
 | `-7/3 divmod f4` | (-70/3 Rational, 0 int) | TypeError |
 | `4 divmod f4` | (40 Rational, 0 int) | TypeError |
 | `w divmod f4` | (90071992547409930 Rational, 0 int) | TypeError |
-| `1/2 + b1` | np.float64(1.5) float64 | TypeError |
-| `1/2 - b1` | np.float64(-0.5) float64 | TypeError |
-| `1/2 * b1` | np.float64(0.5) float64 | TypeError |
-| `1/2 / b1` | np.float64(0.5) float64 | TypeError |
-| `1/2 // b1` | np.float64(0.0) float64 | TypeError |
-| `1/2 ** b1` | np.float64(0.5) float64 | TypeError |
-| `-7/3 + b1` | np.float64(-1.3333333333333335) float64 | TypeError |
-| `-7/3 - b1` | np.float64(-3.3333333333333335) float64 | TypeError |
-| `-7/3 * b1` | np.float64(-2.3333333333333335) float64 | TypeError |
-| `-7/3 / b1` | np.float64(-2.3333333333333335) float64 | TypeError |
-| `-7/3 // b1` | np.float64(-3.0) float64 | TypeError |
-| `-7/3 ** b1` | np.float64(-2.3333333333333335) float64 | TypeError |
-| `4 + b1` | np.int64(5) int64 | TypeError |
-| `4 - b1` | np.int64(3) int64 | TypeError |
-| `4 * b1` | np.int64(4) int64 | TypeError |
-| `4 / b1` | np.float64(4.0) float64 | TypeError |
-| `4 // b1` | np.int64(4) int64 | TypeError |
-| `4 ** b1` | np.int64(4) int64 | TypeError |
-| `0 + b1` | np.int64(1) int64 | TypeError |
-| `0 - b1` | np.int64(-1) int64 | TypeError |
-| `0 * b1` | np.int64(0) int64 | TypeError |
-| `0 / b1` | np.float64(0.0) float64 | TypeError |
-| `0 // b1` | np.int64(0) int64 | TypeError |
-| `0 ** b1` | np.int64(0) int64 | TypeError |
-| `w + b1` | np.int64(9007199254740994) int64 | TypeError |
-| `w - b1` | np.int64(9007199254740992) int64 | TypeError |
-| `w * b1` | np.int64(9007199254740993) int64 | TypeError |
-| `w / b1` | np.float64(9007199254740992.0) float64 | TypeError |
-| `w // b1` | np.int64(9007199254740993) int64 | TypeError |
 | `big divmod f4` | (11805916207174113034240 Rational, 0 int) | TypeError |
+| `1/2 // b1` | np.float64(0.0) float64 | TypeError |
+| `-7/3 // b1` | np.float64(-3.0) float64 | TypeError |
 
 **5. Every other operation keeps the Rational's own operator (open: a task of its own).** Of the 928 rows with the numbers above 206 differ: 144 comparisons with a real number and 24 `==` and `!=` with a complex number, a NumPy bool in Sage and a Python bool here; 8 of `big` with `<`, `<=`, `>`, `>=` and a complex number; 27 `%` beside a NumPy integer; 3 last digits of a complex power. `%` beside a float32 with an integral value is a TypeError in Sage only.
 

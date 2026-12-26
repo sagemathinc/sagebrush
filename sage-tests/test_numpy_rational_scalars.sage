@@ -61,6 +61,7 @@ for a, x in S:
         if a[0] in "iu":
             for n, f in CMP: show("%s %s %s" % (c, n, a), lambda: f(s, x))
 rows("a NumPy bool on the right: % and divmod refused", ["%s %% np.True_" % c for c, s in Q] + ["divmod(%s, np.True_)" % c for c, s in Q])
+rows("a NumPy bool on the right: the number is Sage's, its type stays Rational; // of a fraction refused", ["(%s) %s np.%s" % (c, n, x) for c in ("QQ(1)/2", "QQ(-7)/3", "QQ(4)") for n in ("+", "-", "*", "/", "**", "//") for x in ("True_", "False_") if (n, x) not in (("/", "False_"), ("//", "False_"))] + ["sum([QQ(1)/2, np.True_])"])
 rows("a NumPy bool on the right of an integer past int64", ["QQ(2**64) %s np.%s" % (n, x) for n in ("+", "-", "*", "/", "//", "**") for x in ("True_", "False_")])
 rows("divmod by an np.float32 whose shortest decimal is its value", ["divmod(%s, np.float32(%s))" % (c, x) for c in ("h", "q", "o", "w", "big", "big/3") for x in ("2", "0", "3.25", "-2", "0.375", "4096")]
   + ["divmod(o, np.float32(0.1))"])
