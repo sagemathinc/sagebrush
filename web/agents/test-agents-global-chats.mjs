@@ -169,8 +169,12 @@ try {
   const p3 = await told("and now");
   ok("G-standing", /own word[^]*Never deploy on Fridays[^]*Releases need two people/.test(p3), "both go to the agent with the next message, as the person's own word", p3);
   await answered();
+  const line = `/given your decisions and pinned notes\\. To turn that off for a chat: \\+, then What it may use/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`;
+  ok("G-says", await seen(line, 5000), "…and the page says so, and where to turn it off", await text("#toast"));
+  await ev(`(document.querySelector("#toast").hidden = true)`);
   const p4 = await told("again");
   ok("G-once", p4 === "again", "…and not again with the one after", p4);
+  ok("G-says-once", (await ev(`localStorage.getItem("sb-global-told")`)) === "1" && !(await ev(line)), "…said the first time only", await text("#toast"));
   await answered();
 
   // ================= two hosts
@@ -265,6 +269,17 @@ try {
   await ev(`(document.querySelector('#threads [data-thread="${turn.chat}"]').click(), true)`); await sleep(300);
   const p7 = await told("go on");
   ok("G-instr", /From the person, on the message board[^]*No restarts after nine/.test(p7), "…and to the agent in the page", p7);
+  await answered();
+
+  // ================= somebody signed in, and it isn't said yet whose what was written here before is
+  await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`); await load();
+  const W = "dialog.sb-whose";
+  await until(`!!document.querySelector("${W}")`); await ev(`(document.querySelector("${W}").close(), true)`); await sleep(300);
+  const pw = await told("and before that"), rw = await tool("memory_index", {});
+  ok("G-waits", pw === "and before that" && rw.isError && /hasn't said yet/.test(rw.text) && !/Fridays|quokka/.test(rw.text), "till the person has said whose it is, no agent is given any of it", [pw, rw]);
+  await ev(`(document.querySelector("#side-memory").click(), true)`); await until(`!!document.querySelector("${W} .sb-yes")`); await mouse(`${W} .sb-yes`);
+  await until(`!document.querySelector("${W}")`); await ev(`(document.querySelector("dialog.win")?.close(), true)`);
+  ok("G-waits-kept", await soon(async () => (await tool("memory_search", { query: "quokka" })).text.includes(lesson)), "…kept: they have it again");
   await answered();
 
   // ================= signed out, in another tab, as a note is being kept

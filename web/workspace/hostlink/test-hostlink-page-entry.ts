@@ -13,7 +13,7 @@ import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { askOwner, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
+import { askOwner, copySettled, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -50,9 +50,11 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   /** who is signed in was asked, and the page hasn't read the answer yet */
   asking: () => ownerAsked(),
   forget: () => forgetHosts(),
+  /** the person said whose the global copy is */
+  answered: () => (copySettled(), true),
   /** somebody signed in, the key's deletion unanswered: how that ended, whose hosts these are, and how many */
-  async seen(id: string) {
-    const real = indexedDB.deleteDatabase; indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
+  async seen(id: string, answers = false) {
+    const real = indexedDB.deleteDatabase; if (!answers) indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
     try { return [await askOwner(async () => ({ state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
   },
   /** hold the device key's database open here (another tab's use of it), and let it go */
@@ -113,6 +115,17 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     const real = window.fetch;
     // (a turn later: how each link ended is a promise's answer)
     window.fetch = (async (u: RequestInfo, i?: RequestInit) => { await new Promise((r) => setTimeout(r)); if (String(u) === "/auth/logout") sessionStorage.setItem("asked", JSON.stringify({ records: hostRecords().length, ended: links.map((l) => l.ended?.reason) })); return real(u, i); }) as typeof fetch;
+  },
+  /** from now on, the global records here are read in 3.1 s ("late"), or can't be */
+  reading(how: "late" | "fails") {
+    const real = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...a: any[]) {
+      if (this.name !== "records") return (real as any).apply(this, a);
+      const r = (real as any).apply(this, a), its: any = { result: undefined };
+      if (how === "late") r.onsuccess = () => setTimeout(() => { its.result = r.result; its.onsuccess?.(); }, 3100); else setTimeout(() => its.onerror?.());
+      return its;
+    } as typeof real;
+    return true;
   },
   /** a first device key here, or a host's chat kept, with another tab's sign-out heard just as the write is under way
    *  (`when` "write"; its deletion was done before) or as the database is still being opened ("open"): what's left */

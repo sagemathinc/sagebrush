@@ -20,7 +20,9 @@ export function withSigned(person: Person, global: Global, now: () => number = D
   const theirs = () => {
     if (global.rev() === seen) return posts;
     seen = global.rev(); posts = new Map();
-    for (const t of boardOf(global.all(), now()).values()) for (const [i, p] of t.posts.entries()) if (p.by === "person") posts.set(p.id, {
+    // (of two of theirs with one id, the earlier, on every host)
+    const later1 = (at: number, t: string, was?: PersonPost) => !!was && (was.at - at || (was.thread < t ? -1 : 1)) < 0;
+    for (const t of boardOf(global.all(), now()).values()) for (const [i, p] of t.posts.entries()) if (p.by === "person" && !later1(p.at, t.id, posts.get(p.id))) posts.set(p.id, {
       id: p.id, thread: t.id, title: shown(t.title), scope: SCOPE, to: [], n: i + 1, at: p.at, device: SIGNED, text: shown(p.text), version: p.version,
       ...(p.until !== undefined ? { until: p.until } : {}), ...(p.changed ? { changed: { at: p.changed, device: SIGNED } } : {}), ...(p.ended ? { ended: { ...p.ended, device: SIGNED } } : {}),
     });
@@ -45,10 +47,20 @@ export function bridgeBoard(o: { global: Global; board: () => Board; me: () => S
     const posts: Omit<Post, "n">[] = t.posts.map((p) => ({ id: p.id, at: p.at, by: by(p.by), kind: p.by === "person" ? "note" : p.kind, text: p.by === "person" ? "" : p.text, ...(p.decided && p.by !== "person" ? { decided: { ...p.decided, device: SIGNED } } : {}) }));
     try { o.board().adopt({ id: t.id, title: t.title, scope: SCOPE, created: t.created, updated: t.updated, posts, ...(t.claim ? { claim: { by: author(t.claim.by), at: t.claim.at } } : {}), ...(t.done ? { done: { by: by(t.done.by), at: t.done.at } } : {}) }); } catch (e) { log(`[global] ${t.id}: ${(e as Error).message}`); }
   }
+  // (kept until a record comes or the claim lapses: with that, another agent's may be the one that holds)
+  const claimed = new Map<string, { rev: number; from: number; until: number; l: { by: Author; at: number; until: number }[] }>();
+  /** Who claimed a thread, as the records say now: the one that has it first, then those whose claims began later. */
+  function claims(id: string) {
+    const t = now(), was = claimed.get(id);
+    if (was && was.rev === global.rev() && t >= was.from && t < was.until) return was.l;
+    const g = boardOf(global.of(id), t, id).get(id), c = g?.claim, l = c ? [c, ...(g!.beaten ?? [])].map((x) => ({ by: author(x.by), at: x.at, until: x.until })) : [];
+    claimed.set(id, { rev: global.rev(), from: t, until: Math.min(...l.map((x) => x.until)), l });
+    return l;
+  }
   const one = (id: string) => { for (const t of boardOf(global.of(id), now(), id).values()) adopt(t); };
   const all = () => { for (const t of boardOf(global.all(), now()).values()) adopt(t); };
   return {
-    all, one,
+    all, one, claims,
     /** once the board is open: what there is, and what comes */
     start() {
       all();

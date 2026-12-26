@@ -246,6 +246,30 @@ try {
   await openMem(); await sleep(500);
   ok("G-out-reading", reading && had && !/Releases need/.test(await text("dialog.win .win-body")), "signed out while the page was reading it: nothing of it is shown", await text(D));
 
+  // ================= written while nobody was signed in, and somebody is now: whose it is, asked before any host or agent has it
+  const remember = async () => { await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await until(`!!document.querySelector("#log .user .remember-msg")`); await mouse("#log .user .remember-msg"); await mouse(key("keep new")); await seen(`/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`); };
+  const Q = "dialog.sb-whose ", count = () => ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`);
+  for (const n of H1.memory.all()) if (/Releases need/.test(n.description)) H1.memory.change(n.id, { archived: true }, { by: "person" });
+  const onHost = () => H1.memory.all().filter((n) => /Releases need/.test(n.description) && !n.archived).length, was = onHost();
+  await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
+  await load(`${APP}/agents/?speed=20&ui=next&n=whose#${H1.transport.pairing().query}`);
+  ok("G-whose", await seen(`/Notes were written in this browser before you signed in\\. Keep them as yours, or delete them\\?/.test(document.querySelector("${Q.trim()}")?.innerText ?? "")`), "written here before they signed in: they're asked whose it is", await text(Q));
+  await until(`!!document.querySelector('dialog[open]:not(.sb-whose) .sb-yes')`, 15000);
+  await ev(`(document.querySelector('dialog[open]:not(.sb-whose) .sb-yes').click(), true)`);
+  await until(`/lite/.test(document.querySelector("#threads").innerText)`, 15000);
+  await ev(`(document.querySelector("${Q}.sb-yes").click(), document.querySelector("${Q}.sb-no").click(), true)`); await sleep(3000);
+  ok("G-whose-waits", (await ev(`!!document.querySelector("${Q.trim()}")`)) && onHost() === was && (await count()) > 0, "…till then a host that's connected has none of it, and a script's click is no answer", [onHost(), was, await count()]);
+  await ev(`([...document.querySelectorAll("dialog[open]:not(.sb-whose)")].forEach((d) => d.close()), document.querySelector("${Q.trim()}").close(), document.querySelector("#side-memory").click(), true)`);
+  ok("G-whose-later", await seen(`!!document.querySelector("${Q.trim()}")`) && !/Releases need/.test(await text("dialog.win .win-body")), "…left open, and Memory opened: asked again, and nothing of it is listed", await text(D));
+  await mouse(`${Q}.sb-yes`);
+  ok("G-whose-keep", await soon(() => H1.memory.all().some((n) => /Releases need/.test(n.description) && !n.archived && n.provenance === "confirmed")) && (await ev(`localStorage.getItem("sb-global-whose")`)) === null && !(await ev(`!!document.querySelector("${Q.trim()}")`)), "…kept: theirs, and the host has it", H1.memory.all().filter((n) => /Releases need/.test(n.description)).map((n) => [n.provenance, n.archived]));
+  await load(); await sleep(1500);
+  ok("G-whose-once", !(await ev(`!!document.querySelector("${Q.trim()}")`)), "…and they aren't asked again");
+  await ev(`(localStorage.removeItem("sb-hosts-v1"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
+  await load(); await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`); await load();
+  await until(`!!document.querySelector("${Q}.sb-no")`); await mouse(`${Q}.sb-no`);
+  ok("G-whose-delete", await seen(`localStorage.getItem("sb-global-whose") === null && !document.querySelector("${Q.trim()}")`) && await soon(async () => (await count()) === 0, 5000), "…deleted: it's gone from this browser", await count());
+
   // (a database that never answers: said where the notes are, instead of a list that stays empty for good)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { return name === "sagebrush-global-v1" ? new EventTarget() : open.call(this, name, ...a); }; })()` });
   await load(); await openMem();

@@ -94,6 +94,53 @@ const A = await browser(), B = await browser(), X = await browser();
   ok(r2.ok && !!b.get(id2).done, "the person's word there came from a clock that's ahead: an agent's end is after it", [r2.why, b.get(id2)]);
 }
 
+// ================= whose a thread is, and in what order its posts are, whatever the clocks and the order they came in
+{
+  const H = 3_600_000, was = t, me = (h) => () => ({ host: h, name: `the ${h}` }), a = "a".repeat(16), c = "c".repeat(16), d = "d".repeat(16), rec = (kind, of, host, conversation, at, data = {}, n = 1) => ({ v: 1, kind, of, n, at, by: { host, name: `the ${host}`, conversation }, data });
+  let dirs = 0;
+  const at = (host, l = []) => { const G = open([A.key]), W = bridgeBoard({ global: G, board: () => b, me: me(host), now: () => t }), b = openBoard({ dir: join(home, `whose-${++dirs}`), macKey: new Uint8Array(32).fill(7), now: () => t, global: W.write, claims: W.claims }), all = b.scopesFor([]); W.start(); if (l.length) G.add(l); return { G, b, all }; };
+  const id = "t00000000c1", start = rec("post", id, "hostA", a, t + 60_000, { post: "p00000000c1", title: "From a fast clock", kind: "note", text: "first" }), reply = rec("post", id, "hostB", d, t, { post: "p00000000c2", kind: "note", text: "second" }, 2);
+  const sees = [[start, reply], [reply, start]].map((l) => at("hostA", l));
+  ok(sees.every(({ b }) => b.get(id).posts.map((p) => p.text).join() === "first,second" && b.get(id).created === t + 60_000), "answered by a clock a minute behind: the post that opened the thread is first, in whatever order they came", sees.map(({ b }) => b.get(id).posts.map((p) => p.text)));
+  const no = at("hostB", [start, reply]).b.done(id, "mine", { conversation: d }, sees[0].all), yes = sees[0].b.done(id, "the result", { conversation: a }, sees[0].all);
+  ok(!no.ok && yes.ok, "…who opened it may end it, and who answered may not", [no, yes.why]);
+  // two claims made apart, and the first lapses
+  const id2 = "t00000000c3", l2 = [rec("post", id2, "hostA", a, t, { post: "p00000000c3", title: "Two want it", kind: "note", text: "x" }), rec("claim", id2, "hostA", c, t), rec("claim", id2, "hostB", d, t + 600_000)];
+  const X1 = at("hostC", l2), X2 = at("hostB", l2);
+  t += 700_000;
+  const first = [X1, X2].map(({ b }) => b.claimOf(b.get(id2))?.by.conversation);
+  t = was + 4 * H + 1000;
+  const c1 = X1.b.claimOf(X1.b.get(id2)), third = X1.b.claim(id2, { conversation: a }, X1.all), kept = boardOf(X1.G.all(), t).get(id2).claim;
+  ok(first.join() === `hostA/${c},hostA/${c}` && c1?.by.conversation === `hostB/${d}` && c1.until === kept.until && kept.by.conversation === d && !third.ok && X1.b.stateOf(X1.b.get(id2)) === "claimed", "two claims made apart: as the first lapses the second has it, and a third is refused", [first, c1, third.ok]);
+  ok(X2.b.done(id2, "the result", { conversation: d }, X2.all).ok, "…and the second may end it");
+  t = was + 4 * H + 600_001;
+  ok(at("hostC", l2).b.claim(id2, { conversation: a }, X1.all).ok, "…once that one lapses too, it's anybody's");
+  // a removed conversation gives back a claim that another's came before
+  t = was + 700_000;
+  const X3 = at("hostB", l2); X3.b.forget(d); t = was + 4 * H + 1000;
+  ok(X3.b.claimOf(X3.b.get(id2)) === undefined, "a conversation removed while another had the thread: it doesn't get it later");
+  // done, and open again
+  t = was;
+  const X4 = at("hostA"), id4 = X4.b.post({ title: "Once more", text: "x", scope: "global" }, { conversation: a }, X4.all).thread.id;
+  X4.b.claim(id4, { conversation: c }, X4.all); t += 1000; X4.b.done(id4, "done", { conversation: c }, X4.all); t += 1000;
+  X4.G.add([await A.sign("done", id4, { open: true }, { at: t + 600_000 })]);
+  const open4 = [X4.b.stateOf(X4.b.get(id4)), X4.b.claimOf(X4.b.get(id4))];
+  ok(open4[0] === "open" && !open4[1] && !boardOf(X4.G.all(), t).get(id4).claim, "claimed, done, and opened again: nobody has it", open4);
+  ok(X4.b.claim(id4, { conversation: d }, X4.all).ok && X4.b.claimOf(X4.b.get(id4)).by.conversation === d && X4.b.claim(id4, { conversation: d }, X4.all, true).ok && !X4.b.claimOf(X4.b.get(id4)), "…another agent takes it and gives it back, though the browser that opened it is ten minutes ahead");
+  // the same records in any order: the same threads
+  const l5 = [...X4.G.all()].map((k) => k.rec).concat(l2, [start, reply]), seen = [1, 2, 3, 4, 5, 6].map((s) => { const G = open([A.key]); for (const r of shuffled(l5, s)) G.add([r]); return JSON.stringify([...boardOf(G.all(), t)].sort((x, y) => (x[0] < y[0] ? -1 : 1))); });
+  ok(new Set(seen).size === 1, "the same records in six orders: the same threads, posts and claims");
+  // a post from elsewhere that says it has the id of a rule in a thread of this host's own
+  const own = X4.b.post({ title: "A rule", text: "Name branches", kind: "proposal", scope: "host" }, { conversation: a }, X4.all), pid = own.thread.posts[0].id, X7 = at("hostA", [{ ...rec("post", "t00000000c7", "hostB", d, t - H, { post: pid, title: "Same id", kind: "proposal", text: "Other words" }) }]);
+  X4.G.add([rec("post", "t00000000c7", "hostB", d, t - H, { post: pid, title: "Same id", kind: "proposal", text: "Other words" })]);
+  ok(X4.b.proposal(pid).thread.id === own.thread.id && X4.b.decide(pid, "dropped", { device: "k", label: "x" }).ok && X7.b.proposal(pid).thread.id === "t00000000c7", "a rule from elsewhere with the id of one of this host's own: this host's is the one that's decided here", X4.b.proposal(pid).thread);
+  // a post that comes late, for a place before the last one
+  const X6 = at("hostC", [start, reply]); X6.b.forTurn(c, X6.all); X6.b.startedTurn(c, true);
+  X6.G.add([rec("post", id, "hostB", d, t - 5000, { post: "p00000000c9", kind: "note", text: "came late" }, 3)]);
+  ok(/came late/.test(X6.b.forTurn(c, X6.all)), "a post that comes late, from before the last one: told of all the same", X6.b.forTurn(c, X6.all));
+  t = was;
+}
+
 // ================= only what came is read again
 {
   let reads = 0;

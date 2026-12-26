@@ -157,6 +157,18 @@ export const OWNER_KEY = "sb-hosts-owner";
  *  hosts were of ("" if not known). */
 export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
 type Leaving = { at: number; of: string };
+/** Set as an account is first seen signed in here with none known before: what the global copy (GLOBAL_DB) has from this
+ *  browser was written while nobody was signed in. Whose it is the person says first (agents/page/global-whose.ts); until
+ *  then it's given to no host and no agent, and only their answer, or a sign-out they chose, deletes it. */
+export const COPY_WHOSE = "sb-global-whose", COPY_ASK = "sb-global-ask";
+/** that an agent in this page is given the person's decisions: said once (agents/page/global.ts) */
+export const COPY_TOLD = "sb-global-told";
+export const copyWaits = (): boolean => { try { return localStorage.getItem(COPY_WHOSE) !== null; } catch { return false; } };
+/** They have answered (or there was nothing to ask about). */
+export const copySettled = () => { try { localStorage.removeItem(COPY_WHOSE); } catch {} };
+/** They said to delete it. True when it's known to be gone. */
+export const dropCopy = () => deleteDb(GLOBAL_DB, true);
+
 /** Dispatched on window once this tab has dropped its host links, for whatever shows the hosts. Its detail is "other"
  *  when that was because another account is signed in here now (ownerSeen), else "signed out". */
 export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
@@ -287,22 +299,26 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
 }), 3000, false);
 
 /** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
- *  only, as no host has it: a sign-out deletes it for good. */
-export const onlyHere = (): Promise<boolean> => within(new Promise<boolean>((done) => {
+ *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
+ *  or can't read what it has; then the person is asked too. */
+export const onlyHere = (): Promise<boolean | null> => within(new Promise<boolean | null>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);
+    let none = false;
     // (there is none: not made for this)
-    r.onupgradeneeded = () => r.transaction!.abort();
-    r.onerror = () => done(false);
+    r.onupgradeneeded = () => { none = true; r.transaction!.abort(); };
+    r.onerror = () => done(none ? false : null);
     r.onsuccess = () => {
-      const db = r.result, over = (x: boolean) => { db.close(); done(x); };
-      try { const l = db.transaction("records").objectStore("records").getAll(); l.onsuccess = () => over(l.result.some((x) => !x.from && !x.there)); l.onerror = () => over(false); } catch { over(false); }
+      const db = r.result, over = (x: boolean | null) => { db.close(); done(x); };
+      try { const l = db.transaction("records").objectStore("records").getAll(); l.onsuccess = () => over(l.result.some((x) => !x.from && !x.there)); l.onerror = () => over(null); } catch { over(null); }
     };
+    // (a browser with no storage at all: nothing was ever kept in it)
   } catch { done(false); }
-}), 3000, false);
+}), 3000, null);
 
-/** The keys, the copies of the chats and of the global records: true when all are known to be gone (`sure`, as for deleteDb). */
-const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+/** The keys, the copies of the chats and of the global records: true when all are known to be gone (`sure`, as for deleteDb).
+ *  Records whose they are the person hasn't said yet stay, but at a sign-out, which has asked about them. */
+const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), copyWaits() || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */
@@ -315,6 +331,8 @@ function forgetNow(id?: string) {
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
+    copySettled();
+    try { localStorage.removeItem(COPY_TOLD); } catch {}
     // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
     //  maybe, go)
     let own: unknown[] = [];
@@ -415,6 +433,11 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
     const now = stamp();
     if (!(await deleteAll(true))) return false;
     if (stamp() !== now) return "changed";
+  }
+  // (none known before: what was written here till now, nobody was signed in for)
+  if (was === null && !copyWaits()) {
+    try { localStorage.setItem(COPY_WHOSE, "1"); } catch {}
+    try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
   if (kept !== id) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}

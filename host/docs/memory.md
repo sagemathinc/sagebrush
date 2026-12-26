@@ -31,7 +31,7 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 - A newer draft waits, and the brief says so.
 
 **Many notes at once**
-- `memory.import` takes notes from a file the person chose: 200 a call, a larger file in several calls with the same `entry`, which one `memory.undo` puts away again. One that is there already is skipped. An upload, its undo and `memory.confirm` are done a little at a time, so the host answers everything else meanwhile.
+- `memory.import` takes notes from a file the person chose: 200 a call, a larger file in several calls with the same `entry`, which one `memory.undo` puts away again. One that is there already is skipped. An upload, its undo and `memory.confirm` are done a little at a time, so the host answers everything else meanwhile. An upload or a confirmation whose caller has gone stops there: what was made is one upload in the log, to be undone or gone on with, and the rest still waits. An undo goes on to its end.
 - What the file says of who confirmed a note counts only if the person says so as they upload it (`confirmed: true`, off by default). Then its confirmed decisions and profile notes, and its approved briefs, are theirs here. Nothing is ever pinned by a file.
 - A note the file marks `private` stays private, on the one host it's uploaded to. With the global scope it's refused.
 - `memory.confirm` confirms many that wait, each in the version the person was shown.

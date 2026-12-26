@@ -578,6 +578,21 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
   // (two uploads of the same file at once)
   const both = await Promise.all([M.importNotes(file("Four", 80)), M.importNotes(file("Four", 80))]);
   ok(both[0].made.length === 80 && both[1].same === 80 && !both[1].made.length, "the same file twice at once: each note is kept once", both.map((x) => [x.made.length, x.same]));
+  // (whoever asked for one goes away while it's under way)
+  const verbs = new VerbTable(); registerMemoryVerbs(verbs, M);
+  const ctx = () => { const a = new AbortController(); return { a, signal: a.signal, peer: { kind: "browser", id: "k" }, conn: { paired: true, key: "k" } }; }, up = ctx();
+  const five = verbs.call("memory.import", { notes: file("Five", 60) }, up);
+  setImmediate(() => up.a.abort());
+  const part = (await five).result, there = () => M.all().filter((n) => /^Five /.test(n.description) && !n.archived).length, was = there();
+  ok(part.made.length > 0 && part.made.length < 10 && was === part.made.length, "an upload whose caller has gone stops there", [part.made.length, was]);
+  const rest = (await verbs.call("memory.import", { notes: file("Five", 60), entry: part.entry }, ctx())).result, whole = there();
+  ok(rest.entry === part.entry && rest.same === part.made.length && whole === 60 && (await M.undoImport(part.entry)).ok && there() === 0, "…what it made is one upload in the log: gone on with, and undone as one", [rest.same, whole, there()]);
+  const late = ctx(); late.a.abort();
+  ok((await verbs.call("memory.import", { notes: file("Six", 3) }, late)).result.made.length === 0, "…and one that hadn't begun makes nothing");
+  const waits = (await M.importNotes(Array.from({ length: 60 }, (_, i) => ({ kind: "decision", description: `Rule ${i}` })))).made.map((id) => ({ id, version: M.get(id).version })), yes = ctx();
+  let told = 0; M.onChange((x) => { if (x.kind === "decision" && ++told === 1) yes.a.abort(); });
+  const some = (await verbs.call("memory.confirm", { notes: waits }, yes)).result;
+  ok(some.confirmed.length === 1 && waits.filter((w) => M.get(w.id).provenance === "confirmed").length === 1, "a confirmation of sixty whose caller has gone after the first: the others still wait", some.confirmed.length);
 }
 
 done();

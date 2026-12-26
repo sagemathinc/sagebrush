@@ -800,6 +800,29 @@ try {
       const l1 = logouts, k = A.loads; await signOut(A); const out = await until(() => logouts === l1 + 1, 5000); if (out) await settle(A, k);
       ok(out && !(await A.ev(`sessionStorage.getItem("asked-out")`)) && !(await dbs()), `G-${n}: ${what}: not asked`);
     }
+    // (the browser's answer comes too late, or it can't read what it has: it isn't known, so the person is asked, and told so)
+    for (const [n, how] of [[5, "late"], [6, "fails"]]) {
+      signedIn = true; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
+      await put([{ id: "a", rec: {}, got: 1 }]); await answer(false); await A.ev(`o.reading("${how}")`);
+      const l1 = logouts, k = A.loads; await signOut(A); await seen(A, `window.said.length > 0`, 8000); await new Promise((r) => setTimeout(r, 400));
+      ok((await A.ev(`window.said.length`)) === 1 && /can't tell/.test(await A.ev(`window.said[0]`)) && logouts === l1 && A.loads === k && await dbs(), `G-${n}: what's in the browser ${how === "late" ? "is read too late" : "can't be read"}: asked, and No leaves all as it is`, [await A.ev(`window.said`), logouts - l1, A.loads - k]);
+      await answer(true); await signOut(A); await settle(A, k);
+      ok(logouts === l1 + 1, `G-${n}: …Yes signs out`);
+    }
+    // (written while nobody was signed in: as the first account is seen here it's marked, and only an answer or a sign-out deletes it)
+    {
+      signedIn = false; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await A.until(`window.ready === true`, 10_000);
+      await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]);
+      const mark = () => A.ev(`localStorage.getItem("sb-global-whose")`), was = await mark(), one = await A.ev(`h.seen("acct-1")`), first = [await mark(), await dbs()];
+      const two = await A.ev(`h.seen("acct-2", true)`), then = [await mark(), await dbs()];
+      ok(was === null && one[0] === "in" && first.join() === "1,true" && two[0] === "in" && two[1] === "acct-2" && then.join() === "1,true", "G-7: an account seen with none known before: what was written here till then waits for the person's word, also as another account comes", [was, one, first, two, then]);
+      await A.ev(`h.answered()`); const kept = await A.ev(`h.seen("acct-2", true)`), here = [await mark(), await dbs()];
+      const three = await A.ev(`h.seen("acct-3", true)`);
+      ok(kept[0] === "in" && here.join() === ",true" && three[0] === "in" && !(await dbs()), "G-7: …answered: it's that account's, and goes as another one's do", [kept, here, three]);
+      await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]); await A.ev(`h.seen("acct-4")`); await A.ev(`h.forget()`);
+      ok((await mark()) === null && !(await dbs()), "G-7: …a sign-out takes it, and the question with it");
+      signedIn = true;
+    }
     // (Sign out everywhere: from its dialog, the same question)
     signedIn = true; everywhere = []; const e0 = A.loads; await A.send("Page.reload", {}); await settle(A, e0); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
     await put([{ id: "a", rec: {}, got: 1 }]); await answer(false);

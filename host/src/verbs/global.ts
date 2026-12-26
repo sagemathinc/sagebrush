@@ -65,7 +65,7 @@ export function registerGlobalVerbs(t: VerbTable, w: { global: Global; sessions:
       // (what they say of other browsers first, all of it: whose word the rest is hangs on that)
       const vouches = (x: unknown) => (x as { kind?: unknown } | null)?.kind === "browser", l = p.records.map((x, at) => ({ x, at })), rest = l.filter((r) => !vouches(r.x)), first = l.filter((r) => vouches(r.x));
       const got: Gave = { took: [], had: 0, refused: [] };
-      for (let part = [...first, ...rest.splice(0, PART)]; part.length; part = rest.splice(0, PART)) {
+      for (let part = [...first, ...rest.splice(0, PART)]; part.length && !ctx.signal.aborted; part = rest.splice(0, PART)) {
         const g = w.global.add(part.map((r) => r.x), "page");
         got.took.push(...g.took); got.had += g.had; got.refused.push(...g.refused.map((r) => ({ ...r, at: part[r.at].at })));
         if (rest.length) await new Promise<void>((r) => setImmediate(r));

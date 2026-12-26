@@ -78,6 +78,8 @@ export type BoardOptions = {
   person?: Person;
   /** a global thread's next records (global/board.ts), after which `adopt` has it as they make it; false: not kept */
   global?: (thread: string, records: GlobalWrite[], who: Author) => boolean;
+  /** who claimed a global thread, as its records say now (global/board.ts): the one that has it, then the later ones */
+  claims?: (thread: string) => (Claim & { until: number })[];
   /** what a kept proposal's note is now (board/kept.ts) */
   kept?: (p: Post) => { now: { id: string }; replaced: boolean; holds: boolean; /** in the person's own words, not the proposal's */ other: boolean } | undefined;
   /** whether a handle is an agent's that a post in this scope reaches */
@@ -139,6 +141,8 @@ export function openBoard(o: BoardOptions) {
   const listeners: ((id: string) => void)[] = [];
   /** the claims in global threads that turned out to be another agent's, whose began first: each conversation is told */
   const lost = new Map<string, Set<string>>();
+  /** who had a global thread when it was last looked at */
+  const holder = new Map<string, string>();
 
   const known = () => o.known?.() ?? [];
   /** What's given for a post, with every short key the host knows replaced by [key]. (One that's refused for a credential
@@ -199,13 +203,18 @@ export function openBoard(o: BoardOptions) {
     // (masked as it's kept, or it would seem changed every time; the records themselves never change)
     const next = masked({ ...t, posts: t.posts.map((p) => ({ ...p, n: had.get(p.id) ?? ++top })) }, known());
     if (was && !was.untrusted && macOf(was) === macOf(next)) return;
+    // (whose it was before these: another's may have lapsed since the file was written)
+    const mine = holder.get(t.id) ?? was?.claim?.by.conversation;
     save(next);
     seq = Math.max(seq, top);
-    const mine = was?.claim?.by.conversation, c = claimOf(next);
-    if (mine && CHAT_RE.test(mine) && c && c.by.conversation !== mine) lost.set(mine, (lost.get(mine) ?? new Set()).add(t.id)); else if (c) lost.get(c.by.conversation)?.delete(t.id);
+    const c = claimOf(next);
+    const still = !o.claims || o.claims(t.id).some((x) => x.by.conversation === mine);
+    if (mine && CHAT_RE.test(mine) && still && c && c.by.conversation !== mine) lost.set(mine, (lost.get(mine) ?? new Set()).add(t.id)); else if (c) lost.get(c.by.conversation)?.delete(t.id);
   }
   /** Whether what this agent writes in that scope would say a name with a key in it: its own handle, or the group. */
   const named = (who: Author, scope: string) => inName([who.handle, scope], known());
+  /** The place of the last one to come (in a global thread not always its last: one may come late, or from a clock behind). */
+  const newest = (t: Thread) => t.posts.reduce((n, p) => Math.max(n, p.n), 0);
   const convOf = (b: By) => (isPerson(b) ? undefined : b.conversation);
   /** The person's post a thread names, if there is one: its own thread's, never another's id written into a file. */
   const theirs = (t: Thread, p: Post): PersonPost | undefined => { const x = isPerson(p.by) ? o.person?.get(p.id) : undefined; return x?.thread === t.id ? x : undefined; };
@@ -223,7 +232,13 @@ export function openBoard(o: BoardOptions) {
   const scopesFor = (tags: readonly string[] = []) => new Set(["global", "host", ...tags.map((t) => `group:${t}`)]);
   /** A claim that still holds: not lapsed since its agent's last word in the thread. */
   const claimOf = (t: Thread): (Claim & { until: number }) | undefined => {
-    if (!t.claim || t.done) return undefined;
+    if (t.done) return undefined;
+    if (t.scope === "global" && o.claims) {
+      const c = o.claims(t.id)[0];
+      if (c) holder.set(t.id, c.by.conversation);
+      return c && { ...c, by: maskedBy(c.by, known()) };
+    }
+    if (!t.claim) return undefined;
     let last = t.claim.at;
     // (a post renews one that still held; none brings back one that had lapsed)
     for (const p of t.posts) if (convOf(p.by) === t.claim.by.conversation && p.at > last && p.at < last + CLAIM_MS) last = p.at;
@@ -353,7 +368,7 @@ export function openBoard(o: BoardOptions) {
     const next: Thread = { ...t, claim: { by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, at: now() } }, kept = keep(next, [{ kind: "claim", data: {} }], who);
     if (!kept) return no(NOT_KEPT);
     counted(who);
-    return { ok: true, thread: kept, until: now() + CLAIM_MS };
+    return { ok: true, thread: kept, until: claimOf(kept)?.until ?? now() + CLAIM_MS };
   }
 
   /** End a thread, with its result as the last post: by the agent that has it, or the one that started it. */
@@ -430,7 +445,7 @@ export function openBoard(o: BoardOptions) {
     return { ok: true, text: [head(t), ...(first ? [first] : []), ...(skipped > 0 ? [`(${skipped} earlier ${skipped === 1 ? "post" : "posts"}: before: ${JSON.stringify(t.posts[i].id)} lists them)`] : []), ...out].join("\n") };
   }
   /** What a conversation read of a thread itself: not told of again as its next turn starts. */
-  const hasRead = (chat: string, t: Thread) => { const m = read.get(chat) ?? new Map(); m.set(t.id, t.posts[t.posts.length - 1].n); read.set(chat, m); };
+  const hasRead = (chat: string, t: Thread) => { const m = read.get(chat) ?? new Map(); m.set(t.id, newest(t)); read.set(chat, m); };
 
   /** What a turn starts with: what's new on the board for this conversation since the last one that started, or "". */
   function forTurn(chat: string, scopes: Set<string>, handle?: string, open = false, as?: string): string {
@@ -486,12 +501,12 @@ export function openBoard(o: BoardOptions) {
     }
     if (from >= top) return "";
     for (const t of threads.values()) {
-      if (t.posts[t.posts.length - 1].n <= from || !scopes.has(t.scope) || t.untrusted) continue;
+      if (newest(t) <= from || !scopes.has(t.scope) || t.untrusted) continue;
       const after = Math.max(from, read.get(chat)?.get(t.id) ?? 0);
       const fresh = t.posts.filter((p) => p.n > after && !isPerson(p.by) && p.by.conversation !== chat);
       if (!fresh.length) continue;
       const last = fresh[fresh.length - 1], named = mention ? fresh.filter((p) => mention.test(p.text)).pop() : undefined;
-      const mine = t.claim?.by.conversation === chat || t.posts.some((p) => convOf(p.by) === chat);
+      const mine = claimOf(t)?.by.conversation === chat || t.posts.some((p) => convOf(p.by) === chat);
       const show = named ?? last;
       lines.push({ rank: named ? 0 : mine ? 1 : fresh[0] === t.posts[0] ? 2 : 3, at: last.at, text: `${head(t)}\n  ${named ? "names you: " : ""}${fresh.length === 1 ? "" : `${fresh.length} new posts, ${named ? "this one" : "the last"} by `}${nameOf(show.by)}: ${words1(show.text)}` });
     }
@@ -617,7 +632,8 @@ export function openBoard(o: BoardOptions) {
   /** Those that wait for the person (or `all`), the latest first. */
   const proposals = (all = false) => [...threads.values()].filter((t) => !t.untrusted).flatMap((t) => t.posts.filter((p) => p.kind === "proposal" && (all || !p.decided)).map((post) => ({ thread: t, post }))).sort((a, b) => b.post.n - a.post.n);
   function proposal(id: string): R<{ thread: Thread; post: Post }> {
-    for (const t of threads.values()) {
+    // (this host's own threads first: a post from elsewhere may say it has an id of theirs)
+    for (const t of [...threads.values()].sort((a, b) => Number(a.scope === "global") - Number(b.scope === "global"))) {
       const p = t.posts.find((x) => x.id === id);
       if (p) return t.untrusted ? no("that thread's file was changed outside this host, so what was proposed isn't known") : p.kind === "proposal" ? { ok: true, thread: t, post: p } : no("that post isn't a proposal");
     }
@@ -635,9 +651,11 @@ export function openBoard(o: BoardOptions) {
   /** A conversation was removed: its posts stay, its claims end. */
   function forget(chat: string) {
     for (const t of [...threads.values()]) {
-      if (t.untrusted || t.done || t.claim?.by.conversation !== chat) continue;
+      if (t.untrusted || t.done) continue;
+      // (one that another agent's came before, too: it would have the thread once that lapses)
+      if (t.scope === "global") { if ((o.claims?.(t.id) ?? (t.claim ? [t.claim] : [])).some((c) => c.by.conversation === chat)) o.global?.(t.id, [{ kind: "claim", data: { release: true } }], { conversation: chat }); continue; }
+      if (t.claim?.by.conversation !== chat) continue;
       const { claim: _c, ...rest } = t;
-      if (t.scope === "global") { o.global?.(t.id, [{ kind: "claim", data: { release: true } }], { conversation: chat }); continue; }
       try { save(rest); } catch (e) { log(`[board] ${t.id}: its claim couldn't be ended (${(e as Error).message}); it lapses`); }
     }
     for (const m of [given, postsBy, alerted, read, marks, lost]) m.delete(chat);

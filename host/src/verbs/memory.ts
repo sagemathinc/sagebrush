@@ -130,7 +130,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: stri
       return { notes: o.notes as unknown[], confirmed: bool(o, "confirmed") === true, entry: o.entry === undefined ? undefined : str(o, "entry", { max: 40 }) };
     },
     // (that a file's marks are the person's word only they say, on a device of theirs)
-    handler: (p, ctx) => { if (p.confirmed) deviceOf(ctx); return mem.importNotes(p.notes, { confirmed: p.confirmed, ...(p.entry === undefined ? {} : { entry: p.entry }) }); },
+    handler: (p, ctx) => { if (p.confirmed) deviceOf(ctx); return mem.importNotes(p.notes, { confirmed: p.confirmed, signal: ctx.signal, ...(p.entry === undefined ? {} : { entry: p.entry }) }); },
   });
   t.register({
     name: "memory.confirm",
@@ -142,13 +142,14 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: stri
     },
     handler: async (l, ctx) => {
       deviceOf(ctx);
-      const confirmed: string[] = [], no: { at: number; why: string }[] = [], breath = breather();
+      const confirmed: string[] = [], no: { at: number; why: string }[] = [], breath = breather(0);
       const one = ({ id, version }: { id: string; version: number }, at: number) => {
         try { if (!version) refused("version: the note as you were shown it"); asRead(id, version); } catch (e) { no.push({ at, why: (e as Error).message }); return; }
         const r = mem.change(id, mem.get(id)?.kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" });
         if (r.ok) confirmed.push(id); else no.push({ at, why: r.why });
       };
-      for (const [at, x] of l.entries()) { one(x, at); await breath(); }
+      // (whoever asked has gone: what isn't confirmed yet waits for them)
+      for (const [at, x] of l.entries()) { if (ctx.signal.aborted) break; one(x, at); await breath(); }
       return { confirmed, refused: no };
     },
   });

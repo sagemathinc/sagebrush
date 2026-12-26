@@ -37,6 +37,9 @@ export async function signKey(): Promise<SignKey> {
   const { privateKey, publicKey } = pair, key = b64url(new Uint8Array(await crypto.subtle.exportKey("raw", publicKey)));
   return { key, sign: async (text) => { over(); return b64url(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, new TextEncoder().encode(text)))); } };
 }
+/** The key kept here goes: the next use makes another. (What it signed and the person said to delete is nobody's then, should
+ *  a host still have it.) */
+export const dropSignKey = () => inKeys((s) => req(s.delete(ID)));
 /** Whether `sig` is `key`'s over `text`. */
 export async function signedBy(key: string, sig: string, text: string): Promise<boolean> {
   try {

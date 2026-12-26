@@ -42,9 +42,10 @@ export const NOTE_SOFT = 4000, RATE_SOFT = 30, RATE_HARD = 120, SCOPE_SOFT = 500
 const LOG_MAX = 2000, LOG_BYTES = 4 * 1024 * 1024, EDITS_MAX = 20;
 /** Work on many notes, this long at a time: `await breath()` after each lets the host do what else waits. */
 const BREATH_MS = 25;
-export function breather(): () => Promise<void> {
-  let until = performance.now() + BREATH_MS;
-  return async () => { if (performance.now() < until) return; await new Promise<void>((r) => setImmediate(r)); until = performance.now() + BREATH_MS; };
+/** (0: after each one, so that a call whose caller has gone is seen to have ended) */
+export function breather(ms = BREATH_MS): () => Promise<void> {
+  let until = performance.now() + ms;
+  return async () => { if (performance.now() < until) return; await new Promise<void>((r) => setImmediate(r)); until = performance.now() + ms; };
 }
 /** notes kept at most (an agent's write past it is refused; the person's too, past NOTES_MAX + 1000) */
 export const NOTES_MAX = 5000;
@@ -522,14 +523,16 @@ export function openMemory(o: MemoryOptions) {
    *  that is what they said and it waits). All that were made are undone (put away) by one undo; `entry`: they go on with
    *  an upload whose earlier part had that one. A note for every host is confirmed in the page, never by one host. */
   let importing: Promise<unknown> = Promise.resolve();
-  function importNotes(list: unknown[], opts: { confirmed?: boolean; entry?: string } = {}): Promise<Imported> {
+  /** signal: whoever asked has gone: no more of them are made, and what was made is one upload in the log, to be undone or
+   *  gone on with. */
+  function importNotes(list: unknown[], opts: { confirmed?: boolean; entry?: string; signal?: AbortSignal } = {}): Promise<Imported> {
     // (one after another, so two of them never keep the same note twice)
     const r = importing.then(() => importPart(list, opts));
     importing = r.catch(() => {});
     return r;
   }
-  async function importPart(list: unknown[], opts: { confirmed?: boolean; entry?: string }): Promise<Imported> {
-    const breath = breather();
+  async function importPart(list: unknown[], opts: { confirmed?: boolean; entry?: string; signal?: AbortSignal }): Promise<Imported> {
+    const breath = breather(opts.signal ? 0 : undefined);
     const made: Note[] = [], refused: { at: number; why: string }[] = [], there = new Map<string, Note[]>();
     const put = (n: Note) => { const k = lineKey(n), l = there.get(k); if (l) l.push(n); else there.set(k, [n]); };
     const kn = known();
@@ -559,7 +562,7 @@ export function openMemory(o: MemoryOptions) {
       try { save(n); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
       made.push(n); put(n); held[count]++; if (own) confirmed++; if (i !== x) hits++;
     };
-    for (const [at, x] of list.slice(0, IMPORT_MAX).entries()) { one(x, at); await breath(); }
+    for (const [at, x] of list.slice(0, IMPORT_MAX).entries()) { if (opts.signal?.aborted) break; one(x, at); await breath(); }
     for (let at = IMPORT_MAX; at < list.length; at++) refused.push({ at, why: `at most ${IMPORT_MAX} notes at a time` });
     const was = opts.entry === undefined ? undefined : history.find((e) => e.id === opts.entry && e.action === "import" && !e.undone);
     let entry = was?.id;

@@ -72,6 +72,18 @@ d.answer = async () => ({ error: { code: -32602, message: "refused" } });
 hosts = [d.r]; two.sync(); c.said.length = 0; c.tell("t1"); await sleep(20);
 ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.state.size === 0, "one that's forgotten: its board is gone, and nothing listens to it", c.said);
 
+// (more posts of the person's than one answer holds)
+{
+  const m = computer("m"), all1 = Array.from({ length: 2500 }, (_, i) => ({ id: `p${i}`, thread: `t${i}`, holds: true })), asked = [];
+  let gone = 0;
+  m.answer = async (name, p) => { if (name !== "board.mine") return; asked.push(p?.after ?? ""); const at = p?.after === undefined ? 0 : all1.findIndex((x) => x.id === p.after) + 1; if (p?.after !== undefined && (!at || gone-- > 0)) return { error: { code: -32602, message: "after: it isn't listed any more: ask from the start" } }; return { result: { posts: all1.slice(at, at + 1000), more: all1.length > at + 1000, trouble: null, limit: "L" } }; };
+  const b4 = openBoards({ hosts: () => [m.r], link: () => m.link, open: async () => false, changed: () => {} });
+  b4.sync(); m.on(); await sleep(40);
+  ok(b4.get("m").mine.length === 2500 && asked.join() === ",p999,p1999", "2,500 posts of the person's: every page of them is read", [b4.get("m").mine.length, asked]);
+  gone = 1; asked.length = 0; m.posts = [{ id: "p1", by: { person: true } }]; m.tell("t1"); await sleep(40);
+  ok(b4.get("m").mine.length === 2500 && asked.join() === ",p999,,p999,p1999", "…as one of them changes too, and from the start when a page can't go on", [b4.get("m").mine.length, asked]);
+}
+
 // (the page's own board for every host, and a computer that has its threads too)
 {
   const g = computer("global"), e = computer("e"), its = { global: g, e }, mine = new Set(["t5"]);

@@ -80,13 +80,29 @@ export function openBoards(o: BoardsOptions) {
     if (a.closed || a.timeout) return { no: `No answer from ${r.name}.`, unsure: true };
     return { ok: own(host, a.result) as T };
   }
+  /** The person's own posts on one computer's board, every page of them, as one answer. (A page that can't go on, as its
+   *  last post left the list meanwhile: read from the start again.) */
+  async function mineOf(ask: (params: object) => Promise<any>): Promise<any> {
+    for (let from = 0; ; from++) {
+      const posts = new Map<string, Post>();
+      for (let r = await ask({}); ; ) {
+        if (r.error && posts.size && from < 3) break;
+        if (!r.result) return r;
+        const had = posts.size, l = r.result.posts as Post[];
+        for (const p of l) posts.set(p.id, p);
+        // (at most what a host can hold of them)
+        if (r.result.more !== true || posts.size === had || posts.size > 25_000) return { ...r, result: { ...r.result, posts: [...posts.values()] } };
+        r = await ask({ after: l.at(-1)!.id });
+      }
+    }
+  }
   async function load(id: string) {
     const b = boards.get(id), l = o.hosts()?.find((x) => x.id === id);
     if (!b || !l) return;
     const c = o.link(l).client;
     if (!c) return;
     clearTimeout(retry.get(id)?.timer); late.delete(id);
-    const [open, mine, rules] = await Promise.all([c.call("board.list", { max: PAGE }), c.call("board.mine", {}), c.call("board.proposals", { max: PAGE })]);
+    const [open, mine, rules] = await Promise.all([c.call("board.list", { max: PAGE }), mineOf((p) => c.call("board.mine", p)), c.call("board.proposals", { max: PAGE })]);
     if (boards.get(id) !== b) return;
     if (open.error?.code === NO_METHOD) { b.has = false; b.loaded = true; o.changed(id); return; }
     const why = [open, mine, rules].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
@@ -112,9 +128,9 @@ export function openBoards(o: BoardsOptions) {
     const t = r.ok.thread, new1 = r.ok.posts;
     if (t.state === "open" || t.state === "claimed") b.threads.set(t.id, t); else b.threads.delete(t.id);
     const mine = b.mine.some((x) => x.thread === thread) || isPerson(t.by) || new1.some((x) => isPerson(x.by)), rules = b.proposals.some((x) => x.thread.id === thread) || new1.some((x) => x.kind === "proposal");
-    const [m, p] = await Promise.all([mine ? call(id, "board.mine") : null, rules ? call(id, "board.proposals", { max: PAGE }) : null]);
+    const [m, p] = await Promise.all([mine ? mineOf(async (p) => { const r = await call(id, "board.mine", p); return "ok" in r ? { result: r.ok } : { error: r.no }; }) : null, rules ? call(id, "board.proposals", { max: PAGE }) : null]);
     if (boards.get(id) !== b) return;
-    if (m && "ok" in m) { b.mine = m.ok.posts; b.trouble = m.ok.trouble; }
+    if (m?.result) { b.mine = m.result.posts; b.trouble = m.result.trouble; }
     if (p && "ok" in p) b.proposals = p.ok.proposals;
     o.changed(id, thread);
   }

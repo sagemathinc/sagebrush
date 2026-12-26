@@ -214,7 +214,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     handler: (p, ctx) => {
       const by = deviceOf(ctx), { thread, post } = taken(board.proposal(p.post)), was = post.decided;
       if (thread.scope === "global") refused(PAGE_ONLY);
-      let k = keptNote(noted, post), note = k?.note;
+      let k = keptNote(noted, post, thread.id), note = k?.note;
       // (kept before: what it was kept as comes back, so that is what they must have read. A note made just before a stop,
       //  its thread not yet saying so, is in force already: this only writes that down)
       if (p.keep) same(p.seen, note && (was || note.archived) ? k!.words : keepable(post.text));
@@ -236,7 +236,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         if (!text) refused("a decision needs a text");
         if (p.text === undefined && text.length > KEEP_MAX) refused(`it has ${text.length.toLocaleString("en-US")} characters, and your decisions share the room there is in what every agent is given: keep it in your own words, in at most some ${KEEP_MAX.toLocaleString("en-US")}`);
         // (its line is the first words; all of it, and where it's from, are the note's text)
-        const first = headOf(text), made = w.memory.write({ kind: "decision", scope: thread.scope, description: first, body: `${first !== text ? `${text}\n\n` : ""}${FROM(post.id)} thread ${thread.id}, proposed by ${nameOf(post.by)}.)` }, { by: "person" });
+        const first = headOf(text), made = w.memory.write({ kind: "decision", scope: thread.scope, description: first, body: `${first !== text ? `${text}\n\n` : ""}${FROM(post.id, thread.id)} proposed by ${nameOf(post.by)}.)` }, { by: "person" });
         if (!made.ok) {
           // (a note with the same first words: whose it is decides what the person can do about it)
           const id = /^that's already kept as ([^\s;]+);/.exec(made.why)?.[1], n = id === undefined ? undefined : w.memory.get(id);

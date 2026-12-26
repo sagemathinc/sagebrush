@@ -471,6 +471,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const acting = new WeakSet<HTMLElement>();
   /** The posts whose change is on its way: drawn again meanwhile (the thread left and opened again), such a one can't be
    *  changed, as its words would go with the draft of those being saved. */
+  /** Which post a call is about: for every host's board with its thread, as posts from elsewhere may share an id. */
+  const one = (p: Pane, x: Post) => ({ post: x.id, ...(p.host === EVERY ? { thread: p.id } : {}) });
   const saving = new Set<string>(), busy = (p: Pane, x: Post) => saving.has(`${p.host}/${p.id}/${x.id}`);
   const waiting = () => el("p", "seen", { role: "status" }, "What you did here is being saved…");
   function card(p: Pane, x: Post): HTMLElement {
@@ -511,7 +513,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (x.text === "" && x.doubt && !x.thread) { c.append(el("div", "by", {}, el("b", "", {}, "Marked as yours"), time(x.at, when(x.at))), el("p", "seen", {}, `${host} has no such post of yours, so no agent follows it.`)); return c; }
     const kind = x.doubt ? "is this yours?" : x.ended ? (x.ended.how === "done" ? "ended: you marked the thread done" : `withdrawn ${when(x.ended.at)}`) : !x.holds ? "ended: its date has passed" : "instruction";
     const by = el("div", "by", {}, el("span", "", {}, el("b", "", {}, "You"), ` · ${kind} · ${forWhom(host, x.scope!, x.to).replace(/^for /, "")}${x.until && x.holds ? ` · until ${day(x.until)}` : ""}`), el("span", "grow"));
-    if (x.holds && !busy(p, x)) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { post: x.id }, () => "Withdrawn. Agents that had it are told.")), button("Edit", () => edit(p, x, c)));
+    if (x.holds && !busy(p, x)) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { ...one(p, x) }, () => "Withdrawn. Agents that had it are told.")), button("Edit", () => edit(p, x, c)));
     // (one to say yes or no to: its words as they are, whole, never as Markdown, which can leave some out)
     const asks = !!x.doubt || (!!x.unpaired && !!x.holds), reads = x.reads ?? x.text;
     c.append(by, asks ? el("div", "text words", {}, reads) : quote(x.text, "text"));
@@ -520,20 +522,20 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (x.doubt) {
       // (the host can't vouch for it: the person says whose it is, one at a time, never all at once)
       c.append(el("p", "ask", {}, `${host} can't be sure you wrote this as it stands, so no agent follows it.${x.ended ? ` It's marked as ${x.ended.how === "done" ? "ended with its thread" : "withdrawn"} on ${day(x.ended.at)}.` : ""}`),
-        el("div", "acts", {}, button(x.ended ? "It's mine, and it stays ended" : "It's mine: keep it", () => act(p, c, "board.keep", { post: x.id, seen: x.text }), "btn primary"), x.ended ? button("It's mine, and it holds again", () => act(p, c, "board.keep", { post: x.id, again: true, seen: x.text })) : null, x.ended ? null : button("Withdraw it", () => act(p, c, "board.withdraw", { post: x.id }))));
+        el("div", "acts", {}, button(x.ended ? "It's mine, and it stays ended" : "It's mine: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn primary"), x.ended ? button("It's mine, and it holds again", () => act(p, c, "board.keep", { ...one(p, x), again: true, seen: x.text })) : null, x.ended ? null : button("Withdraw it", () => act(p, c, "board.withdraw", { ...one(p, x) }))));
       return c;
     }
-    if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this computer. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { post: x.id, seen: x.text }), "btn")));
+    if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this computer. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
     const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has had it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has it" : `all ${x.seen.of} agents have it`) : `${x.seen.n} of ${x.seen.of} agents have it; the others get it as their next turn starts`);
     const foot = el("div", "seen", {}, el("span", "", { title: exactly(x.at) }, `Posted ${when(x.at)}${x.changed && x.changed.at !== x.at ? `, changed ${when(x.changed.at)}` : ""}${seen ? ` · ${seen}` : ""}`));
     c.append(foot);
     if (x.holds && x.seen && x.seen.n < x.seen.of) foot.append(el("span", "grow"), button("Wake them now…", async (b) => {
       b.disabled = true;
-      const r = await boards.call<{ wakes: number }>(p.host, "board.reach", { post: x.id });
+      const r = await boards.call<{ wakes: number }>(p.host, "board.reach", { ...one(p, x) });
       b.disabled = false;
       if (!("ok" in r)) { o.toast(r.no, 4000); return; }
       if (!r.ok.wakes) { o.toast("The others were woken with it already, or weren't active this week: each gets it as its next turn starts.", 5000); return; }
-      const ask = el("div", "acts", {}, el("span", "", {}, `${plural(r.ok.wakes, "agent starts", "agents start")} a turn with it now.`), button(`Wake ${plural(r.ok.wakes, "agent")}`, () => act(p, c, "board.wake", { post: x.id }, (k) => `${woke(k)}.`), "btn primary"), button("Not now", () => { p.editing.delete(x.id); ask.remove(); }));
+      const ask = el("div", "acts", {}, el("span", "", {}, `${plural(r.ok.wakes, "agent starts", "agents start")} a turn with it now.`), button(`Wake ${plural(r.ok.wakes, "agent")}`, () => act(p, c, "board.wake", { ...one(p, x) }, (k) => `${woke(k)}.`), "btn primary"), button("Not now", () => { p.editing.delete(x.id); ask.remove(); }));
       c.querySelector(".acts")?.remove(); c.append(ask); p.editing.add(x.id);
       ask.querySelector("button")!.focus();
     }, "link"));
@@ -575,7 +577,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (!Object.keys(what).length) { stop(); return; }
       let now = undefined as Post | undefined;
       await act(p, c, async () => {
-        const call = (w: object) => boards.call(p.host, "board.edit", { post: x.id, ...w }), { text: mine, ...rest } = what;
+        const call = (w: object) => boards.call(p.host, "board.edit", { ...one(p, x), ...w }), { text: mine, ...rest } = what;
         if (mine === undefined) return call(rest);
         const r = await call({ ...what, seen: x.text });
         if ("ok" in r || r.unsure) return r;
@@ -615,8 +617,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     //  (also once it's dropped, or its note archived: they are what keeping it again brings back)
     const words = d?.words && d.words !== keeps && ((d.how === "kept" && d.holds) || (!!d.note && d.now === d.note)) ? d.words : null;
     const c = el("article", `rule${d ? " settled" : ""}`, { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, words ? `Rule in your words, after one suggested by ${nameOf(x.by)}` : `Rule suggested by ${nameOf(x.by)}`), el("span", "", {}, !d ? "not in force" : d.how === "kept" && d.holds ? (d.noRoom ? "in force, but not given" : "in force") : "not in force"), time(x.at, when(x.at))), el("div", "text", {}, words ?? keeps));
-    const keep = (text?: string) => act(p, c, "board.decide", { post: x.id, keep: true, ...(text === undefined ? { seen: words ?? keeps } : { text }) }, (r) => (draft(key, ""), r.post?.decided?.noRoom ? "Kept, but there's no room left for it in what agents are given: they only find it by searching memory." : r.warn ? `Kept. ${also(r)}.` : `Kept: ${all} is given it.`));
-    const drop = () => act(p, c, "board.decide", { post: x.id, keep: false }, () => (d?.how === "kept" ? "Dropped: agents no longer follow it." : "Dropped."));
+    const keep = (text?: string) => act(p, c, "board.decide", { ...one(p, x), keep: true, ...(text === undefined ? { seen: words ?? keeps } : { text }) }, (r) => (draft(key, ""), r.post?.decided?.noRoom ? "Kept, but there's no room left for it in what agents are given: they only find it by searching memory." : r.warn ? `Kept. ${also(r)}.` : `Kept: ${all} is given it.`));
+    const drop = () => act(p, c, "board.decide", { ...one(p, x), keep: false }, () => (d?.how === "kept" ? "Dropped: agents no longer follow it." : "Dropped."));
     const acts = (...bs: (HTMLElement | string)[]) => el("div", "acts", {}, ...bs);
     function own(focus = true) {
       p.editing.add(x.id);

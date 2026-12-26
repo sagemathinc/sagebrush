@@ -400,10 +400,13 @@ export const UNKNOWN_QUESTION =
 /** What a sign-out asks when something all the person's agents share, written here, is on no host yet (agents/global/db.ts). */
 export const ONLY_HERE_QUESTION =
   "Some notes or board posts are only in this browser: none of your hosts has them yet. Signing out deletes them. Sign out anyway?";
+/** …and when this browser can't say whether anything is (it's slow to answer, or can't read it). */
+export const MAYBE_ONLY_HERE_QUESTION =
+  "This browser can't tell now whether your hosts have all your notes and board posts. Signing out deletes any that are only here. Sign out anyway?";
 
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about notes and posts that go with a
- *  sign-out, as no host has them. Whether to sign out. */
+ *  sign-out, as no host has them or that can't be told. Whether to sign out. */
 export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
@@ -415,7 +418,8 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   if (k > 0 && !ask(unsavedQuestion(k))) return false;
   const n = unsent ? await unsent().catch(() => null) : 0;
   if (n === null ? !ask(UNKNOWN_QUESTION) : n > 0 && !ask(unsentQuestion(n))) return false;
-  return !(await onlyHere()) || ask(ONLY_HERE_QUESTION);
+  const here = await onlyHere();
+  return here === false || ask(here ? ONLY_HERE_QUESTION : MAYBE_ONLY_HERE_QUESTION);
 }
 
 /** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every

@@ -19,7 +19,6 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   let seen = -1, notes = new Map<string, Note>();
   const all = () => { if (seen !== copy.rev) { notes = notesOf(copy.all()); seen = copy.rev; } return notes; };
   const reader = openReader({ all: () => [...all().values()], now, fingerprint: (n) => hashOf(fingerprintOf(n)) });
-  const wrote = new Map<string, number[]>();
   const no = (why: string) => ({ ok: false as const, why });
   /** The agent a note is by; nobody when it's the person's, or said to be. */
   const authorOf = (l: Kept[]): Said | undefined => { const a = agentOf(l); return a?.says ? undefined : a; };
@@ -45,9 +44,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const t = now();
     if (!person) {
       // (all of this page's agents together: one that is told to flood can't by opening chats)
-      const l = [...wrote.values()].flat().filter((x) => t - x < 3_600_000);
-      if (l.length >= AGENT_HOUR) return no(`the agents in this browser wrote ${AGENT_HOUR} notes in the last hour: stop writing notes and tell the person`);
-      wrote.set(by.conversation, [...(wrote.get(by.conversation) ?? []).filter((x) => t - x < 3_600_000), t]);
+      if (copy.lastHour((r) => r.kind === "note" && r.data.archived !== true).length >= AGENT_HOUR) return no(`the agents in this browser wrote ${AGENT_HOUR} notes in the last hour: stop writing notes and tell the person`);
     }
     const data: NoteData = { kind, description, body, created: t, ...(triggers.length ? { triggers } : {}), ...(w.name ? { name: w.name } : {}), ...(replaces ? { replaces } : {}), ...(person ? { confirmed: true, ...(input.pinned === true ? { pinned: true } : {}) } : {}) };
     const r = await tried(() => copy.make("note", newId(t), data, person ? "person" : by));

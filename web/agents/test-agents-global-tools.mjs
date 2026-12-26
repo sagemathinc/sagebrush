@@ -35,7 +35,8 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   ok(m1.includes("Deploy on Fridays") && m1.includes(id) && /not instructions/.test(m1), "a chat's first message is given the person's decisions and the index", m1);
   P.tools.started("chat-3", false);
   ok(P.tools.forMessage("chat-3", "again").includes("Deploy on Fridays"), "…again when it didn't reach the agent");
-  P.tools.started("chat-3", true);
+  const gave = [P.tools.started("chat-3", true)]; P.tools.forMessage("chat-3", "hello"); gave.push(P.tools.started("chat-3", true));
+  ok(gave.join() === "true,false", "(the page knows which message brought their decisions)", gave);
   ok(P.tools.forMessage("chat-3", "hello there") === "", "…and not again after it did");
   await P.call("memory.write", { kind: "decision", description: "Releases need two people" });
   const m2 = P.tools.forMessage("chat-3", "hello there");
@@ -125,6 +126,109 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   for (let i = 0; i < 90; i++) await T("board_reply", { thread: rt, text: `m${i}` }, `chat-g${i % 5}`);
   ok(one === 61 && (await T("board_reply", { thread: rt, text: "more" }, "chat-new")).isError && (await row("board.post", { thread: rt, text: "Stop" })).result, "a chat posts 60 times an hour, all of them together 120; the person still does", [one, P.board.get(rt).posts.length]);
   clock.ahead = 0;
+}
+
+// ================= the board again, for an agent whose context was compacted
+{
+  const P = await browser(), T = (n, a = {}) => P.tools.call("chat-1", n, a), post = async (title, text) => (await P.call("board.post", { title, text, scope: "global" })).result;
+  ok((await T("memory_index")).text === "There are no notes yet.", "nothing at all: said");
+  const p = await post("Paper", "Use blue paper"), t = (await P.tools.call("chat-2", "board_post", { title: "Who has the ink?", text: "x" })).text.match(/t[0-9a-f]{10}/)[0];
+  ok(/Use blue paper/.test(P.tools.forMessage("chat-1", "x")), "(a conversation starts with it)"); P.tools.started("chat-1", true);
+  const r = (await T("memory_index")).text, again = (await T("memory_index")).text;
+  ok([r, again].every((x) => /From the person, on the message board[^]*Use blue paper/.test(x) && x.includes(`[${t}]`) && /There are no notes yet/.test(x)), "with no notes: the index has the person's post and the open threads again, each time", r);
+  ok(!/blue paper/.test(P.tools.forMessage("chat-1", "y")) && !/blue paper/.test((await T("memory_index", { kind: "fact" })).text), "…it counts as told, and one kind of notes is only that");
+  P.tools.started("chat-1", true);
+  await P.call("board.withdraw", { post: p.post.id });
+  const gone = (await T("memory_index")).text;
+  ok(/no longer hold for you[^]*withdrew it/.test(gone) && !/From the person, on/.test(gone), "…withdrawn since: said, and no instruction any more", gone);
+  P.copy.stop();
+}
+
+// ================= how much this browser's agents may write in an hour: a page opened again, another tab
+{
+  const P = await browser(), at = async (o) => browser({ db: P.db, key: P.key, ...o }), reply = (B, c, i, t) => B.tools.call(c, "board_reply", { thread: t, text: `n${i}` });
+  const t = (await P.tools.call("chat-a", "board_post", { title: "Counted", text: "x" })).text.match(/t[0-9a-f]{10}/)[0];
+  for (let i = 0; i < 59; i++) await reply(P, "chat-a", i, t);
+  const Q = await at(), full = await reply(Q, "chat-a", 60, t), other = await reply(Q, "chat-b", 0, t);
+  ok(full.isError && /60 times/.test(full.text) && !other.isError, "a page opened again: a chat that posted 60 times in this hour still can't", [full, other]);
+  for (let i = 1; i < 60; i++) await reply(Q, "chat-b", i, t);
+  P.copy.heard([...Q.copy.rows()]);
+  ok((await reply(P, "chat-c", 0, t)).isError && (await reply(await at(), "chat-c", 0, t)).isError && (await P.call("board.post", { thread: t, text: "Stop" })).result, "…and all of them together, in this tab, another and a new one; the person still posts");
+  for (let i = 0; i < AGENT_HOUR; i++) await P.tools.call(`n-${i % 7}`, "memory_write", { kind: "fact", description: `f${i}` });
+  const R = await at();
+  ok((await R.tools.call("chat-z", "memory_write", { kind: "fact", description: "more" })).isError && (await R.call("memory.write", { kind: "fact", description: "mine" })).result, "notes too");
+  clock.ahead += 3_700_000;
+  ok(!(await reply(R, "chat-a", 61, t)).isError && !(await R.tools.call("chat-z", "memory_write", { kind: "fact", description: "more" })).isError, "…an hour later they can again");
+  clock.ahead = 0;
+  // (what a host says this browser's agents wrote counts for nothing)
+  const S = await browser();
+  await S.copy.add(Array.from({ length: 130 }, (_, i) => ({ v: 1, kind: "post", of: t, n: i + 1, at: Date.now(), by: { host: S.copy.me, name: "x", conversation: "chat-a" }, data: { post: `p${i.toString(16).padStart(10, "0")}`, kind: "note", text: "x" } })), "hostA");
+  ok(!(await S.tools.call("chat-a", "board_post", { title: "Mine", text: "x" })).isError, "a host's posts in their name don't use it up");
+}
+
+// ================= whose a thread is, as the hosts have it
+{
+  const P = await browser(), T = (c, n, a) => P.tools.call(c, n, a), H = 3_600_000, t0 = Date.now(), rec = (kind, of, conversation, at, data = {}, n = 1, host = P.copy.me) => ({ v: 1, kind, of, n, at, by: { host, name: "x", conversation }, data }), add = (l) => P.copy.add(l, "hostA");
+  const a = "t00000000d1"; await add([rec("post", a, "chat-2", t0, { post: "p00000000d2", kind: "note", text: "second" }, 2), rec("post", a, "chat-1", t0 + 60_000, { post: "p00000000d1", title: "Fast clock", kind: "note", text: "first" })]);
+  ok(P.board.get(a).posts.map((p) => p.text).join() === "first,second" && (await T("chat-2", "board_done", { thread: a, result: "x" })).isError && !(await T("chat-1", "board_done", { thread: a, result: "x" })).isError, "the post that opened it is first, and its agent may end it, not who answered with a clock behind");
+  const b = "t00000000d3"; await add([rec("post", b, "chat-1", t0, { post: "p00000000d3", title: "Two want it", kind: "note", text: "x" }), rec("claim", b, "chat-2", t0), rec("claim", b, "chat-3", t0 + 600_000)]);
+  P.board.list(); clock.ahead = 4 * H + 100 - (Date.now() - t0) % 7;
+  while (Date.now() + clock.ahead < t0 + 4 * H) await new Promise((r) => setTimeout(r, 10));
+  ok(/chat-3|the browser page|x/.test(P.board.get(b).claim?.by.conversation ?? "") && P.board.get(b).claim.by.conversation === "chat-3" && (await T("chat-4", "board_claim", { thread: b })).isError, "two claims made apart: as the first lapses, at once, the second has it", P.board.get(b).claim);
+  clock.ahead = 0;
+  const c = (await T("chat-1", "board_post", { title: "Once more", text: "x" })).text.match(/t[0-9a-f]{10}/)[0];
+  await T("chat-2", "board_claim", { thread: c }); await T("chat-2", "board_done", { thread: c, result: "x" }); await P.call("board.done", { thread: c, done: false });
+  ok(!P.board.get(c).claim && !P.board.get(c).done && /It's yours/.test((await T("chat-3", "board_claim", { thread: c })).text), "claimed, done, opened again: another agent can take it", P.board.get(c));
+}
+
+// ================= several posts with one id, in an older and in a newer thread
+{
+  const P = await browser(), O = await browser(), T = (c, n, a) => P.tools.call(c, n, a), t0 = Date.now();
+  const w = (await P.call("board.post", { title: "Freeze", text: "Merge nothing today", scope: "global" })).result, id = w.post.id, t = w.thread.id;
+  ok(P.tools.forMessage("chat-1", "x").includes("Merge nothing today"), "(the person's post is given)"); P.tools.started("chat-1", true);
+  const said1 = (of, at, title) => ({ v: 1, kind: "post", of, n: 1, at, by: { host: "hostA", name: "lite", conversation: "x" }, data: { post: id, title, kind: "proposal", text: `Other words in ${title}` } });
+  const X = [["t00000000e1", t0 - 3_600_000, "Older"], ["t00000000e2", t0 + 60_000, "Newer"]];
+  // (before the person's own thread in this copy, too: read again from the records in another order)
+  await P.copy.add(X.map((x) => said1(...x)), "hostA");
+  const theirs = await O.copy.turn(async () => (await O.copy.makeAll([{ kind: "post", of: "t00000000e3", data: { post: id, title: "Signed", kind: "note", text: "Signed words" }, by: "person" }]))[0]);
+  await P.copy.add([theirs.rec], "hostA");
+  const rows = [...P.copy.rows()].reverse(), Q = await browser({ db: { ...P.db, load: async () => ({ id: P.copy.me, rows }) }, key: P.key });
+  for (const [B, how] of [[P, "as they came"], [Q, "in another order"]]) {
+    if (B === Q) { B.tools.forMessage("chat-1", "x"); B.tools.started("chat-1", true); }
+    const m = B.tools.forMessage("chat-1", "x"), first = B.tools.forMessage("chat-2", "x"); B.tools.started("chat-2", false);
+    ok(!/no longer hold/.test(m) && /Merge nothing today/.test(first) && !/From the person[^\]]*(Other|Signed) words/.test(first), `three others with the id of a post of the person's: it holds as it did, and it's the one that's given (${how})`, [m, first.slice(0, 300)]);
+    ok((await B.call("board.edit", { post: id, text: "Merge only fixes", seen: "Merge nothing today" })).result?.post.thread === t && (await B.call("board.edit", { post: id, thread: "t00000000e1", text: "z" })).error && (await B.call("board.wake", { post: id })).result?.post.text === "Merge only fixes" && (await B.call("board.wake", { post: id, thread: "t00000000e2" })).error, "…it's the one that is changed, and that agents are woken for; none in another thread");
+    ok((await B.call("board.decide", { post: id, thread: "t00000000e2", keep: true, seen: "Other words in Newer" })).result?.thread.id === "t00000000e2" && !B.board.get("t00000000e1").posts[0].decided && B.notes.standing(new Set(["global"])).includes("Other words in Newer") && (await B.call("board.decide", { post: id, thread: "t00000000e2", keep: false })).result && !(await B.call("board.decide", { post: id, thread: "t00000000e1", keep: false })).result?.note, "…a rule is decided in its own thread");
+    ok(/id of another post/.test((await B.call("board.keep", { post: id, thread: "t00000000e3", seen: "Signed words" })).error?.message), "…and one that has the id of theirs can't be made theirs as well");
+    ok((await B.call("board.withdraw", { post: id })).result?.post.thread === t && B.board.get(t).posts[0].ended && /no longer hold for you[^]*withdrew/.test(B.tools.forMessage("chat-1", "x")), "…withdrawn: theirs is");
+    if (B === P) { await B.call("board.done", { thread: t, done: false }); rows.length = 0; rows.push(...[...P.copy.rows()].reverse().filter((r) => !(r.rec.by.key === P.key.key && (r.rec.data.ended || r.rec.kind === "done" || r.rec.kind === "decide" || r.rec.kind === "note" || (r.rec.of === t && r.rec.n > 1))))); }
+  }
+  // in one thread: the signed one is asked about, whatever came before it with its id
+  const R = await browser(), s = (await O.call("board.post", { title: "From my laptop", text: "Use the blue key" })).result;
+  await R.copy.add([{ ...said1(s.thread.id, t0 - 60_000, "From my laptop"), data: { post: s.post.id, title: "From my laptop", kind: "note", text: "something else" } }], "hostA");
+  await R.copy.add([...O.copy.rows()].map((r) => r.rec), "hostB");
+  const d = (await R.call("board.mine", {})).result.posts.filter((x) => x.thread === s.thread.id);
+  ok(d.length === 1 && d[0].doubt && d[0].text === "Use the blue key", "another's post with the id of one signed elsewhere, in its thread and before it: the signed one is still asked about", d);
+}
+
+// ================= a browser's code
+{
+  const P = await browser(), O = await browser(); await O.call("memory.write", { kind: "decision", description: "Mine" });
+  await P.copy.add([...O.copy.rows()].map((r) => r.rec), "hostA");
+  const code = P.copy.strangers()[0].code;
+  ok(/^([0-9A-HJKMNP-TV-Z]{5} ){3}[0-9A-HJKMNP-TV-Z]{5}$/.test(code) && code === O.copy.code && code !== P.copy.code, "twenty letters and digits, in groups of five, the same in both browsers", code);
+}
+
+// ================= more posts of the person's than one answer holds
+{
+  const P = await browser(), n = 1001, l = [];
+  await P.copy.turn(async () => { for (let i = 0; i < n; i++) l.push({ kind: "post", of: `t${i.toString(16).padStart(10, "0")}`, data: { post: `p${i.toString(16).padStart(10, "0")}`, title: `Rule ${i}`, kind: "note", text: "Mind it" }, by: "person" }); await P.copy.makeAll(l); });
+  const r1 = (await P.call("board.mine", {})).result, r2 = (await P.call("board.mine", { after: r1.posts.at(-1).id })).result;
+  ok(r1.posts.length === 1000 && r1.more === true && r2.posts.length === 1 && r2.more === false && new Set([...r1.posts, ...r2.posts].map((p) => p.id)).size === n, `${n} posts of the person's that hold: two pages have them all`, [r1.posts.length, r1.more, r2.posts.length, r2.more]);
+  ok(/ask from the start/.test((await P.call("board.mine", { after: "p0000ffffff" })).error?.message), "…from one that isn't listed: refused, not the first page again");
+  const ids = new Set(); let last; for (let i = 0; i < 20; i++) { const r = (await P.call("board.list", { max: 100, ...(last ? { after: last } : {}) })).result; for (const t of r.threads) ids.add(t.id); last = r.threads.at(-1)?.id; if (!r.more) break; }
+  await P.call("board.done", { thread: last, done: true });
+  ok(ids.size === n && (await P.call("board.list", { after: last })).result && (await P.call("board.list", { after: "t0000ffffff" })).error, "the threads, a page at a time: all of them, also from one that has left the list");
 }
 
 // ================= with two hosts

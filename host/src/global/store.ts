@@ -10,7 +10,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { writeFileAtomic } from "../state-file.ts";
-import { after, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, REC_ID, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "./records.ts";
+import { after, check, COPY_BYTES, COPY_MAX, follows, isSigned, type Kept, nextN, type Rec, REC_ID, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
 /** (a P-256 public key's DER, up to its point) */
@@ -130,11 +130,11 @@ export function openGlobal(o: GlobalOptions) {
     if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this host: ${why}`); return null; }
     return { id: idOf(c.rec), rec: c.rec, person: false };
   }
-  /** What an agent of this host's does in a thread, in several records: all of them, or none. The end of a thread comes
-   *  after all that's there, though another host's clock is ahead. */
+  /** What an agent of this host's does in a thread, in several records: all of them, or none. Each comes after what it
+   *  must (records.ts, follows), though another host's clock is ahead. */
   function makeAll(of: string, list: { kind: Rec["kind"]; data: object }[], by: Said): boolean {
     const l: Kept[] = [];
-    for (const { kind, data } of list) { const k = made(kind, of, data, by, kind === "done" ? after(now(), [...(about.get(of) ?? []), ...l]) : now(), l); if (!k) return false; l.push(k); }
+    for (const { kind, data } of list) { const k = made(kind, of, data, by, after(now(), follows(kind, by, [...(about.get(of) ?? []), ...l])), l); if (!k) return false; l.push(k); }
     const news = l.filter((k) => !all.has(k.id)), at = (k: Kept) => join(dir, `${k.id}.json`), wrote: Kept[] = [];
     try { for (const k of news) { wrote.push(k); writeFileAtomic(at(k), fileOf(k)); } } catch (e) {
       log(`[global] ${of}: ${(e as Error).message}`);

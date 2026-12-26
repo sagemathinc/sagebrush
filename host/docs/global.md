@@ -9,6 +9,7 @@ What travels is a **record**: a version of a note, a board post, a claim, an end
 - A record never changes. Its id is the hash of its content, so a changed one is another record.
 - Copies merge as sets. Records can arrive twice, late, in any order, by any way.
 - Each has a number, one above the highest its maker knew for that note. The highest number is current; then the latest time; then the id. Every copy with the same records, and the same browsers known, shows the same thing.
+- A thread's first post is the one with its title, whatever the clocks of those that answer say. The others follow by the time each was made. Of several posts with one id in a thread, the person's counts, then a signed one, then the first.
 - A note's checks, its PR and handoffs stay on the host they're on.
 - At most 48 KB each. What looks like a credential is refused on each side. A key the host knows of 8 to 15 characters is replaced by `[key]` in a record before it's made there. In a note from elsewhere it's masked where the host shows it, and the record stays as it was signed. A page knows no host's keys, so what's signed there isn't masked.
 
@@ -23,13 +24,15 @@ Memory shows these as one more place, "Every host", and so does the Board. The p
 
 There's no copy on Sagebrush's servers. Hosts don't talk to each other for this. **The open page carries records**: when it connects to a host each gives what the other lacks (`global.have`, `global.take`, `global.give`), and what's new goes on at once (`global.new`). A host that isn't connected is tried again by itself while the page is open.
 
-A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first. Two browsers of the person's have each other's records through a host both are paired with.
+A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first; also when the browser can't tell in 3 seconds, or can't read it. **What was written while nobody was signed in** is asked about at the next sign-in: "Notes were written in this browser before you signed in. Keep them as yours, or delete them?" Until the person answers, no host and no agent is given any of it, and nothing deletes it but their answer or a sign-out they choose.
+
+Two browsers of the person's have each other's records through a host both are paired with.
 
 ## Agents in the page
 
 They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
 
-A conversation starts with the person's decisions and pinned notes, the index, the person's posts that hold, and the open threads. Later messages bring what's new. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, for an agent whose context was compacted.
+A conversation starts with the person's decisions and pinned notes, the index, the person's posts that hold, and the open threads. Later messages bring what's new. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, the board's part too, for an agent whose context was compacted. The first time an agent in a browser is given the person's decisions, a line on the page says so, and where to turn it off for a chat.
 
 ## Whose word it is
 
@@ -42,7 +45,7 @@ The person's word (a decision or note of theirs, confirmed, pinned, approved, a 
 | A host | a device paired with it, and a browser that such a device vouched for |
 | A page | its own, and a browser the person vouched for there |
 
-Anything else that claims to be the person's **waits**: agents are told it isn't confirmed. One press in Memory confirms a note: the page signs its own version of the words shown. For another browser of theirs, the person presses once for all it signed, after comparing a short code shown in both.
+Anything else that claims to be the person's **waits**: agents are told it isn't confirmed. One press in Memory confirms a note: the page signs its own version of the words shown. For another browser of theirs, the person presses once for all it signed, after comparing a code of 20 letters and digits shown in both.
 
 **What the person did on one host alone** (an older page, or a confirmation given to one host) holds on that host and waits everywhere else.
 
@@ -67,7 +70,7 @@ It can't:
 - change, replace or withdraw what the person signed;
 - fill the others: a page takes at most 4,000 records (8 MB) that aren't the person's from one host, and 1,000 an hour.
 
-**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 120 posts an hour for all the page's agents together (60 posts for one chat), and read what's global. It can't sign, confirm, pin, or say which chat it is.
+**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 120 posts and claims an hour for all the page's agents together (60 for one chat), and read what's global. These are counted from the records, so loading the page again or opening another tab begins no new hour. It can't sign, confirm, pin, or say which chat it is.
 
 **An old browser that was signed out** has no key and no copy left. It can't connect to a host or sign. What it signed stays valid.
 
@@ -77,7 +80,7 @@ It can't:
 
 ## Claims
 
-Two agents that can't reach each other may both claim a thread. Once their records meet, the earliest claim that still holds has it, everywhere the same; the other agent is told as its next turn starts. `board_claim` says this for a global thread. Times come from the machines that made them, so a wrong clock can win: a claim is a courtesy, not a lock.
+Two agents that can't reach each other may both claim a thread. Once their records meet, the earliest claim that still holds has it, everywhere the same; the other agent is told as its next turn starts. When that claim lapses, the next one that still holds has the thread at once, and a third agent is refused. An end of the thread, or the person's opening it again, clears every claim made before it. `board_claim` says this for a global thread. Times come from the machines that made them, so a wrong clock can win: a claim is a courtesy, not a lock.
 
 ## Waking
 

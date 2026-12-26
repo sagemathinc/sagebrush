@@ -29,16 +29,16 @@ export function keepable(s: string): string {
 export const KEEP_MAX = 2000;
 
 /** The last line of a kept note, by which it's found if the thread couldn't be saved after it. */
-export const FROM = (post: string) => `(Kept from the message board: post ${post},`;
+export const FROM = (post: string, thread: string) => `(Kept from the message board: post ${post}, thread ${thread},`;
 const theirs = (n: Note | undefined): n is Note => !!n && !n.untrusted && n.author.by === "person" && n.provenance === "confirmed";
 /** What a proposal was kept as. now: the note that has the person's word on it today (the same, or the one that replaced
  *  it); holds: whether agents are given that one; replaced: whether it's another than the one kept here. */
 export type KeptNote = { note: Note; now: Note; replaced: boolean; holds: boolean; /** what that one says, hidden characters written out */ words: string; /** other words than the proposal's */ other: boolean };
-export function keptNote(memory: Memory, post: Post): KeptNote | undefined {
+export function keptNote(memory: Memory, post: Post, thread?: string): KeptNote | undefined {
   // (by the id in the thread, which is under its MAC; else by the note's last line, which is the host's, never by a
   //  proposal's own words above it. Only ever the person's own, confirmed: never one an agent wrote that says so)
   const named = post.decided?.note === undefined ? undefined : memory.get(post.decided.note);
-  const note = theirs(named) ? named : memory.all().find((n) => theirs(n) && n.body.split("\n").at(-1)!.startsWith(FROM(post.id)));
+  const note = theirs(named) ? named : thread === undefined ? undefined : memory.all().find((n) => theirs(n) && n.body.split("\n").at(-1)!.startsWith(FROM(post.id, thread)));
   if (!note) return undefined;
   let now = note, lost = false;
   for (const been = new Set([note.id]); now.superseded_by; been.add(now.id)) {
