@@ -1408,6 +1408,10 @@ def rounded(x, digits=0):
 def mean_and_var(values):
     """(mean, variance) of plain numbers, each rounded once."""
     values = _sized(values, "double")
+    if len(values) > 1 and any(v is None or v != v or v in (INF, -INF) for v in values):
+        # (no fraction: what mean() and var() give for them)
+        x = dbl(values)
+        return _builtin("mean", [("x", x)]).data[0], _builtin("var", [("x", x)]).data[0]
     # (a fraction: its two whole numbers and itself)
     with reserve(len(values), "list", (4 * len(values), "integer")):
         x = [_ratio(v) for v in values]

@@ -227,6 +227,10 @@ check("exact_sum: infinite", lambda: (A.exact_sum([A.INF, 1.0]), A.exact_sum([-A
       str(A.exact_sum([1.0, float("nan")]))), (A.INF, -A.INF, "nan", "nan"))
 check("round_fraction", lambda: (A.round_fraction(1, 3), A.round_fraction(-10 ** 400, 1)), (1 / 3, -A.INF))
 check("mean_and_var", lambda: A.mean_and_var([1.0, 2.0, 6.0]), (3.0, 7.0))
+INF, NAN = float("inf"), float("nan")
+check("mean_and_var of infinite and missing values", lambda: [str(A.mean_and_var(v)) for v in (
+      [1.0, INF], [INF, -INF], [1.0, NAN], [1.0, None], [None, INF], [-INF, -INF], (v for v in (1.0, INF)))],
+      ["(inf, nan)", "(nan, nan)", "(nan, None)", "(None, None)", "(None, None)", "(-inf, nan)", "(inf, nan)"])
 check("median, quantiles, five numbers", lambda: (A.median_values([4.0, 1.0, 2.0, 9.0]),
       A.quantile_values([1.0, 2.0, 5.0], [0.25, 0.5]), A.fivenum_values([1.0, 2.0, 5.0, 9.0])),
       (3.0, [1.5, 2.0], [1.0, 1.5, 3.5, 7.0, 9.0]))
