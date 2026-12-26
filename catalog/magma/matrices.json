@@ -783,5 +783,95 @@
     "tags": [
       "matrices"
     ]
+  },
+  {
+    "name": "Eigenvalues",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SetEnum",
+    "summary": "The eigenvalues of A in its own ring, with their multiplicities.",
+    "examples": [
+      {
+        "code": "Eigenvalues(Matrix(2,2,[2,0,0,3])) eq {<2,1>,<3,1>};",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Eigenspace",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> e) -> ModTupRng",
+    "summary": "The space of the row vectors v with v*A = e*v.",
+    "examples": [
+      {
+        "code": "Eigenspace(Matrix(2,2,[2,0,0,3]), 2);",
+        "expected": "RSpace of degree 2, dimension 1 over Integer Ring\nEchelonized basis:\n(1 0)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "CompanionMatrix",
+    "kind": "function",
+    "signature": "(<RngUPolElt> f) -> AlgMatElt",
+    "summary": "The companion matrix of a monic polynomial.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); CompanionMatrix(x^2 - 3*x + 5);",
+        "expected": "[ 0  1]\n[-5  3]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "FactoredCharacteristicPolynomial",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "The characteristic polynomial of A, factored.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); FactoredCharacteristicPolynomial(Matrix(2,2,[2,0,0,3]));",
+        "expected": "[\n    <x - 3, 1>,\n    <x - 2, 1>\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "FactoredMinimalPolynomial",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "The minimal polynomial of A, factored.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); FactoredMinimalPolynomial(Matrix(2,2,[2,0,0,2]));",
+        "expected": "[\n    <x - 2, 1>\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
   }
 ]
