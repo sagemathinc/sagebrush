@@ -18,7 +18,7 @@ writeFileSync(join(site, "entry.ts"), [
   `export * from ${JSON.stringify(join(here, "git-verbs.ts"))};`,
   `export * from ${JSON.stringify(join(here, "review-actions.ts"))};`,
   `export * from ${JSON.stringify(join(here, "branch-free.ts"))};`,
-  `export { openBranchStore, refOf, objectId, HISTORY_CAP, FREE_TX } from ${JSON.stringify(join(here, "branch-store.ts"))};`,
+  `export { openBranchStore, refOf, objectId, HISTORY_CAP } from ${JSON.stringify(join(here, "branch-store.ts"))};`,
   `export { PAGE_VERBS } from ${JSON.stringify(join(here, "verbs-page.ts"))};`,
   `export { VERBS } from ${JSON.stringify(join(here, "verbs.ts"))};`,
 ].join("\n"));

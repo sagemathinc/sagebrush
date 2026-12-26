@@ -39,8 +39,6 @@ export const STORE_LIMITS = Object.freeze({
 export const HISTORY_CAP = { bytes: STORE_LIMITS.historyBytes };
 /** A commit refused because the workspace's history would pass HISTORY_CAP (nothing of it was written). */
 export class HistoryFull extends Error {}
-/** Tests' hook: the last act inside free()'s transaction, before it commits (a tab closed there keeps everything). */
-export const FREE_TX: { last?: () => void } = {};
 /** A size as an agent is told it, in MiB, rounded up (a byte over a limit never reads as the limit). */
 export const mib = (n: number) => `${Math.ceil((n / 2 ** 20) * 10) / 10} MiB`;
 
@@ -49,8 +47,6 @@ export type Files = Map<string, Uint8Array>;
 /** A file's whole document as submitted (a notebook's or board's JSON, outputs included; a data file's bytes), with
  * its kind and mode: what accepting it writes, so nothing changed after the review is applied. */
 export type Full = { bytes: Uint8Array; kind: string; mode?: string };
-/** What of the history a branch uses: its ref, and the commits its review names; `whole`: it must have a ref. */
-export type InUse = { ref: string; commits: string[]; whole: boolean };
 export type Who = { name: string; email?: string };
 /** A commit as log() gives it (the shape isomorphic-git's log has). */
 export type LogEntry = { oid: string; commit: { message: string; tree: string; parent: string[]; author: { name: string; email: string; timestamp: number; timezoneOffset: number } } };
@@ -61,7 +57,7 @@ const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")
 const unhex = (s: string) => Uint8Array.from(s.match(/../g)!.map((x) => parseInt(x, 16)));
 const concat = (...xs: Uint8Array[]) => { const out = new Uint8Array(xs.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of xs) { out.set(x, i); i += x.length; } return out; };
 
-type ObjType = "blob" | "tree" | "commit";
+export type ObjType = "blob" | "tree" | "commit";
 /** A git object's id and its stored form: SHA-1 of "<type> <length>\0" + body. */
 export async function objectId(type: ObjType, body: Uint8Array): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-1", concat(enc.encode(`${type} ${body.length}\0`), body))));
@@ -77,8 +73,8 @@ export async function refOf(fid: string): Promise<string> {
   return "agent/" + (await hexOf(fid)).slice(0, 40);
 }
 
-const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-const done = (tx: IDBTransaction) => new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error ?? new Error("aborted")); });
+export const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+export const done = (tx: IDBTransaction) => new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error ?? new Error("aborted")); });
 
 /** A folder's entries by name (a Map, never a plain object: a name like __proto__ is only a name), or a blob's oid. */
 type Node = Map<string, Node | string>;
@@ -87,7 +83,8 @@ export class BranchStore {
   private db: Promise<IDBDatabase> | undefined;
   constructor(readonly name: string) {}
 
-  private open(): Promise<IDBDatabase> {
+  // (open, get, object, commitOf, entriesOf: branch-free.ts reads with them too)
+  open(): Promise<IDBDatabase> {
     return (this.db ??= new Promise((ok, no) => {
       const r = indexedDB.open(this.name, 1);
       r.onupgradeneeded = () => { for (const s of ["objects", "refs", "meta"]) r.result.createObjectStore(s); };
@@ -96,7 +93,7 @@ export class BranchStore {
     }));
   }
 
-  private async get<T>(store: string, key: string): Promise<T | undefined> {
+  async get<T>(store: string, key: string): Promise<T | undefined> {
     const tx = (await this.open()).transaction(store, "readonly");
     return (await req(tx.objectStore(store).get(key))) as T | undefined;
   }
@@ -228,79 +225,13 @@ export class BranchStore {
     return true;
   }
 
-  /** Everything `living` doesn't use, deleted (branch-free.ts, which holds the locks that keep every commit out); the
-   * blob bytes that went, and the count made anew from what is left.  Null, and nothing deleted, if anything in use
-   * isn't there, isn't what its id says or can't be read.  `ready` is awaited once all in use is known. */
-  async free(living: InUse[], ready: () => Promise<void>): Promise<number | null> {
-    const all = await this.keys("objects"), used = new Set<string>(), commits = new Set<string>(), heads = new Map<string, string | null>();
-    const whole = async (oid: string, type: ObjType) => {
-      const o = await this.object(oid);
-      if (o.type !== type || !(o.bytes instanceof Uint8Array) || (await objectId(type, o.bytes)) !== oid) throw new Error(`the branch history's object ${oid} isn't whole`);
-      used.add(oid);
-    };
-    const tree = async (oid: string): Promise<void> => {
-      if (used.has(oid)) return;
-      await whole(oid, "tree");
-      for (const [mode, , id] of await this.entriesOf(oid)) { if (mode === "40000") await tree(id); else if (!used.has(id)) await whole(id, "blob"); }
-    };
-    try {
-      for (const b of living) {
-        const head = await this.head(b.ref);
-        if (!head && b.whole) return null;
-        heads.set(b.ref, head);
-        const next = [...b.commits, ...(head ? [head] : [])];
-        while (next.length) {
-          const oid = next.pop();
-          if (!oid) return null;
-          if (commits.has(oid)) continue;
-          await whole(oid, "commit");
-          commits.add(oid);
-          const c = await this.commitOf(oid);
-          await tree(c.tree);
-          for (const [, f] of (await this.get<[string, { oid: string }][]>("meta", "full:" + oid)) ?? []) if (!used.has(f.oid)) await whole(f.oid, "blob");
-          next.push(...c.parent);
-        }
-      }
-    } catch { return null; }
-    await ready();
-    // (only what was there before the reading began can go: anything newer is no one's to judge here)
-    const gone = new Set(all.filter((k) => !used.has(k)));
-    const tx = (await this.open()).transaction(["objects", "refs", "meta"], "readwrite"), finished = done(tx);
-    const os = tx.objectStore("objects"), refs = tx.objectStore("refs"), meta = tx.objectStore("meta");
-    for (const [ref, head] of heads)
-      if ((((await req(refs.get(ref))) as string | undefined) ?? null) !== head) { tx.abort(); await finished.catch(() => {}); return null; }
-    for (const k of (await req(refs.getAllKeys())) as string[]) if (!heads.has(k)) refs.delete(k);
-    for (const k of gone) meta.delete("full:" + k);
-    let freed = 0, left = 0;
-    await Promise.race([finished, new Promise<void>((ok, no) => {
-      const r = os.openCursor();
-      r.onerror = () => no(r.error);
-      r.onsuccess = () => {
-        const c = r.result;
-        if (!c) return ok();
-        const n = c.value?.type === "blob" ? c.value.bytes?.length ?? 0 : 0;
-        if (gone.has(c.key as string)) { freed += n; c.delete(); } else left += n;
-        c.continue();
-      };
-    })]);
-    meta.put(left, "usage");
-    FREE_TX.last?.();
-    await finished;
-    return freed;
-  }
-
-  private async keys(store: string): Promise<string[]> {
-    const tx = (await this.open()).transaction(store, "readonly");
-    return (await req(tx.objectStore(store).getAllKeys())) as string[];
-  }
-
-  private async object(oid: string): Promise<{ type: ObjType; bytes: Uint8Array }> {
+  async object(oid: string): Promise<{ type: ObjType; bytes: Uint8Array }> {
     const o = await this.get<{ type: ObjType; bytes: Uint8Array }>("objects", oid);
     if (!o) throw new Error(`the branch history has no object ${oid}`);
     return o;
   }
 
-  private async commitOf(oid: string): Promise<LogEntry["commit"]> {
+  async commitOf(oid: string): Promise<LogEntry["commit"]> {
     const text = dec.decode((await this.object(oid)).bytes);
     const [head, ...rest] = text.split("\n\n");
     const lines = head.split("\n");
@@ -369,7 +300,7 @@ export class BranchStore {
   }
 
   /** A tree's entries: mode, name and id. */
-  private async entriesOf(tree: string): Promise<[string, string, string][]> {
+  async entriesOf(tree: string): Promise<[string, string, string][]> {
     const b = (await this.object(tree)).bytes, out: [string, string, string][] = [];
     for (let i = 0; i < b.length; ) {
       const sp = b.indexOf(0x20, i), nul = b.indexOf(0, sp);
