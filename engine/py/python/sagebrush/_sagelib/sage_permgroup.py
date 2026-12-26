@@ -43,17 +43,6 @@ def _pt(x):
     return i
 
 
-def _group_point(x):
-    """A point of a group's domain as an int: 1.5 and '1' are none."""
-    if isinstance(x, (str, bytes)):
-        raise ValueError("%r is not part of the domain" % (x,))
-    try:
-        return _pt(x)
-    except (TypeError, ValueError):
-        hash(x)  # (a list is a TypeError, as in Sage)
-        raise ValueError("%s is not part of the domain" % (x,)) from None
-
-
 def _domain_points(domain):
     """A supplied domain as a set of int points, None when a point is not an
     integer (1.5 is no point of the group; 1.0 is 1, as in Sage)."""
@@ -493,6 +482,21 @@ def _position(x, n, table):
     return k - 1 if k is not None and 1 <= k <= n else None
 
 
+_integers = {}
+
+
+def _found(x, n, table):
+    """The position of a point that is looked up, not read: any number equal to one of 1, ..., n will
+    do, also one without int(), like CC(1) or a constant polynomial."""
+    p = _position(x, n, table)
+    if p is None and table is None and (isinstance(x, complex) or callable(getattr(x, "parent", None))):
+        if len(_integers) < n:
+            _admit("The integers up to %d" % n, 128 * n)
+            _integers.update((k, k - 1) for k in range(len(_integers) + 1, n + 1))
+        p = _integers.get(x)
+    return p if p is None or p < n else None
+
+
 def _outside(x, table, text, first=0):
     """The error for a point that isn't in the domain: a KeyError with the
     point itself, but on 1, ..., n a TypeError for what is no number, an
@@ -592,7 +596,7 @@ def _pair_images(pairs, n, table=None, named=False):
     """
     im = list(range(n))
     for x, y in pairs:
-        p, q = _position(x, n, table), _position(y, n, table)
+        p, q = _found(x, n, table), _found(y, n, table)
         if p is None or q is None:
             x = x if p is None else y
             raise KeyError(x) if named else _outside(x, table, _BAD_DATA)
@@ -803,10 +807,11 @@ def _given_domain(domain):
 
 
 def _is_standard(domain):
-    """Whether the points are 1, 2, ..., n in this order."""
+    """Whether the points are 1, 2, ..., n in this order, and print so (1.0 is kept as it is given)."""
     if type(domain) is range:
         return not domain or domain == range(1, len(domain) + 1)
-    return all(not isinstance(x, (str, tuple)) and bool(x == i) for i, x in enumerate(domain, 1))
+    return all(x == i if isinstance(x, int) else not isinstance(x, (str, tuple)) and bool(x == i) and str(x) == str(i)
+               for i, x in enumerate(domain, 1))
 
 
 def _domain_table(domain):
@@ -1203,28 +1208,35 @@ class PermutationGroupElement:
             return NotImplemented
         return self * other.inverse()
 
-    def __call__(self, i):
-        """The image of a point.
+    def __call__(self, x):
+        """The image of a point, or a list, tuple or text with its entries permuted.
 
         EXAMPLES::
 
             sage: g = SymmetricGroup(5)('(1,2,3)(4,5)')
             sage: [g(i) for i in range(1, 6)]
             [2, 3, 1, 5, 4]
+            sage: g([5, 6, 7, 8, 9]), g('abcde'), g(1.0)
+            ([6, 7, 5, 9, 8], 'bcaed', 2)
         """
-        if self._parent is not None and self._parent._labels is not None:
+        labels = self._labels()
+        if labels is None and type(x) is int:
+            p = x - 1 if 0 < x <= len(self._im) else None
+        else:
             try:
-                return self._parent._point(self._im[self._parent._positions[i]])
-            except (KeyError, TypeError):
-                pass
-            if isinstance(i, int):
-                return i
-            if isinstance(i, (list, tuple, str)):
-                values = [i[j] for j in self._im] + list(i[len(self._im):])
-                return "".join(values) if isinstance(i, str) else type(i)(values)
-            raise ValueError("must be in the domain or a list, tuple or string")
-        i = _pt(i)
-        return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
+                p = _found(x, len(self._im), None if labels is None else self._parent._positions)
+            except TypeError:
+                p = None  # (not hashable: a list)
+        if p is not None:
+            return self._point(self._im[p])
+        if isinstance(x, int):
+            return _Int(x) if type(x) is int else x
+        if isinstance(x, str):
+            return "".join([x[j] for j in self._im]) + str(x[len(self._im):])
+        kind = tuple if isinstance(x, tuple) else list
+        if _is_list(x, kind) and not callable(getattr(x, "universe", None)):
+            return kind([x[j] for j in self._im]) + kind(x[len(self._im):])
+        raise ValueError("must be in the domain or a list, tuple or string")
 
     def __eq__(self, other):
         if not isinstance(other, PermutationGroupElement):
@@ -1860,12 +1872,12 @@ class PermutationGroup:
         cycles, images = form
         return _list_images(images, n, table) if cycles is None else _cycle_images(cycles, n, table)
 
-    def _position(self, point):
-        if self._labels is None:
-            return _group_point(point) - 1
-        if point not in self._positions:
-            raise ValueError("%r does not belong to the domain" % (point,))
-        return self._positions[point]
+    def _position(self, point, text="%r does not belong to the domain"):
+        hash(point)  # (a list is a TypeError, as in Sage)
+        p = _found(point, self._n, None if self._labels is None else self._positions)
+        if p is None:
+            raise ValueError(text % (point,))
+        return p
 
     def _point(self, i):
         return _Int(i + 1) if self._labels is None else self._labels[i]
@@ -2025,6 +2037,19 @@ class PermutationGroup:
         return self._elt(range(self._n))
 
     one = identity
+
+    def an_element(self):
+        """The product of the generators, in their order.
+
+        EXAMPLES::
+
+            sage: PermutationGroup([(1,2,3),(3,4)]).an_element()
+            (1,2,3,4)
+        """
+        result = self.identity()
+        for g in self.gens():
+            result *= g
+        return result
 
     def __call__(self, x=None, check=True):
         """The permutation written as x, as an element of this group.
@@ -2214,14 +2239,15 @@ class PermutationGroup:
         # A subgroup refers to its ambient group, and the named groups'
         # __new__ takes a degree: copies are made from the state alone.
         # The character table is left out: its numbers cannot be pickled with
-        # protocols 0 and 1, and a copy computes it again when asked.
+        # protocols 0 and 1, and a copy computes it again when asked. So are the
+        # transversals of the enumeration, for their size.
         r = object.__reduce_ex__(self, protocol)
         if not isinstance(r, tuple) or len(r) < 3:
             return r  # (a subclass with its own __reduce__)
         pair = isinstance(r[2], tuple) and len(r[2]) == 2  # (a subclass with __slots__)
         state = r[2][0] if pair else r[2]
-        if isinstance(state, dict) and isinstance(state.get("_cache"), dict) and "characters" in state["_cache"]:
-            state = dict(state, _cache={k: v for k, v in state["_cache"].items() if k not in ("characters", "determinants")})
+        if isinstance(state, dict) and isinstance(state.get("_cache"), dict) and any(k in state["_cache"] for k in ("characters", "levels", "few")):
+            state = dict(state, _cache={k: v for k, v in state["_cache"].items() if k not in ("characters", "determinants", "levels", "few")})
             r = tuple(r[:2]) + ((state, r[2][1]) if pair else state,) + tuple(r[3:])
         if type(self).__module__ == __name__ and getattr(r[0], "__name__", "") == "__newobj__":
             return (_bare, (type(self),)) + tuple(r[2:])
@@ -2403,102 +2429,9 @@ class PermutationGroup:
         import random
         return self._elt(self._q("random", seed=random.getrandbits(62))[0])
 
-    def _affine_elements(self, gens, degree):
-        """Enumerate S3, A4 and S4 by a regular normal subgroup and a point
-        stabilizer. The first factor varies fastest. Work in domain order
-        throughout, even on a support embedded in a larger domain."""
-        one = self.identity()
-        g = next(x for x in gens if not x.is_one())
-        if degree == 2:
-            return [one, g]
-        # Find the cyclic subgroup of order three or the normal Klein four.
-        # Start with a prime-order power. A noncommuting conjugate gives a
-        # commutator deeper in the derived series.
-        if g.order() == 4:
-            g = g*g
-        while True:
-            conjugates = sorted({h.inverse() * g * h for h in gens} - {g})
-            h = next((x for x in conjugates if x*g != g*x), None)
-            if h is None:
-                break
-            g = h.inverse() * g.inverse() * h * g
-        if degree == 3:
-            kernel = [one, g.inverse(), g]
-        else:
-            h = conjugates[0]
-            kernel = [one, g, h, g*h]
-        # The least image tuple in each coset fixes the first moved point.
-        stabilizer = [min(x*k for k in kernel) for x in gens]
-        if all(x.is_one() for x in stabilizer):
-            return kernel
-        return [x*k for x in self._affine_elements(stabilizer, degree-1) for k in kernel]
-
-    def _square_elements(self, gens):
-        """The dihedral action on four points, including diagonal reflections."""
-        one = self.identity()
-        a = next(g for g in gens if not g.is_one())
-        if a.order() == 4:
-            block = [one, a*a, a.inverse(), a]
-        elif a.sign() == -1:
-            # The two diagonal reflections have disjoint supports. Between
-            # them enumerate the two cosets on the pairs of opposite points.
-            b = next(g.inverse() for g in gens if g*a != a*g)
-            c = b.inverse() * a * b
-            block = [one, a, b, a*b]
-            return block + [c*k for k in block]
-        else:
-            b = next((g.inverse() * a * g for g in gens if g*a != a*g), None)
-            if b is None:
-                # A central half turn needs a second fixed-point-free generator.
-                b = next(g.inverse() for g in gens if g != a
-                         and sum(i != j for i, j in enumerate(g._im)) == 4)
-            block = [one, a, b, a*b]
-        reflection = min(g*k for g in gens if g not in block for k in block)
-        return block + [reflection*k for k in block]
-
-    def _symmetric_elements(self, gens, points):
-        """Strong generators for the natural symmetric action, from degree
-        five on. Enumerate inverse transversals in orbit discovery order."""
-        one = self.identity()
-
-        def cycle(indices):
-            im = list(one._im)
-            for i, j in zip(indices, indices[1:] + indices[:1]):
-                im[points[i]] = points[j]
-            return self._elt(im)
-
-        n = len(points)
-        adjacent = [cycle([i, i+1]) for i in range(n-1)]
-        long_cycle = cycle(list(range(n)))
-        gens = list(dict.fromkeys(g for g in gens if not g.is_one()))
-        if set(gens) == set(adjacent):
-            chain = [adjacent[i:] for i in range(n-1)]
-        elif gens == [long_cycle, adjacent[0]]:
-            chain = [gens, [cycle(list(range(1, n)))]]
-            chain.extend(adjacent[i:] for i in range(2, n-1))
-        elif gens == [adjacent[0], long_cycle]:
-            # Adding the long cycle last gives a star of transpositions
-            # about the penultimate point in the two-point stabilizer.
-            chain = [gens, [adjacent[-1], cycle(list(range(1, n-2)) + [n-1])]]
-            star = [adjacent[-1]] + [cycle([i, n-2]) for i in range(n-3, 1, -1)]
-            chain.extend(star[:n-i-1] for i in range(2, n-1))
-        else:
-            return None
-        out = [one]
-        for point, generators in zip(points, chain):
-            steps = [g.inverse() for g in generators]
-            seen, reps = {point}, [one]
-            for r in reps:
-                for step in steps:
-                    image = step._im[r._im[point]]
-                    if image not in seen:
-                        seen.add(image)
-                        reps.append(r * step)
-            out = [r*x for r in reps for x in out]
-        return out
-
     def _abelian_elements(self, gens):
-        """Extend the list by inverse powers in each successive prime factor."""
+        """Extend the list by inverse powers in each successive prime factor.
+        (For actions on more than 100 points: _elements lists the others.)"""
         out = [self.identity()]
         seen = {out[0]._im}
         pivots = {}
@@ -2543,39 +2476,60 @@ class PermutationGroup:
         from _sage_groups import _admit
         order = int(self.order())
         _admit("Permutation group enumeration", order * (256 + 40*self._n))
-        gens = self.gens()
-        if order == 1:
-            return [self.identity()]
-        if len(gens) == 1:
-            out = [self.identity()]
-            for _ in range(order-1):
-                out.append(out[-1] * gens[0])
-            return out
-        support = {i for g in gens for i, j in enumerate(g._im) if i != j}
-        if (len(support), order) in ((3, 6), (4, 12), (4, 24)):
-            return self._affine_elements(gens, len(support))
-        if len(support) == 4 and order == 8:
-            return self._square_elements(gens)
+        if self._ordered():
+            return list(self._elements())
         if self.is_abelian():
-            return self._abelian_elements(gens)
-        # A full cycle of index two gives the rotations followed by the
-        # coset of the reflection fixing the first moved point.
-        if order == 2*len(support) and gens[0].order() == len(support) and len(gens[0].cycle_tuples()) == 1:
-            rotations = self._abelian_elements([gens[0]])
-            outside = next(g for g in gens if g not in rotations)
-            reflection = min(outside*r for r in rotations)
-            return rotations + [reflection*r for r in rotations]
-        # n! >= 2^(n-1). Avoid constructing a large factorial for a sparse action.
-        from math import factorial
-        if len(support) <= order.bit_length() and order == factorial(len(support)):
-            elements = self._symmetric_elements(gens, sorted(support))
-            if elements is not None:
-                return elements
-        # (other groups: every element, in the engine's order, as before; Sage's order for them isn't modelled)
+            return self._abelian_elements(self.gens())
+        # (every element, in the engine's order: Sage's order for these isn't modelled)
         return [self._elt(g) for g in self._q("elements", limit=10 ** 6)]
 
     def __iter__(self):
-        return iter(self.list())
+        return self._elements() if self._ordered() else iter(self.list())
+
+    def _ordered(self):
+        """Whether _elements lists the group: always in Sage's order, which is known
+        for soluble groups that move at most 100 points, and for the others up to the point 100."""
+        gens = [g._im for g in self.gens()]
+        if len(gens) == 1 or all(all(x == i for i, x in enumerate(g[100:], 100)) for g in gens):
+            return True
+        if sum(any(g[i] != i for g in gens) for i in range(self._n)) > 100:
+            return False
+        try:
+            return self.is_solvable()
+        except ValueError:
+            return False  # (the derived series can need more memory than the engine allows itself)
+
+    def _elements(self):
+        """The elements in Sage's order, which depends on the generators and not on
+        earlier calls: the powers of a single generator; otherwise the products of the
+        transversals of a stabilizer chain, the first level fastest. The chain is
+        built by Sims's method for soluble groups, else by Schreier-Sims."""
+        gens = [g._im for g in self.gens()]
+        one = tuple(range(self._n))
+        if len(gens) == 1:
+            from _sage_permgroup_more import _mul
+            yield self._elt(one)
+            g = gens[0]
+            while g != one:
+                yield self._elt(g)
+                g = _mul(g, gens[0])
+            return
+        if "levels" not in self._cache:
+            from _sage_permgroup_more import transversals
+            self._cache["levels"] = transversals(self, [g for g in gens if g != one])
+        levels = self._cache["levels"]
+
+        def walk(i):
+            # (nested generators: nothing is listed ahead)
+            if i == len(levels):
+                yield one
+                return
+            for g in walk(i + 1):
+                for h in levels[i]:
+                    yield tuple([h[x] for x in g])
+
+        for g in walk(0):
+            yield self._elt(g)
 
     # --- orbits and blocks
     def _first_moved(self):
@@ -2584,15 +2538,7 @@ class PermutationGroup:
     def _label_orbit(self, start, inverse=False):
         # Visit images in generator order. A stabilizer chain records a
         # transversal in the reverse direction from its base.
-        gens = [(g.inverse() if inverse else g)._im for g in self.gens()]
-        seen = {start}
-        orbit = [start]
-        for i in orbit:
-            for g in gens:
-                if g[i] not in seen:
-                    seen.add(g[i])
-                    orbit.append(g[i])
-        return orbit
+        return _orbit_positions([(g.inverse() if inverse else g)._im for g in self.gens()], start)
 
     @staticmethod
     def _cyclic_transversal(orbit):
@@ -2616,17 +2562,19 @@ class PermutationGroup:
         EXAMPLES::
 
             sage: PermutationGroup(['(1,2)(3,4)', '(5,6)']).orbits()
-            [(1, 2), (3, 4), (5, 6)]
+            ((1, 2), (3, 4), (5, 6))
         """
-        if self._labels is not None:
-            seen, result = set(), []
-            for i in range(self._n):
-                if i not in seen:
-                    orbit = self._label_orbit(i)
-                    seen.update(orbit)
-                    result.append(tuple(self._point(x) for x in orbit))
-            return tuple(result)
-        return [tuple(self._point(x) for x in o) for o in self._cached("orbits", "orbits")]
+        gens = [g._im for g in self.gens()]
+        if len(gens) == 1 and any(x == i for i, x in enumerate(gens[0])):
+            from _sage_permgroup_more import cyclic_orbits
+            return tuple(tuple(self._point(x) for x in o) for o in cyclic_orbits(gens[0]))
+        seen, result = set(), []
+        for i in range(self._n):
+            if i not in seen:
+                orbit = _orbit_positions(gens, i)
+                seen.update(orbit)
+                result.append(tuple(self._point(x) for x in orbit))
+        return tuple(result)
 
     def orbit(self, point, action="OnPoints"):
         """The orbit of a point, or with action='OnTuples' or 'OnSets' of a
@@ -2636,6 +2584,8 @@ class PermutationGroup:
 
             sage: PermutationGroup(['(1,2)(3,4)', '(2,3)']).orbit(1)
             (1, 2, 3, 4)
+            sage: SymmetricGroup(4).orbit(3)
+            (3, 4, 1, 2)
             sage: S = SymmetricGroup(3); S.orbit((1, 2), action='OnSets')
             ({1, 2}, {2, 3}, {1, 3})
             sage: SymmetricGroup(2).orbit((1, 2), action='OnTuples')
@@ -2644,11 +2594,12 @@ class PermutationGroup:
         if action != "OnPoints":
             from _sage_permgroup_more import orbit
             return orbit(self, point, action)
-        pos = self._position(point)
+        pos = self._position(point, "%s is not part of the domain")
         if self._labels is None:
-            return tuple(self._point(x) for x in self._q("orbit", point=pos))
-        # The engine sorts the orbit. For labelled actions visit images in
-        # generator order, starting with the requested point, or with the base
+            # (Sage's order in a group whose stabilizer chain has not been
+            # computed yet; there it can change after a call of order())
+            return tuple(self._point(x) for x in self._label_orbit(pos))
+        # For labelled actions visit images in generator order, starting with the requested point, or with the base
         # of the group's stabilizer chain once it has one. A previously
         # queried point keeps its traversal order.
         base, coerced = self._cache.setdefault(("orbit", pos), self._cache.get("orbit_base", (None, False)))
@@ -2823,7 +2774,11 @@ class PermutationGroup:
             sage: SymmetricGroup(4).is_solvable(), SymmetricGroup(5).is_solvable()
             (True, False)
         """
-        return self._cached("is_solvable", "is_solvable")
+        if "is_solvable" not in self._cache:
+            from _sage_permgroup_more import few_gens
+            gens = [list(g) for g in few_gens(self)]
+            self._cache["is_solvable"] = _call("perm_group", n=self._n, gens=gens, what=["is_solvable"])["is_solvable"]
+        return self._cache["is_solvable"]
 
     def is_perfect(self):
         """Whether the group equals its commutator subgroup.
@@ -2941,6 +2896,18 @@ class PermutationGroup:
         if r.get("exact", True):
             return d
         return CycleTypeSample(d, int(samples))
+
+
+def _orbit_positions(gens, start):
+    """The orbit of a 0-based point under image tuples, in order of discovery."""
+    orbit, seen = [start], {start}
+    for x in orbit:
+        for g in gens:
+            y = g[x]
+            if y not in seen:
+                seen.add(y)
+                orbit.append(y)
+    return orbit
 
 
 def _bare(cls):
@@ -3125,6 +3092,25 @@ def _standard(name, n, cls, text, gens=None):
     return group
 
 
+def _on_points(name, n, cls, text):
+    """The symmetric or alternating group of a degree n, or on the points of a list n."""
+    labels = None
+    if not isinstance(n, (str, bytes, bytearray, memoryview)) and hasattr(n, "__iter__"):
+        if isinstance(n, (set, frozenset)):
+            raise TypeError("the points of %s %s group need an order: give a list, not a %s"
+                            % ("a" if name == "symmetric" else "an", name, type(n).__name__))
+        labels = list(_given_domain(n))
+        n = len(labels)
+    n = _named_degree(n, double=True)
+    if labels is not None and labels != list(range(1, n+1)):
+        # A relabelled group is changed after it is built, so it never
+        # shares the cached group on 1..n.
+        G = _named(name, n, cls, text % n)
+        G._set_domain(labels)
+        return G
+    return _standard(name, n, cls, text % n)
+
+
 class _Named(PermutationGroup):
     def __repr__(self):
         return self._text
@@ -3141,21 +3127,7 @@ class SymmetricGroup(_Named):
         120
     """
     def __new__(cls, n):
-        labels = None
-        if not isinstance(n, (str, bytes, bytearray, memoryview)) and hasattr(n, "__iter__"):
-            if isinstance(n, (set, frozenset)):
-                raise TypeError("the points of a symmetric group need an order: give a list, not a %s" % type(n).__name__)
-            labels = list(_given_domain(n))
-            n = len(labels)
-        n = _named_degree(n, double=True)
-        text = "Symmetric group of order %d! as a permutation group" % n
-        if labels is not None and labels != list(range(1, n+1)):
-            # A relabelled group is changed after it is built, so it never
-            # shares the cached group on 1..n.
-            G = _named("symmetric", n, cls, text)
-            G._set_domain(labels)
-            return G
-        return _standard("symmetric", n, cls, text)
+        return _on_points("symmetric", n, cls, "Symmetric group of order %d! as a permutation group")
 
     def __init__(self, n):
         pass
@@ -3191,12 +3163,6 @@ class SymmetricGroup(_Named):
         from _sage_enumerated import _admit_list
         _admit_list(int(self.order()), self._n)
         return list(self)
-
-    def an_element(self):
-        result = self.identity()
-        for g in self.gens():
-            result *= g
-        return result
 
     def conjugacy_classes(self):
         """Classes in ascending order of cycle type, without enumerating the group."""
@@ -3255,16 +3221,17 @@ class _SymmetricClass(_ClassOrbit):
 
 
 class AlternatingGroup(_Named):
-    """The alternating group on n points.
+    """The alternating group on n points, or on the points of a list.
 
     EXAMPLES::
 
         sage: AlternatingGroup(5), AlternatingGroup(5).order()
         (Alternating group of order 5!/2 as a permutation group, 60)
+        sage: AlternatingGroup([2, 3, 5, 7]).gens()
+        ((2,3,5), (3,5,7))
     """
     def __new__(cls, n):
-        n = _named_degree(n, double=True)
-        return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % n)
+        return _on_points("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group")
 
     def __init__(self, n):
         pass
@@ -3282,16 +3249,9 @@ class AlternatingGroup(_Named):
         n = self._n
         if n < 4:
             return super().gens()[:1]
-        return (self(tuple(range(1, n + n%2))), self((n-2, n-1, n)))
-
-    def an_element(self):
-        n = self._n
-        if n < 3:
-            return self.identity()
         # The longest odd initial cycle, then the final three-cycle.
-        length = n if n % 2 else n - 1
-        g = self(tuple(range(1, length + 1)), check=False)
-        return g if n == 3 else g * self((n - 2, n - 1, n), check=False)
+        m = n - 1 + n % 2
+        return (self._elt([*range(1, m), 0, *range(m, n)]), self._elt([*range(n-3), n-2, n-1, n-3]))
 
 
 class CyclicPermutationGroup(_Named):
@@ -3906,7 +3866,7 @@ class _ProjectiveStabilizer(_Subgroup):
 
 
 def _projective_chain(gens):
-    """Ordered Schreier-Sims transversals for projective enumeration.
+    """Ordered Schreier-Sims transversals for the enumeration of projective and other insoluble groups.
 
     The engine handles membership and order. Its randomized strong
     generators need not give the same transversals as Sage's lists.
@@ -3935,7 +3895,10 @@ def _projective_chain(gens):
         start = len(strong)
         strong.extend(new)
         edges = [inverse(g) for g in strong]
-        extend(i + 1, [g for g in new if g[b] == b])
+        # (one at a time: each generator's orbit is complete before the next one's)
+        for g in new:
+            if g[b] == b:
+                extend(i + 1, [g])
 
         points = list(trans)
         before = len(points)
