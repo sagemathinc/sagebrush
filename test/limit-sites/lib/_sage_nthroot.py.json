@@ -21,36 +21,36 @@
  },
  "lib/_sage_nthroot.py :: _minimal_polynomial :: if 200 * size > limit: #0": {
   "class": "2",
-  "owner": "Sage-mode polynomials (roots and radicals)",
-  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
   "disposition": {
    "2": {
     "route": "memguard"
    }
   },
-  "explained": true
+  "explained": true,
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap"
  },
  "lib/_sage_nthroot.py :: _minimal_polynomial :: limit, size = _capacity.heap_figure() // 4, 0 #0": {
   "class": "2",
-  "owner": "Sage-mode polynomials (roots and radicals)",
-  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
   "disposition": {
    "2": {
     "route": "memguard"
    }
   },
-  "explained": true
+  "explained": true,
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap"
  },
  "lib/_sage_nthroot.py :: _minimal_polynomial :: raise _memguard.memory_guard(\"The radical of an ideal with more than %d points, counted with multiplicity\" % k, 400 * size, limit, \"one ideal\") #0": {
   "class": "2",
-  "owner": "Sage-mode polynomials (roots and radicals)",
-  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
   "disposition": {
    "2": {
     "route": "memguard"
    }
   },
-  "explained": true
+  "explained": true,
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap"
  },
  "lib/_sage_nthroot.py :: _power_exceeds :: def _power_exceeds(t, n, m, k, w): #0": {
   "class": "none",

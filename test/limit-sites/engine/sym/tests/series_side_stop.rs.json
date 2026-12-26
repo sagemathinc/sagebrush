@@ -1,0 +1,17 @@
+{
+ "engine/sym/tests/series_side_stop.rs ::  :: use sagebrush_sym::limit::{try_limit, Dir}; #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "a test's call of the limit function, and its name; refuses nothing"
+ },
+ "engine/sym/tests/series_side_stop.rs :: a_limit_from_the_right_that_ends_early_leaves_later_expansions_two_sided :: fn a_limit_from_the_right_that_ends_early_leaves_later_expansions_two_sided() { #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "a test's call of the limit function, and its name; refuses nothing"
+ },
+ "engine/sym/tests/series_side_stop.rs :: a_limit_from_the_right_that_ends_early_leaves_later_expansions_two_sided :: let run = || try_limit(&f, \"x\", &a, Dir::Plus); #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "a test's call of the limit function, and its name; refuses nothing"
+ }
+}
