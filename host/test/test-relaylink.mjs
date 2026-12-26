@@ -6,6 +6,7 @@
 // link naming the base whole, and every socket the link opens under it.
 //   bun host/test/test-relaylink.mjs
 // ci: checks.1 order=62 runner=bun
+import net from "node:net";
 import { join } from "node:path";
 import { loadKeys } from "../src/link/keys.ts";
 import { pairingQuery, relayForLink } from "../src/link/pair-link.ts";
@@ -82,6 +83,29 @@ control.send(JSON.stringify({ t: "open", pipe: PIPE }));
 ok(await until(() => accepts.length === 1) && accepts[0] === PIPE, "a well-formed open after ok: one pipe, accepted at the relay with that id", accepts);
 
 link.stop();
+
+// ---- a pipe whose line has stopped taking anything (a proxy that reads no more of it): what waits for it is bounded
+{
+  const stalled = net.createServer((s) => {
+    const to = net.connect(relay.port, "127.0.0.1");
+    s.on("error", () => to.destroy()); to.on("error", () => s.destroy()); s.on("close", () => to.destroy()); to.pipe(s);
+    s.once("data", (d) => { to.write(d); if (/^GET \/v1\/accept\?pipe=S/.test(String(d))) s.pause(); else s.pipe(to); });
+  });
+  await new Promise((r) => stalled.listen(0, "127.0.0.1", r));
+  accepts.length = 0; control = registered = null;
+  const pipes = [], l3 = relayLink({ relay: `ws://127.0.0.1:${stalled.address().port}`, keys, log: () => {}, accept: (raw) => { const p = { raw, closed: false }; pipes.push(p); return { message() {}, closed() { p.closed = true; } }; } });
+  await until(() => registered); control.send(JSON.stringify({ t: "ok", id: keys.id })); await until(() => l3.up);
+  // (each is all of the largest message there can be, in the pieces a channel makes of it)
+  const piece = new Uint8Array(65_000), big = (p) => { for (let n = 0; n < 16 << 20; n += piece.length) p.raw.send(piece); };
+  for (const id of ["S", "R"]) { const n = accepts.length; control.send(JSON.stringify({ t: "open", pipe: id.repeat(22) })); await until(() => accepts.length > n); }
+  await sleep(200);
+  const [S, R] = pipes;
+  for (let k = 0; k < 3; k++) { big(S); big(R); await sleep(100); }
+  ok(!S.closed && !R.closed, "a slow line: a few of the largest messages may wait for it");
+  for (let k = 0; k < 6 && !S.closed; k++) { big(S); big(R); await sleep(300); }
+  ok(S.closed && !R.closed && l3.up, "a line that takes nothing any more: its pipe is ended (the page connects again, and reads what it missed), never all that comes kept for it; the other pipe goes on", [S.closed, R.closed, l3.up]);
+  l3.stop(); stalled.close();
+}
 relay.stop(true);
 
 // ---- the loopback listener: a text frame goes to the channel as text, and the channel refuses it

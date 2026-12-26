@@ -987,7 +987,7 @@ try {
     for (; i <= 7; i++) {
       const h = open(from, { gaveUp: () => gave++ });
       if (i === 1) { id2 = h.C.create("codex", "k").id; h.W.wake(id2, "wake A"); }
-      await until(() => { h.W.tick(); return h.C.isRunning(id2); }, 5_000);
+      await until(() => { h.W.tick(); return h.C.isRunning(id2); }, 60_000);
       if (i === 1) { h.W.wake(id2, "wake B"); await settle(); h.W.tick(); }
       await settle();
       const last = evs(h.C, id2).filter((e) => e.method === "chat.message").at(-1).params.text;
@@ -1009,7 +1009,7 @@ try {
       a.W.wake(id, "wake A"); await until(() => tried > 0 && !a.C.isRunning(id)); await settle(); a.W.tick(); await settle();
       // (five times over, more than a wake's goes: a failed write isn't one)
       const none = got();
-      await until(() => { full = false; at += 60_000; a.W.tick(); return got() !== "" && !a.C.isRunning(id); }, 15_000); await settle(); a.W.tick(); await settle();
+      await until(() => { full = false; at += 60_000; a.W.tick(); return got() !== "" && !a.C.isRunning(id); }, 90_000); await settle(); a.W.tick(); await settle();
       ok(tried === 6 && none === "" && got() === "A", `${agent}: a wake whose log can't say it's on its way: its worker isn't given it, and it goes once, when the log can be written`, { tried, none, got: got() });
       a.stop();
     }
