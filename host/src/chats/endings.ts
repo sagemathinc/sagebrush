@@ -13,6 +13,7 @@
 //     as it was sent. Once that turn's agent did anything, or completed, it isn't said again.
 //   - But the person's Stop stands until they write again: it's said with each message from another agent, and each wake,
 //     before that, and nothing that ends a turn meanwhile takes its place.
+//   - After the conversation was cleared nothing before that is said: its agent knows of no turn before.
 // All of it is read from the log, event by event, the same as they're written and after a restart.
 import { isFresh } from "../agents/fresh.ts";
 import type { Ended } from "../agents/turn.ts";
@@ -67,6 +68,9 @@ export class Endings {
       if (this.last?.turn === turn && this.last.cut) this.last.cut = { by: "person" };
       // (what the person wrote for the turn after it, they wrote before the Stop)
       for (const m of this.given.values()) for (const x of [...m]) if (this.kinds.get(x) === "person") m.delete(x);
+    } else if (e.method === "chat.cleared") {
+      // (its agent starts afresh: it had no turn before)
+      this.cuts.clear(); this.last = null;
     } else if (e.method === "turn.event") {
       const ev = p.event as { type?: string; state?: string; outcome?: string; ended?: Ended } | undefined, agent = String(p.agent);
       if (this.now?.turn !== turn) {

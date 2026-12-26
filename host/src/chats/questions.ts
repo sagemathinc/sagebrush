@@ -95,6 +95,8 @@ export class Questions {
   private failed = new Map<string, string[]>();
   /** closed by the person without an answer, and the agent not known to have heard it (by: the message it goes with) */
   private untold: { q: Question; by?: string }[] = [];
+  /** the last question asked before its agent last started afresh (chat.cleared) */
+  private cleared = 0;
   /** the messages a turn was given, not yet known to be with its agent; true: sent into it as it ran */
   private given = new Map<string, Map<string, boolean>>();
   /** the messages that are a command: nothing goes with them */
@@ -121,7 +123,11 @@ export class Questions {
       this.changed();
     } else if (e.method === "chat.dismiss" && typeof p.question === "string") {
       const q = this.close(p.question);
-      if (q && p.by !== "agent") this.untold.push({ q });
+      if (q && p.by !== "agent" && num(q.id) > this.cleared) this.untold.push({ q });
+    } else if (e.method === "chat.cleared") {
+      // (its agent knows nothing of what it asked before: it isn't told of those closed)
+      this.cleared = this.n;
+      this.untold = [];
     } else if (e.method === "chat.message" && id !== undefined) {
       if (p.command === true) this.commands.add(id); else this.commands.delete(id);
       this.failed.delete(id);

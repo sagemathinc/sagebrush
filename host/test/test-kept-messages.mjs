@@ -175,5 +175,26 @@ await part("Stop, as an agent that isn't signed in", async () => {
   ok(turns(D, id) === 1 && !D.isRunning(id), "…nor where the host was killed right after", receipts(D, id, "s"));
   D.stopAll();
 });
+await part("Clear context, and the host killed right after", async () => {
+  const dir = join(home, "clear"); let saved = null;
+  const C = open(dir, { onEvent: () => saved?.push(kill(dir)), onClear: () => { if (!saved) return; before = kill(dir); } }), id = C.create("claude", "t").id; let before = null; out();
+  C.send(id, { id: "a", text: "slow words" }); await until(() => log(C, id).some((e) => e.params.event?.type === "turn_info"));
+  C.send(id, { id: "s", text: "steered in", steer: true }); C.send(id, { id: "q", text: "waits behind" }); await idle(C, id);
+  C.leaveNote(id, "[From a sensor: the build is red]");
+  saved = []; await C.clear(id); const at = saved; saved = null; C.stopAll();
+  // (…and just before its log said so: its agent's session is new already)
+  const meta = readFileSync(join(dir, id, "meta.json"), "utf8"); writeFileSync(join(before, id, "meta.json"), meta);
+  const ran = [];
+  for (const [i, d] of [before, ...at].entries()) for (const later of [1, 2]) {
+    const D = open(d); D.resume(); const n = turns(D, id); D.signedIn("claude"); await sleep(60);
+    const last = log(D, id).findLast((e) => e.params.event?.type === "model_prep")?.params.event, r = ["a", "s", "q"].map((m) => receipts(D, id, m).at(-1)).join();
+    if (D.isRunning(id) || turns(D, id) !== n || D.list()[0].queued || r !== "dropped,dropped,dropped" || !/chat was cleared/.test(last?.text) || log(D, id).filter((e) => e.method === "chat.cleared").length !== 1) ran.push([i, later, r, last, D.list()[0].queued]);
+    await stop(D, id);
+  }
+  ok(at.length >= 4 && !ran.length, `killed after any line of it (${at.length}): nothing that waited is given to the new session, each is said to be dropped`, ran);
+  signIn(); const D = open(at[0]); D.resume(); D.send(id, { id: "n", text: "a new start" }); await sleep(50); await idle(D, id);
+  ok(/a new start/.test(given().at(-1)) && !/slow words|steered in|waits behind|build is red/.test(given().at(-1)), "…its agent has only what came after", given().at(-1));
+  await stop(D, id);
+});
 for (const C of all) try { C.stopAll(); } catch {}
 await done();

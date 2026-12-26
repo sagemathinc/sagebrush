@@ -178,7 +178,8 @@ chat.remove {conversation}                                  -> {removed}
 (Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps
 everything, with a `chat.cleared` event where it happened; the choices, sensors and watches stay. While a turn runs it's
 refused, or with `stop: true` that turn is stopped first, and what waits behind it dropped, as by `chat.interrupt`. A message that
-waits for a sign-in, or for an install that failed, is dropped too. The
+waits for a sign-in, or for an install that failed, is dropped too, and nothing said for its next turn is told any more: a
+question closed, a turn stopped, a sensor's note. The
 agent's own look back at its conversation (`find_message`, `chat_read`, `chat_search`) finds nothing from before; an
 address of a message there still opens.
 
