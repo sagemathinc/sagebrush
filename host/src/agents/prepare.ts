@@ -25,19 +25,23 @@ export function installs(programs: Pick<AgentPrograms, "known" | "findAsync" | "
     let last = "", said = 0, at: Progress | null = null, later: ReturnType<typeof setTimeout> | undefined;
     const tell = () => {
       clearTimeout(later); later = undefined;
-      // (each percent or MB once, and not many a second: these are kept in the conversation's log)
-      const p = at!, now = `${p.step} ${p.total ? Math.floor((p.got / p.total) * 100) : ""} ${MB(p.got)}`;
+      // Repeated reports of the same bytes need only one entry in the conversation log.
+      const p = at!, now = `${p.step} ${p.got} ${p.total}`;
       if (now === last) return;
       last = now; said = Date.now();
       say({
         type: "model_prep", state: "load", program, step: p.step,
-        text: p.step === "unpack" ? `Unpacking ${program}` : `Installing ${program}${p.total ? ` (${MB(p.total)} MB)` : ""}`,
+        text: p.step === "unpack" ? `Installing ${program}` : `Downloading ${program}${p.total ? ` (${MB(p.total)} MB)` : ""}`,
         ...(p.step === "download" ? { done: p.got, ...(p.total ? { total: p.total, frac: Math.min(1, p.got / p.total) } : {}) } : {}),
       });
     };
     return programs.install(k, (p) => {
+      // Even a download faster than SAY_MS should show bytes. Send the first immediately and
+      // flush the last before installation, including when the registry gave no total.
+      if (later && at?.step !== p.step) tell();
+      const first = p.step === "download" && p.got > 0 && !at?.got;
       at = p;
-      const wait = last.startsWith(p.step) ? said + SAY_MS - Date.now() : 0;
+      const wait = !first && last.startsWith(p.step) ? said + SAY_MS - Date.now() : 0;
       if (wait <= 0) tell(); else later ??= setTimeout(tell, wait);
     }).finally(() => clearTimeout(later)).catch((e: InstallError) => { throw new Error(`Couldn't install ${program}: ${e.brief ?? e.message}`); });
   };
