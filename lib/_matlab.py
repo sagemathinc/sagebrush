@@ -3372,6 +3372,9 @@ def paren(obj, args, nargout=1):
             if type(a) is Undef:
                 # (the arguments are evaluated before any call: isempty(x), like f(x), of an x with no value is an error)
                 raise _undefined(a.name)
+            if a is COLON:
+                # (a function gets a bare colon as the character ':')
+                args = [Char(":") if b is COLON else b for b in args]
         r = obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
