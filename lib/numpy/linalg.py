@@ -51,6 +51,7 @@ def _single_out(r, *inputs):
     return _to_single(r) if _single(*inputs) else r
 
 
+@_np._quiet
 def _ldexp(x, k):
     """x * 2^k for any integer k (2.0**k alone overflows past 1023)."""
     while k > 1000:
@@ -112,7 +113,7 @@ def det(a):
 def _det(a):
     a = _float(a)
     _square(a)
-    r = _stacked(lambda m: _L.det(m), a, empty=lambda m, n, dt: ((), dt))
+    r = _np._fp_folded("det", _stacked(lambda m: _L.det(m), a, empty=lambda m, n, dt: ((), dt)), a)
     # (a stack of 0 x 0 matrices: each determinant 1, a float as NumPy's)
     return _np.float64(r) if not isinstance(r, _np.ndarray) else r.astype(_np.float64)
 
@@ -716,7 +717,11 @@ def _length_again(x, r):
 def _euclidean(x, axis, keepdims=False):
     # The usual arithmetic, then again on scaled entries for just the reductions whose squares overflowed, or
     # underflowed enough to lose digits (numpy#19097): below sqrt(tiny / eps), 3.2e-16 for float32 and 1.1e-146 for
-    # float64.
+    # float64. (An error is reported where a length itself overflows, not its squares.)
+    if _np._fp_watch:
+        with _np.errstate(all="ignore"):
+            r = _euclidean(x, axis, keepdims)
+        return _np._fp_folded("reduce", r, x)
     r = _length((x.conj() * x).real if x.dtype.kind == "c" else x * x, axis, keepdims)
     if r.size <= 64:
         # (a few lengths: as floats, faster than by array operations)
@@ -751,6 +756,10 @@ def norm(x, ord=None, axis=None, keepdims=False):
         x = x.astype(_np.float64)
     if axis is None:
         if ord is None or (isinstance(ord, str) and ord in ("f", "fro") and x.ndim == 2) or (ord == 2 and x.ndim == 1):
+            if _np._fp_watch:
+                with _np.errstate(all="ignore"):
+                    r = norm(x, ord, axis, keepdims)
+                return _np._fp_folded("reduce", r, x)
             r = _length((x * x.conj()).real if kind == "c" else x * x)
             if not 3.2e-16 <= float(r) < _math.inf:
                 r = _length_again(x, r)
@@ -879,7 +888,8 @@ def _cond(x, p=None):
     xr = x0 if _single(x0) else x
     if p is None or p in (2, -2):
         s = svd(xr, compute_uv=False)
-        r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
+        with _np.errstate(all="ignore"):
+            r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
     else:
         _square(x)
         inv = _stacked(_inv_or_nan, x, empty=lambda m, n, dt: ((n, n), dt))

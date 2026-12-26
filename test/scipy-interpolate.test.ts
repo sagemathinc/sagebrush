@@ -434,7 +434,7 @@ print(run(interp1d([0., 1., 2.], [[0., 10., 30.]], fill_value='extrapolate'), [0
     `${E} | [7.0] ['overflow encountered in subtract'] | [[7.0, 7.0]] ['overflow encountered in subtract']`,
     "[[]] []",
     E,
-    "[[nan, 2.5]] []",
+    "[[nan, 2.5]] ['invalid value encountered in divide']",
     "[[5.0, 20.0, 50.0]] []",
     "",
   ].join("\n"));

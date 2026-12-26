@@ -128,7 +128,7 @@ function f64Arg(x: any, self: boolean): number | undefined {
 }
 // The two doubles when a or b is an np.float64 (the other one too, or a Python float or small int), else undefined
 function f64Pair(a: any, b: any): [number, number] | undefined {
-  if (f64Cls === null || f64Cls.$ver !== f64Ver) return undefined;
+  if (f64Cls === null || f64Cls.$ver !== f64Ver || fpWatching.on) return undefined;
   const aSelf = a !== null && typeof a === "object" && a.constructor === f64Ctor;
   const bSelf = b !== null && typeof b === "object" && b.constructor === f64Ctor;
   if (!aSelf && !bSelf) return undefined;
@@ -144,7 +144,10 @@ export function f64Scalar(x: any): number | undefined {
 }
 // (src/jit/rt.ts: whether np.float64's operator fast path holds, its class registered and unchanged; its True and
 // False; its class)
-export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ver;
+export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ver && !fpWatching.on;
+// (whether np.errstate asks for more than NumPy's default warnings: np.float64's operators go through NumPy's, which
+// report the errors, and a function marked for compiling is interpreted, src/jit/dispatch.ts)
+export const fpWatching = { on: false };
 export const f64Bools = (): [any, any] => [f64True, f64False];
 export const f64Class = (): any => f64Ctor;
 export function f64Make(r: number): any {

@@ -8,6 +8,7 @@
 import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { NDArray } from "../runtime/numpy";
+import { fpWatching } from "../runtime/ops";
 import { auto, autos, newDispatcher, plain, watch, type Dispatcher } from "./state";
 import { typeOf, unfit } from "./types";
 import type { Held } from "./emit-js";
@@ -98,7 +99,7 @@ export class Hot {
   }
   /** A call with these arguments: its result; true, the function's body runs and `leave` ends it; null, it just runs. */
   enter(args: any[]): { value: any } | true | null {
-    if (plain.on || !watch.on) return null;
+    if (plain.on || fpWatching.on || !watch.on) return null;
     if (this.ms < tuning.hot && !args.some(x => x instanceof NDArray && x.size > LARGE)) {
       // (the calls it makes of itself are part of this one)
       this.on = false;

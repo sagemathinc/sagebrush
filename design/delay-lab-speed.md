@@ -193,10 +193,8 @@ float64 array, or shape `(k,)` in the vector mode, also with `owndata=False`. It
 shared between calls. Keeping the 0-d type also matters for speed: the RHS costs 6.4-7.0 µs on 0-d arrays but
 13-15 µs on `np.float64`.
 
-**Known runtime gap.** Sagebrush's array ufuncs ignore `np.errstate` today: `np.array([1.])/np.array([0.])` under
-`errstate(divide='raise')` returns `[inf]`. So the slow path, for a list `x`, still differs from SciPy in this one
-respect. The gates PR files that as its own issue, and 6.2 marks those cases as expected failures; the fast path is
-not held back to match it.
+**Closed since.** Sagebrush's array ufuncs ignored `np.errstate`; they obey its `raise`, `print`, `call` and `log` now
+(`src/runtime/numpy.ts`, `fpCheck`), and still give no warnings by default.
 
 **Target:** **≤ 4 µs** per scalar call at any n (CPython 5.5), ≤ 6 µs for k ≤ 10 (CPython 50). Other kinds are
 unchanged.
@@ -500,7 +498,7 @@ reviewer and Codex review.
 | The callback re-read (4.4) costs more than 1 µs | bridge over budget | measured in 6.5; for n = 1 it is two element copies |
 | Fast paths change semantics in unusual uses | silent differences from SciPy | live reads, no caching, slow-path fallback outside item 2's conditions; 6.2 |
 | NumPy's tie order in `argsort` differs by CPU | the periodic tie gate is host-dependent | gate on CI's pinned dispatch only; split out of item 1 |
-| The runtime ignores `errstate` in array ufuncs | slow-path `interp1d` differs from SciPy under `errstate` | a separate issue filed by G; expected failures in 6.2 |
+| The runtime gives none of NumPy's default warnings in array ufuncs | slow-path `interp1d` is silent where SciPy warns | a separate change; `raise` is obeyed |
 | Users relying on today's RK45 numbers from `ode('vode')` | changed outputs | they become SciPy's; release note; tests pinned to RK45 values are re-pinned in E1 |
 | E1 slips past Dec 16 | 2× at risk (items 1-3 and 5 give 2.9×) | E1 is the long pole and starts Dec 8; E2 is off the critical path |
 | The oracle host has NumPy 2.5.5; CI pins 2.5.1 | harness differences | ports from the 2.5.1 tag; the harness runs CI's pins |

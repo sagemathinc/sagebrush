@@ -181,6 +181,7 @@ def _in_range(a):
     return _times_power2(a, -k[..., None, None]), k[..., None]
 
 
+@np._quiet
 def _times_power2(x, k):
     """x * 2**k, k an integer or an array of them (2**k itself may be out of
     range); x if k is None"""
