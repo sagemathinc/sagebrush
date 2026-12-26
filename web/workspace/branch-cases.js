@@ -586,6 +586,32 @@ const CASES = {
       W.HISTORY_CAP.bytes = 300_000;
       const d = await refused(w2, "d");
       check(/^a branch of main needs 0\.4 MiB of this workspace's branch history, which has 0\.2 MiB left of 0\.3 MiB: .*files, saving and TimeTravel work as before$/.test(d.e?.message ?? "") && d.clean, `a notebook's outputs count: refused before anything is made (${d.e?.message})`);
+      // (what a branch needs is counted as its copies will be, to the byte: on one of two equal workspaces it is made with
+      //  room to spare, which says what it takes; on the other, one byte short is refused before anything is made, and
+      //  with that byte it is made)
+      const empty = { cells: [] };
+      const exact = {
+        "a notebook saved ten times": async (w) => { await w.createByPerson("/a.ipynb", { content: empty }); for (let i = 0; i < 9; i++) await w.write("/a.ipynb", empty, { base: (await w.read("/a.ipynb")).rev }); },
+        "a notebook renamed, its title left": async (w) => { await w.createByPerson("/a.ipynb", { content: empty }); await w.rename("/a.ipynb", "/longname.ipynb", { retitle: false }); },
+        "a notebook in Jupyter's form, no cell ids": async (w) => { await w.create("/j.ipynb", { content: { cells: [{ cell_type: "code", source: ["a\\n", "b"], metadata: {}, outputs: [], execution_count: null }], metadata: { kernelspec: { name: "ir" } }, nbformat: 4, nbformat_minor: 4 } }); },
+        "a board": async (w) => { await w.createByPerson("/b.board.json"); },
+        "two equal boards and a file of one's text": async (w) => { await w.createByPerson("/b.board.json"); const { content } = await w.read("/b.board.json"); await w.create("/c.board.json", { content }); await w.putFile("/t.txt", enc(JSON.stringify(content))); },
+        "a branch's notebook moved back to main": async (w) => { await w.createByPerson("/a.ipynb", { content: empty }); await make(w, "first"); await w.remove("/a.ipynb"); await w.rename("/Branches/first/a.ipynb", "/a.ipynb"); },
+        "a notebook, and a file of its exact JSON": async (w) => { await w.createByPerson("/a.ipynb", { content: empty }); await w.putFile("/t.txt", enc(JSON.stringify((await w.read("/a.ipynb")).content))); },
+      };
+      for (const [what, build] of Object.entries(exact)) {
+        W.HISTORY_CAP.bytes = REAL;
+        const [one, two] = [await fresh("exact"), await fresh("exact")];
+        for (const w of [one, two]) await build(w);
+        const s1 = await W.openBranchStore(one.dbName), s2 = await W.openBranchStore(two.dbName);
+        const was = await s1.usage(), free = await caught(make(one, "m")), need = (await s1.usage()) - was;
+        W.HISTORY_CAP.bytes = was + need - 1;
+        const no = await refused(two, "m");
+        W.HISTORY_CAP.bytes++;
+        const yes = await caught(make(two, "m2")), left = W.HISTORY_CAP.bytes - (await s2.usage());
+        check(free === null && need > 0 && no.e?.code === "limit" && no.clean && yes === null && left === 0,
+          `${what}: needs ${need} bytes; with one less refused before anything is made, with them made (${JSON.stringify([free?.message, no.e?.message?.slice(0, 60), no.clean, yes?.message, left])})`);
+      }
     } finally { W.HISTORY_CAP.bytes = REAL; }
   },
 };

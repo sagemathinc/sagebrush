@@ -14,7 +14,7 @@
 //   - Lifetime bounds (not git_branch's creation-only ones): STORE_LIMITS.
 
 import { sha256Hex as bytesHash } from "./sha256-hex";
-import { BRANCH_LIMITS } from "./branch-rules";
+import { HISTORY_BYTES } from "./branch-rules";
 import type { Canon } from "./branch-canon";
 
 /** Lifetime bounds of a workspace's branch history, and of what a review carries (the correctness review's point 6). */
@@ -23,7 +23,7 @@ export const STORE_LIMITS = Object.freeze({
   commits: 200,
   /** blob bytes the store holds, all branches (branch-free.ts makes room when it is needed): also the most one git_branch copies (one number, kept
    * in branch-rules.ts, which every page has) */
-  historyBytes: BRANCH_LIMITS.bytes,
+  historyBytes: HISTORY_BYTES,
   /** characters */
   message: 10_000,
   note: 2_000,

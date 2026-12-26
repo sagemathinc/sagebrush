@@ -70,7 +70,7 @@ const NOT_MAIN = [BRANCHES, "/Trash", "/Proposals"];
 /** Tests' hook at named steps of a run (awaited: a test pauses the run there, or closes the tab). */
 export const GIT_BRANCH_HOOK: { step?: (s: "captured" | "rooted" | "copied" | "copied-all", i?: number) => void | Promise<void> } = {};
 
-type Listed = { path: string; kind: Kind; created: number; fid?: string; ref?: string | null; rev?: number; sha256?: string; size?: number };
+type Listed = { path: string; kind: Kind; created: number; fid?: string; ref?: string | null; rev?: number; sha256?: string; size?: number; mode?: string };
 /** What git_branch needs of the workspace: Workspace.branchHost(actor), the host's alone. */
 export type BranchHost = {
   /** The workspace's database name (the branch store's, branch-store.ts). */
@@ -78,6 +78,8 @@ export type BranchHost = {
   list(folder: string): Promise<Listed[]>;
   stat(p: string): Promise<Listed | undefined>;
   read(p: string): Promise<{ entry: Listed; content: unknown; rev: number }>;
+  /** The bytes of JSON a copy at `dest` of this notebook will be, before it is made. */
+  copyLength(dest: string, content: unknown, mode?: string): Promise<number>;
   makeBranchRoot(name: string, charge: { owner: string; entries: number; bytes: number }, live: () => boolean): Promise<{ fid: string } | { refused: "taken" | "branches" | "entries" | "bytes" | "grant" }>;
   copyForBranch(src: BranchSource, dest: string, root: { fid: string; name: string }, live: () => boolean, canon?: BranchCanon): Promise<string | null>;
   publishBranch(fid: string, name: string, pages: [string, string][][], live: () => boolean, canon?: 2): Promise<"ok" | "moved" | "grant">;
@@ -121,8 +123,10 @@ export function watchBranches(ws: { watch(f: () => void): () => void; reconcileB
 
 /** What git_branch reads of main: the readable entries in `folders` (the grant's), but what isn't main, with each
  * one's identity, revision and logical size (a document read for it).  Refused, nothing made, over the entries'
- * limit (before any document is read), or if a copy's path couldn't be made (the workspace's own reason). */
-async function capture(host: BranchHost, folders: string[], name: string): Promise<BranchSource[]> {
+ * limit (before any document is read), or if a copy's path couldn't be made (the workspace's own reason).
+ * `docs`: the bytes each notebook's copy will be, by its path; `most`: the bytes the branch's first commit keeps, if
+ * all of them are new to the branch store. */
+async function capture(host: BranchHost, folders: string[], name: string): Promise<{ all: BranchSource[]; docs: Map<string, number>; most: number }> {
   const seen = new Map<string, Listed>();
   const inMain = (p: string) => p !== "/" && !NOT_MAIN.some((x) => within(p, x));
   for (const f of folders.includes("/") ? ["/"] : folders) {
@@ -136,34 +140,42 @@ async function capture(host: BranchHost, folders: string[], name: string): Promi
     for (const e of await host.list(f)) if (inMain(e.path)) seen.set(e.path, e);
     if (seen.size > BRANCH_LIMITS.entries) throw said("limit", T.entries);
   }
-  const out: BranchSource[] = [];
+  const out: BranchSource[] = [], docs = new Map<string, number>();
+  let most = 0;
   for (const e of [...seen.values()].sort((a, b) => (a.path < b.path ? -1 : 1))) {
     try { normPath(BRANCHES + "/" + name + e.path); } catch (err) { throw said("invalid", String((err as Error)?.message ?? err)); }
     if (e.kind === "folder") { out.push({ path: e.path, kind: "folder", created: e.created, fid: e.fid, rev: 0, size: 0 }); continue; }
-    if (e.kind === "file") { out.push({ path: e.path, kind: "file", created: e.created, fid: e.fid, rev: e.rev ?? 0, sha256: e.sha256, size: e.size ?? 0 }); continue; }
-    const r = await host.read(e.path);
+    if (e.kind === "file") { most += e.size ?? 0; out.push({ path: e.path, kind: "file", created: e.created, fid: e.fid, rev: e.rev ?? 0, sha256: e.sha256, size: e.size ?? 0 }); continue; }
+    const r = await host.read(e.path), kind = r.entry.kind as "notebook" | "board";
+    const copy = kind === "notebook" ? await host.copyLength(BRANCHES + "/" + name + e.path, r.content, r.entry.mode) : fullBytes(kind, r.content).length;
+    if (kind === "notebook") docs.set(r.entry.path, copy);
+    most += canonBytes(kind, r.content, CANON).length + copy;
     out.push({ path: r.entry.path, kind: r.entry.kind, created: r.entry.created, fid: r.entry.fid, ref: r.entry.ref, rev: r.rev, size: branchCopy(r.entry.kind as "notebook" | "board", r.content).size });
   }
-  return out;
+  return { all: out, docs, most };
 }
 
 /** What the branch store lacks for the first commit of a branch of `all`: the new bytes that commit would keep (each
  * file's canonical bytes, and each document's whole JSON) and what the store has left, if that is less; else null.
- * Read only when it could matter: a main far smaller than what is left isn't read a second time.  A file that can't be
- * read now is left to the copy, which says so; baseCommit's own check stays the one that decides. */
-async function lacksRoom(host: BranchHost, all: BranchSource[], bytes: number): Promise<{ need: number; left: number } | null> {
+ * A notebook's copy has an identity of its own, so its JSON is always new, and is counted as the copy will be, not as
+ * the notebook is.  What the store has already is looked up only when it could matter: with room for `most` (all of it
+ * new) nothing is read a second time.  A file that can't be read now is left to the copy, which says so; baseCommit's
+ * own check stays the one that decides. */
+async function lacksRoom(host: BranchHost, all: BranchSource[], docs: Map<string, number>, most: number): Promise<{ need: number; left: number } | null> {
   const store = await openBranchStore(host.dbName);
   const left = Math.max(0, HISTORY_CAP.bytes - (await store.usage()));
-  if (4 * bytes <= left) return null;
+  if (most <= left) return null;
   const blobs: Uint8Array[] = [];
+  let need = 0;
   for (const s of all) {
     if (s.kind === "folder") continue;
     const content = await host.read(s.path).then((r) => r.content, () => undefined);
     if (content === undefined) continue;
     blobs.push(canonBytes(s.kind, content, CANON));
-    if (s.kind !== "file") blobs.push(fullBytes(s.kind, content));
+    if (s.kind === "notebook") need += docs.get(s.path)!;
+    else if (s.kind === "board") blobs.push(fullBytes("board", content));
   }
-  const need = await store.newBytes(blobs);
+  need += await store.newBytes(blobs);
   return need > left ? { need, left } : null;
 }
 
@@ -175,17 +187,17 @@ export function gitBranch(host: BranchHost, a: { name: string; owner: string; fo
   const rel = (p: string) => p.slice(1);
   return withBranchLock(async () => {
     await host.reconcileBranches(T.closed);
-    const all = await capture(host, a.folders, name);
+    const { all, docs, most } = await capture(host, a.folders, name);
     const folders = all.filter((s) => s.kind === "folder").map((s) => rel(s.path));
     const bytes = all.reduce((n, s) => n + s.size, 0);
     if (bytes > BRANCH_LIMITS.bytes) throw said("limit", T.bytes(bytes));
     // (the hashes' pages laid out now, exactly: every hash is 64 characters)
     const fill = "0".repeat(64);
     if (!hashPages(all.filter((s) => s.kind !== "folder").map((s) => [rel(s.path), fill] as [string, string]), BRANCH_LIMITS, folders)) throw said("limit", T.hashBytes);
-    if (await lacksRoom(host, all, bytes)) {
+    if (await lacksRoom(host, all, docs, most)) {
       const freed = await freeUnused(host, { held: true }).catch((): Freed => ({ bytes: 0, why: "doubt" }));
       // (looked at anew: what went may have been this main's files too)
-      const lacks = await lacksRoom(host, all, bytes);
+      const lacks = await lacksRoom(host, all, docs, most);
       if (lacks) throw said("limit", T.room(lacks.need, lacks.left, freed));
     }
     await step("captured");
