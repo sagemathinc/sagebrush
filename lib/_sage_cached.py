@@ -4,7 +4,19 @@ results are kept, by its arguments (loaded on first use from sage_all).
 A call's key is the tuple of its positional parameters, the defaults filled
 in, and the tuple of the remaining keyword arguments, sorted: f(2), f(2, 1)
 and f(2, k=1) are one entry ((2, 1), ()) of f.cache.  A method's results are
-kept per instance; a method with no arguments keeps just its value."""
+kept per instance; a method with no arguments keeps just its value.
+
+Keys are looked up by hash and equality, which follow Python's rule here
+(equal objects hash alike). Known differences from Sage, ruled where Sage
+breaks that rule or relies on its own internals (audit B1390):
+
+- a rational that is not an integer hashes as the equal float and Fraction
+  do, so f(QQ(1/2)) and f(0.5) are one entry (Sage's QQ hash differs from
+  the equal float's: two entries);
+- a RealField(p) number equals a float only when the values are equal (Sage
+  compares them in doubles, so a tiny RealField(100) number equals 0.0);
+- a coercion map fetched twice is the same cached map (Sage builds a new
+  map from a Python type each time; its comparison is False, or raises)."""
 
 _NODEFAULT = object()
 
@@ -137,7 +149,12 @@ class CachedFunction:
 
     def precompute(self, arglist, num_processes=1):
         """Compute and keep the results for each entry of arglist: a tuple is
-        the arguments, anything else the one argument."""
+        the arguments, anything else the one argument.
+
+        Known difference (ruled, audit B1390 item 11): Sage computes each
+        entry in a forked worker process, so the function's side effects do
+        not reach the caller. A browser has no fork; here each entry runs in
+        this process, and its side effects remain."""
         for a in arglist:
             if isinstance(a, tuple):
                 self(*a)
