@@ -2195,9 +2195,11 @@ def _normest_b(nargout, S, tol=None):
     rule is the one MATLAB documents rather than Higham's: the iteration
     ends when two successive estimates agree to within the relative
     tolerance tol (1e-6), the first being compared with 0.  The start is
-    the unit vector along ones (or, should S annihilate that, along the
-    column of S with the largest norm); MATLAB documents no start, so the
-    count can differ from MATLAB's"""
+    the unit vector along ones; MATLAB documents no start, so the count can
+    differ from MATLAB's.  As S may annihilate that vector, or take it to a
+    smaller singular value for good, two more starts are tried, one without
+    any pattern and the unit vector of S's largest column, and the largest
+    estimate is returned with its count"""
     if _m.class_(S) == "single":
         # (computed in double, the estimate then single)
         r = _normest_b(2, _m._box(_m._farr(S)), tol)
@@ -2225,30 +2227,43 @@ def _normest_b(nargout, S, tol=None):
         a = np.abs(v)
         top = float(np.max(a)) if a.size else 0.0
         return 0.0 if top == 0 else top * float(np.sqrt(np.sum((a / top) ** 2)))
-    x = np.ones((n, 1))
-    if norm2(mul(S, x)) == 0:
-        cn = (_group_sum(_cols(S), np.abs(_fvals(S)) ** 2, S.n) if type(S) is Sparse
-              else np.sum(np.abs(_m._mat(S)) ** 2, axis=0))
-        x = np.zeros((n, 1))
-        x[int(np.argmax(np.asarray(cn).reshape(-1)))] = 1.0
-    x = x / norm2(x)
-    previous, count = 0.0, 0
-    while True:
-        y = mul(S, x)
-        gamma = norm2(y)
-        count += 1
-        if abs(gamma - previous) <= tol * gamma or gamma == 0:
-            break
-        previous = gamma
-        # (of y's direction: S'(S x) itself may underflow or overflow, or only in some of S's columns)
-        z = mul(St, y / gamma)
-        nz = norm2(z)
-        if nz == 0:
-            break
-        x = z / nz
-        if count >= 1000:
-            _m.warning_("normest: no convergence within 1000 iterations to the tolerance %g." % tol)
-            break
+
+    def power(x):
+        x = x / norm2(x)
+        previous, count = 0.0, 0
+        while True:
+            y = mul(S, x)
+            gamma = norm2(y)
+            count += 1
+            if abs(gamma - previous) <= tol * gamma or gamma == 0:
+                break
+            previous = gamma
+            # (of y's direction: S'(S x) itself may underflow or overflow, or only in some of S's columns)
+            z = mul(St, y / gamma)
+            nz = norm2(z)
+            if nz == 0:
+                break
+            x = z / nz
+            if count >= 1000:
+                _m.warning_("normest: no convergence within 1000 iterations to the tolerance %g." % tol)
+                break
+        return gamma, count
+    gamma, count = power(np.ones((n, 1)))
+    if n > 1 and gamma == gamma:
+        # (multiples of the golden ratio modulo 1, between -1 and 1: the same at every call)
+        t = np.arange(1.0, n + 1) * 0.6180339887498949
+        other = power((2 * (t - np.floor(t)) - 1).reshape((n, 1)))
+        if other[0] > gamma * (1 + tol) or gamma == 0:
+            gamma, count = other
+        # (S may annihilate both; not the unit vector of its largest column)
+        a = _m._B["abs"].call(1, [S])
+        top = float(np.max(_fvals(a) if type(a) is Sparse else _m._farr(a)))
+        a = _m.times(a, 1 / top) if top > 0 else a
+        other = np.zeros((n, 1))
+        other[int(np.argmax(mul(_m.ctranspose(_m.times(a, a)), np.ones((d[0], 1))).reshape(-1)))] = 1
+        other = power(other)
+        if other[0] > gamma * (1 + tol):
+            gamma, count = other
     return [gamma, float(count)] if nargout > 1 else gamma
 
 

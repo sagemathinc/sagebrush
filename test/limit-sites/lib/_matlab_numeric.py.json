@@ -19,6 +19,11 @@
   "owner": "MATLAB interpolation",
   "row": "inv-21"
  },
+ "lib/_matlab_numeric.py :: _wide_cubic :: far = np.abs(r) < 2.0 ** -20 * np.maximum(np.maximum(np.abs(part[0]), np.abs(part[1])), np.maximum(np.abs(part[2]), np.abs(part[3]))) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
+ },
  "lib/_matlab_numeric.py :: funm_ :: is below TolTay (eps) relative, at most MaxTerms (250), then the block Parlett recurrence between the blocks. The named #0": {
   "class": "none",
   "owner": "MATLAB front end",
