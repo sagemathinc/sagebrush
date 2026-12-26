@@ -233,6 +233,17 @@ test("a complex number with NA in one part counts as NA", { timeout: 120000 }, (
 `, ""]);
 });
 
+test("a fitted model with a renamed element is refused in a sentence", { timeout: 120000 }, () => {
+  for (const name of ["coefficients", "residuals", "rank", "fitted.values", "qr", "df.residual", "terms"]) {
+    const r = rill(`fit <- lm(mpg ~ wt, mtcars); names(fit)[names(fit) == "${name}"] <- "z"; summary(fit)\n`);
+    assert.deepEqual([r.stdout, r.stderr], ["", `Error: Sagebrush's R doesn't support summary() of a fitted model without its ${name} yet\n`]);
+  }
+  for (const name of ["residuals", "coefficients", "aliased", "sigma", "df", "r.squared", "adj.r.squared"]) {
+    const r = rill(`s <- summary(lm(mpg ~ wt, mtcars)); names(s)[names(s) == "${name}"] <- "z"; s\n`);
+    assert.deepEqual([r.stdout, r.stderr], ["", `Error: Sagebrush's R doesn't support printing the summary of a fitted model without its ${name} yet\n`]);
+  }
+});
+
 // (R finds the missing argument inside the method, so its header names that)
 test("a missing first argument is an error of the method", { timeout: 120000 }, () => {
   for (const [name, frames, argument] of [["mean", "mean -> mean.default", "x"], ["solve", "solve -> solve.default", "a"],
