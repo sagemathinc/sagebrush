@@ -301,7 +301,12 @@ export function startHost(o: HostOptions) {
     if ((givenTo.get(meta.id) ?? meta.agent) !== meta.agent) compacted(meta.id);
     givenTo.set(meta.id, meta.agent);
     const pre = meta.agent === "codex" ? standing.forTurn(meta.id, !!meta.thread, standingFor(meta.id), notesFor(meta.id)) : "";
-    return pre + (clones?.brief(meta.id) ?? "") + given + naming.told(memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent) + (meta.agent === "open" ? "" : coordination.note(meta.id)) + runsNote(meta));
+    const message = pre + (clones?.brief(meta.id) ?? "") + given;
+    if (meta.agent === "open") {
+      const model = models.get(meta.model ?? "");
+      if (!model || !openReach(model).allow.has("memory")) return message + naming.told(runsNote(meta));
+    }
+    return message + naming.told(memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent) + (meta.agent === "open" ? "" : coordination.note(meta.id)) + runsNote(meta));
   };
   // (what was given with a message may be gone from an agent's context once it's compacted: given again)
   const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standing.compacted(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.compacted(chat); };

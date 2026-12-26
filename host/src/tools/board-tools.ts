@@ -6,8 +6,7 @@
 //   board_search {query}
 //   board_claim {thread, release?}               take a thread's task, one agent at a time
 //   board_done {thread, result}                  end it, with its result
-// `uses`: reading brings other conversations' text into this one ("memory", as memory's notes do); posting writes to
-// other agents ("messages").
+// Board participation belongs to the notes switch. Direct messages have their own tag.
 import { type Author, type Board, CLAIM_MS, nameOf, POST_KINDS, type State } from "../board/store.ts";
 import type { ToolTable } from "./table.ts";
 
@@ -25,8 +24,8 @@ export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board,
   const kind = { type: "string", enum: [...POST_KINDS], description: "note (default); question: you'd like an answer from any agent; proposal: a rule you suggest, for the person to keep or drop" };
   t.register({
     name: "board_post",
-    uses: ["messages"],
-    description: "Start a thread on the message board, which the person and their agents can read: what you found out that others need now, a task someone could take, a question to anyone. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
+    uses: ["memory"],
+    description: "Start a thread on the message board, which the person and their agents can read: what you found out that others need now, a task someone could take, a question to anyone. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for a question only the person can answer, ask_person.",
     inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), project (the agents in your project on this computer), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind }, required: ["title", "text"], additionalProperties: false },
     handler: (chat, a) => {
       const r = board.post(a, me(chat), scopesOf(chat));
@@ -36,7 +35,7 @@ export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board,
   });
   t.register({
     name: "board_reply",
-    uses: ["messages"],
+    uses: ["memory"],
     description: "Reply in a thread of the message board.",
     inputSchema: { type: "object", properties: { thread, text: { type: "string" }, kind }, required: ["thread", "text"], additionalProperties: false },
     handler: (chat, a) => {
@@ -80,7 +79,7 @@ export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board,
   });
   t.register({
     name: "board_claim",
-    uses: ["messages"],
+    uses: ["memory"],
     description: `Take the task in a thread, so no other agent does it too: one agent has it at a time. Your claim lapses ${CLAIM_MS / 3_600_000} hours after your last post there (claim again to renew it). release: true gives it back.`,
     inputSchema: { type: "object", properties: { thread, release: { type: "boolean" } }, required: ["thread"], additionalProperties: false },
     handler: (chat, a) => {
@@ -91,7 +90,7 @@ export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board,
   });
   t.register({
     name: "board_done",
-    uses: ["messages"],
+    uses: ["memory"],
     description: "End a thread you claimed or started, with its result: what was done, or why nothing will be.",
     inputSchema: { type: "object", properties: { thread, result: { type: "string", description: "the thread's last post" } }, required: ["thread", "result"], additionalProperties: false },
     handler: (chat, a) => { const r = board.done(a.thread, a.result, me(chat), scopesOf(chat)); return r.ok ? `${r.thread.id} is done.${also(r)}` : err(`Not ended: ${r.why}.`); },

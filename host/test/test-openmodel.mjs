@@ -343,7 +343,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(!seen.at(-1).body.tools.some((t) => t.function?.name === "run"), "run turned back off: not offered any more");
 }
 {
-  // (the host's tools by what they reach: a strict model gets only those that reach nothing beyond its conversation)
+  // (chat and GitHub reads are opt-in, independent of access to notes)
   const called = [];
   H.tools.register({ name: "chat_peek", description: "read another conversation", inputSchema: { type: "object", properties: { chat: { type: "string" } } }, uses: ["chats"], handler: (c, a) => { called.push("chat_peek"); return "other chat's text"; } });
   H.tools.register({ name: "gh_peek", description: "read a PR", inputSchema: { type: "object", properties: { pr: { type: "integer" } } }, uses: ["gh"], handler: () => { called.push("gh_peek"); return "PR text"; } });
@@ -356,7 +356,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(id, { id: "re1", text: "peek" });
   ok(await until(() => finished(L).length === 1), "(a strict model asking for another chat)");
   const o1 = offered(seen.at(-1).body);
-  ok(o1.includes("ask_person") && o1.includes("local_note") && !o1.includes("untagged_peek") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a strict model: the host's tools that reach nothing beyond its conversation (ask_person) only; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
+  ok(o1.includes("ask_person") && o1.includes("local_note") && !o1.includes("untagged_peek") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a model with chat and GitHub reads off: ask_person is available; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
   const elsewhere = newChat("someone else's"); elsewhere.L.append("chat.message", { id: "e1", author: "person", text: "the numbat plan" });
   const far = `message:${elsewhere.id}/e1`, seek = () => H.tools.call(id, "find_message", { link: far });
   const no = await seek(), mine = await H.tools.call(id, "find_message", { link: `message:${id}/re1` });
@@ -374,6 +374,44 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(on2.warnings.includes(GH_WARNING) && on2.warnings.length === 3 && o3.includes("gh_peek") && !o3.includes("odd_peek") && !o3.includes("untagged_peek"), "ghReads on: the gh tools offered; a tool with an unknown reach, or none said (no uses), is never offered, whatever is on", o3);
   ok(H.tools.names().includes("untagged_peek") && H.tools.list().some((t) => t.name === "untagged_peek"), "(Claude Code and Codex still get every tool: the MCP list is unchanged)");
   H.models.set(m.id, { readChats: false, ghReads: false, run: false });
+}
+{
+  // Notes and the board are independent of chat history, GitHub, commands and direct messages.
+  const dir = join(home, "notes-store"); mkdirSync(dir);
+  const store = new ModelStore(dir);
+  const old = store.add({ provider: "openrouter", model: "a/b", key: KEY, readChats: true });
+  const collects = store.add({ provider: "openrouter", model: "a/c", key: KEY, allowCollection: true });
+  const endpoint = store.add({ provider: "endpoint", model: "local", base: OR });
+  const loaded = new ModelStore(dir).list();
+  ok(loaded[0].useNotes === true && loaded[0].readChats && !loaded[0].ghReads, "an existing model with collection denied gets notes and keeps its switches");
+  ok(collects.useNotes === false && loaded[1].useNotes === false, "collection allowed defaults notes off");
+  ok(endpoint.useNotes === false && loaded[2].useNotes === false, "own endpoint defaults notes off");
+  store.set(old.id, { useNotes: false }); store.set(endpoint.id, { useNotes: true });
+  const saved = new ModelStore(dir);
+  ok(saved.add({ provider: "openrouter", model: "a/b" }).useNotes === false && saved.list().find((x) => x.id === endpoint.id).useNotes === true, "both explicit choices persist through reload and re-adding");
+  ok(store.set(collects.id, { allowCollection: false }).useNotes === true && store.set(collects.id, { allowCollection: true }).useNotes === false, "an unset choice follows the provider's collection setting");
+  const turn = async (model) => {
+    const { id, L } = newChat("notes", model);
+    H.chats.send(id, { id: "notes", text: "where is the platypus handbook?" });
+    await until(() => finished(L).length === 1);
+    const body = seen.at(-1).body;
+    return { names: body.tools.map((t) => t.function?.name), text: JSON.stringify(body.messages), sensors: (await H.tools.call(id, "sensors", {})).text };
+  };
+  const note = H.memory.write({ kind: "fact", description: "The platypus handbook lives upstairs" }, { by: "person" }).note.id;
+  const group = ["memory_index", "memory_read", "memory_search", "memory_write", "memory_brief", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"];
+  script = (b) => b.messages.some((x) => x.role === "tool") ? { text: "done" } : { calls: [
+    { name: "memory_write", args: { kind: "fact", description: "The attic has a reading room" } },
+    { name: "board_post", args: { title: "Reading room", text: "The room is ready" } },
+  ] };
+  const on = await turn(m.id);
+  script = () => ({ text: "ok" });
+  ok(on.text.includes("Kept as") && on.text.includes("Posted as"), "the model writes a note and posts on the board through its own tools");
+  ok(group.every((n) => on.names.includes(n)) && on.text.includes(note) && !["list_agents", "send_message", "notify_agent"].some((n) => on.names.includes(n)), "notes and board without GitHub or direct messaging", on.names);
+  ok(!on.sensors.includes("sensor_propose"), "empty sensors list names no unavailable tool", on.sensors);
+  H.models.set(m.id, { useNotes: false, readChats: true, ghReads: true });
+  const off = await turn(m.id);
+  ok(!group.some((n) => off.names.includes(n)) && !off.text.includes(note) && !/memory_read|board_read/.test(off.text), "notes off excludes archival, automatic notes and tool instructions even with chat and GitHub reads", off.names);
+  H.models.set(m.id, { useNotes: true, readChats: false, ghReads: false });
 }
 {
   // (what an open model reads goes to its provider: no private note, by itself or through the tools; and it's told only
@@ -395,6 +433,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const body = JSON.stringify(seen.at(-1).body), asOpen = await all();
   ok(asClaude.join().includes(priv) && asClaude[5].includes("secret-care") && events(L).some((e) => e.type === "text_delta" && e.text.includes(priv)), "(Claude Code has the private notes)", asClaude);
   ok([free, said].every((n) => lastUser(seen.at(-1).body).includes(n)) && !body.includes("gateway is internal"), "a conversation switched to an open model: the matching notes come again (the person's decisions too, which it has nowhere else), without the private ones", lastUser(seen.at(-1).body));
+  ok(asOpen[1].includes(said) && !asOpen[1].includes(priv), "memory_index includes public decisions the open model never received as standing notes", asOpen[1]);
   ok(asOpen[0].includes(free) && !/gateway is internal|wombat care|secret-care/.test(asOpen.join()) && !asOpen[1].includes(priv), "…nor do its memory tools give them", asOpen);
   ok(/rollout-plan/.test(checked) && /acme\/quiet/.test(checked) && !/rollout-plan|acme\/quiet/.test(body + await use("memory_read", { id: said })), "…nor what a note's checks found, of a file or a PR it may not read", checked);
   const back = [await use("find_message", { words: "wombat", max: 20 }), await use("find_message", { max: 20 }), await use("find_message", { link: `message:${c.id}/w1` })];

@@ -60,16 +60,23 @@ person turns run on for a model.
   (`SB_`/`SAGEBRUSH_` tokens) are kept out of `run`'s environment and scrubbed from what the model is shown, but that
   only stops accidental display: it is not a boundary. Give such a model only scoped, low-value keys.
   `models.set {id, run: false}` turns it off again.
-- **The host's own tools, by what they reach.** A strict model gets only the host's tools that reach nothing beyond
-  its conversation (`ask_person` and the like). A tool that reaches further carries a tag (`uses` in
-  `src/tools/table.ts`), and is offered only when the person turned on that reach for the model, each its own switch
-  in `models.set`, off by default, with its own warning in the model's settings:
+- **The host's own tools.** Each tool declares its scope in `uses` in `src/tools/table.ts`.
+  A model gets a tool when its switches cover every required tag. The person can change
+  these switches in the chat's model settings or with `models.set`.
 
   | tag | switch | what it reaches |
   |---|---|---|
   | `chats` | `readChats` | the host's other conversations (not private ones): what it reads there could steer it |
+  | `memory` | `useNotes` | shared notes and board posts, including writing and archiving notes |
   | `gh` | `ghReads` | GitHub as the host's sign-in sees it, private repositories included |
   | `run` | `run` | running a program (a script sensor, as `run` itself) |
+
+  **Use your notes and the board** starts on for OpenRouter when collection is denied.
+  It starts off for custom endpoints and when providers may store or train on prompts.
+  Existing models follow these defaults until the person chooses. The other three switches start off.
+  Turning notes off stops new automatic notes and board updates and removes their tools on the next turn.
+  Earlier conversation history stays in the session. Open models never receive private notes or a note's
+  file or GitHub checks through memory. The usual project scopes and rules for agent posts apply.
 
   A tool meant for strict models says so with `uses: []`. A tool with no `uses` at all, or with a tag none of these
   name, is never offered to an open model (a forgotten tag fails closed); a call to a tool not offered is refused.

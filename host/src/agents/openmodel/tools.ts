@@ -79,7 +79,7 @@ export type OpenToolsOptions = {
   chat?: string;
   /** the host's tools for agents, called for this conversation */
   table?: ToolTable;
-  /** the reaches this model is allowed (the tags of tools/table.ts `uses` it may get: "gh", "chats", "run"); a host tool
+  /** the reaches this model is allowed (the tags of tools/table.ts `uses` it may get: "gh", "chats", "run", "memory"); a host tool
    *  is offered only if every one of its tags is here (an unknown tag never is). Default: none, so only the host tools
    *  that reach nothing beyond the conversation. */
   allow?: ReadonlySet<string>;

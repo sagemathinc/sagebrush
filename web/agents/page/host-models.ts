@@ -10,7 +10,7 @@ import { pickForHost } from "./open-models";
 
 export type HostModel = {
   id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; key: string | null;
-  web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[]; allowCollection?: boolean;
+  web: boolean; run: boolean; readChats: boolean; ghReads: boolean; useNotes?: boolean; warnings: string[]; allowCollection?: boolean;
   keyInfo?: { limit: number | null; remaining: number | null; expires: string | null } | null;
 };
 /** `maxSteps`: the most steps a turn takes in a chat with no limit of its own; none: a host from before a chat had one. */
@@ -42,13 +42,14 @@ function keyWords(m: HostModel, host: string): string {
   const i = m.keyInfo;
   return [`${m.key === "set" ? "Kept" : m.key} on ${host}`, i && i.limit !== null && i.remaining !== null ? `${usd(i.remaining)} left of ${usd(i.limit)}` : i && i.limit === null ? "no credit limit" : "", i?.expires ? `expires ${new Date(i.expires).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(", ");
 }
-type Switch = "web" | "run" | "readChats" | "ghReads";
+type Switch = "web" | "run" | "readChats" | "ghReads" | "useNotes";
 /** What the person ticked or cleared of the model shown, and hasn't saved. */
 export type May = Partial<Record<Switch, boolean>>;
 const MAY: Record<Switch, (host: string) => string> = {
   web: () => "search the web",
   run: (host) => `run commands as you, which can read your keys on ${host}`,
   readChats: (host) => `read the other chats on ${host}, but for private ones`,
+  useNotes: () => "read and write your notes and use the board",
   ghReads: (host) => `read GitHub as ${host} is signed in there`,
 };
 /** What of `may` is another choice than the host has: what Save changes there. */
@@ -91,6 +92,10 @@ export function modelPart(o: { host: string; on: boolean; open: OpenModels; id: 
     ...(m.provider === "openrouter" ? [sw("web", "Search the web", "through OpenRouter, on the same key")] : []),
     sw("run", "Run commands", `as you, on ${host}: they can read what you can there`),
     sw("readChats", `Read the other chats on ${host}`, "but for private ones"),
+    ...(typeof m.useNotes === "boolean" ? [sw("useNotes", "Use your notes and the board",
+      m.provider === "endpoint" ? "Off by default. Your endpoint may keep what it reads." :
+      m.allowCollection ? "Off by default. Providers may store or train on what they read." :
+      "read and write shared notes and board posts, excluding private notes")] : []),
     sw("ghReads", "Read GitHub", `as ${host} is signed in there, private repositories too`),
     ...(open.strict ? [el("p", { className: "muted small", textContent: `${host} was started so that no open model may do more than work in its chat's folder.` })] : m.warnings.map((w) => el("p", { className: "small hcs-warn", textContent: w }))),
     ...(list(true) ? [el("p", { className: "small hcs-warn hcs-new", textContent: `Not saved yet. With Save, it may ${list(true)}: in ${every}, not only this one.` })] : []),
