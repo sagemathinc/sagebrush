@@ -124,6 +124,6 @@ test("arrays of graphics objects grow; an element that isn't assigned is a place
   assert.deepEqual(matlab([
     "h = plot(magic(3)); g = plot([1 2]); k = g; k(end+1) = g; disp(size(k)); k(3:4) = [g g]; disp(size(k)); h(end+1) = g; disp(size(h)); disp(h(4) == g)",
     "k(7) = g; disp(size(k)); disp(isgraphics(k))",
-    "g.DataTipTemplate.DataTipRows(5) = dataTipTextRow('a', [1 2]); disp('set')",
-  ]), ["1     2", "1     4", "4     1", "1", "1     7", "1   1   1   1   0   0   1", "Error using =", "DataTipRows must be an array of rows made by dataTipTextRow."]);
+    "try, g.DataTipTemplate.DataTipRows(5) = dataTipTextRow('a', [1 2]); catch e, disp(e.message), end",
+  ]), ["1     2", "1     4", "4     1", "1", "1     7", "1   1   1   1   0   0   1", "DataTipRows must be an array of rows made by dataTipTextRow."]);
 });
