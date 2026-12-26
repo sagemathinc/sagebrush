@@ -179,6 +179,30 @@ ok(outcome(OPERATORS["^"], (None, RVector("complex", [4 + 0j])), (None, dbl([-53
 for other in (0.0, 1j):                                      # P24: one missing part that isn't a plain NA
     lost = RVector("complex", [edges.cplx_of(1.0, None)])
     ok((outcome(OPERATORS["/"], (None, lost), (None, dbl([other]) if other == 0 else RVector("complex", [other])))[0] == "NotSupported") == (other == 0), ("one missing part /", other))
+for name, digits in itertools.product(("round", "signif"), ([], [("digits", dbl([2.0]))])):
+    for z in (edges.cplx_of(None, 1.0), edges.cplx_of(1.0, None)):
+        ok(outcome(joined.FUNCTIONS[name], ("x", RVector("complex", [z])), *digits)[0] == "NotSupported", (name, "one missing part", z))
+half = RVector("complex", [edges.cplx_of(None, 1.0)])
+for op, a, b in (("/", half, RVector("complex", [0j])), ("^", half, dbl([1.0])), ("^", half, RVector("complex", [1 + 0j])),
+                 *(("^", base, half) for base in (dbl([0.0]), RVector("complex", [0j]), dbl([math.inf]), RVector("complex", [complex(1, -math.inf)])))):
+    ok(outcome(OPERATORS[op], (None, a), (None, b))[0] == "NotSupported", ("one missing part", op, a.data, b.data))
+for k in (65536.0, 65537.0, 1e5, 2147483647.0, 1e300):       # P23: a plain NA to a whole power
+    for e, base in itertools.product((k, -k), (None, edges.cplx_of(None, 0.0), "real")):
+        a = dbl([None]) if base == "real" else RVector("complex", [1j, base])
+        for b in ([dbl([e])] if base != "real" else []) + [RVector("complex", [complex(e)])]:
+            v = OPERATORS["^"](Session(), None, [(None, a), (None, b)]).data[-1]
+            ok(v is None if k == 65536 else type(v) is complex and v.real != v.real and v.imag != v.imag, ("NA to a whole power", base, e, v))
+for size in (*range(60, 171, 5), 163, 164):                  # P26: far from 1 the exact way, never an exception
+    for one, two in itertools.product((-size, size), repeat=2):
+        z, w = (complex(rnd.uniform(1, 9) * 10.0 ** p, rnd.uniform(1, 9) * 10.0 ** q) for p, q in ((0, 0), (one, two)))
+        for got, want in ((edges.complex_quotient(z, w), exactly(z, w)), (edges.complex_quotient(w, z), exactly(w, z)), (edges.complex_power(w, 2 + 0j), exactly(w))):
+            ok(repr(got) == repr(want), ("far from 1", z, w))
+
+# what a complex Date can't do yet is refused in a sentence
+import _rill
+for call in ("diff(x)", "seq(x[1], by = 1, length.out = 3)", "seq(as.Date(0), x[1])", "x - as.Date(Inf)", "difftime(as.Date(0) + complex(real = 1, imaginary = NaN), x)"):
+    r = _rill.run_cases([("", 'x <- as.Date(c("2024-03-01", "2024-03-05")) + 1i\nr <- ' + call)])[0]
+    ok("doesn't support" in r["stderr"] and "Traceback" not in r["stderr"], ("complex Date", call, r["stderr"]))
 
 
 def series(start):

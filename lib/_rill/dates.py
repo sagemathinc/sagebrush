@@ -12,7 +12,7 @@ import re
 
 from . import fmt, mem, seqrep, strings, vecops
 from .eval import NotSupported, RError, Shortened
-from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
+from .values import NULL, Lang, RList, RVector, chr_, cplx_of, cplx_parts, dbl, has_class, sym
 
 EPOCH = datetime.date(1970, 1, 1)
 CYCLE = 146097  # days in 400 Gregorian years
@@ -703,10 +703,20 @@ def difftime(sess, call, args):
     return _in_unit(out, unit)
 
 
+def _scaled(x, f):
+    """x's numbers through f as doubles, both parts of a complex one if they are finite."""
+    with mem.reserve(len(x.data), "complex" if x.type == "complex" else "double"):
+        if x.type == "complex":
+            if any(p is not None and p - p != 0 for e in x.data for p in cplx_parts(e)):
+                raise NotSupported("a difference of complex Dates that aren't finite")
+            data = [cplx_of(*(None if p is None else f(p) for p in cplx_parts(e))) for e in x.data]
+            return RVector("complex", data, x.attrs)
+        return dbl([None if e is None else f(e) for e in x.data], x.attrs)
+
+
 def _seconds(x):
-    """A Date's days as seconds, doubles (R's as.POSIXct of a Date)."""
-    with mem.reserve(len(x.data), "double"):
-        return dbl([None if e is None else e * 86400. for e in x.data], _unclassed(x).attrs)
+    """A Date's days as seconds, doubles (R's as.POSIXct of a Date) or complex."""
+    return _scaled(_unclassed(x), lambda e: e * 86400.)
 
 
 def _seconds_between(sess, x, y, within=None, *frames):
@@ -726,10 +736,8 @@ def _seconds_between(sess, x, y, within=None, *frames):
 
 def _in_unit(secs, unit):
     """A difference in seconds as a difftime in unit, divided by the unit's seconds."""
-    with mem.reserve(len(secs.data), "double"):
-        k = float(UNIT_SECONDS[unit])
-        data = [None if e is None else e / k for e in secs.data]
-        return _duration(dbl(data, secs.attrs), unit)
+    k = float(UNIT_SECONDS[unit])
+    return _duration(_scaled(secs, lambda e: e / k), unit)
 
 
 def units(sess, call, args):
@@ -847,6 +855,8 @@ def seq(sess, call, args):
         if x is not None:
             if not _is_date(x) or len(x.data) != 1:
                 raise error("'%s' must be a \"Date\" object of length 1" % name)
+            if x.type == "complex":
+                raise NotSupported("seq() of a complex Date")
             if x.data[0] is None or not math.isfinite(x.data[0]):
                 raise NotSupported("seq.Date() with a non-finite endpoint")
     n = None

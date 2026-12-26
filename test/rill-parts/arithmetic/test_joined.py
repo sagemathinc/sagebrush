@@ -92,6 +92,11 @@ for op in ("+", "-", "*", "/", "^", "%%", "%/%"):
             ok(beside(NULL) == (("logical", [("NoneType", "None")] * 2, []), [words % op]), ("factor and NULL", op))
             ok(beside(frame) == ("RError", "non-numeric argument to binary operator"), ("factor and data frame", op))
             ok(beside(days)[0] == "NotSupported", ("factor and time difference", op))
+            call = Lang(sym(op), [(None, sym("f")), (None, sym("d"))])
+            try:
+                ok(not OPERATORS[op](Session(), call, [(None, frame), (None, f)] if turned else [(None, f), (None, frame)]), "no error")
+            except RError as e:
+                ok(e.call is call, ("factor and data frame, the error's call", op))
 cells = int_([1, 0, 1, 1], {"dim": int_([2, 2]), "dimnames": RList([chr_(["1", "2"]), chr_(["1", "2"])], {"names": chr_(["a", "b"])}), "class": chr_(["table"])})
 for args in ((cells, lgl([True])), (lgl([True]), cells)):
     ok(outcome(BUILTINS["xor"], *args) == ("NotSupported", "xor() of a table"), "xor of a table")

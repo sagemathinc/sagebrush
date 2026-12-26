@@ -629,7 +629,7 @@ def complex_power(z, w, real_exponent=False):
     if w is None:                                       # P23
         return cplx_of(None, 0.0) if z is not None and z == 0 and real_exponent else complex(NAN, NAN)
     if z is None:
-        whole = _finite(w) and w.imag == 0 and w.real == math.floor(w.real)
+        whole = w.imag == 0 and abs(w.real) <= 65536 and w.real == math.floor(w.real)
         return None if whole else complex(NAN, NAN)
     if z == 0:                                          # P6, P18
         if w.imag != 0:

@@ -296,5 +296,9 @@
 ["c(-Inf, 2)^3", "[1] -Inf    8"],
 ["1:2 == c(1, 2.5)", "[1]  TRUE FALSE"],
 ["c(0, 1) / 0", "[1] NaN Inf"],
-["typeof(1:2 + 1L)\ntypeof(1:2 + 1)\ntypeof(1:2 / 1L)", "[1] \"integer\"\n[1] \"double\"\n[1] \"double\""]
+["typeof(1:2 + 1L)\ntypeof(1:2 + 1)\ntypeof(1:2 / 1L)", "[1] \"integer\"\n[1] \"double\"\n[1] \"double\""],
+["m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), c(\"u\", \"v\"))) > 2\nxor(m, TRUE)", "u     v\na TRUE FALSE\nb TRUE FALSE"],
+["m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), c(\"u\", \"v\"))) > 2\nxor(m, m)", "u     v\na FALSE FALSE\nb FALSE FALSE"],
+["m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), c(\"u\", \"v\"))) > 2\nxor(TRUE, m)", "u     v\na TRUE FALSE\nb TRUE FALSE"],
+["m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), c(\"u\", \"v\"))) > 2\nxor(m, c(TRUE, FALSE, NA, TRUE))", "u     v\na  TRUE    NA\nb FALSE FALSE"]
 ]
