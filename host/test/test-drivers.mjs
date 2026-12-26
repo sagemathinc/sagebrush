@@ -689,4 +689,33 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     delete process.env.STUB_STRICT_RESUME;
   }
 }
+
+// ================= the person's Stop ends the commands of that turn too (each has a session of its own, and neither program
+// ends it), with all they started; what an earlier turn left running goes on, and so does the program's own
+{
+  const alive = (pid) => { try { process.kill(pid, 0); return !/^\d+ \(.*\) Z/.test(existsSync("/proc/self/stat") ? readFileSync(`/proc/${pid}/stat`, "utf8") : ""); } catch { return false; } };
+  const until = async (f, ms = 10_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (f()) return true; return false; };
+  const ids = new Map(), threads = new Map();
+  const claude = (cwd) => new ClaudeDriver({
+    cwd, bin: () => join(STUBS, "claude"), privateDir: join(home, "stop-priv"), mcp: () => "{}", system: "s", onTranscript() {},
+    session: (c) => ids.get(c) ?? (ids.set(c, { id: `00000000-0000-4000-9000-${String(ids.size).padStart(12, "0")}`, started: false }), ids.get(c)), started: (c) => { ids.get(c).started = true; },
+  });
+  const codex = (cwd) => new CodexDriver({ cwd, bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => threads.get(c), setThread: (c, t) => threads.set(c, t) });
+  for (const [name, make] of [["Claude Code", claude], ["Codex", codex]]) {
+    const cwd = join(home, `stop-${name.length}`), pid = (f) => { try { return Number(readFileSync(join(cwd, f), "utf8")) || 0; } catch { return 0; } };
+    mkdirSync(cwd, { recursive: true });
+    const D = make(cwd), acct = name === "Codex" ? [{ id: "st", configDir: join(home, "stop-cx") }] : [], turn = (id, text) => D.turn("s1", id, text, collect().emit, ...acct);
+    ok((await within(turn("a", "shbg echo $$ > early; exec sleep 100").done)) === "completed" && await until(() => pid("early")), `${name}: a turn leaves a command running`);
+    const t = turn("b", "sh echo $$ > shell; sleep 100 & echo $! > child; wait; echo went on > after");
+    await until(() => pid("child")); const were = [pid("shell"), pid("child")].every(alive);
+    t.interrupt();
+    ok(were && await until(() => !alive(pid("shell")) && !alive(pid("child")), 5000) && !existsSync(join(cwd, "after")), `${name}: the next turn is stopped: its command has ended, with what that had started`, [were, pid("shell"), pid("child")].map((x) => (x > 1 ? alive(x) : x)));
+    ok(alive(pid("early")), "…the one from the turn before goes on");
+    const c = collect();
+    ok((await within(D.turn("s1", "c", "hello", c.emit, ...acct).done)) === "completed", "…and so does the conversation");
+    ok(D.running("s1"), "…on a program that runs");
+    try { process.kill(pid("early"), "SIGKILL"); } catch {}
+    D.stopAll();
+  }
+}
 done();

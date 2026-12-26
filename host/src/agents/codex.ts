@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
+import { type Commands, commandsNow, endCommands } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
@@ -43,6 +44,8 @@ type Proc = {
   claims: number;
   /** it has answered anything yet; it stopped before that, for want of room for its processes */
   said: boolean; noRoom: boolean;
+  /** what earlier turns left running, as this one began (their terminals stay with the thread) */
+  before: Commands;
   /** its thread replaced one that was lost: the next turn's message is made again for it */
   anew?: boolean;
   /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
@@ -194,7 +197,7 @@ export class CodexDriver {
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false,
+      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false, before: new Map(),
       mode: mode ?? "", cwd, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
@@ -487,6 +490,7 @@ export class CodexDriver {
           return end(this.stopped ? "interrupted" : "error", "Codex stopped.");
         }
         mine = me;
+        if (me.said) me.before = commandsNow(me.p.pid);
         me.turn = hooks;
         this.waiting.delete(stopWaiting);
         // (its thread was lost: the message again, with what the new one hasn't been told)
@@ -512,12 +516,14 @@ export class CodexDriver {
         const me = mine;
         if (me && me.turn === hooks) {
           me.turn = null;
-          const endIt = () => { if (self.procs.get(chat) === me) self.procs.delete(chat); if (!me.dead) self.kill(me); };
+          const { before } = me, endCmds = () => { if (!me.dead) endCommands(me.p.pid, before); };
+          const endIt = () => { if (self.procs.get(chat) === me) self.procs.delete(chat); if (!me.dead) { endCmds(); self.kill(me); } };
           // (the next turn waits for Codex's answer: a refusal, or none in time, ends this process (it may still be
-          //  running this turn); either way the next turn starts on its own, never beside this one)
+          //  running this turn); either way the next turn starts on its own, never beside this one. The commands it
+          //  began end once it has answered, so it takes none of them for one that failed, and goes on)
           if (codexTurn && !me.stale && !me.dead) {
             hold = Promise.race([me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }), Bun.sleep(INTERRUPT_MS).then(() => ({ error: { message: "no answer" } }))])
-              .then((r: Msg) => { if (r.error && !me.turn && !me.claims) endIt(); });
+              .then((r: Msg) => { if (r.error && !me.turn && !me.claims) endIt(); else endCmds(); });
             me.asks.refuse();
           } else endIt();
         }
