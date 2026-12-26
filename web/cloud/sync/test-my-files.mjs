@@ -1118,6 +1118,24 @@ try {
       return { files, large: await get("/large.bin"), all: await get("/", true), none: read.splice(0), small: await get("/small.txt"), read };
     })()`);
     ok(J(large) === J({ files: 2, large: "too_large", all: "too_large", none: [], small: "small", read: ["small.txt"] }), "48: while a removal isn't finished: a file listed as too large to save is refused before any of it is read", large);
+    // (what came for one file serves the next, until one ends badly: too much at once, stopped, or it can't be read)
+    const kept = await p.ev(`(async () => {
+      let asked = 0, broken = false;
+      const repo = {
+        loadIndex: async () => {}, snapshot: async () => ({}),
+        list: async () => ["a.txt", "b.txt"].map((name) => ({ name, size: 5, type: "file", mtime_ms: 0 })),
+        read: async (s, path, fetch) => { const b = await fetch("data/pack"); if (broken) { broken = false; throw new Error("broken"); } return b; },
+      };
+      const keys = new m.DriveKeys({ account: ${J(A)}, core: { openWithKey: async () => repo }, client: { ownVolume: async () => "v", read: async (v, kind) => { if (kind === "data") asked++; return new Uint8Array(5); }, head: async () => ({ index: [], snapshot: "s" }) },
+        chunk: async () => ({ VolumeKeys: class { openOlder = async () => new Uint8Array(32); } }) });
+      keys.use({});
+      const loc = await keys.older(), read = async (signal) => { await loc.readInParts("/a.txt", () => {}, { signal }).catch(() => {}); return asked; }, out = [await read(), await read()];
+      await loc.walk("/", { files: 1, folders: 9, bytes: 9 }).catch(() => {}); out.push(await read());
+      await read(AbortSignal.abort()); out.push(await read());
+      broken = true; await read(); out.push(await read());
+      return out;
+    })()`);
+    ok(J(kept) === J([1, 1, 2, 3, 4]), "48: …and what came for one file serves the next, until one ends badly", kept);
     for (const x of [p, q]) await x.send("Page.close").catch(() => {});
   }
   const newTab = async (name, before) => { const p = await devices[1].tab(); await open(p, origins[1].origin + "/"); if (before) await p.ev(before); await p.ev(`open_(${J(name)})`); return p; };

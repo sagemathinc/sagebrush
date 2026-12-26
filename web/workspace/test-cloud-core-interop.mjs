@@ -66,10 +66,15 @@ if (mode === "write") {
     kept.clear();
     ok(await all(kept) === n, "…and once let go of, all are asked for anew");
     ok(await all(keepParts(fetch, 1 << 16), names.slice(0, 8)) > n, "…with little room, right as well");
-    // (what is kept can't be spoilt by who was given it)
-    const k = packs[0].key, first = await kept(k);
-    first.fill(0);
-    ok(same(await kept(k), objects.get(k)), "what is given out is a copy");
+    // (what is kept can't be spoilt by who was given it, the first time or later)
+    let from = 0;
+    const own = keepParts(async (k) => { from++; return Uint8Array.of(1, 2, 3); });
+    (await own("x")).fill(0); (await own("x")).fill(0);
+    ok(from === 1 && [...await own("x")].join() === "1,2,3", "what is given out is a copy");
+    // (room for three of these: what was used longest ago goes, one of more than half the room is never kept)
+    const asks = [], three = keepParts(async (k) => { asks.push(k); return new Uint8Array(k === "big" ? 160 : 100); }, 310);
+    for (const k of ["a", "b", "c", "a", "d", "a", "c", "b", "big", "big", "a", "c", "b"]) await three(k);
+    ok(asks.join() === "a,b,c,d,b,big,big", "…and what is kept never more than there is room for: asked for " + asks.join());
   }
   objects.set(pack.key, good);
   ok(same(await repo.read(head, "f1", fetch), files[1].bytes), "the restored pack reads again");

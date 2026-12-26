@@ -159,20 +159,20 @@ export class DriveKeys implements MyFilesKeys {
     const snap = head.snapshot ? await repo.snapshot(head.snapshot, fetch) : null;
     // (each file's size as it is listed: told before any of it is read, so one that is too large isn't read at all)
     const sizes = new Map<string, number>();
-    return {
+    const older: OlderFiles = {
       label: "My files",
       // (stopped: nothing more is read, and what comes of a read under way is dropped)
       async readInParts(path, part, o = {}) {
         const on = <T>(x: T): T => { if (o.signal?.aborted) throw Object.assign(new Error("stopped"), { code: "stopped" }); return x; };
         part(on(new Uint8Array(0)), sizes.get(path) ?? 0);
-        const b = await repo.read(snap!, path.slice(1), async (key, range) => on(await fetch(on(key), range))).catch((e) => { fetch.clear(); throw e; });
+        const b = await repo.read(snap!, path.slice(1), async (key, range) => on(await fetch(on(key), range)));
         part(on(b), b.length);
       },
       async walk(dir, max, o = {}) {
         const out: FolderWalk = { files: [], folders: [], bytes: 0, left: { links: 0, others: 0, first: [] } }, todo = [dir === "/" ? "" : dir.slice(1)];
         for (let d; snap && (d = todo.shift()) !== undefined; ) {
           o.signal?.throwIfAborted();
-          for (const n of await repo.list(snap, d, fetch).catch((e) => { fetch.clear(); throw e; })) {
+          for (const n of await repo.list(snap, d, fetch)) {
             const path = d ? `${d}/${n.name}` : n.name;
             if (n.type === "symlink") out.left.links++;
             else if (n.type === "dir") { out.folders.push("/" + path); todo.push(path); }
@@ -184,6 +184,9 @@ export class DriveKeys implements MyFilesKeys {
         return out;
       },
     };
+    // (whatever one ends with, but for its files: nothing that came is kept)
+    const done = (e: unknown) => { fetch.clear(); throw e; };
+    return { label: older.label, readInParts: (...x) => older.readInParts(...x).catch(done), walk: (...x) => older.walk(...x).catch(done) };
   }
   /** A new volume, one for all the tries to store its key. */
   private async make() {
