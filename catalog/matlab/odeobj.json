@@ -57,7 +57,8 @@
       "Only for ode objects: the Symbolic Math Toolbox's solve for equations isn't in MATLAB mode. Sage mode has solve; numerically there are roots, fzero and mldivide.",
       "After an event's callback that changes the solution, Time has the event's time twice, with the solution before and after; the pages leave this open. They also leave open which of the two EventSolution holds, so reading it is then an error.",
       "Events with times on both sides of InitialTime, and events with a Direction back in time, are refused. An OutputFcn is called after the integration, with the same values.",
-      "Where t0 isn't InitialTime, Time begins with t0, interpolated."
+      "Where t0 isn't InitialTime, Time begins with t0, interpolated.",
+      "Equations are not solved symbolically here (Symbolic Math Toolbox): use Sage mode's solve, or numerically roots for a polynomial, fzero for one equation in one unknown, mldivide for a linear system."
     ],
     "status": "partial",
     "see_also": [
