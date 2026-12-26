@@ -46,7 +46,7 @@ export const OWN_RULES: Record<string, string> = {
   "rill-tests/arith/test_4.R#cx-pow-whole-from-one": "exact power: the small part is given beside one beyond the doubles' range, where R prints NaN",
   "rill-tests/math/test_1.R#math-digits-beyond-integer-range": "signif() with more than 22 digits leaves x as it is, as R does up to 2147483647 digits; from 2147483648 on R rounds to 1 digit",
   "rill-tests/math/test_1.R#math-infinite-digits": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
-  "rill-tests/math/test_1.R#math-round-large-digits": "round() before the point takes the nearer multiple and at an exact tie the even one: round(5e307, -308) is 1e308 where R gives 0; the rule reaches ordinary numbers too, round(250000, -5) is 2e+05 where R gives 3e+05",
+  "rill-tests/math/test_1.R#math-round-large-digits": "round() takes the nearer multiple, at an exact tie the even one: round(5e307, -308) is 1e308, R gives 0; it reaches ordinary numbers too: round(250000, -5) is 2e+05, R gives 3e+05",
   "rill-tests/math/test_1.R#math-round-scaling-underflow": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
   "rill-tests/print/test_2.R#number-hex-fraction-large-exponent": "hexadecimal numbers are exact below the normal range too: 1.112537e-308 where R reads 0",
   "rill-tests/print/test_2.R#number-hex-range": "hexadecimal numbers are exact below the normal range too: 5.562685e-309 where R reads 0",
