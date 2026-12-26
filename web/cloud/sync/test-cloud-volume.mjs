@@ -3241,7 +3241,7 @@ try {
 
   // ---- more files in the volume than this browser may hold: the ones there is no room for stay in the volume, and are said;
   // the rest goes on, both ways; and they come once there is room
-  for (const [n, room] of [[10_001, 10_000], [30, 7]]) {
+  for (const [n, room] of [[10_001, 10_000], [30, 7], ...(process.env.ALL_FILES ? [[100_001, 100_000]] : [])]) {
     const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles();
     const open = async (files, device, client = base) => new VolumeSync(files, { vid, client, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: memStore() });
     for (let i = 0; i < n; i++) there.put(`d/f${String(i).padStart(6, "0")}`, `text ${i}`);
