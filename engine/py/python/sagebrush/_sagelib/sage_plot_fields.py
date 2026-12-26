@@ -916,19 +916,56 @@ class MatrixPlot:
         return "MatrixPlot defined by a %d x %d data grid" % (self._nrows, self._ncols)
 
 
+def _matrix_space(count, size):
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    need = int(count) * size
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("matrix plot", need, limit, "one list")
+
+
 def _matrix_rows(mat):
-    """(nrows, ncols, rows of floats) of a matrix, a 2D array or a list of lists."""
-    if callable(getattr(mat, "nrows", None)) and callable(getattr(mat, "ncols", None)):
-        nr, nc = int(mat.nrows()), int(mat.ncols())
-        return nr, nc, [[float(mat[i, j]) for j in range(nc)] for i in range(nr)]
-    try:
-        rows = [list(r) for r in mat]
-    except TypeError:
-        raise TypeError("mat must be a Matrix or a two dimensional array") from None
-    nc = len(rows[0]) if rows else 0
-    if any(len(r) != nc for r in rows):
-        raise TypeError("mat must be a Matrix or a two dimensional array")
-    return len(rows), nc, [[float(v) for v in r] for r in rows]
+    shape_error = "mat must be a Matrix or a two dimensional array"
+    conversion_error = "cannot convert entries to floating point numbers"
+    matrix = hasattr(mat, "nrows") and hasattr(mat, "ncols")
+    if matrix:
+        m, n = int(mat.nrows()), int(mat.ncols())
+        if getattr(mat, "is_sparse", lambda: False)():
+            entries = mat.dict()
+            _matrix_space(len(entries), 192)
+            return m, n, None, [(i, j) for (i, j), v in entries.items() if float(v)]
+    elif hasattr(mat, "shape"):
+        if len(mat.shape) != 2:
+            raise TypeError(shape_error)
+        m, n = map(int, mat.shape)
+        if hasattr(mat, "tocoo"):
+            _matrix_space(mat.nnz, 192)
+            coo = mat.tocoo()
+            return m, n, None, [(i, j) for i, j, v in zip(coo.row, coo.col, coo.data) if float(v)]
+        if getattr(getattr(mat, "dtype", None), "kind", None) == "c":
+            mat = mat.real
+    else:
+        if not isinstance(mat, (list, tuple)) or not mat or isinstance(mat[0], str):
+            raise TypeError(shape_error)
+        try:
+            m, n = len(mat), len(mat[0])
+        except TypeError:
+            raise TypeError(shape_error) from None
+    _matrix_space(m * (n + 1), 96)
+    rows = []
+    for i in range(m):
+        if matrix:
+            rows.append([float(mat[i, j]) for j in range(n)])
+        else:
+            try:
+                row = mat[i]
+                if len(row) != n:
+                    raise ValueError(conversion_error)
+                rows.append([float(v) for v in row])
+            except (ValueError, TypeError, OverflowError):
+                raise ValueError(conversion_error) from None
+    return m, n, rows, None
 
 
 def _int_ticks(lo, hi):
@@ -940,92 +977,195 @@ def _int_ticks(lo, hi):
     return [float(k * step) for k in range(int(math.ceil(lo / step)), int(math.floor(hi / step)) + 1)]
 
 
+class _Pixels:
+    def __init__(self, m, n, data):
+        self.shape = (m, n, 4)
+        self.data = data
+
+    def tobytes(self):
+        return bytes(self.data)
+
+
 def _matrix_rgba(rows, cmap, lo, hi):
-    """The named-table case of _graphics.image_rgba without NumPy."""
     from _graphics import cmap_table
-    if not rows or not rows[0]:
-        return memoryview(bytes(4)).cast("B", (1, 1, 4))
-    if lo > hi:
+    if hi < lo:
         raise ValueError("minvalue must be less than or equal to maxvalue")
-    table = cmap_table(cmap or "viridis")
-    lut = [bytes(int(v * 255) for v in rgb) + b"\xff" for rgb in table]
-    n = len(lut)
-    raw = bytearray()
+    m, n = len(rows), len(rows[0])
+    _matrix_space(m * n, 16)
+    if isinstance(cmap, (list, tuple)):
+        from matplotlib.colors import ListedColormap
+        _matrix_space(len(cmap), 160)
+        cmap = ListedColormap(cmap)
+    if isinstance(cmap, str):
+        table = cmap_table(cmap)
+    else:
+        table = cmap._exact()
+        if table is None:
+            table = cmap._table()
+    if table is None or not len(table):
+        raise ValueError("matrix_plot needs a nonempty colormap")
+    _matrix_space(len(table), 64)
+    palette = [bytes(int(float(channel) * 255) for channel in color)
+               + (b"\xff" if len(color) == 3 else b"") for color in table]
+    data = bytearray()
     for row in rows:
         for v in row:
             if not math.isfinite(v):
-                raw.extend(b"\0\0\0\0")
-                continue
-            t = (v - lo) / (hi - lo) if hi > lo else 0.0
-            i = 0 if not math.isfinite(t) or t <= 0 else n - 1 if t >= 1 else int(t * n)
-            raw.extend(lut[i])
-    return memoryview(raw).cast("B", (len(rows), len(rows[0]), 4))
+                data.extend(b"\0\0\0\0")
+            elif v <= lo or hi == lo:
+                data.extend(palette[0])
+            elif v >= hi:
+                data.extend(palette[-1])
+            else:
+                span = hi - lo
+                if math.isfinite(span):
+                    t = (v - lo) / span
+                else:
+                    t = (v * 0.5 - lo * 0.5) / (hi * 0.5 - lo * 0.5)
+                data.extend(palette[min(len(palette) - 1, int(t * len(palette)))])
+    return _Pixels(m, n, data)
+
+
+class _MatrixPrimitive(MatrixPlot):
+    def get_minmax_data(self):
+        return dict(zip(("xmin", "xmax", "ymin", "ymax"), self.bbox()))
+
+    def svg(self, P):
+        return super().svg(P) + "".join(line.svg(P) for line in self.dividers)
+
+
+def _dividers(box, m, n, opts):
+    from sage_plot import line2d
+    x0, x1, y0, y1 = box
+    bounds, styles = opts["boundaries"], opts["style"]
+    if not isinstance(styles, (tuple, list)):
+        styles = (styles, styles)
+    _matrix_space(sum(map(len, bounds)), 1024)
+    for i in bounds[0]:
+        y = y0 + (y1 - y0) * float(i) / m
+        yield line2d([(x0, y), (x1, y)], **(styles[0] or {}))[0]
+    for j in bounds[1]:
+        x = x0 + (x1 - x0) * float(j) / n
+        yield line2d([(x, y0), (x, y1)], **(styles[1] or {}))[0]
+
+
+def _matrix_scale(rows, options):
+    norm = options["norm"]
+    if norm == "value":
+        return rows, 0.0, 1.0
+    lo = min((x for row in rows for x in row if math.isfinite(x)), default=0.0)
+    hi = max((x for row in rows for x in row if math.isfinite(x)), default=1.0)
+    if options["vmin"] is not None:
+        lo = float(options["vmin"])
+    if options["vmax"] is not None:
+        hi = float(options["vmax"])
+    if norm is None:
+        return rows, lo, hi
+    if not callable(norm):
+        raise NotImplementedError("matrix_plot supports norm='value' or a Normalize object")
+    if options["vmin"] is not None or options["vmax"] is not None:
+        raise ValueError("give the bounds on the normalizer itself")
+    np = _numpy()
+    if np is None:
+        raise NotImplementedError("a matrix normalizer requires NumPy")
+    grid = np.asarray(rows, dtype=float)
+    valid = np.isfinite(grid)
+    if valid.any():
+        grid[valid] = norm(grid[valid])
+    return grid, 0.0, 1.0
+
+
+class _MatrixPicture(Graphics):
+    def _matrix_panels(self, **options):
+        from _graphics import Image, Panel, png_url
+        if options.get("figsize") is None:
+            options.pop("figsize", None)
+        panel, size = self._panel(**options)
+        if panel.options.get("yinvert"):
+            panel.options.update(xaxis_side="top", xtick_labels_top=True)
+            panel.options["margins_at_least"] = panel.margins(0, 0, *size)
+        q = self[0]
+        if not q._colorbar:
+            return [(panel, (0, 0, 1, 1))], size
+        cmap, lo, hi = q._colorbar
+        opts = q.options["colorbar_options"]
+        if not hi > lo:
+            lo, hi = lo - 0.5, hi + 0.5
+        if opts["orientation"] not in ("horizontal", "vertical"):
+            raise ValueError("choose a horizontal or vertical colorbar")
+        horizontal = opts["orientation"] == "horizontal"
+        scale = [lo + (hi - lo) * i / 255 for i in range(256)]
+        values = [scale] if horizontal else [[v] for v in reversed(scale)]
+        url = png_url(_matrix_rgba(values, cmap, lo, hi))
+        if horizontal:
+            box = (lo, hi, 0, 1)
+            layout = (0, 0, 1, 0.8), (0.05, 0.84, 0.9, 0.06)
+            ticks = dict(yticks=[])
+        else:
+            box = (0, 1, lo, hi)
+            layout = (0, 0, 0.82, 1), (0.85, 0.05, 0.04, 0.9)
+            ticks = dict(xticks=[], yaxis_side="right")
+        norm = q.options["norm"]
+        if opts.get("format") or hasattr(norm, "inverse"):
+            axis = "x" if horizontal else "y"
+            marks = [v for v in nice_ticks(lo, hi)[0] if lo <= v <= hi]
+            ticks[axis + "ticks"] = marks
+            labels = norm.inverse(marks) if hasattr(norm, "inverse") else marks
+            fmt = opts.get("format") or "%g"
+            ticks[axis + "ticklabels"] = [fmt % v for v in labels]
+        bar = Panel([Image(url, *box, what="colorbar")], xmin=box[0], xmax=box[1],
+                    ymin=box[2], ymax=box[3], margins=0, frame=True, **ticks)
+        return [(panel, layout[0]), (bar, layout[1])], size
+
+    def _svg(self, **options):
+        from _graphics import render_svg
+        panels, size = self._matrix_panels(**options)
+        return render_svg(panels, *size)
 
 
 def matrix_plot(mat, xrange=None, yrange=None, **options):
-    """A matrix (or a 2D array, or a list of lists) as a picture, each entry a
-    cell colored by its value between vmin and vmax (the smallest and largest
-    entries by default) in the colormap cmap ('Greys' by default): the first
-    row at the top (flip_y=False: at the bottom), a frame with integer ticks.
-    (Sagebrush's matrices are dense: a sparse one is drawn as Sage draws a
-    dense one, every cell colored, not its nonzero entries as markers.)  xrange and yrange
-    give the picture's box; colorbar=True adds the colormap's bar.
+    from _graphics import Image, Points, png_url
+    m, n, rows, sparse = _matrix_rows(mat)
+    g, p = _split(options)
+    g.setdefault("axes", False)
+    g.setdefault("frame", True)
+    g.setdefault("aspect_ratio", 1)
+    g["ticks_integer"] = p.pop("ticks_integer", True)
+    g["flip_y"] = p.setdefault("flip_y", True)
+    if g["flip_y"] or "title_pos" in p:
+        g["title_pos"] = p.pop("title_pos", (0.5, 1.05))
+    for key, value in dict(cmap="Greys", colorbar=False, marker=".", norm=None,
+                           subdivisions=False, vmin=None, vmax=None).items():
+        p.setdefault(key, value)
+    cb = dict(orientation="vertical", format=None)
+    sub = dict(boundaries=None, style=None)
+    for name, values in (("colorbar", cb), ("subdivision", sub)):
+        values.update(p.pop(name + "_options", {}))
+        for key in list(values):
+            option = name + "_" + key
+            if option in p:
+                values[key] = p.pop(option)
+        p[name + "_options"] = values
+    if p["subdivisions"] and sub["boundaries"] is None:
+        sub["boundaries"] = mat.get_subdivisions()
 
-    EXAMPLES::
+    def extent(pair, count):
+        if sparse is not None or pair is None:
+            return -0.5, count - 0.5
+        return float(min(pair)), float(max(pair))
 
-        sage: M = matrix([[1, 3, 5, 1], [2, 4, 5, 6], [1, 3, 5, 7]])
-        sage: P = matrix_plot(M); P
-        Graphics object consisting of 1 graphics primitive
-        sage: P[0]
-        MatrixPlot defined by a 3 x 4 data grid
-        sage: P.get_minmax_data()
-        {'xmax': 3.5, 'xmin': -0.5, 'ymax': 2.5, 'ymin': -0.5}
-        sage: matrix_plot(M, cmap='jet', colorbar=True)
-        Graphics object consisting of 1 graphics primitive
-    """
-    from _graphics import Image, image_rgba, png_url
-    nr, nc, rows = _matrix_rows(mat)
-    opts = {"cmap": "Greys", "colorbar": False, "colorbar_options": {"orientation": "vertical", "format": None},
-            "flip_y": True, "marker": ".", "norm": None, "subdivision_options": {"boundaries": None, "style": None},
-            "subdivisions": False, "vmax": None, "vmin": None}
-    gopts = {k: options.pop(k) for k in list(options) if k in _GRAPHICS_OPTIONS}
-    opts.update(options)
-    if opts["norm"] is not None:
-        raise NotImplementedError("matrix_plot's norm option is not implemented in Sagebrush: use vmin and vmax")
-    cmap = opts["cmap"]
-    if isinstance(cmap, (list, tuple)):
-        raise NotImplementedError("matrix_plot's cmap as a list of colors is not implemented in Sagebrush: use a colormap's name")
-    bad = _unknown(cmap, (-0.5, nc - 0.5, -0.5, nr - 0.5), dict(gopts))
-    if bad is not None:
-        return bad
-    xa, xb = (float(xrange[0]), float(xrange[1])) if xrange is not None else (-0.5, nc - 0.5)
-    ya, yb = (float(yrange[0]), float(yrange[1])) if yrange is not None else (-0.5, nr - 0.5)
-    flip = bool(opts["flip_y"])
-    np = _numpy()
-    if np is None:
-        lo = float(opts["vmin"]) if opts["vmin"] is not None else min(
-            (v for row in rows for v in row if math.isfinite(v)), default=0.0)
-        hi = float(opts["vmax"]) if opts["vmax"] is not None else max(
-            (v for row in rows for v in row if math.isfinite(v)), default=1.0)
-        px = _matrix_rgba(rows, cmap, lo, hi)
+    box = extent(xrange, n) + extent(yrange, m)
+    bar = None
+    if sparse is not None:
+        inner = Points([j for i, j in sparse], [i for i, j in sparse],
+                       marker=p["marker"], size=p.get("markersize", 3), color="black")
     else:
-        F = np.array(rows, dtype=float).reshape(nr, nc)
-        finite = F[np.isfinite(F)]
-        lo = float(opts["vmin"]) if opts["vmin"] is not None else (float(finite.min()) if finite.size else 0.0)
-        hi = float(opts["vmax"]) if opts["vmax"] is not None else (float(finite.max()) if finite.size else 1.0)
-        px = image_rgba(F, cmap, lo, hi) if nr and nc else np.zeros((1, 1, 4), dtype=np.uint8)
-    # (row i at y near i, whichever way the axis runs: flip_y inverts the axis, the rows stay)
-    inner = Image(png_url(px), xa, xb, ya, yb, first_row_y=ya, first_col_x=xa,
-                  pixelated=True, what="matrix plot of a %d by %d matrix" % (nr, nc))
-    prim = MatrixPlot(nr, nc, (xa, xb, ya, yb), inner, opts)
-    if opts["colorbar"]:
-        prim._colorbar = (cmap, lo, hi)
-    unknown = {k: v for k, v in options.items() if k not in _MATRIX_PLOT_OPTIONS}
-    if unknown:
-        prim._sage_ignored = (unknown, _MATRIX_PLOT_OPTIONS)
-    gopts.setdefault("frame", True)
-    gopts.setdefault("axes", False)
-    gopts.setdefault("aspect_ratio", 1)
-    g = Graphics([prim], **gopts)
-    g._options.update({"flip_y": flip, "ticks_integer": True})
-    return g
+        scaled, lo, hi = _matrix_scale(rows, p)
+        url = png_url(_matrix_rgba(scaled, p["cmap"], lo, hi)) if m and n else None
+        inner = Image(url, *box, pixelated=True, first_row_y=box[2], first_col_x=box[0])
+        if p["colorbar"]:
+            bar = p["cmap"], lo, hi
+    primitive = _MatrixPrimitive(m, n, box, inner, p)
+    primitive.dividers = list(_dividers(box, m, n, sub)) if p["subdivisions"] else []
+    primitive._colorbar = bar
+    return _MatrixPicture([primitive], **g)

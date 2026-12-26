@@ -1,0 +1,23 @@
+1 automatic [5]
+[('xmax', 1.0), ('xmin', -1.0), ('ymax', 1.0), ('ymin', 0.0)]
+1 automatic [2]
+[('xmax', 2.0), ('xmin', 0.0), ('ymax', 4.0), ('ymin', 2.0)]
+0 automatic []
+[('xmax', 1.0), ('xmin', -1.0), ('ymax', 1.0), ('ymin', -1.0)]
+ValueError plot start point and end point must be different
+1 automatic [5]
+[('xmax', 100.0), ('xmin', 1.0), ('ymax', 100.0), ('ymin', 1.0)]
+ValueError exclude needs to be a list of numbers or an equation
+1 automatic [5]
+[('xmax', 2.0), ('xmin', 0.0), ('ymax', 4.0), ('ymin', 0.0)]
+2 automatic [7, 5]
+[('xmax', 2.0), ('xmin', 0.0), ('ymax', 2.0), ('ymin', 0.0)]
+2 1.0 [5, 5]
+[('xmax', 1.0), ('xmin', 0.0), ('ymax', 1.0), ('ymin', -1.0)]
+ValueError the number of functions and the number of variable ranges is not a supported combination for a 2d or 3d parametric plots
+2 1.0 [10, 5]
+[('xmax', 1.0), ('xmin', 0.0), ('ymax', 0.841471), ('ymin', -0.841471)]
+[5, 5]
+2
+200
+[0.0, 0.25, 0.5, 0.75, 1.0]
