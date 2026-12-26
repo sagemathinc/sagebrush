@@ -1,8 +1,8 @@
 """MATLAB's atan2d, cart2sph, sph2cart, ipermute, shiftdim, strjust, strvcat, rms, rmse, iqr, polyarea, inpolygon,
-topkrows, uniquetol, ismembertol, findgroups, splitapply, pagemtimes, pagetranspose, pagectranspose, swapbytes, rgb2hsv
-and hsv2rgb, for lib/_matlab.py.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module
-the first time one of them is called (so it is in the lazy matlab-more chunk, web/lib-chunks.mts); importing it
-registers the real built-ins over the stubs.
+topkrows, uniquetol, ismembertol, findgroups, splitapply, pagemtimes, pagetranspose, pagectranspose, swapbytes, rgb2hsv,
+hsv2rgb, bitget, bitset and bitcmp, for lib/_matlab.py.  Loaded lazily: lib/_matlab.py registers each name as a stub
+that imports this module the first time one of them is called (so it is in the lazy matlab-more chunk,
+web/lib-chunks.mts); importing it registers the real built-ins over the stubs.
 """
 
 import math as _math
@@ -856,6 +856,117 @@ def hsv2rgb_(c):
             x = np.where(i == k, row[k], x)
         out.append(x)
     return back(np.stack(out, axis=1))
+
+
+# ------------------------------------------------------------------ bitget, bitset, bitcmp
+
+def _bit_patterns(fname, A, cls, from_double):
+    """A's values' stored bits in cls, as non-negative Python integers (two's complement for a signed class), in
+    MATLAB's element order, and A's dimensions"""
+    nb, signed = _m._BIT_TYPES[cls]
+    lo, hi = (-(1 << (nb - 1)), (1 << (nb - 1)) - 1) if signed else (0, (1 << nb) - 1)
+    if from_double:
+        D = _farr(A)
+        if D.dtype.kind == "c":
+            raise _err("%s: the input must be real." % fname)
+        vals = []
+        for x in D.reshape(-1).tolist():
+            if not (_math.isfinite(x) and x == _math.floor(x)) or not lo <= int(x) <= hi:
+                raise _err("%s: double input must hold integer values in the range of '%s', %d to %d." % (fname, cls, lo, hi))
+            vals.append(int(x))
+    else:
+        vals = [int(x) for x in _arr(A).reshape(-1).tolist()]
+    return [v & ((1 << nb) - 1) for v in vals], tuple(_dims(A))
+
+
+def _bit_value(u, cls):
+    """stored bits back to the class's value"""
+    nb, signed = _m._BIT_TYPES[cls]
+    return u - (1 << nb) if signed and u >> (nb - 1) else u
+
+
+def _bit_out(vals, dims, cls, from_double):
+    """the values, in MATLAB's element order, as an array of dims in A's class: a double (exact up to 2^53, the
+    nearest double beyond) for double input"""
+    r = np.array([float(v) for v in vals], dtype=np.float64).reshape(_m._stored(list(dims)))
+    return _box(r) if from_double else _m._finish(r, cls)
+
+
+def _bit_operands(fname, *xs):
+    """the result's dimensions and each operand's values in MATLAB's element order, repeated if scalar: all operands
+    the same size, or scalars"""
+    sizes = {d for d, v in xs if len(v) != 1}
+    if len(sizes) > 1:
+        raise _err("%s: the inputs must be the same size, or scalars." % fname)
+    dims = sizes.pop() if sizes else xs[0][0]
+    n = _m._prod(list(dims))
+    return dims, [v * n if len(v) == 1 else v for d, v in xs]
+
+
+def _bit_positions(fname, bit, nb):
+    """bit positions, 1 to the class's width, in MATLAB's element order, and their dimensions"""
+    if _istext(bit) or not _isnumlike(bit):
+        raise _err("%s: the bit position must be numeric." % fname)
+    B = _farr(bit)
+    out = []
+    for b in B.reshape(-1).tolist() if B.dtype.kind != "c" else [_math.nan]:
+        if not (_math.isfinite(b) and b == _math.floor(b) and 1 <= b <= nb):
+            raise _err("%s: the bit position must be an integer from 1 to %d." % (fname, nb))
+        out.append(int(b))
+    return out, tuple(_dims(bit))
+
+
+@_bi("bitget")
+def bitget_(nargout, A, bit, assumedtype=None):
+    """b = bitget(A, bit, assumedtype): A's bit at position bit (1 the least significant), 0 or 1 in A's class; a
+    double A read as 'uint64' unless assumedtype names another integer class (its values integers in its range, a
+    signed class in two's complement), as MATLAB's bitget page says"""
+    cls, from_double = _m._bit_type("bitget", A, assumedtype)
+    _m._admit_bytes((_numel(A) + _numel(bit)) * _m._BIT_ELEMENT, "bitget of %d elements" % max(_numel(A), _numel(bit)))
+    nb = _m._BIT_TYPES[cls][0]
+    U, ad = _bit_patterns("bitget", A, cls, from_double)
+    B, bd = _bit_positions("bitget", bit, nb)
+    dims, (U, B) = _bit_operands("bitget", (ad, U), (bd, B))
+    return _bit_out([(u >> (b - 1)) & 1 for u, b in zip(U, B)], dims, cls, from_double)
+
+
+@_bi("bitset")
+def bitset_(nargout, A, bit, *args):
+    """C = bitset(A, bit, V, assumedtype): A with the bit at position bit set to 1, or to V (0 if V is 0, else 1),
+    in A's class; a double A read as 'uint64' unless assumedtype names another integer class, as MATLAB's bitset
+    page says"""
+    args = list(args)
+    assumed = args.pop() if args and _istext(args[-1]) else None
+    if len(args) > 1:
+        raise _err("Too many input arguments.")
+    V = args[0] if args else None
+    cls, from_double = _m._bit_type("bitset", A, assumed)
+    _m._admit_bytes((_numel(A) + _numel(bit) + (_numel(V) if V is not None else 0)) * _m._BIT_ELEMENT,
+                 "bitset of %d elements" % max(_numel(A), _numel(bit)))
+    nb = _m._BIT_TYPES[cls][0]
+    U, ad = _bit_patterns("bitset", A, cls, from_double)
+    B, bd = _bit_positions("bitset", bit, nb)
+    if V is None:
+        Vs, vd = [True], (1, 1)
+    else:
+        if _istext(V) or not _isnumlike(V):
+            raise _err("bitset: the value must be numeric or logical.")
+        Vs, vd = [x != 0 for x in _farr(V).reshape(-1).tolist()], tuple(_dims(V))
+    dims, (U, B, Vs) = _bit_operands("bitset", (ad, U), (bd, B), (vd, Vs))
+    R = [u | (1 << (b - 1)) if v else u & ~(1 << (b - 1)) for u, b, v in zip(U, B, Vs)]
+    return _bit_out([_bit_value(r, cls) for r in R], dims, cls, from_double)
+
+
+@_bi("bitcmp")
+def bitcmp_(nargout, A, assumedtype=None):
+    """cmp = bitcmp(A, assumedtype): the bitwise complement of A's bits in its integer class (an unsigned value's
+    complement is the class's largest value less it; a signed one's, in two's complement, -A - 1); a double A read as
+    'uint64' unless assumedtype names another integer class, as MATLAB's bitcmp page says"""
+    cls, from_double = _m._bit_type("bitcmp", A, assumedtype)
+    _m._admit_bytes(_numel(A) * _m._BIT_ELEMENT, "bitcmp of %d elements" % _numel(A))
+    nb = _m._BIT_TYPES[cls][0]
+    U, ad = _bit_patterns("bitcmp", A, cls, from_double)
+    return _bit_out([_bit_value(~u & ((1 << nb) - 1), cls) for u in U], ad, cls, from_double)
 
 
 _m._lazy_loaded(__name__)
