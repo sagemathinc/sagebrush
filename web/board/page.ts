@@ -109,6 +109,10 @@ import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
 import { exact } from "../shell/exact";
 import { fetchEditor } from "../mdedit/option";
+
+// (the site's own page, also beside a chat; an exported file may be on any site, and a frame has no worker. First of all,
+//  for the page may be closed while its document is still being read)
+if (!embedded() && /^\/board\/(index\.html)?$/.test(location.pathname)) keepOffline("/board/");
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 const TAURI = tauri();
 // (this build's boards work under an active journal (plan-sync-slice2-client r4 §2, option (ii) of Oct 27): a
@@ -1935,9 +1939,6 @@ if (ws && !inPane) {
   try { pref = localStorage.getItem("sagebrush-files-sidebar"); } catch {}
   if (pref === "1") show(true);
 }
-
-// (the site's own page, also beside a chat; an exported file may be on any site, and a frame has no worker)
-if (!embedded() && /^\/board\/(index\.html)?$/.test(location.pathname)) keepOffline("/board/");
 (window as any).board = mounted.board;
 (window as any).boardBench = mounted.bench;
 (window as any).sagebrush = { ...(window as any).sagebrush, leaving: () => held, board: mounted.agent, ...(ws ? { workspace: ws.forAgent("agent:page"), saveLog: () => wsLog.slice(), wsFlush } : {}),
