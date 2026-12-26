@@ -14817,7 +14817,7 @@ def fopen_(nargout, f, mode=None, *rest):
     m = _text(mode) if mode is not None else "r"
     if _latex[0] and (set(m.lower()) - set("rtb") or "r" not in m.lower()):
         # (in a LaTeX run only reading opens a file: 'r', with or without 't' or 'b'; any other mode is refused)
-        raise _err(_LATEX_FOPEN % m)
+        _latex_refuse("fopen", m)
     # (binary, as MATLAB opens every file, with the text functions over it: _ByteFile; 'r+', 'w+', 'a+' as C's)
     pm = m.replace("t", "").replace("b", "") or "r"
     # ('W' and 'A': 'w' and 'a' without the flush after each write, which changes no file's contents)
@@ -15310,107 +15310,31 @@ def fresh_session():
 
 # (on in a LaTeX build's run, latex_run(): the files' writers refused, an error framed with its item, figures one line)
 _latex = [False]
-# the writers' lines in a LaTeX run (the agreed texts; each writer pinned working in a .m program and in a notebook
-# cell, test/matlab-latex.test.ts)
-_LATEX_WRITERS = {
-    "save": "save writes a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    "mkdir": "mkdir makes a folder, and code in a LaTeX document can't change files or folders. It works in a .m file or a notebook.",
-    "rmdir": "rmdir removes a folder, and code in a LaTeX document can't change files or folders. It works in a .m file or a notebook.",
-    "delete": "delete removes a file, and code in a LaTeX document can't change files or folders. It works in a .m file or a notebook.",
-    "writematrix": "writematrix writes a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    # (diary keeps no log in Sagebrush, in any run: its line says what it does in MATLAB, and promises nothing more)
-    "diary": "diary keeps a log file in MATLAB, and code in a LaTeX document can't write files.",
-    # (print, saveas and exportgraphics write a figure to a file: the line names the one called)
-    "print": "print writes a figure to a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    "saveas": "saveas writes a figure to a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    "exportgraphics": "exportgraphics writes a figure to a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    "cd": "cd changes the current folder, and code in a LaTeX document always runs in the document's folder: use paths "
-          "relative to it.",
-}
-_LATEX_FOPEN = ("fopen with '%s' opens a file for writing, and code in a LaTeX document can't write files. fopen with "
-                "'r' still reads.")
 LATEX_FIGURE = "Figures aren't shown in LaTeX yet: this plot isn't drawn."
 # the variable an inline \matlab{expr} is evaluated into (a valid MATLAB name: it starts with a letter)
 LATEX_INLINE_VAR = "sbtx_inline__"
-_LATEX_INLINE = {
-    "cell": "\\matlab{…} can't show a cell array: it shows a number, a logical value or text.",
-    "struct": "\\matlab{…} can't show a struct: it shows a number, a logical value or text.",
-    "object": "\\matlab{…} can't show an object: it shows a number, a logical value or text.",
-    "char": "\\matlab{…} can't show a char matrix with more than one row: it shows one line of text.",
-    "empty": "\\matlab{…} can't show an empty value: it shows a number, a logical value or text.",
-    "array": "\\matlab{…} can't show an array of more than one element: it shows a number, a logical value or text.",
-}
 
 
-def _latex_refuse(name):
-    """In a LaTeX run, the writer `name` is refused with its line."""
+def _latex_refuse(name, *mode):
+    """In a LaTeX run, the writer `name` is refused with its line (lib/_matlab_latexrun.py)."""
     if _latex[0]:
-        raise _err(_LATEX_WRITERS[name])
+        from _matlab_latexrun import _LATEX_FOPEN, _LATEX_WRITERS
+        raise _err(_LATEX_FOPEN % mode if mode else _LATEX_WRITERS[name])
 
 
 def latex_run():
-    """A LaTeX build's MATLAB run begins: a new session's state (as fresh_session(), and no open files, timers,
-    figures or cached paths), the session's errors kept for cell_error() (host_shows_errors()), and the LaTeX switch
-    on: the writers (save, writematrix, fopen in any mode but reading, mkdir, rmdir, delete, diary, cd, and print,
-    saveas and exportgraphics) refused with their lines, an item's
-    error framed with its name and line (report_cell), and each figure an item would show replaced by
-    LATEX_FIGURE."""
-    fresh_session()
-    _rng_seed[0] = 0.0
-    _warn_modes.update({"backtrace": "on", "verbose": "off"})
-    for f in list(_files.values()):
-        try:
-            f.fh.close()
-        except Exception:
-            pass
-    _files.clear()
-    _next_fid[0] = 3
-    _tic[0] = None
-    _path_cache.clear()
-    mod = _sys.modules.get("_matlab_plot")
-    if mod is not None:
-        mod._state["figs"] = []
-        mod._state["fig"] = None
-    _latex[0] = True
-    host_shows_errors()
+    from _matlab_latexrun import latex_run
+    latex_run()
 
 
 def latex_inline(ns):
-    """The text of an inline \\matlab{expr}, evaluated into LATEX_INLINE_VAR in the item's namespace ns: the variable
-    is removed (later items and `who` never see it), and its value given as disp shows it, without disp's padding: a
-    number, a logical value or text (\'\' is empty text).  Anything else raises ValueError with its line."""
-    if LATEX_INLINE_VAR not in ns:
-        raise ValueError("no inline value")
-    v = ns.pop(LATEX_INLINE_VAR)
-    c = class_(v)
-    if c in ("cell", "struct"):
-        raise ValueError(_LATEX_INLINE[c])
-    if c not in ("double", "single", "logical", "char", "string") and not c.startswith(("int", "uint")):
-        raise ValueError(_LATEX_INLINE["object"])
-    if c == "char":
-        if v.a.size == 0:
-            return ""
-        rows = v.rows()
-        if len(rows) > 1:
-            raise ValueError(_LATEX_INLINE["char"])
-        return rows[0]
-    if _numel(v) == 0:
-        raise ValueError(_LATEX_INLINE["empty"])
-    if _numel(v) > 1:
-        raise ValueError(_LATEX_INLINE["array"])
-    return _strip_links(_disp_text(v)).strip()
+    from _matlab_latexrun import latex_inline
+    return latex_inline(ns)
 
 
 def latex_statement_message(src):
-    """The line for a statement given inline (\\matlab{x = 3}), which fails to translate as an expression: naming
-    the statement and its variable when it assigns one variable."""
-    import re
-    m = re.match(r"^\s*([A-Za-z]\w*)\s*=(?!=)\s*(.+?)\s*;?\s*$", src)
-    if m:
-        stmt = "%s = %s" % (m.group(1), m.group(2))
-        return ("\\matlab{…} shows the value of an expression, not a statement: put %s in a block before it, and "
-                "write \\matlab{%s}." % (stmt, m.group(1)))
-    return "\\matlab{…} shows the value of an expression, not a statement: put the statement in a block before it."
+    from _matlab_latexrun import latex_statement_message
+    return latex_statement_message(src)
 
 
 # ---- handle values in the rest of the runtime
