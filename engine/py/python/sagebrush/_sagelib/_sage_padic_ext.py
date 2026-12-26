@@ -1846,6 +1846,10 @@ class Polynomial_padic:
             (1 + O(5^4) + (2 + O(5^4))*x + O(x^3), (1 + O(5^4))*x + O(x^4))
         """
         R = self._R
+        if type(o).__name__ == "Series":
+            # (a power series: its own reflected operation decides, as Sage's coercion; Zp[x] and
+            # Zp[[u]] have no common parent, not a series read as a scalar)
+            return None
         if isinstance(o, Polynomial_padic):
             S = o._R
             if S is R:
@@ -1925,9 +1929,11 @@ class Polynomial_padic:
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         if not _coerces_to_padic(o, self._R._name):
-            if type(o).__name__ == "_TowerPolynomial" or type(o).__name__ == "Series" and o.parent().variable_name() != self._R._name:
+            if type(o).__name__ in ("_TowerPolynomial", "FractionFieldElement") or type(o).__name__ == "Series" and o.parent().variable_name() != self._R._name:
                 # (their reflected division would read self in their own ring)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
+            return NotImplemented
+        if type(o).__name__ == "Series":
             return NotImplemented
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
@@ -1977,6 +1983,8 @@ class Polynomial_padic:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares, as for +)
         try:
             t = self._common(o)
         except TypeError:

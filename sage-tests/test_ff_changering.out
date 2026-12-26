@@ -16,13 +16,13 @@ GF5->ZZ z^2 + 3 | Univariate Polynomial Ring in z over Integer Ring
 GF5->QQ z^2 + 3 | Univariate Polynomial Ring in z over Rational Field
 GF5->GF7 z^2 + 3 | Univariate Polynomial Ring in z over Finite Field of size 7
 GF5->GF25 z^2 + 3 | Univariate Polynomial Ring in z over Finite Field in c of size 5^2
-F4->F16 named TypeError unable to coerce from a finite field other than the prime subfield
-F16->F4 named TypeError unable to coerce from a finite field other than the prime subfield
+F4->F16 named TypeError no natural map from Finite Field in a of size 2^2 to Finite Field in b of size 2^4
+F16->F4 named TypeError no natural map from Finite Field in b of size 2^4 to Finite Field in a of size 2^2
 F16->GF2 u^2 + 1 | Univariate Polynomial Ring in u over Finite Field of size 2 (using GF2X)
 F16->GF2 b ValueError b is not in the image of (map internal to coercion system -- copy before use)
 F16->GF3 u + 1 | Univariate Polynomial Ring in u over Finite Field of size 3
 F4->GF3 a TypeError unable to convert a to a rational
-F4->GF8 TypeError unable to coerce from a finite field other than the prime subfield
+F4->GF8 TypeError no natural map from Finite Field in a of size 2^2 to Finite Field in d of size 2^3
 F4->ZZ TypeError not in prime subfield
 F4->ZZ 1 t + 1 | Univariate Polynomial Ring in t over Integer Ring
 F4->QQ TypeError unable to convert 1 to a rational
@@ -39,7 +39,7 @@ map phi t^2 + (b^2 + b)*t + 1 | Univariate Polynomial Ring in t over Finite Fiel
 map phi base t^2 + (b^2 + b)*t + 1 | Univariate Polynomial Ring in t over Finite Field in b of size 2^4
 map square t^2 + (a + 1)*t + 1 | Univariate Polynomial Ring in t over Finite Field in a of size 2^2
 map zero 0 | Univariate Polynomial Ring in t over Finite Field in b of size 2^4
-map into F16 TypeError unable to coerce from a finite field other than the prime subfield
+map into F16 TypeError no natural map from Finite Field in a of size 2^2 to Finite Field in b of size 2^4
 map ZZ 4*x^2 + 2 | Univariate Polynomial Ring in x over Integer Ring
 map ZZ GF5 3*x^2 + 1 | Univariate Polynomial Ring in x over Integer Ring
 map QQ parent y2 + 1 | Univariate Polynomial Ring in y2 over Rational Field

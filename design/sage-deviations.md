@@ -1232,6 +1232,19 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 `R([s + O(s^3), 1]) == R([s, 1])` is `True` in Sagebrush and `False` in Sage 10.10. Both systems compare series to their
 common precision, `s + O(s^3) == s` is `True` in both, and the two series agree in each coefficient by that comparison.
 
+## A series beside an element of ZZ['x']['y'] that lies in its coefficients
+
+With `F = Frac(QQ['x'])`, `S = PowerSeriesRing(F, 't')` and `x` the generator of `ZZ['x']` as an element of `ZZ['x']['y']`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `S(x) - x` | `TypeError` | `0` |
+| `S(x) == x` | `False` | `True` |
+
+Both operands are the variable $x$: `S(F.gen()) == ZZ['x'].gen()` is `True` in Sage too, and so is
+`ZZ['x'].gen() == ZZ['x']['y'](ZZ['x'].gen())`. Sage has no common ring for the two, and `==` is then `False`.
+Pinned by an example of `unmet` in `lib/_sage_series_coerce.py`.
+
 ## Series that Sage refuses and Sagebrush answers
 
 With `R` as above, `T = PowerSeriesRing(ZZ[['s']], 'y')`, `Z.<m> = PowerSeriesRing(Zmod(8))` and
@@ -1279,6 +1292,51 @@ $\log(1 + x) = x - x^2/2 + \cdots$ at $x = v$ and $x = sy$, whose powers start a
 the same: `(1 + s + O(s^3))(y)` is `1 + y + O(y^3)`.
 
 Both sections are pinned by `test/sage-deviations.test.ts`.
+
+## Series over fraction fields beside other rings
+
+`FQ = Frac(QQ['a'])`, `F5 = Frac(GF(5)['x'])`, and `P(A)`, `L(A)` are the generators of `A[['x']]` and `A(('x'))`, or of
+`F5[['t']]` in the row that says so. The common ring is the smallest one that holds both operands *by the names of their
+variables*, with fractions or Laurent series where an operand has them (`lib/_sage_common_ring.py`). If the names leave
+several rings open, or none, the operation is refused with Sage's message and the reason after it.
+
+Where Sage refuses (or says that the two aren't equal) and Sagebrush answers:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `L(QQ) + a*P(FQ)`, `L(QQ) == P(FQ)` | `TypeError`, `False` | `(a + 1)*x`, `True` |
+| `P(FQ) + w`, `w` the `x` of `QQ['a,x']` | `TypeError` | `2*x` |
+| `L(FQ) + P(QQ['a,b'])` | `TypeError` | `2*x`, over `FQ['b']` |
+| `L(QQ['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | `TypeError` | `x - x^2 + x^3 + O(x^4)` |
+| `P(FQ) + 1/x`, `x` in `Frac(QQ['x'])` | `TypeError` | `x^-1 + x` |
+| `a + i`, `i` in `QuadraticField(-1, 'i')` | `TypeError` | `a + i` |
+| 1 in `ZZ['x']['y'][['t']]` `==` 1 in `Frac(ZZ['y,x'])` | `False` | `True` |
+
+Where the answers differ, or Sagebrush refuses:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `t/T`, `t` in `F5[['t']]`, `T` the `t` of `Frac(GF(5)['t'])` | `1/x*t` | `1` |
+| 2 in `Zmod(6)['x'][['t']]` `==` 2 in `Zmod(4)` | `False` (but `True` for 0 in `Zmod(4)`) | `True` |
+| `t` in `FQ(('t'))` plus `t` in `QQ['t']['a']` | `t + t`, two variables named `t` | `TypeError` |
+| `x` in `Frac(QQ['x'])[['x']]` minus `x` in `QQ[['x']]` | `-x + x` | `TypeError` |
+| `P(GF(5)['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | an answer (a `TypeError` for `L`) | `TypeError` for both |
+| `P(QQ) + 1/(1 + y)`, `y` in `QQ['x,y']` | `(x*y + 1 + x)/(y + 1)` | `NotImplementedError` |
+
+*Why the answers of the first table are right.* For a domain $A$ and a field $L$, an injective ring map $A \to L$ extends in
+exactly one way to $\operatorname{Frac}(A) \to L$, by $n/d \mapsto i(n)/i(d)$. So $\mathbb{Q}(a)$ maps into every field that
+contains $\mathbb{Q}$ and $a$, and $\mathbb{Q}(x)$ into $\mathbb{Q}((x))$, where a $1/d$ is a Laurent series. Both operands
+therefore have one image each in the common ring, and the values are computed there. All 504 ordered pairs of 25 kinds of
+rings were computed by Sage itself too, with both operands put into that ring first: sums, products and comparisons agree.
+
+*The second table.* $T = t$, so $t/T = 1$. The common ring of $\mathbb{Z}/6$ and $\mathbb{Z}/4$ is $\mathbb{Z}/2$, and there
+2 is 0 on both sides. A ring with two variables of one name can't tell which is meant, so there is none by the names. There is
+no ring map $\mathbb{Q} \to \mathbb{F}_5$; Sage itself refuses that quotient for `L` and for `GF(5)[['x']]`. The last row
+needs a ring with a series variable inside its coefficients, which Sagebrush doesn't have yet. The same holds for sparse
+series beside such fractions.
+
+The rows are pinned by `sage-tests/test_series_common_parent2.sage` and `test/series-foreign-poly.test.ts` where these
+contain them.
 
 ## Radicals and logarithms under assumptions
 
@@ -1346,6 +1404,28 @@ points, listed one after the other in one session. For the other 30 the elements
 Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
 another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
 and the arithmetic don't depend on the order.
+
+## Finite fields: names, prefixes and the maps between them
+
+`GF(q)` has the generator's name `z` + degree, and fields with a prefix (`GF(q)`, `GF(q, prefix='w')`,
+`GF(q, 'a', prefix='z')`) map into each other: for $m \mid n$ the generator of $\mathbb{F}_{p^m}$ goes to
+$g^{(p^n-1)/(p^m-1)}$. That is a ring map exactly when this power is a root of the smaller field's modulus, which holds
+for Conway polynomials, and then all triangles of such maps commute.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `K = GF(16, 'b', prefix='z', modulus=x^4+x^3+1)`; `K.has_coerce_map_from(GF(4))` | `True` | `False` | The next field up is no longer reached: `GF(256).has_coerce_map_from(K)` is a `ValueError` in Sage, `False` here. Only Conway moduli map, so the answer doesn't depend on the partner. |
+| the same with `modulus=x^4+x^3+x^2+x+1` | `ValueError` | `False` | Whether there is a map is a question with an answer. |
+| `GF(16, 'b')(u + 1)`, `u` in `GF(4, impl='pari_ffelt')` | `b + 1` | `TypeError` | Sage copies the coordinates: `u^2 + u + 1 = 0` and `b^2 + b + 1 != 0`. |
+| `GF(4, 'a')(v)`, `v` in `GF(9, impl='pari_ffelt')` | `a` | `TypeError` | The characteristics differ. |
+| `GF(4, 'a', check_irreducible=False) == GF(4, 'a')`, `proof=False` | `False` | `True` | The field is the same. |
+| `GF(4, 'a', modulus=x^2+1, check_irreducible=False)` | a "field" | `ValueError` | $x^2+1 = (x+1)^2$ over $\mathbb{F}_2$, so the quotient isn't a field. |
+| `GF(7, prefix='w') == GF(7)`, `impl='givaro'` | `False` | `True` | A prime field has no generator to name. |
+| `GF(4, 'a', prefix=5)` | the field | `TypeError` | A prefix is text; without the name `a` Sage refuses it too. |
+| `GF(64, 'c').has_coerce_map_from(GF(8, 'd'))` after `GF(64, 'c').subfield(3, 'd')` | `True` | `False`, as before the call | An answer doesn't depend on what was asked earlier; `subfield(3, 'd', map=True)` gives the map. |
+| `GF(64).subfield(3, 'a') is GF(8, 'a')` | `False` | `True` | One field for one name and modulus. |
+
+`sage-tests/test_ff_name_prefix.sage` pins what is as in Sage, among it all pairs of ten fields.
 
 ## The range of a symbolic sum
 

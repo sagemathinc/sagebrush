@@ -351,6 +351,15 @@ def _with_series(op, f, s):
     return None if t is None else op(*t)
 
 
+def _over_series(f, s):
+    """Whether s is a series that takes the polynomial f as a coefficient, y*t over QQ['x']['y']: its own
+    operators decide then. (y and a series in x meet in QQ[['x']]['y'] instead.)"""
+    if type(s).__name__ != "Series":
+        return False
+    import _sage_series
+    return not _sage_series._defers(s, f)
+
+
 def _is_series(x):
     """Whether x is a series, or a polynomial with series coefficients."""
     return type(x).__name__ in ("Series", "_SeriesPolynomial")
@@ -666,7 +675,7 @@ class _TowerPolynomial:
             sage: t*vector([1, 2]), vector([t, t + 1])*t == vector([t^2, t^2 + t])
             ((t, 2*t), True)
         """
-        if _several(other):
+        if _over_series(self, other) or _several(other):
             return NotImplemented
         r = _with_series(operator.add, self, other)
         if r is not None:
@@ -685,7 +694,7 @@ class _TowerPolynomial:
         return NotImplemented if _several(other) else (-self) + other
 
     def __mul__(self, other):
-        if _several(other):
+        if _over_series(self, other) or _several(other):
             return NotImplemented
         r = _with_series(operator.mul, self, other)
         if r is not None:
@@ -876,6 +885,8 @@ class _TowerPolynomial:
         return self.quo_rem(other)[0]
 
     def __truediv__(self, other):
+        if _over_series(self, other):
+            return NotImplemented
         if _is_series(other):
             import _sage_series_poly
             if not _sage_series_poly.meets(self, other):

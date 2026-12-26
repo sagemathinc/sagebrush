@@ -295,6 +295,8 @@ class IntegerModRing_(_ParentMethods):
         self._is_gf = field_repr
         self._prime = None
 
+    _root = 1  # (gen(): another residue for GF(p, modulus=x - r))
+
     def __pow__(self, n):
         """The vector space F^n (for a field).
 
@@ -315,17 +317,18 @@ class IntegerModRing_(_ParentMethods):
         # (Zmod(-3) == Zmod(3); a subclass, as the residue field of a prime ideal, equals only itself)
         if type(self) is not IntegerModRing_ or type(other) is not IntegerModRing_:
             return self is other
-        return (self._n, self._is_gf) == (other._n, other._is_gf)
+        return (self._n, self._is_gf, self._root) == (other._n, other._is_gf, other._root)
 
     def __hash__(self):
-        return hash((self._n, self._is_gf))
+        return hash((self._n, self._is_gf) if self._root == 1 else (self._n, self._is_gf, self._root))
 
     def _latex_(self):
         return "\\Bold{F}_{%d}" % self._n if self._is_gf else "\\ZZ/%d\\ZZ" % self._n
 
     def __reduce__(self):
-        if self._impl != "modn":
-            return (GF, (self._n, None, None, None, self._impl))
+        if self._root != 1 or self._impl != "modn":
+            # (GF's own arguments: a modulus x - r, an implementation)
+            return (GF, (self._n, None, None if self._root == 1 else [-self._root, 1], None, self._impl))
         return (GF if self._is_gf else IntegerModRing, (self._n,))
 
     # ---- the unit group, roots of unity, squares (fields only here)
@@ -495,24 +498,25 @@ class IntegerModRing_(_ParentMethods):
         return _Integer(1)
 
     def prime_subfield(self):
-        """The prime field itself.
+        """The prime field itself (GF(p) for a GF(p) with a modulus).
 
         EXAMPLES::
 
-            sage: GF(7).prime_subfield()
-            Finite Field of size 7
+            sage: GF(7).prime_subfield(), GF(5, modulus=[1, 1]).prime_subfield().gen()
+            (Finite Field of size 7, 1)
         """
-        return self
+        return self if self._root == 1 else GF(self._n)
 
     def modulus(self):
-        """For GF(p): the defining polynomial x - 1 over GF(p).
+        """For GF(p): the defining polynomial over GF(p), x - 1 unless
+        another was given.
 
         EXAMPLES::
 
-            sage: GF(7).modulus()
-            x + 6
+            sage: GF(7).modulus(), GF(7, modulus=[2, 1]).modulus()
+            (x + 6, x + 2)
         """
-        return PolynomialRing_ff(self, "x")([self._n - 1, 1])
+        return PolynomialRing_ff(self if self._root == 1 else GF(self._n), "x")([-self._root % self._n, 1])
 
     # ---- elements
     def __call__(self, x=0, *args):
@@ -645,14 +649,15 @@ class IntegerModRing_(_ParentMethods):
         return _elt(self, 1 % self._n)
 
     def gen(self, i=0):
-        """The generator 1 (as Sage, for Z/nZ).
+        """The generator 1 (as Sage, for Z/nZ); for a prime field given a
+        modulus, its root.
 
         EXAMPLES::
 
-            sage: GF(7).gen(), Integers(12).gen()
-            (1, 1)
+            sage: GF(7).gen(), Integers(12).gen(), GF(5, modulus=[1, 1]).gen()
+            (1, 1, 4)
         """
-        return self.one()
+        return _elt(self, self._root % self._n)
 
     def gens(self):
         """(1,).
@@ -662,7 +667,7 @@ class IntegerModRing_(_ParentMethods):
             sage: GF(7).gens()
             (1,)
         """
-        return (self.one(),)
+        return (self.gen(),)
 
     def _first_ngens(self, k):
         return self.gens()[:k]
@@ -682,6 +687,15 @@ class IntegerModRing_(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
+        """Whether x equals an element of this ring, as Sage: 1/3 converts
+        into GF(5), but only an element of a ring with a common parent can
+        equal one of its elements.
+
+        EXAMPLES::
+
+            sage: 7 in GF(5), 1/3 in GF(5), Mod(1, 10) in GF(5), Mod(1, 7) in GF(5), '1' in GF(5)
+            (True, False, True, False, False)
+        """
         if isinstance(x, (IntegerMod, FiniteFieldElement)) and x._parent is not self:
             # (an integer's residue is in every ring whose characteristic meets its own, as in Sage)
             v = x if isinstance(x, IntegerMod) else _ffsub().prime_value(x)
@@ -1465,7 +1479,8 @@ class IntegerMod:
             sage: GF(7)(3).minpoly()
             x + 4
         """
-        return PolynomialRing_ff(self._parent, var)([-self._v % self._parent._n, 1])
+        K = self._parent
+        return PolynomialRing_ff(K if K._root == 1 else GF(K._n), var)([-self._v % K._n, 1])
 
     minpoly = minimal_polynomial
     charpoly = minimal_polynomial
@@ -2599,6 +2614,8 @@ def conway_polynomial(p, n):
         (x^3 + 3*x + 3, x^10 + x^6 + x^5 + x^3 + x^2 + x + 1)
     """
     p, n = int(p), int(n)
+    if n < 1 or not _is_prime(p):
+        raise RuntimeError("requested Conway polynomial not in database.")
     R = PolynomialRing_ff(GF(p), "x")
     return R(_conway(p, n))
 
@@ -2845,8 +2862,10 @@ class FiniteField_ext(_ParentMethods):
         (x^2 + 2*x + 2, [0, a, a + 1, 2*a + 1, 2, 2*a, 2*a + 2, a + 2, 1])
     """
 
+    _given_prefix = None
     _impl = None
-    _prefix = None  # (the prefix of a prefix field, GF made it; None for a named one)
+    _key_impl = None  # (as given: "pari" is not "pari_ffelt" in Sage's cache)
+    _prefix = None
 
     def __init__(self, p, n, name, modulus):
         self._p, self._n, self._name = p, n, name
@@ -3394,6 +3413,15 @@ class FiniteField_ext(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
+        """Whether x equals an element of this field, as Sage: 1/3 converts
+        into the field but is no element of it, and no coercion makes them
+        equal.
+
+        EXAMPLES::
+
+            sage: 5 in GF(4), QQ(1) in GF(4), GF(2)(1) in GF(4), Mod(3, 4) in GF(4), GF(16).gen() in GF(4)
+            (True, False, True, True, False)
+        """
         if isinstance(x, IntegerMod):
             # (an integer's residue is in every ring whose characteristic meets its own, as in Sage)
             return _m.gcd(x._parent.characteristic(), self.characteristic()) != 1
@@ -3416,12 +3444,9 @@ class FiniteField_ext(_ParentMethods):
         return _poly_ring_from_names(self, names)
 
     def __reduce__(self):
-        # (GF's own arguments: its name or prefix, modulus and implementation,
-        # so a copy is the field itself)
-        args = getattr(self, "_pickle_args", None)
-        if args is not None:
-            return (_unpickle_field, args)
-        return (GF, (self._q, self._name))
+        # (its modulus, prefix and implementation too: a field of another
+        # modulus, or the named GF(4, 'z2') for GF(4), would be another field)
+        return (_restore_field, (self._p, self._n, self._name, tuple(self._f), self._given_prefix, self._key_impl))
 
 
 class FiniteFieldElement:
@@ -3554,8 +3579,9 @@ class FiniteFieldElement:
                 return b
             _no_coercion(op, self, b)
         if isinstance(b, IntegerMod):
-            if b._parent._n == self._parent._p:
-                return self._parent._make([b._v])
+            # (Z/m maps onto the prime field when p divides m)
+            if b._parent._n % self._parent._p == 0:
+                return self._parent._make([b._v % self._parent._p])
             _no_coercion(op, self, b)
         if isinstance(b, (bool, int)):
             return self._parent._make([int(b)])
@@ -3767,7 +3793,10 @@ class FiniteFieldElement:
         """
         # x -> x^(p^k) is an automorphism of GF(p^n) of order n: k is k mod n
         # (the inverse Frobenius for k = -1), before p^k is computed
-        k = int(k) % self._parent.degree()
+        # (an integer, as Sage: '1' and 1/2 are refused)
+        if isinstance(k, str):
+            raise TypeError("an integer is required")
+        k = int(k if type(k) is int else _Integer(k)) % self._parent.degree()
         return self ** (self._parent._p ** k)
 
     def _conjugates(self):
@@ -3780,20 +3809,26 @@ class FiniteFieldElement:
                 return out
             out.append(x)
 
-    def minimal_polynomial(self, var="x"):
-        """The minimal polynomial over GF(p).
+    def minimal_polynomial(self, var="x", algorithm="pari"):
+        """The minimal polynomial over GF(p).  (Sage's algorithm names are
+        accepted; one algorithm serves them.)
 
         EXAMPLES::
 
             sage: F.<z> = GF(3^4); (z^5).minimal_polynomial()
             x^4 + 2*x^2 + 2
+            sage: z.minpoly('')
+            Traceback (most recent call last):
+            ...
+            ValueError: variable name must be nonempty
         """
+        _check_poly_args(var, algorithm)
         S = _ffsub()
         return PolynomialRing_ff(self._parent._prime_field, var)(S.minpoly(self, [S.WORK], _ff_work("minpoly", self)))
 
     minpoly = minimal_polynomial
 
-    def charpoly(self, var="x"):
+    def charpoly(self, var="x", algorithm="pari"):
         """The characteristic polynomial over GF(p) (degree n).
 
         EXAMPLES::
@@ -3801,6 +3836,7 @@ class FiniteFieldElement:
             sage: k.<a> = GF(9); k(2).charpoly()
             x^2 + 2*x + 1
         """
+        _check_poly_args(var, algorithm)
         S = _ffsub()
         return PolynomialRing_ff(self._parent._prime_field, var)(S.charpoly(self, [S.WORK], _ff_work("charpoly", self)))
 
@@ -3895,10 +3931,10 @@ class FiniteFieldElement:
             Traceback (most recent call last):
             ...
             ValueError
-            sage: GF(9, 'a')(0).log(GF(25, 'b').gen())
+            sage: GF(9, 'a')(0).log(GF(25, 'b').gen())  # sagebrush only
             Traceback (most recent call last):
             ...
-            TypeError: unable to coerce from a finite field other than the prime subfield
+            TypeError: no natural map from Finite Field in b of size 5^2 to Finite Field in a of size 3^2
             sage: GF(9, 'a')(0).log("bogus")
             Traceback (most recent call last):
             ...
@@ -3922,6 +3958,12 @@ class FiniteFieldElement:
             (8, [8, 6, 11, 5, 7, 2])
         """
         return _ff_roots()._FiniteFieldElement_nth_root(self, n, extend, all, algorithm, cunningham)
+
+
+def _check_poly_args(var, algorithm):
+    if algorithm not in ("pari", "matrix"):
+        raise ValueError("unknown algorithm %r" % (algorithm,))
+    _ff_var_name(var)
 
 
 def _gf_name(q, names):
@@ -3964,7 +4006,42 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         Traceback (most recent call last):
         ...
         ValueError: the degree of the modulus does not equal the degree of the field
+
+    Without a name the generator is prefix + degree, z by default. Such
+    fields coerce into one another when the degrees divide, and so does a
+    named field that is given a prefix::
+
+        sage: GF(3, 2), GF(16, prefix='w'), GF(4, 'a', prefix='w')
+        (Finite Field in z2 of size 3^2, Finite Field in w4 of size 2^4, Finite Field in a of size 2^2)
+        sage: GF(16)(GF(4).gen()), GF(16)(GF(4, 'a', prefix='w').gen())
+        (z4^2 + z4, z4^2 + z4)
+        sage: GF(16).has_coerce_map_from(GF(4, 'a')), GF(4, 'z2') == GF(4)
+        (False, False)
+
+    A modulus needs a name. A prefix has no effect beside a modulus that is
+    not the Conway polynomial::
+
+        sage: GF(4, modulus=[1, 1, 1])  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        ValueError: give the field a name to choose its modulus: GF(q, 'a', modulus=...)
+        sage: K = GF(16, 'b', prefix='w', modulus=[1, 0, 0, 1, 1])
+        sage: K.has_coerce_map_from(GF(4))  # sagebrush only
+        False
     """
+    if isinstance(name, int) and not isinstance(name, bool):
+        order, name = (order, name), None  # (GF(p, n))
+    unknown = set(kwds) - {"prefix", "check_irreducible", "check_prime", "elem_cache", "repr"}
+    if unknown:
+        raise TypeError("GF() got an unexpected keyword argument %r" % min(unknown))
+    if isinstance(order, tuple):
+        # (GF((p, n)), as Sage)
+        if len(order) != 2:
+            raise ValueError("wrong input for finite field constructor")
+        p, n = (int(_Integer(v)) for v in order)
+        if n < 1 or not _is_prime(p):
+            raise ValueError("the order of a finite field must be a prime power")
+        order = p ** n
     q = order if type(order) is int else _proved_order(order)
     pn = _is_prime_power(q)
     if pn is None:
@@ -3975,7 +4052,7 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         # (the systematic review's ASR-F1)
         _sa().is_prime(p, proof=True)
     if impl is None:
-        impl = "modn" if n == 1 else ("givaro" if q < 2 ** 16 else ("ntl" if p == 2 else "pari_ffelt"))
+        impl = _default_impl(p, n)
     key_impl = impl
     if impl == "pari":
         impl = "pari_ffelt"
@@ -3989,48 +4066,103 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         raise ValueError("the degree must be at least 2")
     if impl not in ("modn", "givaro", "ntl", "pari_ffelt"):
         raise ValueError("no such finite field implementation: %r" % impl)
+    given = name if names is None else names
     if n == 1:
-        key = ("GF", p, impl)
+        if isinstance(given, str):
+            _ff_var_name(given)
+        # (a modulus x - r: the field whose generator is r, as Sage's; it
+        # is GF(p) itself for r = 1)
+        r = 1 if modulus is None else _prime_field_generator(p, modulus)
+        key = ("GF", p, impl) if r == 1 else ("GF", p, impl, r)
         if key not in _RINGS:
-            _RINGS[key] = IntegerModRing_(p, field_repr=True)
-            _RINGS[key]._prime = True
-            _RINGS[key]._impl = impl
+            K = IntegerModRing_(p, field_repr=True)
+            K._prime = True
+            K._impl = impl
+            if r != 1:
+                K._root = r
+            _RINGS[key] = K
         return _RINGS[key]
-    # a field given no name is a prefix field (Sage's: GF(4) is z2, GF(16,
-    # prefix='w') w4): prefix fields of one characteristic coerce into those
-    # of a multiple degree (Conway-compatibly, lib/_sage_ffsub.py); a named
-    # field, even GF(4, 'z2'), is another field, with no coercions but its
-    # prime field's (checked with Sage 10.9)
-    given = _gf_name(q, names) or _gf_name(q, name)
-    prefix = None if given is not None else str(kwds.get("prefix") or "z")
-    name = given if given is not None else "%s%d" % (prefix, n)
+    prefix = kwds.get("prefix")
+    if prefix is not None and not isinstance(prefix, str):
+        raise TypeError("prefix must be a string")
+    if given is not None:
+        given = given.split(",") if isinstance(given, str) else given if isinstance(given, (tuple, list)) else [given]
+        if len(given) != 1:
+            raise IndexError("a finite field has one generator, so it takes one name")
+        name = _ff_var_name(given[0])
+        prefix = None if prefix is None else (prefix,)
+    elif modulus is not None:
+        raise ValueError("give the field a name to choose its modulus: GF(q, 'a', modulus=...)")
+    else:
+        prefix = "z" if prefix is None else prefix
+        name = _ff_var_name(prefix + str(n))
     if modulus is not None:
         if isinstance(modulus, str):
-            raise NotImplementedError("named moduli (%r)" % modulus)
-        # exact reduction of each coefficient mod p (3/2 -> 0 in characteristic
-        # 3; a denominator divisible by p is an error), never int() truncation
-        f = _ptrim([int(_sa().GF(p)(c)) if not isinstance(c, int) else c % p
-                    for c in (modulus.list() if hasattr(modulus, "list") else modulus)])
+            import _sage_ff_more
+            modulus = _sage_ff_more.named_modulus(p, n, modulus)
+        f = _modulus_coeffs(p, modulus)
         if len(f) - 1 != n:
             raise ValueError("the degree of the modulus does not equal the degree of the field")
-        inv = pow(f[-1], -1, p)
-        f = [c * inv % p for c in f]
-        if not _is_irreducible_poly(f, p, n):
+        if ("GF", p, n, name, tuple(f), prefix, key_impl) not in _RINGS and not _is_irreducible_poly(f, p, n):
             raise ValueError("finite field modulus must be irreducible but it is not")
-        mod_key = tuple(f)
     else:
         f = _conway(p, n)
-        mod_key = None
-    if mod_key is not None:
-        prefix = None  # (a field with a modulus of its own: no coercions)
-    key = ("GFext", p, n, name, mod_key, prefix, key_impl)
-    if key not in _RINGS:
-        _RINGS[key] = FiniteField_ext(p, n, name, f)
-        _RINGS[key]._prefix = prefix
-        _RINGS[key]._impl = impl
-        pickle_name = name if mod_key is not None else given
-        _RINGS[key]._pickle_args = (q, pickle_name, mod_key, key_impl, prefix)
-    return _RINGS[key]
+    # (the modulus is in the key whether it was given or not: GF(4, 'a',
+    # modulus=[1, 1, 1]) is GF(4, 'a'), as in Sage)
+    return _restore_field(p, n, name, f, prefix, key_impl)
+
+
+def _default_impl(p, n):
+    return "modn" if n == 1 else "givaro" if p ** n < 2 ** 16 else "ntl" if p == 2 else "pari_ffelt"
+
+
+def _restore_field(p, n, name, f, prefix, impl=None):
+    """The one extension field of these data. prefix: None (a name, no
+    prefix), the text (no name was given), or (text,) (both; (None,) for a
+    prefix without effect)."""
+    impl = impl or _default_impl(p, n)
+    key = ("GF", p, n, name, tuple(f), prefix, impl)
+    K = _RINGS.get(key)
+    if K is None:
+        K = FiniteField_ext(p, n, name, f)
+        K._given_prefix, K._key_impl = prefix, impl
+        K._impl = "pari_ffelt" if impl == "pari" else impl
+        text = prefix[0] if isinstance(prefix, tuple) else prefix
+        if text is not None:
+            # (the embeddings are those of Conway polynomials. One that isn't
+            # known yet is searched for, so that the answer doesn't depend on
+            # the fields made before; past CONWAY_MAX it isn't, and only a
+            # field without a given name is taken to have it)
+            c = _CONWAY.get((p, n))
+            if (c == K._f if c is not None else _ffsub().conway_ok(K, K._q)
+                    or K._q > _ffsub().CONWAY_MAX and prefix is text):
+                K._prefix = text
+        _RINGS[key] = K
+    return K
+
+
+def _modulus_coeffs(p, modulus):
+    """A modulus given as a polynomial or a list, made monic mod p."""
+    # exact reduction of each coefficient mod p (3/2 -> 0 in characteristic
+    # 3; a denominator divisible by p is an error), never int() truncation
+    f = _ptrim([int(GF(p)(c)) if not isinstance(c, int) else c % p
+                for c in (modulus.list() if hasattr(modulus, "list") else modulus)])
+    if not f:
+        return f
+    inv = pow(f[-1], -1, p)
+    return [c * inv % p for c in f]
+
+
+def _prime_field_generator(p, modulus):
+    """The root r of a prime field's modulus x - r."""
+    if isinstance(modulus, str):
+        import _sage_ff_more
+        f = _sage_ff_more.named_modulus(p, 1, modulus)
+    else:
+        f = _modulus_coeffs(p, modulus)
+    if len(f) != 2:
+        raise ValueError("the degree of the modulus does not equal the degree of the field")
+    return -f[0] % p
 
 
 def _unpickle_field(order, name, modulus, impl, prefix):
@@ -4068,32 +4200,54 @@ def _prime_field_constant(x):
     return v
 
 
-def _ff_extension(self, modulus, name=None, names=None, **kwds):
+def _ff_extension(self, modulus, name=None, names=None, map=False, **kwds):
     """The extension of this finite field of degree modulus: GF(p^(n k)),
-    named name (else the prefix field z(nk), as Sage's), its construction
-    bounded as GF's (the shared Conway budget).  An extension by a
-    polynomial is refused.
+    named name (else the prefix field z(nk), or of the given prefix, as
+    Sage's), its construction bounded as GF's (the shared Conway budget).
+    With map=True, (that field, the embedding of this one into it).  An
+    extension of a prime field by an irreducible polynomial is the field of
+    that modulus; other polynomials are refused.
 
     EXAMPLES::
 
-        sage: GF(3).extension(4, 'h'), GF(4, 'a').extension(2)
-        (Finite Field in h of size 3^4, Finite Field in z4 of size 2^4)
+        sage: GF(3).extension(4, 'h'), GF(4, 'a').extension(2), GF(4).extension(2, prefix='w')
+        (Finite Field in h of size 3^4, Finite Field in z4 of size 2^4, Finite Field in w4 of size 2^4)
+        sage: K, f = GF(4, 'a').extension(2, 'b', map=True); f
+        Ring morphism:
+          From: Finite Field in a of size 2^2
+          To:   Finite Field in b of size 2^4
+          Defn: a |--> b^2 + b
     """
-    if isinstance(modulus, bool) or not isinstance(modulus, int):
-        raise NotImplementedError("extension of a finite field by a polynomial is not supported yet")
-    p, n, _ = _ffsub().pnq(self)
-    k = int(modulus)
-    if k < 1:
-        raise ValueError("the order of a finite field must be a prime power")
-    # (the size admitted on small integers before p^(n k) is formed:
-    # p^(n k) has at least n k (bits(p) - 1) + 1 bits; the correctness review CORR-FF2-1)
-    if n * k > _FF_EXT_BITS or n * k * (p.bit_length() - 1) >= _FF_EXT_BITS:
-        raise NotImplementedError("extension of a finite field to more than %d bits is not supported yet" % _FF_EXT_BITS)
-    q = p ** (n * k)
-    if q.bit_length() > _FF_EXT_BITS:
-        raise NotImplementedError("extension of a finite field to more than %d bits is not supported yet" % _FF_EXT_BITS)
-    given = _gf_name(q, name if name is not None else names)
-    return GF(q, given) if given else GF(q)
+    given = _gf_name(0, name if name is not None else names)
+    if hasattr(modulus, "degree") and hasattr(modulus, "list") and not isinstance(modulus, int):
+        if _ff_degree(self) > 1 or given is None:
+            raise NotImplementedError("extension of a finite field by a polynomial is not supported yet")
+        try:
+            K = GF(self._n ** int(modulus.degree()), given, modulus=[self(c) for c in modulus.list()], **kwds)
+        except ValueError as e:
+            if "irreducible" not in str(e):
+                raise
+            raise NotImplementedError("extension of a finite field by a reducible polynomial is not supported yet")
+    else:
+        if isinstance(modulus, bool) or not isinstance(modulus, int):
+            raise NotImplementedError("extension of a finite field by a polynomial is not supported yet")
+        p, n, _ = _ffsub().pnq(self)
+        k = int(modulus)
+        if k < 1:
+            raise ValueError("the order of a finite field must be a prime power")
+        # (the size admitted on small integers before p^(n k) is formed:
+        # p^(n k) has at least n k (bits(p) - 1) + 1 bits; the correctness review CORR-FF2-1)
+        if n * k > _FF_EXT_BITS or n * k * (p.bit_length() - 1) >= _FF_EXT_BITS:
+            raise NotImplementedError("extension of a finite field to more than %d bits is not supported yet" % _FF_EXT_BITS)
+        q = p ** (n * k)
+        if q.bit_length() > _FF_EXT_BITS:
+            raise NotImplementedError("extension of a finite field to more than %d bits is not supported yet" % _FF_EXT_BITS)
+        K = GF(q, given, **kwds) if given else GF(q, **kwds)
+    if not map:
+        return K
+    if _ff_embeds(self, K):
+        return K, K.coerce_map_from(self)
+    return K, Hom(self, K)[0]
 
 
 _FF_EXT_BITS = 1024  # (as Magma mode's GF and ext< >: _magma._FF_BITS)
@@ -4148,6 +4302,13 @@ def _ff_over(self, base=None, names=None, **kwds):
     S = _ffsub()
     p = S.pnq(self)[0]
     F = GF(p) if base is None else base
+    if isinstance(F, FiniteFieldHomomorphism):
+        # (a map: the field it comes from, when the map is the coercion)
+        if F._codomain is not self:
+            raise ValueError("%r is not a map into %r" % (F, self))
+        if not _ff_embeds(F._domain, self) or F != self.coerce_map_from(F._domain):
+            raise NotImplementedError("%r over a field embedded by a map other than the coercion is not supported yet" % self)
+        F = F._domain
     if not (F is self or (_is_finite_field(F) and _ff_embeds(F, self))):
         raise ValueError("No coercion map from %r to %r" % (F, self))
     # (the extension is computed in the basis of the powers of self.gen():
@@ -4471,23 +4632,22 @@ def _ff_bounded(what, A, B):
 
 
 def _ff_convert(x, K):
-    """K(x) for x in another finite field, as Sage: up along a coercion,
-    down by value along one into x's field (ValueError if x isn't in K),
-    else TypeError."""
-    A, S = x._parent, _ffsub()
+    """K(x) for x in another finite field: along the coercion into K, or
+    back along the one from K, else refused, even for 0 and 1."""
+    A = x._parent
     if A._impl == "pari_ffelt" and K._impl != "pari_ffelt" and (A._p, A._n) == (K._p, K._n):
         # (as Sage: by its coordinates in the generator's powers, whatever
         # the target's name or modulus; Sage 10.9 refuses the other way)
         return K._make(x._c)
+    S, refuse = _ffsub(), _ff_bounded("a conversion", A, K)
     if _ff_embeds(A, K):
-        return S.up(x, K, [S.WORK], _ff_bounded("coercion", A, K))
-    if _ff_embeds(K, A):
-        y = S.down(x, K, [S.WORK], _ff_bounded("coercion", A, K))
-        if y is None:
-            raise ValueError("%s is not in the image of (map internal to coercion system -- copy before use)\nRing morphism:\n  From: %r\n  To:   %r" % (x, K, A))
-        return y
-    # (Sage's message for its givaro fields)
-    raise TypeError("unable to coerce from a finite field other than the prime subfield")
+        return S.up(x, K, [S.WORK], refuse)
+    if not _ff_embeds(K, A):
+        raise TypeError("no natural map from %r to %r" % (A, K))
+    y = S.down(x, K, [S.WORK], refuse)
+    if y is None:
+        raise ValueError("%s does not lie in the subfield %r" % (x, K))
+    return y
 
 
 def _ff_pair(a, b, op):
@@ -4539,14 +4699,26 @@ class FiniteFieldHomomorphism:
     def im_gens(self):
         return [self._img]
 
+    def is_injective(self):
+        return True
+
+    def is_surjective(self):
+        return _ff_degree(self._domain) == _ff_degree(self._codomain)
+
+    def section(self):
+        """The inverse map, on the image of this one."""
+        import _sage_ff_more
+        return _sage_ff_more.Section(self)
+
     def __call__(self, x):
         x = self._domain(x)
         S = _ffsub()
         return S.apply(x, self._codomain, self._img, [S.WORK], _ff_bounded("a map", self._domain, self._codomain))
 
     def __eq__(self, other):
-        return (isinstance(other, FiniteFieldHomomorphism) and self._domain is other._domain
-                and self._codomain is other._codomain and self._img == other._img)
+        if not isinstance(other, FiniteFieldHomomorphism):
+            return NotImplemented  # (a Frobenius endomorphism compares)
+        return self._domain is other._domain and self._codomain is other._codomain and self._img == other._img
 
     def __hash__(self):
         return hash((id(self._domain), id(self._codomain)))
@@ -4555,7 +4727,7 @@ class FiniteFieldHomomorphism:
         D, C = self._domain, self._codomain
         if self._identity:
             return "Identity endomorphism of %r" % D
-        g = "1" if _ff_degree(D) == 1 else D._name
+        g = "%d" % D._root if _ff_degree(D) == 1 else D._name
         if D is C:
             return "Ring endomorphism of %r\n  Defn: %s |--> %r" % (D, g, self._img)
         return "Ring morphism:\n  From: %r\n  To:   %r\n  Defn: %s |--> %r" % (D, C, g, self._img)
@@ -4596,7 +4768,13 @@ class FiniteFieldHomset:
         if _ff_char(D) != _ff_char(C) or _ff_degree(C) % _ff_degree(D):
             return []
         S = _ffsub()
-        roots = S.conjugates(D, C, [S.WORK], _ff_bounded("embeddings", D, C))
+        if _ff_degree(D) == 1:
+            roots = [C(D._root)]
+        elif S.conway_ok(D) and S.conway_ok(C):
+            roots = S.conjugates(D, C, [S.WORK], _ff_bounded("embeddings", D, C))
+        else:
+            import _sage_ff_more
+            roots = _sage_ff_more.roots_of_modulus(D, C)
         return [FiniteFieldHomomorphism(D, C, r) for r in roots]
 
     def __iter__(self):
@@ -4635,19 +4813,29 @@ def _ff_has_coerce_map_from(self, S):
     _ff_embeds; the integers coerce into every field)."""
     if _is_finite_field(S):
         return _ff_embeds(S, self)
+    if isinstance(S, IntegerModRing_):
+        return S._n % self._p == 0
     return S is int or repr(S) == "Integer Ring"
 
 
 def _ff_coerce_map_from(self, S):
-    """The coercion from the finite field S into this field, as a morphism,
-    or None."""
+    """The coercion from S into this field, or None: a subfield's generator
+    goes to the power of this one's that has its order (_sage_ffsub)."""
     if not (_is_finite_field(S) and _ff_embeds(S, self)):
-        return None
+        return _other_coerce_map(self, S)
     if S is self:
         return FiniteFieldHomomorphism(self, self, self.gen(), identity=True)
-    Sub = _ffsub()
-    img = Sub.up(S.gen(), self, [Sub.WORK], _ff_bounded("coercion", S, self)) if _ff_degree(S) > 1 else self(1)
+    sub = _ffsub()
+    img = self(S._root) if _ff_degree(S) == 1 else sub.up(S.gen(), self, [sub.WORK], _ff_bounded("a map", S, self))
     return FiniteFieldHomomorphism(S, self, img)
+
+
+def _other_coerce_map(self, S):
+    """The coercion into a finite ring from ZZ, int or a Z/mZ that is not a field over it, or None."""
+    if not self.has_coerce_map_from(S):
+        return None
+    import _sage_ff_more
+    return _sage_ff_more.CoercionMap(S, self)
 
 
 def _ff_hom(self, im_gens, codomain=None, check=True):
@@ -4682,6 +4870,8 @@ def _ff_hom(self, im_gens, codomain=None, check=True):
 def _ff_var_name(name):
     """name as a variable name, or Sage's ValueError."""
     s = str(name)
+    if not s:
+        raise ValueError("variable name must be nonempty")
     if not s.replace("_", "").isalnum():
         raise ValueError("variable name %r is not alphanumeric" % s)
     if not s[0].isalpha():
@@ -4735,6 +4925,9 @@ def _ff_subfields(self, degree=0, name=None):
             names[m] = None if given is None else _ff_var_name(given)
     if not degrees:
         return []
+    if not S.conway_ok(self):
+        import _sage_ff_more
+        return [_sage_ff_more.subfield(self, m, names.get(m)) for m in degrees]
     refuse = lambda: NotImplementedError("subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)" % (self, S.embed_max_text(), S.work_clause()))
     budget = S.subfields_admit(self, degrees, [S.WORK], refuse)
     out = []
@@ -4765,13 +4958,13 @@ def _zmod_coerce_map_from(self, S):
     """The coercion from S into this ring (a finite field's prime field:
     only its identity), or None."""
     if S is self and getattr(self, "_prime", False):
-        return FiniteFieldHomomorphism(self, self, self(1), identity=True)
-    return None
+        return FiniteFieldHomomorphism(self, self, self.gen(), identity=True)
+    return None if S is self else _other_coerce_map(self, S)
 
 
 def _zmod_hom(self, im_gens, codomain=None, check=True):
-    """The homomorphism from this prime field sending 1 to the one image in
-    im_gens (1, checked), or, for a field, the coercion into it; Sage's
+    """The homomorphism from this prime field sending its generator (1, or the
+    root of its modulus) to the one image in im_gens (that residue, checked), or, for a field, the coercion into it; Sage's
     errors otherwise (No embedding into another characteristic, check or
     not).  O(1): no budget.
 
@@ -4790,8 +4983,8 @@ def _zmod_hom(self, im_gens, codomain=None, check=True):
         if _ff_char(im_gens) != self._n:
             raise TypeError("natural coercion morphism from %r to %r not defined" % (self, im_gens))
         if im_gens is self:
-            return FiniteFieldHomomorphism(self, self, self(1), identity=True)
-        return FiniteFieldHomomorphism(self, im_gens, im_gens(1))
+            return FiniteFieldHomomorphism(self, self, self.gen(), identity=True)
+        return FiniteFieldHomomorphism(self, im_gens, im_gens(self._root))
     imgs = list(im_gens)
     if len(imgs) != 1:
         raise ValueError("number of images must equal number of generators")
@@ -4799,7 +4992,7 @@ def _zmod_hom(self, im_gens, codomain=None, check=True):
     if not _is_finite_field(C) or _ff_char(C) != self._n:
         raise ValueError("No embedding of %r into %r" % (self, C))
     img = C(imgs[0])
-    if check and img != C(1):
+    if check and img != C(self._root):
         raise ValueError("relations do not all (canonically) map to 0 under map determined by images of generators")
     return FiniteFieldHomomorphism(self, C, img)
 
@@ -4814,7 +5007,8 @@ def _zmod_subfields(self, degree=0, name=None):
         raise KeyError(degree)
     if degree > 1:
         return []
-    return [(self, FiniteFieldHomomorphism(self, self, self(1), identity=True))]
+    P = self.prime_subfield()
+    return [(P, _zmod_coerce_map_from(self, P))]
 
 
 IntegerModRing_.hom = _zmod_hom
@@ -4828,6 +5022,70 @@ FiniteField_ext.subfields = _ff_subfields
 FiniteField_ext.extension = _ff_extension
 IntegerModRing_.extension = _ff_extension
 FiniteField_ext.over = _ff_over
+
+
+def _ff_frobenius_endomorphism(self, n=1):
+    """The automorphism x |--> x^(p^n) of this field.
+
+    EXAMPLES::
+
+        sage: K.<a> = GF(4); K.frobenius_endomorphism()
+        Frobenius endomorphism a |--> a^2 on Finite Field in a of size 2^2
+    """
+    import _sage_ff_more
+    return _sage_ff_more.frobenius_endomorphism(self, n)
+
+
+def _ff_embeddings(self, K):
+    """The field embeddings of this field into K, the coercion first when
+    there is one, then in Hom's order.
+
+    EXAMPLES::
+
+        sage: len(GF(4).embeddings(GF(16))), GF(4).embeddings(GF(8))
+        (2, [])
+        sage: B.<b> = GF(9); [f(b) for f in B.embeddings(B)]
+        [b, 2*b + 1]
+    """
+    if not _is_finite_field(K):
+        return []
+    fs = Hom(self, K).list()
+    if len(fs) > 1 and _ff_embeds(self, K):
+        c = _ff_coerce_map_from(K, self)
+        fs.sort(key=lambda f: f != c)
+    return fs
+
+
+def _ff_subfield(self, degree, name=None, map=False):
+    """The subfield of the given degree (map=True: with its embedding).
+
+    EXAMPLES::
+
+        sage: GF(16).subfield(2), GF(16, 'b').subfield(2, 'c')
+        (Finite Field in z2 of size 2^2, Finite Field in c of size 2^2)
+    """
+    if not _is_finite_field(self):
+        raise AttributeError("'IntegerModRing_' object has no attribute 'subfield'")
+    k = int(_Integer(degree))
+    if k < 1 or _ff_degree(self) % k:
+        raise ValueError("no subfield of order %d^%d" % (_ff_char(self), k))
+    pair = self.subfields(k, name)[0]
+    return pair if map else pair[0]
+
+
+def _zmod_frobenius_endomorphism(self, n=1):
+    """The identity of this prime field."""
+    if not getattr(self, "_prime", False):
+        raise AttributeError("%s object has no attribute %s" % ("'IntegerModRing_'", "'frobenius_endomorphism'"))
+    return _ff_frobenius_endomorphism(self, n)
+
+
+IntegerModRing_.frobenius_endomorphism = _zmod_frobenius_endomorphism
+FiniteField_ext.frobenius_endomorphism = _ff_frobenius_endomorphism
+FiniteField_ext.embeddings = _ff_embeddings
+IntegerModRing_.embeddings = _ff_embeddings
+FiniteField_ext.subfield = _ff_subfield
+IntegerModRing_.subfield = _ff_subfield
 
 
 # ------------------------------------------------------------------ polynomials over finite fields
@@ -5103,6 +5361,16 @@ class PolynomialRing_ff_(_ParentMethods):
             if not hasattr(x, "_integer_"):
                 raise TypeError("unable to convert %r to %r" % (x, self))
             return Polynomial_ff(self, [B(x._integer_(_sa().ZZ))])
+        if type(x).__name__ == "FractionFieldElement":
+            # (a quotient of this ring, or of integer polynomials, with a unit for its denominator, as Sage)
+            S = x.parent().ring()
+            if S is self or S.base_ring() is _sa().ZZ and S.variable_names() == (self._name,):
+                n, d = x.numerator(), x.denominator()
+                if d == 1:
+                    return self(n)
+                if S is self and d.degree() == 0:
+                    return self(n) * ~d[0]
+            raise TypeError("unable to convert %r to %r" % (x, self))
         return Polynomial_ff(self, [B(x)])
 
     def __eq__(self, other):
@@ -5695,6 +5963,10 @@ class Polynomial_ff:
                 raise TypeError("can't multiply sequence by non-int of type '%s'" % cls)
             left, right = ("str", cls) if rev else (cls, "str")
             raise TypeError("unsupported operand type(s) for %s: '%s' and '%s'" % (op, left, right))
+        if type(b).__name__ == "Series":
+            # (a power series: its own reflected operation, in the series ring; its list() and
+            # degree() made it look like a scalar or a polynomial)
+            return self, None
         if op != "==":
             refuse_inexact(self, b, op, rev)
         B = self._ring._base
