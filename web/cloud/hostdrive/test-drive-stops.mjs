@@ -2,6 +2,7 @@
 // every point in turn the copy is a whole version with every file that was saved, and the next save finishes.
 //   bun web/cloud/hostdrive/test-drive-stops.mjs
 // ci: checks.3 order=60 runner=bun
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,18 @@ import { workshop } from "./drive-kit.mjs";
 const { ok, done } = check("drive-stops");
 const root = mkdtempSync(join(tmpdir(), "sbdrives-"));
 const { store, put, volumeStore, saveIn, copyOf, same } = await workshop(root);
+
+{
+  // (lists of files too large for one small object, read again by a save that has only the store: in parts, or whole)
+  const v = await store.volume(), dir = join(root, "many"), want = {};
+  for (let i = 0; i < 4000; i++) { const p = `d${i % 40}/${randomBytes(50).toString("hex")}`, b = Buffer.from(`file ${i}`); put(dir, p, b); want[p] = b; }
+  const first = await saveIn(v, dir), one = Object.keys(want)[0];
+  put(dir, one, "changed"); want[one] = Buffer.from("changed");
+  const then = await saveIn(v, dir), s = await volumeStore(v, "ro");
+  let large = 0;
+  for (const k of await s.names("repo/data/")) if ((await s.get(`repo/data/${k}`)).body.length > 256 * 1024) large++;
+  ok(!first.error && !then.error && large > 0 && same((await copyOf(v)).files, want), "4,000 files, their lists in a large object: read by the next save, and by who opens the copy", { large, first: String(first.error), then: String(then.error) });
+}
 
 {
   // (stopped after each write in turn: the copy is always a whole version, and the next save finishes)

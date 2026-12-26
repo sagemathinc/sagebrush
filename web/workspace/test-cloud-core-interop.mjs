@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { wasmCore } from "./cloud-core-wasm.ts";
 import { keepParts } from "./cloud-volume.ts";
+import { openCopy } from "./copy-reader.ts";
 
 const [mode, dir] = process.argv.slice(2);
 if (!["write", "read"].includes(mode) || !dir) throw new Error("usage: test-cloud-core-interop.mjs write|read DIR");
@@ -52,6 +53,13 @@ if (mode === "write") {
   ok(same(await repo.read(head, "f1", fetch), files[1].bytes) && fetched < M, `a file of one byte, in a pack of ${pack.bytes.length}: ${fetched} bytes fetched`);
   ok(await kindOf(repo.read(head, "f1", (k) => fetch(k))) === "CorruptBlob", "…the whole pack in the part's place is CorruptBlob");
   ok(await kindOf(repo.read(head, "f1", (k, r) => r ? Promise.reject(Object.assign(new Error("416"), { status: 416 })) : fetch(k))) === "CorruptBlob", "…and so is a pack that ends before it");
+  // (a host's saved folder, read by the page from whole objects)
+  {
+    const all = new Map([["repo/config", config], ["repo/keys/k", key], ...[...objects].map(([k, b]) => [`repo/${k}`, b])]);
+    const copy = await openCopy({ password: PASS, keys: async () => ["k"], object: async (k) => all.get(k) });
+    await copy.at({ snapshot: staged.snapshot, index: staged.index });
+    ok((await copy.list("")).length === files.length && same(await copy.read("f1"), files[1].bytes) && same(await copy.read("f5"), files[5].bytes), "a copy read from whole objects, its pack a large one");
+  }
   const good = pack.bytes;
   const flipped = good.slice(); flipped[flipped.length >> 1] ^= 1;
   for (const [name, bytes] of [["truncated", good.slice(0, good.length >> 1)], ["changed", flipped]]) {
