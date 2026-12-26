@@ -2,14 +2,16 @@
 solve_right, correctly rounded, and the enclosures of eigenvalues and
 eigenvectors that _sage_eigen prints.
 
-Rewritten from public sources: Golub and Van Loan, Matrix Computations, 4th
+rewritten from public sources: Golub and Van Loan, Matrix Computations, 4th
 ed. (elimination with partial pivoting, back substitution); Higham, Accuracy
 and Stability of Numerical Algorithms, 2nd ed.; Moore, Kearfott and Cloud,
 Introduction to Interval Analysis; Cohen, A Course in Computational Algebraic
 Number Theory, GTM 138 (Gauss-Bareiss elimination, the characteristic
 polynomial with the adjoint matrix, squarefree decomposition, complex roots);
 Aberth, Iteration methods for finding all zeros of a polynomial
-simultaneously, Math. Comp. 27 (1973) 339-344; the MPFR manual (rounding);
+simultaneously, Math. Comp. 27 (1973) 339-344; Berkowitz, On computing the
+determinant in small parallel time using a small number of processors,
+Information Processing Letters 18 (1984) 147-150; the MPFR manual (rounding);
 prose, examples and printed answers of Sage 10.10.  For larger matrices the
 eigenvalues and eigenvectors are enclosed around numpy's approximate ones: see
 the papers named at _Similar.
@@ -21,8 +23,6 @@ import math as _math
 from fractions import Fraction as _F
 from operator import mul as _mul
 
-# Rows whose powers of 2 lie further apart (in bits) go to the exact elimination.
-_FAR = 1 << 21
 # Up to this size the exact elimination is tried first, not the intervals.
 _SMALL = 8
 # A tie or an exact 0 in an eigenvector is proved up to this precision, in bits.
@@ -166,10 +166,11 @@ def _integer_rows(re, im):
     return es, a, b
 
 
-def _scaled_columns(re, im):
-    """(t, integers, integers or None): each row over its own power of 2, as
-    in _integer_rows, then each column j divided by 2^t[j], the largest power
-    that leaves integers m 2^e with e >= 0; all over one power of 2."""
+def _scaled_columns(F, re, im):
+    """Scale each row as in _integer_rows, then divide column j by 2^t[j],
+    the largest power leaving integer entries. Return t, the real and
+    imaginary integers. Return None if the remaining exponents still
+    span too many bits."""
     both = re if im is None else [r + s for r, s in zip(re, im)]
     k, t = len(re[0]), {}
     lows = [min((e for m, e in r if m), default=0) for r in both]
@@ -178,7 +179,12 @@ def _scaled_columns(re, im):
             if m:
                 t[j % k] = min(t.get(j % k, e - low), e - low)
     t = [t.get(j, 0) for j in range(k)]
-    _, out = _scaled([[(m, e - low - t[j % k]) if m else (0, 0) for j, (m, e) in enumerate(r)] for r, low in zip(both, lows)])
+    reduced = [[(m, e - low - t[j % k]) if m else (0, 0)
+                for j, (m, e) in enumerate(r)] for r, low in zip(both, lows)]
+    # Every nonzero row has minimum exponent zero. Test before shifting.
+    if _is_far(F, reduced, None):
+        return None
+    _, out = _scaled(reduced)
     return t, [r[:k] for r in out], None if im is None else [r[k:] for r in out]
 
 
@@ -356,16 +362,23 @@ def _interval_solution(F, a, b, n):
 
 
 def _checked(A, C, p, check):
-    """The rows of the basic solution X of A X = C over QQ, that of the first
-    independent rows of A.  With check, X has to satisfy each equation up to
-    2^(-p/2) of the size of its terms: more can't come from the rounding of
-    the entries to p bits, unless those rows are themselves independent only
-    by rounding.  Then the least squares solution is taken, and when it
-    fails too, there is no solution."""
+    """Solve the first independent rows over QQ. With check, require
+    each residual to be at most 2^(-floor(p/2)) of the size of its terms.
+    If those rows are independent only by rounding, try least squares
+    on all rows, then on rows scaled relative to their right sides."""
     X = A.solve_right(C, check=False)
     if not check or _satisfied(A, X, C, p):
         return X._rows
     T = A.transpose()
+    X = (T * A).solve_right(T * C, check=False)
+    if _satisfied(A, X, C, p):
+        return X._rows
+    # Equilibrate the right sides, so large rows cannot drown out
+    # smaller equations. Use a common multiple of the dyadic weights.
+    sizes = [_bits([c]) or _bits([a]) for a, c in zip(A._rows, C._rows)]
+    top = max(sizes)
+    T = type(A)(_sa().QQ, [[x << (2 * (top - e)) for x, e in zip(r, sizes)]
+                           for r in T._rows], A.nrows())
     X = (T * A).solve_right(T * C, check=False)
     if not _satisfied(A, X, C, p):
         raise ValueError("matrix equation has no solutions")
@@ -382,7 +395,7 @@ def _satisfied(A, X, C, p):
                for u, v, w in zip(Y._rows, C._rows, Z._rows) for y, c, z in zip(u, v, w))
 
 
-def _exact_solution(F, a, b, c, d, k, t, check=True):
+def _exact_solution(F, a, b, c, d, k, t, check):
     """The basic solution of (a + b I) x = c + d I, k columns, rounded.  Its
     pivots are the first independent columns.  The columns of a, b and then
     those of c, d have been divided by 2^t[j]: that keeps the pivots and
@@ -478,6 +491,16 @@ class _Float:
         low = abs(self.m) - self.r
         return low.bit_length() + self.e if low > 0 else None
 
+    def __abs__(self):
+        return -self if self.m < 0 else self
+
+    def sign(self):
+        if not self:
+            return 0
+        if abs(self.m) <= self.r:
+            raise _Undecided
+        return 1 if self.m > 0 else -1
+
     def rounded(self, F, shift=0):
         return (0, 0) if not self else F.ball(self.m, self.r, self.e + shift)
 
@@ -512,6 +535,9 @@ class _Terms:
 
     def __mul__(self, o):
         return _Terms([(m * n, e + f) for m, e in self.terms for n, f in o.terms])
+
+    def __abs__(self):
+        return -self if self.sign() < 0 else self
 
     def sign(self):
         return 0 if not self.terms else 1 if self.terms[0][0] > 0 else -1
@@ -559,7 +585,12 @@ class _Pair:
 def _edge(F, c, r, e):
     """(m, k): m 2^k is the only number of [c - r, c + r] 2^e, a small
     interval without 0, where the rounding of F changes."""
-    (m, k), (o, l) = sorted((F.ball(c - r, 0, e), F.ball(c + r, 0, e)), key=lambda t: (t[0] > 0, t[1] if t[0] > 0 else -t[1], t[0]))
+    ends = F.ball(c - r, 0, e), F.ball(c + r, 0, e)
+    if not ends[0][0] or not ends[1][0]:
+        # Nearest at half the smallest magnitude. Zero has no scale to align.
+        m, k = ends[0] if ends[0][0] else ends[1]
+        return m, k - 1
+    (m, k), (o, l) = sorted(ends, key=lambda t: (t[0] > 0, t[1] if t[0] > 0 else -t[1], t[0]))
     low = min(k, l)
     m, o = m << (k - low), o << (l - low)
     if F.rnd == "RNDN":
@@ -583,11 +614,37 @@ def _quotient_rounded(F, n, d, shift=0):
     return F.ball(4 * m + side, 0, e - 2)
 
 
+def _berkowitz(rows):
+    """Division-free determinant with polynomially many ring operations."""
+    # For [a R; C M], convolve the coefficients of det(t - M) with
+    # 1, -a, -RC, -RMC, ... and keep terms through the constant term.
+    # Neither list stores its leading 1.
+    n, coeff = len(rows), []
+    zero = rows[0][0] - rows[0][0]
+    for i in reversed(range(n)):
+        border = [-rows[i][i]]
+        col = [r[i] for r in rows[i + 1:]]
+
+        def dot(r):
+            return sum((x * y for x, y in zip(r[i + 1:], col) if x and y), zero)
+
+        for j in range(i + 1, n):
+            border.append(-dot(rows[i]))
+            if j + 1 < n:
+                col = [dot(r) for r in rows[i + 1:]]
+        for k in reversed(range(1, len(border))):
+            border[k] = border[k] + sum((border[h] * coeff[k - 1 - h] for h in range(k)), zero)
+        coeff = [x + y for x, y in zip(border, coeff)] + [border[-1]]
+    return -coeff[-1] if n % 2 else coeff[-1]
+
+
 def _expansion(rows):
-    """The determinant as the sum over sets of columns, row by row (Laplace),
-    without a division; None for no rows."""
+    """Laplace expansion over sets of columns. Switch to Berkowitz when
+    the table outgrows the matrix. None also represents a zero determinant."""
     table = {0: None}
     for r in rows:
+        if len(table) > len(rows) ** 2:
+            return _berkowitz(rows)
         new = {}
         for used, v in table.items():
             for j, x in enumerate(r):
@@ -601,12 +658,8 @@ def _expansion(rows):
     return table.get((1 << len(rows)) - 1)
 
 
-# Up to this size the expansion is used.
-_EXPANDED = 10
-
-
 class _Far:
-    """A square matrix with columns to its right, given by the parts of the
+    """A matrix with columns to its right, given by the parts of the
     entries, some rows of which have very different powers of 2."""
 
     def __init__(self, F, re, im):
@@ -654,8 +707,12 @@ class _Far:
             return _quotient_rounded(F, t.x, size), _quotient_rounded(F, t.y, size)
         return _quotient_rounded(F, x, d), (0, 0)
 
+    def _one(self):
+        one = _Terms([(1, 0)])
+        return _Pair(one, _Terms([])) if self.complex else one
+
     def determinant(self):
-        """The rounded parts, or None."""
+        """The rounded parts of the determinant."""
         for w in self._precisions():
             try:
                 t = self._parts(self._eliminate(w)[1])
@@ -663,14 +720,149 @@ class _Far:
                 continue
             if None not in t:
                 return t
-        if self.n > _EXPANDED:
-            return None
-        one = _Terms([(1, 0)])
-        return self._exact_parts(_expansion([r[:self.n] for r in self.rows]), _Pair(one, _Terms([])) if self.complex else one)
+        return self._exact_parts(_expansion(self.rows), self._one())
+
+    def basic(self, n, check):
+        """First independent columns and rows, with zero free variables.
+        A bordered minor is the next pivot times the current determinant."""
+        rows, cols, d = [], [], self._one()
+        unused = list(range(len(self.rows)))
+        for j in range(n):
+            if not unused:
+                break
+            js = cols + [j]
+            for i in unused:
+                t = _expansion([[self.rows[u][v] for v in js] for u in rows + [i]])
+                if t:
+                    rows.append(i)
+                    cols.append(j)
+                    unused.remove(i)
+                    d = t
+                    break
+        basis = [self.rows[i] for i in rows]
+        out = self._candidate(n, cols, [(basis, d, None)], unused if check else ())
+        if out is not None:
+            return out
+        if cols:
+            for relative in (False, True):
+                systems = self._normal(n, cols, relative)
+                out = self._candidate(n, cols, systems, range(self.n))
+                if out is not None:
+                    return out
+        raise ValueError("matrix equation has no solutions")
+
+    def _normal(self, n, cols, relative):
+        """Cauchy-Binet for the normal equations on independent columns.
+        Each minor and each Cramer numerator has the same multiplier:
+        the conjugate minor times the squared row weights. As for _checked,
+        scale by the low exponent first, then by the right-hand side."""
+        from itertools import combinations
+        def terms(row):
+            parts = [t for x in row for t in (x.x, x.y)] if self.complex else row
+            return [t for x in parts for t in x.terms]
+
+        weights = []
+        for r in self.rows:
+            if relative:
+                e = max((m.bit_length() + e for m, e in terms(r[n:]) or terms(r[:n])), default=0)
+            else:
+                e = min((e for m, e in terms(r)), default=0)
+            weights.append(-2 * e)
+
+        def weighted(x, e):
+            w = _Terms([(1, e)])
+            return _Pair(x.x * w, -x.y * w) if self.complex else x * w
+
+        # On tall matrices form the smaller Gram matrix directly.
+        if _math.comb(self.n, len(cols)) > self.n * len(cols):
+            basis = []
+            zero = self._one() - self._one()
+            for c in cols:
+                t = [weighted(r[c], e) for r, e in zip(self.rows, weights)]
+                basis.append([sum((x * y for x, y in zip(t, r)), zero) for r in zip(*self.rows)])
+            return [(basis, _expansion([[r[c] for c in cols] for r in basis]), None)]
+        systems = []
+        for indices in combinations(range(self.n), len(cols)):
+            basis = [self.rows[i] for i in indices]
+            d = _expansion([[r[c] for c in cols] for r in basis])
+            if d:
+                systems.append((basis, d, weighted(d, sum(weights[i] for i in indices))))
+        return systems
+
+    def _candidate(self, n, cols, systems, unused):
+        """Check every RHS before returning the rounded solution. Enclose
+        products of separated minors first. An uncertain sign or rounding
+        retries with the full sums."""
+        k = len(self.rows[0]) - n
+
+        widths = (2 * self.F.p + 64, None) if unused else (None,)
+        for w in widths:
+            def value(x):
+                return x.float(w) if w else x
+
+            def combine(values):
+                total = None
+                for x, (_, _, multiplier) in zip(values, systems):
+                    if x:
+                        y = value(x)
+                        if multiplier is not None:
+                            y = y * value(multiplier)
+                        total = y if total is None else total + y
+                return total
+
+            out = [[((0, 0), (0, 0))] * k for _ in range(n)]
+            d = combine(d for _, d, _ in systems)
+            try:
+                for j in range(n, n + k):
+                    nums = []
+                    for h, c in enumerate(cols):
+                        js = cols[:h] + [j] + cols[h + 1:]
+                        num = combine(_expansion([[r[v] for v in js] for r in basis])
+                                      for basis, _, _ in systems)
+                        if num:
+                            nums.append((c, num))
+                    if unused and not self._satisfied(unused, j, nums, d, value):
+                        return None
+                    for c, num in nums:
+                        t = self._parts(num / d) if w else self._exact_parts(num, d)
+                        if None in t:
+                            raise _Undecided
+                        out[c][j - n] = t
+                return out
+            except _Undecided:
+                if not w:
+                    raise
+
+    def _satisfied(self, rows, j, nums, d, value):
+        """Clear the denominator and test each real component separately."""
+        if self.complex:
+            conj = _Pair(d.x, -d.y)
+            d = (d * conj).x
+            nums = [(c, num * conj) for c, num in nums]
+        scale = value(_Terms([(1, self.F.p // 2)]))
+        zero = value(_Terms([]))
+        for i in rows:
+            r = self.rows[i]
+            b = value(r[j])
+            if self.complex:
+                real, imag = [b.x * d], [b.y * d]
+                for c, num in nums:
+                    a = value(r[c])
+                    real.extend((-a.x * num.x, a.y * num.y))
+                    imag.extend((-a.x * num.y, -a.y * num.x))
+                parts = real, imag
+            else:
+                parts = ([b * d] + [-value(r[c]) * num for c, num in nums],)
+            for terms in parts:
+                residual = sum(terms, zero)
+                if residual:
+                    size = sum(map(abs, terms), zero)
+                    if (abs(residual) * scale - size).sign() > 0:
+                        return False
+        return True
 
     def solution(self):
-        """The rounded parts of the solutions, rows of pairs; [] when the
-        matrix is singular, None when this isn't decided here."""
+        """Rounded square solution, or None for a singular matrix."""
         n, done = self.n, {}
         k = len(self.rows[0]) - n
         for w in self._precisions():
@@ -692,12 +884,10 @@ class _Far:
             if not any(None in t for t in done.values()):
                 break
         else:
-            if n > _EXPANDED:
-                return None
             # (Cramer's rule)
             d = _expansion([r[:n] for r in self.rows])
-            if d is None or not d:
-                return []
+            if not d:
+                return None
             for i in range(n):
                 for j in range(k):
                     if None in done.get((i, j), (None,)):
@@ -739,9 +929,7 @@ def determinant(M):
     if t is None:
         return _expanded(M._rows) if n <= 3 else F.nan()
     if _is_far(F, *t):
-        d = _Far(F, *t).determinant()
-        if d is not None:
-            return F.element(*d)
+        return F.element(*_Far(F, *t).determinant())
     es, a, b = _integer_rows(*t)
     shift, bits = sum(es), _bits(a, b)
     if n > _SMALL:
@@ -803,17 +991,19 @@ def inverse(M):
     if _is_far(F, re, im):
         right = lambda one: [[one if i == j else (0, 0) for j in range(n)] for i in range(n)]
         join = lambda s, t: [r + q for r, q in zip(s, t)]
-        out = _Far(F, join(re, right((1, 0))), None if im is None else join(im, right((0, 0)))).solution()
-        if out == []:
+        far = _Far(F, join(re, right((1, 0))), None if im is None else join(im, right((0, 0))))
+        out = far.solution()
+        if out is None:
             raise ZeroDivisionError("input matrix must be nonsingular")
-        if out is not None:
-            return FFMatrix(M._base, [[F.element(*t) for t in r] for r in out], n)
+        return FFMatrix(M._base, [[F.element(*t) for t in r] for r in out], n)
     es, a, b = _integer_rows(re, im)
     # (A = diag(2^e) N, so the j-th column of N^-1 is divided by 2^e_j: here
     # the right-hand side has 2^(low - e_j) in place of 1/2^e_j)
     low, k = max(es), max(es) - min(es)
     out = None
-    if n > _SMALL and k <= _FAR:
+    # If the identity would span more than a few mantissas, invert N
+    # directly and apply each column exponent only at final rounding.
+    if n > _SMALL and k <= 8 * F.p:
         rows = [r + [1 << (low - es[i]) if i == j else 0 for j in range(n)] for i, r in enumerate(a)]
         G = _Shifted(F, -low)
         out = _interval_solution(G, rows, None if b is None else [s + [0] * n for s in b], n)
@@ -863,9 +1053,9 @@ def _common_field(R, S):
 def solve_right(M, B, check=True):
     """X with M X = B in the common field of both, each entry rounded once;
     None for a common field that isn't RealField(p) or ComplexField(p).  Free
-    unknowns are 0.  A system without a solution, not even up to half of the
-    digits, is a ValueError; with check=False its first independent rows are
-    solved.
+    unknowns are 0. Each equation must hold to half precision relative to the
+    sum of the absolute values of its terms. With check=False the first
+    independent rows are solved.
 
     EXAMPLES::
 
@@ -909,14 +1099,23 @@ def solve_right(M, B, check=True):
             nothing = lambda cols: [[(0, 0)] * cols for _ in range(m)]
             im, d = im or nothing(n), d or nothing(k)
         re, im = [r + s for r, s in zip(re, c)], None if im is None else [r + s for r, s in zip(im, d)]
-        out = _Far(F, re, im).solution() if m == n and _is_far(F, re, im) else None
-        if not out and m == n > _SMALL:
-            _, a, b = _integer_rows(re, im)
-            out = _interval_solution(F, a, b, n)
-        if not out:
-            t, a, b = _scaled_columns(re, im)
-            cols = lambda t, i, j: None if t is None else [r[i:j] for r in t]
-            out = _exact_solution(F, cols(a, 0, n), cols(b, 0, n), cols(a, n, n + k), cols(b, n, n + k), k, t, check)
+        far = _Far(F, re, im) if _is_far(F, re, im) else None
+        out = None
+        if m == n:
+            if far:
+                out = far.solution()
+            elif n > _SMALL:
+                _, a, b = _integer_rows(re, im)
+                out = _interval_solution(F, a, b, n)
+        if out is None:
+            scaled = _scaled_columns(F, re, im)
+            if scaled is None:
+                out = far.basic(n, check)
+            else:
+                t, a, b = scaled
+                cols = lambda t, i, j: None if t is None else [r[i:j] for r in t]
+                out = _exact_solution(F, cols(a, 0, n), cols(b, 0, n), cols(a, n, n + k),
+                                      cols(b, n, n + k), k, t, check)
     out = [[F.element(*t) for t in r] for r in out]
     return FFMatrix(P, out, k) if is_mat else FFVector(P, [r[0] for r in out])
 
@@ -1763,6 +1962,68 @@ class _Disc(_Root):
 
 # ------------------------------------------------------------------ eigenvalues and eigenvectors
 
+class _DiagonalRoot:
+    """A diagonal entry of a triangular matrix, already exact."""
+
+    def __init__(self, i, x, y):
+        self.i, self.x, self.y, self.real = i, x, y, not y[0]
+
+    def rounded(self, F, shift):
+        return tuple(F.round(m, 1, e + shift) for m, e in (self.x, self.y))
+
+
+def _normalized_part(F, x, norm2):
+    """x / sqrt(norm2), by exact comparisons of squares. Find a guard
+    digit and keep a sticky bit so that the field decides ties and signs."""
+    if not x:
+        return 0, 0
+    square = x * x
+
+    def top(t):
+        m, e = t.terms[0]
+        return m.bit_length() + e
+    # Each positive sum with leading bit at h-1 lies in (2^(h-2), 2^(h+1)).
+    # The lower bound on the quotient gives at least p+1 significant bits.
+    e = (top(square) - top(norm2) - 3) // 2 - F.p
+
+    def compare(k):
+        return (square - norm2 * _Terms([(k * k, 2 * e)])).sign()
+    lo, hi = 0, 1 << (F.p + 4)
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if compare(mid) >= 0:
+            lo = mid
+        else:
+            hi = mid
+    return F.ball(x.sign() * (2 * lo + int(compare(lo) != 0)), 0, e - 1)
+
+
+def _triangular_vectors(rows, roots, left, F):
+    """Column i of adj(A - lambda_i I) is nonzero for a simple diagonal
+    root. Its phase is fixed by its first nonzero entry."""
+    if left:
+        rows = list(zip(*rows))
+    out = []
+    for root, _ in roots:
+        i = root.i
+        z = rows[i][i]
+        minor = [[x - z if j == k else x for k, x in enumerate(r)]
+                 for j, r in enumerate(rows) if j != i]
+        v = []
+        for j in range(len(rows)):
+            if minor:
+                t = _expansion([r[:j] + r[j + 1:] for r in minor])
+            else:
+                t = _Pair(_Terms([(1, 0)]), _Terms([]))
+            v.append(-t if t and j % 2 else t)
+        first = next(t for t in v if t)
+        phase = _Pair(first.x, -first.y)
+        v = [t * phase if t else _Pair(_Terms([]), _Terms([])) for t in v]
+        norm2 = sum((t.x * t.x + t.y * t.y for t in v), _Terms([]))
+        out.append([(_normalized_part(F, t.x, norm2), _normalized_part(F, t.y, norm2)) for t in v])
+    return out
+
+
 class Eigen:
     """The eigenvalue problem of the exact stored entries of a square matrix
     over RealField(p) or ComplexField(p).  self.roots holds [(root, multiplicity)].
@@ -1782,7 +2043,23 @@ class Eigen:
 
     def __init__(self, M):
         n = self.n = M.nrows()
-        re, im = _finite(_Field(M._base), M._rows, "an eigenvalue")
+        F = _Field(M._base)
+        re, im = _finite(F, M._rows, "an eigenvalue")
+        self.triangular = None
+        entries = (t for r in re + (im or []) for t in r)
+        if _is_far(F, [entries], None):
+            # Acyclic off-diagonal support means triangular up to permutation.
+            rows = _Far(F, re, im or [[(0, 0)] * n for _ in re]).rows
+            reach = _reach(rows, None)
+            if all(not ((reach[i] >> j) & (reach[j] >> i) & 1) for i in range(n) for j in range(i)):
+                self.triangular, self.e = rows, 0
+                roots = {}
+                for i in range(n):
+                    key = re[i][i], im[i][i] if im else (0, 0)
+                    root, count = roots.get(key, (_DiagonalRoot(i, *key), 0))
+                    roots[key] = root, count + 1
+                self.roots = list(roots.values())
+                return
         self.e, t = _scaled(re + (im or []))
         a, b = self.a, self.b = t[:n], t[n:] or None
         h = max((sum(map(abs, r)) + (sum(map(abs, b[i])) if b else 0) for i, r in enumerate(a)), default=0)
@@ -1792,7 +2069,7 @@ class Eigen:
         if not n or n >= _REFINED and self._enclose():
             return
         starts = self._doubles()
-        w = _Field(M._base).p + 64 + 2 * n
+        w = F.p + 64 + 2 * n
         for cr, ci, e in _squarefree_parts(*self.char):
             if not cr[0] and not (ci and ci[0]):
                 self.roots.append((_Zero(self.size), e))
@@ -1915,6 +2192,8 @@ class Eigen:
         an error below 2^-(4p + 64 + 2h) of the entry's modulus, h the bits of
         the matrix's integer entries' row sums, is the value of its
         approximation, 0 when 0 is within the error."""
+        if self.triangular is not None:
+            return _triangular_vectors(self.triangular, self.roots, left, F)
         a, b, n = self.a, self.b, self.n
         done = [None] * n if self.blocks is None else self._refined(left, F)
         if left:
