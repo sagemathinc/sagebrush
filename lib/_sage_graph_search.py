@@ -86,7 +86,7 @@ def vertex_classes(g):
         return []
     if not any(g._adj.values()):
         return [vs]
-    edges = g.edges(labels=False)
+    edges = list(dict.fromkeys(g.edges(labels=False)))  # (parallel edges once)
     if len(edges) == n * (n - 1) // 2:
         return [[v] for v in vs]
     # The exact cover only has to choose among the colourings with the
@@ -668,6 +668,11 @@ def hamiltonian(g):
     return None
 
 
+def _cycles(g):
+    """The number of independent cycles: edges - vertices + components."""
+    return int(g.size()) - len(g) + len(g.connected_components())
+
+
 def minor(g, h, induced):
     """Each branch set is a connected subset, disjoint from earlier ones.
 
@@ -679,7 +684,8 @@ def minor(g, h, induced):
     simple(h)
     if not len(h):
         return {}
-    if len(h) > len(g):
+    # (deleting and contracting edges never adds an independent cycle)
+    if len(h) > len(g) or _cycles(h) > _cycles(g):
         raise ValueError("This graph has no minor isomorphic to H !")
     guard(1024 * (len(g) + 1) * (len(h) + 1))
     order = sorted(h, key=lambda v: -len(h._adj[v]))
@@ -864,7 +870,8 @@ def matching(g):
             mate[v] = end
             mate[end] = v
             end = prev
-    return [(u, v, label) for u, v, label in g.edges() if mate.get(u) == v]
+    # One edge for each pair, of parallel ones the first.
+    return list({(u, v): (u, v, label) for u, v, label in reversed(list(g.edges())) if mate.get(u) == v}.values())[::-1]
 
 
 def mincut(g):

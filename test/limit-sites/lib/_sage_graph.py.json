@@ -97,6 +97,11 @@
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm or weighting option is unavailable."
  },
+ "lib/_sage_graph.py :: Graph.hamiltonian_cycle :: raise NotImplementedError(\"the Hamiltonian cycle algorithm %r is not available in sagebrush yet\" % (algorithm,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's other algorithms for a Hamiltonian cycle; the default gives one"
+ },
  "lib/_sage_graph.py :: Graph.has_perfect_matching :: raise NotImplementedError(\"matching solver selection\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -112,6 +117,11 @@
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm, solver or weighting option is unavailable."
  },
+ "lib/_sage_graph.py :: Graph.is_planar :: raise NotImplementedError(\"a Kuratowski subgraph is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's kuratowski=True, a certificate; the answer itself is given"
+ },
  "lib/_sage_graph.py :: Graph.matching :: \"\"\"Maximum cardinality matching.\"\"\" #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -121,6 +131,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.min_spanning_tree :: raise NotImplementedError(\"the spanning tree algorithm %r is not available in sagebrush yet\" % (algorithm,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's other algorithms for a spanning tree; the default gives one of the same weight"
  },
  "lib/_sage_graph.py :: Graph.periphery :: return self._extreme_distance(max, True, by_weight, algorithm, weight_function, check_weight) #0": {
   "class": "none",
@@ -136,6 +151,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: _GraphGenerators.__call__ :: raise NotImplementedError(\"the graphs of a given size are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's size=, the graphs with that many edges; the graphs on n vertices are given"
  },
  "lib/_sage_graph.py :: _edge_weight :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",

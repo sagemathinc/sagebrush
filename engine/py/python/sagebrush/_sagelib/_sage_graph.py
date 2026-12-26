@@ -2422,6 +2422,11 @@ def _renamed(old, new):
     return decorate
 
 
+def _as_parts(g, *parts):
+    """g, immutable if every graph it is made of is, as in Sage."""
+    return g.copy(immutable=True) if all(p._immutable for p in parts) else g
+
+
 def _union(graphs, labels, name, weighted=False):
     g = Graph(name=name, weighted=weighted, loops=any(p._loops for p in graphs), multiedges=any(p._multiedges for p in graphs))
     for i, part in enumerate(graphs):
@@ -2430,7 +2435,7 @@ def _union(graphs, labels, name, weighted=False):
         g.add_vertices(image.values())
         for u, v, label in part.edges(sort=False):
             g.add_edge(image[u], image[v], label)
-    return g
+    return _as_parts(g, *graphs)
 
 
 def _classes(groups, hex_colors):
@@ -2489,6 +2494,9 @@ class Graph(GenericGraph):
         if solver is not None:
             raise NotImplementedError("Hamiltonian cycle solver selection")
         _search.guard(2048 * len(self))
+        if len(self) == 2:  # (there and back needs two edges)
+            u, v = self
+            return len(self._adj[u].get(v, ())) > 1
         return len(self) >= 3 and _search.hamiltonian(self) is not None
 
     def vertex_connectivity(self, value_only=True, sets=False, k=None, solver=None,
@@ -2594,7 +2602,14 @@ class Graph(GenericGraph):
         return self.is_tree() and all(d <= 2 for d in self.degree())
 
     def is_clique(self, vertices=None, directed_clique=False, induced=True, loops=False):
-        """Check every pair in the specified vertex set."""
+        """Check every pair in the specified vertex set.
+
+        A set with parallel edges induces no clique, as in Sage::
+
+            sage: G = Graph([(0, 1), (0, 1), (1, 2), (0, 2)], multiedges=True)
+            sage: G.is_clique(), G.is_clique(induced=False), G.is_clique([1, 2])
+            (False, True, True)
+        """
         _search.guard(1024 * len(self))
         if loops and not self._loops:
             return False
@@ -2613,6 +2628,8 @@ class Graph(GenericGraph):
                 return False
             if any(v is not u and v not in self._adj[u] for v in vs):
                 return False
+        if induced and self._has_parallel_edges():
+            return not any(len(labels) > 1 for u in vs for v, labels in self._adj[u].items() if v in vs)
         return True
 
     def is_triangle_free(self, algorithm="dense_graph", certificate=False):
@@ -2963,7 +2980,7 @@ class Graph(GenericGraph):
             for u in vs[:i]:
                 if u not in self._adj[v]:
                     g.add_edge(u, v)
-        return g
+        return _as_parts(g, self)
 
     def subgraph(self, vertices=None, edges=None, inplace=False, vertex_property=None, edge_property=None):
         """Restrict to the selected vertices and edges. A pair selects
@@ -3004,7 +3021,7 @@ class Graph(GenericGraph):
         if isinstance(self._pos, dict):
             g._pos = {v: self._pos[v] for v in g if v in self._pos}
         if not inplace:
-            return g
+            return _as_parts(g, self)
         self.__dict__.clear()
         self.__dict__.update(g.__dict__)
 
@@ -3055,7 +3072,7 @@ class Graph(GenericGraph):
         if n <= 0:
             raise TypeError("multiplication of a graph and a nonpositive integer is not defined")
         if n == 1:
-            return self.copy()
+            return self.copy(immutable=False)
         _search.guard(1024 * int(n) * (1 + len(self) + int(self.size())))
         return _union([self] * int(n), "integers", "Disjoint union of %s copies of %s" % (n, self))
 
@@ -3106,8 +3123,10 @@ class Graph(GenericGraph):
         value = _sa().oo if cycle is None else _sa().Integer(best)
         return (value, cycle) if certificate else value
 
-    def is_planar(self):
+    def is_planar(self, *, kuratowski=False):
         """Test planarity by the DFS left-right criterion."""
+        if kuratowski:
+            raise NotImplementedError("a Kuratowski subgraph is not available in sagebrush yet")
         return _search.planar(self)
 
     def is_vertex_transitive(self, *, edge_labels=False):
@@ -3151,8 +3170,10 @@ class Graph(GenericGraph):
         self._single_edges()
         return _search.minor(self, H, induced)
 
-    def hamiltonian_cycle(self):
+    def hamiltonian_cycle(self, algorithm="tsp"):
         """A spanning cycle as a graph with the original edge labels."""
+        if algorithm != "tsp":
+            raise NotImplementedError("the Hamiltonian cycle algorithm %r is not available in sagebrush yet" % (algorithm,))
         self._single_edges()
         if len(self) <= 1:
             raise ValueError("the traveling salesman problem is not defined for empty or one-element graph")
@@ -3163,17 +3184,18 @@ class Graph(GenericGraph):
             raise EmptySetError("the given graph is not Hamiltonian")
         g = self.subgraph(edges=zip(path, path[1:]))
         # Above density 0.7 the tour is a fresh simple, unweighted graph.
-        # Otherwise the restriction keeps both flags. Removing actual loops
+        # Otherwise the restriction keeps the flags. Removing actual loops
         # also removes the diagonal from the available edge slots.
-        if self._loops or self._weighted or self._multiedges:
+        if self._loops or self._weighted or self._multiedges or self._immutable:
             loops = sum(v in row for v, row in self._adj.items())
             n = len(self)
             slots = n * (n + 1 if self._loops and not loops else n - 1) // 2
             if 10 * (self.size() - loops) > 7 * slots:
+                g = g.copy(immutable=False)
                 g._loops = False
                 g._weighted = False
                 g._multiedges = False
-        g.name("TSP from %s" % self._name)
+        g._name = "TSP from %s" % self._name
         return g
 
     def edge_boundary(self, vertices1, vertices2=None, labels=True, sort=False, key=None):
@@ -3212,8 +3234,11 @@ class Graph(GenericGraph):
             return [value, edges, [rest, side]]
         return value if value_only else [value, edges]
 
-    def min_spanning_tree(self, weight_function=None, *, starting_vertex=None, by_weight=False):
-        """Prim's algorithm. Return an empty list if disconnected."""
+    def min_spanning_tree(self, weight_function=None, algorithm="Prim_Boost", starting_vertex=None, *, by_weight=False):
+        """Prim's algorithm from the first vertex (starting_vertex has no part in it, as in Sage). Return an empty list
+        if disconnected."""
+        if algorithm != "Prim_Boost":
+            raise NotImplementedError("the spanning tree algorithm %r is not available in sagebrush yet" % (algorithm,))
         self._single_edges()
         import heapq
         if not len(self):
@@ -3240,7 +3265,7 @@ class Graph(GenericGraph):
                     raise RuntimeError("negative edge weight")
                 weights[u, v] = weights[v, u] = weight
         order = {v: i for i, v in enumerate(self)}
-        v = starting_vertex if starting_vertex in self else next(iter(order))
+        v = next(iter(order))
         used = set()
         result = []
         heap = []
@@ -3331,7 +3356,7 @@ class Graph(GenericGraph):
                 raise ValueError("'%s' is not a graph vertex" % initial_vertex)
             vs.remove(initial_vertex)
             vs.insert(0, initial_vertex)
-        blocks = [vs] if vs else []
+        blocks = [vs[:]] if vs else []
         order = []
         parent = {}
         while blocks:
@@ -3660,10 +3685,12 @@ class _GraphGenerators:
         G._pos = pos
         return G
 
-    def __call__(self, vertices, property=None):
+    def __call__(self, vertices, property=None, *, size=None):
         """Simple graphs up to isomorphism. A property must be inherited
         under edge deletion."""
         from _sage_combinat import _nonneg
+        if size is not None:
+            raise NotImplementedError("the graphs of a given size are not available in sagebrush yet")
         yield from _search.unlabelled(_nonneg(vertices), Graph, property)
 
     def ClawGraph(self):
