@@ -14,12 +14,13 @@ import { openTools } from "./tools";
 export async function openGlobal() {
   const db = browserDb(), chan = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null;
   // (another tab's writes that come while this one still reads: read after)
-  const early: string[] = [];
-  let heard = (ids: string[]) => { early.push(...ids); };
-  if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); };
-  const copy = await openCopy({ db, signer: signKey, tell: (ids) => chan?.postMessage(ids) });
-  heard = (ids) => void db.get(ids).then((l) => copy.heard(l), () => {});
-  if (early.length) heard(early);
+  const early: [string[], unknown?][] = [];
+  let heard = (ids: string[], went?: unknown) => { early.push([ids, went]); }, last: Promise<unknown> = Promise.resolve();
+  if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); else if (e.data?.went) heard([], e.data.went); };
+  const copy = await openCopy({ db, signer: signKey, tell: (ids, went) => chan?.postMessage(went ? { went } : ids) });
+  // (one after another, as they were told)
+  heard = (ids, went) => { last = last.then(async () => copy.heard(ids.length ? await db.get(ids) : [], went)).catch(() => {}); };
+  for (const x of early) heard(...x);
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   return {
     copy, notes, board, carry, together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),

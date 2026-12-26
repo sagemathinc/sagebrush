@@ -66,6 +66,62 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   carry.stop(); P.carry.stop(); clock.ahead = was;
 }
 
+// ---- a host's share of this browser is full: what is put away goes, whole, here and in the other tabs; what couldn't come is tried again
+{
+  const was = clock.ahead, tabs = [], tell = (from) => (ids, went) => { for (const x of tabs) if (x !== from()) x.copy.heard(ids.flatMap((id) => x.db.rows.get(id) ?? []), went); };
+  const A = await browser({ share: 40, tell: tell(() => A) }), B = await browser({ db: A.db, key: A.key, share: 40, tell: tell(() => B) });
+  tabs.push(A, B);
+  const pairs = Array.from({ length: 20 }, (_, i) => { const a = said("note", nid(700 + i), note({ description: `away ${i}` })); return [a, said("note", a.of, note({ description: `away ${i}`, archived: true }), {}, a)]; });
+  await A.copy.add(pairs.flat(), "hostA");
+  clock.ahead += 25 * 3_600_000;
+  const more = [1, 2, 3].map((i) => said("note", nid(800 + i), note({ description: `more ${i}` }))), had = (x) => pairs.map((p) => p.filter((r) => x.copy.get(idOf(r))).length);
+  await A.copy.add(more.slice(0, 1), "hostA");
+  const C = await browser({ db: A.db, key: A.key, share: 40 }), went = pairs.flat().filter((r) => !A.copy.get(idOf(r)));
+  ok([A, B, C].every((x) => x.copy.ids().length === 39 && x.copy.digest() === A.copy.digest() && went.length === 2 && went.every((r) => x.copy.gone(idOf(r)))) && had(A).filter((n) => !n).length === 1 && !had(A).includes(1), "a full share: a note that was put away goes, all of it, in every tab, and stays gone in one opened later", [A, B, C].map((x) => x.copy.ids().length));
+  // (the host has three more: two fit, and the third once room may be looked for again)
+  let asked = 0;
+  const all = new Map([...pairs.flat(), ...more, said("note", nid(804), note({ description: "more 4" }))].map((r) => [idOf(r), r])), carry = openCarry(A.copy, 60_000_000, () => {}), peer = { id: "hostA", call: async (m, p) => { asked++; return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [...all.keys()].sort(), more: false } : m === "global.take" ? { records: p.ids.map((i) => all.get(i)), left: 0 } : { took: [], refused: [] } }; } };
+  const news = () => [...A.copy.all()].filter((k) => /^more/.test(k.rec.data.description)).length;
+  await carry.met(peer); const first = news();
+  clock.ahead += 120_000; await carry.flush(); clock.ahead += 120_000; await carry.flush();
+  ok(first < 4 && news() === 4, "what a limit kept out for a while comes on the same connection, once it may", [first, news()]);
+  carry.stop();
+  // (and the other way: a host has no room now)
+  let room = false; const got = [];
+  const W = await browser(); await W.call("memory.write", { kind: "fact", description: "Given later" });
+  const give = openCarry(W.copy, 60_000_000, () => {});
+  await give.met({ id: "hostB", call: async (m, p) => ({ result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [], more: false } : m === "global.give" ? (room ? (got.push(...p.records), { refused: [] }) : { refused: p.records.map((_, at) => ({ at, why: "later", later: true })) }) : { records: [], left: 0 } }) });
+  room = true; await give.flush();
+  ok(got.length === 1, "…and so does what a host had no room for", got.length);
+  give.stop();
+  // (…and what a host let go to make room, once there's something new of the same note)
+  const kept = new Map(), id = (await W.call("memory.write", { kind: "fact", description: "Let go there" })).result.note.id, first1 = idOf(W.copy.of(id)[0].rec), back = openCarry(W.copy, 60_000_000, () => {});
+  await back.met({ id: "hostC", call: async (m, p) => { if (m !== "global.give") return { result: m === "global.hello" ? { digest: "x" } : { ids: [...kept.keys()].sort(), records: [], left: 0 } }; const refused = []; p.records.forEach((r, at) => { if (idOf(r) === first1 && ![...kept.values()].some((x) => x.of === id)) refused.push({ at, why: "it went from here" }); else kept.set(idOf(r), r); }); return { result: { refused } }; } });
+  const without = !kept.has(first1);
+  await W.call("memory.change", { id, pinned: true }); await back.flush(); await back.settled(); await back.settled();
+  ok(without && kept.has(first1), "what a host let go is given to it again once something new is said of the same note", [without, kept.size]);
+  back.stop(); for (const x of [A, B, C, W]) x.carry.stop();
+  clock.ahead = was;
+}
+// ---- whose word it is, where that comes with it
+{
+  const P = await browser({ most: 1 }), O = await signer(), H = { id: "a".repeat(26), name: "studio", key: "k".repeat(43) }, sign = async (who, r) => { const x = { v: 2, after: [], n: 1, by: { key: who.key }, ...r }; return { ...x, sig: await who.sign(textOf(x)) }; };
+  await P.copy.add([said("note", nid(900), note({ description: "The one it holds" }))], "hostA");
+  const yes = await sign(O, { kind: "host", of: H.key, data: { id: H.id, name: H.name, linked: true } }), r = await P.copy.add([yes, await sign(P.key, { kind: "browser", of: O.key, data: { mine: true } })], "hostA");
+  ok(r.took.length === 2 && P.copy.get(idOf(yes))?.person, "a full copy, and another browser of theirs comes to be known in the same answer as what it says of a host: both are taken", r);
+  // (paired again, after a no by a browser that isn't known here: the host may know it)
+  const Q = await browser(), X = await signer(), says = () => Q.copy.of(H.key).map((k) => k.rec.data.linked).join();
+  await Q.together.met(H, true);
+  const no = await sign(X, { kind: "host", of: H.key, ...after(Q.copy.of(H.key)[0].rec), data: { id: H.id, name: H.name, linked: false } });
+  await Q.copy.add([no], H.id);
+  await Q.together.met(H, false); const still = says();
+  await Q.together.met(H, true);
+  ok(still === "true,false" && says() === "true,false,true" && Q.copy.of(H.key).at(-1).rec.after.includes(idOf(no)), "a no by a browser this one doesn't know stands, till the person pairs again: that is a yes after it", [still, says()]);
+  await Q.together.met(H, true);
+  ok(says() === "true,false,true", "…said once", says());
+  P.carry.stop(); Q.carry.stop();
+}
+
 {
   // (no room in this browser: a host's records are asked for once, not again and again, and once more later)
   const P = await browser(), r = said("note", nid(2), note({ description: "Waits for room" })), id = idOf(r), put = P.db.put, carry = openCarry(P.copy, 1500), asked = {};

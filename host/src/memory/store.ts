@@ -28,7 +28,7 @@
 // for that. A note whose MAC doesn't match is shown as "not written by this host": never the person's word, never in
 // an agent's standing instructions. It doesn't stop an agent that reads the host's key file; the isolation profiles do.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
@@ -616,6 +616,12 @@ export function openMemory(o: MemoryOptions) {
     tell(notes.get(n.id)!);
     return true;
   }
+  /** Its records went from this host, all of them, to make room (global/shares.ts): so does its copy. */
+  function drop(id: string): void {
+    if (notes.get(id)?.scope !== "global") return;
+    rmSync(join(notesDir, `${id}.md`), { force: true });
+    notes.delete(id);
+  }
 
   /** A change the person makes (pin, confirm, archive, unarchive, approve a brief), or an agent's archive of a note its
    *  own conversation wrote. */
@@ -680,7 +686,7 @@ export function openMemory(o: MemoryOptions) {
 
   return {
     ...reader, search: fresh(reader.search), standing: fresh(reader.standing), given: fresh(reader.given), forTurn: fresh(reader.forTurn), brief: told(reader.brief), render: fresh(reader.render), line: fresh(reader.line), index: fresh(reader.index),
-    write: told(write), edit: told(edit), undo: told(undo), undoImport, isImport: (id: string) => history.some((x) => x.id === id && x.action === "import"), change: told(change), importNotes, adopt,
+    write: told(write), edit: told(edit), undo: told(undo), undoImport, isImport: (id: string) => history.some((x) => x.id === id && x.action === "import"), change: told(change), importNotes, adopt, drop,
     /** Notes, and entries of the change log, as whoever reads them is shown them. All that's given here otherwise (get,
      *  all, changes, onChange, what a change made) is as it's kept, for the host itself. */
     shown: fresh(shown), shownAll: fresh((l: readonly Note[]) => l.map(shown)), shownEntries: fresh((l: readonly LogEntry[]) => l.map(shownEntry)),

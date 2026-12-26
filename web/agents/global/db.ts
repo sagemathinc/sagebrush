@@ -30,7 +30,7 @@ export function browserDb(): Db & { get(ids: string[]): Promise<Row[]> } {
     setBack: (ms) => use("readwrite", async (s) => { s("meta").put(ms, "back"); }),
     put: (rows) => use("readwrite", async (s) => { for (const r of rows) s("records").put(r); }),
     told: (next) => use(next === undefined ? "readonly" : "readwrite", async (s) => (next === undefined ? req(s("meta").get("told")) : req(s("meta").put(next, "told")))),
-    gone: () => use("readonly", async (s) => ((await req(s("meta").get("gone"))) as string[] | undefined) ?? []),
+    gone: () => use("readonly", async (s) => req(s("meta").get("gone"))),
     drop: (ids, gone) => use("readwrite", async (s) => { for (const id of ids) s("records").delete(id); s("meta").put(gone, "gone"); }),
     get: (ids) => use("readonly", async (s) => (await Promise.all(ids.map((id) => req(s("records").get(id))))).filter(Boolean) as Row[]),
   };
