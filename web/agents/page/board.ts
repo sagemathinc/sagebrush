@@ -73,7 +73,7 @@ async function show(thread = "", push = true) {
   // (the page opened at its address: nobody pressed anything)
   boards.ensure(!push);
   // (or drawn first; nobody signed in: once somebody is)
-  if (!(await knownHere())) { if (boardPlace.on && !view) root().textContent = "Sign in to see the board."; return; }
+  if (!(await knownHere())) return waitsHere();
   const v = await load();
   if (!boardPlace.on) return;
   if (!isKnown()) return gone();
@@ -82,6 +82,8 @@ async function show(thread = "", push = true) {
 }
 /** Signed out, here or in another tab: nothing of it stays on the page. */
 function gone() { boards.sync(); view?.gone(); at = ""; hide(); drawRow(); }
+/** The page is at the board's address and nothing of it was drawn yet: it stays there, and is shown once somebody is signed in. */
+function waitsHere() { if (boardPlace.on && !view) root().textContent = "Sign in to see the board."; }
 /** Back to what was shown before it. */
 function hide(say = true) {
   if (!boardPlace.on) return;
@@ -117,7 +119,7 @@ export function mountBoardPlace() {
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
   window.addEventListener(HOSTS_FORGOTTEN, gone);
-  onShut.add(gone);
+  onShut.add(() => { if (!boardPlace.on || view) return gone(); boards.sync(); waitsHere(); drawRow(); });
   onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });
   sync();
   const q = new URLSearchParams(location.search);
