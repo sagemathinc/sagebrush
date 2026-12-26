@@ -491,15 +491,35 @@ def interval_base(B, P, op):
 def _outer_variables(R, P):
     """Whether P is a ring of polynomials in the series variable of R and, outside it, others, over numbers: they
     meet in a ring of polynomials over a ring of series (_no_series), as Sage's do.  Power series can have other
-    polynomials as coefficients, in none of P's variables (QQ['a'][['x']] and QQ['x,y']); Laurent series
-    meet nested polynomials alone, and over numbers."""
+    polynomials or series as coefficients, in none of P's variables (QQ['a'][['x']] and QQ['x,y']), but for a
+    variable of Laurent series; Laurent series meet nested polynomials alone, and over numbers.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x = QQ[['y']][['x']].gen(); x == QQ['x,z'].gen(0), x == QQ['x,y'].gen(0), x == QQ['z,x'].gen(1)
+        (True, False, False)
+        sage: LaurentSeriesRing(QQ, 'y')[['x']].gen() == QQ['x,y'].gen(0)
+        True
+    """
     import _sage_common_ring as _r
     B = R._base
     if not _r._poly(P) or _bottom_kind(P) is None or _s._names(P) == (R._name,):
         return False
-    if _kind(B) is None and (R._laurent or not _r._poly(B) or _bottom_kind(B) is None or set(_vars_under(B)) & set(_vars_under(P))):
+    if _kind(B) is None and (R._laurent or not (_r._poly(B) or _s._series_base(B)) or _bottom_kind(B) is None or _bound(B) & set(_vars_under(P))):
         return False
     return str(_r._all_names(P)[0]) == R._name and not (R._laurent and _s._names(P)[0] == R._name)
+
+
+def _bound(B):
+    """The variables of the polynomials and power series in the ring B, not those of its Laurent series."""
+    out = set()
+    while _s._series_base(B) or _polynomials(B) or type(B).__name__ == "_TowerRing":
+        if not (_s._series_base(B) and B._laurent):
+            out.update(str(n) for n in ((B._name,) if _s._series_base(B) else _s._names(B.ring() if _is_fraction_field(B) else B)))
+        B = B.ring() if _is_fraction_field(B) else B.base_ring()
+    return out
 
 
 def _rational_and_finite(A, B):
