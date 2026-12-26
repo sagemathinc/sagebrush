@@ -121,8 +121,12 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
       //  delete only undoes the batch's own file, and over a directory leaves the directory, as the stand-in does, #13581.
       //  That write is superseded there, never applied, so it can't refuse the batch either)
       const last = new Map(changes.map((c, i) => [c.path, i]));
-      const wroteBefore = new Set(changes.filter((c, i) => c.bytes !== null && last.get(c.path) !== i).map((c) => c.path));
+      const wroteBefore = new Set(changes.filter((c, i) => (c.bytes !== null || c.from !== undefined) && last.get(c.path) !== i).map((c) => c.path));
       const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ bytes, ...c }) => {
+        if (c.from !== undefined) {
+          if (bytes !== null) throw new CoreError("Unsupported", `${c.path}: both bytes and another file's`);
+          return [c]; // (no `write`: a core that doesn't know `from` refuses the row, where false would delete the path)
+        }
         if (bytes !== null) {
           if (bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", c.path);
           args.push(bytes);

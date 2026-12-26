@@ -192,7 +192,7 @@ class MockRepo implements Repo {
     if (!isTime(opts.time_ms)) throw new CoreError("Unsupported", `time_ms ${opts.time_ms} isn't an integer time`);
     const tree: Tree = base ? new Map([...(await this.load(base.id, fetch)).tree].map(([p, e]) => [p, { ...e, blobs: [...e.blobs] }])) : new Map();
     // (one final change per path: a write followed by a delete in the same batch stages nothing for it)
-    const last = new Map<string, Change>();
+    const last = new Map<string, Change>(), writes = (c: Change) => c.bytes !== null || c.from !== undefined;
     // (paths this batch wrote before its final change to them: a final delete of one undoes the batch's own file, #13581)
     const wroteBefore = new Set<string>();
     for (const c of changes) {
@@ -201,17 +201,24 @@ class MockRepo implements Repo {
       if (!isTime(c.mtime_ms)) throw new CoreError("Unsupported", `${c.path}: mtime_ms ${c.mtime_ms} isn't an integer time`);
       if (c.mode !== undefined && !isMode(c.mode)) throw new CoreError("Unsupported", `${c.path}: mode ${c.mode} isn't permission bits`);
       const prev = last.get(c.path);
-      if (prev && prev.bytes !== null) wroteBefore.add(c.path);
+      if (prev && writes(prev)) wroteBefore.add(c.path);
       last.delete(c.path);
       last.set(c.path, c);
+    }
+    // (what each `from` names, in the base: before anything is changed)
+    const moved = new Map<string, Entry>();
+    for (const c of last.values()) if (c.from !== undefined) {
+      const e = (c.of === undefined ? tree : (await this.load(c.of, fetch)).tree).get(c.from);
+      if (c.bytes !== null || !e) throw new CoreError("Unsupported", `${c.path}: ${e ? "both bytes and another file's" : `no file ${c.from}`}`);
+      moved.set(c.path, { ...e, blobs: [...e.blobs] });
     }
     const isDir = (p: string) => { for (const q of tree.keys()) if (q.startsWith(p + "/")) return true; return false; };
     const objects: StagedObject[] = [];
     const newBlobs = new Map<string, string>(); // blob id -> pack id
     const packs: string[] = [];
     // (every delete before every write, so distinct paths never depend on their order)
-    for (const c of [...last.values()].sort((x, y) => Number(x.bytes !== null) - Number(y.bytes !== null))) {
-      if (c.bytes === null) {
+    for (const c of [...last.values()].sort((x, y) => Number(writes(x)) - Number(writes(y)))) {
+      if (!writes(c)) {
         // (a directory is deleted file by file: deleting its path is refused, never a silent no-op.  Unless this batch
         //  wrote a file there first: then the delete only undoes that file, and the directory stays, #13581)
         if (isDir(c.path)) {
@@ -221,11 +228,16 @@ class MockRepo implements Repo {
         tree.delete(c.path);
         continue;
       }
-      if (c.bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", `${c.path} is ${c.bytes.length} bytes`);
+      if (c.bytes && c.bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", `${c.path} is ${c.bytes.length} bytes`);
       if (isDir(c.path)) throw new CoreError("Unsupported", `${c.path} is a directory`);
       const segs = c.path.split("/");
       for (let i = 1; i < segs.length; i++) {
         if (tree.has(segs.slice(0, i).join("/"))) throw new CoreError("Unsupported", `${segs.slice(0, i).join("/")} is a file`);
+      }
+      const same = moved.get(c.path);
+      if (same || !c.bytes) {
+        tree.set(c.path, same!);
+        continue;
       }
       const blobs: string[] = [];
       for (let at = 0; at < c.bytes.length; at += CHUNK) {

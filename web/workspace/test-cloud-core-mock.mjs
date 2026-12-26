@@ -70,6 +70,39 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
     await again.loadIndex(s.index, b.fetch);
     ok(dec.decode(await again.read(await again.snapshot(s.snapshot, b.fetch), "a.txt", b.fetch)) === "by key", "opened again by its key, it reads what was written");
     ok(await kindOf(core.openWithKey(other.config, made.key)) === "BadKey", "another volume's key is BadKey");
+    // (a file under another name, by `from`: nothing of its data is fetched or sent, and its time and mode go with it)
+    {
+      const b = bucket(), repo = await core.openWithKey(made.config, made.key), asked = [], fetch = (key, range) => { asked.push(key); return b.fetch(key, range); };
+      const f = (path, text, mode) => ({ path, bytes: enc.encode(text), mtime_ms: 5, mode }), to = (path, from) => ({ path, from, bytes: null, mtime_ms: 9 }), del = (path) => ({ path, bytes: null, mtime_ms: 9 });
+      const one = await repo.edit(null, [f("a", "A", 0o600), f("b", "BB"), f("old/x", "xxx"), f("old/in/y", "y")], fetch, { device: "d", time_ms: 1 });
+      b.put(one);
+      const edit = (changes, base = { id: one.snapshot }) => repo.edit(base, changes, fetch, { device: "d", time_ms: 2 });
+      asked.length = 0;
+      const two = await edit([to("a", "b"), to("b", "a"), to("new/x", "old/x"), to("new/in/y", "old/in/y"), del("old/x"), del("old/in/y"), to("old", "a"), f("c", "ccc")]);
+      ok(!asked.some((k) => k.startsWith("data/") && one.objects[0].key === k), "moved files' contents aren't fetched");
+      b.put(two);
+      await repo.loadIndex(two.index, b.fetch);
+      const snap = await repo.snapshot(two.snapshot, b.fetch), text = async (p) => dec.decode(await repo.read(snap, p, b.fetch));
+      ok(await text("a") === "BB" && await text("b") === "A" && await text("new/x") === "xxx" && await text("new/in/y") === "y" && await text("old") === "A" && await text("c") === "ccc", "two swapped, a folder moved, a copy where the folder was, a new file: each has its contents");
+      const row = (await repo.list(snap, "", b.fetch)).find((n) => n.name === "b");
+      ok(row.mode === 0o600 && row.mtime_ms === 5 && two.declared_bytes === 11, "with its own mode and time, and the size counted");
+      ok((await repo.list(snap, "", b.fetch)).map((n) => n.name).join() === "a,b,c,new,old", "nothing else is there");
+      // (the last change of a path wins, a delete before it or after)
+      const last = await edit([to("n", "a"), del("n"), f("m", "m"), to("m", "b")]);
+      b.put(last);
+      await repo.loadIndex(last.index, b.fetch);
+      const at = await repo.snapshot(last.snapshot, b.fetch);
+      ok(dec.decode(await repo.read(at, "m", b.fetch)) === "BB" && !(await repo.list(at, "", b.fetch)).some((n) => n.name === "n"), "the last change of a path wins");
+      const back = await edit([{ ...to("back", "old/x"), of: one.snapshot }], { id: two.snapshot });
+      b.put(back);
+      await repo.loadIndex(back.index, b.fetch);
+      ok(dec.decode(await repo.read(await repo.snapshot(back.snapshot, b.fetch), "back", b.fetch)) === "xxx", "a file of an earlier snapshot, gone since");
+      ok(await kindOf(edit([{ ...to("z", "a"), of: "0".repeat(64) }])) === "MissingBlob", "of a snapshot that isn't there: MissingBlob");
+      const bad = [];
+      for (const c of [[to("z", "none")], [to("z", "old")], [to("z", "a/b")], [to("z", "../a")], [{ ...to("z", "a"), bytes: enc.encode("z") }]]) bad.push(await kindOf(edit(c)));
+      bad.push(await kindOf(edit([to("z", "a")], null)));
+      ok(bad.every((k) => k === "Unsupported"), `what isn't a file of the base is refused: ${bad}`);
+    }
     // (what a snapshot has, asked with the bytes: none of its data is fetched)
     {
       const big = new Uint8Array(3 * 1024 * 1024 + 17).map((_, i) => (i * 2654435761) >>> 24), empty = new Uint8Array(0);

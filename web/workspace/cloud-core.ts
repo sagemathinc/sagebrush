@@ -24,6 +24,11 @@ export interface Node {
 export interface Change {
   path: string; // "/"-separated, relative to the volume root, no leading "/"
   bytes: Bytes | null;
+  /** A file of the snapshot `of` (absent: the base, whatever this batch does to the file) whose contents, time and mode
+   *  `path` is to have; `bytes` is null then. None of its data is fetched or sent. No such file there is Unsupported, no
+   *  such snapshot MissingBlob, and nothing is staged. */
+  from?: string;
+  of?: string;
   mtime_ms: number; // an integer (negative is before 1970); a fraction is Unsupported
   mode?: number;     // permission bits with setuid, setgid and sticky, at most 0o7777 (default 0o644)
 }
