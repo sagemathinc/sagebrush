@@ -22,8 +22,8 @@ export type PlaceBridge = {
   write(path: string, bytes: Uint8Array, o: { etag?: string; create?: boolean }): Promise<{ etag?: string; conflict?: boolean; exists?: boolean }>;
   list(path: string): Promise<{ name: string; kind: string; size?: number }[]>;
   /** TimeTravel's (web/timetravel/text-history.ts): what the document's versions are kept under here, once that can be read,
-   *  who changed it just now, and what its agents had it be before */
-  history(ask: "key" | "who" | "earlier", arg?: string | number): Promise<any>;
+   *  who changed it just now, and what its agents had it be before; what its versions saved elsewhere are called (true: and shown) */
+  history(ask: "key" | "who" | "earlier" | "saved", arg?: string | number | boolean): Promise<any>;
   /** an action of the page around (its terminal, its Files, its History, a copy of the address) */
   act(what: string): void;
   /** told when a file of the place changed (by anyone: this page's own writes too) */

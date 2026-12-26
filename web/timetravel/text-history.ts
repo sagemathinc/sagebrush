@@ -38,6 +38,8 @@ export type TextHistoryOptions = {
   looks?(el: HTMLElement, text: string): void;
   source?(el: HTMLElement, text: string): void;
   say(text: string): void;
+  /** what its versions that are saved elsewhere are called (My files' in Cloud, a host's saved folder's), null: none are; `open`: and shown */
+  saved?(open?: boolean): string | null | Promise<string | null>;
 };
 export type TextHistory = {
   /** the text as it was read: what the next edit starts from. Nothing is kept of it */

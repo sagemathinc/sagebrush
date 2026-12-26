@@ -146,7 +146,7 @@ type Host = {
    * pane answered by this page's own leave guard */
   embed?: boolean;
   /** Where its versions are kept (TimeTravel) and who changed it; none: this browser's file `fid` */
-  history?: Pick<TextHistoryOptions, "key" | "who" | "earlier">;
+  history?: Pick<TextHistoryOptions, "key" | "who" | "earlier" | "saved">;
 };
 // (true only in a SAGEBRUSH_LATEX_PREVIEW=test build, web/build.ts: the page test's hold on image reads)
 declare const __SB_LATEX_TEST__: boolean | undefined;

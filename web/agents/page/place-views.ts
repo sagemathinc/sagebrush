@@ -288,6 +288,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       if (d.what === "who") return typeof d.arg === "string" ? (await h.who?.(d.arg)) ?? null : null;
       if (loc.kind === "browser") own ??= (await workspace?.stat(o.path))?.fid;
       if (d.what === "earlier") return (await h.earlier?.(Number(d.arg) || 0)) ?? [];
+      if (d.what === "saved") return h.saved!(d.arg === true);
       await h.ready?.();
       return h.key();
     },

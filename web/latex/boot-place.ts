@@ -81,7 +81,7 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
     shownInPane();
     return;
   }
-  void editor.mount(root, { ws, fid: doc, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown, history: { key: () => bridge.history("key"), who: (t) => bridge.history("who", t), earlier: (ms) => bridge.history("earlier", ms) },
+  void editor.mount(root, { ws, fid: doc, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown, history: Object.fromEntries((["key", "who", "earlier", "saved"] as const).map((k) => [k, (arg?: any) => bridge.history(k, arg)])) as any,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) }).finally(shownInPane);
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */

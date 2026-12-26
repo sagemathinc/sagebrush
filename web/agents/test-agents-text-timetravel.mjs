@@ -49,6 +49,7 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   H.transport.notify("chat.list", { chats: H.chats.list() });
   await travel();
   ok("TT-shown", /^Version 2 of 2 · /.test(await info()) && /Notes and a half/.test(await body()) && await ev(`${q(".file-body")}.hidden && !!${P(0, ".tt-body h1")}`), "⋯ ▸ TimeTravel: the last version, as it looks", [await info(), await body()]);
+  ok("TT-saved-none", await ev(`${P(0, ".tt-saved")}.hidden && !/earlier versions/.test(${P(0)}.innerText)`), "not a word of versions saved elsewhere, where none are", await ev(`${P(0)}.innerText.slice(0, 300)`));
   await shot("md-looks");
   await look("changes");
   ok("TT-changes", await ev(`[...${P(0, ".tt-body")}.querySelectorAll(".del, .add")].map((x) => x.textContent).join("|")`) === "- # Notes|+ # Notes and a half", "Changes: what is new since the version before", await body());

@@ -18,12 +18,13 @@ const CSS = `
 .tt-views { display: inline-flex; } .tt-panel .tt-views button { border-radius: 0; margin-left: -1px; } .tt-panel .tt-views button:first-child { border-radius: 8px 0 0 8px; margin: 0; } .tt-panel .tt-views button:last-child { border-radius: 0 8px 8px 0; }
 .tt-views button[aria-pressed="true"] { background: var(--side, #efede4); font-weight: 600; }
 .tt-note { font-size: 12px; margin: 6px 0; color: var(--muted, #6b6458); }
+.tt-panel .tt-saved { border: 0; background: none; padding: 0; min-height: 24px; font-size: 12px; text-decoration: underline; } .tt-panel .tt-saved[hidden] { display: none; }
 .tt-body { flex: 1 1 auto; min-height: 120px; overflow: auto; border-top: 1px solid var(--line, #d4d4cb); }
 .tt-body pre { margin: 0; padding: 10px 2px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tt-diff { padding: 8px 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; } .tt-diff > div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 8px 0 24px; text-indent: -16px; min-height: 1lh; }
 .tt-diff .add { background: light-dark(#e6f4e4, #202d1f); color: light-dark(#1d5a24, #96ca97); } .tt-diff .del { background: light-dark(#fbe7e3, #372623); color: light-dark(#8a2a1a, #f79b89); } .tt-diff .same { color: var(--muted, #6b6458); font: 12px system-ui, sans-serif; padding: 4px 8px 4px 24px; }
 @media (max-width: 600px) { .tt-info { white-space: normal; min-height: 2lh; } }
-@media (pointer: coarse) { .tt-panel button { min-height: 36px; } }
+@media (pointer: coarse) { .tt-panel button, .tt-panel .tt-saved { min-height: 36px; } }
 `;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => Object.assign(document.createElement(tag), { className, ...(text ? { textContent: text } : {}) });
 const btn = (text: string, title: string, label = title) => { const b = Object.assign(el("button", "", text), { type: "button", title }) as HTMLButtonElement; if (!/[a-z]/i.test(text)) b.setAttribute("aria-label", label); return b; };
@@ -55,6 +56,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { why(): string; 
   const info = el("span", "tt-info"), revert = btn("Revert to this version", "Make this version the file's text (as a new version: nothing is lost)"), clear = btn("Clear history…", "Forget every past version of this file"), close = btn("✕", "Back to the file", "Close TimeTravel");
   revert.classList.add("primary"); info.setAttribute("aria-live", "polite");
   const views = el("span", "tt-views"), body = el("div", "tt-body");
+  const saved = Object.assign(el("button", "tt-saved"), { type: "button", hidden: true, onclick: () => void o.saved!(true) });
   views.setAttribute("role", "group"); views.setAttribute("aria-label", "Show");
   body.tabIndex = 0; body.setAttribute("aria-label", "The file as it was");
   for (const [v, text, title] of [["looks", "Text", "As it looked"], ["source", "Source", "Its source"], ["changes", "Changes", "What changed since the version before"]] as [View, string, string][]) {
@@ -66,7 +68,8 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { why(): string; 
     sec = el("section", "tt-panel"); sec.hidden = true; sec.setAttribute("aria-label", "TimeTravel");
     const head = el("div", "tt-bar");
     head.append(el("b", "", "TimeTravel"), prev, slider, next, info, views, revert, clear, close);
-    sec.append(head, el("p", "tt-note", "The text as it was, version by version, kept in this browser. Reverting adds a new version, so it can be undone here too."), body);
+    const note = el("p", "tt-note", "The text as it was, version by version, kept in this browser. Reverting adds a new version, so it can be undone here too. ");
+    note.append(saved); sec.append(head, note, body);
     o.place(sec);
   };
   function draw(toEnd = false) {
@@ -123,6 +126,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { why(): string; 
       if (on === !sec!.hidden) return;
       sec!.hidden = !on;
       o.shown(on);
+      if (on) void Promise.resolve().then(() => o.saved?.()).catch(() => null).then((s) => { saved.hidden = !s; saved.textContent = s ?? ""; });
       if (on) { drawn = ""; draw(true); } else { body.replaceChildren(); drawn = ""; }
     },
     close() { off(); sec?.remove(); sec = null; },

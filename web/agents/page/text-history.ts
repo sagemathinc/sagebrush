@@ -5,13 +5,22 @@ import { ownHistory } from "../../timetravel/own-files";
 import type { FileLocation } from "../../workspace/locations";
 import { historiesMoved, historyOf, historyLeft } from "../notebook-chrome";
 import { toast } from "./dom";
+import { previewIn } from "./files";
+import { driveHas } from "./host-drive";
+import { openVersions } from "./host-versions";
+import { earlierVersions } from "./my-files";
 import { hostAgents, workspace } from "./state";
 
-type Source = Pick<TextHistoryOptions, "key" | "ready" | "who" | "earlier">;
+type Source = Pick<TextHistoryOptions, "key" | "ready" | "who" | "earlier" | "saved">;
 /** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity. */
 export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined): Source {
-  if (loc.kind === "browser") return ownHistory(() => workspace, fid ?? (() => undefined));
+  if (loc.kind === "browser") {
+    // (under the name it has by now)
+    const versions = async () => { const id = fid?.(), at = id ? await workspace?.pathOfFile(id) : null; return earlierVersions(at?.ok ? at.path : path, { toast: (t, u) => toast(t, u?.ms ?? 2500, u?.undo ? { label: "Undo", run: u.undo } : undefined), preview: previewIn }); };
+    return { ...ownHistory(() => workspace, fid ?? (() => undefined)), saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
+  }
   return {
+    saved: (open) => { const id = loc.id.startsWith("machine:") ? loc.id.slice("machine:".length) : "", abs = id && driveHas(id, path); if (abs && open) openVersions(id, abs); return abs ? "In this host's saved folder: earlier versions…" : null; },
     key: () => historyOf(loc.id, path),
     ready: historiesMoved,
     // (a host tells of its files and of its chats each by itself: the file's change may be heard of first)

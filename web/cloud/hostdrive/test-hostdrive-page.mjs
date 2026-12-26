@@ -270,6 +270,27 @@ try {
   await press(inDlg("Look further back"));
   ok(await seen(`${vers}.length === 22 && /Nothing older is kept\\./.test(${dlg}.textContent) && !${inDlg("Look further back")}`), "…which finds the rest", await ev(`${dlg}?.textContent`));
   await press(inDlg("Close"));
+  // (…and from the open file: TimeTravel's bar leads there)
+  {
+    const had = readFileSync(join(home, "proj", "other.txt"), "utf8"), pane = `document.querySelector("#artifacts .pane-host:not([hidden])")`, area = `${pane}?.querySelector("textarea.lf-edit, textarea.code-edit")`;
+    await press(row("other.txt")); await seen(`${pane}?.querySelector(".place-name")?.textContent === "other.txt"`);
+    const edit = `[...${pane}.querySelectorAll(".mode-toggle")].find((b) => !b.hidden && /Edit$/.test(b.textContent))`;
+    if (await seen(`!!${edit}`)) await press(edit);
+    await seen(`!!${area}`);
+    await ev(`(() => { const t = ${area}; t.focus(); t.setSelectionRange(0, 0); return document.execCommand("insertText", false, "typed: "); })()`);
+    await until(() => readFileSync(join(home, "proj", "other.txt"), "utf8") === `typed: ${had}`);
+    await seen(`!!${pane}.querySelector(".place-more:not([hidden])")`); await press(`${pane}.querySelector(".place-more")`);
+    await seen(`!!document.querySelector('[data-f="timetravel"]')`); await press(`document.querySelector('[data-f="timetravel"]')`);
+    const to = `${pane}.querySelector(".tt-panel:not([hidden]) .tt-saved:not([hidden])")`;
+    ok(await seen(`${to}?.textContent === "In this host's saved folder: earlier versions…"`), "TimeTravel of the open file says that its folder's saved versions are there too", await ev(`${pane}?.innerText.slice(0, 500)`));
+    await press(to);
+    ok(await seen(`${vers}.length >= 3 && /Earlier versions of other\\.txt/.test(${dlg}.textContent)`), "…and shows them", await ev(`${dlg}?.textContent`));
+    await press(inDlg("Close"));
+    await press(`${pane}.querySelector('button[aria-label="Close TimeTravel"]')`);
+    await press(`document.querySelector("#artifacts .tab-wrap.on [data-close], #artifacts .tab-wrap.on .tab-x, #artifacts .tab-wrap.on button:last-child")`);
+    // (the file as the rows below know it)
+    const was = await copyNow(); writeFileSync(join(home, "proj", "other.txt"), had); await until(async () => (await copyNow()) !== was, 40_000);
+  }
   // (what the site is asked for, held back from the `n`th on: let go one by one, or all. What reads the copy does one thing
   //  at a time, so what's pressed waits for the one it's at)
   const hold = (what, n) => ev(`(() => { const f = window.fetch0 = window.fetch, held = []; let k = 0; window.holds = held; window.next = () => { held.shift()?.(); return true; }; window.go = () => { window.fetch = f; k = -1e9; held.splice(0).forEach((r) => r()); return true; }; window.fetch = async (u, o) => { if (String(u).includes("key=repo%2F${what}") && ++k >= ${n}) await new Promise((r) => held.push(r)); return f(u, o); }; return true; })()`);
