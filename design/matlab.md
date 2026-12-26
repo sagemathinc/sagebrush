@@ -1040,6 +1040,26 @@ meeting in a file:
 - **Tests**: a file of its own, `test/matlab-fn-<area>.test.ts`. `test/matlab-fn.test.ts` checks every file here: each
   name defined once, no built-in replaced, and a docstring for each.
 
+### Adding a class of values
+
+A class such as `table` is a subclass of `ValueObj` (`lib/_matlab.py`) in a file of `lib/_matlab_fn/`, beside the functions
+that make its values. Nothing in the runtime names it, and nothing is loaded before the first of those functions is called.
+
+- Every class gives `mclass` (its name), `shape` (what `size` says), `copy()` (an assignment copies), `blocks()` (the display:
+  the header lines, the body, and whether the variable's name goes before them), `getprop(name)` and `setprop(name, v)` (dots).
+- A class whose array has one element of its own for each place also gives `a`, `_like`, `fill`, `convert` and `elem_text`, as
+  `Datetime` does; indexing, assignment, growth, joining and `isequal` then work by elements. With its name in
+  `_matlab._DATE_CLASSES`, `reshape`, `permute` and the like do too.
+- Any other class gives the hooks it needs, listed in `ValueObj`: `paren`, `braces`, `set_paren`, `set_braces`, `delete`,
+  `empty`, `join`, `operator`, `equal`, `brief`, and `methods` (the functions that `v.name(args)` calls; `stored(name)` says that a value the
+  program stored under such a name comes first). `operator` gets every operator by its function's name (`plus`, `power`, `and`,
+  `not`, `uplus`...), whatever the other operand is; of a class with elements the transposes move them instead. An assignment
+  changes and returns the object itself: it is the variable's own copy.
+- Built-ins that exist without the class (`sort`, `unique`, `plot`) get the class's version with
+  `@overload(TheClass, "sort", "unique")`, a function of `(nargout, *args)`. They are untouched until the file is loaded.
+
+`test/matlab_values_cases.py` has a small class with each hook.
+
 A function that MATLAB mode's start needs, or a change to one that exists, stays where the others are.
 
 ## Not yet

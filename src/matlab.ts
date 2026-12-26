@@ -1987,7 +1987,8 @@ class Emitter {
     if ((e.k === "index" && e.brace) || e.k === "field" || e.k === "dynfield") {
       // a comma-separated list, c{:} or s.a of a struct array: each value becomes ans in turn and
       // is displayed, as MATLAB shows idx{:} (none for an empty list)
-      this.emit(`for ${t} in ${this.csList(e, scope)}:`);
+      // (a method named without arguments is called for no output)
+      this.emit(`for ${t} in ${this.csList(e, scope).replace(/^_m\.field_cs\(/, "_m.field_0(")}:`);
       this.indent(() => {
         this.emit(`if ${t} is not _m.NOVAL:`);
         this.indent(() => {
