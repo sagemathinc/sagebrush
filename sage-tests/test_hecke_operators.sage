@@ -36,3 +36,7 @@ print(CuspForms(11).T(2) == ModularForms(11).T(2), CuspForms(11).T(2) == CuspFor
 C = ModularSymbols(DirichletGroup(13).0^2, 2); print(C.T(2) == C.T(3), C.T(1) == 1, C.T(1) == 2, C.T(1) == C.T(2), C.T(2) == C.T(2), C.T(2) == 1, C.T(2).parent() is C.T(3).parent())
 try: print(ModularSymbols(17).hecke_polynomial(1, ('u', 'v')))
 except (AttributeError, TypeError): print('one variable only')
+# the character of a space: a trivial one has rational values, whatever group it comes from, and equals the one given
+for n in (1, 3, 7, 8, 13):
+    for G in (DirichletGroup(n), DirichletGroup(n, CyclotomicField(4)), DirichletGroup(n, QQ)):
+        print(n, G.base_ring(), [(c == G[0], c.parent().base_ring(), c == f(n, 4).character(), f(G[0], 4) == f(n, 4)) for f in (ModularForms, CuspForms, ModularSymbols) for c in [f(G[0], 4).character()]])

@@ -249,3 +249,18 @@ one variable only
 False True False
 False True False False True False True
 one variable only
+1 Cyclotomic Field of order 1 and degree 1 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+1 Cyclotomic Field of order 4 and degree 2 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+1 Rational Field [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+3 Cyclotomic Field of order 2 and degree 1 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+3 Cyclotomic Field of order 4 and degree 2 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+3 Rational Field [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+7 Cyclotomic Field of order 6 and degree 2 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+7 Cyclotomic Field of order 4 and degree 2 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+7 Rational Field [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+8 Cyclotomic Field of order 2 and degree 1 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+8 Cyclotomic Field of order 4 and degree 2 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+8 Rational Field [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+13 Cyclotomic Field of order 12 and degree 4 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+13 Cyclotomic Field of order 4 and degree 2 [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]
+13 Rational Field [(True, Rational Field, True, True), (True, Rational Field, True, True), (True, Rational Field, True, True)]

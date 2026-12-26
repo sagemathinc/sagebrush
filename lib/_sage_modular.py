@@ -897,6 +897,14 @@ def _group_and_char(group, kind="forms"):
     return _level(group), None
 
 
+def _trivial_character(N):
+    """The trivial character mod N with rational values (so it equals the trivial character of every group mod N over a
+    field of characteristic 0, as in Sage)."""
+    from _sage_dirichlet import DirichletGroup
+    from sage_all import QQ
+    return DirichletGroup(N, QQ)[0]
+
+
 def _char_part(chi):
     """Generator images in the coefficient field of the space."""
     m = _field_order(chi)
@@ -990,8 +998,7 @@ class ModularSymbols:
             return None
         if self._chi is not None:
             return self._chi
-        from _sage_dirichlet import DirichletGroup
-        return DirichletGroup(self.level())[0]
+        return _trivial_character(self._N)
 
     def _m(self):
         return self._chi.order() if self._chi is not None else 1
@@ -2350,7 +2357,6 @@ class ModularForms(_QSpace):
         from sage_all import ZZ
         self._gamma1 = group if isinstance(group, _Gamma1) else None
         self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group)
-        self._specified_character = self._chi
         self._k = int(ZZ(weight))  # (as Sage: 4.0 and '4' are 4, 4.5 is refused)
         if self._k < 1:
             raise NotImplementedError("weight must be at least 1")
@@ -2425,14 +2431,11 @@ class ModularForms(_QSpace):
             sage: ModularForms(11, 2).character()
             Dirichlet character modulo 11 of conductor 1 mapping 2 |--> 1
         """
-        if self._specified_character is not None:
-            return self._specified_character
         if self._gamma1:
             return None
         if self._chi is not None:
             return self._chi
-        from _sage_dirichlet import DirichletGroup
-        return DirichletGroup(self.level())[0]
+        return _trivial_character(self._N)
 
     def dimension(self):
         """The dimension of the space.
