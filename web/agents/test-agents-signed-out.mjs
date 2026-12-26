@@ -681,6 +681,16 @@ try {
   const q0 = questions; await memory(P);
   const opens = await seen(P, `!!${MEM} && /No notes yet/.test(${MEM}.innerText)`, 5000); await sleep(4000);
   ok(opens && questions === q0 && await P.ev("window.__same === true"), "Remove these chats, signed out: Memory opens in that page, and the site isn't asked again and again", { asked: questions - q0, text: await P.ev(`${MEM}?.innerText.slice(-200)`) });
+  // (the test's own way to an address: with a load of the page's own just asked for, which Chrome told of before)
+  let late = "";
+  for (const ms of [0, 5, 20, 50]) {
+    const n = N.loads; N.leaves = null;
+    await N.ev(`(setTimeout(() => location.reload(), 0), true)`);
+    for (const t0 = Date.now(); N.leaves === null && N.loads === n && Date.now() - t0 < 5000; ) await sleep(1);
+    await sleep(ms); await N.go(`&home&late=${ms}`);
+    if (!(await N.ev(`location.search.endsWith("late=${ms}")`))) late += ` ${ms}`;
+  }
+  ok(!late, "(a page that loads itself again as the test sends it elsewhere: it gets there)", late);
   ok(!N.errors.length, "(no page exceptions there)", N.errors.slice(0, 3));
   ok(!P.errors.length && !Q.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...Q.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
