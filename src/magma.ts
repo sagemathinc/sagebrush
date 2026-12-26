@@ -1270,7 +1270,7 @@ class Parser {
       }
     }
     // assignment, op-assignment, procedure call or expression
-    const start = this.i, startW = this.witnessDepths.length;
+    const start = this.i, startW = this.witnessDepths.length, startU = this.uses.length;
     const lhs = this.tryLhsList();
     if (lhs) {
       if (this.at(":=")) {
@@ -1280,10 +1280,11 @@ class Parser {
       const opa = OPAS.find((o) => this.at(o));
       if (opa && lhs.length === 1) {
         const ot = this.next();
-        const e = this.expr();
+        const target = lhs[0], list = this.listStart([]);
+        if (target.kind === "name") list.refs = [{ item: -1, from: list.uses, to: list.uses, name: target.py }];
+        const e = this.expr(list);
         this.expect(";");
         const op = opa.slice(0, -2);
-        const target = lhs[0];
         if (target.kind === "name") {
           this.loopWrite(target.py, target.tok ?? ot, `Illegal reference to loop variable '${magmaName(target.py)}'`);
           this.declareGlobal(target.py, target.tok);
@@ -1298,8 +1299,8 @@ class Parser {
         this.store(target, val, op === "cat");
         return;
       }
-      this.i = start; this.witnessDepths.length = startW;
-    } else { this.i = start; this.witnessDepths.length = startW; }
+      this.i = start; this.witnessDepths.length = startW; this.uses.length = startU;
+    } else { this.i = start; this.witnessDepths.length = startW; this.uses.length = startU; }
     // a call with reference arguments: f(~x, y)
     const vals: string[] = [], list = this.listStart(vals);
     const e = this.exprStatement(list);
@@ -1337,29 +1338,29 @@ class Parser {
 
   // ---- assignment targets
   tryLhsList(): Target[] | null {
-    const save = this.i, saveW = this.witnessDepths.length, level = this.stmtLevel;
+    const save = this.i, saveW = this.witnessDepths.length, saveU = this.uses.length, level = this.stmtLevel;
     try {
-      return this.lhsList(save, saveW);
+      return this.lhsList(save, saveW, saveU);
     } catch (e) {
       // not an assignment after all (L[2..3]; is an expression).  An error in Magma's own words (a lexical one, or
       // the statement past a bound), or one inside a statement nested in the target (a function's body in an
       // index), ends the statement without parsing it again: the expression would meet it again, and retrying at
       // every level of such nesting would double the work with each level
       if (!(e instanceof MagmaSyntaxError) || e.verbatim || e.level > level) throw e;
-      this.i = save; this.witnessDepths.length = saveW;
+      this.i = save; this.witnessDepths.length = saveW; this.uses.length = saveU;
       return null;
     }
   }
 
-  lhsList(save: number, saveW: number): Target[] | null {
+  lhsList(save: number, saveW: number, saveU: number): Target[] | null {
     const out: Target[] = [];
     while (true) {
       const t = this.tryLhs();
-      if (!t) { this.i = save; this.witnessDepths.length = saveW; return null; }
+      if (!t) { this.i = save; this.witnessDepths.length = saveW; this.uses.length = saveU; return null; }
       out.push(t);
       if (!this.eat(",")) break;
     }
-    if (!this.at(":=") && !OPAS.some((o) => this.at(o))) { this.i = save; this.witnessDepths.length = saveW; return null; }
+    if (!this.at(":=") && !OPAS.some((o) => this.at(o))) { this.i = save; this.witnessDepths.length = saveW; this.uses.length = saveU; return null; }
     return out;
   }
 
@@ -1370,7 +1371,7 @@ class Parser {
     const name = t.v;
     // R<x, y> := ...
     if (this.at("<")) {
-      const save = this.i, saveW = this.witnessDepths.length;
+      const save = this.i, saveW = this.witnessDepths.length, saveU = this.uses.length;
       this.next();
       const gens: string[] = [], at: Tok[] = [this.toks[save]];
       const sequence = this.eat("[");
@@ -1385,7 +1386,7 @@ class Parser {
       }
       // (and in a multiple assignment, G<g>, m := ext<F | 3>, the values at their places)
       if (this.eat(">") && (this.at(":=") || this.at(","))) return { kind: "gens", sequence, py: pyName(name), gens: gens.map(pyName), names: gens, read: pyName(name), at };
-      this.i = save; this.witnessDepths.length = saveW;
+      this.i = save; this.witnessDepths.length = saveW; this.uses.length = saveU;
       return null;
     }
     let target: Target = { kind: "name", py: name === "_" ? "_m_discard" : pyName(name), read: pyName(name), name, tok: t };
@@ -1863,6 +1864,11 @@ class Parser {
       const t = this.peek();
       if (t.t === "eof") break;
       if (t.t === "op" && depth === 0 && (t.v === "," || t.v === close) && this.i > start) break;
+      if (depth === 0 && this.eat("where")) {
+        // (where q, r is V: its commas are the names')
+        while (this.peek().t === "id" && this.at(",", 1)) { this.next(); this.next(); }
+        continue;
+      }
       if (t.t === "op" && OPEN.has(t.v)) depth++;
       else if (t.t === "op" && SHUT.has(t.v)) depth--;
       else if (t.t === "kw" && (blocks.has(t.v) || (t.v === "case" && !this.at("<", 1)))) depth++;
@@ -2159,10 +2165,7 @@ class Parser {
 
     try {
       const e = this.deeper(() => this.selectExpr());
-      if (!this.at("where")) return { code: e, refs };
-      if (refs.length) this.reject(this.lastRef!, "References are only allowed as procedure call arguments (function call attempted)");
-      this.refSink = null;
-      return { code: this.where(e, list), refs };
+      return { code: this.at("where") ? this.where(e, list, 0) : e, refs };
     } finally {
       this.refSink = null;
     }
@@ -2172,9 +2175,9 @@ class Parser {
 
   /** An expression with its where clauses.  In a list of them, one reaches over the items before it too (list). */
   expr(list?: ItemList): string {
-    const start = list ?? this.listStart([]);
+    const start = list ?? this.listStart([]), refs = this.refSink?.length ?? 0;
     const e = this.deeper(() => this.selectExpr());
-    return this.at("where") ? this.where(e, start) : e;
+    return this.at("where") ? this.where(e, start, refs) : e;
   }
 
   /** What a where clause of a later item needs to know of the list of expressions that starts here. */
@@ -2187,10 +2190,15 @@ class Parser {
    * E's value with x bound to V's, x read as it is outside in V, which is evaluated first and once.  It binds less
    * than select, and more than a comma; but in a list, x is bound in the items before E as well: [x, x where x is 3, x]
    * is 3, 3 and the x outside.  A Python comprehension over the one value is that scope: V is evaluated outside it,
-   * only x is its own, and a quantifier's witness inside it is the scope's around it.
+   * only x is its own, and a quantifier's witness inside it is the scope's around it.  No call with references is
+   * inside: refs, how many refSink held before E.
    */
-  where(e: string, list: ItemList): string {
-    const items = list.items;
+  where(e: string, list: ItemList, refs: number): string {
+    const items = list.items, sink = this.refSink;
+    const noRefs = () => {
+      if (sink && sink.length > refs) this.reject(this.lastRef!, "References are only allowed as procedure call arguments (function call attempted)");
+    };
+    noRefs();
     while (this.at("where")) {
       const at = this.next();
       const ids: Tok[] = [];
@@ -2200,8 +2208,10 @@ class Parser {
       } while (this.eat(","));
       if (!this.eat(":=")) this.expect("is");
       const u1 = this.uses.length, w1 = this.witnessDepths.length;
-      const defs = this.hoisted[this.hoisted.length - 1].slice(list.hoist).filter((l) => l.startsWith("def "));
+      const hoisted = this.hoisted[this.hoisted.length - 1];
+      const defs = (list.setsHoist ? [...hoisted.slice(list.hoist, list.setsHoist[0]), ...hoisted.slice(list.setsHoist[1])] : hoisted.slice(list.hoist)).filter((l) => l.startsWith("def "));
       const v = this.deeper(() => this.selectExpr());
+      noRefs();
       const names = ids.map((t) => pyName(t.v));
       for (let k = list.witnesses; k < w1; k++) {
         const bad = this.witnessDepths[k] === this.capturing && this.witnessToks[k].find((w) => names.includes(pyName(w.v)));
@@ -2210,25 +2220,46 @@ class Parser {
       // (a function ... end function is defined before the statement, outside this scope: by what it captures)
       const read = ids.find((_t, k) => defs.some((l) => l.includes(`, ${JSON.stringify(names[k])}, (`)));
       if (read) this.reject(read, `where ${read.v} is ... around a function ... end function that reads it is not supported yet`);
-      const refs = this.aliasedRefs();
-      const renamed = new Map(names.filter((n) => refs.includes(n)).map((n) => [n, this.fresh(`_ml${n}_`)]));
+      const aliased = this.aliasedRefs();
+      const renamed = new Map(names.filter((n) => aliased.includes(n)).map((n) => [n, this.fresh(`_ml${n}_`)]));
       if (list.sets) this.bindUses(list.uses, list.sets[0], names, renamed);
-      this.bindUses(list.sets ? list.sets[1] : list.uses, u1, names, renamed);
+      // (a reference ~z[i] before it is the variable outside, and its index is read there)
+      let from = list.sets ? list.sets[1] : list.uses;
+      for (const ref of list.refs ?? []) {
+        const same = ids.find((_t, k) => names[k] === ref.name);
+        if (same) this.reject(same, `where ${same.v} is ... around a change of the variable ${same.v} outside is not supported yet`);
+        this.bindUses(from, ref.from, names, renamed);
+        from = ref.to;
+      }
+      this.bindUses(from, u1, names, renamed);
       const skip = ids.flatMap((t, k) => (t.v === "_" ? [`${k}, `] : []));
       const value = names.length === 1 ? v : `_m._where_values(${this.all(v)}, ${names.length}, (${at.line}, ${at.col})${skip.length ? `, (${skip.join("")})` : ""})`;
-      const target = names.map((n) => renamed.get(n) ?? n).join(", ");
+      const target = names.map((n) => renamed.get(n) ?? n);
+      // (the call may not return a later value, t, y is IsSquare(2): y has none then, and only reading it is an error.
+      // So the code runs in the second round of a loop whose first binds the names that have one)
+      const several = (code: string, from: string) => {
+        const [vs, out, round] = [this.fresh(), this.fresh(), this.fresh()];
+        const loops = target.map((n, k) => `for ${n} in _m._where_value(${vs}, ${k}, ${round})`).join(" ");
+        return `[${out} for ${vs} in (${from},) for ${out} in ([],) for ${round} in (0, 1) if not ${round} or not ${out}.append(${code}) ${loops}][-1][0]`;
+      };
       // (the value kept for the items evaluated after the first)
       const kept = items.length ? this.fresh() : "";
       let first = true;
-      const bound = (code: string) => {
-        const from = `for ${target} in (${!kept ? value : first ? `(${kept} := ${value})` : kept},)`;
+      const bound = (text: string) => {
+        // (assigned x: this x, never the session's or an intrinsic of that name)
+        const own = (c: string) => names.reduce((t, n) => t.split(`_m._assigned_name(lambda: ${n}, ${JSON.stringify(n)}, _msess)`).join(`_m._assigned_name(lambda: ${n})`), c);
+        const code = own(text);
+        const from = !kept ? value : first ? `(${kept} := ${value})` : kept;
         first = false;
-        const all = this.calls.get(code), out = `[${code} ${from}][0]`;
-        if (all !== undefined) this.calls.set(out, `[${all} ${from}][0]`);
+        const scope = (c: string) => (names.length === 1 ? `[${c} for ${target[0]} in (${from},)][0]` : several(c, from));
+        const all = this.calls.get(text), out = scope(code);
+        if (all !== undefined) this.calls.set(out, scope(own(all)));
         return out;
       };
       if (list.sets) e = bound(e);
-      items.forEach((code, k) => (items[k] = bound(code)));
+      items.forEach((code, k) => {
+        if (!list.refs?.some((ref) => ref.item === k)) items[k] = bound(code);
+      });
       if (!list.sets) e = bound(e);
     }
     return e;
@@ -2251,7 +2282,7 @@ class Parser {
     let a: string, b: string;
     if (check) this.compRead++;
     try {
-      a = this.deeper(() => this.selectExpr());
+      a = this.expr(); // (up to the else, which ends its where clauses)
       this.expect("else");
       b = this.deeper(() => this.selectExpr());
     } finally {
@@ -2268,7 +2299,7 @@ class Parser {
         if (u.kind === "w") seen.add(u.name);
         if ((u.kind !== "r" && u.kind !== "s") || !u.tok) continue;
         seen.add(u.name);
-        names.push(`_m._read_at(lambda: ${u.name}, (${u.tok.line}, ${u.tok.col}))`);
+        names.push(`_m._declared_at(lambda: ${u.name}, (${u.tok.line}, ${u.tok.col}))`);
       }
       this.resolveTopReads(from);
       const resolve = (s: string) => this.resolveUses(s, from, this.uses.length);
@@ -2494,7 +2525,7 @@ class Parser {
     if (!this.at(close) && !this.at(":")) {
       do {
         if (this.at("~")) {
-          const tilde = this.next();
+          const tilde = this.next(), from = this.uses.length;
           refAt ??= tilde;
           const t = this.tryLhs();
           if (!t) this.fail("expected a variable after '~'");
@@ -2506,6 +2537,7 @@ class Parser {
           }
           refs.push(t);
           refPos.push(pos.length);
+          (list.refs ??= []).push({ item: pos.length, from, to: this.uses.length, name: t.kind === "name" ? t.py : null });
           pos.push(t.read);
         } else pos.push(this.expr(list));
       } while (this.eat(","));
@@ -2546,7 +2578,7 @@ class Parser {
       (CALL_POS.has(head.v) || this.boundVar(pyName(head.v)));
     let chainAt = ""; // the first "[" of consecutive indexes
     let links = 0;
-    // (the consecutive indexes: a where in one reaches those before it, whose code is then built again)
+    // (the consecutive indexes and fields: a where in one reaches those before it, whose code is then built again)
     let chain: { base: string; items: string[]; steps: ((e: string) => string)[]; list: ItemList; end: number } | null = null;
     while (true) {
       // a chain of calls and indexes nests its translation: past a limit it
@@ -2654,8 +2686,13 @@ class Parser {
           e = `_m._gen(${e}, ${i}, (${dot.line}, ${dot.col}))`;
         }
       } else if (this.at("`")) {
-        const f = this.field() as { code: string; line: number; col: number };
-        e = `_m._getattr(${e}, ${f.code}, (${f.line}, ${f.col}))`;
+        const inChain = chain?.end === this.i, f = this.field() as { code: string; line: number; col: number };
+        const step = (c: string) => `_m._getattr(${c}, ${f.code}, (${f.line}, ${f.col}))`;
+        e = step(e);
+        if (inChain) {
+          chain!.steps.push(step);
+          chain!.end = this.i;
+        }
       } else if (!card && !indexOnly && (this.at("!") || this.at("@") || this.at("@@"))) {
         // (not in #'s operand: there they apply to the cardinality, cardExpr)
         e = this.coerceOrApply(e)!;
@@ -2966,7 +3003,7 @@ class Parser {
     if (t.v === "ext") {
       // ext< F | k, ... >: the runtime checks the right-hand side
       // (Magma points at the '<')
-      const start = this.i, startW = this.witnessDepths.length;
+      const start = this.i, startW = this.witnessDepths.length, startU = this.uses.length;
       const base = this.expr();
       if (this.eat("|")) {
         const args: string[] = [], list = this.listStart(args);
@@ -2980,11 +3017,11 @@ class Parser {
         this.expect(">");
         return this.firstValue(`_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
       }
-      this.i = start; this.witnessDepths.length = startW;
+      this.i = start; this.witnessDepths.length = startW; this.uses.length = startU;
     }
     if (["PermutationGroup", "sub", "quo", "ideal", "elt"].includes(t.v)) {
       // These all take a parent (or degree) and a list of generators or entries.
-      const start = this.i, startW = this.witnessDepths.length;
+      const start = this.i, startW = this.witnessDepths.length, startU = this.uses.length;
       const first = this.expr();
       if (this.eat("|")) {
         const gens: string[] = [], list = this.listStart(gens);
@@ -3010,7 +3047,7 @@ class Parser {
           : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at}${params})`;
         return t.v === "elt" ? call : this.firstValue(call);
       }
-      this.i = start; this.witnessDepths.length = startW;
+      this.i = start; this.witnessDepths.length = startW; this.uses.length = startU;
     }
     return this.skipCtor(t.v, pos);
   }
@@ -3029,8 +3066,8 @@ class Parser {
   }
 
   /**
-   * map< A -> B | x :-> e(x) [, y :-> i(y)] >, map< A -> B | graph > (a
-   * set or sequence of pairs) and map< A -> B | x -> y, ... >; the same for
+   * map< A -> B | x :-> e(x) [, y :-> i(y)] >, map< A -> B | graph > (pairs
+   * <x, y> or x -> y, and sets or sequences of pairs, in any order); the same for
    * pmap, and hom with a rule or images of generators.
    */
   mapCtor(kind: string, pos: string): string {
@@ -3073,19 +3110,22 @@ class Parser {
       this.expect(">");
       return `_m._hom_images(${dom}, ${cod}, [${images.join(", ")}], ${pos})`;
     }
-    const first = this.expr();
-    if (this.eat("->")) {
-      const pairs = [`(${first}, ${this.expr()})`];
-      while (this.eat(",")) {
-        const a = this.expr();
-        this.expect("->");
-        pairs.push(`(${a}, ${this.expr()})`);
-      }
-      this.expect(">");
-      return `_m._map(${JSON.stringify(kind)}, ${dom}, ${cod}, pairs=[${pairs.join(", ")}], pos=${pos})`;
+    // (pairs x -> y, tuples <x, y>, and sets or sequences of those, in any order)
+    const items: string[] = [], arrows: boolean[] = [], list = this.listStart(items);
+    if (!this.at(">")) {
+      do {
+        items.push(this.expr(list));
+        arrows.push(this.eat("->"));
+        if (arrows[arrows.length - 1]) {
+          items.push(this.expr(list));
+          arrows.push(false);
+        }
+      } while (this.eat(","));
     }
     this.expect(">");
-    return `_m._map(${JSON.stringify(kind)}, ${dom}, ${cod}, graph=${first}, pos=${pos})`;
+    const pairs: string[] = [];
+    for (let k = 0; k < items.length; k++) pairs.push(arrows[k] ? `(${items[k]}, ${items[++k]})` : items[k]);
+    return `_m._map(${JSON.stringify(kind)}, ${dom}, ${cod}, pairs=[${pairs.join(", ")}], pos=${pos})`;
   }
 
   /** assigned x, assigned r`f, assigned s[i]. */
@@ -3117,7 +3157,7 @@ class Parser {
    * (HARD-FCC-1). */
   comprehension(start: ItemList, head: string, close: string, collect = false): { head: string; loops: string; cond: string | null } {
     const h0 = start.uses, w0 = start.witnesses;
-    const h1 = this.uses.length, w1 = this.witnessDepths.length;
+    const h1 = this.uses.length, w1 = this.witnessDepths.length, d0 = this.hoisted[this.hoisted.length - 1].length;
     const loops: ((cond: boolean) => string)[] = [];
     const bound: string[] = [];
     const sets: { vars: string[]; from: number; to: number }[] = [];
@@ -3198,6 +3238,9 @@ class Parser {
       // or the above; resolved here, as a function resolves its own)
       this.resolveTopReads(r0);
       for (const c of clauses) c.set = this.resolveUses(c.set, r0, this.uses.length);
+      // (a function ... end function in a set is defined before the statement)
+      const defs = this.hoisted[this.hoisted.length - 1];
+      for (let k = d0; k < defs.length; k++) defs[k] = this.resolveUses(defs[k], r0, this.uses.length);
       this.uses.length = r0;
     }
     for (const { vars: names, positions, set } of clauses) {
@@ -3215,7 +3258,7 @@ class Parser {
     const c0 = this.uses.length, wc = this.witnessDepths.length;
     // (a where in the condition binds in the head too, not in the sets: [y : x in S | IsOdd(y) where y is x^2])
     const items = [head];
-    const cond = this.eat("|") ? this.expr({ ...start, items, sets: [h1, c0] }) : null;
+    const cond = this.eat("|") ? this.expr({ ...start, items, sets: [h1, c0], setsHoist: [d0, this.hoisted[this.hoisted.length - 1].length] }) : null;
     // the loop variables are bound in the head and the condition; a set
     // sees the variables of the loops after it (they are the outer
     // loops), not its own or those before it
@@ -3401,6 +3444,11 @@ interface ItemList {
   /** items is the head of a comprehension and the expression its condition, which is evaluated first; these uses, its
    * sets', are between them. */
   sets?: [number, number];
+  /** and the functions defined before the statement for those sets, among this.hoisted's last. */
+  setsHoist?: [number, number];
+  /** The references among the items (~z, ~z[i]; item -1: the variable x +:= ... changes), which a where doesn't
+   * reach: their uses, and the variable's name. */
+  refs?: { item: number; from: number; to: number; name: string | null }[];
 }
 
 /** A step of an assignment target: x`f (code: the field name's Python) or x[i]. */

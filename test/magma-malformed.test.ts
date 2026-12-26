@@ -331,21 +331,22 @@ test("the parser's recursion: every cycle passes a charge, and at most 12 calls 
   // (the tenth: the operand of !, tightOperand; then #'s operand in cardExpr, a # of a # and a # in a tight
   // operand, and the operands of @ and @@: fourteen)
   // (and a generator's computed index, G.n, G.(n), G.#X: fifteen)
-  // (another variable of for x, y in S: sixteen)
+  // (another variable of for x, y in S: sixteen; where's value makes one more, and a tuple's element, now read as any
+  // other expression, one less)
   assert.equal(a.charged, 16);
   // (the audit itself: a charge taken away, or made beside the recursive call, is a cycle with none)
   for (const [from, to] of [
-    ["a = this.deeper(() => this.selectExpr());", "a = this.selectExpr();"],
+    ["b = this.deeper(() => this.selectExpr());", "b = this.selectExpr();"],
     ['this.deeper(() => this.stmt()); this.emit("_m._time_end()")', 'this.stmt(); this.emit("_m._time_end()")'],
     ["this.deeper(() => this.primary())", "(this.deeper(() => 0), this.primary())"],
   ]) {
     assert.ok(src.includes(from), from);
     assert.throws(() => auditParser(src.replace(from, to)), /a cycle with no charge/, to);
   }
-  // (a charge that only shortens the runs between two: a tuple element's, which would leave a run of 16 calls)
-  const tuple = "tupleElem(): string {\n    return this.deeper(() => this.selectExpr());";
-  assert.ok(src.includes(tuple));
-  assert.ok(auditParser(src.replace(tuple, "tupleElem(): string {\n    return this.selectExpr();")).longest.length > 12);
+  // (a charge that only shortens the runs between two: a statement's expression, which would leave a run of 13 calls)
+  const whole = "const refs: Target[] = [];\n    this.refSink = refs;\n\n    try {\n      const e = this.deeper(() => this.selectExpr());";
+  assert.ok(src.includes(whole));
+  assert.ok(auditParser(src.replace(whole, whole.replace("this.deeper(() => this.selectExpr())", "this.selectExpr()"))).longest.length > 12);
 });
 
 // a seeded mix of every recursive construct, statements and expressions, around the bounds

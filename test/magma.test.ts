@@ -304,6 +304,11 @@ test("E where x is V: its scope, one evaluation, and what is refused in words (m
   // in a comprehension's condition: once for each element, bound in the head and not in the set
   assert.equal(run('f := function(n) print n; return n^2; end function;\ny := 3;\n[y : z in [1..y] | IsOdd(y) where y is f(z)];\n'), "1\n2\n3\n[ 1, 9 ]\n");
   // the parameters of a procedure called with one variable twice (its references keep their own values)
+  // a value the call doesn't return: the name has none, and only reading it is an error
+  assert.match(run("y := 9;\ny where t, y is IsSquare(2);\n[y : i in [1..5] | t where t, y is IsSquare(i)];\ny;\n"), /Variable 'y' has not been initialized[^]*\[ 1, 2 \]\n9\n$/);
+  // a variable the statement changes is never the where's
+  assert.match(run("x := 7;\nx +:= 1 where x is 5;\nx;\n"), /not\s+supported\s+yet[^]*\n7\n$/);
+  assert.match(run("procedure p(~a, b) a := b; end procedure;\nz := 1;\np(~z, z where z is 4);\nz;\n"), /not\s+supported\s+yet[^]*\n1\n$/);
   assert.equal(run("procedure p(~a, ~b) c := a + b where a is 10; b := c; end procedure;\nu := 1; v := 2;\np(~u, ~v); u, v;\np(~u, ~u); u;\n"), "1 12\n11\n");
   // many of them, and an undeclared name after
   assert.equal(run(`x${" where x is x + 1".repeat(30)} where x is 0;\n`), "30\n");
