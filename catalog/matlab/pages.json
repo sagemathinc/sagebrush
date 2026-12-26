@@ -8,7 +8,7 @@
     "examples": [
       {
         "code": "pageeig(cat(3, [2 1; 1 2], diag([5 7])))",
-        "expected": "\nans(:,:,1) =\n\n    1.0000\n    3.0000\n\n\nans(:,:,2) =\n\n     5\n     7\n\n"
+        "expected": "\nans(:,:,1) =\n\n     1\n     3\n\n\nans(:,:,2) =\n\n     5\n     7\n\n"
       }
     ],
     "differs": [
