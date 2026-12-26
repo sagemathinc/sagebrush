@@ -17,6 +17,7 @@ function rows(o = {}) {
     get: (a, b) => does(() => { const r = m.get(k(a, b)); return r && { ...r }; }),
     keys: () => does(() => [...m.values()].map(({ host, chat, at }) => ({ host, chat, at }))),
     put: (r) => does(() => void m.set(k(r.host, r.chat), r)),
+    change: (a, b, f, by) => does(() => { const r = m.get(k(a, b)), w = r ? f({ ...r }) : null; if (w && by() !== null) m.set(k(a, b), w); }),
     del: (a, b) => does(() => void m.delete(k(a, b))),
   };
 }
@@ -39,13 +40,13 @@ const timed = async (p, ms = 5 * READ_WAIT_MS) => { const t = performance.now(),
   C.put("h2", "a", chat("a", "old.txt"));
   await sleep(5);
   let let1 = () => {};
-  const get = R.get;
-  R.get = async (h, c) => { const r = await get(h, c); await new Promise((f) => { let1 = f; }); return r; };
+  const change = R.change;
+  R.change = async (...a) => { await new Promise((f) => { let1 = f; }); return change(...a); };
   const done = C.change("old.txt", (t) => { t.artifacts[0].path = "new.txt"; return true; });
   await sleep(5);
   C.dropHost("h1");
   await sleep(5);
-  R.get = get;
+  R.change = change;
   let1();
   await done;
   ok(R.names() === "h2/a" && R.m.values().next().value.json.includes("new.txt"), "a chat being changed as its host's are let go isn't written back; another host's is changed", [...R.m.values()]);

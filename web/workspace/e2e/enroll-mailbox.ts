@@ -104,6 +104,11 @@ export async function acquire(session: string): Promise<() => void> {
   return release;
 }
 
+/** Whether the page that began the session is gone: no tab holds its Web Lock (false without Web Locks: it isn't known). */
+export async function left(session: string): Promise<boolean> {
+  return !!(globalThis.navigator as { locks?: LockManager } | undefined)?.locks && !(await held(session));
+}
+
 /** Whether another tab holds the session's Web Lock now (false without Web Locks). */
 export async function held(session: string): Promise<boolean> {
   const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;

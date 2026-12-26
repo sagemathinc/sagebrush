@@ -122,7 +122,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   };
 
   // ---- the saved copy, while the host is out of reach
-  let saved: { time: number } | null = null, lookedAt = 0, looking: Promise<void> | null = null, waiting: ReturnType<typeof setTimeout> | null = null;
+  let saved: { time: number } | null = null, older = false, lookedAt = 0, looking: Promise<void> | null = null, waiting: ReturnType<typeof setTimeout> | null = null;
   /** the paths last read from the copy, with the version given */
   const fromCopy = new Map<string, string>(), fromKept = new Map<string, number>();
   const standIn = () => (!closed && !conn.online() ? saved : null);
@@ -134,9 +134,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     // (the site can't be asked: as it was)
     try { now = await o.copy.look(); } catch {}
     if (closed || conn.online()) return;
-    const was = saved?.time;
+    const was = saved?.time, late = older;
     saved = now;
-    if (saved?.time !== was) tell();
+    older = !now && o.copy.older();
+    if (saved?.time !== was || older !== late) tell();
   })().finally(() => { looking = null; }));
   const lookSoon = () => { if (o.copy && !waiting && !closed) waiting = setTimeout(() => { waiting = null; if (!conn.online()) void look(); }, o.copyAfterMs ?? COPY_AFTER_MS); };
   /** `live`, or `copy` while the host is out of reach and its copy is there */
@@ -353,6 +354,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     writable: () => conn.online(),
     status: (): LocationStatus => (conn.online() ? "online" : "offline"),
     ...(conn.reach ? { reach: async () => !closed && conn.reach!() } : {}),
+    olderCopy: () => !closed && !conn.online() && older,
     copied: (p) => { const s = standIn(); return s && (p === undefined || fromCopy.has(pathOf(p) ?? p)) ? { time: s.time } : null; },
     onChange(cb, path) {
       // (told once for each time it asked: the same function may follow several files)

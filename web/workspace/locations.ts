@@ -79,6 +79,8 @@ export interface FileLocation {
   /** its files come from a saved copy now, the place itself being out of reach (a host's folder saved in Cloud): when it
    *  was saved. Read only; `status` stays "offline". Of `path`: whether what was read of it last came from there */
   copied?(path?: string): { time: number } | null;
+  /** …and whether the one that's offered now is older than one seen here before: nothing is read from it. */
+  olderCopy?(): boolean;
   /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe.
    *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
   onChange(cb: () => void, path?: string): () => void;

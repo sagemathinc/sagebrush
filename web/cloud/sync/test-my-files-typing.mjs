@@ -36,6 +36,8 @@ const openFile = async (P, name) => {
   await P.until(`!!${row(name)}`, 20000);
   await P.ev(`(${row(name)}.click(), true)`);
   await P.until(`[...document.querySelectorAll("#artifacts .file-path")].filter(${VIS}).some((x) => x.textContent.startsWith(${J(name)})) && [...document.querySelectorAll("#artifacts .saved")].filter(${VIS}).some((x) => x.textContent === "Saved")`, 20000);
+  // (a Markdown file is shown first, and written in once Edit is pressed)
+  await P.ev(`([...document.querySelectorAll("#artifacts .file-path .mode-toggle")].filter(${VIS}).find((x) => /Edit$/.test(x.textContent))?.click(), true)`);
 };
 const clickAt = async (P, find) => {
   await P.until(`!!(${find})`, 10000).catch(() => {});

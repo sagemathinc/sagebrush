@@ -139,12 +139,12 @@ try {
     H.messages.setAgent(B, { handle: "builder", tags: ["paper"] });
     ok("HM-names-open", await open() && (await ev(`${box("Handle")}.value + ${box("Tags")}.value`)) === "" && (await ev(`${tick(0)}.checked && !${tick(1)}.checked`)), "a chat's menu: Handle and tags…, none yet; its host's agents may read each other's chats, and their messages go", await ev(`${dlg}?.innerText`));
     await fill("Handle", "builder"); await fill("Tags", "Paper, #data data"); await save();
-    ok("HM-names-taken", await seen(`/Not saved: .*@builder is taken/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a handle another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
+    ok("HM-names-taken", await seen(`/Not saved: .*@builder already there/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a handle another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
     await fill("Handle", "@writer"); await save();
     ok("HM-names-saved", await closed() && mine()?.handle === "writer" && mine().tags.join() === "paper,data", "saved on the host, the tags as they're meant", mine());
     ok("HM-names-write", !(await H.tools.call(A, "send_message", { to: "builder", text: "hello builder" })).isError, "…and its agent can write to the one with a tag in common");
     await open();
-    ok("HM-names-kept", await ev(`${box("Handle")}.value === "writer" && ${box("Handle")}.disabled && getComputedStyle(${box("Handle")}).opacity < 0.7 && ${box("Tags")}.value === "paper, data"`), "opened again: the handle is there for good, and looks it; the tags can change");
+    ok("HM-names-kept", await ev(`${box("Handle")}.value === "writer" && !${box("Handle")}.disabled && ${box("Tags")}.value === "paper, data"`), "opened again: its handle and its tags, and both can change");
     await fill("Tags", ""); await ev(`(${tick(0)}.click(), ${tick(1)}.click(), true)`); await save();
     ok("HM-names-all", await closed() && !mine().tags.length && H.messages.isPaused() && !H.xchat.settings().agents, "no tag, their messages held, no reading of each other's chats: each saved", [mine(), H.messages.isPaused(), H.xchat.settings()]);
     await open();
@@ -251,7 +251,7 @@ try {
   at["chat.remove"] = (raw) => { removals++; return call0.call(line.table, "chat.remove", raw, line.ctx); };
   await slow(650);
   await pick(A);
-  ok("HM-left-empty", await seen(`${onPage}.includes("${E1}") && !${onPage}.includes("${D1}")`, 5000), "a new chat refused and then left without a word in it: an empty chat of the host's list", await ev(onPage));
+  ok("HM-left-empty", await seen(`!${onPage}.includes("${E1}") && !${onPage}.includes("${D1}")`, 5000) && !!H.chats.get(E1), "a new chat refused and then left without a word in it: not listed, and still there on the host", await ev(onPage));
   let t0 = Date.now(); while (!lists && Date.now() - t0 < 1500) await sleep(20);
   await there("chat.send", { conversation: E1, id: "phone0", text: "written just then" });
   await sleep(2500);

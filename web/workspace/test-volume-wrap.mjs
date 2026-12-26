@@ -146,5 +146,13 @@ const otherRow = { ...rowOf(c0), sealed: b64(await wrapKey(k0.wrap, volumeKeyCon
   ok(await far(1e15) === "bad_input" && await far(1e15 - 1) === "opened", "an epoch of 16 digits, which the server refuses, is refused here too");
   ok(await why(() => openVolumeKey({ keys: { ...k0, n: 7 }, vid, rows: [rowOf(c0)], seen: firstSeen() })) !== "opened", "a copy of an epoch's keys naming another epoch is refused");
 }
+{
+  // a host's saved copy (e2e/host-secret.ts): the same row, under a name of its own kind
+  const hv = "v_" + "a".repeat(22), mk = crypto.getRandomValues(new Uint8Array(64)), seen = firstSeen();
+  const b = await volumeKeyPut({ keys: k0, vid: hv, mk, seen, chainGeneration: V.put.input.chainGeneration, signer });
+  const row = { ...b, sealed: b.sealed };
+  ok(hex(await openVolumeKey({ keys: k0, vid: hv, rows: [row], seen: firstSeen() })) === hex(mk), "a host's copy: sealed and opened as the others");
+  ok(await why(() => openVolumeKey({ keys: k0, vid, rows: [row], seen: firstSeen() })) !== "opened" && await why(() => openVolumeKey({ keys: k0, vid: "v_" + "b".repeat(22), rows: [row], seen: firstSeen() })) !== "opened", "never under another name, of either kind");
+}
 console.log(failures ? `${failures} of ${count} failed` : `all ${count} checks passed`);
 process.exit(failures ? 1 : 0);

@@ -149,4 +149,37 @@ ok(access.row.volume === "vol2" && access.row.password === "pw2" && access.row.g
 }
 access.row = null; asked = [];
 ok((await C.look()) === null && asked.length === 0, "nothing this browser could open: the site isn't asked");
+// ---- what the host wrote of its copy
+{
+  const { sealAbout } = await import("../../../host/src/drive/about.ts");
+  const PW = "a password", row = { volume: "v9", password: PW, folder: "", home: "", generation: 0 };
+  let kept = { ...row }, H = null;
+  const A = { get: async () => ({ ...kept }), saw: async (_h, a) => { kept = { ...kept, generation: Math.max(kept.generation, a.generation), at: a.at }; } };
+  const D = hostCopy(HOST, A, load, async () => new Response(JSON.stringify(H)));
+  const make = async (snap, generation, time, about = {}, of = {}) => ({ snapshot: HEX(snap), generation, time, index: [HEX("b")], about: await sealAbout(of.password ?? PW, { host: of.host ?? HOST, snapshot: HEX(of.snap ?? snap) }, { name: "lab box", folder: "/home/me/proj", home: "/home/me", generation, at: time * 1000, ...about }) });
+  const first = (H = await make("a", 3, 3000));
+  ok((await D.look())?.time === 3_000_000 && D.home() === "/home/me" && D.about()?.name === "lab box" && kept.at === 3_000_000 && kept.generation === 3, "opened with the password alone: whose it is and where its files go, from the copy itself", [kept, D.about()]);
+  H = await make("c", 4, 4000, { folder: "/home/me/other", name: "lab two" });
+  await D.look();
+  ok((await D.list("/home/me")).map((e) => e.name).join() === "other" && D.about().name === "lab two", "another folder and name since: followed");
+  H = first;
+  ok((await D.look()) === null && D.older() && D.home() === null, "an older one after it: none, and told to be older");
+  H = { ...first, generation: 9 };
+  ok((await D.look()) === null && !D.older(), "its number changed: none");
+  H = { ...(await make("d", 9, 9000)), about: first.about };
+  ok((await D.look()) === null, "what was written of another version: none");
+  H = await make("d", 9, 9000, {}, { snap: "f" });
+  ok((await D.look()) === null, "…also of one with the same number");
+  H = await make("d", 9, 9000, {}, { host: "z".repeat(26) });
+  ok((await D.look()) === null, "…or of another host's copy: none");
+  H = { ...(await make("d", 9, 9000)), about: undefined };
+  ok((await D.look()) === null, "nothing written, and where its files go isn't known: none");
+  H = await make("d", 9, 3500);
+  ok((await D.look()) === null && D.older(), "a later number and an earlier time: older");
+  kept = { ...kept, volume: "v10", generation: 0 };
+  H = await make("e", 1, 3900);
+  ok((await D.look()) === null && D.older(), "another copy of the same host's, from before the one seen last: older");
+  H = await make("e", 1, 5000);
+  ok((await D.look())?.time === 5_000_000 && !D.older(), "(and one from after it opens)");
+}
 done();

@@ -2,8 +2,10 @@
 // web/agents/notebook-merge.ts: a notebook changed here and in its file, put together where that is plain, else asked.
 //   - rows: what is merged, and what is asked;
 //   - a model: two tabs of one notebook, edits, runs (with output, without, unfinished), cells moved, added and removed, at
-//     random, a page loaded again with its save on its way. What is saved without asking has each side's edits, the order of the side that moved cells, and each cell's
-//     result as the run of the side that ran it left it; and nothing is asked that is plain;
+//     random, a page loaded again with its save on its way. What is saved without asking has each side's edits, the order
+//     of the side that moved cells, and each cell's result as the run of the side that ran it left it; and nothing is asked
+//     that is plain. Apart from that rule, by what was really run: never the results of two interpreters, and where both
+//     sides ran all they have, the outputs are what the saved cells print, run in their order;
 //   - faults planted in the merge, each of which a row and the model must catch.
 //   bun web/agents/test-notebook-merge.mjs [seed [rounds]]
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +15,7 @@ import { mergeNotebookText } from "./notebook-merge.ts";
 import * as mod from "../notebook/ipynb.js";
 
 let fails = 0, checks = 0;
+const J = JSON.stringify;
 const ok = (id, cond, what, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${what}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 1500) : ""}`); };
 /** `n`: its count; `sb`: Sagebrush's marks of it */
 const cell = (id, source, out = null, sb = null, n = null) => ({ cell_type: "code", id, metadata: sb ? { sagebrush: sb } : {}, source: [source], execution_count: n, outputs: out ? [{ output_type: "stream", name: "stdout", text: [out] }] : [] });
@@ -66,6 +69,24 @@ function rows(merge) {
   const y0 = cell("c", "y = 0", null, host), y3 = cell("c", "y = 3", null, host), none = "a|x = 0||3/b|if x: print(x)||4/c|y = 3||";
   r = [merged(book([...im2, y0]), book([...ran0, y0]), book([...im2, y3])), merged(book([...im2, y0]), book([...im2, y3]), book([...ran0, y0]))].map(brief);
   row("NM-no-output", r.every((x) => x === none), "a cell run again that writes nothing now, here or there: its old output doesn't come back", r);
+  // ---- a run can leave the output and the count as they were: the code that ran has a time, and that is a run's
+  const three = (x, y, out, xms = 3, yms = 3) => nums([cell("a", `x = ${x}`, null, { ...host, ...(xms === null ? {} : { ms: xms }) }), cell("b", `y = ${y}`, null, { ...host, ...(yms === null ? {} : { ms: yms }) }), cell("c", "print(x * y)", out, { ...host, ms: 3 })]);
+  const both = (b, m, t) => [merged(b, m, t), merged(b, t, m)].map(brief), asks = (l) => l.every((x) => x === null);
+  r = both(three(0, 1, "0"), three(2, 1, "2"), three(0, 0, "0"));
+  row("NM-two-reruns", asks(r), "x to 2 in one tab and y to 0 in the other, both run whole: asked, in either order (one output is as it was)", r);
+  r = both(three(0, 0, "0"), three(2, 0, "0"), three(0, 3, "0"));
+  row("NM-two-reruns-same", asks(r), "…and where neither run changed an output", r);
+  r = [merged(three(0, 1, "0"), three(2, 1, "2"), three(0, 0, "0", 3, null)), merged(three(0, 1, "0"), three(0, 0, "0", 3, null), three(2, 1, "2"))];
+  row("NM-not-run", r.every((x) => brief(x) === "a|x = 2||1/b|y = 0||2/c|print(x * y)|2|3" && x.cells[0].metadata.sagebrush.ms === 3 && x.cells[1].metadata.sagebrush.ms === undefined), "…one of them only edited, not run: both edits, and still told apart in the file", r.map(brief));
+  r = both(three(0, 1, "0"), three(0, 1, "0", 900), three(0, 0, "0"));
+  row("NM-time", asks(r), "a run that changed only a cell's time, and a run of other code on the other side: asked", r);
+  const added = (l) => nums(l.map(([id, code, out, ms]) => cell(id, code, out, { ...host, ...(ms ? { ms } : {}) }))), was = [["a", "x = 0", null, 3], ["b", "y = 1", null, 3], ["c", "print(x * y)", "0", 3]];
+  r = both(added(was), added([["a", "x = 2", null, 3], was[1], ["c", "print(x * y)", "2", 3]]), added([was[0], ["d", "y = 0", null, 3], was[2]]));
+  row("NM-new-cell-ran", asks(r), "…a cell taken out and a new one run in its place: asked too", r);
+  // (a page loaded again during a rerun that writes what the file had: its own save of a part of it comes after)
+  const whole3 = (out) => nums([cell("a", "count()", out, { ...host, ms: 3 })]);
+  r = [new Set(["a"]), new Set()].map((ended) => brief(JSON.parse(merge(mod, "a.ipynb", whole3("0 1 2"), whole3("0 1 2"), whole3("0"), true, ended))));
+  row("NM-own-same", r[0] === "a|count()|0 1 2|1" && r[1] === "a|count()|0|1", "this page's own save of half a result, landing after the run ended with what the file had before: the whole one stays (and the part, while it runs)", r);
   // ---- an order that was saved stays
   const [p, q, z, z1] = [cell("a", "x = 1"), cell("b", "x = 2"), cell("c", "print(x)"), cell("c", "print(x + 1)")], moved = "b|x = 2||/a|x = 1||/c|print(x + 1)||";
   r = [merged(book([p, q, z]), book([p, q, z1]), book([q, p, z])), merged(book([p, q, z]), book([q, p, z]), book([p, q, z1]))].map(brief);
@@ -75,18 +96,24 @@ function rows(merge) {
   return out;
 }
 
-// ---- the model. A tab has cells {id, code, n, out} (n null: not run; a run that hasn't ended has the count of the one
-// before it, as in a file), and
-// knows them as they were when it last read or wrote the file; `text` is what it would save, with the marks a page adds.
+// ---- the model. A tab has cells {id, code, n, out, ms} (n null: not run; a run that hasn't ended has the count of the one
+// before it, as in a file; ms: its time, of the code `timed`), and knows them as they were when it last read or wrote the
+// file; `text` is what it would save, with the marks a page adds. `run`: which run this result is really of, what no file says.
 function model(merge, seed, rounds) {
   let s = seed >>> 0;
   const rnd = (n) => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
   const pick = (l) => l[rnd(l.length)], copy = (l) => l.map((c) => ({ ...c })), key = (c) => JSON.stringify(c), eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const code = () => pick([() => `x = ${rnd(4)}`, () => `y = ${rnd(4)}`, () => "print(x)", () => "print(x, y)", () => "if x: print(x)"])();
-  const write = (cells, marks, sagebrush) => book(cells.map((c) => cell(c.id, c.code, c.out, marks || c.ms ? { ...(marks ? host : {}), ...(c.ms ? { ms: c.ms } : {}) } : null, c.n)), sagebrush);
-  const read = (text) => JSON.parse(text).cells.map((c) => ({ id: c.id, code: [].concat(c.source).join(""), n: c.execution_count, out: c.outputs.map((o) => [].concat(o.text).join("")).join("") }));
+  const code = () => pick([() => `x = ${rnd(4)}`, () => `y = ${rnd(4)}`, () => "print(x)", () => "print(x, y)", () => "if x: print(x)", () => "print(x * y)"])();
+  const write = (cells, marks, sagebrush) => book(inFile(cells).map((c) => cell(c.id, c.code, c.out, marks || c.ms ? { ...(marks ? host : {}), ...(c.ms ? { ms: c.ms } : {}) } : null, c.n)), sagebrush);
+  const read = (text) => JSON.parse(text).cells.map((c) => ({ id: c.id, code: [].concat(c.source).join(""), n: c.execution_count, out: c.outputs.map((o) => [].concat(o.text).join("")).join(""), ms: c.metadata.sagebrush?.ms ?? null }));
+  /** The cells as the page puts them in the file: a time only with the code it is of (notebook.js timeOf). */
+  const inFile = (cells) => cells.map((c) => (c.ms && c.timed === c.code ? { ...c } : { ...c, ms: null, timed: null }));
   const bare = (cells) => cells.map(({ id, code, n, out }) => ({ id, code, n, out }));
-  const count = { merged: 0, asked: 0, moved: 0, newer: 0, silent: 0, own: 0 };
+  /** A run of `c` that took `ms`, kept as the page keeps it (notebook.js rememberTime): a time about as long as the one before isn't. */
+  let runs = 0;
+  const took = (c, ms) => { if (!c.ms || Math.abs(ms - c.ms) > Math.max(50, c.ms / 4)) c.ms = ms; c.timed = c.code; c.run = ++runs; };
+  const time = () => (rnd(8) ? 1 + rnd(9) : 100 * (1 + rnd(9)));
+  const count = { merged: 0, asked: 0, moved: 0, newer: 0, silent: 0, own: 0, unseen: 0, whole: 0 };
   for (let round = 0; round < rounds; round++) {
     let ids = 0;
     const numbered = !rnd(3); // (a reactive notebook: each cell's count is its place)
@@ -94,32 +121,40 @@ function model(merge, seed, rounds) {
     const evaluate = (env, code) => {
       const set = /^(\w) = (\d)$/.exec(code), [x, y] = [env.x ?? 0, env.y ?? 0];
       if (set) { env[set[1]] = +set[2]; return ""; }
-      return code === "print(x)" ? `x is ${x}` : code === "print(x, y)" ? `x is ${x} and ${y}` : x ? `x is ${x}` : "";
+      return code === "print(x * y)" ? `${x * y}` : code === "print(x)" ? `x is ${x}` : code === "print(x, y)" ? `x is ${x} and ${y}` : x ? `x is ${x}` : "";
     };
-    const first = Array.from({ length: 2 + rnd(4) }, () => ({ id: `c${++ids}`, code: code(), n: null, out: "" }));
-    if (rnd(3)) { const env = {}; let n = 0; for (const c of first) Object.assign(c, { out: evaluate(env, c.code), n: ++n }); }
+    const first = Array.from({ length: 2 + rnd(4) }, () => ({ id: `c${++ids}`, code: code(), n: null, out: "", ms: null, timed: null, run: 0 }));
+    // (run whole, here or, with no times, by another program; or not)
+    const here = rnd(2);
+    if (rnd(3)) { const env = {}; let n = 0; for (const c of first) { Object.assign(c, { out: evaluate(env, c.code), n: ++n }); if (here) took(c, time()); } }
     number(first);
     // (imported: no marks; or saved by a page before)
-    let file = { text: write(first, rnd(2), null), cells: copy(first) };
-    const tabs = [0, 1].map((i) => ({ i, env: {}, n: rnd(2) * 6, seed: null, base: file, cells: copy(first) })), log = [];
+    let file = { text: write(first, rnd(2), null), cells: copy(first), whole: false };
+    const tabs = [0, 1].map((i) => ({ i, env: {}, n: rnd(2) * 6, seed: null, base: file, cells: copy(first), ended: new Set(), whole: false })), log = [];
     const seedOf = (text) => JSON.parse(text).metadata.sagebrush?.seed ?? null;
     const textOf = (t) => write(number(t.cells), true, t.seed ? { seed: t.seed } : null);
-    const act = (t) => {
-      const at = rnd(t.cells.length || 1), c = t.cells[at], what = rnd(12);
+    const act = (t, what = rnd(14)) => {
+      const at = rnd(t.cells.length || 1), c = t.cells[at];
+      t.whole = what >= 12; // (run whole, and nothing done after)
       if (what < 3 && c) { c.code = code(); log.push(`${t.i} edit ${c.id} ${c.code}`); }
       else if (what < 7 && c) {
         t.seed ??= String(t.i);
         const from = rnd(2) ? 0 : at; // (alone, or with all before it)
-        for (const x of t.cells.slice(from, at + 1)) Object.assign(x, { out: evaluate(t.env, x.code), n: ++t.n, ms: 1 + rnd(50) });
+        for (const x of t.cells.slice(from, at + 1)) { Object.assign(x, { out: evaluate(t.env, x.code), n: ++t.n }); took(x, time()); t.ended.add(x.id); }
         log.push(`${t.i} run ${t.cells.slice(from, at + 1).map((x) => x.id)} -> ${c.n} ${c.out}`);
       } else if (what < 8 && t.cells.length > 1) { const [x] = t.cells.splice(at, 1), to = rnd(t.cells.length + 1); t.cells.splice(to, 0, x); log.push(`${t.i} move ${x.id} to ${to}`); }
       else if (what < 9 && t.cells.length > 1) { t.cells.splice(at, 1); log.push(`${t.i} remove ${c.id}`); }
-      else if (what < 10) { const x = { id: `c${++ids}`, code: code(), n: null, out: "" }; t.cells.splice(rnd(t.cells.length + 1), 0, x); log.push(`${t.i} add ${x.id} ${x.code}`); }
+      else if (what < 10) { const x = { id: `c${++ids}`, code: code(), n: null, out: "", ms: null, timed: null, run: 0 }; t.cells.splice(rnd(t.cells.length + 1), 0, x); log.push(`${t.i} add ${x.id} ${x.code}`); }
+      else if (what >= 12) {
+        t.seed ??= String(t.i); t.env = {}; t.n = 0;
+        for (const x of t.cells) { Object.assign(x, { out: evaluate(t.env, x.code), n: ++t.n }); took(x, time()); t.ended.add(x.id); }
+        log.push(`${t.i} runs all in a new interpreter -> ${t.cells.map((x) => x.out)}`);
+      }
     };
     /** What is wrong with `r`, saved (null: asked) of what both had and each side's; "" if nothing. */
-    const wrong = (b, m, t, r, own) => {
-      const at = (l, id) => l.find((c) => c.id === id), res = (c) => (c ? key([c.n, c.out]) : key([null, ""])), sides = [m, t], place = (l, c) => l.indexOf(c) + 1;
-      const ran = (l) => l.filter((c) => { const x = at(b, c.id); return c.out !== (x?.out ?? "") || (c.n !== (x?.n ?? null) && c.n !== place(l, c)); }).map((c) => c.id), edited = (l) => l.filter((c) => at(b, c.id)?.code !== c.code).map((c) => c.id);
+    const wrong = (b, m, t, r, own, ended) => {
+      const at = (l, id) => l?.find((c) => c.id === id), res = (c) => (c ? key([c.n, c.out]) : key([null, ""])), sides = [m, t], place = (l, c) => l.indexOf(c) + 1;
+      const ran = (l) => l.filter((c) => { const x = at(b, c.id); return c.out !== (x?.out ?? "") || (c.n !== (x?.n ?? null) && c.n !== place(l, c)) || (c.ms && (c.ms !== x?.ms || c.code !== x?.code)) || (own && l === m && ended.has(c.id)); }).map((c) => c.id), edited = (l) => l.filter((c) => at(b, c.id)?.code !== c.code).map((c) => c.id);
       const gone = (l) => b.filter((c) => !at(l, c.id)).map((c) => c.id), added = (l) => l.filter((c) => !at(b, c.id));
       const [rm, rt] = sides.map(ran), [em, et] = sides.map(edited), [gm, gt] = sides.map(gone);
       const all = b.filter((c) => at(m, c.id) && at(t, c.id)).map((c) => c.id), seq = (l) => l.map((c) => c.id).filter((id) => all.includes(id)), moves = sides.map((l) => !eq(seq(l), seq(b)));
@@ -132,6 +167,12 @@ function model(merge, seed, rounds) {
       }
       if (!own && rm.some((id) => !rt.includes(id)) && rt.some((id) => !rm.includes(id))) why = "two interpreters";
       if (moves[0] && moves[1] ? !eq(seq(m), seq(t)) : moves[0] ? added(t).length : moves[1] ? added(m).length : 0) why = "the order";
+      // (what was really run, by its code or output another than both had: on both sides, it's of two interpreters)
+      const [dm, dt] = sides.map((l) => l.filter((c) => { const x = at(b, c.id); return c.run !== (x?.run ?? 0) && c.timed === c.code && (c.code !== x?.code || c.out !== x?.out); }).map((c) => c.id));
+      if (!own && dm.some((id) => !dt.includes(id)) && dt.some((id) => !dm.includes(id))) {
+        if (r) return `saved with results of two interpreters: ${dm} and ${dt}`;
+        if ([m, t].some((l) => l.every((c) => c.out === (at(b, c.id)?.out ?? "")))) count.unseen++;
+      }
       if (r === null) return why ? "" : "asked, and it's plain";
       if (why) return `saved, and it isn't plain: ${why}`;
       for (const l of sides) {
@@ -142,6 +183,7 @@ function model(merge, seed, rounds) {
       for (const c of r) {
         const [x, y] = [at(m, c.id), at(t, c.id)], by = [rm.includes(c.id) && x, rt.includes(c.id) && y].filter(Boolean);
         if (!by.length ? c.out !== (at(b, c.id)?.out ?? "") : by.length === 1 ? res(c) !== res(by[0]) : res(c) !== res(x) || (!own && res(x) !== res(y))) return `${c.id} has another result than its last run's`;
+        if (by.length === 1 && c.ms !== by[0].ms) return `${c.id} has another time than its last run's`;
         if (![x, y].some((z) => z && key(bare([z])) === key(bare([c])))) return `${c.id} has the result of another code`;
       }
       const has = (l) => l.map((c) => c.id).filter((id) => at(r, id));
@@ -151,36 +193,48 @@ function model(merge, seed, rounds) {
       if ([...rm.map((id) => at(m, id)), ...rt.map((id) => at(t, id))].some((c) => c.n !== null && !c.out && at(b, c.id)?.out)) count.silent++;
       return "";
     };
+    const both = !rnd(2);
+    // (both tabs run whole what they have, changed or not, before either saves)
+    if (both) for (const t of tabs) { if (rnd(3)) act(t, 0); act(t, 13); }
     for (let step = 0; step < 10; step++) {
-      const t = pick(tabs);
+      const t = both && step < 2 ? tabs[step] : pick(tabs);
       // (a page that has only results its file hasn't, loaded again as it saves them: it shows the file, a cell that ran goes
       //  on, and the save lands then, if nothing else was saved)
       const only = t.cells.filter((c, i) => t.base.cells[i]?.id === c.id && t.base.cells[i].code === c.code);
-      if (!rnd(4) && t.cells.length && only.length === t.cells.length && t.cells.length === t.base.cells.length) {
+      if (!(both && step < 2) && !rnd(4) && t.cells.length && only.length === t.cells.length && t.cells.length === t.base.cells.length) {
         const x = pick(t.cells), was = t.base.cells.find((c) => c.id === x.id), whole = evaluate(t.env, x.code) || "";
-        Object.assign(x, { n: was.n, ms: was.ms, out: whole.slice(0, rnd(whole.length + 1)) });
-        const sent = { text: textOf(t), cells: copy(t.cells) }, lands = t.base === file;
-        t.base = file; t.cells = copy(file.cells); t.late = sent.text; t.seed = seedOf(file.text);
+        Object.assign(x, { n: was.n, ms: was.ms, timed: was.timed, run: ++runs, out: whole.slice(0, rnd(whole.length + 1)) });
+        const sent = { text: textOf(t), cells: inFile(t.cells), whole: false }, lands = t.base === file;
+        t.base = file; t.cells = copy(file.cells); t.late = sent.text; t.ended = new Set(); t.whole = false; t.seed = seedOf(file.text);
         const here = t.cells.find((c) => c.id === x.id);
-        if (here?.code === x.code) Object.assign(here, { out: whole, n: ++t.n, ms: 1 + rnd(50) });
+        if (here?.code === x.code) { Object.assign(here, { out: whole, n: ++t.n }); took(here, time()); t.ended.add(x.id); }
         if (lands) file = sent;
         log.push(`${t.i} loaded again, ${x.id} running; its save ${lands ? "lands" : "doesn't"}`);
       }
-      for (let k = rnd(4); k > 0; k--) act(t);
-      if (rnd(2)) continue;
+      if (!(both && step < 2)) {
+        for (let k = rnd(4); k > 0; k--) act(t);
+        if (rnd(2)) continue;
+      }
       // (it saves)
       const mine = textOf(t);
-      if (t.base === file) { file = { text: mine, cells: copy(t.cells) }; t.base = file; log.push(`${t.i} saves`); continue; }
-      const own = file.text === t.late, text = merge(mod, "a.ipynb", t.base.text, mine, file.text, own), r = text === null ? null : read(text);
+      if (t.base === file) { file = { text: mine, cells: inFile(t.cells), whole: t.whole }; t.base = file; log.push(`${t.i} saves`); continue; }
+      const own = file.text === t.late, text = merge(mod, "a.ipynb", t.base.text, mine, file.text, own, t.ended), r = text === null ? null : read(text);
       log.push(`${t.i} saves on another's: ${r ? "merged" : "asked"}`);
-      const bad = wrong(bare(t.base.cells), bare(t.cells), bare(file.cells), r, own);
+      const [b, m] = [t.base.cells, inFile(t.cells)];
+      let bad = wrong(b, m, file.cells, r, own, t.ended);
+      // (each side run whole after its last change, and only cells edited or added: the outputs are those of the cells saved)
+      if (!bad && r && !own && t.whole && file.whole && [m, file.cells].every((l) => eq(l.map((c) => c.id).filter((id) => b.some((c) => c.id === id)), b.map((c) => c.id)))) {
+        const env = {}, prints = r.map((c) => evaluate(env, c.code));
+        count.whole++;
+        if (!eq(prints, r.map((c) => c.out))) bad = `the cells saved print ${prints}`;
+      }
       if (bad) return { bad, round, log, base: bare(t.base.cells), mine: bare(t.cells), file: bare(file.cells), saved: r, count };
       count[r ? "merged" : "asked"]++;
       if (r && own) count.own++;
       // (asked: this page's kept, or the file's)
-      const ms = (c) => ({ ...c, ms: [...t.cells, ...file.cells].find((x) => x.id === c.id && x.n === c.n && x.out === c.out)?.ms });
-      if (r) file = { text, cells: r.map(ms) };
-      else if (rnd(2)) file = { text: mine, cells: copy(t.cells) };
+      const whose = (c) => { const x = [...m, ...file.cells].find((x) => x.id === c.id && x.code === c.code && x.out === c.out && x.ms === c.ms); return { ...c, timed: c.ms ? c.code : null, run: x?.run ?? 0 }; };
+      if (r) file = { text, cells: r.map(whose), whole: false };
+      else if (rnd(2)) file = { text: mine, cells: m, whole: t.whole };
       t.cells = copy(file.cells); t.base = file; t.seed = seedOf(file.text);
     }
   }
@@ -192,7 +246,7 @@ const seed = +(process.argv[2] ?? 24724), rounds = +(process.argv[3] ?? 1500);
 {
   const m = model(mergeNotebookText, seed, rounds);
   ok("NM-model", !m.bad, `two tabs at random (seed ${seed}, ${rounds} notebooks): what's saved unasked has each side's edits, order and results, and nothing plain is asked: ${JSON.stringify(m.count)}`, m);
-  ok("NM-model-enough", m.bad || Object.values(m.count).every((n) => n >= rounds / 50), "…with enough of each: merged, asked, moved on one side, newer results, runs that left no output, a page's own late save", m.count);
+  ok("NM-model-enough", m.bad || Object.values(m.count).every((n) => n >= rounds / 50), "…with enough of each: merged, asked, moved on one side, newer results, runs that left no output, a page's own late save, a run on both sides that one side's outputs don't show, both run whole", m.count);
 }
 
 // ---- faults planted in the merge: each caught by its row, and by the model
@@ -203,8 +257,11 @@ const seed = +(process.argv[2] ?? 24724), rounds = +(process.argv[3] ?? 1500);
     ["NM-no-output", "the side that has an output is preferred", "  if (!here && !elsewhere)", "  if (was && mine && there && words(was) === words(mine) && words(mine) === words(there) && !mine.outputs?.length !== !there.outputs?.length) return mine.outputs?.length ? mine : there;\n  if (!here && !elsewhere)"],
     ["NM-moved", "the order is always this page's", "const [first, other] = movedThere && !movedHere ? [T, M] : [M, T];", "const [first, other] = [M, T];"],
     ["NM-both-ran", "run on both sides: this page's", "own ? mine : ASK;", "mine;"],
-    ["NM-own-write", "this page's own late save is taken for another's", "own = false): string | null {", "_own = false): string | null {\n  const own = false;"],
+    ["NM-own-write", "this page's own late save is taken for another's", "own = false, ended?: ReadonlySet<string>): string | null {", "_own = false, ended?: ReadonlySet<string>): string | null {\n  const own = false;"],
     ["NM-numbered", "a count that is only the cell's place is taken for a run", " && count(c) !== x.place.get(id)", ""],
+    ["NM-two-reruns", "a run is told only by its output and its count", " || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code))", ""],
+    ["NM-two-reruns-same", "…or by another time", "|| c.code !== was?.code)", ")"],
+    ["NM-own-same", "what this page knows of its own runs is left out", "if (own) M.ended = ended;", ""],
     ["NM-two-kernels", "results of two interpreters are mixed", "if (ranHere && ranThere && !own) return null;", ""],
     ["NM-moved-asks", "moved on both sides: this page's order", "if (movedHere && movedThere && order(M) !== order(T)) return null;", ""],
   ];

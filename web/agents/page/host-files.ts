@@ -2,15 +2,18 @@
 // one location per host (workspace/hostlink/host-location.ts, over the host's one link, host-live.ts), its home folder
 // at the top. Kept in step with this browser's host records: a host paired is added, one forgotten is removed (and its
 // link closed); a record changed in another tab is picked up too.
+// Beside them, a place for each host that this browser isn't paired with whose folder is saved in Cloud and opens with
+// the account's keys (host-drive.ts savedElsewhere): its copy, read only.
 import { changeRecent, forgetPlaces } from "../../workspace/files-tree";
 import { registerLocation } from "../../workspace/locations";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { hostFiles } from "../../workspace/file-cache";
-import { hostLocation } from "../../workspace/hostlink/host-location";
+import { HostFileError, hostLocation, type HostConn } from "../../workspace/hostlink/host-location";
 import { placeOf } from "../../../host/src/address";
 import { dropLink, hostConn, linkOf, onOurs, ourHosts } from "./host-live";
-import { copyOf, followDrive, keepCopies } from "./host-drive";
+import { copyOf, dropByKeys, followDrive, keepCopies, onDrive, savedElsewhere, sitesHosts } from "./host-drive";
+import { onAccount } from "./account-here";
 import { uiNext } from "./ui-flag";
 import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 import { keepTexReady } from "./place-views";
@@ -38,6 +41,9 @@ export function syncHostFiles() {
     if (!r) dropLink(id);
     if (!r && ours) forgetFilesOf(id);
   }
+  // (the hosts of copies: gone with the person, and each once the host itself is here)
+  if (!ours) { dropByKeys(); letGo(() => true); }
+  letGo((id) => now.has(id));
   for (const [id, r] of now) {
     if (mounted.has(id)) continue;
     const loc = hostLocation(hostConn(r), { id, label: r.name, place: placeOf(r.name), cache, copy: copyOf(id) });
@@ -52,10 +58,45 @@ export function syncHostFiles() {
   if (mounted.size) keepTexReady();
 }
 
+/** the places of copies whose host isn't paired here */
+const saved = new Map<string, Mounted>();
+function letGo(which: (id: string) => boolean) { for (const [id, m] of saved) if (which(id)) { m.off(); m.close(); saved.delete(id); } }
+/** (a host this browser has no way to) */
+const nowhere = (say: () => string): HostConn => ({
+  online: () => false, ensure: async () => { throw new HostFileError(say(), "offline"); }, call: async () => ({ closed: { code: 1000, reason: "not paired" } }),
+  onNotify: () => () => {}, onState: () => () => {}, persists: true,
+});
+let looking: Promise<void> | null = null, again = false;
+/** Kept in step with what the site has, and what the account's keys open here. */
+export function syncSaved(): Promise<void> {
+  again = true;
+  return (looking ??= (async () => {
+    while (again) {
+      again = false;
+      if (!ourHosts()) return;
+      const l = await savedElsewhere().catch((e) => { console.warn("host files:", e); return null; });
+      // (not known: what's there stays)
+      if (!l) return;
+      const ours = ourHosts();
+      if (!ours) return;
+      const want = new Map<string, { id: string; name: string }>(l.filter((r) => !ours.some((x) => x.id === r.id)).map((r): [string, { id: string; name: string }] => [r.id, r]));
+      letGo((id) => want.get(id)?.name !== saved.get(id)!.key);
+      for (const [id, r] of want) {
+        if (saved.has(id) || mounted.has(id)) continue;
+        const copy = copyOf(id), loc = hostLocation(nowhere(() => `${r.name} isn't paired with this browser`), { id, label: r.name, place: placeOf(r.name), copy, copyAfterMs: 0 });
+        try { saved.set(id, { key: r.name, off: registerLocation(loc), close: () => loc.close() }); } catch (e) { console.warn("host files:", e); loc.close(); }
+      }
+    }
+  })().finally(() => { looking = null; }));
+}
+
 if (typeof window !== "undefined" && uiNext()) {
   syncHostFiles();
-  onOurs.add(syncHostFiles);
-  window.addEventListener(HOSTS_CHANGED, syncHostFiles);
+  onAccount.add(() => void syncSaved());
+  let there = "";
+  onDrive.add(() => { const now = sitesHosts(); if (now !== there) { there = now; void syncSaved(); } });
+  onOurs.add(() => { syncHostFiles(); void syncSaved(); });
+  window.addEventListener(HOSTS_CHANGED, () => { syncHostFiles(); void syncSaved(); });
   window.addEventListener(HOSTS_FORGOTTEN, () => { syncHostFiles(); const of = (p: string) => p.startsWith("machine:"); dropTabsOf(of, true); dropFilesBeside(of); forgetPlaces(of); unnameHosts(); });
   // (another tab paired or forgot a host)
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") syncHostFiles(); });

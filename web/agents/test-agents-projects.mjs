@@ -65,6 +65,13 @@ try {
   await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
   await pair(H1); await pair(H2);
   await P.until(`document.querySelectorAll("#threads .trow").length >= 5 && document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
+  // (this browser's own chat has a name: one with nothing in it is listed only while it's shown)
+  await press('#threads .thost[data-key="browser"] .tnew-host');
+  await P.until(`!!document.querySelector('#threads .thost[data-key="browser"] ~ .trow .thread-more')`);
+  await P.ev(`(document.querySelector('#threads .thost[data-key="browser"] ~ .trow .thread-more').click(), true)`);
+  await item("Rename"); await P.until(`!!document.querySelector("#threads input")`);
+  await P.ev(`(() => { const i = document.querySelector("#threads input"); i.value = "My notes"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await seen(`JSON.stringify(${LIST}).includes("My notes")`);
   const first = await list();
   ok(first.length === 3 && first[0][0] === "On big-server" && first[1][0] === "On lite" && first[1].includes("Relay tests") && first[2][0] === "In this browser", "PJ-none: no project: the list as it was", first);
 
@@ -196,6 +203,9 @@ try {
   await P.until(`!!document.querySelector("#acctslot .sbacct-btn")`); await press("#acctslot .sbacct-btn");
   await P.until(`[...document.querySelectorAll(".sbacct-menu button, #acctslot [role=menuitem]")].some((b) => b.textContent === "Sign out")`);
   await P.ev(`([...document.querySelectorAll(".sbacct-menu button, #acctslot [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
+  // (it says first what goes from this browser)
+  await P.until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Sign out")`);
+  await P.ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Sign out").click(), true)`);
   ok(await seen(`(localStorage.getItem("sb-hosts-v1") ?? "[]") === "[]" && localStorage.getItem("sb-projects-v1") === null && !/Sagebrush/.test(document.querySelector("#threads").textContent)`) && !(await P.ev(`JSON.stringify([localStorage.getItem("sb-side-order"), localStorage.getItem("sb-side-folded")])`)).includes("project:"), "PJ-signed-out: signed out: no project's name is left in this browser", await list());
   ok(!P.errors.length, "PJ-errors: no error on the page", P.errors);
 } catch (e) { ok(false, `it ran to its end: ${e.stack}`); }

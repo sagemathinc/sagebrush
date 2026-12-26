@@ -9,6 +9,7 @@ import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import type { TrashItem } from "../../workspace/files-tree";
 import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
+import { accountChanged, setAccountHere } from "./account-here";
 import { letFilesGo } from "./pane";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
@@ -85,6 +86,7 @@ const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || 
   opening: () => (yetToOpen() ? opened() : null),
   asks: () => !!(mf?.sync && ui) || yetToOpen(),
   signOut: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => (mf?.sync && ui ? ui.signOut(unsent, leave, more) : null),
+  begun: async () => (await ui?.begun()) ?? false,
   close: () => { mf?.stop(); workspace?.close(); },
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };
@@ -94,6 +96,7 @@ export function setAccount(id: string | null, mail = "") {
   account = id;
   email = mail;
   maybeStart();
+  setAccountHere(id);
 }
 /** The workspace opened (page.ts). */
 export function workspaceOpened() {
@@ -122,8 +125,10 @@ function maybeStart() {
     chunk = m;
     ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo }));
     mf.onCopied = copied;
+    // (this browser is one of the account's from now on, or isn't any more)
+    let keyed = "";
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
-    mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });
+    mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); if (keyed !== (keyed = JSON.stringify([v.state, v.need]))) accountChanged(); });
     ui.onChange(tell);
   }).catch((e) => { failed = !mf; console.warn("my files:", e); }).finally(() => { starting = null; });
 }

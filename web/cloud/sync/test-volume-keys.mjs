@@ -69,7 +69,7 @@ const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET", "CLOUD_BUCKET"] };
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
-const ratelimits = { SYNC_PREAUTH: { namespace_id: "4301", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84301", simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94301", simple: { limit: 1_000_000, period: 60 } } };
+const ratelimits = { SYNC_PREAUTH: { namespace_id: "4301", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84301", simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94301", simple: { limit: 1_000_000, period: 60 } }, DRIVE_LIMIT: { namespace_id: "94302", simple: { limit: 1_000_000, period: 60 } } };
 // (R2's DeleteObjects, for the volumes deleted below: refused, or done on the test's bucket; test-cloud-delete.mjs checks the request itself)
 let bucket = null;
 const r2 = async (req) => {
@@ -78,7 +78,7 @@ const r2 = async (req) => {
   return new Response("<DeleteResult></DeleteResult>");
 };
 const mf = new Miniflare(convertV4MiniflareOptions({
-  workers: [["on", { CLOUD_VOLUMES: "1" }, "sagebrush.test/*"], ["unset", {}, "unset.test/*"], ["zero", { CLOUD_VOLUMES: "0" }, "zero.test/*"]].map(([name, cloud, route]) => ({ ...base, name, bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", ...cloud, R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async (req) => r2(req), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: [route], ratelimits })),
+  workers: [["on", { CLOUD_VOLUMES: "1", DRIVE_STORE: "-", DRIVE_STORE_URL: "https://store.test", DRIVE_STORE_ADMIN: "-", DRIVE_ACCOUNTS: "*" }, "sagebrush.test/*"], ["unset", {}, "unset.test/*"], ["zero", { CLOUD_VOLUMES: "0" }, "zero.test/*"]].map(([name, cloud, route]) => ({ ...base, name, bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", ...cloud, R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async (req) => r2(req), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: [route], ratelimits })),
 }));
 try {
   const db = await mf.getD1Database("SHARE_DB", "on");
@@ -223,6 +223,16 @@ try {
     await volume(vol("d")).testAhead({ ms: YEAR });
     const over = await volume(vol("d")).purge({ vid: vol("d"), owner: hashOf(A) });
     ok(over.ok?.state === "deleted" && (await has(vol("d"))) === 0 && (await keys(VOL)).keys.length === 1, `deleted: its keys went with it, no other volume's did (${JSON.stringify(over)})`);
+  }
+
+  // a host's saved copy (web/cloud/hostdrive): its key is taken for the account's own copy only, until that's being deleted
+  {
+    const hv = (c) => "v_" + c.repeat(22), row = (v, a, del = null) => db.prepare("INSERT INTO host_drives (account_id, host, volume, created, deleting) VALUES (?1, ?2, ?3, 1, ?4)").bind(a, v.slice(2) + "aaaa", v, del).run();
+    await row(hv("a"), A); await row(hv("b"), N); await row(hv("c"), A, 1);
+    const got = [];
+    for (const v of ["a", "b", "c", "d"]) got.push(await put(lap, hv(v), 0, SEALED(1)));
+    ok(got.map((r) => r.status).join() === "201,404,404,404" && JSON.stringify(got[1]) === JSON.stringify(got[3]) && (await keys(hv("a"))).keys.length === 1 && (await keys(hv("b"))).keys.length === 0, `a host's copy: stored for the account's own, not another's, one being deleted, or none (${got.map((r) => r.status)})`);
+    ok((await put(lap, "v_" + "a".repeat(21), 0, SEALED(1))).status === 404 && (await put(lap, "w_" + "a".repeat(22), 0, SEALED(1))).status === 404, "and no other name of that kind");
   }
 
   // cloud volumes off (unset, or "0"): every signed-in PUT is a 404, whatever it is and however old the sign-in

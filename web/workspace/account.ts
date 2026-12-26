@@ -434,8 +434,9 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
 /** `close`: lets go of the workspace. `signOut`: asks whether to sign out, and does what it means here, given how many
  *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's
  *  (askSignOut; `asks`: whether it isn't). `more`: what else the person is told.
- *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. */
-type PageHooks = { opening?: () => Promise<boolean> | null; close?: () => void; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+ *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
+ *  something begun here may still make this browser one of the account's. */
+type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: () => void; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -461,6 +462,9 @@ export const ONLY_HERE_QUESTION =
 /** …and when this browser can't say whether anything is (it's slow to answer, or can't read it). */
 export const MAYBE_ONLY_HERE_QUESTION =
   "This browser can't tell now whether your hosts have all your notes and board posts. Signing out deletes any that are only here. Sign out anyway?";
+
+/** …and when this browser may still become one of the account's, by what was begun here. */
+export const BEGUN_QUESTION = "Setting up My files, begun here, may still finish. Look at your list of browsers later. Sign out anyway?";
 
 /** My files is still opening, and only it can delete this browser's copies of the account's files: waited for, shown, for as
  *  long as the person likes. "on": it's there. "keep": sign out, the copies left. "stay": don't sign out. */
@@ -515,6 +519,7 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   const n = unsent ? await unsent().catch(() => null) : 0;
   const asked = o.unsent ? null : hooks.signOut?.(n, leave, hostsWords());
   if (asked) return asked;
+  if (!o.unsent && (await hooks.begun?.().catch(() => false)) && !ask(BEGUN_QUESTION)) return false;
   return (n === null ? ask(UNKNOWN_QUESTION) : !(n > 0) || ask(unsentQuestion(n))) && (await leave());
 }
 

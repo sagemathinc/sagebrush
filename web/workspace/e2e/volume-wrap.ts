@@ -8,14 +8,14 @@
 //     ended still has its keys, and with the server could plant a key of their own;
 //   - a wrap that isn't the one encoding, doesn't open for exactly this row, or holds another key than its commitment's.
 // Each is a VolumeKeyError with its own `why`. None of them ever means "this volume is empty".
-import { EPOCH_ID, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_GENERATION, SEALED_VOLUME_KEY, volumeKeyPutMessage } from "./volume-key.mjs";
+import { EPOCH_ID, KEYED_VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_GENERATION, SEALED_VOLUME_KEY, volumeKeyPutMessage } from "./volume-key.mjs";
 import { b64, sha256b64, unb64 } from "./core/sealed-prims.mjs";
 import { fleetCore } from "../fleet/install.ts";
 import { mintedEpoch, type EpochKeys } from "./keys.ts";
 import { concat, name, utf8 } from "./bytes.ts";
 import { unwrapKey, wrapKey, type WrapContext } from "../../../host/src/protocol.ts";
 
-/** restic's MasterKey as bytes: encrypt (32), mac.k (16), mac.r (16). */
+/** restic's MasterKey as bytes: encrypt (32), mac.k (16), mac.r (16). For a host's copy: host-secret.ts's, as long. */
 export const VOLUME_KEY = 64;
 
 export type VolumeKeyWhy = "bad_input" | "other_generation" | "other_commitment" | "no_row_for_epoch" | "older_epoch_unseen" | "unknown_format" | "wont_open" | "wrong_key";
@@ -51,7 +51,7 @@ export async function volumeKeyCommitment(account: string, vid: string, mk: Uint
 function place(keys: EpochKeys, vid: string): { account: string; epoch: number } {
   // (the bundle as deriveEpochKeys made it: a copy naming another account or epoch is refused there)
   const m = mintedEpoch(keys);
-  if (typeof vid !== "string" || !VOLUME_ID.test(vid)) no("bad_input", "a volume id is 26 lowercase base32 characters");
+  if (typeof vid !== "string" || !KEYED_VOLUME_ID.test(vid)) no("bad_input", "a volume id is 26 lowercase base32 characters, or a host copy's");
   if (!EPOCH_ID.test(String(m.n))) no("bad_input", "an epoch of at most 15 digits, as the server takes them");
   return { account: m.account, epoch: m.n };
 }

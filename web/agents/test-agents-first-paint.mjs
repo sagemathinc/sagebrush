@@ -30,8 +30,9 @@ const ok = (id, cond, msg, detail) => {
 
 // ---- what waits for this browser's files as the page starts: each is told, whatever the one before it does
 {
-  const had = globalThis.location, report = globalThis.reportError, told = [], said = [];
+  const had = globalThis.location, doc = globalThis.document, report = globalThis.reportError, told = [], said = [];
   globalThis.location ??= { hostname: "localhost", port: "", origin: "http://localhost", search: "" };
+  globalThis.document ??= { body: { classList: { toggle() {} } } }; // (which UI it is, as that's loaded)
   globalThis.reportError = (e) => said.push(e.message);
   const S = await import("./page/state.ts");
   S.filesWait.push(() => told.push(1), () => { throw new Error("one of them"); }, () => told.push(3));
@@ -40,6 +41,7 @@ const ok = (id, cond, msg, detail) => {
   ok("FP-files-known", told.join() === "1,3" && !threw && said.join() === "one of them" && S.filesWait === null, "a file that can't open as the page starts doesn't keep the others, or the page, from it", { told, threw, said });
   globalThis.reportError = report;
   if (!had) delete globalThis.location;
+  if (!doc) delete globalThis.document;
 }
 
 let server, H = null;

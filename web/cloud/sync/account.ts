@@ -4363,7 +4363,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** A cloud volume of this account's is being deleted for good (volume.ts, before it says "deleted"): its keys go with
-   * it. Called only by the volume's own object, whatever sync's state is, since the chain's rows outlive sync's. */
+   * it. Called by the volume's own object, and for a host's copy (web/cloud/hostdrive/server.ts), whatever sync's state is, since the chain's rows outlive sync's. */
   async volumeGone(a: { vid: string }): Promise<void> {
     if (this.encrypted()) this.ctx.storage.transactionSync(() => E2EStore.volumeGone(this.sql, a.vid, this.e2eNow()));
   }

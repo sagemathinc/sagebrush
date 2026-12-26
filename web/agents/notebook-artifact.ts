@@ -880,7 +880,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!owned() || frozen) return;
       ui.saved("Saving…");
       clearTimeout(idle);
-      idle = window.setTimeout(() => say(last), 900);
+      idle = window.setTimeout(() => { if (!unsaved) touched = false; say(last); }, 900);
     });
     comp.on("change", () => {
       if (touched) unsaved = true;

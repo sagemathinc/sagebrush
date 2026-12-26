@@ -63,7 +63,7 @@ try {
     await say(long.id, "the numbat plan"); await ends(long.id, 2);
     const l = H.chats.get(long.id), after = l.after.bind(l), upTo = evs(long.id).findIndex((e) => e.params.text === "the numbat plan") + 1; let t = Date.now();
     l.after = (from, n, bytes) => { t += 10_000; return after(from, Math.min(n, upTo), bytes); };
-    const got = String(await openXchat({ dir: join(home, "x2"), chats: { get: (id) => (id === long.id ? l : undefined), list: () => [l.meta], isRunning: () => false }, now: () => t }).search(long.id, "plan"));
+    const got = String(await openXchat({ dir: join(home, "x2"), chats: { get: (id) => (id === long.id ? l : undefined), list: () => [l.meta], isRunning: () => false, titleOf: () => "" }, now: () => t }).search(long.id, "plan"));
     l.after = after;
     ok(/numbat/.test(got) && !/quoll/.test(got) && /took too long/.test(got), "a log that isn't read to its end in time: found is what came after the clear, and that the search was cut short", got);
   }

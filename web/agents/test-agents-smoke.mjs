@@ -673,8 +673,8 @@ try {
     const gone = await ev(`(() => { const e = document.activeElement; e.hidden = true; void e.offsetTop; return e.id; })()`); await sleep(150);
     const m5 = await on(); await ev(`(document.getElementById(${JSON.stringify(gone)}).hidden = false, true)`); await press("Escape");
     ok("SM-key-send-gone", gone === "send-primary" && m5 === "note" && (await on()) === "send-mode", "the send menu's entry that has the focus goes: the next has it, and Escape still goes back to the button", { gone, m5, on: await on() });
-    // (a long list: the chat pinned is moved to its top, and is in sight there, and when it's unpinned)
-    for (let k = 0; k < 24; k++) { await ev(`(document.querySelector("#new").click(), true)`); await sleep(60); }
+    // (a long list, each with words typed in it: the chat pinned is moved to its top, and is in sight there, and when it's unpinned)
+    for (let k = 0; k < 24; k++) { await ev(`(document.querySelector("#new").click(), true)`); await sleep(60); await use(); }
     await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 650, deviceScaleFactor: 1, mobile: false }); await sleep(200);
     const seenRow = () => ev(`(() => { const r = document.activeElement.getBoundingClientRect(), l = document.querySelector("#threads").getBoundingClientRect(); return [r.top >= l.top - 1 && r.bottom <= l.bottom + 1, Math.round(r.top), Math.round(l.top), Math.round(l.bottom)]; })()`);
     const last = (await rows()).at(-1), n24 = (await rows()).length;

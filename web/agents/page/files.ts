@@ -22,7 +22,7 @@ import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
 import { isQuiet, onQuiet } from "./host-live";
 import { openShellIn } from "./host-term";
-import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
+import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog, savedHost } from "./host-drive";
 import { hooks } from "./hooks";
 import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
@@ -582,7 +582,7 @@ const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status(), c = loc.copied?.();
-  if (st === "offline") return c ? `offline · read only copy, ${agoWords(c.time)}` : "offline";
+  if (st === "offline") return c ? `offline · read only copy, ${agoWords(c.time)}` : loc.olderCopy?.() ? "offline · Cloud has an older copy than this browser has seen, so it isn't shown" : "offline";
   if (st === "locked") return "locked: sign in to read it";
   if (silentHost(loc)) return "not answering…";
   if (loc.kind === "browser") return loc.writable() ? "on this device" : "read only (its storage needs attention)";
@@ -740,7 +740,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a host, or a folder of one while none is saved: its saving in Cloud, page/host-drive.ts; a file in the saved
     //  folder: as it was before, page/host-versions.ts)
     acts: (a, kind) => {
-      const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && hostRecords().find((r) => r.id === id);
+      const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && (hostRecords().find((r) => r.id === id) ?? savedHost(id));
       if (rec && kind === "file") { const abs = driveHas(id, a.path); return abs ? [{ label: "Earlier versions…", run: () => openVersions(id, abs) }] : []; }
       if (!rec || !driveHere(id) || (kind === "folder" && (driveOn(id) || locations().some((l) => l.id === a.place && l.status() !== "online")))) return [];
       return [{ label: driveKept(id) ? "Saved in Cloud…" : "Save in Cloud…", run: () => openDriveDialog(rec, kind === "folder" ? a.path : undefined) }];

@@ -71,17 +71,19 @@ try {
     for (const [name, way, q, what] of [["new-chat", NEW, "?ui=next&chat=c-one", "New chat"], ["new-agent", AGENT, "?ui=next&home", "New agent on Home"], ["new-address", null, "?ui=next&new", "the address of a new chat"]]) {
       await first(name, { openModel }, {}, q);
       if (way) await P.ev(way);
-      const made = await seen(`document.querySelectorAll("#threads .thread").length === 2`, 4000), a = await now();
+      // (the first, with nothing in it, isn't listed any more)
+      let a = await now(); for (let i = 0; i < 40 && a.all.length < 2; i++) { await new Promise((r) => setTimeout(r, 100)); a = await now(); }
       await write("for nobody yet");
       await enter();
       await new Promise((r) => setTimeout(r, 1200));
       const box = await P.composer(), who = await text("#who");
-      ok(made && a.all.length === 2 && a.current !== "c-one" && asked === 0 && box === "for nobody yet" && who === "Choose an agent", `${what}, with a model chosen in the first: a chat of its own, and its message goes to nobody`, { made, a, asked, box, who });
+      ok(a.all.length === 2 && a.current !== "c-one" && asked === 0 && box === "for nobody yet" && who === "Choose an agent", `${what}, with a model chosen in the first: a chat of its own, and its message goes to nobody`, { a, asked, box, who });
       asked = 0;
     }
     await first("new-claude", {}, { "lp-chat-c-one": JSON.stringify({ agent: "claude" }) }, "?ui=next&chat=c-one");
     await P.ev(NEW);
-    ok(await seen(`document.querySelectorAll("#threads .thread").length === 2`, 4000) && (await now()).current !== "c-one", "…nor with Claude chosen in it", await now());
+    let c = await now(); for (let i = 0; i < 40 && c.current === "c-one"; i++) { await new Promise((r) => setTimeout(r, 100)); c = await now(); }
+    ok(c.all.length === 2 && c.current !== "c-one", "…nor with Claude chosen in it", c);
     await first("new-plain", {}, {}, "?ui=next&chat=c-one");
     await P.ev(NEW);
     await new Promise((r) => setTimeout(r, 500));

@@ -7,7 +7,7 @@
 // - A store that can't be read or written throws, and then no volume key opens: "not seen" is only ever an answer.
 // - Its own database, not a store of device-keys.ts's: adding one there is an upgrade, which an older open tab blocks.
 import type { FirstSeen } from "./volume-wrap.ts";
-import { VOLUME_ID } from "./volume-key.mjs";
+import { KEYED_VOLUME_ID } from "./volume-key.mjs";
 
 const DB = "sagebrush-volume-seen-v1", STORE = "commitments";
 /** an E2E account id (e2e-here.ts, e2eAccountOf) */
@@ -61,7 +61,7 @@ export async function seenAny(account: string): Promise<boolean> {
 export function firstSeen(account: string): FirstSeen {
   if (typeof account !== "string" || !ACCOUNT.test(account)) throw new Error("not an account's id");
   const slot = (vid: string) => {
-    if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new Error("not a volume's id");
+    if (typeof vid !== "string" || !KEYED_VOLUME_ID.test(vid)) throw new Error("not a volume's id");
     return `${account}/${vid}`;
   };
   return {

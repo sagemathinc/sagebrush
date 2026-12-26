@@ -1170,12 +1170,12 @@ shellHash.update(engineHash + libManifestHash);
 const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await import("./csp-policy.mts");
 // The site's other pages that work offline once they were opened (web/sw.js), each with its scripts: the Agents page,
 // with the notebook it opens beside a chat, and the whiteboard; and the LaTeX editor, which starts in the notebook
-// page, by its first script.
+// page, by its first script, with the page of its own it has in a pane.
 // (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
 const PAGES: Record<string, string[]> = {
   "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^agents-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
   "board/": ["board/board.js"],
-  ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort() } : {}),
+  ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": [...readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort(), "tex-frame/"] } : {}),
 };
 const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY, ...Object.entries(PAGES).flatMap(([p, files]) => [...files, p])].map((p) => {
   const file = p === "./" ? "index.html" : p.endsWith("/") ? p + "index.html" : p.split("?")[0];

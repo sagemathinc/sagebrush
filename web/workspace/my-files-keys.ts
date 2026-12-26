@@ -161,7 +161,13 @@ export class DriveKeys implements MyFilesKeys {
     const sizes = new Map<string, number>();
     return {
       label: "My files",
-      async readInParts(path, part) { part(new Uint8Array(0), sizes.get(path) ?? 0); const b = await repo.read(snap!, path.slice(1), fetch); part(b, b.length); },
+      // (stopped: nothing more is read, and what comes of a read under way is dropped)
+      async readInParts(path, part, o = {}) {
+        const on = <T>(x: T): T => { if (o.signal?.aborted) throw Object.assign(new Error("stopped"), { code: "stopped" }); return x; };
+        part(on(new Uint8Array(0)), sizes.get(path) ?? 0);
+        const b = await repo.read(snap!, path.slice(1), async (key, range) => on(await fetch(on(key), range)));
+        part(on(b), b.length);
+      },
       async walk(dir, max, o = {}) {
         const out: FolderWalk = { files: [], folders: [], bytes: 0, left: { links: 0, others: 0, first: [] } }, todo = [dir === "/" ? "" : dir.slice(1)];
         for (let d; snap && (d = todo.shift()) !== undefined; ) {

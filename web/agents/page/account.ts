@@ -20,6 +20,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   const read = () => {
     const m = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers });
     const off = onMyFiles(() => m.look(browsersLook()));
+    now = { destroy: () => { off(); m.destroy(); } };
     m.look(browsersLook());
     now = { destroy: () => { off(); m.destroy(); } };
     void m.ready.then((a) => {

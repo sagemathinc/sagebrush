@@ -2,7 +2,8 @@
 // folder's volume, password and place over its own encrypted connection (drive.access), and it's kept here so the copy
 // opens while that host is off. In IndexedDB, sealed with an AES-GCM key made here that page scripts can use but never
 // read (`extractable: false`, as the device key: device-key.ts says what that is worth). Gone with the host, and at a
-// sign-out (sign-out.ts deletes the database). Anything that fails here only means the copy doesn't open.
+// sign-out (sign-out.ts deletes the database). A copy opened with the account's keys instead (copy-keys.ts) leaves only how
+// new it was here (`mark`), so that an older one is known for what it is on a later visit too. Anything that fails here only means the copy doesn't open.
 import { deleteDb, HOST_COPIES_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 export type CopyAccess = {
@@ -14,6 +15,8 @@ export type CopyAccess = {
   /** …and that version's own time, inside it (an older host doesn't say): a site can put any number on an older one */
   at?: number;
 };
+/** Of a copy that was opened here without its host's word: which, how new, and what the host was called. */
+export type Mark = { volume: string; generation: number; at: number; name: string };
 type Row = { host: string; iv: Uint8Array; sealed: ArrayBuffer };
 export type AccessStore = {
   get(host: string): Promise<CopyAccess | null>;
@@ -21,10 +24,14 @@ export type AccessStore = {
   /** a version of this copy was seen: kept if it's newer, and only while it's still this copy that's kept */
   saw(host: string, a: CopyAccess): Promise<void>;
   drop(host: string): Promise<void>;
-  /** only these hosts' are kept */
+  /** the newest that was seen here of a host's copy opened with the account's keys */
+  marked(host: string): Promise<Mark | null>;
+  mark(host: string, m: Mark): Promise<void>;
+  /** only these hosts' are kept (and the marks) */
   keepOnly(hosts: Set<string>): Promise<void>;
 };
-const ALG = "AES-GCM";
+const ALG = "AES-GCM", MARK = "seen:";
+const isMark = (m: any): m is Mark => !!m && typeof m.volume === "string" && typeof m.name === "string" && Number.isSafeInteger(m.generation) && Number.isSafeInteger(m.at);
 const whole = (a: any): a is CopyAccess => !!a && [a.volume, a.password, a.folder, a.home].every((x) => typeof x === "string" && x) && Number.isSafeInteger(a.generation) && (a.at === undefined || Number.isSafeInteger(a.at));
 
 export function accessStore(name = HOST_COPIES_DB): AccessStore {
@@ -52,17 +59,22 @@ export function accessStore(name = HOST_COPIES_DB): AccessStore {
   };
   // (whose row it is goes into the seal: one host's is never read as another's)
   const of = (host: string) => new TextEncoder().encode(host);
-  const read = async (host: string): Promise<{ a: CopyAccess; iv: Uint8Array; key: CryptoKey } | null> => {
+  const read = async <T = CopyAccess>(host: string, ok: (a: any) => boolean = whole): Promise<{ a: T; iv: Uint8Array; key: CryptoKey } | null> => {
     try {
       const row = await run("readonly", (r) => r.get(host) as IDBRequest<Row | undefined>), key = row && (await theKey());
       if (!row || !key) return null;
       const a = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: ALG, iv: row.iv as BufferSource, additionalData: of(host) }, key, row.sealed)));
-      return whole(a) ? { a, iv: row.iv, key } : null;
+      return ok(a) ? { a, iv: row.iv, key } : null;
     } catch { return null; }
   };
-  const seal = async (host: string, a: CopyAccess, key: CryptoKey): Promise<Row> => {
+  const seal = async (host: string, a: CopyAccess | Mark, key: CryptoKey): Promise<Row> => {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     return { host, iv, sealed: await crypto.subtle.encrypt({ name: ALG, iv, additionalData: of(host) }, key, new TextEncoder().encode(JSON.stringify(a))) };
+  };
+  /** the marks taken back, and all of it where there's no host */
+  const unmark = async () => {
+    for (const h of await run("readonly", (r) => r.getAllKeys()).catch(() => [])) if (String(h).startsWith(MARK)) await run("readwrite", (r) => r.delete(h));
+    if (paired()?.size === 0) await deleteDb(name);
   };
   return {
     get: async (host) => (await read(host))?.a ?? null,
@@ -95,12 +107,26 @@ export function accessStore(name = HOST_COPIES_DB): AccessStore {
         if (done) return;
       }
     },
-    async drop(host) { await run("readwrite", (r) => r.delete(host)); },
+    async drop(host) { await run("readwrite", (r) => r.delete(host)); await run("readwrite", (r) => r.delete(MARK + host)); },
+    marked: async (host) => (await read<Mark>(MARK + host, isMark))?.a ?? null,
+    async mark(host, m) {
+      // (signed out meanwhile: nothing is kept after it)
+      const epoch = linkEpoch(), was = (await read<Mark>(MARK + host, isMark))?.a;
+      if (was && was.at >= m.at && was.volume === m.volume && was.generation >= m.generation && was.name === m.name) return;
+      const row = await seal(MARK + host, { ...m, at: Math.max(m.at, was?.at ?? -Infinity) }, await makeKey());
+      if (linkEpoch() !== epoch) { if (paired()?.size === 0) await deleteDb(name); return; }
+      await run("readwrite", (r) => r.put(row));
+      undoOnForget(() => void unmark());
+    },
     async keepOnly(hosts) {
       // (an empty list only if that's what is written: one that can't be read forgets nothing)
       if (!hosts.size && !paired()) return;
-      if (!hosts.size) return void (await deleteDb(name));
-      try { for (const h of await run("readonly", (r) => r.getAllKeys())) if (!hosts.has(String(h))) await run("readwrite", (r) => r.delete(h)); } catch {}
+      // (none, and nothing of any: no database is made to look)
+      const there = hosts.size ? null : await indexedDB.databases?.();
+      if (there && !there.some((d) => d.name === name)) return;
+      const all = await run("readonly", (r) => r.getAllKeys()).catch(() => []);
+      if (!hosts.size && !all.some((h) => String(h).startsWith(MARK))) return void (await deleteDb(name));
+      try { for (const h of all) if (!hosts.has(String(h)) && !String(h).startsWith(MARK)) await run("readwrite", (r) => r.delete(h)); } catch {}
     },
   };
 }

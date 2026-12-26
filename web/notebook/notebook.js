@@ -2090,7 +2090,11 @@ export function createNotebook(root, opts = {}) {
   // A code cell's last run time, kept in the document (for the estimates of
   // stale cells, and the time limit's choices, after a reload): two
   // significant digits, changed only when it changes noticeably (a rerun
-  // taking about as long leaves the document as it was).
+  // taking about as long leaves the document as it was). `cell.timed`: the
+  // code it is of. A cell edited since is saved without it where the page asks
+  // for that (opts.timesOfCode: a notebook that is a file, web/agents/place-notebook.ts),
+  // so the file says whether the code in it was run.
+  const timeOf = (cell) => (opts.timesOfCode && cell.timed !== cell.ta.value ? null : cell.ms ?? null);
   function rememberTime(cell, ms) {
     const r = ms < 10 ? Math.round(ms) : Number(ms.toPrecision(2));
     if (cell.ms == null || Math.abs(r - cell.ms) > Math.max(50, cell.ms / 4)) cell.ms = r;
@@ -2304,7 +2308,7 @@ export function createNotebook(root, opts = {}) {
     // doesn't reach keeps its saved outputs and execution count)
     const grouped = typeof extra?.stopGroup === "string";
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
-    const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText;
+    const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
     if (!viaWave && !grouped && !keep) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
@@ -2312,7 +2316,7 @@ export function createNotebook(root, opts = {}) {
     // input that produced this code, even if the editor has changed since submission.
     const registered = scoped && runK.reactive?.registration(cell.id);
     const source = registered?.code === code ? registered.source : code;
-    cell.ranText = source;
+    cell.ranText = cell.timed = source;
     // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
     // reactive notebook or a remote wave, whose runs the engine plans)
     if (!code.trim() && !reactive() && !viaWave) {
@@ -2489,6 +2493,7 @@ export function createNotebook(root, opts = {}) {
         kernel?.ended?.set(cell.id, ending(info));
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
+        cell.timed = source;
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
         if (rFailed(info)) setFailed(cell, true);
         // (a fallback runtime says how the run ended: its stderr is also R's messages and Python's warnings, not errors)
@@ -2524,6 +2529,7 @@ export function createNotebook(root, opts = {}) {
         if (grouped && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
           cell.ranText = ranBefore;
+          cell.timed = timedBefore;
           // (GNU R: a cell above it ran again, so its output may be out of date: stale, as done says of the cells below)
           if (runMode === "gnur" && cell.el.isConnected) {
             markStale(cell);
@@ -4403,7 +4409,7 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
-            : { id: c.id, ...(held(c) ? keptResult(c) : resultOf(c)), ...(c.ms != null ? { ms: c.ms } : {}) }),
+            : { id: c.id, ...(held(c) ? keptResult(c) : resultOf(c)), ...(timeOf(c) !== null ? { ms: c.ms } : {}) }),
         ...((metadata) => (metadata ? { metadata } : {}))(c.type === "code" && held(c) ? keptMetadata(c) : c.metadata),
       }))),
     };
@@ -4830,7 +4836,7 @@ export function createNotebook(root, opts = {}) {
       renderMd(cell);
     } else {
       loadOutputs(cell.out, c.outputs);
-      cell.ranText = cell.ta.value;
+      cell.ranText = cell.timed = cell.ta.value;
       if (c.n != null) setPrompt(cell, `[${c.n}]`);
       cell.ms = typeof c.ms === "number" && c.ms >= 0 ? c.ms : null;
       // (and one this interpreter's scheduler left stale while the notebook wasn't shown: a run it stopped then)
@@ -4961,6 +4967,7 @@ export function createNotebook(root, opts = {}) {
     const place = r.executed?.numbered && c.position == null ? cells().filter((x) => x.type === "code").indexOf(c) + 1 : r.n;
     setPrompt(c, `[${place}]`);
     if (!r.interrupted) rememberTime(c, r.ms);
+    c.timed = c.ta.value;
     freshen(c);
     c.time.textContent = `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
     // Another GNU R run or the scheduler may have invalidated this parked result.
@@ -5112,12 +5119,15 @@ export function createNotebook(root, opts = {}) {
       // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
       // synced copy that no longer has the one both had)
       if (c.type === "code") {
-        const lt = c.ms ?? null, rt = typeof rc.ms === "number" && rc.ms >= 0 ? rc.ms : null;
+        const lt = timeOf(c), rt = typeof rc.ms === "number" && rc.ms >= 0 ? rc.ms : null, code = (rc.code ?? "").replace(/\r\n?/g, "\n");
+        // (the same time on both: of the code there, unless only this side changed it)
+        if (rt !== null && lt === rt && (L === code || b?.code !== rc.code)) c.timed = code;
         if (lt !== rt) {
           if (rt === null && (keepLocal ? b?.ms === lt : rc.ms === null)) c.ms = null;
           else if (rt === null || (b && b.ms === rt)) dirty = true;
           else {
             c.ms = rt;
+            c.timed = code;
             kernel?.reactive?.times.set(c.id, rt);
           }
         }

@@ -32,6 +32,7 @@ globalThis.indexedDB = {
     if (fresh) r.onupgradeneeded?.();
     r.onsuccess?.();
   }),
+  databases: async () => [...dbs.keys()].map((name) => ({ name })),
   deleteDatabase: (name) => later(async (r) => { dbs.delete(name); r.onsuccess?.(); }),
 };
 const kv = new Map();
@@ -89,11 +90,12 @@ paired("a"); log.puts = 0;
 { const p = S.put("a", ONE), f = forgetHosts(); await p; await f; await tick(); }
 ok(log.puts === 0 && !dbs.has(HOST_COPIES_DB), "the hosts forgotten before it's written: it never is", [log.puts, [...dbs.keys()]]);
 paired("a"); n = 0;
-// (opened for the key, to make one, for the key again, and to write the row: all of it deleted just before that)
+// (opened for the key, to make one, for the key again, and to write the row: all of it deleted just before that; and once
+//  more, to see whether anything but that row is there)
 opened = async () => { if (++n === 4) await forgetHosts(); };
 await S.put("a", ONE);
 opened = null; await tick();
-ok(n === 4 && log.puts === 1 && !dbs.has(HOST_COPIES_DB), "…as it's written: gone again", [n, [...dbs.keys()]]);
+ok(n === 5 && log.puts === 1 && !dbs.has(HOST_COPIES_DB), "…as it's written: gone again", [n, [...dbs.keys()]]);
 // (the host's answer came before the hosts were forgotten, and keeping it begins after: whatever this tab counts)
 paired("a"); await S.put("a", ONE); await forgetHosts(); log.puts = 0;
 const whole = !dbs.has(HOST_COPIES_DB);
@@ -111,5 +113,26 @@ const tab = new BroadcastChannel(FORGET_CHANNEL);
 paired("b"); tab.postMessage("forget 1"); await sleep(1500);
 ok((await S.get("a")) === null && (await S.get("b")) !== null, "another tab forgot the hosts: what this one kept late is taken back, but a host's paired since", [...rows().keys()]);
 tab.close();
+
+// ---- how new a copy was that was opened without its host
+const M = { volume: "v1", generation: 4, at: 400, name: "lab box" };
+paired(); await S.keepOnly(new Set());
+await S.mark("z", M);
+await S.keepOnly(new Set());
+ok(J(await S.marked("z")) === J(M) && (await S.get("z")) === null && (await S.marked("a")) === null, "a mark stays with no host here, and opens nothing", await S.marked("z"));
+const sealedMark = Buffer.from(rows().get("seen:z").sealed).toString("latin1");
+ok(!sealedMark.includes("lab box"), "…and is sealed as the others");
+await S.mark("z", { ...M, at: 300, generation: 3 }); const m1 = (await S.marked("z")).at;
+await S.mark("z", { ...M, volume: "v2", at: 200, generation: 1 }); const m2 = await S.marked("z");
+ok(m1 === 400 && m2.at === 400 && m2.volume === "v2", "its time never goes back, for another copy of that host's either", [m1, m2]);
+paired("a"); await S.put("a", ONE); await S.keepOnly(new Set(["a"]));
+ok((await S.marked("z")) !== null, "the others' hosts gone or not, it stays");
+await S.drop("z");
+ok((await S.marked("z")) === null, "the copy deleted: gone");
+await S.mark("z", M); await forgetHosts(); await tick();
+ok(!dbs.has(HOST_COPIES_DB), "signed out: all of it goes, the marks too", [...dbs.keys()]);
+paired("a"); log.puts = 0; n = 0;
+{ const p = S.mark("z", M), f = forgetHosts(); await p; await f; await tick(); }
+ok(!dbs.has(HOST_COPIES_DB) || !rows().size, "forgotten as it's written: not kept", [...dbs.keys()]);
 done();
 process.exit(process.exitCode ?? 0);

@@ -57,7 +57,7 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
 {
   const id = (c) => c.repeat(16).slice(0, 16), open = (dir, more = {}) => {
     const chats = new Map(), sent = [];
-    const host = { get: (c) => (chats.get(c) ? { meta: { title: `T ${c[0]}` } } : null), exists: (c) => chats.has(c), send: (c, m) => { sent.push({ c, ...m }); return "sent"; }, messageState: () => null, took: () => false };
+    const host = { get: (c) => (chats.get(c) ? { meta: { title: `T ${c[0]}` } } : null), titleOf: (c) => `T ${c[0]}`, exists: (c) => chats.has(c), send: (c, m) => { sent.push({ c, ...m }); return "sent"; }, messageState: () => null, took: () => false };
     for (const c of "abcdef") chats.set(id(c), true);
     mkdirSync(join(home, dir), { recursive: true });
     const M = openMessages({ dir: join(home, dir), chats: host, retryMs: 3_600_000, ...more });

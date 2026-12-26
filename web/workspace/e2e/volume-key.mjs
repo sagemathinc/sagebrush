@@ -14,6 +14,11 @@
 // device that opens a wrap checks what it opened against it, so a wrap of another key (a buggy client's, or a
 // compromised device's) is caught by the devices themselves, whatever the server stores.
 //
+// A host's folder saved in Cloud (host/docs/drive.md) is a volume of the store's own, named as HOST_VOLUME_ID says; what
+// is sealed for it in MK's place is what opens that copy, in 64 bytes of a form of its own (host-secret.ts). The two
+// kinds of names have nothing in common, and a name is in the context: what is sealed for a host's copy, which its host
+// knows too, never opens as the key of a volume the person's browsers write to.
+//
 // The server never sees MK and can't open a wrap. What it checks is who stores one: a PUT carries an Ed25519
 // signature, by a device current in the account's key chain, over the bytes below (the sealed-op pattern,
 // sealed-op.mjs). They cover every column the device sends and the chain's generation, so a session alone can't store one, and a signature for one
@@ -27,6 +32,10 @@ export const VOLUME_KEY_PUT_DOMAIN = "sagebrush.e2e.volume-key-row.put.v1\n";
 export const VOLUME_KEY_COMMIT_LABEL = "sagebrush.e2e.volume.key-commit.v1";
 /** a volume's id: 26 lowercase base32 characters, random */
 export const VOLUME_ID = /^[a-z2-7]{26}$/;
+/** …and that of a host's saved folder, as the store gives it (web/cloud/store) */
+export const HOST_VOLUME_ID = /^v_[a-z2-7]{22}$/;
+/** either: what a key is stored for */
+export const KEYED_VOLUME_ID = /^(?:[a-z2-7]{26}|v_[a-z2-7]{22})$/;
 /** The one key generation there is. Another can't be accepted before a signed chain entry names it: until then a device
  * has no way to tell a new generation from one the server made up. */
 export const VOLUME_KEY_GENERATION = 1;

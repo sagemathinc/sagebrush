@@ -4,6 +4,8 @@
 // account's command-line devices, so a page without them carries none of this code.
 export { begunHere, DeviceKeys, DeviceKeysError, forgetKeys, resetDevice, startOverEnrollment } from "./e2e/device-keys";
 export { openAll, sealAgain, unfinished, VolumeKeys, waitsForRemoval } from "./e2e/volume-keys";
+export { HOST_VOLUME_ID } from "./e2e/volume-key.mjs";
+export { hostSecret, openHostSecret } from "./e2e/host-secret";
 export { mintDocCek, unwrapDocCek } from "./e2e/doc-cek";
 export { sealOps, sopsItem, envHashOf, verifyRow, PULL_START, SealedHalt, sealFile, openFile, sealedSize } from "./sync-seal";
 export { openSignOutEverywhere } from "./sign-out-everywhere";

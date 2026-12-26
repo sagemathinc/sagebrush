@@ -840,14 +840,12 @@ export function createFiles(hooks: TreeHooks) {
     // (a name being typed: not redrawn under the typing; its end redraws)
     if (root.querySelector(TYPING) && editing) { pending = false; return; }
     syncHosts();
-    const were = rows, had = indexOfKey(focusKey);
+    const were = rows, had = indexOfKey(focusKey), held = !!focusKey;
     rows = buildRows();
     keyIndex = null;
     followRows();
-    // (what's selected is what's shown selected: a row gone from the tree is no longer in it)
-    for (const key of [...selected]) if (indexOfKey(key) < 0) selected.delete(key);
     // (the focused row gone, deleted or moved: the next one beside it has the focus, or the one above, never the list's top)
-    if (focusKey && indexOfKey(focusKey) < 0) {
+    if (held && !focusKey) {
       const g = were[had], stays = (r: Row) => r.kind !== "note" && r.kind !== "slot" && indexOfKey(r.key) >= 0;
       focusKey = (g && (were.slice(had + 1).find((r) => r.place === g.place && parentOf(r.path) === parentOf(g.path) && stays(r)) ?? were.slice(0, had).findLast(stays)))?.key ?? null;
     }

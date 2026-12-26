@@ -11,17 +11,20 @@
 //     them). So a file that was moved is in every version, also when another has its old name by now.
 //   - What can't be read, or is too big, keeps what was saved of it; when it has another name now (known by which file it
 //     is), under the old one. Where the list doesn't say which one it was, what's gone and may be it is kept.
+//   - A folder's list has room for so many (walk.ts LIST_MAX). While what's gone is still in it, what's new may not fit: it
+//     waits for the next save, and is kept under the name it had.
 //   - A file written so lately that a second write could have the same time isn't trusted: it's read again next time.
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Change, Core, Repo, Snapshot } from "../../../web/workspace/cloud-core.ts";
 import { under } from "../files/place.ts";
+import { openAbout, sealAbout, type About } from "./about.ts";
 import { CACHED } from "./cached.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
 import type { VolumeStore } from "./s3.ts";
 import { settings } from "./settings.ts";
-import { FILE_MAX, idOf, walk, type Found, type Left, type Rules } from "./walk.ts";
+import { FILE_MAX, fileEntry, folderEntry, idOf, LIST_MAX, walk, type Found, type Left, type Rules } from "./walk.ts";
 
 export const STEP_BYTES = 32 << 20, STEP_FILES = 2000;
 /** HEAD's index list is written again as few files past this many. */
@@ -35,12 +38,13 @@ const TIED_MAX = 2 * FILE_MAX, TIED_FILES = 100;
 const SAVE_MS = 24 * 3600_000;
 const HEX = /^[0-9a-f]{64}$/, dec = new TextDecoder(), enc = new TextEncoder();
 
-export type Head = { snapshot: string; generation: number; host: string; time: number; index: string[] };
+/** (`about`: what the copy is of, sealed: about.ts) */
+export type Head = { snapshot: string; generation: number; host: string; time: number; index: string[]; about?: string };
 export function parseHead(b: Uint8Array): Head {
   let h: Head;
   try { h = JSON.parse(dec.decode(b)); } catch { throw new SaveError("broken", "the saved copy's HEAD can't be read"); }
   if (!h || !HEX.test(h.snapshot) || !Number.isSafeInteger(h.generation) || h.generation < 1 || !Array.isArray(h.index) || !h.index.every((i) => typeof i === "string" && HEX.test(i))) throw new SaveError("broken", "the saved copy's HEAD can't be read");
-  return { snapshot: h.snapshot, generation: h.generation, host: String(h.host ?? ""), time: Number(h.time) || 0, index: h.index };
+  return { snapshot: h.snapshot, generation: h.generation, host: String(h.host ?? ""), time: Number(h.time) || 0, index: h.index, ...(typeof h.about === "string" ? { about: h.about } : {}) };
 }
 
 export type SaveCode = "gone" | "empty" | "many" | "other-host" | "moved" | "password" | "broken" | "room";
@@ -54,9 +58,11 @@ export type SaveJob = {
   state: string;
   /** an empty folder is meant: everything in it was removed on purpose */
   emptied?: boolean;
+  /** the host's name, the folder and the home folder, for a browser that has only what opens the copy */
+  about?: Pick<About, "name" | "folder" | "home">;
 };
 export type Saved = { snapshot: string | null; generation: number; time: number; /** the last version's own time, inside it: each one's is later than that of the one before */ at: number; files: number; bytes: number; left: Left; /** files that changed while they were read, or too lately to be sure: look again soon */ again: boolean; /** the folders walked, for the host's watch (null: more than FOLDERS_TOLD) */ folders: string[] | null; steps: number };
-export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; tied?: number; index?: number; cache?: number }; now?: () => number };
+export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; tied?: number; index?: number; cache?: number; list?: number }; now?: () => number };
 
 /** (id: walk.ts's; "" in a list made again from HEAD, which doesn't have it) */
 type Row = { size: number; mtime: number; ctime: number; id: string; mode: number };
@@ -204,7 +210,7 @@ function inOrder(tied: number, files: Found[], saved: Map<string, Row>, inWay: (
 }
 
 export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
-  const { store } = o, stepBytes = o.step?.bytes ?? STEP_BYTES, tied = o.step?.tied ?? TIED_MAX, now = o.now ?? Date.now;
+  const { store } = o, listMax = o.step?.list ?? LIST_MAX, stepBytes = o.step?.bytes ?? STEP_BYTES, tied = o.step?.tied ?? TIED_MAX, now = o.now ?? Date.now;
   // ---- what's there: the folder first (it costs nothing when it's gone)
   let realRoot: string;
   try { realRoot = realpathSync(job.folder); if (!statSync(realRoot).isDirectory()) throw 0; } catch { throw new SaveError("gone", "the folder isn't there"); }
@@ -212,7 +218,7 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
   if (settings(realRoot, job.rules.homes) || job.rules.never.some((n) => under(realRoot, n))) throw new SaveError("gone", "that folder is never saved");
   const found: Found[] = [];
   const folders: string[] = [], ids = new Map<string, string>();
-  const w = await walk(realRoot, job.rules, { file: (f) => found.push(f), folder: (d, rel, id) => { ids.set(rel, id); if (folders.length <= FOLDERS_TOLD) folders.push(d); } });
+  const w = await walk(realRoot, job.rules, { file: (f) => found.push(f), folder: (d, rel, id) => { ids.set(rel, id); if (folders.length <= FOLDERS_TOLD) folders.push(d); }, list: listMax });
   if (w.stopped) throw new SaveError("many", "the folder has too many files");
 
   mkdirSync(job.state, { recursive: true, mode: 0o700 });
@@ -256,6 +262,9 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
       db.transaction(() => { db.exec("DELETE FROM files; DELETE FROM head"); for (const [p, r] of rows) put.run(p, r.size, r.mtime, r.ctime, r.id, r.mode); if (head) at.run(head.snapshot); })();
     }
     const saved = new Map<string, Row>((db.query("SELECT * FROM files").all() as (Row & { path: string })[]).map((r) => [r.path, r]));
+
+    // (nothing of it can be saved, and nothing was: that's no copy)
+    if (!head && !found.length && w.left.full) throw new SaveError("many", "the folder has too many files right in it");
 
     // ---- what to do
     if (saved.size && !found.length && !w.unknown.size && !w.big.size && !job.emptied) throw new SaveError("empty", "the folder is empty now");
@@ -304,8 +313,9 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     tell();
 
     /** HEAD moved to these, from the version this save goes on from */
-    const moveHead = async (snapshot: string, index: string[]) => {
-      const h: Head = { snapshot, generation: (head?.generation ?? 0) + 1, host: job.host, time: Math.floor(now() / 1000), index };
+    const moveHead = async (snapshot: string, index: string[], at: number) => {
+      const generation = (head?.generation ?? 0) + 1;
+      const h: Head = { snapshot, generation, host: job.host, time: Math.floor(now() / 1000), index, ...(job.about ? { about: await sealAbout(job.password, { host: job.host, snapshot }, { ...job.about, generation, at }) } : {}) };
       let e: string | null = null, x: unknown = new SaveError("moved", "something else saved there meanwhile");
       try { e = await store.swap("HEAD", enc.encode(JSON.stringify(h)), etag); } catch (y) { x = y; }
       if (e === null) {
@@ -325,7 +335,7 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
       await repo.loadIndex(merged.map((m) => m.id), async (k) => { const m = merged.find((x) => k === `index/${x.id}`); if (!m) throw Object.assign(new Error("not there"), { status: 404 }); return m.bytes; });
       await repo.list(base!, "", fetch);
       for (const m of merged) { await store.create(`repo/index/${m.id}`, m.bytes); cache.put(`index/${m.id}`, m.bytes); }
-      await moveHead(head.snapshot, merged.map((m) => m.id));
+      await moveHead(head.snapshot, merged.map((m) => m.id), base!.time_ms);
     };
 
     const step = async (deletes: string[], writes: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[]) => {
@@ -339,7 +349,7 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
         // (the last data object has this step's trees, which the next one reads)
         const trees = s.objects.filter((b) => b.role === "data").at(-1);
         for (const b of s.objects) if (b.role !== "data" || b === trees) cache.put(b.key, b.bytes);
-        await moveHead(s.snapshot, s.index);
+        await moveHead(s.snapshot, s.index, next.time_ms);
         base = next;
         steps++;
       } else if (head) await repo.loadIndex(head.index, fetch);
@@ -362,6 +372,18 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     // (which folders these are, before anything from them is saved: a save that's stopped leaves that too)
     if (groups.length || goes.size) db.transaction(() => known([...ids].map(([d, id]) => [d, [id]])))();
 
+    // (how long each folder's list is as saved. What goes is taken out last, so it only grows till then)
+    const lists = new Map<string, number>([["", 0]]), name = (p: string) => p.slice(p.lastIndexOf("/") + 1), up = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
+    /** what a file adds to them: to its folder's, and a folder that isn't there yet to that of the one it's in */
+    const adds = (p: string, size: number, was?: number): [string, number][] => {
+      const out: [string, number][] = [[up(p), fileEntry(name(p), size) - (was === undefined ? 0 : fileEntry(name(p), was))]];
+      for (let d = up(p); !lists.has(d); d = up(d)) out.push([up(d), folderEntry(name(d))], [d, 0]);
+      return out;
+    };
+    const longer = (a: [string, number][]) => { for (const [d, n] of a) lists.set(d, (lists.get(d) ?? 0) + n); };
+    for (const [p, r] of saved) longer(adds(p, r.size));
+    const leaves = new Set(gone.map(up)), crowded = new Set<string>();
+
     let part: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[] = [], away: string[] = [], size = 0;
     let byId: Map<string, string[]> | null = null;
     /** the names gone from the folder that this file was saved under, or, where that isn't known, may have been: one of its
@@ -376,21 +398,33 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
       if (part.length && (size + all > stepBytes || part.length + g.length > stepFiles)) { await step(away, part); part = []; away = []; size = 0; }
       for (const f of g) {
         if (part.length && all > tied && size + f.size > tied) { await step(away, part); part = []; away = []; size = 0; }
-        const r = readFile(realRoot, realRoot, job.rules, f);
+        const more = adds(f.path, f.size, saved.get(f.path)?.size), over = more.find(([d, n]) => n > 0 && (lists.get(d) ?? 0) + n > listMax)?.[0];
+        if (over !== undefined && !crowded.has(over)) {
+          crowded.add(over);
+          // (with what goes now out of it, there's room next time; else it's as full as it can be)
+          if (leaves.has(over)) again = true; else { w.left.full++; if (w.left.names.length < 20) w.left.names.push({ path: over || ".", why: "full" }); }
+        }
+        if (over !== undefined && !leaves.has(over)) w.left.fullFiles++;
+        const r = over !== undefined ? "crowded" : readFile(realRoot, realRoot, job.rules, f);
         if (typeof r === "string") {
           // (what was saved of it under the name it had stays)
           const own = saved.get(f.path), itself = !!own && (own.id ? own.id === f.id : r === "big" || (own.size === f.size && own.mtime === Math.floor(f.mtimeMs)));
           if (!itself) for (const p of goneAs(f, r === "big")) if (room(p)) goes.delete(p);
-          if (r === "unreadable") { w.left.unreadable++; if (w.left.names.length < 20) w.left.names.push({ path: f.path, why: "unreadable" }); } else again = true;
+          if (r === "unreadable") { w.left.unreadable++; if (w.left.names.length < 20) w.left.names.push({ path: f.path, why: "unreadable" }); } else if (r !== "crowded") again = true;
           continue;
         }
-        part.push({ path: f.path, ...r }); size += r.bytes.length;
+        part.push({ path: f.path, ...r }); size += r.bytes.length; longer(more);
         if (late.has(f)) for (const p of inWay(f.path)) { goes.delete(p); away.push(p); }
       }
     }
     for (const rest = [...goes]; part.length || rest.length; part = [], away = []) await step([...away, ...rest.splice(0, STEP_FILES * 5)], part);
     // (an empty folder is saved as one)
     if (!head) await step([], []);
+    // (the host has another name, or the same files are in another folder now: said again)
+    if (job.about) {
+      const was = head!.about === undefined ? null : await openAbout(job.password, { host: job.host, snapshot: head!.snapshot }, head!.about);
+      if (!was || was.name !== job.about.name || was.folder !== job.about.folder || was.home !== job.about.home) await moveHead(head!.snapshot, head!.index, base!.time_ms);
+    }
     db.transaction(() => { db.exec("DELETE FROM dirs"); known([...ids].map(([d, id]) => [d, [id]])); known(held); })();
     const sum = db.query("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS b FROM files").get() as { n: number; b: number };
     return { snapshot: head!.snapshot, generation: head!.generation, time: now(), at: base!.time_ms, files: sum.n, bytes: sum.b, left: w.left, again, folders: folders.length > FOLDERS_TOLD ? null : folders, steps };
