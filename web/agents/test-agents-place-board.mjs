@@ -418,6 +418,15 @@ try {
   ok("PB-opening", await until(`getComputedStyle(${shown}?.querySelector(".frame-opening") ?? document.createElement("i")).opacity === "1"`, 5000), "a whiteboard slow to open says Opening…");
   await shot("5-opening");
   await send("Fetch.disable");
+  // (…once: its page, there before its script is, says nothing under it. This browser's board, whose page can be looked into)
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/board/board.js*" }] });
+  await ev(`(document.querySelector('#home [data-home="board"]').click(), true)`);
+  const own = `[...document.querySelectorAll("#artifacts iframe.board-frame")].find((f) => /embed=1/.test(f.src) && f.closest(".pane-host:not([hidden])"))`;
+  await until(`getComputedStyle(${own}.parentElement.querySelector(".frame-opening")).opacity === "1" && !!${own}.contentDocument.querySelector("#opening") && ${own}.contentDocument.readyState !== "loading"`, 15000);
+  const twice = await ev(`(() => { const o = ${own}.contentDocument.querySelector("#opening"); return [o.textContent, o.getClientRects().length]; })()`);
+  ok("PB-opening-once", twice[1] === 0, "…and says it once: not again in the frame under it", twice);
+  await shot("6-opening-own");
+  await send("Fetch.disable");
 
   ok("PB-exceptions", exceptions.length === 0, "no exceptions on the page", exceptions);
 } catch (e) { fails++; console.log("FAIL", e.stack ?? e); } finally {

@@ -100,6 +100,8 @@ the frame looks, not what it may do:
   document isn't changed by this;
 - a board without anything on it opens ready to be edited, if editing is
   granted;
+- it doesn't say "Opening…" itself: that's the host's to say, over the
+  frame, until `shown`;
 - it posts `shown` once the board is drawn (below), and asks the host for
   the engine's parts before it downloads them (see The engine's parts);
 - the files the board's code writes are named over the board, each with
