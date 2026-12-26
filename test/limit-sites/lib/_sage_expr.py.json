@@ -138,6 +138,11 @@
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
  },
+ "lib/_sage_expr.py :: _AlgebraicWire.image :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a number without radicals stays in the expression as itself: not a cap"
+ },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",

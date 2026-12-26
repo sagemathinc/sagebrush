@@ -2151,7 +2151,12 @@ class NumberFieldElement(_RationalValue):
 
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
-            return hash(self._c[0])
+            c = self._c[0]
+            if c.denominator != 1:
+                # (as the equal rational number, whose hash is Sage's)
+                from sage_all import Rational
+                return hash(Rational(c))
+            return hash(c)
         if _nf_embedded(self._K) or _cyclo_order(self._K) is not None:
             # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
             # zeta9^3 and zeta3 are equal with different hashes, audit B1356)

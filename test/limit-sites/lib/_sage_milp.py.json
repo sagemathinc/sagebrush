@@ -1,4 +1,9 @@
 {
+ "lib/_sage_milp.py ::  :: @_lru_cache(maxsize=1024) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "A cache of the numbers doubles stand for; refuses nothing."
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.__init__ :: raise NotImplementedError( #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -8,6 +13,11 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram._bound :: no = (TypeError, ValueError, ArithmeticError, NotImplementedError) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Which errors mean that a value is no number; the bound is then refused with a TypeError."
  },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: def add_constraint(self, linear_function, max=None, min=None, name=None, return_indices=False): #0": {
   "class": "none",
@@ -69,12 +79,22 @@
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
  },
- "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver=\"ppl\") is None: #0": {
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.show :: Maximization: #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Text printed in an example."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.show :: x_0 is an integer variable (min=0.0, max=1.0) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Text printed in an example."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver=\"ppl\", sizes=sizes) is None: #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a node cap on the integer feasibility probe after an unbounded relaxation; an unfinished probe reports 'unbounded or infeasible'"
  },
- "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000) #0": {
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, sizes=sizes) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a node cap on the integer feasibility probe after an unbounded relaxation; an unfinished probe keeps the 'unbounded or infeasible' status"
@@ -84,9 +104,19 @@
   "owner": "Sage kernel",
   "reason": "An extremum of a linear function over variable bounds."
  },
- "lib/_sage_milp.py :: _branch_and_bound :: def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver=\"highs\"): #0": {
+ "lib/_sage_milp.py :: _branch_and_bound :: def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver=\"highs\", sizes=None): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The solver name selects integrality checks. The existing search node limit is unchanged."
+ },
+ "lib/_sage_milp.py :: _presolve :: continue # (too large for this tolerance: _lp_doubles decides) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Leaves two values of a fixed variable to the exact comparison of _lp_doubles; refuses nothing."
+ },
+ "lib/_sage_milp.py :: _simple :: for s in (_F(\"%.9g\" % f), q.limit_denominator(max(1, largest))): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The simple number next to a double; refuses nothing."
  }
 }
