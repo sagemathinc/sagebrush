@@ -16,7 +16,7 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
 import { heldFolder } from "./folder.ts";
-import { type Commands, commandsNow, holdCommands } from "./left.ts";
+import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
@@ -270,7 +270,7 @@ export class ClaudeDriver {
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: new Map(), live: null, asks: new Asks(this.o.approve, chat) };
+    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat) };
     this.procs.set(chat, me);
     this.all.add(me);
     this.o.onProcess?.(p.pid, true);

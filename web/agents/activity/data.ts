@@ -20,7 +20,8 @@ export type Spec =
  *  replaces. */
 export type Proposal = { id: string; slot?: number; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };
 export type Held = { conversation: string; n: number; oldest: number; why: string };
-export type Budget = { limit: number; used: number; daily: number | null; formula: string };
+/** raised: how much of the limit was allowed for 24 hours (an older host doesn't say) */
+export type Budget = { limit: number; used: number; daily: number | null; raised?: number; formula: string };
 /** One computer's. */
 export type Host = {
   id: string; name: string; on: boolean;
