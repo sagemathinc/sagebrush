@@ -58,7 +58,7 @@ export { Fenced };
 const CURRENT = "sync:current";
 
 /** An op as the server takes it (design/sync-server.md §5.2's `ops` item). */
-export type WireOp = { dseq: number; t: number; by: string; op: string; path: string; to?: string; kind: Kind; ref?: string; fid?: string; parent?: string; sha256?: string; size?: number; base?: string ; releases?: { address: string; add: number }[]; document?: string; cekId?: string; keyEpoch?: number; wrappedCek?: string };
+export type WireOp = { dseq: number; t: number; by: string; op: string; path: string; to?: string; kind: Kind; ref?: string; fid?: string; parent?: string; sha256?: string; size?: number; base?: string; view?: number; releases?: { address: string; add: number }[]; document?: string; cekId?: string; keyEpoch?: number; wrappedCek?: string };
 /** An outbox record: its op, fixed when made, and its decision so far.  `lseq`: the local op it was made from;
  * `id`: the identity it is for (the index byIdent's key); `accepted`: the server's seq, once acked; `heldSeq`: a
  * successor's, the held write it carries (its ledger row is that one's, task #14); `resent`: it goes once more, the
@@ -135,7 +135,7 @@ const JOURNAL_PAGE = 100;
  * `made` first (`mine`: by this drain, at a name of its own), and what is in it follows; `placed`: it is where it was, for
  * what was in it and went to Trash before it.  `used`: something in it was sent, which may have brought it back.  `held`:
  * something in it waits for what had its name before.  `under`: the folder in Trash this one is in. */
-type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; made?: true; q?: string; mine?: true; placed?: true; held?: true; under?: string; used?: true; echo?: number };
+type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; view?: number; sent?: true; from?: string; bases?: string[]; made?: true; q?: string; mine?: true; placed?: true; held?: true; under?: string; used?: true; echo?: number };
 /** Beside the journal's records, while it drains: the queue ("t:q:<q>"), and what in it had a place ("t:at:<path>", in
  * order: each one's `q`, and its identity if it is a folder that was there). */
 type JQueued = { ns: string; id: string; of: string };
@@ -464,12 +464,18 @@ export class Outbox {
         if (!noted && !(holds && (await goneThere(id)))) return true;
         const ev = await entriesOf(tx), e = await ev.byIdent(id);
         if (!e || p.latest?.after === null || (e.kind === "file" && !e.sha256)) { putPending(tx, p, this.ns, st, at); return true; }
+        // (its bytes still to be downloaded: once they are.  Not to be had: it stays listed here, which says so)
+        if (e.kind === "file" && e.remote) {
+          if (e.fetch) return false;
+          putPending(tx, p, this.ns, st, at);
+          return true;
+        }
         // (in Trash with a folder another device put there, not having read of it: made again where it was, which brings that
         // folder back, as anything new in it does.  One the person here put there waits: sync-confirmed.ts trashedSince)
         let path = e.path, up = parentOf(path);
         if (within(path, TRASH)) {
           const top = await trashTop(ev, path);
-          if (!top?.trashed || (top.ident === id && noted) || (await removalWaits(top.ident!))) return false;
+          if (!top?.trashed || (await removalWaits(top.ident!))) return false;
           path = top.trashed.from + path.slice(top.path.length);
           if (top.ident === id) up = parentOf(path);
         }
@@ -510,6 +516,9 @@ export class Outbox {
         const op = wireOf(o, dseq);
         if (op) {
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
+          // (a deletion for good says what this device had read of the log by then, so that nothing newer goes with it on any
+          // device: sealed only, for the server of the readable sync knows no such field)
+          if (this.sealing && op.op === "forget" && o.view !== undefined && o.viewNs === this.ns) op.view = o.view;
           const r: OutboxRecord = { ns: this.ns, dseq, lseq: o.seq!, id, op };
           // (the same bytes again: nothing for the server to do, unless they never went up)
           // (sealed: a move, a removal and what brings one back say nothing of the file's contents, which the log has already,
@@ -920,7 +929,7 @@ export class Outbox {
         const mk = (op: string, path: string, more: Partial<WireOp> = {}): WireOp => ({ dseq: 0, t: now, by: "person", op, path, kind: jr.kind, ...ident, ...more });
         let under: string | undefined;
         if (jr.gone) {
-          if (live) ops.push(mk("forget", live.path!));
+          if (live) ops.push(mk("forget", live.path!, this.sealing && jr.view !== undefined ? { view: jr.view } : {}));
         } else if (top && stage === 1) {
           // (there already at that name: from a drain a rebuild cut short)
           const own = ownName(jr);

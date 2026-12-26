@@ -79,6 +79,8 @@ export type Pass = {
   /** the capture's records and journals were gone through to their end, set there and nowhere else (a build before this one
    * never sets it): only then is a position at "replay" one to go on from */
   whole?: true;
+  /** view: the cursor of the index it replaced, whose files are what the person sees till the view is done (api.ts syncView) */
+  shown?: number;
   W0?: number;
   W1?: number;
   /** a phase's durable position */
@@ -397,20 +399,31 @@ async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, 
   return (await serversOwn(tx, ns, id, st, n)) ? [] : undefined;
 }
 
+/** The least that this device had read of the log as the person here deleted something for good that is still to go up. */
+async function forgotAt(tx: IDBTransaction, ns: string): Promise<number | undefined> {
+  const sent = ((await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns], [ns, []])))) as OutboxRecord[]).map((r) => r.op?.view);
+  const since = ((await req(tx.objectStore(META).get(`sync:${ns}:scanned`))) as number | undefined) ?? 0;
+  const local = ((await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(since, true)))) as Op[]).map((o) => (o.op !== "dropVersions" && o.viewNs === ns ? o.view : undefined));
+  const all = [...sent, ...local].filter((v) => v !== undefined);
+  return all.length ? all.reduce((a, b) => Math.min(a, b)) : undefined;
+}
 /** `id`'s present state, and its folders', into journal `jp` (an identity already there is left: the walk's record
  * stands until the replay assigns it). */
-async function captureId(tx: IDBTransaction, ns: string, old: string | undefined, jp: string, id: string, kind: Entry["kind"], n: { requests: number }, back = false) {
+async function captureId(tx: IDBTransaction, ns: string, old: string | undefined, jp: string, id: string, kind: Entry["kind"], n: { requests: number; forgot?: Promise<number | undefined> }, back = false, view?: number) {
   const ev = await entriesOf(tx), j = tx.objectStore("adoptJournal");
   n.requests += 2;
   const had = (await req(j.get([jp, id]))) as JournalRecord | undefined;
   if (had) {
     if (back && !had.back && !had.gone) j.put({ ...had, back: true });
+    if (had.gone && view !== undefined) j.put({ ...had, view });
     return;
   }
   const e = await ev.byIdent(id);
   if (!e) {
     n.requests++;
-    j.put({ ns: jp, id, parent: "~gone", name: "", kind, trashed: false, gone: true } satisfies JournalRecord);
+    // (gone with a folder deleted for good here, whose own record says it: the least any of those still to go had read)
+    const said = view ?? (await (n.forgot ??= forgotAt(tx, ns)));
+    j.put({ ns: jp, id, parent: "~gone", name: "", kind, trashed: false, gone: true, ...(said !== undefined ? { view: said } : {}) } satisfies JournalRecord);
     return;
   }
   n.requests++;
@@ -485,7 +498,7 @@ export async function captureStep(w: Workspace, ns: string, gen: number, lease?:
         at.dseq = r.dseq;
         // (a release's or a key declaration's record is of no entry: nothing to capture; `retire` sees to it)
         if (isRelease(r) || isDocKey(r)) continue;
-        if (!kept.has(r.id)) await captureId(tx, ns, active, jp, r.id, r.op.kind, n, takenBack((p.backs ??= []), r.op));
+        if (!kept.has(r.id)) await captureId(tx, ns, active, jp, r.id, r.op.kind, n, takenBack((p.backs ??= []), r.op), r.op.view);
         p.captured = true;
       }
       if (recs.length === 0 || (recs.length < REBUILD.page && at.dseq === recs[recs.length - 1].dseq)) Object.assign(at, { step: "journals", key: "", dseq: undefined });
@@ -514,7 +527,7 @@ export async function captureStep(w: Workspace, ns: string, gen: number, lease?:
         if (isEcho(r.id) || isPlace(r.id) || r.sent) continue;
         const at0 = r.back && r.kind === "folder" ? await (await entriesOf(tx)).byIdent(r.id) : undefined;
         if (at0) (p.backs ??= []).push(at0.trashed?.from ?? at0.path);
-        await captureId(tx, ns, active, jp, r.id, r.kind, n, r.back);
+        await captureId(tx, ns, active, jp, r.id, r.kind, n, r.back, r.view);
         p.captured = true;
       }
       if (recs.length < REBUILD.page && (recs.length === 0 || last === recs[recs.length - 1].id)) {
@@ -559,7 +572,7 @@ export async function captureStep(w: Workspace, ns: string, gen: number, lease?:
         n.requests++;
         if (o.after === null) {
           known.set(id, undefined);
-          j.put({ ns: jp, id, parent: "~gone", name: "", kind: o.kind, trashed: false, gone: true } satisfies JournalRecord);
+          j.put({ ns: jp, id, parent: "~gone", name: "", kind: o.kind, trashed: false, gone: true, ...(o.view !== undefined && o.viewNs === ns ? { view: o.view } : {}) } satisfies JournalRecord);
           continue;
         }
         const a = o.after!;
@@ -642,6 +655,7 @@ export async function done(w: Workspace, ns: string, gen: number, lease?: number
     }
     // (with it, its large forget's ledgers, if any (N6 §3): cleaned with their generation)
     meta.put([...clean, ...genRows(genPrefix(ns, old))], cleanKey(ns));
+    const shown = ((await req(meta.get(cursorKey(ns)))) as number | undefined) ?? 0;
     meta.put((await req(meta.get(passCursorKey(ns)))) ?? 0, cursorKey(ns));
     // (sealed: what the pass verified goes with its index and its cursor, and this device's envelope chain goes on from
     // its newest op in that log, whatever this device took to be the last.  None verified: a log with no sealed op)
@@ -657,7 +671,7 @@ export async function done(w: Workspace, ns: string, gen: number, lease?: number
     rechain(meta, ns, verified?.devices?.[ns.split(":")[2]]);
     await releaseAgain(meta, ns, ((await req(meta.get(passReleasesKey(ns)))) as ReleaseRefused[] | undefined) ?? []);
     meta.delete(passReleasesKey(ns));
-    const next: Pass = { ...p, phase: "view", at: { step: "gone", key: "" } };
+    const next: Pass = { ...p, shown, phase: "view", at: { step: "gone", key: "" } };
     if (p.captured) {
       // (the local ops past the old watermark go up through this journal, not as records of their own: their ledger
       // answer is the rebuild's, task #14 delta 1 r2)
@@ -676,7 +690,7 @@ export async function done(w: Workspace, ns: string, gen: number, lease?: number
 
 // ---- view
 
-type Look = { id: string; gone?: true; lastPath?: string; by?: number; over?: string; since?: string[]; unsure?: true };
+type Look = { id: string; gone?: true; lastPath?: string; by?: number; over?: string; since?: string[]; unsure?: true; own?: true };
 /** The entries after identity `at` in their order (at most REBUILD.goneLook), and what the index has of each: as far as both
  * were read (`to`, undefined with none left). */
 async function lookOn(tx: IDBTransaction, gp: string, at: string): Promise<{ here: Map<string, Entry>; rows: Map<string, Look>; to?: string }> {
@@ -713,6 +727,8 @@ async function goneStep(w: Workspace, tx: IDBTransaction, ns: string, p: Pass, c
   };
   const brought = async (id: string) => {
     const r = look.get(id)!;
+    // (a deletion of this device's own: what is still here in place isn't what the person deleted)
+    if (r.own) return true;
     for (let d = r.lastPath!; d !== "/" && d !== TRASH; d = parentOf(d)) if (await isBack(r.by, d)) return true;
     return false;
   };
@@ -730,8 +746,8 @@ async function goneStep(w: Workspace, tx: IDBTransaction, ns: string, p: Pass, c
   const ids = [...look.keys()], store = idbStore(tx, gp);
   await unnoteAgain(tx, ns, ids);
   await keepOvertaken(tx, ns, store, ids, [...back].map((fid) => ({ op: "restore", fid })), (_was, id) => {
-    const { over } = look.get(id)!, e = here.get(id)!;
-    return over !== undefined && (e.kind !== "file" || e.sha256 === over) ? true : "goes";
+    const { over, own } = look.get(id)!, e = here.get(id)!;
+    return own || (over !== undefined && (e.kind !== "file" || e.sha256 === over)) ? true : "goes";
   }, brought, (id) => { const e = here.get(id)!; return e.kind === "file" && !!e.sha256 && !!look.get(id)!.since?.includes(e.sha256); });
   // (what is made again, or has something of its own still to go, is left by the view, which looks for that)
   const v = ids.length ? await applyView({ w, tx, ns, store, journalNs: jp, cap, replacedBelow: p.serverNext, notEmpty: (id) => laterGone(meta, ns, id) }, ids) : { ops: [], gone: [] as Entry[] };

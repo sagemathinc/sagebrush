@@ -314,19 +314,22 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
 /** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
  *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
  *  or can't read what it has; then the person is asked too. */
-export const onlyHere = (): Promise<boolean | null> => within(new Promise<boolean | null>((done) => {
+export const onlyHere = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { from?: unknown; there?: unknown }[]) => l.some((x) => !x.from && !x.there));
+/** Whether this browser has any of what all the person's agents share. Null: as above. */
+export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.count(), (n: number) => n > 0);
+const ofCopy = <R, T>(nothing: T, ask: (s: IDBObjectStore) => IDBRequest<any>, say: (r: R) => T): Promise<T | null> => within(new Promise<T | null>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);
     let none = false;
     // (there is none: not made for this)
     r.onupgradeneeded = () => { none = true; r.transaction!.abort(); };
-    r.onerror = () => done(none ? false : null);
+    r.onerror = () => done(none ? nothing : null);
     r.onsuccess = () => {
-      const db = r.result, over = (x: boolean | null) => { db.close(); done(x); };
-      try { const l = db.transaction("records").objectStore("records").getAll(); l.onsuccess = () => over(l.result.some((x) => !x.from && !x.there)); l.onerror = () => over(null); } catch { over(null); }
+      const db = r.result, over = (x: T | null) => { db.close(); done(x); };
+      try { const l = ask(db.transaction("records").objectStore("records")); l.onsuccess = () => over(say(l.result)); l.onerror = () => over(null); } catch { over(null); }
     };
     // (a browser with no storage at all: nothing was ever kept in it)
-  } catch { done(false); }
+  } catch { done(nothing); }
 }), 3000, null);
 
 /** Of the global records only what no host has stays in this browser: true when that's done. */

@@ -1528,6 +1528,16 @@ try {
       await closeTab(q);
     }
     {
+      // (…and one that failed there and is tried once more, as this browser is bound: what held it is gone by then)
+      const q = await newTab("mf-49-again");
+      const r = await inSync(q, `await on(); const top = await folder("/gone"); m.configureD11({ planPage: 10, fails: 2 }); let steps = 0; m.REPLAY.cut = (at) => { if (at === "forget" && ++steps > 1) throw new Error("can't (test)"); };
+        const first = await said(page([{ op: "forget", path: "/gone", kind: "folder", fid: top }])), left = (await all("/")).length, was = await m.replayOf(ws, ns); m.REPLAY.cut = null; m.REPLAY.reload();
+        let go; const on1 = new Promise((r) => (go = r)), there = new Promise((r) => { m.REPLAY.before = async (p) => { if (p !== "again") return; r(true); await on1; }; }); const again = said(page([])); await there;
+        giveKey(${J(PASS)}); await boot({ device: "dev-o" }); await yes(); const r = await is(), mine = (await mf.heldFiles()).length; mf.stop(); go(); const run = await again; await sleep(300); return { first, phase: was?.phase, failed: !!was?.failed, left, r, held: mine, run, marker: !!(await m.replayOf(ws, ns)), after: (await all("/gone/")).length };`);
+      ok(r.phase === "forget" && r.failed && r.left > 0 && r.left < 24 && r.r.bound && r.held === r.left && r.after === r.left && !r.marker, `49: a deletion of that sync that failed, tried again there as this browser is bound: the ${r.left} files that were held are all there`, r);
+      await closeTab(q);
+    }
+    {
       // (another device deleted a large folder for good; that sync cut off as it takes it away here, 10 of its files gone)
       const p = await newTab("mf-49-forget");
       const was = await inSync(p, `await on(); const top = await folder("/gone"); m.configureD11({ planPage: 10 }); const at = stopAt("forget", 2); void page([{ op: "forget", path: "/gone", kind: "folder", fid: top }]).catch(() => {}); await at; await change("meta", (s) => s.put(m.PROTO_UNSEALED, "sync:proto")); return { left: (await all("/")).length, marker: (await m.replayOf(ws, ns))?.phase };`);

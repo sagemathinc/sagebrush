@@ -21,7 +21,7 @@ import { underLease, capNow, changedOff, notOver, pendingOf, putPending, sendsTe
 import { ledgerPage } from "./sync-refs";
 import { docKeyPage, type DocKeyVerdict } from "./sync-dockeys";
 import type { Entry, Op, SyncRenamed } from "./api";
-import type { Outcome, SyncEntry, SyncOp } from "./sync-reduce";
+import { lastOf, setLast, unreadBy, type Outcome, type SyncEntry, type SyncOp } from "./sync-reduce";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const META = "meta";
@@ -30,7 +30,7 @@ export const genPrefix = (ns: string, gen: number) => `${ns}#${gen}`;
 export const cursorKey = (ns: string) => `sync:${ns}:cursor`;
 export const genKey = (ns: string) => `sync:${ns}:indexGen`;
 
-type Row = SyncEntry & { ns: string; key: string; parentKey: string } | { ns: string; id: string; gone: true; lastPath: string; by?: number; over?: string; since?: string[]; unsure?: true };
+type Row = SyncEntry & { ns: string; key: string; parentKey: string } | { ns: string; id: string; gone: true; lastPath: string; by?: number; over?: string; unread?: true; own?: true; since?: string[]; unsure?: true };
 const entryOf = (r: Row): SyncEntry | undefined => {
   if ("gone" in r) return undefined;
   const { ns: _ns, key: _k, parentKey: _p, ...e } = r;
@@ -53,7 +53,7 @@ const entryOf = (r: Row): SyncEntry | undefined => {
 export type CRecord = {
   rid: string;
   gen: string;
-  op: { seq: number; t: number };
+  op: { seq: number; t: number; op?: string; device?: string; view?: number };
   published: boolean;
   /** the folders the op may relocate (hidden), as they were */
   cands: Hidden[];
@@ -131,6 +131,10 @@ export function idbStore(tx: IDBTransaction, prefix: string, stats?: { reads: nu
     async goneBy(id) {
       const r = (await req(st.get([prefix, id]))) as Row | undefined;
       return r && "gone" in r ? r.by : undefined;
+    },
+    async goneUnread(id) {
+      const r = (await req(st.get([prefix, id]))) as Row | undefined;
+      return r && "gone" in r && r.unread ? r.over : undefined;
     },
     async folder(folderKey) {
       // (a listing is at most the workspace's 10,000 per folder: one request; the batch is the listing the partial
@@ -253,17 +257,21 @@ export async function drainConfirmed(w: Workspace, gen: string): Promise<"none" 
             // (N6: each row made gone, with its ledger row, in this transaction)
             for (const row of rows) {
               // (in place as it was deleted, by whom isn't known here: a rebuild's view keeps it (goneStep))
-              st.put({ ns: gen, id: row.id, gone: true, lastPath: row.path, by: rec.op.seq, ...(within(maps[0].from, TRASH) ? {} : { unsure: true as const }) });
+              st.put({ ns: gen, id: row.id, gone: true, lastPath: row.path, by: rec.op.seq, ...(within(maps[0].from, TRASH) ? {} : { unsure: true as const }), ...(unreadBy(row, rec.op) ? { over: row.sha256 ?? "", unread: true as const } : {}), ...(rec.op.device === w.device ? { own: true as const } : {}) });
               st.put({ ns: ledgerNs(gen), id: ledgerId(row.path, row.id) });
               await breathe();
             }
             if (rec.fails) meta.put({ ...rec, fails: 0 } satisfies CRecord, crecordKey(gen));
             return "more";
           }
+          // (as the reducer has it for those of a smaller one: each folder's own row is there already)
+          const { op, seq, device } = rec.op, tops = new Map<string, SyncEntry | undefined>();
+          if (device !== undefined) for (const m of maps) tops.set(m.top, (await req(st.get([gen, m.top]))) as SyncEntry | undefined);
           for (const row of rows) {
             const { ns: _n, key: _k, parentKey: _p, ...e } = row;
             const o = ownerOf(maps, e.path)!;
             const n = projectRow(rec, e as SyncEntry, o);
+            if (device !== undefined) setLast(n, lastOf(n, tops.get(o.top), { op, seq, device }));
             st.put({ ...n, ns: gen, key: keyOf(n.path), parentKey: keyOf(parentOf(n.path)) });
             await breathe();
           }
@@ -328,12 +336,12 @@ export const breather = (tx: IDBTransaction) => {
 };
 
 /** A page's rows written to one generation (in the page's transaction). */
-async function writeRows(tx: IDBTransaction, prefix: string, put: SyncEntry[], gone: [string, string][], drop: string[], by: number, over?: ReadonlyMap<string, string>) {
+async function writeRows(tx: IDBTransaction, prefix: string, put: SyncEntry[], gone: [string, string][], drop: string[], by: number, over?: ReadonlyMap<string, string>, unread?: ReadonlyMap<string, string>, own = false) {
   const st = tx.objectStore("syncIndex"), breathe = breather(tx);
   for (const e of put) { st.put({ ...e, ns: prefix, key: keyOf(e.path), parentKey: keyOf(parentOf(e.path)) }); await breathe(); }
   // (`by`: the deletion.  Two things can have had one path in Trash, one after the other; never as one page of deletions
   // took them)
-  for (const [id, lastPath] of gone) { st.put({ ns: prefix, id, gone: true, lastPath, by, ...(over?.has(id) ? { over: over.get(id)! } : {}) }); await breathe(); }
+  for (const [id, lastPath] of gone) { st.put({ ns: prefix, id, gone: true, lastPath, by, ...(over?.has(id) ? { over: over.get(id)! } : {}), ...(unread?.has(id) ? { over: unread.get(id)!, unread: true as const } : {}), ...(own ? { own: true as const } : {}) }); await breathe(); }
   for (const id of drop) { st.delete([prefix, id]); await breathe(); }
 }
 
@@ -388,13 +396,15 @@ export async function applyOps(
         // (a large op first in its page: its record made, unless this op's is there, and its preflight next)
         if (!rec || rec.op.seq !== ops[at].seq) {
           const op = ops[at];
-          meta.put({ rid: hex(8), gen: prefix, op: { seq: op.seq, t: op.t }, published: false, cands: page.large.cands.map((c) => ({ id: c.id, fromPath: c.path, fromKey: keyOf(c.path) })), pre: { ci: 0, max: {} }, fails: 0, at: Date.now() } satisfies CRecord, crecordKey(prefix));
+          meta.put({ rid: hex(8), gen: prefix, op: { seq: op.seq, t: op.t, op: op.op, device: op.device, ...(op.view !== undefined ? { view: op.view } : {}) }, published: false, cands: page.large.cands.map((c) => ({ id: c.id, fromPath: c.path, fromKey: keyOf(c.path) })), pre: { ci: 0, max: {} }, fails: 0, at: Date.now() } satisfies CRecord, crecordKey(prefix));
         }
         return "preflight" as const;
       }
       const { put, gone, drop } = rowsOf(page.base, page.changed);
       const taken = page.taken;
-      await writeRows(tx, prefix, put, gone, drop, ops[at + taken - 1].seq, opts.over && gone.length ? await overOf(idbStore(tx, prefix), w.device, ops.slice(at, at + taken), gone) : undefined);
+      // (what a deletion took though its device hadn't read of it, by the text it had: kept and made again, keepOvertaken)
+      const unread = new Map(gone.length ? page.outcomes.flatMap((o) => o.unread ?? []) : []);
+      await writeRows(tx, prefix, put, gone, drop, ops[at + taken - 1].seq, opts.over && gone.length ? await overOf(idbStore(tx, prefix), w.device, ops.slice(at, at + taken), gone) : undefined, unread, !!opts.over && !emptied(ops[at], w.device));
       cursor = ops[at + taken - 1].seq;
       meta.put(cursor, ck);
       let large: LargeApplied | undefined;
@@ -519,7 +529,7 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
           await madeAgain(tx, ns, idbStore(tx, prefix), changed);
           if (taken?.length && emptied(taken[0], w.device)) {
             await overtaken(tx, ns, idbStore(tx, prefix), w.device, taken, changed, comingAfter(ops, taken[taken.length - 1].seq, w.device));
-          }
+          } else if (taken?.some((o) => o.op === "forget")) await keepUnread(tx, ns, idbStore(tx, prefix), changed, comingAfter(ops, taken[taken.length - 1].seq, w.device));
           const coming = taken?.length ? comingAfter(ops, taken[taken.length - 1].seq, w.device) : [];
           const written = await writtenSince(tx, ns, taken ?? [], outcomes ?? []);
           written.push(...(await trashedSince(tx, ns, idbStore(tx, prefix), w.device, taken ?? [], coming)));
@@ -736,6 +746,8 @@ const WRITES: ReadonlySet<string> = new Set(["create", "write", "adopt"]);
  * brought back (`restoredHere`): each such one, what was in it there, wherever it is here by now and whatever was done to it
  * since (only a write that goes up speaks for itself: it comes back as its copy), and what is in it here.  Any other goes, a
  * move of this device's own still to go or not: at once, or once that is echoed (`goes`), for a move brings nothing back.
+ * And what was made, written or moved since the deletion's device had last read the log (`goneUnread`): the person who deleted
+ * it can't have seen that.  It stays wherever it is here, in Trash too, and is made again where it was.
  * What was in Trash with one brought back is what the same deletion took from under its path there: another thing deleted
  * before or since may have had that path too.
  * (A rebuild's, sync-rebuild.ts: "goes" for one that was in place, but goes too; `brought`, whether it, or what it was in
@@ -748,7 +760,7 @@ export async function keepOvertaken(tx: IDBTransaction, ns: string, store: Store
     if (within(was, TRASH)) inTrash.set(id, was);
     else {
       const y = inPlace(was, id);
-      if (y) ids.push(id);
+      if (y || (await store.goneUnread?.(id)) !== undefined) ids.push(id);
       if (y === "goes") goes.add(id);
     }
   }
@@ -783,15 +795,28 @@ export async function keepOvertaken(tx: IDBTransaction, ns: string, store: Store
     const mine = ((await req(out.getAll([ns, id]))) as Out[]), live = !within(e.path, TRASH);
     // (one with a write still to be decided comes back as that write's copy)
     if (e.kind === "file" && (unsent.get(id) || mine.some((r) => WRITES.has(r.op.op)))) continue;
-    if (live && !goes.has(id) && !written?.(id) && (was === undefined || (await withOne(id, was)) || (await brought?.(id)) || (await folderBack(e.path)))) {
-      // (one whose bytes aren't here can't be sent: a device that has them makes it again)
-      if (e.kind !== "file" || (!e.remote && e.migrated && e.sha256)) keep.push(id);
+    const over = await store.goneUnread?.(id), unread = over !== undefined && (e.kind !== "file" || e.sha256 === over);
+    // (in Trash with a folder that another device put there: not by the person here, whose own removal has an `id`)
+    if ((live || unread || (was !== undefined && !(await trashTop(ev, e.path))?.trashed?.id)) && !goes.has(id) && !written?.(id) && (was === undefined || unread || (await withOne(id, was)) || (await brought?.(id)) || (await folderBack(e.path)))) {
+      // (one whose bytes aren't here goes once they are downloaded, for no other device may have it any more.  Where they can't
+      // be, a device that has them makes it again)
+      if (e.kind !== "file" || (e.migrated && e.sha256 && (!e.remote || e.fetch))) keep.push(id);
     } else if (mine.length || unsent.has(id)) {
       const p = await pendingOf(tx, id);
       putPending(tx, p, ns, { ...stateOf(p, ns), goes: live ? "live" : "trash" }, undefined);
     }
   }
   await noteAgain(tx, ns, keep);
+}
+/** What a deletion of this device's own took of `ids` though it is still here, in place or not read of by then: it isn't what
+ * the person deleted here, so it is kept in the same way. */
+export async function keepUnread(tx: IDBTransaction, ns: string, store: Store, ids: Iterable<string>, coming: Moves[]) {
+  const ev = await entriesOf(tx), un: string[] = [];
+  for (const id of ids) {
+    const e = (await store.gone(id)) === undefined ? undefined : await ev.byIdent(id);
+    if (e && (!within(e.path, TRASH) || (await store.goneUnread?.(id)) !== undefined)) un.push(id);
+  }
+  if (un.length) await keepOvertaken(tx, ns, store, un, coming, () => true, async () => true);
 }
 /** (#22856) What a rebuild looks at again by the whole log: whether it is made again is said anew (keepOvertaken), for it may
  * have been made again by another device since, and deleted for good after that. */
@@ -928,7 +953,7 @@ export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: 
           else tx.objectStore(META).delete(comingKey(page.ns));
           // (the entries' one record reserved for the replay's plan: a local large move pending there makes the
           // page wait for it (r3 §3a's both slots))
-          if (large.forget) return startForget(tx, page.ns, large.rec.gen, !!large.op && emptied(large.op, w.device) && within(large.op.path, TRASH), large.op ? [...laterOps(page.ops, w.device)].filter(([, seq]) => seq > large.op!.seq).map(([id]) => id) : [], coming.length > 0);
+          if (large.forget) return startForget(tx, page.ns, large.rec.gen, !!large.op && emptied(large.op, w.device) && within(large.op.path, TRASH), large.op ? [...laterOps(page.ops, w.device)].filter(([, seq]) => seq > large.op!.seq).map(([id]) => id) : [], coming.length > 0, large.op?.device === w.device);
           if ((await req(tx.objectStore("entries").getKey(RW))) !== undefined) throw busy();
           await startReplay(tx, page.ns, large.rec.gen, large.maps.map((m) => m.to), coming.length > 0);
         },
