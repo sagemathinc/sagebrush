@@ -777,6 +777,24 @@ def _sci(v):
 
 
 # ------------------------------------------------------------ collections
+class _Key:
+    """An item of a set or multiset, matched with ==. Sage's rational numbers
+    hash apart from the equal floats, so 1/2 and 0.5 would be two items of a
+    set: a rational number counts here with the hash equal numbers share."""
+    __slots__ = ("v", "h")
+
+    def __init__(self, v):
+        q = _rational(v)
+        self.v = v
+        self.h = hash(v if q is None else q)
+
+    def __hash__(self):
+        return self.h
+
+    def __eq__(self, other):
+        return self.v is other.v or _eq(self.v, other.v)
+
+
 def same_set(answer, expected):
     """Right when they are equal as sets (order and repeats aside).
 
@@ -791,12 +809,14 @@ def same_set(answer, expected):
     a = _items(answer, "same_set: the answer")
     e = _items(expected, "same_set: the expected set")
     try:
-        sa, se = set(a), set(e)
+        if set(a) == set(e):
+            return _right()
     except TypeError as err:
         raise TypeError("same_set: items must be hashable (%s)" % err)
+    sa, se = set(map(_Key, a)), set(map(_Key, e))
     if sa == se:
         return _right()
-    return _wrong(_diff(se - sa, sa - se))
+    return _wrong(_diff([k.v for k in se - sa], [k.v for k in sa - se]))
 
 
 def _diff(missing, extra):
@@ -830,15 +850,17 @@ def same_multiset(answer, expected):
     e = _items(expected, "same_multiset: the expected multiset")
     from collections import Counter
     try:
-        ca, ce = Counter(a), Counter(e)
+        if Counter(a) == Counter(e):
+            return _right()
     except TypeError as err:
         raise TypeError("same_multiset: items must be hashable (%s)" % err)
+    ca, ce = Counter(map(_Key, a)), Counter(map(_Key, e))
     if ca == ce:
         return _right()
-    bad = [v for v in _sorted(set(ca) | set(ce)) if ca[v] != ce[v]]
+    bad = [_Key(v) for v in _sorted([k.v for k in set(ca) | set(ce) if ca[k] != ce[k]])]
     v = bad[0]
     times = lambda n: "%d time%s" % (n, "" if n == 1 else "s")
-    reason = "%s appears %s, not %d" % (_tex(v), times(ca[v]), ce[v])
+    reason = "%s appears %s, not %d" % (_tex(v.v), times(ca[v]), ce[v])
     if len(bad) > 1:
         reason += " (and %d more differ%s)" % (len(bad) - 1, "s" if len(bad) == 2 else "")
     return _wrong(reason)

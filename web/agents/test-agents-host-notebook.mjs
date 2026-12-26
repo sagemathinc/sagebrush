@@ -1,4 +1,4 @@
-// ci: web-artifacts.4 order=10 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=10 runner=bun chrome
 // A notebook of a paired host in the Agents page's next UI, run on that host (page/host-kernel.ts), in headless Chrome
 // against the assembled host (host/src/main.ts) and the built sagebrush program (build/cli/pyjs.cjs). A cell runs in the
 // notebook's folder on the host, and what it prints is saved to the host's file. Stop interrupts it and keeps its

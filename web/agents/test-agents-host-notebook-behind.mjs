@@ -1,4 +1,4 @@
-// ci: web-artifacts.4 order=11 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=11 runner=bun chrome
 // A host's notebooks that go on when nobody looks at them, in the Agents page's next UI, in headless Chrome against the
 // assembled host (this browser's own: test-agents-notebook-behind.mjs): one whose kernel is started runs on as another
 // chat is shown, and is there again with its variables; opened beside another chat it is that one, not a second; a cell

@@ -1,0 +1,48 @@
+{
+ "engine/algo-diffevol/src/lib.rs ::  :: pub const MAX_CELLS: usize = usize::MAX >> 3; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-diffevol/src/lib.rs :: below_in_shuffle :: pub maxfun: Option<u64>, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/lib.rs :: below_in_shuffle :: pub maxiter: usize, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/lib.rs :: default :: MaxEvaluations, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/lib.rs :: default :: MaxIterations, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/lib.rs :: default :: maxfun: None, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/lib.rs :: default :: maxiter: 1000, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-diffevol/src/lib.rs :: fmt :: Error::TooLarge => \"the population is too large\", #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ }
+}

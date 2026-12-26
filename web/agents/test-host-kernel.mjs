@@ -1,4 +1,4 @@
-// ci: web-artifacts.4 order=9 runner=bun
+// ci: web-artifacts-hosts.1 order=9 runner=bun
 // The page's side of a kernel on a host (page/host-kernel.ts) against a host made of answers, with the notebook's own
 // kernel (web/notebook/worker-kernel.js) where it matters: what a dropped connection, a closed page, a second tab, an
 // older host or a kernel that ended leaves behind.

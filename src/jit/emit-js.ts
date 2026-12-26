@@ -561,12 +561,14 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
  * undone. Asked for only where a function was compiled without a marker.
  */
 function exactNaN(fn: Fn, r: any, rk: string, args: any[]): void {
-  const made = (t: Ty, v: any, k: string): number =>
-    t.k === "tuple" ? t.els.reduce((n, e, i) => n + (e.k === "union" ? made(e, v[i][0], v[i][1]) : made(e, v[i], "")), 0) :
-    t.k === "scalar" || t.k === "union" ? +((t.k === "union" ? k : tyKey(t)) .match(/^f..:np$/) !== null && v !== v) : 0;
+  const made = (t: Ty, v: any, k: string, box = /^f..:np$/): number =>
+    t.k === "tuple" ? t.els.reduce((n, e, i) => n + (e.k === "union" ? made(e, v[i][0], v[i][1], box) : made(e, v[i], "", box)), 0) :
+    t.k === "scalar" || t.k === "union" ? +((t.k === "union" ? k : tyKey(t)) .match(box) !== null && v !== v) : 0;
   const given = (x: any): boolean => Array.isArray(x) ? x.some(given) :
     x !== null && typeof x === "object" && "$v" in x && (typeof x.$v === "number" ? x.$v !== x.$v : x.$v instanceof Obj.FloatBox && x.$v.v !== x.$v.v);
   const n = made(fn.ret!, r, rk);
+  // (a Python float NaN has an identity where float() made it, and none where arithmetic did: the interpreter's to say)
+  if (made(fn.ret!, r, rk, /^f64:py$/)) H.bail("a float NaN that may be an object of its own");
   if (n > 1 || n && (args.some(given) || rpo(fn).some(b => b.insts.some(i => i.op === "call" || i.op === "callRuntime"))))
     H.bail("an np.float64 NaN that may be the same object as another");
 }
