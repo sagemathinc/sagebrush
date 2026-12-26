@@ -278,3 +278,25 @@ with np.errstate(all="raise", under="ignore"):
             print(f())
         except FloatingPointError as e:
             print("FloatingPointError:", e)
+
+# a Python number too large for float32 or complex64, and complex powers with an infinite or NaN exponent
+one, half = np.float32(1), np.complex64(.5)
+with np.errstate(over="warn", invalid="warn", divide="raise"):
+    for f in (lambda: one * 1e39, lambda: 1 / one / 1e39, lambda: np.multiply(one, 1e39), lambda: one - 1e39j, lambda: half * 1e39,
+              lambda: half * 1e39j, lambda: 1e39 * half, lambda: half + 1e39, lambda: half + (1 << 200), lambda: one * 3e38,
+              lambda: np.ones(2, "F") + (1 << 200), lambda: np.ones(2, "F") * 1e39, lambda: np.complex64(1+1j) ** 1e100j,
+              lambda: one * np.inf, lambda: np.float64(1) * 1e39):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            f()
+        print([str(x.message) for x in w])
+inf, nan = np.inf, np.nan
+with np.errstate(all="ignore", invalid="raise"):
+    for z in 0, 1, -1, .5, 1+1j, .6+.8j, 3j, complex(1, inf):
+        for y in inf, -inf, complex(0, inf), complex(1, -inf), complex(-inf, 1), nan, complex(1, nan), 2, -1:
+            for f in (lambda: np.complex128(z) ** np.complex128(y), lambda: np.array([z] * 2, "F") ** np.array([y] * 2, "F")):
+                try:
+                    f()
+                    print(z, y, "quiet")
+                except FloatingPointError as e:
+                    print(z, y, e)

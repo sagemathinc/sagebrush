@@ -2241,9 +2241,11 @@ function nestedBuffer(x: any): NDArray | null {
 // Write nested Python data into a fresh array.
 function floatCastOverflow(dt: DType, v: number): boolean {
   if (dt.name !== "float32" || !Number.isFinite(v) || Number.isFinite(Math.fround(v))) return false;
+  castSeen = true;
   scalarStatus("over", "cast");
   return true;
 }
+let castSeen = false; // (since the operation of numbers began: fpWeak doesn't report it again)
 function fill(out: NDArray, x: any) {
   const d = out.data, cplx = out.dt.cplx, dt = out.dt;
   let k = 0;
@@ -6120,9 +6122,27 @@ function fpReport(f: FpFlags, label: string): void {
 // Report the floating-point errors of op of x (and y) with result r, only where the mask is true.
 function fpCheck(op: string, label: string, x: any, y: any, r: any, mask: any = null): void {
   if (fpReported) return;
+  fpWeak(x, y, r);
   const f = fpFresh();
   fpFind(op, x, y, r, mask, f);
   fpReport(f, label);
+}
+// (a Python number cast to the float32 or complex64 of the operation: too large for it, it is reported first. An array's
+// float or complex partner was reported as it was cast)
+function fpWeak(x: any, y: any, r: any): void {
+  const arrays = x instanceof NDArray || y instanceof NDArray, seen = castSeen;
+  castSeen = false;
+  if (seen) return;
+  let dt: DType | null | undefined;
+  for (const v of [x, y]) {
+    if (v instanceof NDArray || (arrays && typeof v !== "bigint") || (typeof v === "number" && Math.abs(v) < 2 ** 127)) continue;
+    const w = pyScalar(v, true);
+    if (w === null || w.dt !== null) continue;
+    dt ??= r instanceof NDArray ? r.dt : pyScalar(r, true)?.dt;
+    if (dt !== D.float32 && dt !== D.complex64) return;
+    if (!floatCastOverflow(D.float32, w.v) && w.im !== undefined) floatCastOverflow(D.float32, w.im);
+  }
+  castSeen = false;
 }
 function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags): void {
   if ( [x, y, r].some((v) => v instanceof StrArray || v instanceof ObjArray)) return;
@@ -6167,10 +6187,16 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags): void
       add(mul(x0, v), mul(x1, u));
       return;
     }
-    const nan = (u: number, v: number) => u !== u || v !== v, inf = (u: number, v: number) => Math.abs(u) === Infinity || Math.abs(v) === Infinity;
+    const nan = (u: number, v: number) => u !== u || v !== v;
     if (op === "power" || op === "float_power") {
-      // (cpow: a NaN or infinite exponent, but of 1)
-      if (nan(y0, y1) || (inf(y0, y1) && !(x0 === 0 && x1 === 0 && y0 > 0))) f.invalid = true;
+      // (cpow, exp(y log x): a NaN exponent, or an infinite one whose product with log x has a NaN)
+      // (a NaN only in its imaginary part raises none for a finite number. |x| is taken as 1 only for 1, -1, 1j and -1j:
+      // log keeps the digits a rounded |x| loses)
+      if (y0 !== y0 || (y1 !== y1 && !(Number.isFinite(x0) && Number.isFinite(x1)))) f.invalid = true;
+      else if (y1 === y1 && (x0 !== 0 || x1 !== 0) && (Math.abs(y0) === Infinity || Math.abs(y1) === Infinity)) {
+        const u = Math.log(Math.hypot(x0, x1)) || (x0 !== 0 && x1 !== 0 ? 1e-17 : 0), v = Math.atan2(x1, x0);
+        if (nan(y0 * u - y1 * v, y0 * v + y1 * u)) f.invalid = true;
+      }
     }
     if (nan(x0, x1) || (!one && nan(y0, y1))) return;
     if (nan(r0, r1)) f.invalid = true;
@@ -6205,7 +6231,10 @@ function fpCast(x: any, r: any): void {
       }
     }
   });
-  if (f.over || f.under) castReports++;
+  if (f.over || f.under) {
+    castReports++;
+    castSeen ||= f.over;
+  }
   fpReport(f, castLabel);
 }
 // (a reduction's or a matrix product's: an infinite result of operands without one overflowed, a NaN of operands
@@ -6264,7 +6293,7 @@ function fpOperator(op: string, reflected: boolean, inplace: boolean, plain: (o:
         }
       }
     }
-    fpReported = false;
+    fpReported = castSeen = false;
     const r = f(a, o);
     if (r === NotImplemented) return r;
     fpPairs(op, label, reflected ? y : x, reflected ? x : y, r);
@@ -13607,6 +13636,7 @@ newBuiltinModule("_numpy", (m) => {
     return w !== null && w.dt !== null && isWide(w.dt) && w.inexact === true;
   };
   fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false, order: any = null, target: any = null, where: NDArray | true | null = null) => {
+    castSeen = false;
     if (!fpWatch || !operator || CMP_OPS[op]) return binaryFn(op, x, y, operator, ufunc, order, target, where);
     fpReported = false;
     const r = binaryFn(op, x, y, operator, ufunc, order, target, where);
