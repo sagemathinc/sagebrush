@@ -737,7 +737,7 @@ class Session:
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
             try:
-                plan = match(matching_call, closure.signature, None)
+                plan = match(matching_call, closure.signature, None, self.options)
             except RError as err:
                 err.call = call
                 raise
@@ -958,11 +958,13 @@ class Session:
         self.depth -= 1
 
     def _call_context(self, err, konts):
+        # (one that comes from an evaluation inside this one had its call, or none, found there)
+        fresh = err.scipen is None
         err.contextualized = True
         err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and self.frame is not None:
+        if fresh and err.call is None and self.frame is not None:
             err.call = self.frame.call
         frames = []
         for k in konts:
@@ -1350,7 +1352,7 @@ class Session:
         try:
             if sig is not None:
                 from .args import match
-                plan = match(e, sig, name)
+                plan = match(e, sig, name, self.options)
             check = self.preflight.get(name)
             if check is not None:
                 check(e, plan)

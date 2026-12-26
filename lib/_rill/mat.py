@@ -1391,7 +1391,7 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
         probe = Lang(sym(name), [(None, sym("X")), (None, sym("Y"))] +
                      [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in extra])
         try:
-            plan = match(probe, sig, name)
+            plan = match(probe, sig, name, sess.options)
         except RError as err:
             err.call = fun_call
             raise _in_outer(err)
