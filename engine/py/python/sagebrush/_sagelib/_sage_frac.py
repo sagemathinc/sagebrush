@@ -629,7 +629,8 @@ _EXPONENTS = frozenset(["float", "RealNumber", "AlgebraicNumber", "NumberFieldEl
 
 
 def _integer_exponent(n):
-    """The int that the exponent n of a fraction equals: 4/2, 2.0, SR(2), GF(7)(2).  Never a truncated one."""
+    """The int that the exponent n of a fraction equals: 4/2, 2.0, SR(2), GF(7)(2).  Never a truncated one: an
+    element of QQ that isn't an integer is given back."""
     v = n
     if type(n).__name__ == "Expression":
         try:
@@ -642,7 +643,7 @@ def _integer_exponent(n):
         if v.denominator == 1:
             return int(v)
         if v is n:
-            raise NotImplementedError("the power %s of a fraction of polynomials in one variable is not available in sagebrush" % n)
+            return n
     elif any(c.__name__ in _EXPONENTS for c in type(v).__mro__):
         try:
             k = int(v)
@@ -927,9 +928,23 @@ class FractionFieldElement:
     def __pow__(self, n):
         if type(n) is not int:
             n = _integer_exponent(n)
+            if type(n) is not int:
+                import _sage_nthroot
+                return _sage_nthroot.fraction_power(self, n)
         if n < 0:
             return FractionFieldElement._made(self._den ** (-n), self._num ** (-n))
         return FractionFieldElement._made(self._num ** n, self._den ** n, False)
+
+    def nth_root(self, n):
+        """The n-th root, that of the numerator over that of the denominator.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); (x^2/(x + 1)^2).nth_root(2), (x^3/(x + 1)^6)^(2/3)
+            (x/(x + 1), x^2/(x^4 + 4*x^3 + 6*x^2 + 4*x + 1))
+        """
+        import _sage_nthroot
+        return _sage_nthroot.fraction_root(self, n)
 
     def __invert__(self):
         return self ** -1

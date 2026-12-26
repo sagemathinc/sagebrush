@@ -51,7 +51,7 @@ const world = (make) => {
   w.find = (query, o = {}) => w.I.search({ query, ...o });
   // (an agent's search, through the index or by reading every text)
   w.agents = (query, me = [...w.logs.keys()][0], by = () => w.I) => {
-    const x = openXchat({ dir: join(home, "x"), chats: { get: (id) => w.logs.get(id) ?? null, list: () => [...w.logs.values()].map((l) => l.meta), isRunning: () => false }, ...(by ? { index: by } : {}) });
+    const x = openXchat({ dir: join(home, "x"), chats: { get: (id) => w.logs.get(id) ?? null, titleOf: (id) => w.logs.get(id)?.meta.title ?? "", list: () => [...w.logs.values()].map((l) => l.meta), isRunning: () => false }, ...(by ? { index: by } : {}) });
     return x.search(me, query);
   };
   w.turn = (id, turn, event) => w.logs.get(id).append("turn.event", { turn_id: turn, agent: "claude", event });
@@ -374,7 +374,7 @@ await w.start();
 {
   const x = blank(A, B); x.logs.get(A).append("chat.message", { id: "m", author: "person", text: "a marmot" }); await x.start();
   let now = 0, most = 0; const slow = { texts: async (...a) => { most = Math.max(most, ++now); await new Promise((f) => setTimeout(f, 5)); now--; return x.I.texts(...a); } };
-  const chats = { get: (id) => x.logs.get(id) ?? null, list: () => [...x.logs.values()].map((l) => l.meta), isRunning: () => false }, X = openXchat({ dir: join(home, "x"), chats, index: () => slow });
+  const chats = { get: (id) => x.logs.get(id) ?? null, titleOf: (id) => x.logs.get(id)?.meta.title ?? "", list: () => [...x.logs.values()].map((l) => l.meta), isRunning: () => false }, X = openXchat({ dir: join(home, "x"), chats, index: () => slow });
   const all = await Promise.all(Array.from({ length: 20 }, () => X.search(A, "marmot"))), found = all.filter((t) => t.includes("a marmot")).length;
   ok(most === 1 && found >= 5 && all.every((t) => t.includes("a marmot") || /wait for/.test(t)) && (await X.search(A, "marmot")).includes("a marmot"), "an agent's searches: one at a time, the ones beyond a few refused, and then it can search again", { most, found });
   let open; const gate = new Promise((f) => { open = f; }), Y = openXchat({ dir: join(home, "x"), chats, index: () => ({ texts: async (q, ...a) => { if (q === "slow one") await gate; return x.I.texts(q, ...a); } }) });

@@ -333,5 +333,40 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: xcorr_ :: L = N - 1 if maxlag is None else maxlag #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: xcorr's own argument maxlag and its documented rules, or a divisor kept at least 1"
+ },
+ "lib/_matlab_data.py :: xcorr_ :: if maxlag < 0: #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: xcorr's own argument maxlag and its documented rules, or a divisor kept at least 1"
+ },
+ "lib/_matlab_data.py :: xcorr_ :: maxlag = None #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: xcorr's own argument maxlag and its documented rules, or a divisor kept at least 1"
+ },
+ "lib/_matlab_data.py :: xcorr_ :: maxlag = _m._int_arg(args.pop(0), \"maximum lag\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: xcorr's own argument maxlag and its documented rules, or a divisor kept at least 1"
+ },
+ "lib/_matlab_data.py :: xcorr_ :: out = np.where(lags_abs < N, out / np.maximum(N - lags_abs, 1), 0) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: xcorr's own argument maxlag and its documented rules, or a divisor kept at least 1"
+ },
+ "lib/_matlab_data.py :: xcorr_ :: raise _err(\"xcorr: the maximum lag must be a nonnegative integer.\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: xcorr's own argument maxlag and its documented rules, or a divisor kept at least 1"
+ },
+ "lib/_matlab_data.py :: xcorr_ :: shorter vector padded with zeros, at lags -maxlag..maxlag (N - 1 by default, N the #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: xcorr's own argument maxlag and its documented rules, or a divisor kept at least 1"
  }
 }

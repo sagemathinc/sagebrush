@@ -29,7 +29,7 @@ and runs on a runtime library with MATLAB's semantics:
     call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
   - **lib/_matlab_data.py** (lazy, its own chunk matlab-data: stubs in lib/_matlab.py
     import it on the first call): data analysis and signals (filter, conv2,
-    gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
+    xcorr, gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
     `'fill'` supplies the nonexisting elements, which take part in each
     window's statistic, count and variance, as movmean's page says (with
