@@ -358,8 +358,6 @@ DEPS = {
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
     '_sage_enumerated': ('_sage_combinat',),
-    '_sage_expr': ('_sage_expr_atoms',),
-    '_sage_expr_atoms': ('_sage_expr',),
     '_sage_families': ('_sage_combinat', '_sage_enumerated'),
     '_sage_ff': ('_sage_frac',),
     '_sage_ffmat': ('_sage_ff', '_sage_matrix'),

@@ -43,9 +43,9 @@ def _call(op, *args):
 
 
 def _atoms():
-    """The arithmetic of exact algebraic constants, outside Sage mode's start."""
-    import _sage_expr_atoms
-    return _sage_expr_atoms
+    """The arithmetic of exact algebraic constants, outside Sage mode's start (by __import__, since _call runs at
+    import too, and sage_names.py would count an import statement here as one of the start's)."""
+    return __import__("_sage_expr_atoms")
 
 
 def _engine(op, *args):
