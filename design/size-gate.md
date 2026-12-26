@@ -68,7 +68,8 @@ exact boundary passes. Over it, make the change smaller or get a size review's
 grew.
 
 `scripts/latex-group.mjs` keeps one long-term ceiling per chunk, in whole KiB,
-raised only by a ruling, with what must stay out of the chunk. A new chunk needs
+with what must stay out of the chunk. The size review may raise a chunk's; the
+group's own (`LATEX_CAPS`) takes the coordinator's ruling. A new chunk needs
 its line there in the same pull request: without one,
 `scripts/test-latex-group-budget.mjs` fails. No file holds a chunk's exact size.
 

@@ -50,7 +50,7 @@ export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's ceiling, raw and gzip in KiB. A chunk is fetched only on its own use, so it is outside the group.
 // The ceilings are long-term limits with headroom, as the group's: what CI measured on master cbac36d5 (Dec 26 2026) plus
-// 10%, rounded up to a KiB; raised only by a ruling. No exact size is kept here: each change's growth is checked by the
+// 10%, rounded up to a KiB; the size review may raise one (design/size-gate.md). No exact size is kept here: each change's growth is checked by the
 // size gate (scripts/size-measure.mjs: the rows latex/sagebrush-latex-<name> and ….gzip, base against merge; its limit is
 // in design/size-gate.md), so ordinary LaTeX changes don't edit these lines. The history of the exact caps before is in
 // git and in those changes' SIZE reviews.
