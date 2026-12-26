@@ -45,14 +45,14 @@ const is = (c: string) => document.body.classList.contains(c);
 // ---- taking over
 
 /** The hosts' sections as bars, as many rows as they had, while it isn't known whose the hosts are (page/sidebar.ts). */
-export const blankHosts = () => (F && is("hosts-ask") ? F.hosts : []);
+export const blankHosts = () => (F && is("hosts-ask") && !is("hosts-out") ? F.hosts : []);
 export const blankRows = (n: number, shut: boolean) => F!.rows(n, shut);
-export const blankAsks = () => (F && is("hosts-ask") && F.hosts.length ? F.askRows(F.asks) : []);
+export const blankAsks = () => (F && is("hosts-ask") && !is("hosts-out") && F.hosts.length ? F.askRows(F.asks) : []);
 
 /** Board stays in the side panel as it was, while a board isn't read yet (page/board.ts asks). */
-export const boardWaits = (unread: boolean) => !!F?.board && (unread || is("hosts-ask"));
+export const boardWaits = (unread: boolean) => !!F?.board && (unread || is("hosts-ask")) && !is("hosts-out");
 /** …and Memory, while it isn't known whose the hosts are (page/memory.ts asks). */
-export const memoryWaits = () => !!F?.memory && is("hosts-ask");
+export const memoryWaits = () => !!F?.memory && is("hosts-ask") && !is("hosts-out");
 
 let held = !!F?.log; // (the chat of the record is shown, till the page can draw it as it will be)
 /** Whether the chat stays as the first paint has it: its formulas' script is on its way (page/render.ts asks). */
