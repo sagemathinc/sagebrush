@@ -1,0 +1,12 @@
+# Every 5 min (ci/hosted-switch.md).  /etc/systemd/system/hosted-switch.timer; systemctl enable --now hosted-switch.timer
+[Unit]
+Description=Hosted-runner switch for pull request CI, every 5 min
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
