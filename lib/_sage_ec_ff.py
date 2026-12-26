@@ -18,6 +18,8 @@ field or Zmod(p), or a coefficient is an element of one.
 import math as _m
 import random as _random
 
+from _sage_ecpoint import affine_point
+
 
 def _sa():
     import sage_all
@@ -1469,44 +1471,40 @@ class EllipticCurve_finite_field:
     point_at_infinity = zero
 
     def __call__(self, *args):
+        """A point from its coordinates, from 0 or from a point of another curve
+        (_sage_ecpoint); for a ring, the group of points over it.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(7), [1, 3]); E(4, 1), E([4, 1]), E(1, 2, 2), E(0), E(1/2, -1)
+            ((4 : 1 : 1), (4 : 1 : 1), (4 : 1 : 1), (0 : 1 : 0), (4 : 6 : 1))
+            sage: E(EllipticCurve([1, 3])(11/49, 617/343))
+            (0 : 1 : 0)
+        """
         if len(args) == 1:
             t = args[0]
-            if isinstance(t, EllipticCurvePoint_finite_field):
-                if t._E == self:
-                    return t
-                args = t._coords()
-            elif _is_other_point(t):
-                args = tuple(t)
-            elif not isinstance(t, (tuple, list)) and _is_ring(t):
+            if isinstance(t, EllipticCurvePoint_finite_field) and t._E == self:
+                return t
+            if not isinstance(t, (tuple, list)) and _is_ring(t):
                 # (E(K): the group of points over K)
                 if t == self._R:
                     return point_set(self)
                 if not _coerces(t, self._R(1)):
                     raise ValueError("There must be a natural map S --> R, but S = %s and R = %s" % (self._R, t))
                 raise NotImplementedError("the points of %s over %s are not available in Sagebrush yet" % (self, t))
-            elif t == 0:
-                return self.zero()
-            elif isinstance(t, (tuple, list)):
-                from _sage_matrix import Vector
-                if not isinstance(t, Vector):
-                    args = tuple(t)
-        if len(args) not in (2, 3):
-            raise TypeError("v (=%s) must have 3 components" % (args,))
-        R = self._R
-        x, y = R(args[0]), R(args[1])
-        z = R(args[2]) if len(args) == 3 else R(1)
-        if not z:
-            if not x and y:
-                return self.zero()
-            if not x:
-                raise ValueError("%s does not define a valid projective point since all entries are zero" % ([x, y, z],))
-            raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        if z != 1:
-            x, y, z = x/z, y/z, R(1)
-        P = (x, y) if isinstance(self._C, _ExtensionLaw) else (_v(x), _v(y))
-        if not self._C.on_curve(*P):
-            raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        return EllipticCurvePoint_finite_field(self, P)
+            args = (_one_argument(t),)
+        found = affine_point(args, self._R, self._holds, _point_data, self)
+        if found is None:
+            return self.zero()
+        return EllipticCurvePoint_finite_field(self, self._stored(*found))
+
+    def _stored(self, x, y):
+        """Two field elements as the points keep them: residues over GF(p)."""
+        return (x, y) if isinstance(self._C, _ExtensionLaw) else (_v(x), _v(y))
+
+    def _holds(self, x, y):
+        """Whether two field elements satisfy the equation."""
+        return self._C.on_curve(*self._stored(x, y))
 
     def point(self, P, check=True):
         """The point P (coordinates as a list or tuple, or 0), as Sage:
@@ -1786,6 +1784,28 @@ def _is_other_point(t):
     return type(t).__name__ == "EllipticCurvePoint" and hasattr(t, "curve")
 
 
+def _point_data(t):
+    """(False, the projective coordinates) of a point of an elliptic curve over
+    any field, or None.  (E(P) for a point of E itself never comes here.)"""
+    if type(t).__name__.startswith("EllipticCurvePoint") and hasattr(t, "curve"):
+        return False, tuple(t)
+    return None
+
+
+def _one_argument(t):
+    """The single argument of E(...) for affine_point.  Our vectors are lists
+    and our polynomials have a length: a zero of any of these stands for
+    infinity like any other zero, and another vector is refused."""
+    names = [c.__name__ for c in type(t).__mro__]
+    if "Vector" in names:
+        if any(t):
+            raise TypeError("v (=(%r,)) must have 3 components" % (t,))
+        return 0
+    if hasattr(t, "__len__") and any(n in names for n in ("Polynomial", "MPolynomial", "Polynomial_nf")) and t == 0:
+        return 0
+    return t
+
+
 def _is_ring(t):
     from _sage_poly import QQ, ZZ
     from _sage_modular import _is_RR
@@ -1948,6 +1968,8 @@ class _ExtensionCurve(_FieldCurve):
         self._C = _ExtensionLaw(self)
 
     __call__ = EllipticCurve_finite_field.__call__
+    _stored = EllipticCurve_finite_field._stored
+    _holds = EllipticCurve_finite_field._holds
     __contains__ = EllipticCurve_finite_field.__contains__
     point = EllipticCurve_finite_field.point
     zero = point_at_infinity = EllipticCurve_finite_field.zero

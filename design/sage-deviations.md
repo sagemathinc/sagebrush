@@ -1034,6 +1034,7 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `Permutations(3, 4).unrank(0)` | `UnboundLocalError` | `ValueError` | The set is empty, so no rank exists |
 | `SR('log(x)').subs(x=RDF(0))`, and the same with `RR(0)` | `NaN + NaN*I` | `-infinity` | The limit from the right, and Sage's own `log(RDF(0))` |
 | `G = EllipticCurve(GF(2), [0,0,1,1,1]).abelian_group(); y = list(G)[0]; G(y.element()) == y` | `TypeError` | `True` | The group is trivial, and `y` is its own image |
+| `E = EllipticCurve(GF(49, 'a'), [1, 3]); E(EllipticCurve([1, 3])(11/49, 617/343)).curve() == E` | `False` | `True` | The point reduces to infinity; Sage gives the infinite point of a curve over `GF(7)`. More on what `E(...)` takes: `sage-tests/test_ec_ff_point_input.deviations.md` |
 | `arg(RealField(60, rnd='RNDU')(-1))` | `3.1415926535897932` | `3.1415926535897933` | Rounding up must not go below $\pi$; Sage's own `RealField(60, rnd='RNDU').pi()` ends in 3 |
 | `matrix(2, 2, O(t^2)).list()`, `t` the generator of `QQ[['t']]` | `[0, 0, 0, 0]` | `[O(t^2), 0, 0, O(t^2)]` | `O(t^2)` is not an exact 0; Sage's own `identity_matrix(R, 2)*O(t^2)` keeps it |
 | `sigma(12, 1/2)` | `TypeError` | `sqrt(6) + 3*sqrt(3) + sqrt(2) + 3` | The sum of $\sqrt{d}$ over the divisors 1, 2, 3, 4, 6, 12 |

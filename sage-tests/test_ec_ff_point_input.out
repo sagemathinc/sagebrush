@@ -1,0 +1,93 @@
+-- coordinates over GF(7)
+E(4, 1) -> (4 : 1 : 1) over Finite Field of size 7
+E([4, 1]) -> (4 : 1 : 1) over Finite Field of size 7
+E((4, 1)) -> (4 : 1 : 1) over Finite Field of size 7
+E(4, 2) -> TypeError
+E(4, 1, 1) -> (4 : 1 : 1) over Finite Field of size 7
+E([1, 2, 2]) -> (4 : 1 : 1) over Finite Field of size 7
+E((8, 4, 2)) -> TypeError
+E(-3, 8) -> (4 : 1 : 1) over Finite Field of size 7
+E(1/2, -1) -> (4 : 6 : 1) over Finite Field of size 7
+E(1/7, 1) -> ZeroDivisionError
+E(F(4), 1) -> (4 : 1 : 1) over Finite Field of size 7
+E(K(4), K(1)) -> (4 : 1 : 1) over Finite Field of size 7
+E(a, 1) -> ValueError
+E(4.0, 1.0) -> (4 : 1 : 1) over Finite Field of size 7
+E(4.5, 1) -> TypeError
+E('4', '1') -> (4 : 1 : 1) over Finite Field of size 7
+E(R(4), 1) -> (4 : 1 : 1) over Finite Field of size 7
+E(R.gen(), 1) -> TypeError
+E(0, 1, 0) -> (0 : 1 : 0) over Finite Field of size 7
+E(0, 5, 0) -> (0 : 1 : 0) over Finite Field of size 7
+E(1, 0, 0) -> TypeError
+E(1, 2, 0) -> TypeError
+E(0, 0, 0) -> ValueError
+E(7, 14, 21) -> ValueError
+E(0, 0) -> TypeError
+E0(0, 0) -> (0 : 0 : 1) over Finite Field of size 7
+-- not coordinates
+E() -> IndexError
+E([]) -> TypeError
+E([4]) -> TypeError
+E(4, 1, 1, 1) -> TypeError
+E([4, 1, 1, 1]) -> TypeError
+E(vector([4, 1])) -> TypeError
+E(vector(F, [4, 1, 1])) -> TypeError
+E([[4, 1]]) -> TypeError
+E({4: 1}) -> TypeError
+E(iter([4, 1])) -> TypeError
+E('4,1') -> TypeError
+E(7) -> TypeError
+E(4) -> TypeError
+E(None) -> TypeError
+E(x) -> TypeError
+-- zero
+E(0) -> (0 : 1 : 0) over Finite Field of size 7
+E(0.0) -> (0 : 1 : 0) over Finite Field of size 7
+E(F(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(GF(5)(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(K(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(R(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(S(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(QQ['x'](0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(QuadraticField(2, 'c')['x'](0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(SR(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E2(0) -> (0 : 1 : 0) over Finite Field in a of size 7^2
+E4(0) -> (0 : 1 : 0) over Finite Field in b of size 2^2
+-- extension fields
+E2(4, 1) -> (4 : 1 : 1) over Finite Field in a of size 7^2
+E2(a, 0) -> TypeError
+E2(F(4), F(1)) -> (4 : 1 : 1) over Finite Field in a of size 7^2
+E2(1/2, -1) -> (4 : 6 : 1) over Finite Field in a of size 7^2
+E2(1/7, 1) -> ZeroDivisionError
+E2(GF(5)(4), 1) -> TypeError
+E4(0, 1) -> TypeError
+E4(b, 0) -> (b : 0 : 1) over Finite Field in b of size 2^2
+E4(b, b) -> TypeError
+E4(b, 1, b) -> TypeError
+E4(0, b, 0) -> (0 : 1 : 0) over Finite Field in b of size 2^2
+E4(b, b, 0) -> TypeError
+[24, 15, 6]
+-- points
+E(E(4, 1)) -> (4 : 1 : 1) over Finite Field of size 7
+E(E(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(EllipticCurve(GF(7), [1, 3])(4, 1)) -> (4 : 1 : 1) over Finite Field of size 7
+E(EllipticCurve(GF(7), [2, 6])(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(EllipticCurve(GF(5), [1, 1])(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E(E2(4, 1)) -> (4 : 1 : 1) over Finite Field of size 7
+E2(E(4, 1)) -> (4 : 1 : 1) over Finite Field in a of size 7^2
+E(Q(0)) -> (0 : 1 : 0) over Finite Field of size 7
+E2(Q(0)) -> (0 : 1 : 0) over Finite Field in a of size 7^2
+E(Q(-1, 1)) -> (6 : 1 : 1) over Finite Field of size 7
+E(T) -> (0 : 1 : 0) over Finite Field of size 7
+E0(EllipticCurve([1, 0])(0, 0)) -> (0 : 0 : 1) over Finite Field of size 7
+E(EllipticCurve([1, 0])(0, 0)) -> TypeError
+-- where we differ
+E2(T) -> (0 : 1 : 0) over Finite Field in a of size 7^2
+EllipticCurve(GF(7), [1, 4])(T) -> (0 : 1 : 0) over Finite Field of size 7
+E(E(4, 1), 1) -> TypeError
+E(None, 0) -> TypeError
+E0(None, None) -> TypeError
+E(vector([0, 0, 0])) -> (0 : 1 : 0) over Finite Field of size 7
+E(matrix(2, 2)) -> (0 : 1 : 0) over Finite Field of size 7
+E(infinity) -> TypeError
