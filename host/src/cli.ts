@@ -2,6 +2,7 @@
 //   sagebrush-host [run] [host options]       the host (main.ts)
 //   sagebrush-host install | uninstall | adopt | pair | upgrade | rollback ...   (release/service.ts)
 //   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
+//   sagebrush-host agent import FILE          an agent's file, taken in here (agentfile/cli.ts)
 //   sagebrush-host version                    its version
 //   sagebrush-host tools-server               the agents' MCP server (tools/server.ts), as each agent starts it
 //   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
@@ -19,6 +20,7 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host pair [--dir D]
   sagebrush-host browsers [--dir D]
   sagebrush-host browsers remove CODE... [--dir D]
+  sagebrush-host agent import FILE [--mine (--copy | --moved)] [--name NAME] [--dir D]
   sagebrush-host uninstall [--dir D] [--name N]
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
   sagebrush-host rollback [--now] [--dir D]
@@ -33,6 +35,7 @@ export async function cli(argv: string[]): Promise<void> {
     case "adopt": return adopt(rest);
     case "pair": return pairCli(rest);
     case "browsers": return browsersCli(rest);
+    case "agent": { const { agentCli } = await import("./agentfile/cli.ts"); return agentCli(rest); }
     case "upgrade": return upgradeCli(rest);
     case "rollback": return upgradeCli(rest, true);
     case "version": case "--version": case "-V": console.log(VERSION); return;

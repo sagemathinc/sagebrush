@@ -12,6 +12,8 @@
 //     user's own files say, that there is one, its process and its version (bin/current).
 //   - An answer: its numbers are numbers in range, its versions versions, its link an http(s) link of the shape
 //     link/pair-link.ts makes, and its texts are cut to a length with no control characters in them.
+import type { Place } from "../agentfile/read.ts";
+import type { Taken } from "../agentfile/take.ts";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, type Stats } from "node:fs";
 import { homedir, uptime } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
@@ -131,7 +133,15 @@ export function checkBrowsers(x: unknown): PairedBrowser[] {
     return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) };
   });
 }
-const CHECKS = { browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+/** Of an import (agentfile/): where the parts go, or what it became. This user's own host said it, over its own socket. */
+export type ImportAnswer = { ok: true; place?: Place; taken?: Taken } | { ok: false; error: string };
+export function checkImport(x: unknown): ImportAnswer {
+  const a = map(x);
+  if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
+  const all = (o: unknown, ks: string[]) => { const m = map(o); for (const k of ks) if (typeof m[k] !== "string" || !m[k] || /[\p{Cc}]/u.test(m[k])) bad(k); return m; };
+  return { ok: true, ...(a.place === undefined ? {} : { place: all(a.place, ["conversation", "session", "chat", "cwd", "files", "address"]) as Place }), ...(a.taken === undefined ? {} : { taken: all(a.taken, ["conversation", "title"]) as Taken }) };
+}
+const CHECKS = { import: checkImport, browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */

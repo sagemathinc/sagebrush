@@ -164,6 +164,9 @@ const agentOf = (model: string): ChatAgent => (claudeLine(model) || /claude|anth
 const modelOf = (meta: Pick<ChatMeta, "agent" | "model">) => (meta.agent === "claude" ? claudeModel(meta.model) : meta.model);
 const shown = ({ others: _, ...meta }: ChatMeta): ChatMeta => (meta.agent === "claude" ? { ...meta, model: modelOf(meta) } : meta);
 
+/** A new conversation's id, one that `had` says no to. */
+export function chatId(had: (id: string) => boolean): string { for (;;) { const id = b32lower(randomBytes(10)).slice(0, 16); if (!had(id)) return id; } }
+
 export class Chats {
   private logs = new Map<string, ConversationLog>();
   private seen = new Map<string, Set<string>>();
@@ -671,13 +674,23 @@ export class Chats {
     if (key) for (const l of this.logs.values()) if (l.meta.key === key) return this.shown(l);
     if (agent === "open" && !this.openModels) throw new Error("this host has no open models");
     if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
-    let id: string;
-    do id = b32lower(randomBytes(10)).slice(0, 16); while (this.logs.has(id) || existsSync(join(this.o.dir, id)));
-    const now = Date.now();
+    const id = chatId((x) => this.exists(x)), now = Date.now();
     const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false, ...(key ? { key } : {}) };
     this.open(new ConversationLog(join(this.o.dir, id), meta), true);
     this.o.onList?.();
     return shown(meta);
+  }
+
+  /** A conversation made elsewhere (agentfile/take.ts), in the folder `from`: moved in whole, or not at all. */
+  adopt(from: string, meta: ChatMeta): void {
+    if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
+    if (this.exists(meta.id)) throw new Error("there's such a conversation already");
+    const to = join(this.o.dir, meta.id);
+    new ConversationLog(from, meta);
+    renameSync(from, to);
+    try { this.open(new ConversationLog(to)); }
+    catch (e) { this.logs.delete(meta.id); renameSync(to, from); throw e; }
+    this.o.onList?.();
   }
 
   /** What a conversation is called: its title, or, given none, what its person's first messages say it's about (title.ts;
