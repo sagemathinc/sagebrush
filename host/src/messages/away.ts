@@ -38,7 +38,7 @@ type End = Over | { there: true; queued: boolean } | { later: string; all?: true
 
 /** agents named in one answer */
 export const PAGE = 200;
-const ASKED_MS = 10_000, CALL_MS = 60_000, ASK_MAX = 100, SAME_MS = 20_000, SOON_MS = 2000, HOUR = 3_600_000, DAY = 24 * HOUR;
+const ASKED_MS = 10_000, LIST_MS = 10_000, CALL_MS = 60_000, ASK_MAX = 100, SAME_MS = 20_000, SOON_MS = 2000, HOUR = 3_600_000, DAY = 24 * HOUR;
 
 export function openAway(c: Core, others: Others | undefined) {
   const { log, now, chats } = c, list = () => others?.list() ?? [];
@@ -66,7 +66,7 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Ask a host which agents there have one of these tags (handle: only of that one), and keep it. False: it can't say now. */
   async function askAway(id: string, tags: string[], handle?: string): Promise<boolean> {
     const by = new Map(tags.flatMap((t) => { const h = tagAs(id, t); return h ? [[h, t] as const] : []; })), found = new Map<string, string[]>(), all = [...by.keys()];
-    for (let i = 0; i < all.length; i += ASK_MAX) for (let after = ""; ; ) {
+    for (let i = 0; i < all.length; i += ASK_MAX) for (let after = "", pages = 1; ; pages++) {
       const r = (await others!.call(id, "peer.agents", { tags: all.slice(i, i + ASK_MAX), ...(handle ? { to: handle } : {}), ...(after ? { after } : {}) }, CALL_MS)).result, l = r?.agents;
       if (!Array.isArray(l)) return false;
       for (const e of l.slice(0, PAGE)) if (typeof e?.handle === "string" && HANDLE_RE.test(e.handle) && (!handle || e.handle === handle) && Array.isArray(e.tags)) {
@@ -74,7 +74,7 @@ export function openAway(c: Core, others: Others | undefined) {
         if (its.length && (found.size < AWAY_MAX || found.has(e.handle))) found.set(e.handle, its);
       }
       const last = l.at(-1)?.handle;
-      if (r.more !== true || typeof last !== "string" || last <= after || found.size >= AWAY_MAX) break;
+      if (r.more !== true || typeof last !== "string" || last <= after || handle || pages >= AWAY_MAX / PAGE || found.size >= AWAY_MAX) break;
       after = last;
     }
     if (!isOther(id)) return false;
@@ -90,10 +90,18 @@ export function openAway(c: Core, others: Others | undefined) {
   const shared = (id: string, handle: string, tags: string[]) => (c.state().away?.[id]?.find((e) => e.handle === handle)?.tags ?? []).filter((t) => tags.includes(t));
   /** …asked now, if that's a while ago. False: it can't say now. */
   const look = async (id: string, handle: string, tags: string[]) => !tags.length || fresh(askKey(id, tags, handle)) || (await askAway(id, tags, handle));
+  /** The lists asked for now. One that takes long is waited for a while only: who's there is as its host last said, and what
+   *  it says is kept when it comes. */
+  const asking = new Map<string, Promise<boolean>>();
+  function listOf(id: string, tags: string[]): Promise<unknown> {
+    const key = askKey(id, tags), on = asking.get(key) ?? askAway(id, tags).catch((e) => (log(`[messages] ${(e as Error).message}`), false)).finally(() => asking.delete(key));
+    asking.set(key, on);
+    return new Promise<void>((done) => { const t = setTimeout(done, c.listMs ?? LIST_MS); (t as any).unref?.(); void on.then(() => { clearTimeout(t); done(); }); });
+  }
   /** Who on other hosts a conversation's agent may write to. */
   async function reachable(conversation: string) {
     const tags = () => c.entry(conversation)?.tags ?? [], mine = tags();
-    if (mine.length) await Promise.all(places().filter((h) => h.connected && !fresh(askKey(h.id, mine))).map((h) => askAway(h.id, mine)));
+    if (mine.length) await Promise.all(places().filter((h) => h.connected && !fresh(askKey(h.id, mine))).map((h) => listOf(h.id, mine)));
     return places().flatMap((h) => (c.state().away?.[h.id] ?? []).map((e) => ({ to: `${e.handle}@${h.place}`, tags: e.tags.filter((t) => tags().includes(t)), connected: h.connected })).filter((e) => e.tags.length));
   }
 
