@@ -1552,24 +1552,19 @@ class Parser {
     this.expect(";");
   }
 
-  forStmt() {
-    this.expect("for");
-    this.forGroup(true);
-    this.expect("end");
-    this.expect("for");
-    this.expect(";");
-  }
-
   /** x in S, or x, y in S, from its first variable on.  Several variables are loops in one another, x, y in S as
    * x in S, y in S: each time round an outer one, the sets of the inner ones are evaluated again, and `break` and
-   * `continue` mean the innermost.  (first: the word after `for`, where x := a to b may stand too) */
-  forGroup(first = false) {
+   * `continue` mean the innermost.  (first: a whole statement, from its `for` on, where x := a to b may stand too; one
+   * method for both, as a call more for each nested loop is what the stack doesn't have) */
+  forStmt(first = true) {
+    if (first) this.expect("for");
     const binder = this.peek();
     const vars = [pyName(this.ident())];
     while (this.eat(",")) vars.push(pyName(this.ident()));
     if (!first || vars.length > 1 || !this.eat(":=")) {
       this.expect("in");
-      return this.forIn(vars, 0, binder);
+      this.forIn(vars, 0, binder);
+      return first ? this.endFor() : undefined;
     }
     const [own, restore] = this.loopVar(vars[0]);
     const a = this.expr();
@@ -1582,6 +1577,13 @@ class Parser {
       this.statements(["end"]);
       this.leaveBody();
     }), restore);
+    this.endFor();
+  }
+
+  private endFor() {
+    this.expect("end");
+    this.expect("for");
+    this.expect(";");
   }
 
   /** A loop's variable, and what gives its name back after the loop: at top level what it held before (after an error
@@ -1638,7 +1640,7 @@ class Parser {
           this.deeper(() => this.forIn(vars, k + 1, at));
         } else if (this.at(",")) {
           this.next();
-          this.deeper(() => this.forGroup());
+          this.deeper(() => this.forStmt(false));
         } else this.statements(["end"]);
         this.leaveBody();
       });
