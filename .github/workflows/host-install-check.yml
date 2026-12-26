@@ -1,0 +1,79 @@
+# The published sagebrush-host installed as a person installs it, on each platform a release has. By hand only, once a
+# release is on a channel (host-release.yml). It builds nothing, checks out nothing and has no secret and no permission:
+# it only downloads what https://get.sagebrush.space/host/<channel> gives everyone, on runners that are thrown away.
+#   install.sh, its sha256 the manifest's, run with SB_REQUIRE_SIGNATURE=1 (so OpenSSL 3 has to check the signature);
+#   the version asked for is installed, running under its service (systemd --user, or a LaunchAgent) and up to date;
+#   restarted, it's another process and answers again; uninstalled, the service is gone and the person's files aren't.
+# Pairing with a browser isn't part of it. The pairing link isn't printed (it's of no use elsewhere: it's for a browser on
+# the same runner).
+name: host-install-check
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "the version the channel should have, 0.1.N", required: true }
+      channel: { description: "dev or stable", required: true, default: stable, type: choice, options: [dev, stable] }
+permissions: {}
+concurrency:
+  group: host-install-check
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, platform: linux-x64 }
+          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
+          - { os: macos-15, platform: darwin-arm64 }
+          - { os: macos-15-intel, platform: darwin-x64 }
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: install, restart, uninstall
+        shell: bash
+        env: { V: "${{ inputs.version }}", CHANNEL: "${{ inputs.channel }}", PLATFORM: "${{ matrix.platform }}" }
+        run: |
+          set -euo pipefail
+          die() { echo "FAIL: $*"; exit 1; }
+          [[ "$V" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,15}$ ]] || die "not a release version"
+          [[ "$CHANNEL" == dev || "$CHANNEL" == stable ]] || die "not a channel"
+          case "$(uname -s)/$(uname -m)" in Linux/x86_64) is=linux-x64 ;; Linux/aarch64) is=linux-arm64 ;; Darwin/arm64) is=darwin-arm64 ;; Darwin/x86_64) is=darwin-x64 ;; *) is=other ;; esac
+          [ "$is" = "$PLATFORM" ] || die "this runner is $is, not $PLATFORM"
+          B=https://get.sagebrush.space/host/$CHANNEL C="$HOME/.sagebrush-host/bin/current" S=sagebrush-host L=space.sagebrush.host
+          if [ "$(uname -s)" = Darwin ]; then
+            mac=1; PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          else
+            # (a person's login has these; a runner's shell doesn't)
+            mac=; sudo loginctl enable-linger "$(id -un)"; sudo systemctl start "user@$(id -u).service"
+            export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          fi
+          openssl version
+          sum() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
+          pid() { if [ -n "$mac" ]; then launchctl print "gui/$(id -u)/$L" 2>/dev/null | sed -n 's/^[[:space:]]*pid = \([0-9]*\)$/\1/p' | head -1; else systemctl --user show "$S" -p MainPID --value; fi; }
+          # (its own word: it answers, and which version it is)
+          up() { for _ in $(seq 1 30); do s=$("$C" upgrade --status 2>&1 || true); case "$s" in "sagebrush-host $V on "*"under its service"*) echo "$s"; return 0 ;; esac; sleep 2; done; echo "$s"; return 1; }
+
+          cd "$(mktemp -d)"
+          echo keep > "$HOME/sagebrush-host-check.txt"
+          curl -fsS --proto =https -o manifest.json "$B/manifest.json"
+          curl -fsS --proto =https -o install.sh "$B/install.sh"
+          [ "$(jq -r .version manifest.json)" = "$V" ] || die "the $CHANNEL channel has $(jq -r .version manifest.json), not $V"
+          [ "$(sum install.sh)" = "$(jq -r .install_sh manifest.json)" ] || die "install.sh isn't the one the manifest names"
+          SB_REQUIRE_SIGNATURE=1 sh install.sh "$B" 2>&1 | sed 's/#pair=[^ ]*/#.../' | tee out.txt
+          grep -qxF "manifest.json: signature OK" out.txt || die "the signature wasn't checked"
+          [ "$("$C" version)" = "$V" ] || die "the version installed is $("$C" version)"
+          up || die "not running under its service"
+          "$C" upgrade --check | tee check.txt; grep -q "up to date" check.txt || die "it doesn't say it's up to date"
+
+          before=$(pid); [[ "$before" =~ ^[1-9][0-9]*$ ]] || die "the service has no process"
+          if [ -n "$mac" ]; then launchctl kickstart -k "gui/$(id -u)/$L"; else systemctl --user restart "$S"; fi
+          sleep 2; up || die "not running after a restart"
+          after=$(pid); [[ "$after" =~ ^[1-9][0-9]*$ ]] && [ "$after" != "$before" ] || die "the same process after a restart"
+
+          "$C" uninstall
+          sleep 2; left=$(pid); [ -z "$left" ] || [ "$left" = 0 ] || die "its service is still running"
+          if [ -n "$mac" ]; then [ ! -e "$HOME/Library/LaunchAgents/$L.plist" ]; else [ ! -e "$HOME/.config/systemd/user/$S.service" ]; fi || die "its service's file is still there"
+          [ "$(cat "$HOME/sagebrush-host-check.txt")" = keep ] && [ -f "$HOME/.sagebrush-host/config.json" ] && [ -d "$HOME/.sagebrush-host/chats" ] || die "a file that should have stayed is gone"
+          echo "ok: sagebrush-host $V from $CHANNEL on $PLATFORM: installed, restarted, uninstalled"
