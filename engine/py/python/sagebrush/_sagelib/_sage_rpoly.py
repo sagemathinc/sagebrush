@@ -79,6 +79,14 @@ def _scalar(c):
     return _info(P) if is_inexact_field(P) else None
 
 
+def _coarser(A, B):
+    """The real field where neither of the real fields A and B is the other's: at the
+    coarser precision, to the nearest unless both round another way."""
+    r, q = _rounding(A), _rounding(B)
+    rnd = "RNDN" if "RNDN" in (r, q) else max(r, q, key=("RNDA", "RNDD", "RNDU", "RNDZ").index)
+    return _sa().RealField(min(_info(A)[2], _info(B)[2]), rnd=rnd)
+
+
 def _meet_scalar(B, s, P=None):
     """The base field of B[t] times (plus, ...) a scalar of P, of kind s, as Sage.
 
@@ -100,10 +108,7 @@ def _meet_scalar(B, s, P=None):
     if cplx == c and sp >= p and _rounding(B) != "RNDN":
         return B
     if sp < p:
-        r, q = _rounding(B), _rounding(P)
-        if cplx or "RNDN" in (r, q):
-            return _field(False, cplx, sp)
-        return _sa().RealField(sp, rnd=max(r, q, key=("RNDA", "RNDD", "RNDU", "RNDZ").index))
+        return _field(False, True, sp) if cplx else _coarser(B, P)
     if d and not c and sc and not sd:
         # (RDF[t] with an element of CC is over CC)
         return _field(False, True, p)
@@ -968,8 +973,11 @@ class PolynomialInexact:
             a, b = self._operands(other, False, "/")
             if isinstance(other, PolynomialInexact) and b._ring is not other._ring:
                 # (of two fields of one precision, the divisor's, as Sage)
-                S = self._ring_over(_meet_rings(other._ring._base, self._ring._base))
-                a, b = self._in(S), other._in(S)
+                B = _meet_rings(other._ring._base, self._ring._base)
+                if not _info(B)[0]:
+                    # (over RDF, which has no fractions here yet, the dividend's: RR[t]/RDF[t] over RR)
+                    S = self._ring_over(B)
+                    a, b = self._in(S), other._in(S)
             return a.parent().fraction_field()(a, b)
         _refuse_foreign(self, other, False, "/")
         s = _scalar(other)
@@ -979,6 +987,10 @@ class PolynomialInexact:
             _refuse_types(self, other)
         S = self._ring_over(_meet_scalar(self._ring._base, s, _sa().parent(other)))
         F = S._base
+        if s not in ("I", "exact") and s[2] < _info(self._ring._base)[2] and _nonzero(other):
+            # (the inverse in the coarser number's own field, with its rounding)
+            P = _field(*s) if type(other) in (float, complex) else other.parent()
+            return self._in(S)._scale(_conv(F, _inverse(P, _conv(P, other))))
         c = F(0, 1) if s == "I" else _conv(F, other)
         return self._in(S)._divide(c)
 
@@ -1191,10 +1203,14 @@ class PolynomialInexact:
             sage: f(1/3), f(CC(0, 1)), f(SR.var('x')), f(t + 1)
             (0.500000000000000, -0.500000000000000 - 2.00000000000000*I, 1.50000000000000*x^2 - 2.00000000000000*x + 1.00000000000000, 1.50000000000000*t^2 + t + 0.500000000000000)
         """
-        # (as Sage: a value given by position wins, other keywords are ignored, and with
-        # no value f() is f)
+        # (as Sage: a value given by position wins over the real fields and is refused
+        # beside the variable's keyword over RDF and the complex ones, other keywords are
+        # ignored, and with no value f() is f)
         if len(args) > 1:
             raise TypeError("Wrong number of arguments")
+        placed = bool(args)
+        if placed and self._ring._name in kwds and any(_info(self._ring._base)[:2]):
+            raise TypeError("unsupported mix of keyword and positional arguments")
         if not args:
             if self._ring._name not in kwds:
                 return self
@@ -1221,6 +1237,10 @@ class PolynomialInexact:
             # (the field of a value is as for two polynomials, the coefficients' on the
             # left: RealField(100)[t] at RDF(2) is in RDF, RR[t] at RDF(2) in RR)
             F = self._ring._base if s == "exact" else _meet_rings(self._ring._base, _sa().parent(x) if type(x) not in (float, complex) else _field(*s))
+            if placed and s != "exact" and _mixed(self._ring._base, x):
+                v = _horner(self._c, x, self._ring._base, F)
+                if v is not None:
+                    return v
             x = _conv(F, x)
             cs = [_conv(F, c) for c in self._c]
         else:
@@ -1243,8 +1263,9 @@ class PolynomialInexact:
             r = r * x + c
         return r
 
-    def subs(self, *args, **kwds):
-        """The value at a point: f.subs(t=3) is f(3).
+    def subs(self, in_dict=None, **kwds):
+        """The value at a point: f.subs(t=3) is f(3).  As in Sage, f.subs(0) is f: a zero
+        given by position is no value.
 
         EXAMPLES::
 
@@ -1253,11 +1274,15 @@ class PolynomialInexact:
             10.0000000000000
             sage: (t+1).subs({t:ZZ['x,y'].gen()})
             x + 1.00000000000000
+            sage: (t + 1).subs(0), (t + 1).subs({t: 0}), (t + 1).subs(t=0)
+            (t + 1.00000000000000, 1.00000000000000, 1.00000000000000)
         """
-        if args and isinstance(args[0], dict):
+        if not in_dict:
+            return self(**kwds)
+        if isinstance(in_dict, dict):
             from _sage_poly import _univariate_subs
-            return _univariate_subs(self, args, kwds)
-        return self(*args, **kwds)
+            return _univariate_subs(self, (in_dict,), kwds)
+        return self(in_dict, **kwds)
 
     substitute = subs
 
@@ -1415,6 +1440,41 @@ def _inverse(F, c):
         n = x * x + y * y
         return F(x / n, -y / n)
     return F(1) / c
+
+
+def _reciprocal(c):
+    """1/c in the number c's own field (QQ for an integer), or None for 0 and for what is
+    no real or complex number."""
+    s = _scalar(c)
+    if s is None or s == "I" or not c:
+        return None
+    if s == "exact":
+        return _sa().QQ(1) / c
+    P = _field(*s) if type(c) in (float, complex) else c.parent()
+    return ~P(c) if s[1] else P(1) / P(c)
+
+
+def _mixed(A, x):
+    """Whether x is an element of another RealField(p, rnd=...) than the field A, one too."""
+    P = _sa().parent(x)
+    if P is A or any(_info(A)[:2]) or type(x) is float or any(_info(P)[:2]):
+        return False
+    return (_rounding(P), P.precision()) != (_rounding(A), A.precision())
+
+
+def _horner(cs, x, A, F):
+    """The value at the number x of the polynomial with the coefficients cs in A, in the
+    field F: at F's precision, each step rounded once and the way A rounds, as Sage (so
+    RR[t] at a number that is rounded down is not: (t + 1/3)(0) is the nearest number to
+    1/3).  None for an infinity or a NaN."""
+    if not cs or any(c.is_infinity() or c.is_NaN() for c in [x, *cs]):
+        return None
+    W = _sa().RealField(F.precision(), rnd=_rounding(A))
+    x = x.exact_rational()
+    v = W(cs[-1])
+    for c in reversed(cs[:-1]):
+        v = W(W(v.exact_rational() * x).exact_rational() + c.exact_rational())
+    return F(v)
 
 
 def _add(a, b):

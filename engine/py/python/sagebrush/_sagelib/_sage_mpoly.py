@@ -1533,11 +1533,11 @@ def _float_base(A, B, C, a=(), b=()):
     """
     double = lambda K: "Double" in type(K).__name__
     if C is not None and _ring_kind(A) == _ring_kind(B) == "real":
-        from _sage_rpoly import _info, _meet_scalar, _rounding
+        from _sage_rpoly import _coarser, _info, _meet_scalar, _rounding
         if _rounding(A) != "RNDN" or _rounding(B) != "RNDN":
             # (with its rounding: as with a number where the one ring holds the other's variables)
             a, b = set(a), set(b)
-            return _meet_scalar(A, _info(B), B) if b < a else _meet_scalar(B, _info(A), A) if a < b else C
+            return C if a == b else _meet_scalar(A, _info(B), B) if b < a else _meet_scalar(B, _info(A), A) if a < b else _coarser(A, B)
     if C is None or double(A) == double(B) or not {_ring_kind(A), _ring_kind(B)} <= {"real", "complex"}:
         return C
     a, b = set(a), set(b)
@@ -2708,6 +2708,11 @@ class MPolynomial:
                 # (by a number or by t in ZZ[t][x, y]: over the ring that has its inverse, QQ[t], Frac(ZZ[t]))
                 k = N[0].base_ring()
                 return self * (1 / o if _number_parent(o) is not _sa().ZZ else k(o) ** -1 if k.characteristic() else _sa().QQ(1) / o)
+            if scalar and isinstance(t[0], MPolynomial) and _ring_kind(t[0]._ring._base) in ("real", "complex"):
+                from _sage_rpoly import _reciprocal
+                c = _reciprocal(o)
+                if c is not None:
+                    return t[0] * t[0]._ring(t[0]._ring._base(c))
             if t[0] is not self:
                 return t[0] / (t[1].constant_coefficient() if scalar and isinstance(t[1], MPolynomial) else t[1])
             o = t[1]
