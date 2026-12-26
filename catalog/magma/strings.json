@@ -190,5 +190,23 @@
     "tags": [
       "strings"
     ]
+  },
+  {
+    "name": "StringToIntegerSequence",
+    "kind": "function",
+    "signature": "(<MonStgElt> s) -> SeqEnum",
+    "summary": "The integers written in the string s, separated by spaces.",
+    "examples": [
+      {
+        "code": "StringToIntegerSequence(\"12 -7 5\");",
+        "expected": "[ 12, -7, 5 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "strings"
+    ]
   }
 ]

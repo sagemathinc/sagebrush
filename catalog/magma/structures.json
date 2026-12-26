@@ -798,5 +798,23 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "Booleans",
+    "kind": "function",
+    "signature": "() -> Bool",
+    "summary": "The structure of the values true and false.",
+    "examples": [
+      {
+        "code": "Booleans(); #Booleans(); [b : b in Booleans()];",
+        "expected": "Boolean Structure\n2\n[ false, true ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
   }
 ]

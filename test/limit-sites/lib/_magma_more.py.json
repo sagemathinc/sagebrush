@@ -1,0 +1,17 @@
+{
+ "lib/_magma_more.py ::  :: _LEVELS = (\"Default\", \"Minimal\", \"Maximal\", \"Magma\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the names of the print levels"
+ },
+ "lib/_magma_more.py :: sprint :: if level == \"Maximal\": #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the name of a print level"
+ },
+ "lib/_magma_more.py :: sprint :: if level in (\"Maximal\", \"Magma\") and not number: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the names of print levels"
+ }
+}

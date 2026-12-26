@@ -54,3 +54,16 @@ With `J := Matrix(GF(3), [[1]])`, `{* J, J *} eq {* 1, 4 *}` is `true`. Magma 2.
 | `{* J, J *} eq {* 4, 4 *}` | `true` | `true` |
 
 Equality is symmetric. In the common universe, the matrices over `GF(3)`, both 1 and 4 are `J`, so both multisets hold `J` twice, and `true` is the answer in either order. Sets and indexed sets follow Magma, which compares the lengths first: `{J} eq {1, 4}` is `false` in both orders.
+
+## The order in which a set of sets, or of strings, prints
+
+A set has no order. Magma 2.18-5 prints a set of sets, and a set of strings, in an order of its own that depends on how the set was built: two equal sets can print differently.
+
+Sagebrush prints them in one order: sets by their number of elements and then by the elements, strings by their text. It is not Magma's order. It is the same on every run and does not depend on how the set was built, so equal sets print the same. A loop over such a set goes through it in that order too.
+
+| Input | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `{{1,2},{1},{}};` | `{ { 1 }, {}, { 1, 2 } }` | `{ {}, { 1 }, { 1, 2 } }` |
+| `Subsets({1,2});` | an order of its own | `{ {}, { 1 }, { 2 }, { 1, 2 } }` |
+
+Sets of numbers print in increasing order in both.

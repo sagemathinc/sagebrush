@@ -1218,7 +1218,7 @@ class MSet:
         try:
             return sorted(self.items, key=_sortkey)
         except TypeError:
-            return list(self.items)
+            return _fixed_order(self.items)
 
     def _check_order(self):
         """Refused where Magma's order of the elements is its own and not
@@ -1521,6 +1521,26 @@ def _sortkey(x):
     if isinstance(x, (int, _Fraction)) and not isinstance(x, bool):
         return (0, x._numerator if type(x) is _sa.Rational and x._denominator == 1 else x)
     raise TypeError
+
+
+def _fixed_order(items):
+    """The elements of a set that aren't numbers: sets by their size and then by their elements, strings by their text,
+    whatever order they came in (a set has no order; Magma's is its own, design/magma-deviations.md); others as built."""
+    if len(items) > 1 and (all(isinstance(x, MSet) for x in items) or all(type(x) is str for x in items)):
+        return sorted(items, key=_place)
+    return list(items)
+
+
+def _place(x):
+    """Where x stands among a set's elements: a key that depends on its value only."""
+    if isinstance(x, (int, _Fraction)):
+        return 0, _Fraction(x)
+    if type(x) is str:
+        return 1, x
+    if isinstance(x, MSet):
+        parts = [(_place(y), x.keys[_key(y)][1] if x.kind == "multi" else 1) for y in x.items]
+        return 2, len(x), parts if x.kind == "indexed" else sorted(parts)
+    return 3, _inline(x)
 
 
 def _ff_other_char(items):
@@ -7589,6 +7609,8 @@ def _reduce(op, s, pos=None):
     items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_iter(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
         raise _bad_types("&" + op, (s,), pos)
+    if op == "*" and (items and all(type(x) is str for x in items) or not items and type(getattr(s, "universe", None)).__name__ == "_MStrings"):
+        return "".join(items)
     if not items:
         if op in ("+", "*"):
             return _empty_identity(op, s, pos)
@@ -8329,13 +8351,6 @@ def _atomic(v):
     return False
 
 
-def _no_set_of_sets(v):
-    """Magma prints a set (or multiset) of two or more sets in an order of its own, which depends on how the set was
-    made: two equal sets can print differently. Not modelled, so refused wherever it would be printed, not guessed."""
-    if isinstance(v, MSet) and v.kind in ("set", "multi") and len(v.items) > 1 and any(isinstance(x, MSet) for x in v.items):
-        raise MagmaError("printing a set of sets is not supported yet")
-
-
 def _inline(v, in_tuple=False):
     """v on one line (as inside a tuple)."""
     return _nested(v, _inline1, v, in_tuple) if _container(v) else _inline1(v, in_tuple)
@@ -8352,7 +8367,6 @@ def _inline1(v, in_tuple):
         return _range_str(v)
     if isinstance(v, MRec):
         return v._str(0)  # (one without fields: rec<F | >)
-    _no_set_of_sets(v)
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         items = _items(v)
@@ -8387,7 +8401,7 @@ def _brackets(v):
 def _items(v):
     if isinstance(v, MSet) and v.kind == "multi":
         out = []
-        for x in sorted(v.items, key=_sortkey) if all(_num(x) for x in v.items) else v.items:
+        for x in sorted(v.items, key=_sortkey) if all(_num(x) for x in v.items) else _fixed_order(v.items):
             n = v.keys[_key(x)][1]
             out.append(_inline(x) + ("^^%d" % n if n > 1 else ""))
         return out
@@ -8501,7 +8515,6 @@ def _str1(v, indent, col, tail):
         # (Magma lists a set of groups in an order of its own, and names
         # DihedralGroup(3) and Sym(3) as one group: not modelled)
         raise MagmaError("printing a set of permutation groups is not supported yet")
-    _no_set_of_sets(v)
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         raw = v.ordered() if isinstance(v, MSet) else list(v)
@@ -9332,7 +9345,7 @@ def Parent(x):
     if _is_ff(x):
         return _ffwrap(x.parent())
     if isinstance(x, bool):
-        raise MagmaError("Parent of a boolean")
+        return Booleans()
     if isinstance(x, int):
         return _ZZ
     if isinstance(x, _Fraction):
@@ -12264,9 +12277,9 @@ def _poly_xgcd(name, a, b):
         s0, s1 = s1, s0 - q * s1
         t0, t1 = t1, t0 - q * t1
     if r0.is_zero():
-        return _multi([r0, s0 * 0, t0 * 0])
+        return _multi([r0, s0 * 0, t0 * 0], show=2)
     u = P([_Fraction(1) / _Fraction(r0.leading_coefficient())])
-    return _multi([r0 * u, s0 * u, t0 * u])
+    return _multi([r0 * u, s0 * u, t0 * u], show=2)
 
 
 def Xgcd(*args):
@@ -12286,6 +12299,9 @@ def Quotrem(a, b):
 
 
 def Modexp(a, k, m):
+    if isinstance(a, (_MFFPoly, _sp.Polynomial)):
+        import _magma_more
+        return _magma_more.modexp(a, k, m)
     if any(isinstance(x, bool) or not isinstance(x, int) for x in (a, k, m)):
         raise _bad_types("Modexp", (a, k, m))
     if m < 2:
@@ -12689,6 +12705,7 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
+    "AbsoluteValue Booleans EulerianNumber Exponents FactoredIndex FactoredOrder HarmonicNumber HasRoot IsDivisibleBy IsMonic Multiplicities Multiset Precision RandomBits Reductum Seqlist SequenceToList SquarefreePart StringToIntegerSequence TrailingCoefficient TrailingTerm TupleToList Tuplist "
     "AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn "
     "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct "
     "BasisElement BasisMatrix Complement Coordinates ExtendBasis Generic IsIndependent Support Weight "
@@ -14094,8 +14111,11 @@ def sagebrush_figures(mode=None):
     return _graphics.figures(None if mode is None else str(mode))
 
 
-def Sprint(x):
-    return _sprint_str(x)
+def Sprint(*args):
+    if len(args) != 1:
+        import _magma_more
+        return _magma_more.sprint(args)
+    return _sprint_str(args[0])
 
 
 def Sprintf(fmt, *args):
@@ -15110,6 +15130,8 @@ def Universe(s):
     items = list(_iter(s))
     if items and all(isinstance(x, str) and not isinstance(x, _Cat) for x in items):
         return Strings()
+    if items and all(isinstance(x, bool) for x in items):
+        return Booleans()
     if not items:
         if isinstance(s, MRange):
             return _ZZ
@@ -17144,6 +17166,18 @@ def _solution(A, w):
     return _MVector((x if base is _sa.QQ else int(x) for x in v), base)
 
 
+@_signature("Solution", "RngIntElt", "RngIntElt", "RngIntElt", ret="RngIntElt, RngIntElt")
+def _solution(a, b, m):
+    import _magma_more
+    return _magma_more.solution(a, b, m)
+
+
+@_signature("Solution", "SeqEnum", "SeqEnum", "SeqEnum", ret="RngIntElt")
+def _solution(A, B, M):
+    import _magma_more
+    return _magma_more.solution_system(A, B, M)
+
+
 @_signature("Submatrix", "Mtrx", "SeqEnum", "SeqEnum", ret="Mtrx")
 def _submatrix(A, I, J):
     import _magma_families
@@ -17580,12 +17614,14 @@ def Prune(*args):
 
 
 def _everyday(name, forms=False):
-    """The intrinsic `name` of lib/_magma_everyday.py, or lib/_magma_forms.py, _magma_spaces.py or _magma_families.py, loaded at the first call of one of them."""
+    """The intrinsic `name` of lib/_magma_everyday.py, or lib/_magma_forms.py, _magma_spaces.py, _magma_families.py or _magma_more.py, loaded at the first call of one of them."""
     def intrinsic(*args):
         if forms == "spaces":
             import _magma_spaces as lib
         elif forms == "families":
             import _magma_families as lib
+        elif forms == "more":
+            import _magma_more as lib
         elif forms:
             import _magma_forms as lib
         else:
@@ -17624,6 +17660,9 @@ DicksonSecond Explode Exponent GegenbauerPolynomial HermitePolynomial Id Identit
 Isetseq Isetset Join LaguerrePolynomial LeadingMonomial LegendrePolynomial Minor Monomials One ParallelSort PrimitivePart Regexp
 RowSubmatrix RowSubmatrixRange SetToIndexedSet SwinnertonDyerPolynomial Terms""".split():
     globals()[_name] = _everyday(_name, "families")
+for _name in """AbsoluteValue Booleans EulerianNumber Exponents FactoredIndex FactoredOrder HarmonicNumber HasRoot IsDivisibleBy IsMonic Multiplicities
+Multiset Precision RandomBits Reductum Seqlist SequenceToList SquarefreePart StringToIntegerSequence TrailingCoefficient TrailingTerm TupleToList Tuplist""".split():
+    globals()[_name] = _everyday(_name, "more")
 for _name in """Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation
 InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors
 PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond""".split():
@@ -18654,6 +18693,11 @@ for _n in ("ElementToSequence HasFiniteOrder Image Interpolation InvariantFactor
     _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_forms.py says what it doesn't take)
 
 
+for _n in ("Exponents HasRoot IsDivisibleBy IsMonic Modexp Multiplicities Multiset Reductum Seqlist SequenceToList SquarefreePart Support TrailingCoefficient "
+           "TrailingTerm TupleToList Tuplist").split():
+    _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_more.py says what it doesn't take)
+
+
 for _n in ("ChangeUniverse Cofactor Cofactors ColumnSubmatrix ColumnSubmatrixRange Content ContentAndPrimitivePart Contpp Degree DicksonFirst DicksonSecond "
            "Category Explode Id Identity IndexedSetToSequence IndexedSetToSet IsComplete Isetseq Isetset LeadingMonomial Minor Monomials One ParallelSort PrimitivePart RowSubmatrix "
            "RowSubmatrixRange SubmatrixRange SetToIndexedSet Terms").split():
@@ -19662,7 +19706,8 @@ def IsIsomorphic(A, B):
 # intrinsics have no signature for them: every intrinsic refuses a string
 # or a boolean argument with Magma's error, except in the positions listed
 # here (None: any position).  Checked against Magma.
-_STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
+_STR_ARGS = {"Multiset": {0}, "Multiplicities": {0}, "SequenceToList": {0}, "Seqlist": {0}, "TupleToList": {0}, "Tuplist": {0}, "StringToIntegerSequence": {0},
+             "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},

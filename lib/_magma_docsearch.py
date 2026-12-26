@@ -432,6 +432,29 @@ TABLE = {
     "Invariants": (["structures"], "The orders, each a divisor of the next, of cyclic groups whose product is the abelian group G."),
     "AbelianInvariants": (["structures"], "The invariants of an abelian group, as Invariants."),
     "Exponent": (["structures"], "The least e > 0 with g^e = 1 for each g in G."),
+    "HasRoot": (["polynomials"], "Whether the polynomial f has a root in its coefficient ring, and a root if so."),
+    "IsMonic": (["polynomials"], "Whether the leading coefficient of the polynomial f is 1."),
+    "Reductum": (["polynomials"], "The polynomial f without its leading term."),
+    "TrailingTerm": (["polynomials"], "The term of lowest degree of the polynomial f."),
+    "TrailingCoefficient": (["polynomials"], "The coefficient of the term of lowest degree of the polynomial f."),
+    "SquarefreePart": (["polynomials"], "The largest polynomial without a repeated factor that divides f."),
+    "IsDivisibleBy": (["polynomials"], "Whether g divides f, two polynomials or two integers, and the quotient if so."),
+    "AbsoluteValue": (["integers"], "The absolute value of the integer, rational or real number n; the same as Abs."),
+    "HarmonicNumber": (["integers"], "The n-th harmonic number 1 + 1/2 + ... + 1/n."),
+    "EulerianNumber": (["integers"], "The number of permutations of n elements with exactly r ascents."),
+    "RandomBits": (["integers"], "A random non-negative integer of at most n bits."),
+    "FactoredOrder": (["integers"], "The order of the group G, factored."),
+    "FactoredIndex": (["integers"], "The index of the subgroup H in the group G, factored."),
+    "Precision": (["reals"], "The precision in decimal digits of a real number or a real field."),
+    "Exponents": (["polynomials"], "The exponents of the variables in a polynomial with one term."),
+    "Multiset": (["sets"], "The multiset of the elements of a sequence or set, each as often as it is there."),
+    "Multiplicities": (["sets"], "How often each element of the multiset S is in it, in the order in which S lists its elements."),
+    "TupleToList": (["sequences"], "The list of the components of the tuple t."),
+    "Tuplist": (["sequences"], "The list of the components of the tuple t; the same as TupleToList."),
+    "SequenceToList": (["sequences"], "The list of the elements of the sequence S."),
+    "Seqlist": (["sequences"], "The list of the elements of the sequence S; the same as SequenceToList."),
+    "StringToIntegerSequence": (["strings"], "The integers written in the string s, separated by spaces."),
+    "Booleans": (["structures"], "The structure of the values true and false."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -2016,6 +2039,83 @@ FldRatElt""",
 > Exponent(AbelianGroup([6, 4])); Exponent(Sym(5));
 12
 60""",
+    "HasRoot": """\
+> P<x> := PolynomialRing(Rationals()); HasRoot(x^2 - 4); HasRoot(x^2 - 2);
+true -2
+false""",
+    "IsMonic": """\
+> P<x> := PolynomialRing(Integers()); IsMonic(x^2 + 3); IsMonic(2*x);
+true
+false""",
+    "Reductum": """\
+> P<x> := PolynomialRing(Integers()); Reductum(3*x^2 + 5*x + 1);
+5*x + 1""",
+    "TrailingTerm": """\
+> P<x> := PolynomialRing(Integers()); TrailingTerm(3*x^4 + 5*x^2);
+5*x^2""",
+    "TrailingCoefficient": """\
+> P<x> := PolynomialRing(Integers()); TrailingCoefficient(3*x^4 + 5*x^2);
+5""",
+    "SquarefreePart": """\
+> P<x> := PolynomialRing(Rationals()); SquarefreePart((x - 1)^3*(x + 2));
+x^2 + x - 2""",
+    "IsDivisibleBy": """\
+> P<x> := PolynomialRing(Rationals()); IsDivisibleBy(x^2 - 1, x - 1); IsDivisibleBy(x^2 + 1, x - 1);
+true x + 1
+false""",
+    "AbsoluteValue": """\
+> AbsoluteValue(-7); AbsoluteValue(-2/3);
+7
+2/3""",
+    "HarmonicNumber": """\
+> HarmonicNumber(4);
+25/12""",
+    "EulerianNumber": """\
+> EulerianNumber(4, 1);
+11""",
+    "RandomBits": """\
+> RandomBits(0); RandomBits(20) lt 2^20;
+0
+true""",
+    "FactoredOrder": """\
+> FactoredOrder(SymmetricGroup(5));
+[ <2, 3>, <3, 1>, <5, 1> ]""",
+    "FactoredIndex": """\
+> FactoredIndex(SymmetricGroup(5), sub<SymmetricGroup(5) | (1,2,3)>);
+[ <2, 3>, <5, 1> ]""",
+    "Precision": """\
+> Precision(RealField(20)!2); Precision(RealField(50));
+20
+50""",
+    "Exponents": """\
+> P<x> := PolynomialRing(Integers()); Exponents(3*x^4);
+[ 4 ]""",
+    "Multiset": """\
+> Multiset([1, 2, 2, 3, 3, 3]);
+{* 1, 2^^2, 3^^3 *}""",
+    "Multiplicities": """\
+> Multiplicities({* 5, 7, 7 *});
+[ 1, 2 ]""",
+    "TupleToList": """\
+> TupleToList(<1, "a", 2/3>);
+[* 1, a, 2/3 *]""",
+    "Tuplist": """\
+> Tuplist(<1, "a", 2/3>);
+[* 1, a, 2/3 *]""",
+    "SequenceToList": """\
+> SequenceToList([1, 2, 3]);
+[* 1, 2, 3 *]""",
+    "Seqlist": """\
+> Seqlist([1, 2, 3]);
+[* 1, 2, 3 *]""",
+    "StringToIntegerSequence": """\
+> StringToIntegerSequence("12 -7 5");
+[ 12, -7, 5 ]""",
+    "Booleans": """\
+> Booleans(); #Booleans(); [b : b in Booleans()];
+Boolean Structure
+2
+[ false, true ]""",
 }
 
 
@@ -2040,6 +2140,10 @@ SIGNATURES = {
     "Solution": {
         "MtrxS, ModTupRngElt": ("The unique vector v with v * A = w, over A's ring; an error when there is none.",
                                 "> Solution(Matrix(Integers(), 2, 2, [2, 0, 0, 2]), Vector(Integers(), [2, 4]));\n(1 2)"),
+        "RngIntElt, RngIntElt, RngIntElt": ("The solution x of a * x = b modulo m and the modulus it is unique for, or -1 when there is none.",
+                                            "> Solution(4, 2, 6);\n2 3"),
+        "SeqEnum, SeqEnum, SeqEnum": ("The integer x with A[i] * x = B[i] modulo M[i] for every i, or -1 when there is none.",
+                                      "> Solution([2, 3], [1, 2], [5, 7]);\n3"),
     },
     "Submatrix": {
         "Mtrx, SeqEnum, SeqEnum": ("The rows and columns of a matrix that two sequences name.",

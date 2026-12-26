@@ -3094,22 +3094,22 @@ test("a map's domain error in x @ f is said at the @, not at an enclosing call's
   assert.match(r.stdout, /AFTER\n$/);
 });
 
-test("a set of sets is printed only when it has one element: Magma's order for more depends on how it was made, so it is refused in words, not guessed (Magma Handbook worked examples)", () => {
+test("a set of sets prints in one fixed order, by size and then by elements, however it was made (Magma's order depends on that)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cases = [
-    "S := { {1,2}, {3,4}, {1,3} }; S;",
-    "function choose(S, k) if k eq 0 then return { { } }; else return &join{ { s join { x } : s in choose(S diff { x }, k-1) } : x in S }; end if; end function; choose({ 1, 2, 3, 4 }, 2);",
-    "print [ { {1}, {2} } ];",
-    // (a map's domain, printed on one line, and a multiset of sets: the same order, not modelled)
-    "print map< {{1,2},{3,4},{1,3}} -> Integers() | x :-> #x >;",
-    "print {* {3,4}, {1,3}, {1,2}, {1,3} *};",
+    ["S := { {1,2}, {3,4}, {1,3} }; S;", "{ { 1, 2 }, { 1, 3 }, { 3, 4 } }"],
+    ["S := { {3,1} } join { {4,3}, {2,1} }; S;", "{ { 1, 2 }, { 1, 3 }, { 3, 4 } }"],
+    ["function choose(S, k) if k eq 0 then return { { } }; else return &join{ { s join { x } : s in choose(S diff { x }, k-1) } : x in S }; end if; end function; choose({ 1, 2, 3 }, 2);", "{ { 1, 2 }, { 1, 3 }, { 2, 3 } }"],
+    ["print [ { {2}, {1}, {} } ];", "[ { {}, { 1 }, { 2 } } ]"],
+    ["print map< {{1,2},{3,4},{1,3}} -> Integers() | x :-> #x >;", "Mapping from: { { 1, 2 }, { 1, 3 }, { 3, 4 } } to Integer Ring given by a rule [no inverse]"],
+    ["print {* {3,4}, {1,3}, {1,2}, {1,3} *};", "{* { 1, 2 }, { 1, 3 }^^2, { 3, 4 } *}"],
+    ["{ \"b\", \"a\", \"c\" };", "{ a, b, c }"],
   ];
-  for (const src of cases) {
-    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+  for (const [src, out] of cases) {
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + "\n", encoding: "utf8", timeout: WALL(60000) });
     assert.equal(r.status, 0, src + r.stderr);
-    assert.match(r.stdout.replace(/\s+/g, " "), /printing a set of sets is not supported yet/, src + "\n" + r.stdout);
-    assert.match(r.stdout, /AFTER\n$/, src);
+    assert.equal(r.stdout.replace(/\s+/g, " ").trim(), out, src);
   }
 });
 

@@ -284,6 +284,9 @@ def _of_vector(name, args):
 
 
 def Support(*args):
+    if len(args) == 1 and (isinstance(args[0], _m._MMPoly) or isinstance(args[0], (_m._MFFPoly, _m._sp.Polynomial))):
+        import _magma_more
+        return _magma_more.Support(*args)
     return MSet([i for i, x in enumerate(_of_vector("Support", args), 1) if x], "set", _m._ZZ)
 
 

@@ -1168,5 +1168,115 @@
     "tags": [
       "integers"
     ]
+  },
+  {
+    "name": "AbsoluteValue",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The absolute value of the integer, rational or real number n; the same as Abs.",
+    "examples": [
+      {
+        "code": "AbsoluteValue(-7); AbsoluteValue(-2/3);",
+        "expected": "7\n2/3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "HarmonicNumber",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> FldRatElt",
+    "summary": "The n-th harmonic number 1 + 1/2 + ... + 1/n.",
+    "examples": [
+      {
+        "code": "HarmonicNumber(4);",
+        "expected": "25/12\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "EulerianNumber",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> r) -> RngIntElt",
+    "summary": "The number of permutations of n elements with exactly r ascents.",
+    "examples": [
+      {
+        "code": "EulerianNumber(4, 1);",
+        "expected": "11\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "RandomBits",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "A random non-negative integer of at most n bits.",
+    "examples": [
+      {
+        "code": "RandomBits(0); RandomBits(20) lt 2^20;",
+        "expected": "0\ntrue\n"
+      }
+    ],
+    "differs": [
+      "Refused after SetSeed or GetSeed: Magma's random numbers can't be reproduced."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "FactoredOrder",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntEltFact",
+    "summary": "The order of the group G, factored.",
+    "examples": [
+      {
+        "code": "FactoredOrder(SymmetricGroup(5));",
+        "expected": "[ <2, 3>, <3, 1>, <5, 1> ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "FactoredIndex",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> RngIntEltFact",
+    "summary": "The index of the subgroup H in the group G, factored.",
+    "examples": [
+      {
+        "code": "FactoredIndex(SymmetricGroup(5), sub<SymmetricGroup(5) | (1,2,3)>);",
+        "expected": "[ <2, 3>, <5, 1> ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
   }
 ]

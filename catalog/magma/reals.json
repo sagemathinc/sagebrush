@@ -312,5 +312,23 @@
     "tags": [
       "rationals and reals"
     ]
+  },
+  {
+    "name": "Precision",
+    "kind": "function",
+    "signature": "(<FldReElt> r) -> RngIntElt",
+    "summary": "The precision in decimal digits of a real number or a real field.",
+    "examples": [
+      {
+        "code": "Precision(RealField(20)!2); Precision(RealField(50));",
+        "expected": "20\n50\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "reals"
+    ]
   }
 ]

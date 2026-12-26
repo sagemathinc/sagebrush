@@ -453,5 +453,77 @@
     "tags": [
       "sequences and sets"
     ]
+  },
+  {
+    "name": "TupleToList",
+    "kind": "function",
+    "signature": "(<Tup> t) -> List",
+    "summary": "The list of the components of the tuple t.",
+    "examples": [
+      {
+        "code": "TupleToList(<1, \"a\", 2/3>);",
+        "expected": "[* 1, a, 2/3 *]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences"
+    ]
+  },
+  {
+    "name": "Tuplist",
+    "kind": "function",
+    "signature": "(<Tup> t) -> List",
+    "summary": "The list of the components of the tuple t; the same as TupleToList.",
+    "examples": [
+      {
+        "code": "Tuplist(<1, \"a\", 2/3>);",
+        "expected": "[* 1, a, 2/3 *]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences"
+    ]
+  },
+  {
+    "name": "SequenceToList",
+    "kind": "function",
+    "signature": "(<SeqEnum> S) -> List",
+    "summary": "The list of the elements of the sequence S.",
+    "examples": [
+      {
+        "code": "SequenceToList([1, 2, 3]);",
+        "expected": "[* 1, 2, 3 *]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences"
+    ]
+  },
+  {
+    "name": "Seqlist",
+    "kind": "function",
+    "signature": "(<SeqEnum> S) -> List",
+    "summary": "The list of the elements of the sequence S; the same as SequenceToList.",
+    "examples": [
+      {
+        "code": "Seqlist([1, 2, 3]);",
+        "expected": "[* 1, 2, 3 *]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences"
+    ]
   }
 ]

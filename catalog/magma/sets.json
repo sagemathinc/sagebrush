@@ -334,5 +334,41 @@
     "tags": [
       "sets"
     ]
+  },
+  {
+    "name": "Multiset",
+    "kind": "function",
+    "signature": "(<SeqEnum> S) -> SetMulti",
+    "summary": "The multiset of the elements of a sequence or set, each as often as it is there.",
+    "examples": [
+      {
+        "code": "Multiset([1, 2, 2, 3, 3, 3]);",
+        "expected": "{* 1, 2^^2, 3^^3 *}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "Multiplicities",
+    "kind": "function",
+    "signature": "(<SetMulti> S) -> SeqEnum",
+    "summary": "How often each element of the multiset S is in it, in the order in which S lists its elements.",
+    "examples": [
+      {
+        "code": "Multiplicities({* 5, 7, 7 *});",
+        "expected": "[ 1, 2 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
   }
 ]
