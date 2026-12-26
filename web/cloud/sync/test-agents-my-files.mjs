@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=50 chrome
+// ci: web-sync.12 order=141 chrome
 // My files on the Agents page's next UI, end to end: the built page (web/dist) on two devices (headless Chromiums, each
 // its own profile and session) against the REAL /api/cloud/v1 and /api/share/me in Miniflare (test-harness.mjs
 // startCloud), each device's origin serving the built site and forwarding the rest (cloud-devices.mjs deviceOrigin):
