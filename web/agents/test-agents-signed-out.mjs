@@ -21,7 +21,7 @@ const { ok, done } = check("agents-signed-out"), sleep = (ms) => new Promise((r)
 let dist, who = "acct-1", unanswered = 0, questions = 0;
 // (what the site answers next to a tab, once each, before `who`; one with `held` waits for it)
 const next = [];
-const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
+const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "404" ? new Response("not found", { status: 404 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
@@ -397,9 +397,34 @@ try {
     const opens2 = await memory(N, 10_000); await sleep(500); await board(N); await newPost(N); await sleep(500);
     ok(held2 && opens2 && await N.ev("window.__saw") === 0 && !(await N.ev(`/zebras/.test(JSON.stringify({ ...sessionStorage, ...localStorage }))`)) && N.loads === n6, "…another account signs in, and its turn comes late: never shown to it, in Memory or on the board, and deleted", { held2, opens2, saw: await N.ev("window.__saw"), loads: N.loads - n6 });
   }
+  // (no answer about who is signed in, in a browser that knows its account from before, with nobody seen to sign out: with no
+  //  network both open for that account, with what was typed; where the site stays silent, once its time is up, and the page
+  //  says meanwhile what it waits for. An answer that it's somebody else: never)
+  who = "acct-1"; await N.go("&home"); await sleep(1500); await typed();
+  const both = async (T, ms) => {
+    const t0 = Date.now(), m = await seen(T, `document.readyState === "complete" && !document.querySelector("#side-memory").hidden`, 8000) && (await T.ev(`(window.__asks = 0, setInterval(() => { if (/Asking who is signed in here/.test(document.body.innerText)) window.__asks++; }, 30), true)`)) && await memory(T, ms);
+    const words = await seen(T, `/Draft: Feed the zebras/.test(${MEM}?.innerText ?? "")`, 1500), b = await board(T); await newPost(T);
+    return { m, words, b, post: await seen(T, `document.querySelector("#board-page .b-main textarea")?.value === "Feed the zebras at noon"`, 1500), asks: await T.ev("window.__asks"), ms: Date.now() - t0 };
+  };
+  const all4 = (r) => r.m && r.words && r.b && r.post && r.asks === 0;
+  await N.send("Network.enable"); await N.send("Network.setBlockedURLs", { urls: ["*/api/share/me*"] });
+  await N.go("&home"); const off = await both(N, 1000);
+  await N.send("Network.setBlockedURLs", { urls: [] });
+  ok(all4(off), "the site can't be reached, as with no network: Memory and the board open at once for the account known from before, with what was typed", off);
+  who = "404"; await N.go("&home"); const no = await both(N, 1000);
+  ok(all4(no), "a site that says nothing of accounts: they open at once, and nothing is asked", no);
+  let go7; const held7 = new Promise((r) => { go7 = r; }), silent = (who) => { for (let i = 0; i < 4; i++) next.push({ tab: "N", who, held: held7 }); };
+  who = "acct-1"; silent("?"); await N.go("&home"); const late7 = await both(N, 14_000);
+  ok(late7.m && late7.words && late7.b && late7.post && late7.asks > 0 && late7.ms > 5000, "a site that stays silent: they wait for it, ten seconds at most, the page says so, and they open for that account", late7);
+  next.length = 0; silent("acct-2"); who = "acct-2"; await N.go("&home"); await N.ev(WATCH);
+  await seen(N, `!document.querySelector("#side-memory").hidden`, 8000);
+  for (const q of ["memory", "board"]) { await N.ev(`(document.querySelector("#side-${q}").click(), true)`); await sleep(800); }
+  const kept7 = await N.ev(KEPT2); go7(); const gone7 = await seen(N, `!(${KEPT2})`, 10_000); next.length = 0;
+  await memory(N, 10_000); await sleep(700);
+  ok(kept7 && gone7 && await N.ev("window.__saw") === 0, "…and as it answers that somebody else is signed in: what was typed was never shown, and is gone", { kept7, gone7, saw: await N.ev("window.__saw") });
   // (the board's address opened signed out, and then signed in, as after the sign-in's own page)
   who = null; await N.go("&board");
-  const asks2 = await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000), n7 = N.loads;
+  const asks2 = await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000) && (await sleep(700), await N.ev(`document.body.classList.contains("board-on") && document.querySelector("#board-page").checkVisibility()`)), n7 = N.loads;
   who = "acct-2"; await P.go("&home");
   const there2 = await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000);
   await N.go("&board");
