@@ -8,12 +8,13 @@ import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:
 export type Emit = (event: Record<string, unknown>) => void;
 
 /** A program's thoughts come whole, one event each, and the page joins those with nothing between them: a blank line goes
- *  before each that follows another. */
+ *  before each that follows another. (Not taken off after a file: one the chat has already is put in its place there, with
+ *  nothing between the two; after a new one the page draws the thought without the empty lines above it.) */
 export function thoughtsApart(emit: Emit): Emit {
   let thought = false;
   return (e) => {
     if (e.type === "thinking_delta") { emit(thought ? { ...e, text: `\n\n${e.text}` } : e); thought = true; return; }
-    if ((e.type === "message_revised" && e.revision === 1) || e.type === "tool_call_started" || e.type === "artifact") thought = false;
+    if ((e.type === "message_revised" && e.revision === 1) || e.type === "tool_call_started") thought = false;
     emit(e);
   };
 }

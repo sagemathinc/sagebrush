@@ -41,7 +41,7 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
   for (const p of [note, late]) p.setAttribute("role", "status");
   let programs: Program[] = [], asked = 0, busy = false, adding = false, timer = 0, running: string | null = null; // (null: no list of its chats heard yet)
   /** the open menu: whose it is, and how to close it */
-  let shown: { row: string; key: string; signedIn: boolean; close: (back: boolean) => void } | null = null;
+  let shown: { row: string; key: string; signedIn: boolean; unknown: boolean; close: (back: boolean) => void } | null = null;
   const words = (t: string) => { list.replaceChildren(el("p", { className: "muted small", textContent: t })); };
   /** What came of something done here, till the next thing is done; `late`: the list couldn't be asked for again. */
   const say = (p: HTMLElement, t: string) => { p.textContent = t; if (t) p.scrollIntoView({ block: "nearest" }); };
@@ -75,7 +75,7 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
     const button = () => byKey(row);
     const close = (back: boolean) => { shown = null; m.remove(); button()?.setAttribute("aria-expanded", "false"); removeEventListener("pointerdown", away, true); if (back) (button() ?? byKey("add"))?.focus(); };
     const away = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== button()) close(false); };
-    shown = { row, key: s.key, signedIn: s.signedIn, close };
+    shown = { row, key: s.key, signedIn: s.signedIn, unknown: s.unknown, close };
     const item = (label: string, f: () => void, danger = false) => { const b = el("button", { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = () => { close(true); f(); }; m.append(b); };
     const one = { agent: p.agent, id: s.id, ...(s.key ? { key: s.key } : {}) };
     const own = s.id === "default", name = own ? "" : ` "${nameOf(s)}"`;
@@ -166,7 +166,7 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
     if (shown) {
       const [agent, id] = [shown.row.slice(0, shown.row.indexOf("/")), shown.row.slice(shown.row.indexOf("/") + 1)];
       const p = programs.find((x) => x.agent === agent), s = p?.managed && p.installed ? p.accounts.find((x) => x.id === id) : undefined;
-      if (s && s.key === shown.key && s.signedIn === shown.signedIn) byKey(shown.row)?.setAttribute("aria-expanded", "true");
+      if (s && s.key === shown.key && s.signedIn === shown.signedIn && s.unknown === shown.unknown) byKey(shown.row)?.setAttribute("aria-expanded", "true");
       else shown.close(!!box.querySelector(".tmenu")?.contains(document.activeElement));
     }
   }

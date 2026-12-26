@@ -426,6 +426,9 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     const now = logLines().filter((l) => l.argv).length;
     await within(D.turn("x9", "s4", "fail", collect().emit, acc).done); await within(D.turn("x9", "s5", "as whom", c3.emit, acc).done);
     ok(said(c3) === "as two" && logLines().filter((l) => l.argv).length === now, "…a turn that fails for anything else keeps its process");
+    writeFileSync(join(h, "stub-signin"), "three");
+    const [c4, c5] = [collect(), collect()];
+    ok((await within(D.turn("x9", "s6", "as whom, by note", c4.emit, acc).done)) === "error" && c4.ev.some((e) => e.type === "turn_error" && /sign in again/.test(e.message)) && (await within(D.turn("x9", "s7", "as whom, by note", c5.emit, acc).done)) === "completed" && said(c5) === "as three", "…a refusal said in an error notification alone: the next turn is on the sign-in there is, too", [c4.ev, c5.ev]);
   }
 
   // (Codex's error notification: its words when the turn fails without its own)

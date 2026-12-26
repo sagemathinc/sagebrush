@@ -345,13 +345,13 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       if (argv) ready(s);
       return argv && { argv, env: envOf(s) };
     },
-    /** A sign-in terminal ended: ask again now, and tell the clients. Signed in, maybe with another account than before:
-     *  Codex's processes, which keep the one before in memory, are let go (one in a turn once that ends). Claude Code
-     *  reads it again by itself. */
+    /** A sign-in terminal ended: ask again now, and tell the clients. It may be signed in with another account than before:
+     *  Codex's processes, which keep the one before in memory, are let go (one in a turn once that ends), at once, for the
+     *  person's next message may come before the answer, or the program can't say. Claude Code reads it again by itself. */
     async refresh(agent: AgentKind, id: string): Promise<void> {
       const s = spec(agent, id);
       // (one that was signed in stays so if the program can't say; any other may be by now, so it isn't passed over)
-      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); } if ((await ask(s)).signedIn && agent === "codex") for (const x of same(s)) o.drop?.(x.agent, x.id); }
+      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); if (agent === "codex") o.drop?.(x.agent, x.id); } await ask(s); }
       o.changed?.();
     },
   };

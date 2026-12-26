@@ -442,6 +442,7 @@ export class CodexDriver {
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
           lastError = String(pr.error.message);
           if (isLimitError(pr.error)) st.limited = true;
+          if (pr.error.codexErrorInfo === "unauthorized") refused();
         } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
           ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
           if (pr.turn.error?.codexErrorInfo === "unauthorized") refused();
