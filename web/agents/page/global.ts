@@ -110,7 +110,7 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
   for (;;) {
     const p = await open();
     if (over() || !copyWaits()) return p;
-    // (another tab may have written something since it was read: it's read anew)
+    // (another tab may have written something since it was read, or be about to: it's read anew after that)
     let written = true;
     if (!p.writtenHere()) { try { written = await p.written(); } catch (e) { p.stop(); throw e; } if (over()) return p; }
     if (!written) { copySettled(); return p; }
@@ -179,8 +179,8 @@ if (typeof window !== "undefined" && uiNext()) {
   const ask = () => {
     if (!copyWaits() || (!part && copyOf() === null)) return;
     const p = part;
-    if (!p || p.writtenHere()) return shut();
-    // (what another tab has just written isn't heard of here yet: the storage says)
+    if (!p) return shut();
+    // (what is being saved, here or in another tab, is saved first; then the storage says, for this page may not have heard of it)
     void p.written().catch(() => true).then((is) => { if (part === p && copyWaits()) is ? shut() : copySettled(); });
   };
   window.addEventListener(COPY_ASK, ask);

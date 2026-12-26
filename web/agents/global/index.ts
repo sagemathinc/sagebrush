@@ -10,13 +10,17 @@ import { openNotes } from "./notes";
 import { openServe } from "./serve";
 import { openTools } from "./tools";
 
+/** Held, shared, by each change from the moment it's asked for (the click) till it's in the storage. */
+const WRITES = "sb-global-writes", locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+const begin = () => new Promise<() => void>((began) => { if (!locks) return began(() => {}); locks.request(WRITES, { mode: "shared" }, () => new Promise<void>((end) => began(end))).catch(() => began(() => {})); });
+
 export async function openGlobal() {
   const db = browserDb(), chan = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null;
   // (another tab's writes that come while this one still reads: read after)
   const early: string[] = [];
   let heard = (ids: string[]) => { early.push(...ids); };
   if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); };
-  const copy = await openCopy({ db, signer: signKey, tell: (ids) => chan?.postMessage(ids) });
+  const copy = await openCopy({ db, signer: signKey, tell: (ids) => chan?.postMessage(ids), begin });
   heard = (ids) => void db.get(ids).then((l) => copy.heard(l), () => {});
   if (early.length) heard(early);
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
@@ -24,8 +28,11 @@ export async function openGlobal() {
     copy, notes, board, carry, call: openServe(notes, board), tools: openTools(notes, board),
     /** whether something here was written in this browser */
     writtenHere: () => [...copy.rows()].some((r) => !r.from),
-    /** …as the storage has it now, also what another tab wrote and this one hasn't heard of. */
-    written: async () => (await db.load()).rows.some((r) => !r.from && check(r.rec).ok),
+    /** …as the storage has it once all that was being written as this is asked, in any tab, is in it. Throws if that can't be told. */
+    async written() {
+      const look = async () => (await db.load()).rows.some((r) => !r.from && check(r.rec).ok);
+      return locks ? await locks.request(WRITES, { signal: AbortSignal.timeout(8000) }, look) : look();
+    },
     /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
     here() {

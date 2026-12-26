@@ -35,7 +35,7 @@ export const idOf = (r: Rec) => hashOf(textOf(r)).slice(0, 40);
 const DIGITS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const codeOf = (key: string) => [...BigInt(`0x${hashOf(key).slice(0, 25)}`).toString(32).padStart(20, "0")].map((c) => DIGITS[parseInt(c, 32)]).join("").replace(/(.{5})(?=.)/g, "$1 ");
 
-export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** another tab is told */ tell?: (ids: string[]) => void; verify?: typeof signedBy };
+export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** another tab is told */ tell?: (ids: string[]) => void; /** a change begins, now; what it gives is called once it's kept or refused */ begin?: () => Promise<() => void>; verify?: typeof signedBy };
 export async function openCopy(o: CopyOptions) {
   const now = o.now ?? Date.now, verify = o.verify ?? signedBy;
   const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), size = new Map<string, number>(), listeners = new Set<(ids: string[]) => void>();
@@ -100,7 +100,8 @@ export async function openCopy(o: CopyOptions) {
   }
   /** One thing after another; nothing more once this copy is over (signed out). */
   function turn<T>(run: () => Promise<T>): Promise<T> {
-    const p = queue.then(() => { if (over) throw new Error("signed out"); setBack(); return run(); });
+    const began = o.begin?.();
+    const p = queue.then(async () => { const end = await began; try { if (over) throw new Error("signed out"); setBack(); return await run(); } finally { end?.(); } });
     queue = p.catch(() => {});
     return p;
   }
