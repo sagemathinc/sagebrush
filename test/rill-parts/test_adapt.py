@@ -348,6 +348,33 @@ check("the length of base's environment", lambda: A.length_of(A.BASE_ENV), "NotS
 check("an argument not evaluated", lambda: A.type_of(A._promised(sess, A.LazyArg(A.Name("q")))),
       "NotSupported: typeof() of this kind of value")
 
+# the order of evaluation
+plan = ["x", None, "n", None, "k"]
+order = A.in_order("n ... x")(call, plan)
+check("in_order: places by formal name, those of ... as they stand", lambda: list(order), [2, 1, 3, 0])
+check("in_order: the names, the call, no value yet", lambda: (order.names, order.call is call, order.values), (["x", "...", "n", "...", "k"], True, {}))
+check("in_order: only `...` given, and not named", lambda: list(A.in_order("x")(call, [None, None])), [])
+check("in_order: nothing given", lambda: list(A.in_order("x n")(call, [])), [])
+check("Order.where", lambda: (order.where("k"), order.where("..."), order.where("nn")), (4, 1, -1))
+check("Order.seen without after keeps nothing", lambda: (order.seen(1, "v"), order.values), (None, {}))
+
+
+def then(names, i):
+    out = A.in_order("n ... x")(call, plan)
+    out.then(i, names)
+    return list(out)
+
+
+check("Order.then: the rest anew, without what was evaluated", lambda: (then("k n x", 1), then("", 2), then("... k", 0)), ([2, 4, 0], [2, 1], [1, 3, 4]))
+told = []
+order = A.in_order("n x", lambda *a: told.append(a[1:]))(call, plan)
+order.asked = lambda function, *a: function(*a)
+check("Order.seen tells the name, the value and what follows", lambda: (order.seen(1, "v"), order.seen(2, "w"), told, order.values),
+      (None, None, [("n", "v", 1), ("x", "w", 2)], {"n": "v", "x": "w"}))
+check("Function: no order, the formals', one of its own", lambda: (
+    A.Function(A.Closure("x", "n")).order, list(A.Function(A.Closure("x", "...", "n"), order=True).order(call, ["n", None, "x"])),
+    A.Function(A.Closure("x"), order=then).order is then), (None, [2, 1, 0], True))
+
 # what refuses
 check("a helper of a part not joined", lambda: A._Later("minimize", "no-such-part")(1), "NotSupported: this call, which needs minimize of the part no-such-part")
 check("one nobody writes", lambda: A.compile_pattern(1), "NotSupported: this call, which needs compile_pattern")
