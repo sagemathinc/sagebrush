@@ -680,7 +680,7 @@ async function races(seed, count, mine = false) {
   for (const d of devices) {
     const names_taken = taken.get(d), absent = unread.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p) && !absent.has(p) && !d.f.held?.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
     if (but(d.f) !== but(third)) return fail(`${d.name} and the volume differ:\n  ${d.name}: ${but(d.f)}\n  the volume: ${but(third)}\n  taken: ${[...names_taken]}`);
-    count.noRoom += [...absent].filter((p) => d.f.files.size >= d.f.sync?.most).length;
+    if (mine) count.noRoom += [...absent].filter((p) => d.f.files.size >= d.f.sync?.most).length;
     for (const p of absent) if (p !== "refused" && !(d.f.files.size >= d.f.sync?.most) && !third.text(p)?.startsWith(`later ${d.name}`)) return fail(`${d.name} says it can't read ${p}, which it can: ${third.text(p)}`);
     if (mine) {
       const p = await d.tabs[0].sync.pending();
@@ -3261,7 +3261,8 @@ try {
     const both = await s.sync(), p = await s.pending();
     await o.sync();
     ok(both.state === "idle" && both.no_room.length === n - room && p.count === 0 && there.text(mine) === "changed here" && there.files.size === n && there.text(left[0]) === "changed there", "…a change here goes up beside them, and none of them is taken for deleted: " + JSON.stringify({ state: both.state, n: both.no_room?.length, pending: p.count, there: there.files.size }));
-    // (again and again: nothing of them is asked for)
+    // (again and again: nothing of them is asked for. The first of these reads what it sent itself)
+    await s.sync();
     reads = 0;
     const again = await s.sync();
     ok(again.no_room.length === n - room && reads === 0, `…a look that finds nothing new asks for none of them (${reads}; the first asked ${asked} times)`);
@@ -3608,7 +3609,7 @@ try {
   // ---- two devices at random (races)
   {
     const first = Number(process.env.SEED ?? 16136), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
-    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, noRoom: 0, renames: 0 }, wrong = [];
+    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, renames: 0 }, wrong = [];
     for (let i = 0; i < rounds; i++) {
       const w = await races(first + i, count);
       if (w) wrong.push(w);

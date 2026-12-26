@@ -1264,10 +1264,13 @@ export class VolumeSync {
         unread[d.path] = "";
         return false;
       });
-      // (nor one there is no room for: not even read)
+      // (nor one there is no room for: not even read. If room was kept for one that is gone from the volume by now, there is
+      //  some after all: looked at again)
+      const vain = retry.some((p) => diff.some((d) => d.path === p && d.kind === "removed"));
       diff = diff.filter(({ path: p, kind }) => {
         if (kind === "removed" || local.has(p) || skipped.has(p) || apart.has(p) || others.has(p) || fits(p)) return true;
         unread[p] = "";
+        if (vain) this.again = true;
         for (const l of [away, twins, redo]) l.delete(p);
         ours.delete(p); // (an older version removed here: the newer one stays in the volume)
         delete agreed[p];
