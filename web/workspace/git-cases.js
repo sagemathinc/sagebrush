@@ -367,6 +367,17 @@ const CASES = {
     await w.putFile("/intro.txt", enc("the person typed this after the crash\n"));
     const e = await caught(W.resumeAccepting(p, { fid: await fidOf(w, "a2"), name: "a2" }));
     check(e?.message === R.mainChanged("/intro.txt") && dec((await w.read("/intro.txt")).content) === "the person typed this after the crash\n" && !(await stateOf(w, "a2")).accepting, "main edited after the crash: the resume refuses, main kept, the accept dropped");
+    // (the branch's history damaged after a page closed mid-accept: no document of the file is no deletion of it)
+    await make(w, "a5");
+    await edit(w, B("a5/intro.txt"), () => enc("a5\n"));
+    await commit(w, "a5", "a5", true);
+    await caught(W.review(broken, await at(w, "a5"), { files: { "/intro.txt": { decision: "accepted" } } }));
+    const mainNow = dec((await w.read("/intro.txt")).content), began = (await stateOf(w, "a5")).accepting;
+    const tx = (await (await W.openBranchStore(w.dbName)).open()).transaction("meta", "readwrite");
+    tx.objectStore("meta").delete("full:" + began.head);
+    await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    const e5 = await caught(W.resumeAccepting(p, { fid: await fidOf(w, "a5"), name: "a5" }));
+    check(e5?.message === R.branchChanged("/intro.txt") && (await w.stat("/intro.txt")) && dec((await w.read("/intro.txt")).content) === mainNow && !(await stateOf(w, "a5")).accepting, `the submitted document missing: the resume refuses, main's file kept, the accept dropped (${e5?.message ?? "accepted"})`);
   },
 
   async disagreement(check) {
