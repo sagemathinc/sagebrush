@@ -260,7 +260,7 @@ try {
     if (m.method === "Page.javascriptDialogOpening") {
       const d = { type: m.params.type, message: String(m.params.message ?? "").slice(0, 80), at: since(T0), answered: null };
       dialogs.push(d);
-      send("Page.handleJavaScriptDialog", { accept: true, ...(m.params.type === "prompt" ? { promptText: m.params.defaultPrompt ?? "" } : {}) })
+      d.done = send("Page.handleJavaScriptDialog", { accept: true, ...(m.params.type === "prompt" ? { promptText: m.params.defaultPrompt ?? "" } : {}) })
         .then((r) => { d.answered = r?.code ? `error ${r.code}: ${r.message}` : "accepted"; }, (e) => { d.answered = "failed: " + String(e?.message ?? e).slice(0, 100); });
     }
   };
@@ -606,7 +606,17 @@ try {
   const newNb = await ev(`localStorage.getItem("sagebrush-current")`);
   check(await until(`${W}.list("/").then((l) => l.find((e) => e.ref === ${JSON.stringify(newNb)})?.made === "person")`), "File > New notebook: made by the person");
   const dupDialogs = dialogs.length, dupErrors = errors.length, dupAt = performance.now();
-  const dupClick = await ev(`(() => { const b = document.querySelector('[data-f="duplicate"]'); if (!b) return "no item"; if (b.disabled) return "disabled"; b.click(); return "clicked"; })()`).catch((e) => "click failed: " + String(e?.message ?? e).slice(0, 200));
+  // (Chrome sometimes closes the prompt itself, before the answer sent as it opened: "No dialog is showing". The page was
+  //  given no name then, so it rightly copies nothing: chosen again, twice at most, and said. Any other answer stands)
+  const GONE = "error -32602: No dialog is showing";
+  let dupClick;
+  for (let i = 0; i < 3; i++) {
+    const asked = dialogs.length;
+    dupClick = await ev(`(() => { const b = document.querySelector('[data-f="duplicate"]'); if (!b) return "no item"; if (b.disabled) return "disabled"; b.click(); return "clicked"; })()`).catch((e) => "click failed: " + String(e?.message ?? e).slice(0, 200));
+    await dialogs[asked]?.done;
+    if (dialogs[asked]?.answered !== GONE) break;
+    console.log("  (Save a copy: Chrome closed the prompt before its answer" + (i < 2 ? ": chosen again)" : ")"));
+  }
   const dupClickMs = since(dupAt);
   const copied = await until(`localStorage.getItem("sagebrush-current") !== ${JSON.stringify(newNb)}`, 15000);
   // (what the page did, said only if no copy was opened: the click, the prompt and its answer, the notebook the page
