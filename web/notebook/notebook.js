@@ -428,6 +428,8 @@ export function createNotebook(root, opts = {}) {
   const locked = () => !!(opts.readOnly || opts.runOnly);
   // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
   let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
+  // (the numbers of a notebook loaded while it was read-only, still to be stored (load): once it can be edited)
+  let renumberLater = null;
   function applyReadOnly() {
     const ro = wantReadOnly || editLocks > 0, held = editLocks > 0, changed = ro !== !!opts.readOnly;
     if (ro) for (const c of cells()) if (c.blocks?.editor) c.blocks.settle(); // (what an input method has so far: written before the lock)
@@ -445,6 +447,7 @@ export function createNotebook(root, opts = {}) {
     lockedBefore = held;
     dropGestures();
     guard();
+    if (!ro) { const go = renumberLater; renumberLater = null; go?.(); }
     // (the page's own controls of the notebook, its title and settings, follow)
     if (changed) emit("readonly", ro);
   }
@@ -4846,6 +4849,7 @@ export function createNotebook(root, opts = {}) {
     loading = true;
     onScreen = null;
     shown = { synced: null, remoteSeen: 0 }; // (another document: its own)
+    renumberLater = null;
     leftChanged();
     pixels = new PixelBudget();
     const { cells: list, mode: m, rev, baseRev: _b, ...rest } = doc;
@@ -4881,11 +4885,14 @@ export function createNotebook(root, opts = {}) {
       // A local workspace record can predate numbering or contain an unnumbered insertion.
       // Bring it up to date once, like missing ids. A journal must keep the incoming revision
       // intact until an edit, as a whole write may already be based on it.
-      const renumber = source === store && source?.loadRecord && !source.journaled && reactive() && !opts.readOnly &&
+      // (read-only now, as while the page is still opening it: once it no longer is, if it is still the one shown)
+      const renumber = source === store && source?.loadRecord && !source.journaled && reactive() &&
         given.some((c, i) => cellType(c) === "code" && (String(c.n) !== snap.cells[i].n ||
           c.outputs?.some((o) => o.output_type === "execute_result" && o.execution_count !== Number(snap.cells[i].n))));
       // (and a cell's file text that its text no longer is, which an older page kept: out of the stored record too)
-      if ((idsGiven || renumber || fitCells(given) !== given) && store && !store.readOnly) { lastJson = null; schedule(); }
+      const save = () => { if (store && !store.readOnly) { lastJson = null; schedule(); } }, me = shown;
+      if (idsGiven || fitCells(given) !== given || (renumber && !opts.readOnly)) save();
+      else if (renumber) renumberLater = () => { if (shown === me && source === store) save(); };
     }); // after the observer's records for this
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
