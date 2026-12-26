@@ -1269,21 +1269,22 @@ try {
     await a.ev(`Promise.all([1, 2, 3].map((x) => put("/rec-63/" + x + ".txt", "63 " + x)))`); await trySend(a);
     const raw = `(async () => {
       const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-my-files-record"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-      const all = (s, f) => new Promise((ok) => { const r = db.transaction(s).objectStore(s)[f](); r.onsuccess = () => ok(r.result); });
-      const files = await all("files", "getAllKeys"), shas = await all("files", "getAll"), meta = await all("meta", "getAll");
+      const all = (s, f, q) => new Promise((ok) => { const r = db.transaction(s).objectStore(s)[f](q); r.onsuccess = () => ok(r.result); });
+      // (this folder's: the other tabs' have theirs beside it)
+      const key = Object.keys(localStorage).find((k) => k.startsWith("sagebrush-cloud-folder:") && k.includes('"dev-63"') && k.endsWith("]")), range = IDBKeyRange.bound([key], [key, []]);
+      const files = await all("files", "getAllKeys", range), shas = await all("files", "getAll", range), meta = await all("meta", "get", key);
       db.close();
-      const key = Object.keys(localStorage).find((k) => k.startsWith("sagebrush-cloud-folder:") && k.endsWith("]"));
-      return { key, old: localStorage.getItem(key), files: Object.fromEntries(files.map((k, i) => [k[1], shas[i]])), base: meta[0]?.base ?? null, n: meta.length };
+      return { key, old: localStorage.getItem(key), files: Object.fromEntries(files.map((k, i) => [k[1], shas[i]])), base: meta?.base ?? null };
     })()`;
     let p = await newTab("mf-63");
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p);
     const r = await p.ev(raw), listed = await p.ev(`ls()`);
-    ok(/"moved":"indexeddb"/.test(r.old) && r.n === 1 && ["1", "2", "3"].every((x) => /^[0-9a-f]{64}$/.test(r.files["rec-63/" + x + ".txt"] ?? "")) && Object.keys(r.files).length === listed.length && r.base.generation === await p.ev(`head()`), "63: what was agreed is in IndexedDB, a row a file, and a mark in localStorage", { old: r.old, n: Object.keys(r.files).length, listed: listed.length, base: r.base });
+    ok(/"moved":"indexeddb"/.test(r.old) && ["1", "2", "3"].every((x) => /^[0-9a-f]{64}$/.test(r.files["rec-63/" + x + ".txt"] ?? "")) && Object.keys(r.files).length === listed.length && r.base.generation === await p.ev(`head()`), "63: what was agreed is in IndexedDB, a row a file, and a mark in localStorage", { old: r.old, n: Object.keys(r.files).length, listed: listed.length, base: r.base });
     await closeTab(p);
     // (as a build of before left it: all of it in localStorage. A file is removed here before the new build opens, and one in Cloud)
     p = await newTab("mf-63");
     const old = JSON.stringify({ ...r.base, files: r.files });
-    await p.ev(`(async () => { localStorage.setItem(${J(r.key)}, ${J(old)}); await new Promise((ok, no) => { const q = indexedDB.deleteDatabase("sagebrush-my-files-record"); q.onsuccess = ok; q.onerror = no; }); await ws.remove("/rec-63/1.txt"); return true; })()`);
+    await p.ev(`(async () => { localStorage.setItem(${J(r.key)}, ${J(old)}); await new Promise((ok, no) => { const q = indexedDB.open("sagebrush-my-files-record"); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction(["meta", "files"], "readwrite"); t.objectStore("meta").delete(${J(r.key)}); t.objectStore("files").delete(IDBKeyRange.bound([${J(r.key)}], [${J(r.key)}, []])); t.oncomplete = () => { q.result.close(); ok(); }; }; }); await ws.remove("/rec-63/1.txt"); return true; })()`);
     await a.ev(`ws.remove("/rec-63/2.txt").then(() => true)`); await trySend(a);
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p); await trySend(a);
     const s = await p.ev(raw), left = `ls().then((l) => l.filter((x) => x.startsWith("/rec-63/")))`, both = [await p.ev(left), await a.ev(left)];
