@@ -33,6 +33,16 @@ const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead)
   ok("id" in (await M.remove("message:never/there")) && A.copy.of(M.idOf("message:never/there")).length === 0, "taking off what isn't one writes nothing");
 }
 {
+  const was = M.all().find((x) => x.to === TO), to = "lite:~/new.md";
+  await M.set({ kind: "file", to: "lite:~/old.md", title: "old.md", lines: "one" }); const old = M.all()[0];
+  clock.ahead += 60_000;
+  await M.move("lite:~/old.md", { ...old, to, title: "new.md" });
+  const n = M.all().find((x) => x.to === to);
+  ok(!M.has("lite:~/old.md") && n.title === "new.md" && n.lines === "one" && n.at === old.at && !!was, "a file renamed: its bookmark is the new name's, as old as it was", n);
+  await M.remove(to); await M.move("lite:~/old.md", { ...old, to });
+  ok(!M.has(to), "one that isn't bookmarked any more is moved nowhere");
+}
+{
   const key = "ghp_" + "a1B2c3D4e5".repeat(4), long = `the token is ${key}\u0000 and\r\n\r\n\r\n\r\nmore ${"word ".repeat(500)}`;
   const r = await M.set(thing({ to: "message:aaaaaaaaaaaaaaaa/m2", title: `A ${key}\nB ${"t".repeat(300)}`, lines: long, where: "w".repeat(400) })), m = M.all()[0];
   ok("id" in r && !JSON.stringify(m).includes("ghp_") && m.lines.includes("[key]") && m.lines.length <= 600 && m.title.length <= 200 && !m.title.includes("\n") && m.where.length <= 300, "a key in its words is masked, and they're cut", [r, m]);

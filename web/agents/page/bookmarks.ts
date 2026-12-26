@@ -3,10 +3,12 @@
 // bookmarks/view.ts). Here is also what is known now of what each is of (its chat's title now, a host that's off, a chat that
 // was deleted), and going to it. The icon that sets one is bookmark-button.ts.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
+import { onLocations } from "../../workspace/locations";
 import { copyHidden, HOSTS_FORGOTTEN, isHostChat } from "../../workspace/hostlink/sign-out";
 import type { Now, Mark } from "../bookmarks/view";
 import { projectNames } from "../project-names";
 import { marksChanged } from "./bookmark-button";
+import { fileNow, isFile, lookFor, openFile } from "./bookmark-files";
 import { $, toast } from "./dom";
 import { globalNow, globalPart, isKnown, knownHere, onBack, onMarks, onProjects, onShut } from "./global";
 import { fileMode, leavePlaces, marksPlace, onlyPlace, placeMoves, showChat, stateOfNew, syncPlaceUrl } from "./home";
@@ -36,6 +38,7 @@ function drawRow() {
 // ---- what each is of, now
 const chatOf = (m: Mark) => (m.kind === "chat" ? m.to : m.kind === "message" ? /^message:([^/]+)\//.exec(m.to)?.[1] ?? "" : "");
 function now(m: Mark): Now {
+  if (isFile(m)) return fileNow(m);
   const id = chatOf(m);
   if (!id) return {};
   const h = hostAgents?.about(id), own = state.threads.find((t) => t.id === id);
@@ -53,6 +56,7 @@ function now(m: Mark): Now {
 /** Where a press on one goes. */
 function go(m: Mark) {
   const id = chatOf(m), n = now(m);
+  if (isFile(m) && !n.gone) { leavePlaces(true); openFile(m); return; }
   if (n.gone || !id) { toast(n.why ?? "This can't be opened here.", 6000, undefined, true); return; }
   const same = id === state.current && !fileMode;
   leavePlaces(same);
@@ -106,6 +110,7 @@ async function show(push = true) {
   if (!isKnown()) return gone();
   if (!v) { root().textContent = "Your bookmarks couldn't be loaded. Check your connection, then click Bookmarks again."; return; }
   v.open();
+  void lookFor(globalNow()?.marks.all() ?? []).then((news) => { if (news && marksPlace.on) v.changed(); });
 }
 /** Signed out, here or in another tab: nothing of them stays on the page. */
 function gone() { view?.gone(); hide(); drawRow(); }
@@ -139,6 +144,7 @@ export function mountBookmarksPlace() {
   onMarks.add(draw); onProjects.add(draw);
   hooks.sideRender.push(() => setTimeout(draw));
   onOurs.add(drawRow);
+  onLocations(draw);
   window.addEventListener(HOSTS_CHANGED, draw);
   window.addEventListener(HOSTS_FORGOTTEN, gone);
   onShut.add(() => { if (!marksPlace.on || view) return gone(); waitsHere(); drawRow(); });

@@ -19,6 +19,7 @@ body.side-hidden #marks-page .k-side { display: inline-grid; }
 #marks-page .k-go > .ic { flex: none; width: 17px; height: 17px; margin-top: 3px; color: var(--muted); }
 #marks-page .k-x { flex: 1; min-width: 0; display: block; }
 #marks-page .k-w { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+#marks-page .k-l { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 13.5px; margin-top: 1px; }
 #marks-page .k-code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; background: #f4f2ec; border: solid #f4f2ec; border-width: 6px 9px; border-radius: 6px; }
 #marks-page .k-s { display: block; font-size: 12.5px; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
 #marks-page .k-s b { font-weight: 600; color: var(--ink); }

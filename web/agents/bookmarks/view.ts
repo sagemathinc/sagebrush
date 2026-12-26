@@ -2,7 +2,7 @@
 // and narrowed by kind and project, each with a few lines of the thing itself and where it is. One that is taken off stays
 // in the list until they leave, so a slip is undone by a second press. Everything shown is text: nothing of a bookmark is
 // ever markup or an address the browser follows.
-import { icon, type IconName } from "../../workspace/icons";
+import { fileIcon, icon, type IconName } from "../../workspace/icons";
 import type { Mark } from "../global/marks";
 import css from "./view.css" with { type: "text" };
 export type { Mark };
@@ -78,7 +78,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     if (m.project && names.has(m.project)) add(names.get(m.project)!);
     if (n.gone ?? n.off) add(n.gone ?? n.off);
     add(el("time", "", { dateTime: new Date(m.at).toISOString(), title: new Date(m.at).toLocaleString() }, ago(m.at)));
-    const go = el("button", "k-go", { type: "button", "data-to": m.to }, icon(k?.[2] ?? "bookmark"), el("span", "k-x", {}, el("span", m.kind === "cell" ? "k-w k-code" : "k-w", { dir: "auto" }, words), el("span", "k-s", { dir: "auto" }, ...under)));
+    const go = el("button", "k-go", { type: "button", "data-to": m.to }, icon(m.kind === "file" ? fileIcon(title ?? "") : k?.[2] ?? "bookmark"), el("span", "k-x", {}, el("span", m.kind === "cell" ? "k-w k-code" : "k-w", { dir: "auto" }, words), !said && !!title && !!m.lines && el("span", "k-l", { dir: "auto" }, m.lines.replace(/\s+/g, " ")), el("span", "k-s", { dir: "auto" }, ...under)));
     go.onclick = () => o.go(m);
     const b = el("button", "mark-b", { type: "button", "aria-label": "Bookmark", "data-mark": m.to }, icon("bookmark"));
     const say = () => { const is = on.has(m.to); b.setAttribute("aria-pressed", String(is)); b.title = is ? "Remove the bookmark" : "Bookmark"; };
@@ -100,7 +100,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     const at = document.activeElement as HTMLElement | null, had = at && list.contains(at) ? (["to", "mark"] as const).map((k) => [k, at.dataset[k]] as const).find(([, v]) => v) : undefined;
     const narrowed = q || kind.value || project.value;
     list.replaceChildren(...its.slice(0, most).map(({ m, n }) => entry(m, n, names)));
-    if (!its.length) list.append(el("p", "k-none", {}, narrowed ? "No bookmark fits that." : "Nothing yet. Press the bookmark icon at a message or at the top of a chat, and it's here."));
+    if (!its.length) list.append(el("p", "k-none", {}, narrowed ? "No bookmark fits that." : "Nothing yet. Press the bookmark icon at a message, or at the top of a chat, a file or a whiteboard, and it's here."));
     if (its.length > most) { const b = el("button", "k-more", { type: "button" }, `Show more (${its.length - most})`); b.onclick = () => { most += SHOWN; draw(); }; list.append(b); }
     says.textContent = narrowed ? `${its.length} ${its.length === 1 ? "bookmark" : "bookmarks"}` : "";
     if (had) [...list.querySelectorAll<HTMLElement>(`[data-${had[0]}]`)].find((e) => e.dataset[had[0]] === had[1])?.focus({ preventScroll: true });

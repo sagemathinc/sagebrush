@@ -54,6 +54,13 @@ export function openMarks(copy: Copy, now: () => number = Date.now) {
     set: (t: Thing & { at?: number }): Promise<Done> => copy.turn(async () => (each().has(t.to) ? { id: idOf(t.to) } : make(t.to, { ...shown(t), at: t.at ?? now() }))),
     /** Taken off: what was shown of it goes with it. */
     remove: (to: string): Promise<Done> => copy.turn(async () => { const m = each().get(to); return m ? make(to, { kind: m.kind, to, gone: true }) : { id: idOf(to) }; }),
+    /** The thing is at another address now: its bookmark is, as it was set. */
+    move: (from: string, t: Mark): Promise<Done> => copy.turn(async () => {
+      const m = each().get(from);
+      if (!m) return { id: idOf(t.to) };
+      const r = each().has(t.to) ? { id: idOf(t.to) } : await make(t.to, { ...shown(t), at: m.at });
+      return "why" in r ? r : make(from, { kind: m.kind, to: from, gone: true });
+    }),
   };
 }
 export type Marks = ReturnType<typeof openMarks>;
