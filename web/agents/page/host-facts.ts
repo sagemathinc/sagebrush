@@ -1,5 +1,5 @@
 // What a host's own window shows (host-page.ts) as this browser last heard it: the browsers it's paired with, its
-// version. Kept in this browser, so the window is whole the moment it opens, also while the host can't be reached; a
+// version, how it's deployed. Kept in this browser, so the window is whole the moment it opens, also while the host can't be reached; a
 // sign-out forgets it with the rest of the hosts' (hostlink/sign-out.ts HOST_FACTS). Asked as its connection opens, so
 // it's mostly here before the window is.
 import { hostRecords } from "../../workspace/hostlink/hosts";
@@ -27,8 +27,8 @@ export function factsOf(link: HostLink): HostFacts {
 }
 
 function follow(link: HostLink) {
-  const id = link.record.id, was = all()[id] as { version?: unknown } | undefined, updates = updatesOf(link);
-  let devices = devicesOf(was), version = text(was?.version, 40), asked = 0, gen = 0, ends = false;
+  const id = link.record.id, was = all()[id] as { version?: unknown; deployment?: unknown } | undefined, updates = updatesOf(link);
+  let devices = devicesOf(was), version = text(was?.version, 40), deployment = text(was?.deployment, 40), asked = 0, gen = 0, ends = false;
   const told = new Set<() => void>();
   const tell = () => { for (const f of [...told]) { try { f(); } catch {} } };
 
@@ -36,7 +36,7 @@ function follow(link: HostLink) {
     // (a sign-out, or this host forgotten, meanwhile: nothing of it is written after)
     if (link.dropped || !hostRecords().some((r) => r.id === id)) return;
     try {
-      const v = all(), now = { devices: devices && devices.map(({ name, current, lastUsed }) => ({ name, current, lastUsed })), version };
+      const v = all(), now = { devices: devices && devices.map(({ name, current, lastUsed }) => ({ name, current, lastUsed })), version, ...(deployment ? { deployment } : {}) };
       if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
     } catch {}
   }
@@ -48,7 +48,11 @@ function follow(link: HostLink) {
     devices = l; ends = (r as { ends?: unknown }).ends === true; keep(); tell();
   }
   const onState = () => {
-    if (link.client && gen !== link.gen) { gen = link.gen; void ask(); }
+    if (link.client && gen !== link.gen) {
+      gen = link.gen;
+      if (link.deployment && link.deployment !== deployment) { deployment = link.deployment; keep(); }
+      void ask();
+    }
     tell();
   };
   link.state.add(onState);
@@ -58,6 +62,8 @@ function follow(link: HostLink) {
   return {
     get devices() { return devices; },
     get version() { return version; },
+    /** how it says it's deployed; "": it hasn't said here */
+    get deployment() { return deployment; },
     /** a browser removed there ends what runs there for it alone (a host before that: only its connections) */
     get ends() { return ends; },
     ask, told,

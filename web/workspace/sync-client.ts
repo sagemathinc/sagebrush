@@ -331,6 +331,9 @@ type Conn = {
   sweepBackoff?: number;
   /** (r5, CORR-D11-R4-1) a pull or an ops run asked for while the announce was pending: run once it is settled */
   deferPull?: boolean;
+  /** a pull, or a send run, that found CLIENT.inflight requests out: gone on with once an answer makes room (room) */
+  fullPull?: boolean;
+  fullOps?: boolean;
   deferOps?: boolean;
   /** what the server holds, what it doesn't, and what can't go up, by hash (this connection's) */
   have: Set<string>;
@@ -868,7 +871,7 @@ export class SyncClient {
       };
       ws.onmessage = (ev) => {
         c.heard = this.clock.now();
-        c.chain = c.chain.then(async () => { await this.message(c, ev.data); }).catch(async (e) => {
+        c.chain = c.chain.then(async () => { await this.message(c, ev.data); this.room(c); }).catch(async (e) => {
           if (e instanceof Fenced) return c.end("fenced");
           if (this.conn !== c) return; // (it ended already: nothing of it reaches the connection after it)
           // (the key chain read again has something this version doesn't know: connecting again would end the same way.
@@ -1376,6 +1379,16 @@ export class SyncClient {
     else c.deferOps = true;
     this.stats.deferred++;
   }
+  /** After each message: what found the requests in flight at their cap goes on, now that an answer made room.  Most of
+   * those may be the notebooks' (a page with many asks for all of them as it connects), whose answers ask for nothing
+   * here: without this, the log would be read on only at the next notice, or the idle pull. */
+  private room(c: Conn) {
+    if (this.conn !== c || c.pending.size >= CLIENT.inflight) return;
+    const pull = c.fullPull, ops = c.fullOps;
+    c.fullPull = c.fullOps = false;
+    if (pull) this.pull(c);
+    if (ops) this.kick();
+  }
   /** The announce settled (answered, refused, or its handling threw): what waited for it runs, once. */
   private settle(c: Conn) {
     const pull = c.deferPull, ops = c.deferOps;
@@ -1413,7 +1426,7 @@ export class SyncClient {
         this.pull(c);
       }));
     }
-    if (c.pending.size >= CLIENT.inflight) return;
+    if (c.pending.size >= CLIENT.inflight) return void (c.fullPull = true);
     // (the index timer, however the pull was asked for (a page, an ack, a reconnect): woken at its end, when the
     // timer is checked again, so a prolonged one waits on, CORR-PR58-3)
     const left = this.left(c.ns, "index");
@@ -1753,7 +1766,10 @@ export class SyncClient {
       if (this.conn !== c || c.resync || c.halted || !c.writable) return;
       if (this.announcing(c)) return this.defer(c, "ops");
       const opsInFlight = [...c.pending.values()].filter((p) => p.kind === "ops").length;
-      if (c.pending.size >= CLIENT.inflight) return;
+      if (c.pending.size >= CLIENT.inflight) {
+        c.fullOps = true;
+        return this.showWaiting(c, (await c.ob.status()).count);
+      }
       // (sealed: one message at a time.  The first op of the next would name the last one's envelope, and if that op were
       // refused the server, which can't read the name, would take this one all the same: no device could verify the log
       // from there on.  The answer kicks)
