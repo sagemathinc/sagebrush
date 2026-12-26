@@ -659,19 +659,55 @@ try {
 
       const inProj = async (P, name) => { if (!(await P.until(`!!${row(name)}`, 4000).catch(notYet))) await P.press(row("proj/")); await P.until(`!!${row(name)}`, 15000); };
       const forget = (name) => ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("${name}")).forEach((k) => localStorage.removeItem(k)), true)`);
-      // (a page just loaded shows an open folder's rows from before: they stay there while its host is asked for them again)
+      // (a page just loaded, or a host just back, shows an open folder's rows from before: they stay there while its host is
+      //  asked for them again. One may be another thing by then: it's deleted, renamed or cut only once the host has said)
       {
-        const X = await anotherTab(); await inProj(X, "notes.txt"); await sleep(1500); await X.die();
-        const call0 = VerbTable.prototype.call; let held = 0;
-        VerbTable.prototype.call = async function (name, raw, ctx) { if (name === "fs.list" || name === "fs.page") { held++; await sleep(600); } return call0.call(this, name, raw, ctx); };
+        const put = (n) => writeFileSync(at(n), "a file"), swap = (n) => { rmSync(at(n)); mkdirSync(at(n)); writeFileSync(at(`${n}/important.txt`), "kept"); };
+        put("swap.txt"); put("same.txt"); put("swap2.txt"); put("swap3.txt");
+        const X = await anotherTab(); await inProj(X, "swap2.txt"); await sleep(1500); await X.die();
+        swap("swap.txt"); swap("swap3.txt");
+        const call0 = VerbTable.prototype.call; let held = 0, go, till;
+        const hold = () => { held = 0; till = new Promise((r) => { go = r; }); };
+        VerbTable.prototype.call = async function (name, raw, ctx) { if (/^fs\.(list|page)$/.test(name) && /\/proj$/.test(raw?.path ?? "")) { held++; await till; } return call0.call(this, name, raw, ctx); };
+        hold();
+        let Y;
+        const isFile = (n) => `/ft-file/.test(${row(n)}?.className ?? "")`, isDir = (n) => `/ft-dir/.test(${row(n)}?.className ?? "")`;
+        const key = async (n, key, vk, modifiers = 0) => { await Y.send("Page.bringToFront"); await Y.until(`(() => { const r = ${n ? row(n) : `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === "browser")`}; r?.focus(); return !!r && document.activeElement === r; })()`, 5000); for (const type of ["rawKeyDown", "keyUp"]) await Y.send("Input.dispatchKeyEvent", { type, key, code: vk > 100 || vk === 46 ? key : `Key${key.toUpperCase()}`, windowsVirtualKeyCode: vk, modifiers }); };
+        const asking = async (ms) => { for (const end = Date.now() + ms; Date.now() < end && !held; ) await sleep(50); return held > 0; };
+        const off = async (n) => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(100)) if (!existsSync(at(n))) return true; return false; };
         try {
-          const Y = await anotherTab(`{ const has = () => [...document.querySelectorAll("#side-files-body .ft-row")].some((r) => (r.dataset.path ?? "").endsWith("/proj/notes.txt")); window.had = 0; window.gone = 0; setInterval(() => { if (has()) had++; else if (had) gone++; }, 10); }`);
-          for (let i = 0; i < 60 && held < 2; i++) await sleep(100);
-          await sleep(1500);
-          const [had, gone] = await Y.ev("[had, gone]");
-          await Y.die();
-          ok("HF-rows-stay", held >= 2 && had > 50 && gone === 0, "a page just loaded: an open folder's files stay in the tree while its host lists them again", { held, had, gone });
-        } finally { VerbTable.prototype.call = call0; }
+          Y = await anotherTab(`{ const has = () => [...document.querySelectorAll("#side-files-body .ft-row")].some((r) => (r.dataset.path ?? "").endsWith("/proj/notes.txt")); window.had = 0; window.gone = 0; window.boxes = 0; window.told = [];
+            setInterval(() => { if (has()) had++; else if (had) gone++; if (document.querySelector("#side-files-body input.ft-input")) boxes++; }, 20);
+            new MutationObserver((l) => { for (const c of l) for (const n of [c.target, ...c.addedNodes, ...c.removedNodes]) for (const m of n === document.body || n === document.documentElement ? [] : (n.textContent ?? "").match(/\\w+[.]txt: [^.]*[.] Nothing was done/g) ?? []) if (!told.includes(m)) told.push(m); }).observe(document, { childList: true, characterData: true, subtree: true }); }`);
+          // the request held: the rows from before are there to be seen
+          const asked = await asking(10000), here = await Y.until(`${isFile("notes.txt")} && ${isFile("swap.txt")}`, 5000).then(() => true, notYet), h0 = await Y.ev("had");
+          await sleep(300);
+          const stays = asked && here === true && (await Y.ev("had")) > h0;
+          await key("same.txt", "Delete", 46); await key("swap.txt", "Delete", 46); await key("swap3.txt", "x", 88, 2); await key("", "v", 86, 2); await key("swap.txt", "F2", 113); await sleep(500);
+          const waits = existsSync(at("same.txt")) && existsSync(at("swap.txt/important.txt")) && (await Y.ev("boxes")) === 0;
+          go();
+          const now = await Y.until(isDir("swap.txt"), 10000).then(() => true, notYet), [had, gone] = await Y.ev("[had, gone]");
+          ok("HF-rows-stay", stays && now === true && gone === 0, "a page just loaded: an open folder's files are shown while its host lists them again, and then as they are now", { asked, here, stays, now, had, gone });
+          const went = await off("same.txt"); await sleep(500);
+          const [boxes, told] = await Y.ev("[boxes, told]"), kept = ["swap.txt", "swap3.txt"].every((n) => existsSync(at(`${n}/important.txt`)));
+          ok("HF-rows-sure", waits && went && kept && boxes === 0 && ["swap", "swap3"].every((n) => told.some((t) => t.startsWith(`${n}.txt: it's a folder now`))), "…Delete, Rename and a move wait for that list: a file that's the same is deleted; one that's a folder by now stays, and it's said", { waits, went, kept, boxes, told });
+          await key("swap.txt", "Delete", 46);
+          ok("HF-rows-then", await off("swap.txt"), "…which is deleted when asked for after that");
+          // a host away and back: what's shown is from before it went
+          await Y.until(isFile("swap2.txt"), 5000);
+          const port = H.transport.loopbackPort;
+          H.stop(); await Y.until(says("offline"), 10000);
+          swap("swap2.txt"); hold();
+          H = startHost({ ...hostOpts, port });
+          await Y.until(says("connected"), 30000);
+          const seenFile = await Y.until(isFile("swap2.txt"), 3000).then(() => true, notYet), again = await asking(5000);
+          await key("swap2.txt", "Delete", 46); await sleep(500);
+          const safe = existsSync(at("swap2.txt/important.txt")); go();
+          await Y.until(isDir("swap2.txt"), 10000).catch(notYet); await sleep(500);
+          const said2 = await Y.ev("told");
+          ok("HF-rows-back", seenFile === true && again && safe && existsSync(at("swap2.txt/important.txt")) && said2.some((t) => /^swap2\.txt: it's a folder now/.test(t)), "a host just back: a file shown from before it went, a folder by now, isn't deleted either, and it's said", { seenFile, again, safe, said2 });
+        } finally { go(); VerbTable.prototype.call = call0; await Y?.die(); for (const n of ["swap.txt", "same.txt", "swap2.txt", "swap3.txt"]) rmSync(at(n), { recursive: true, force: true }); }
+        await until(says("connected"), 30000);
       }
       // (renamed to a kind whose view can't take the text, and back while a copy's name is still being looked for: every one
       //  is taken, each asked for on a slow line)
