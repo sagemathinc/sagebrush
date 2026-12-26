@@ -273,7 +273,7 @@ const sse = (o) => {
   const calls = o.calls ?? (o.call ? [o.call] : null);
   if (calls) chunks.push(ch({ role: "assistant", tool_calls: calls.map((c, i) => ({ index: i, id: `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
-  chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
+  chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: o.cost ?? 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
   // (holds: what each piece waits for before it's sent)
   if (o.holds) return new Response(new ReadableStream({ async start(c) { try { for (const [i, x] of chunks.entries()) { await o.holds[i]; c.enqueue(new TextEncoder().encode(x)); } c.close(); } catch {} } }), { headers: { "content-type": "text/event-stream" } });
   return new Response(chunks.join(""), { headers: { "content-type": "text/event-stream" } });
@@ -875,6 +875,11 @@ await part("temperature and steps", async () => {
   let paid = 40; script = () => (paid-- > 0 ? more() : { status: 402, error: { error: { message: "This key's credit limit was reached", metadata: { limit_source: "openrouter_key_limit" } } } });
   const over = await turn(b, "and again");
   ok(over.length === 41 && events(S.chats.get(b.id)).findLast((e) => e.type === "turn_error")?.code === "credit_limit", "the key's limit reached: it ends there, and says so", over.length);
+  // (a line at each full dollar, as the turn goes on: none after its answer, none for the same dollar twice)
+  let paying = 7; script = () => (paying-- > 0 ? { ...more(), cost: paying === 1 ? 2 : 0.3 } : { text: "Paid.", cost: 5 });
+  const log0 = events(S.chats.get(b.id)).length; await turn(b, "what it costs");
+  const lines = events(S.chats.get(b.id)).slice(log0), dollars = lines.filter((e) => e.type === "text_delta" && /^cost-/.test(e.message));
+  ok(dollars.map((e) => e.text).join() === "_This turn has cost $1 so far._,_This turn has cost $3 so far._" && lines[lines.indexOf(dollars[1]) + 1].type === "tool_call_started" && lines.findLast((e) => e.type === "text_delta").text === "Paid.", "a line in the chat at each full dollar, never after its answer", dollars);
   // (two calls by turns, the same each time)
   let k = 0; script = () => ({ call: { name: "ls", args: { path: k++ % 2 ? "." : "./" } } });
   const two = await turn(b, "look around");

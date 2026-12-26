@@ -20,7 +20,7 @@ import type { RawModel } from "./model-rank";
 import { atLevel, capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, levelIn, NO_CREDITS, NO_PROVIDER, OPENROUTER, ROOM, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
-import { inExchange, keptOf, LAST_REPLY, userTextOf } from "../../workspace/agent-chat/long-turn";
+import { dollarsOf, inExchange, keptOf, LAST_REPLY, userTextOf } from "../../workspace/agent-chat/long-turn";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
@@ -521,7 +521,7 @@ export function openModels(d: OMDeps) {
         emit({ type: "tool_call_finished", call: id, status: "ok", duration_ms: 0, body: r.body.slice(0, 8000) });
       };
       spec.onWeb = onWeb;
-      const sum = new UseSum(), costNow = () => sum.list().reduce((n: number, x: ModelUse) => n + (x.cost_usd ?? 0), 0);
+      const sum = new UseSum(), dollars = dollarsOf(), costNow = () => sum.list().reduce((n: number, x: ModelUse) => n + (x.cost_usd ?? 0), 0);
       let answered = false, runs = 0, told = Date.now(), spent = () => {};
       // (the model's text, streamed as it comes: a message per model turn)
       const streamed = new Set<string>();
@@ -650,6 +650,8 @@ export function openModels(d: OMDeps) {
           specs, system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : omSystemFiles(mem ? mem.instruction() : null)) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
+            const usd = dollars(costNow());
+            if (usd) { spent(); emit({ type: "message_revised", message: usd.id, revision: 1 }); emit({ type: "text_delta", message: usd.id, revision: 1, text: usd.text }); }
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
             const w = toolRow(s.tool, s.args);
             // (a Python call's code goes with its row: shown above its output when the row is opened)

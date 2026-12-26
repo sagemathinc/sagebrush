@@ -219,6 +219,12 @@ try {
   console.log(`     (${took} ms, the page's longest stops ${gaps.slice(0, 5).join(", ")} ms)`);
   ok("ML-so-far", midway, "while it runs: its steps, and what it has cost so far", await ev(`document.querySelector("#log").innerText.slice(-300)`));
 
+  // (a line at each full dollar, with Stop beside it)
+  many = 500; tools = true; cost = 1; const T = `[...document.querySelectorAll("#log .turn")].at(-1)`, dear = turn(chat, "Read it once more");
+  const said1 = await seen(`!!document.querySelector("#log [data-stop-turn]")`); cost = 0.0001; const words1 = await ev(`document.querySelector("#log .spent")?.innerText.replace(/\\s+/g, " ").trim()`);
+  await ev(`(document.querySelector("#log [data-stop-turn]")?.click(), true)`); const ended = await Promise.race([dear, sleep(5000).then(() => null)]); if (!ended) { many = 0; await dear; } tools = false; many = Infinity; cost = 0;
+  ok("ML-dollar", said1 && /^This turn has cost \$\d so far\. Stop$/.test(words1) && ended?.length < 400 && await seen(`document.querySelector("#stop").hidden && !${T}.querySelector("[data-stop-turn]") && /This turn has cost \\$1 so far/.test(${T}.innerText)`, 5000), "what it has cost, at a full dollar; Stop beside it ends the turn, the line stays", { said1, words1, n: ended?.length, end: await ev(`${T}.innerText.slice(-200)`) });
+
   // ---- Claude's and Codex's line there, a new chat's, and in this browser none of it
   const others = [];
   for (const [id, re] of [[claude, "/^(Opus|Sonnet|Fable|Haiku|Claude)/"], [codex, "/./"]]) {

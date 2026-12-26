@@ -501,6 +501,12 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(liveWords(tp) === " · generating · 12 s", "…a model that answers all at once: generating and for how long", liveWords(tp));
   // (a turn of many steps: what it has cost so far, where its agent says)
   { const was = tp.usage; tp.usage = { input_tokens: 1, output_tokens: 1, cost_usd: 0.031 }; check(liveWords(tp) === " · generating · 12 s · $0.03 so far" && liveWords({ ...tp, live: undefined }) === " · $0.03 so far" && liveWords({ ...tp, live: undefined, usage: { input_tokens: 1, output_tokens: 1 } }) === "", "…and what the turn has cost so far, if it's said", liveWords(tp)); tp.usage = was; }
+  // (a line at each full dollar: Stop beside the last one while it runs, where the page can stop it)
+  { const was = tp.parts, d = (n) => ({ kind: "message", id: `cost-${n}-ab12cd`, revision: 1, text: `_This turn has cost $${n} so far._` }), draw = (t, h) => turnNode(th, t, { ...next, ...h }).innerHTML, stops = (x) => (x.match(/data-stop-turn/g) ?? []).length;
+    tp.parts = [d(1), d(2), { kind: "message", id: "m9", revision: 1, text: "Going on." }]; const on = draw(tp, { stop: () => () => {} });
+    check(stops(on) === 1 && on.indexOf("data-stop-turn") > on.indexOf("cost $2") && on.indexOf("data-stop-turn") < on.indexOf("Going on"), "a line at each dollar: Stop beside the last one", on.slice(0, 600));
+    check(stops(draw(tp, {})) === 0 && stops(draw(tp, { stop: () => null })) === 0 && stops(draw({ ...tp, outcome: "completed" }, { stop: () => () => {} })) === 0 && stops(draw({ ...tp, parts: [{ ...d(1), id: "m10" }] }, { stop: () => () => {} })) === 0, "…none once the turn is over, where it can't be stopped, or beside a model's own words that say the same");
+    tp.parts = was; }
   e3({ type: "turn_speed", phase: "nonsense", ms: 1 });
   check(tp.live.phase === "generating", "an unknown phase is ignored");
   // (the turn's speeds and cost; its time without the model's preparation)

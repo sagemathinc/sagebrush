@@ -1,6 +1,6 @@
 // What keeps an open model's long turn in hand, the same in the page (web/agents/om/pi-harness.ts) and on a host
 // (host/src/agents/openmodel/pi.ts): what of its transcript each request is given (senderOf) and what the next turn has
-// (keptOf); and a model going in circles (circling). No DOM.
+// (keptOf); a model going in circles (circling); and a line in the chat at each full dollar it has cost (dollarsOf). No DOM.
 
 /** A message of Pi's transcript, as far as this reads it. */
 type Msg = { role?: string; content?: unknown };
@@ -101,3 +101,17 @@ export function circling() {
     clear() { lately = []; round = 0; },
   };
 }
+
+/** The line in the chat at each full dollar a turn has cost, where its provider says what it costs: its message's id and
+ *  words. Asked as the turn goes on to its next call, so never after its answer. The page puts Stop beside the last one
+ *  while the turn runs (view.ts, by the id). */
+export function dollarsOf(suffix = "") {
+  let said = 0;
+  return (cost: number): { id: string; text: string } | null => {
+    const n = Math.floor(cost + 1e-9);
+    if (!(n > said) || !Number.isFinite(n)) return null;
+    said = n;
+    return { id: `cost-${n}${suffix && `-${suffix}`}`, text: `_This turn has cost $${n.toLocaleString("en-US")} so far._` };
+  };
+}
+export const isDollars = (id: string) => /^cost-\d+(?:-|$)/.test(id);

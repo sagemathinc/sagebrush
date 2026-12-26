@@ -1,7 +1,8 @@
 // ci: web-runner-sync.1 order=44 runner=bun chrome
 // A long turn of an open model in the page (om/pi-harness.ts, om/open-model.ts), against a stand-in for OpenRouter on this
 // computer: no step limit unless one is chosen; 1,000 steps of long results, each request within what's sent at most and
-// the page quick all the while; the same calls over and over, asked about; a tab closed in the middle; and what the next turn knows of it.
+// the page quick all the while; a line at each full dollar with Stop beside the last; the same calls over and over, asked
+// about; a tab closed in the middle; and what the next turn knows of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-long.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -113,13 +114,16 @@ try {
   script = () => (i < FILES ? ["write", { path: file(i), content: `part ${i++}\n${`${"lorem ipsum ".repeat(10)}\n`.repeat(70)}` }] : "Written.");
   await turn("write the parts");
 
-  // ---- 1,000 steps: until it answers; what it's sent within bounds; the page quick
+  // ---- 1,000 steps: until it answers; what it's sent within bounds; the page quick; a line at each dollar
   let left = 1000, big = 0, same = 0, before = "", lacks = 0; cost = 0.0032; asked.length = 0;
   script = (_m, said) => { big = Math.max(big, said.length); if (!said.includes("read all of it")) lacks++; if (before.length > 60_000 && said.startsWith(before.slice(0, 60_000))) same++; before = said; return left-- > 0 ? ["read", { path: file(left % FILES) }] : "All read."; };
   await ev(`(window.gaps = [], window.watchOn = true, (() => { let t = performance.now(); const f = () => { const n = performance.now(); if (n - t > 100) window.gaps.push(Math.round(n - t)); t = n; if (window.watchOn) requestAnimationFrame(f); }; requestAnimationFrame(f); })(), true)`);
   const heap = () => ev(`(globalThis.gc?.(), Math.round(performance.memory.usedJSHeapSize / 1e6))`), h0 = await heap(), t0 = Date.now();
   await say("read all of it"); await until(RUNS);
   const soon = await during(`/\\$0\\.\\d\\d so far/.test(document.querySelector("#log .status.working")?.innerText ?? "")`, 60_000);
+  const one = await during(`/This turn has cost \\$1 so far\\./.test(document.getElementById("log").innerText)`, 120_000), oneStop = await ev(`document.querySelectorAll("#log [data-stop-turn]").length`), soFar = await ev(`/\\$1\\.\\d\\d so far/.test(document.querySelector("#log .status.working")?.innerText ?? "")`);
+  await shot("page-dollar");
+  const two = await during(`/This turn has cost \\$2 so far\\./.test(document.getElementById("log").innerText)`, 120_000), stops = await ev(`[...document.querySelectorAll("#log .spent")].map((d) => d.innerText.replace(/\\s+/g, " ").trim()).join("|")`);
   const done = await during(`/All read\\./.test(document.getElementById("log").innerText)`, 300_000), took = Date.now() - t0;
   const gaps = await ev(`(window.watchOn = false, window.gaps.sort((a, b) => b - a))`), h1 = await heap();
   console.log(`     (${took} ms, the page's longest stops ${gaps.slice(0, 5).join(", ")} ms, ${gaps.length} over 100 ms, its memory ${h0} to ${h1} MB, at most ${big} characters sent)`);
@@ -127,6 +131,9 @@ try {
   ok("OL-so-far", soon, "what it has cost so far, where it says Working");
   ok("OL-sent", big < 280_000 && !lacks && same > 850, "each request within what's sent at most, with what was asked, and mostly the same start as the one before", { big, lacks, same });
   ok("OL-quick", gaps.length === 0 || (gaps[0] < 1500 && gaps.reduce((a, b) => a + b, 0) < took / 3), "with no long stop on the page", { gaps: gaps.slice(0, 8), n: gaps.length, all: gaps.reduce((a, b) => a + b, 0), took });
+  ok("OL-dollars", one && two && oneStop === 1 && soFar && stops === "This turn has cost $2 so far. Stop", "a line at each full dollar, Stop beside the last one, and what it has cost so far where it says Working", { one, two, oneStop, soFar, stops });
+  const lines = (await last()).match(/This turn has cost \$\d+ so far\./g) ?? [];
+  ok("OL-dollars-after", lines.length === 3 && (await ev(`document.querySelectorAll("#log [data-stop-turn]").length`)) === 0 && /All read\.\s/.test((await last()).split("$3 so far.").at(-1)), "over: the lines stay, no Stop, and none comes after its answer", lines);
   // (the next turn: it knows that it did more, and has the latest)
   cost = 0; script = () => "Going on."; await turn("go on");
   ok("OL-after", /\[Earlier steps of this work were left out here, to make room\./.test(asked.at(-1).said) && asked.at(-1).said.includes("read all of it") && /lorem ipsum/.test(asked.at(-1).said) && asked.at(-1).size < 160_000, "the next turn: its latest steps, and that earlier ones were left out", asked.at(-1).size);
@@ -139,6 +146,17 @@ try {
   const tools = asked.at(-1).messages.filter((m) => m.role === "tool");
   ok("OL-known", /RULES\.md/.test(asked.at(-1).said) && tools.slice(-12).filter((m) => textOf(m).split("lorem ipsum").length > 400).length === 11 && !/cut here, to make room/.test(JSON.stringify(asked.at(-1).messages.slice(-26))), "\"go on\" after a limit: all it read there", tools.slice(-12).map((m) => textOf(m).length));
   await steps(0);
+
+  // ---- Stop beside the dollar, pressed while more comes
+  cost = 1; wait = 100; at = 0; script = () => { if (at) cost = 0.0001; return ["read", { path: file(at++ % FILES) }]; };
+  await say("spend"); await until(`!!document.querySelector("#log [data-stop-turn]")`); await ev(`(document.querySelector("#log [data-stop-turn]").scrollIntoView({ block: "center" }), true)`); await click("#log [data-stop-turn]", 200);
+  ok("OL-stop", await seen(`document.querySelector('#stop').hidden && /Interrupted/.test([...document.querySelectorAll("#log .turn")].at(-1).innerText)`, 4000), "Stop there ends the turn, also held a moment while steps come", (await last()).slice(-200));
+  if (await ev(RUNS)) { await click("#stop"); await until(`document.querySelector('#stop').hidden`); }
+  cost = 1; at = 0; await say("spend more"); await until(`!!document.querySelector("#log [data-stop-turn]")`); await ev(`(document.querySelector("#log [data-stop-turn]").focus(), true)`); const a0 = at; while (at < a0 + 4) await sleep(50);
+  const kept = await ev(`document.activeElement?.matches("[data-stop-turn]")`); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  ok("OL-stop-key", kept && await seen(`document.querySelector('#stop').hidden`, 4000), "by keyboard: the focus stays on it while steps come, and Enter stops the turn", { kept });
+  if (await ev(RUNS)) { await click("#stop"); await until(`document.querySelector('#stop').hidden`); }
+  cost = 0; wait = 0;
 
   // ---- a model with less room says so; the key's limit ends a long turn
   let refused = 0, went = 0; left = 60;

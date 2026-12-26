@@ -31,6 +31,8 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   words and never retried. `:batch` model ids (OpenRouter's Batch API only) are refused.
 - A turn has no step limit, unless the person chooses one for the conversation (Max steps, with its Temperature:
   `chat.set`). It ends with its answer, Stop, its key's limit, or one of the guards.
+  Where its provider says what it costs, the chat has a line at each full dollar ("This turn has cost $3 so far."), with
+  Stop beside it: it asks nothing, and the turn goes on.
 - Guards: an empty reply is asked again once; a tool call written as text (gpt-oss) is run for it, at most twice, with a
   nudge; the same failing call a third time, the same call 5 times in a row, or the same two, three or four calls 10 times
   over with the same results, ends the run with a note saying so.

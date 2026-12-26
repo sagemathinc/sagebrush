@@ -19,6 +19,7 @@ import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { stoppedAt } from "../../../../web/workspace/message-link.ts";
+import { dollarsOf } from "../../../../web/workspace/agent-chat/long-turn.ts";
 import { EMPTY_NUDGE, LAST_REPLY, STEPS_CUT, keptOf, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
@@ -236,13 +237,13 @@ export class OpenModelDriver {
     const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
     const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m), strict });
     // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
-    const sum = new UseSum(), at = Date.now();
+    const sum = new UseSum(), at = Date.now(), dollars = dollarsOf(turnId.slice(-6)), costNow = () => sum.list().reduce((n: number, x: any) => n + (x.cost_usd ?? 0), 0);
     let told = at;
     const used = () => {
       told = Date.now();
       const e = usageEvent(sum.list(), { duration_ms: told - at });
       if (!e) return;
-      const cost = sum.list().reduce((n: number, x: any) => n + (x.cost_usd ?? 0), 0);
+      const cost = costNow();
       if (cost) (e.usage as any).cost_usd = cost;
       emit({ ...e, ...(decodeMs > 0 || prefillMs > 0 ? { speed: { input_tps: prefillMs > 0 ? inSp / (prefillMs / 1000) : null, output_tps: decodeMs > 0 ? outSp / (decodeMs / 1000) : null } } : {}) });
     };
@@ -290,6 +291,8 @@ export class OpenModelDriver {
             if (!s.tool) return;
             heard();
             flush();
+            const usd = dollars(costNow());
+            if (usd) { used(); emit({ type: "message_revised", message: usd.id, revision: 1 }); emit({ type: "text_delta", message: usd.id, revision: 1, text: usd.text }); }
             const id = `oc${randomBytes(4).toString("hex")}`;
             calls.set(s, { id, at: Date.now() });
             const a = s.args ?? {};
