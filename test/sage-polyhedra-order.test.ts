@@ -213,6 +213,26 @@ print([(T(e) & R(vertices=[(2*e, 0), (3*e, 0), (2*e, e)])).f_vector() for e in (
 `);
 });
 
+test("RDF: a flat body cut with its own corner or edge gives that corner or edge", () => {
+  assert.equal(run(BODY + `import random
+T = [(-0.5, -0.5, 0.1), (-0.7, -0.4, 0.9), (0.0, -0.7, 0.2)]
+P, Q = R(vertices=T), R(vertices=T[:1])
+print((P & Q).f_vector(), (Q & P).f_vector(), max(abs(a - b) for a, b in zip((P & Q).vertices_list()[0], T[0])) < 1e-14)
+random.seed(3); wrong = []
+for t in range(150):
+    T = [tuple(round(random.uniform(-1, 1), 1) for _ in range(3)) for _ in range(3)]
+    P = R(vertices=T)
+    if P.dim() < 2: continue
+    for F in (T[:1], T[1:2], T[2:], T[:2], T[1:]):
+        Q = R(vertices=F)
+        for X in (P & Q, Q & P):
+            if X.dim() != Q.dim() or X.n_vertices() != Q.n_vertices(): wrong.append((T, F))
+print(len(wrong))
+`), `(1, 1) (1, 1) True
+0
+`);
+});
+
 test("RDF: each coordinate has its own unit", () => {
   assert.equal(run(BODY + `P = R(ieqs=[(0, 1, 0), (0, 0, 1), (2.5e6, -1, 0), (0.04, 0, -1), (1, -3e-7, -20)]); show('a rate', P, round(P.volume(), 2))
 show('flat box', R(vertices=[(x, y, z * 1e-8) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]))

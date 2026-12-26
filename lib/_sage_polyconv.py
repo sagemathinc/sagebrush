@@ -91,6 +91,10 @@ Floats, what is decided and how.
    one of the two. The result counts only if an inequality has become an equation, that
    is, if they touch. It satisfies each row up to 8 times that allowance. A small or
    thin body is measured by its own width, so it stays; without bodies nothing changes.
+6. Several equations, as of flat bodies: those that agree but for rounding are not taken
+   for a contradiction, if the result misses no row by more than MISS times its terms.
+   How much rounding is put down to them is tried in two steps (_eliminate); the doubles
+   as exact numbers, by which such bodies would hardly ever meet, come last.
 """
 from fractions import Fraction
 from math import comb, frexp, fsum, gcd
@@ -102,6 +106,7 @@ COARSE = (1e-7, 1e-6, 1e-5, 1e-4)       # and then these, see _corners
 GAP = 8             # nothing may lie between a tolerance and this many times it
 SLACK = 3e-8        # tolerance of sign: more than what a result may miss by
 TOUCH = 5e-11       # of the size of two bodies: gaps up to 2 to 4 times this are touching
+MISS = 1e-10        # of its terms: by how much a row may be missed where equations agree
 BITS = 50           # NOISE = 2^-50 of a typed double: a few units in its last place
 SHORT = 10 ** 8     # integers up to here are exact
 FAR = 2.0 ** -24    # least unit beside the distance from 0, whose errors are 2^-50 of it
@@ -444,7 +449,7 @@ def sign(row, gen, scale):
 
 def _all_hold(rows, gens, scale, two_sided, slack=None):
     """Whether sign(row, gen, scale) >= 0 (== 0 if two_sided) for all of these; slack:
-    by how much each row may miss that on points."""
+    by how much each row may miss that on points, or one number, times its terms."""
     for k, row in enumerate(rows):
         limit = _slack(row, scale)[0]
         for g in gens:
@@ -454,7 +459,9 @@ def _all_hold(rows, gens, scale, two_sided, slack=None):
                     continue
                 s = sign(row, g, scale)
                 if s < 0 or (two_sided and s):
-                    if not (slack and g[-1] and abs(v) <= slack[k] * g[-1]):
+                    if not (slack and g[-1] and abs(v) <= (
+                            slack[k] * g[-1] if isinstance(slack, list) else
+                            slack * fsum([abs(a * x) for a, x in zip(row, g)]))):
                         return False
     return True
 
@@ -957,7 +964,7 @@ def _eliminate(two, rows, dim, bits):
                 row, size = _without(row, size, b, c)
             top = max(map(abs, row[:dim]), default=0)
             if not top:
-                if row[dim]:
+                if abs(row[dim]) << bits > (size[dim] if bits else 0):
                     solvable = False
                 del left[i]
                 continue
@@ -1549,7 +1556,8 @@ def _convert_float(typed, two_typed, dim, is_row, exact=False, near=None, bits=0
                         every[numbers[k]] = (1 << len(rays)) - 1
                 needed = [both[i] for i in picked]
                 answer = _finish(typed, two_typed, needed, result[0], result[1], every,
-                                 dim, is_row, False, near and near[0])
+                                 dim, is_row, False,
+                                 near[0] if near else MISS if bits else None)
                 if answer[-1]:
                     return answer
             else:
@@ -1568,7 +1576,7 @@ def _convert_float(typed, two_typed, dim, is_row, exact=False, near=None, bits=0
         if not again:
             if near:
                 return answer if answer and answer[-1] else None
-            if (extra or two and is_row) and answer is not None and not answer[-1]:
+            if (extra or two and is_row) and not bits and answer and not answer[-1]:
                 # The equations were wrong: a row given is broken.
                 return _convert_float(typed, two_typed, dim, is_row, True)
             return answer
@@ -1705,9 +1713,9 @@ def _finish(typed, two_typed, needed, lines, rays, zero, dim, is_row, exact, sla
         scale = scale_of(computed_two, rows, dim)
         given = [r for r in typed if any(r[:dim])]
         at = [[8 * float(x) for x in s] for s in (slack[1:len(typed)], slack[len(typed):])] \
-            if slack else (None, None)
+            if isinstance(slack, list) else (slack, slack)
         good = _all_hold(given, rows, scale, False, at[0]) \
-            and _all_hold(two_typed, rows, scale, True, at[1]) \
+            and _all_hold(two_typed, rows, (0.0,) * dim if slack else scale, True, at[1]) \
             and _all_hold(given + two_typed, computed_two, scale, True)
     else:
         scale = scale_of(typed_two, typed_kept, dim)
@@ -1717,7 +1725,8 @@ def _finish(typed, two_typed, needed, lines, rays, zero, dim, is_row, exact, sla
     # The incidences, too, have to be seen by sign.
     if is_row:
         good = good and all([_all_hold([typed_kept[a]], [rows[b]], scale, True,
-                                        slack and [8 * float(slack[kept[a]])])
+                                        [8 * float(slack[kept[a]])] if isinstance(slack, list)
+                                        else slack)
                               for a, b in pairs])
     else:
         good = good and all([not sign(rows[b], typed_kept[a], scale) for a, b in pairs])
@@ -1754,7 +1763,8 @@ def _near(typed, two_typed, bodies, dim):
             size = sum([abs(x) * max(abs(u), abs(v)) for x, (u, v) in zip(a, box)])
             widths.append((w <= flat * size, w, around))
         solid = [w for f, w, around in widths if not f]
-        out.append(min(solid or [around for f, w, around in widths]) * Fraction(TOUCH))
+        out.append(min(solid or [around for f, w, around in widths if around] or [0])
+                   * Fraction(TOUCH))
     centre, width = [], []
     for (a, b), (c, d) in zip(*boxes):
         centre.append((max(a, c) + min(b, d)) / 2)
@@ -1774,8 +1784,9 @@ def _touching(typed, two, bodies, dim, got):
                     for r, x in zip(typed[1:], near[0][1:])]):
             return got
     other = _convert_float(typed, two, dim, True, False, near, 31)
-    # An inequality has to become an equation, or they don't touch.
-    return other if other and set(other[0]) & set(typed) else got
+    # An inequality has to become an equation, or they don't touch; if there was nothing,
+    # it may have been the equations that contradict each other by their rounding.
+    return other if other and set(other[0]) & set(typed if got else typed + two) else got
 
 
 def _h_to_v_float(ieqs, eqns, dim, bodies=None):
@@ -1794,8 +1805,9 @@ def _h_to_v_float(ieqs, eqns, dim, bodies=None):
         elif r[dim]:
             return None
     got = None
-    if len(two) > 1:
-        got = _convert_float(typed, two, dim, True, False, None, BITS - 6)
+    for bits in (BITS - 6, BITS - 12) if len(two) > 1 else ():
+        if got is None or not got[-1]:
+            got = _convert_float(typed, two, dim, True, False, None, bits)
     if got is None or not got[-1]:
         got = _convert_float(typed, two, dim, True)
     if bodies and dim and all([any([g[dim] for g in b]) for b in bodies]):

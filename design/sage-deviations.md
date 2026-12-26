@@ -1402,7 +1402,8 @@ typed count as exact.
 
 The intersection of two bodies allows more, because coordinates are often computed in a few steps: bodies with a gap or an
 overlap of up to about 1e-10 of the width of the thinner one touch, and meet in the common face. From 5e-10 of the width on, a
-gap or an overlap is real, however small the bodies are.
+gap or an overlap is real, however small the bodies are. A flat body, such as a triangle in space, has no width across itself:
+there the size of the other body counts, up to a few 1e-10 may touch, and from 1e-8 on a gap is real.
 
 | Input, all with `base_ring=RDF` | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
