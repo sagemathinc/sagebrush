@@ -590,6 +590,12 @@ def _constant_in(R, c):
     return Series((LaurentSeriesRing if R._laurent else PowerSeriesRing)(c._R, R._name, R._dp, sparse=R._sparse), 0, [c], None)
 
 
+def _reject_pole(R, o):
+    """Fractions over ZZ in the series variable need a denominator nonzero at zero."""
+    return (type(o).__name__ == "FractionFieldElement" and o._den.base_ring() is _sa().ZZ
+            and o._den.variable_name() == R._name and not o._den[0])
+
+
 def _defers(s, o):
     """Whether o is a polynomial in two levels, or a fraction of such ones,
     and no coefficient of the series s: its own operators decide.
@@ -2623,6 +2629,33 @@ class Series:
                     return t
         return r
 
+    def _several_variables(self, o, op):
+        from _sage_series_poly import ring
+        names = getattr(o, "_num", o).parent().variable_names()
+        if self._R._laurent or len(names) != 2 or names[0] != self._R._name:
+            return NotImplemented
+        return op(ring(self._R, names[1])(self), o)
+
+    def _order(self, o, op):
+        from _sage_series_poly import _lists
+        if _defers(self, o) or type(o).__name__ == "_TowerPolynomial":
+            return NotImplemented
+        if _parents._is_a(o, _parents._SEVERAL):
+            return self._several_variables(o, op)
+        if _reject_pole(self._R, o):
+            return NotImplemented
+        if not (isinstance(o, (Series, int, _F)) or _parents._is_a(o, _parents._OF_POLYNOMIALS)
+                or _parents._is_a(o, _parents._ALGEBRAIC)):
+            return NotImplemented
+        a, b = self._meet(o, "<")
+        a = a._lift_base(b, "+")
+        b = a._coerce(b)
+        if b is None:
+            return NotImplemented
+        return op(*_lists(a, b))
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, o):
         """Whether the difference is zero to the common precision: its
         coefficients are all 0, p-adic ones O(p^k) included, as for p-adic
@@ -2651,6 +2684,13 @@ class Series:
         """
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "MFraction":
+            return self._several_variables(o, _parents._op.eq)
+        if type(o).__name__ == "FractionFieldElement":
+            if _reject_pole(self._R, o):
+                return False
+            if _defers(self, o):
+                return NotImplemented
         if type(o).__name__ == "RealIntervalElement":
             from _sage_series_coerce import equal_interval
             return equal_interval(self, o)
