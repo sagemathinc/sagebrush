@@ -59,7 +59,7 @@
   /* (the next UI, as the prototype: ⋯ on any chat with the focus in its row too; on a touch screen (no hover, and a
      right-click is hard) on every chat) */
   body.ui-next #threads .trow:focus-within .thread-more { visibility: inherit; }
-  @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more { visibility: inherit; } }
+  @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more, body.ui-next #threads .thost .thread-more { visibility: inherit; } }
   #threads .trow .thread-more:hover { background: #e2ded2; color: var(--ink); }
   #threads .tpin { font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
@@ -79,6 +79,16 @@
   #threads .thost-upd { flex: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 7px; cursor: pointer; } #threads .thost-upd:hover { color: var(--ink); text-decoration: underline; }
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
+  /* (projects: a closed one says what's inside, and a chat of one of several places where it is, quietly) */
+  #threads .thost .thread-more { flex: none; visibility: hidden; border: 0; background: none; cursor: pointer; padding: 3px 7px; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
+  #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { visibility: inherit; }
+  #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
+  #threads .thost > .dot { flex: none; margin: 0 6px; }
+  #threads .tplace { flex: none; margin-left: auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
+  #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: rgba(0, 0, 0, .06); color: var(--ink); } #in-project[hidden] { display: none; }
+  @media (max-width: 700px) { #in-project { display: none; } }
+  dialog.project-dlg .hcs-row { grid-template-columns: 105px 1fr; } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: #b3261e; } dialog.project-dlg .pj-no:empty { display: none; }
+  dialog.project-dlg .pj-others { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; padding: 6px 0 0 4px; font-size: 14px; } dialog.project-dlg .pj-others label { display: flex; gap: 8px; align-items: center; } dialog.project-dlg summary { cursor: pointer; font-size: 14px; }
   .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
   /* (the agents waiting for the person, over the chats) */
   #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: #b45309; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }

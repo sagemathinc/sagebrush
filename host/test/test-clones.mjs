@@ -125,11 +125,13 @@ H.sensors.propose(b, SPEC);
   ok(n.handle === "tester" && n.tags.join() === "proj" && !n.summary && n.sensors === 0 && (await call("chat.list")).chats.find((x) => x.id === n.conversation).title === "Tests", "a handle, tags and a title of the person's choosing; no summary and no sensors unless asked", n);
   const plain = await mk("no handle"), p = await call("clone.make", { from: plain });
   ok(p.handle === null && p.tags.length === 0 && H.messages.handleOf(p.conversation) === undefined, "a conversation without a handle: neither has its clone");
+  const kept = await call("clone.make", { from: plain, tags: ["proj"] });
+  ok(kept.handle === null && H.messages.tagsOf(kept.conversation).join() === "proj" && !H.messages.reachable(a).some((x) => !x.handle), "…and with tags given: it's in their groups, with no name to write to", kept);
   const before = await count();
-  const bad = [await call("clone.make", { from: b, handle: "lead" }), await call("clone.make", { from: plain, tags: ["proj"] }), await call("clone.make", { from: "a".repeat(16) }), await call("clone.make", { from: b, tags: ["No Good"] }), await call("clone.make", { from: b, agent: "codex" }), await call("clone.make", { from: b, summary: 3 })];
-  ok(bad.every((x) => x.code === -32602) && (await count()) === before, "refused, with nothing made: a taken handle, tags without a handle, no such conversation, a bad tag, an unknown field, a bad summary", bad);
+  const bad = [await call("clone.make", { from: b, handle: "lead" }), await call("clone.make", { from: "a".repeat(16) }), await call("clone.make", { from: b, tags: ["No Good"] }), await call("clone.make", { from: b, agent: "codex" }), await call("clone.make", { from: b, summary: 3 })];
+  ok(bad.every((x) => x.code === -32602) && (await count()) === before, "refused, with nothing made: a taken handle, no such conversation, a bad tag, an unknown field, a bad summary", bad);
   await call("chat.remove", { conversation: n.conversation });
-  ok(/is taken on this host, or was/.test((await call("clone.make", { from: b, handle: "tester" })).error), "a removed conversation's handle is never given again");
+  ok(/is taken there, or was/.test((await call("clone.make", { from: b, handle: "tester" })).error), "a removed conversation's handle is never given again");
 }
 
 // an agent asks

@@ -48,6 +48,21 @@ A connection that ends is tried again after 1 second, then 2, and so on up to a 
 
 **Revoking a host's relay token** ends its connections: at once where the relay can be told, else within 3 minutes. A relay run with a file of tokens (`src/relay/main.ts --tokens`) takes no new connection with that token, and what's open stays until it closes. Hosts that use one token all lose it.
 
+## Projects
+
+A project is a **tag** with an id that never changes (`pj-` and 16 letters) and a name that does. Chats, notes and threads have the id, as any tag (`group:pj-…`): who sees what and who may write to whom is decided as for the other tags ([memory.md](memory.md), Messages between agents).
+
+| | |
+|---|---|
+| Its name | a record of kind `project` (`of`: the id; `{name, gone?}`), only ever signed by a browser of the person's. The version that counts is the last of theirs, found from what each comes after, as a note's is |
+| Fields a version doesn't know | kept, passed on, and carried into its own next version; 4 KB in all |
+| The project a chat is in | the first of its tags that's a project. The others are what else it reads and writes to |
+| Renamed | one record. Nothing else changes |
+| Taken out of the lists | `gone`: a version like any other. Its notes and threads stay |
+| What agents read | its name, quoted, in place of the id. As a scope they write `project` (the one they're in) or `project:<name>` (`src/global/projects.ts`) |
+
+Notes and threads of a project stay on the host they were written on, as every tag's. Its agents on several hosts write to each other with messages, and to `global`.
+
 ## Agents in the page
 
 They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.

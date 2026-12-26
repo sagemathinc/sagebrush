@@ -51,6 +51,8 @@ export type ChatSummary = {
   model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
   mode?: string; folder?: string; approvals?: ShortApproval[];
+  /** its agent's name, and the projects and groups it's in, the first project being the one it's listed in */
+  handle?: string; tags?: string[];
   running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number;
   /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
   cut?: { turn: string; by: string; why?: string };

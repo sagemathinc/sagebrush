@@ -86,9 +86,11 @@ Not built: an `http-ok` kind. A stored URL the host fetches would reach this mac
 A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes; where two would be the same, four letters of the id are added.
 
 **Handles and tags**
-- The person gives a conversation a **handle**: unique on the host, and never changed once set. They also give it **tags** (`messages.set`).
+- The person gives a conversation a **handle** and **tags** (`messages.set`). A **project** is a tag whose name can change ([global.md](global.md), Projects); the page gives those.
+- A handle is one agent's wherever it's used: no agent may write to two of one name, nor have the name of one it may write to. What would break that is refused, so two projects may each have a `tests`.
+- The person can change a handle. The one an agent gave up (it was renamed, left the tag, or was removed) goes to no other agent that those who knew it may write to. What was held for it, or sent by it, goes on under its new one.
 - Two agents may write to each other only if their conversations share a tag.
-- A conversation with no handle neither sends nor receives.
+- A conversation with no handle neither sends nor receives. With tags, it reads and writes their notes and threads all the same.
 
 **Delivery**
 - `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
@@ -96,7 +98,7 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - The sender is the calling conversation's handle, from the tool endpoint's token.
 
 **On another host**
-- `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group.
+- `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group. A name that two agents there have for the sender (it's in both their projects) is refused, never guessed.
 - A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why.
 - It arrives once: the other host knows the message's id, so a try whose answer was lost is no second message.
 - Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
@@ -119,7 +121,7 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 
 **Credentials.** Credentials are never kept in a note or sent in a message. `src/secrets.ts` is one shared list of credential patterns (including OpenRouter's `sk-or-v1-…`, the relay's `sbr_…` and `Bearer …`), plus the host's own secrets by value (its relay token, its open models' keys and its agents' tool tokens). A key the host learns later is masked in a note, the change log or a held message the next time that is written. A note already named after it is still found by its name; editing it asks for that name, PR or check to go first, and until then it isn't pinned, confirmed, approved or brought back; it can be put away.
 
-**Handoffs** are memory notes of kind `handoff` with `to: <handle>`.
+**Handoffs** are memory notes of kind `handoff` with `to: <handle>`. They're kept for the conversation that has it as they're written (`for`), whatever either is called later; so is a post of the person's to named agents.
 - The agent they're for is given them first, with the message that starts its next turn (not with a steer), and again with the next one if that turn didn't reach the agent (it failed to start).
 - In a group scope, the recipient (and an agent writing it) must be in that group: a handoff it could never read is refused.
 - That agent archives the handoff when it's done; other agents can't.

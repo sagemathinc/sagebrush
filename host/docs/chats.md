@@ -155,7 +155,7 @@ conversation. While the index is still being made it reads the conversations ins
 
 ```
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
-chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, cut?], claudeModels}
+chat.list {}                                                -> {chats: [meta + handle?, tags?, last, running, turn?, queued, cut?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}

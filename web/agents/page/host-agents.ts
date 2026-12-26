@@ -12,7 +12,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
-import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, toldWords, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
@@ -45,6 +45,8 @@ import { LINUX_PROTO, delegateUi, draftOf, editor, hosts, openArtifact, setHostA
 import type { TabArt } from "./tabs";
 import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
+import { newProject } from "./projects";
+import { calledTag } from "../project-names";
 import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
@@ -64,7 +66,7 @@ type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Mode
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
  *  until it's written in */
-type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number };
+type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number; /** the project it was begun in and whatever else the person said (projects.ts), given with its first message */ tags?: string[]; handle?: string };
 
 const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
@@ -120,7 +122,7 @@ const attaching = new Map<string, number>();
 function keepDrafts(all = false) {
   if (!begun || over) return; // (not put back yet; or a later page has them)
   const at = Date.now(), was = readNew(), whose = new Map(was.map((x) => [x.id, x.page]));
-  const l = [...drafts.values()].filter((d) => !(claimed.has(d.thread.id) && (whose.get(d.thread.id) ?? page) !== page) && (all || (!d.making && !d.thread.entries.length))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, sent: d.sent, made: d.made, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
+  const l = [...drafts.values()].filter((d) => !(claimed.has(d.thread.id) && (whose.get(d.thread.id) ?? page) !== page) && (all || (!d.making && !d.thread.entries.length))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, sent: d.sent, made: d.made, tags: d.tags, handle: d.handle, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
   holdNew(l.length > 0);
   // (none of a host forgotten or paired anew in another tab, which this one may not have heard of yet)
   const paired = new Map(hostRecords().map((r) => [r.id, r.paired])), mine = l.filter((d) => paired.has(d.host) && paired.get(d.host) === live.get(d.host)?.record.paired), ids = new Set(l.map((d) => d.id));
@@ -165,7 +167,7 @@ function restore(k: any): boolean {
   // (first, so the list drawn as it's added doesn't take it for one left behind)
   restored.add(k.id);
   const named = typeof k.title === "string";
-  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
+  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(Array.isArray(k.tags) ? { tags: k.tags.filter((t: unknown) => typeof t === "string") } : {}), ...(typeof k.handle === "string" ? { handle: k.handle } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
   return true;
 }
 function restoreDrafts() {
@@ -585,6 +587,7 @@ function putAway() {
   for (const d of document.querySelectorAll("dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
 }
 function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
+const tagsOf = (c: ChatSummary) => (Array.isArray(c.tags) ? c.tags.filter((t) => typeof t === "string") : undefined);
 /** Its title: its host names one given none by the first words its person wrote in it. One from before that doesn't: then by
  *  them here, where this page has them. */
 const titleOf = (c: ChatSummary) => c.title || firstWords(hostOf(c.id)?.chats.firstOf(c.id)?.text ?? "") || "New chat";
@@ -708,10 +711,10 @@ async function show(id: string) {
 const lastChoice = (host: string): Choice | undefined => { const c = readJson<Record<string, Choice>>(LAST, {})[host]; return c && ((({ mode: _, folder: __, kept: ___, ...rest }) => rest)(c)); };
 function keepChoice(host: string, { mode: _, folder: __, kept: ___, ...c }: Choice) { const all = readJson<Record<string, Choice>>(LAST, {}); all[host] = c; writeJson(LAST, all); }
 
-async function create(host: string) {
+async function create(host: string, project?: string) {
   if (!live.has(host)) return;
   if (delegateUi.showing() !== null) delegateUi.close();
-  const id = blankOn(host);
+  const id = blankOn(host, project);
   restored.add(id);
   await show(id);
   restored.delete(id);
@@ -719,13 +722,13 @@ async function create(host: string) {
   if (state.current === id) editor.focus();
 }
 /** A new chat for that host, not shown yet: its id. */
-function blankOn(host: string): string {
+function blankOn(host: string, project?: string): string {
   // (one not written in yet, nor typed in, nor named or pinned by the person: that one)
   const pins = readJson<Record<string, true>>(PINS, {});
-  let d = [...drafts.values()].find((x) => x.host === host && !x.making && !x.named && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
+  let d = [...drafts.values()].find((x) => x.host === host && x.tags?.[0] === project && !x.making && !x.named && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
   if (!d) {
     const last = lastChoice(host), id = newHostChat();
-    d = { host, key: id, thread: newThread(id, "New chat"), choice: { agent: "claude", ...(last && AGENT_NAMES[last.agent] && (last.agent !== "open" || live.get(host)?.open?.models.some((m) => m.id === last.model)) ? last : {}) }, making: false };
+    d = { host, key: id, thread: newThread(id, "New chat"), choice: { agent: "claude", ...(last && AGENT_NAMES[last.agent] && (last.agent !== "open" || live.get(host)?.open?.models.some((m) => m.id === last.model)) ? last : {}) }, making: false, ...(project ? { tags: [project] } : {}) };
     drafts.set(id, d);
   }
   return d.thread.id;
@@ -969,6 +972,12 @@ async function first(d: Draft, text: string) {
       //  this chat, made already, that is asked for them again)
       if (e) return undo(e);
     }
+    // (in its project before its agent reads a word, so it has that project's notes from the start)
+    if (d.tags?.length || d.handle) {
+      const e = await putAt(l, made.id, { handle: d.handle ?? "", tags: d.tags ?? [] });
+      if (drafts.get(was) !== d) return lost();
+      if (e) return undo(e);
+    }
     looked.add(made.id);
     await l.chats.open(made.id);
     if (drafts.get(was) !== d) return lost();
@@ -1007,6 +1016,14 @@ async function first(d: Draft, text: string) {
   } finally { free(); }
 }
 
+/** An agent's name and what it's in, said to its host. */
+async function putAt(l: Live, conversation: string, a: { handle: string; tags: string[] }): Promise<string | null> {
+  const s = l.chats.chats.find((c) => c.id === conversation), r = await l.call("messages.set", { conversation, tags: a.tags, ...(a.handle || s?.handle ? { handle: a.handle } : {}) });
+  if (!r.result) return why(r);
+  if (s) { if (a.handle) s.handle = a.handle; else delete s.handle; s.tags = a.tags; }
+  void l.chats.refresh();
+  return null;
+}
 function remote(id: string): RemoteChat | null {
   const d = drafts.get(id);
   if (!d && !hostOf(id)) return null;
@@ -1344,15 +1361,31 @@ const hostAgents: import("./state").HostAgents = {
       const its = [...drafts.values()].filter((d) => d.host === l.record.id), made = new Set(its.map((d) => d.made));
       // (one being made there now is in the list once, though its host has it already)
       const making = (c: ChatSummary) => its.some((d) => d.making && (d.made ? d.made === c.id : !c.last && (c.title === d.thread.title || (!c.title && !d.named))));
-      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
-      const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
+      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
+      const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, updated: Infinity, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
   },
   open: (id) => show(id),
   answer: (id, question) => void show(id).then(() => showQuestions(id, question)),
   panel,
-  create: (host) => void create(host),
+  create: (host, project) => void create(host, project),
+  agentIn(chat) {
+    const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id), s = d ? undefined : summaryOf(id);
+    if (!l || (!d && !s)) return null;
+    const handle = d ? d.handle : s!.handle;
+    return { title: d ? d.thread.title : titleOf(s!), host: l.record.name, ...(typeof handle === "string" && handle ? { handle } : {}), tags: (d ? d.tags : tagsOf(s!)) ?? [] };
+  },
+  async putIn(chat, a) {
+    const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
+    if (!l) return "That chat is no longer here.";
+    // (one not made there yet: said with its first message)
+    if (d) { if (d.making) return "This chat is being made on its host: try again once it is."; d.tags = a.tags; d.handle = a.handle || undefined; keepDrafts(); redraw(); return null; }
+    if (!(await ensure(l))) return `${l.record.name} can't be reached now.`;
+    const e = await putAt(l, id, a);
+    redraw();
+    return e;
+  },
   rename(chat, title) {
     const id = nowId(chat), d = drafts.get(id), l = hostOf(id);
     if (d) { d.thread.title = title; d.named = true; keepDrafts(); redraw(); return; }
@@ -1457,23 +1490,24 @@ function askBar(t: Thread) {
 const inTab = () => (LINUX_PROTO ? "Runs while this tab is open" : "An open model, while this tab is open");
 /** The menu's words, if it's open, as who can be had in this browser changes (page/linux-may.ts). */
 export function newChatWords() { const s = document.querySelector(".new-menu .new-in-tab"); if (s) s.textContent = inTab(); }
-export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
+export function newChatMenu(anchor: HTMLElement, here: () => void, project?: string): boolean {
   const was = document.querySelector(".new-menu");
   if (was) { const w = was.closest("dialog"); if (w) w.close(); else was.remove(); return true; }
   const unknown = !live.size && uiNext() && ourHosts() === null ? hostRecords().length : 0;
   if (!live.size && !unknown) return false;
   // (the button isn't on the screen (its section folded, a phone's list closed; Home's New agent asks too): in a window)
-  const r = anchor.getBoundingClientRect(), seen = anchor.getClientRects().length > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
-  const d = seen ? null : dialog("new-where", "Where does the new chat run?");
+  const r = anchor.getBoundingClientRect(), seen = !project && anchor.getClientRects().length > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+  const d = seen ? null : dialog("new-where", project ? `New chat in ${calledTag(project)}` : "Where does the new chat run?");
   const menu = el("div", { className: "new-menu" });
   menu.setAttribute("role", "menu");
   const item = (label: string, sub: string, f: () => void) => { const b = el("button", { type: "button", onclick: () => { menu.remove(); if (d) d.close(); else anchor.focus(); f(); } }, el("b", { textContent: label }), ...(sub ? [el("span", { textContent: sub })] : [])); b.setAttribute("role", "menuitem"); menu.append(b); return b; };
-  const hosts = () => { for (const l of [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name))) item(`On ${l.record.name}`, `Claude Code or Codex, ${words(l)}`, () => void create(l.record.id)).classList.add("on-host"); };
+  const hosts = () => { for (const l of [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name))) item(`On ${l.record.name}`, `Claude Code or Codex, ${words(l)}`, () => void create(l.record.id, project)).classList.add("on-host"); };
   hosts();
   for (let i = 0; i < unknown; i++) { item("…", "Looking up your computers", () => {}); (menu.lastElementChild as HTMLButtonElement).disabled = true; }
   const none = [...menu.children];
   item("In this browser", inTab(), here);
   menu.lastElementChild!.lastElementChild!.classList.add("new-in-tab");
+  if (!project) item("New project…", "", newProject);
   item("Add a host…", "", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else {

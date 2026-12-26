@@ -5,16 +5,16 @@
 import type { Messages } from "../messages/messages.ts";
 import type { ToolTable } from "./table.ts";
 
-export function registerMessageTools(t: ToolTable, msgs: Messages) {
+export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messages) {
   t.register({
     name: "list_agents",
     uses: ["messages"],
-    description: "The person's other agents you may write to (they share a tag with you), by handle; one on another of their hosts is handle@host. You need a handle of your own to send; the person gives it.",
+    description: "The person's other agents you may write to (they share a project or a tag with you), by handle; one on another of their hosts is handle@host. You need a handle of your own to send; the person gives it in the page.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: async (chat) => {
       const me = msgs.handleOf(chat);
       const away = me ? await msgs.reachableAway(chat) : [], them = msgs.reachable(chat);
-      if (!me) return "You have no handle, so you can't send or receive messages. The person gives a conversation its handle and tags.";
+      if (!me) return "You have no handle, so you can't send or receive messages. The person gives a conversation its name and its project, in the page.";
       if (!them.length && !away.length) return `You are @${me}. No other agent shares a tag with you, so there's no one to write to.`;
       return `You are @${me}. You may write to (quoted, their titles are the person's):\n${them.map((a) => `- @${a.handle} (tags: ${a.tags.join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}`).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) on another host${a.connected ? "" : ", not connected now: a message is held until it is"}`)).join("\n")}`;
     },

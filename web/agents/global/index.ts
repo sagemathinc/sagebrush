@@ -7,6 +7,7 @@ import { openCarry } from "../../../host/src/global/carry";
 import { openCopy } from "./copy";
 import { browserDb } from "./db";
 import { openNotes } from "./notes";
+import { openProjects } from "./projects";
 import { openServe } from "./serve";
 import { openTogether } from "./together";
 import { openTools } from "./tools";
@@ -22,7 +23,7 @@ export async function openGlobal() {
   if (early.length) heard(early);
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   return {
-    copy, notes, board, carry, together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
+    copy, notes, board, carry, projects: openProjects(copy), together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
     /** whether something here was written in this browser (not what it says of its hosts by itself) */
     writtenHere: () => [...copy.rows()].some((r) => !r.from && r.rec.kind !== "host"),
     /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their
@@ -32,7 +33,7 @@ export async function openGlobal() {
       const each = new Map<string, (typeof l)[number]>();
       for (const r of l) { const k = `${r.of} ${r.data.post ?? ""}`; if (!each.has(k)) each.set(k, r); }
       const all = [...each.values()], notes = all.filter((r) => r.kind === "note").length;
-      return { notes, posts: all.length - notes, words: all.map((r) => (r.kind === "note" ? String(r.data.description) : [r.data.title, String(r.data.text).trim()].filter(Boolean).join(": "))) };
+      return { notes, posts: all.length - notes, projects: [...openProjects(copy).all().values()].map((p) => p.name), words: all.map((r) => (r.kind === "note" ? String(r.data.description) : [r.data.title, String(r.data.text).trim()].filter(Boolean).join(": "))) };
     },
     /** The person says that what was written here is theirs: also what a key this browser had before signed. */
     async keepAsMine() { for (const key of new Set([...copy.rows()].filter((r) => !r.from && isSigned(r.rec.by)).map((r) => (r.rec.by as { key: string }).key))) if (key !== copy.key) await copy.vouch(key, true); },

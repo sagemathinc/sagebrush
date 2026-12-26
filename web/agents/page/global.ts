@@ -28,9 +28,13 @@ export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
 const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false };
 const BOARD = new Set(["post", "claim", "done", "decide"]);
+/** Told with the copy as it's opened, as a project or whose word is the person's changes in it, and with null as it goes. */
+export const onProjects = new Set<(p: GlobalPart | null) => void>();
+const tellProjects = () => { for (const f of [...onProjects]) f(part); };
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
   const l = ids.map((id) => part?.copy.get(id)?.rec);
+  if (!l.length || l.some((r) => !r || r.kind === "project" || r.kind === "browser")) tellProjects();
   if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
   for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }
 }
@@ -74,7 +78,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     part = p; failed = ""; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
     p.copy.onChange(news);
-    changed(); meet();
+    changed(); tellProjects(); meet();
     return p;
   })().catch((e) => { if (over()) return null; failed = String((e as Error)?.message ?? e); link.down = failed; opening = null; console.warn("global:", e); changed(); return null; }));
 }
@@ -143,7 +147,7 @@ function forget(why = "signed out") {
   for (const off of watched.values()) off();
   watched.clear();
   was?.stop();
-  changed();
+  changed(); tellProjects();
 }
 /** Whether this page has something of the copy, or asks about it. */
 export const hasGlobal = (): boolean => waits === "asked" || (!!part && !part.copy.all().next().done);

@@ -19,7 +19,7 @@ const SHOW: Record<string, readonly State[]> = { open: ["open", "claimed"], uncl
 /** what the board says besides, to whoever posted */
 const also = (r: { warn?: string }) => (r.warn ? ` Note: ${r.warn}.` : "");
 
-export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: string) => string | undefined, scopesOf: (chat: string) => Set<string>) {
+export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board, handleOf: (chat: string) => string | undefined, scopesOf: (chat: string) => Set<string>) {
   const me = (chat: string): Author => { const handle = handleOf(chat); return { conversation: chat, ...(handle ? { handle } : {}) }; };
   const thread = { type: "string", description: "the thread's id" };
   const kind = { type: "string", enum: [...POST_KINDS], description: "note (default); question: you'd like an answer from any agent; proposal: a rule you suggest, for the person to keep or drop" };
@@ -27,7 +27,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
     name: "board_post",
     uses: ["messages"],
     description: "Start a thread on the message board, which the person and their agents can read: what you found out that others need now, a task someone could take, a question to anyone. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
-    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind }, required: ["title", "text"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), project (the agents in your project on this computer), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind }, required: ["title", "text"], additionalProperties: false },
     handler: (chat, a) => {
       const r = board.post(a, me(chat), scopesOf(chat));
       if (!r.ok) return err(`Not posted: ${r.why}.`);
@@ -54,7 +54,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
       if (a.thread !== undefined) {
         const th = board.see(a.thread, scopes);
         if (!th) return err(`board_read: there's no thread ${String(a.thread).slice(0, 40)}`);
-        const r = board.render(th, a.before as string | undefined, { scopes, handle: handleOf(chat) });
+        const r = board.render(th, a.before as string | undefined, { scopes, handle: handleOf(chat), conversation: chat });
         if (!r.ok) return err(`board_read: ${r.why}`);
         if (a.before === undefined) board.hasRead(chat, th);
         return `A thread of the message board (${QUOTED}):\n${r.text}`;

@@ -14,6 +14,9 @@ import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
+import { listedIn, projectNames } from "../project-names";
+import { newChatMenu } from "./host-agents";
+import { projectMenu, projectWindow } from "./projects";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { focusBack } from "../../workspace/focus-back";
 
@@ -46,6 +49,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   });
   }
   for (const m of hooks.sideMenuItems) if (!!m.host === host && (m.shows?.(t) ?? true)) item(m.label, () => m.run(t));
+  if (uiNext()) item("Project…", () => projectWindow(t.id));
   item("Delete", () => { if (host) hostAgents?.remove(t.id); else void deleteThread(t); }, true);
   const r = at.getBoundingClientRect();
   if (!uiNext()) Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
@@ -130,9 +134,10 @@ const kept = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStor
 const sideOrder = () => { const v = kept<unknown>(SIDE_ORDER, []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; };
 const folded = () => kept<Record<string, boolean>>(SIDE_FOLDED, {});
 function fold(key: string) { const f = folded(); if (f[key]) delete f[key]; else f[key] = true; try { localStorage.setItem(SIDE_FOLDED, JSON.stringify(f)); } catch {} renderSidebar(); }
-/** A new chat in this browser, from its section's + (page.ts sets it: what ＋ New chat did before there were hosts). */
-let newHere = () => {};
-export function setNewHere(f: () => void) { newHere = f; }
+/** A new chat in this browser, from its section's + or a project's (page.ts sets it: what ＋ New chat did before there were
+ *  hosts). */
+let newHere = (_project?: string) => {};
+export function setNewHere(f: (project?: string) => void) { newHere = f; }
 /** Which button of the list this is: its chat's or its section's, and which of theirs. */
 const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
 const buttonLike = (was: string) => [...document.querySelectorAll<HTMLElement>("#threads button")].find((b) => buttonOf(b) === was);
@@ -170,6 +175,20 @@ function bringUp() {
     return;
   }
 }
+type OnHost = NonNullable<ReturnType<NonNullable<typeof hostAgents>["hosts"]>[number]["chats"][number]>;
+const asThread = (c: OnHost) => ({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 }) as unknown as Thread;
+/** The project one of this browser's own chats is listed in. */
+const listedHere = (t: Thread) => (t.project ? listedIn([t.project]) : undefined);
+/** The person's projects with their chats, from every host and this browser: the pinned first, then the latest. (Taken out
+ *  of the lists: only while a chat is still in it.) */
+function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
+  // (whose this browser is isn't known yet: no name of one is said)
+  if (!uiNext() || !projectNames().length || document.body.classList.contains("hosts-ask")) return [];
+  const its = new Map<string, { t: Thread; on?: OnHost; at: string; last: number }[]>(), add = (id: string | undefined, x: { t: Thread; on?: OnHost; at: string; last: number }) => { if (id) its.set(id, [...(its.get(id) ?? []), x]); };
+  for (const h of hosts) for (const c of h.chats) add(listedIn(c.tags), { t: asThread(c), on: c, at: h.name, last: c.updated });
+  for (const t of state.threads) add(listedHere(t), { t, at: "this browser", last: t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity });
+  return projectNames().filter((p) => !p.gone || its.has(p.id)).map((p) => ({ id: p.id, name: p.name, its: (its.get(p.id) ?? []).sort((a, b) => Number(!!b.t.pinned) - Number(!!a.t.pinned) || (b.last === a.last ? 0 : b.last - a.last)) }));
+}
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
@@ -178,7 +197,8 @@ export function renderSidebar() {
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hostAgents?.hosts() ?? null, hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()]);
+  const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts);
+  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -187,26 +207,28 @@ export function renderSidebar() {
   const seen = !!on && inSight(on, list);
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
-  const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
+  const all = [...state.threads].reverse().filter((t) => !listedHere(t)), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
   const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
   const mine = () => { if (pinned.length) { group("Pinned"); pinned.forEach((t) => row(t)); group("Recent"); } rest.forEach((t) => row(t)); };
-  // (the next UI, with paired hosts: a section for each, then this browser's own chats; each folds to its heading, and a
-  //  heading is dragged where the person wants it)
-  const hosts = hostAgents?.hosts() ?? [];
+  // (the next UI, with projects or paired hosts: a section for each project, for each host with its chats that are in none,
+  //  then this browser's own; each folds to its heading, and a heading is dragged where the person wants it)
   // (whose they are isn't known yet, as the page starts: bars in their place, as many as they had; page/first-paint.ts)
   const blank = hosts.length ? [] : blankHosts();
   inbox();
   if (blank.length) list.append(...blankAsks());
-  if (!hosts.length && !blank.length) mine();
+  if (!hosts.length && !blank.length && !groups.length) mine();
   else {
     const none = () => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: "No chats yet" }));
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
-      ...hosts.map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
-        body: () => { h.chats.forEach((c) => row({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 } as Thread, c)); if (!h.chats.length) none(); } })),
-      { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
+      ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click to ${shut[`project:${g.id}`] ? "show" : "hide"} its chats; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => fold(`project:${g.id}`), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
+        body: () => { g.its.forEach((x) => row(x.t, x.on, x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
+      ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: h.chats.filter((c) => !listedIn(c.tags)) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
+        body: () => { h.chats.forEach((c) => row(asThread(c), c)); if (!h.all) none(); } })),
+      { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
     ];
-    const order = sideOrder(), at = (k: string) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
+    // (one not dragged yet: a project above the others, anything else below)
+    const order = sideOrder(), at = (k: string) => { const i = order.indexOf(k); return i >= 0 ? i : k.startsWith("project:") ? -1 : 1e9; };
     sections.sort((a, b) => at(a.key) - at(b.key));
     for (const s of sections) {
       if (s.blank >= 0) { list.append(...blankRows(s.blank, !!shut[s.key])); continue; }
@@ -219,27 +241,36 @@ export function renderSidebar() {
       if (s.dot) name.append(Object.assign(document.createElement("span"), { className: `conn ${s.dot}` }));
       name.append(s.name);
       name.onclick = s.open;
-      const add = Object.assign(document.createElement("button"), { type: "button", className: "tnew-host", textContent: "+", title: `New chat ${s.key === "browser" ? "in" : "on"} ${s.name2}` });
+      const add = Object.assign(document.createElement("button"), { type: "button", className: "tnew-host", textContent: "+", title: `New chat ${s.key.startsWith("host:") ? "on" : "in"} ${s.name2}` });
       add.setAttribute("aria-label", add.title);
       add.onclick = s.add;
       // (an update of the host's own is there: a small word, till it's installed)
       const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click to see it.`, onclick: () => hostAgents!.panel(s.key.slice("host:".length), "updates") }) : null;
       upd?.setAttribute("aria-label", upd.title);
       // (what else waits for the person on that computer, and the way to it: its memory's notes)
-      const id = s.key.startsWith("host:") ? s.key.slice(5) : "", waits = hooks.hostPanel.flatMap((x) => {
+      const id = s.key.startsWith("host:") ? s.key.slice(5) : "", pid = s.key.startsWith("project:") ? s.key.slice(8) : "", waits = hooks.hostPanel.flatMap((x) => {
         const n = id && x.waits?.(id);
         if (!n) return [];
         const b = Object.assign(document.createElement("button"), { type: "button", className: "twaits", textContent: String(n), title: `${x.label} ${n} ${n === 1 ? "waits" : "wait"} for you on ${s.name2}`, onclick: () => x.run(id) });
         b.setAttribute("aria-label", b.title);
         return [b];
       });
-      head.append(caret, name, ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
+      // (closed: whether any of its chats waits for the person, how many, and whether one works)
+      const inside = !closed ? [] : s.key === "browser" ? all.map((t) => ({ waiting: asksHere(t), running: isRunning(t) })) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? { waiting: asksHere(x.t), running: isRunning(x.t) }) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
+      const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks", textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
+      const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "Rename or remove this project" }) : null;
+      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more, !s.count); }
+      head.append(caret, name, ...(asked ? [asked] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
-      head.ondragover = (e) => { if (e.dataTransfer?.types.includes("text/sb-section")) { e.preventDefault(); head.classList.add("dropto"); } };
+      // (a chat dropped on a project: its window, with that one chosen)
+      const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section") || (!!pid && !!e.dataTransfer?.types.includes("text/sb-chat"));
+      head.ondragover = (e) => { if (takes(e)) { e.preventDefault(); head.classList.add("dropto"); } };
       head.ondragleave = () => head.classList.remove("dropto");
       head.ondrop = (e) => {
         e.preventDefault(); head.classList.remove("dropto");
+        const chat = pid && e.dataTransfer?.getData("text/sb-chat");
+        if (chat) { projectWindow(chat, pid); return; }
         const from = e.dataTransfer?.getData("text/sb-section"), keys = sections.map((x) => x.key), i = keys.indexOf(from ?? ""), j = keys.indexOf(s.key);
         if (i < 0 || i === j) return;
         keys.splice(i, 1); keys.splice(j, 0, from!);
@@ -281,14 +312,17 @@ export function renderSidebar() {
       list.append(b);
     }
   }
-  /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it. */
-  function row(t: Thread, on?: { running: boolean; waiting: boolean }) {
-    const wrap = Object.assign(document.createElement("div"), { className: "trow" });
+  /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it; `place`: where, said on it
+   *  in a project that has chats of several places. */
+  function row(t: Thread, on?: { running: boolean; waiting: boolean }, place = "") {
+    const wrap = Object.assign(document.createElement("div"), { className: "trow", draggable: groups.length > 0 });
+    wrap.ondragstart = (e) => { e.stopPropagation(); e.dataTransfer?.setData("text/sb-chat", t.id); };
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
     a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
-    a.title = t.title;
+    a.title = place ? `${t.title}, ${place === "this browser" ? "in" : "on"} ${place}` : t.title;
+    if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
     // (before its name: a long one would push it out of sight)
     if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));

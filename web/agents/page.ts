@@ -99,6 +99,7 @@ import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/usage";
 import "./page/memory";
+import { startsIn } from "./page/projects";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -409,17 +410,18 @@ $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
 $("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newInBrowser())) void newInBrowser(); };
-setNewHere(() => void newInBrowser());
-async function newInBrowser() {
-  if (!(await leaveFiles())) return;
+setNewHere((project) => void newInBrowser().then((made) => { if (made && project) startsIn(project); }));
+async function newInBrowser(): Promise<boolean> {
+  if (!(await leaveFiles())) return false;
   if (delegateUi.showing() !== null) delegateUi.close();
-  if (!(await mayLeaveThread())) return;
+  if (!(await mayLeaveThread())) return false;
   // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
   if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
   setOpenArtifact(null);
   renderAll();
   editor.focus();
   document.body.classList.remove("nav-open");
+  return true;
 }
 mountSideToggle();
 if (uiNext()) {

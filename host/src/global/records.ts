@@ -38,8 +38,9 @@ export type Rec = {
   v: 2;
   /** note: a version of a note (of: its id). post: a version of a board post (of: its thread). claim, done: of a thread.
    *  decide: what the person made of a proposal (of: its thread). browser: whether another browser is the person's (of:
-   *  its key). host: whether a host of theirs works with their others (of: the key of its channel). */
-  kind: "note" | "post" | "claim" | "done" | "decide" | "browser" | "host";
+   *  its key). host: whether a host of theirs works with their others (of: the key of its channel). project: what a
+   *  project of theirs is called (of: its id; projects.ts). */
+  kind: "note" | "post" | "claim" | "done" | "decide" | "browser" | "host" | "project";
   of: string;
   /** The latest there were of it where this one was made: what it answers. */
   after: string[];
@@ -64,6 +65,8 @@ const N_MAX = 1e9;
 /** how many a record names */
 export const AFTER_MAX = 16;
 export const REC_ID = /^[0-9a-f]{40}$/, KEY = /^B[A-Za-z0-9_-]{86}$/, SIG = /^[A-Za-z0-9_-]{86}$/, HOST_KEY = /^[A-Za-z0-9_-]{43}$/;
+/** a project's id: a tag like any other (messages.ts TAG_RE) */
+export const PROJECT_ID = /^pj-[a-z2-7]{16}$/, PROJECT_MAX = 4096;
 export const THREAD_ID = /^t[0-9a-f]{10}$/, POST_ID = /^p[0-9a-f]{10}$/;
 const PLACE = /^[A-Za-z0-9_-]{4,64}$/, CONV = /^[\w.-]{1,100}$/;
 export const isSigned = (b: Rec["by"]): b is Signed => "key" in b;
@@ -95,6 +98,8 @@ const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
   done: { of: THREAD_ID, ok: (d) => only(d, ["open"]) && opt(d.open, flag) },
   decide: { of: THREAD_ID, ok: (d) => only(d, ["post", "how", "note"]) && typeof d.post === "string" && POST_ID.test(d.post) && ["kept", "dropped"].includes(d.how) && opt(d.note, (n) => typeof n === "string" && ID_RE.test(n)) },
   browser: { of: KEY, ok: (d) => only(d, ["mine"]) && flag(d.mine) },
+  // (a field another version knows is kept and passed on, as it was signed)
+  project: { of: PROJECT_ID, ok: (d) => text(d.name, 60, true) && !!d.name && !/[\p{C}]/u.test(d.name) && opt(d.gone, flag) && bytesOf(JSON.stringify(d)) <= PROJECT_MAX },
   host: { of: HOST_KEY, ok: (d) => only(d, ["id", "name", "linked"]) && typeof d.id === "string" && /^[a-z2-7]{26}$/.test(d.id) && text(d.name, 80, true) && !!d.name && flag(d.linked) },
 };
 /** What came as a record, checked in every part, or why it isn't one. Its signature is still to be checked. */
@@ -107,7 +112,7 @@ export function check(x: unknown): { ok: true; rec: Rec } | { ok: false; why: st
   if (!Array.isArray(x.after) || x.after.length > AFTER_MAX || new Set(x.after).size !== x.after.length || !x.after.every((a) => typeof a === "string" && REC_ID.test(a))) return no("what it comes after isn't said as it must be");
   const signed = obj(x.by) && "key" in x.by;
   if (signed ? !only(x.by as any, ["key"]) || typeof (x.by as any).key !== "string" || !KEY.test((x.by as any).key) || typeof x.sig !== "string" || !SIG.test(x.sig) : !saidOk(x.by) || x.sig !== undefined) return no("who it's by isn't said as it must be");
-  if (["decide", "browser", "host"].includes(x.kind as string) && !signed) return no("only the person's own browser says that");
+  if (["decide", "browser", "host", "project"].includes(x.kind as string) && !signed) return no("only the person's own browser says that");
   if (x.kind === "browser" && x.of === (x.by as any).key) return no("a browser can't speak for itself");
   if (bytesOf(JSON.stringify(x)) > REC_MAX) return no("it's too large");
   return { ok: true, rec: x as Rec };
@@ -250,10 +255,10 @@ export function threadOver(l: Kept[], had: (k: Kept) => number): boolean {
   if (quiet < QUIET_KEEP_MS && !ends.some((e) => words.every((w) => sees(e, w)))) return false;
   return ![...boardOf(l, 0).values()].some((t) => waitsIn(t) || rulesIn(t));
 }
-/** Which of those a copy has by what they're of (a note, a thread, a key) aren't kept any more. */
+/** Which of those a copy has by what they're of (a note, a thread, a key, a project) aren't kept any more. */
 export function overOf(l: Kept[], had: (k: Kept) => number): Kept[] {
   const kind = l[0]?.rec.kind;
-  return !kind || kind === "browser" || kind === "host" ? [] : kind === "note" ? oldVersions(l) : threadOver(l, had) ? l : [];
+  return !kind || kind === "browser" || kind === "host" || kind === "project" ? [] : kind === "note" ? oldVersions(l) : threadOver(l, had) ? l : [];
 }
 /** …and which aren't given to others. */
 export const notGiven = (l: Kept[]): Kept[] => (l[0]?.rec.kind === "note" ? oldVersions(l, true) : []);

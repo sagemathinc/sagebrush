@@ -36,8 +36,9 @@ try {
   ok((await client.call("messages.set", { conversation: a, handle: "lite-docs", tags: ["landing"] })).result?.agent?.handle === "lite-docs", "messages.set: a handle and tags, from a paired device");
   ok((await client.call("messages.set", { conversation: b, handle: "@Lite-Tests", tags: ["landing", "qa"] })).result?.agent?.handle === "lite-tests", "…a handle given with @ and capitals is kept plain");
   await client.call("messages.set", { conversation: c, handle: "lone-wolf", tags: ["solo"] });
-  ok((await client.call("messages.set", { conversation: c, handle: "lite-docs" })).error?.code === -32602, "a handle taken on this host: refused");
-  ok((await client.call("messages.set", { conversation: a, handle: "renamed" })).error?.code === -32602, "a handle never changes once set");
+  ok((await client.call("messages.set", { conversation: c, handle: "lite-docs", tags: ["landing"] })).error?.code === -32602, "a handle another agent it could write to has: refused");
+  ok((await client.call("messages.set", { conversation: a, handle: "renamed" })).result?.agent?.handle === "renamed" && (await client.call("messages.set", { conversation: c, handle: "lite-docs", tags: ["landing"] })).error?.code === -32602
+    && (await client.call("messages.set", { conversation: a, handle: "lite-docs" })).result?.agent?.handle === "lite-docs", "a handle changes; the one it had goes to no other agent there, and to itself again");
   ok((await client.call("messages.set", { conversation: a, tags: ["Bad Tag"] })).error?.code === -32602 && (await client.call("messages.set", { conversation: a, handle: "-x" })).error?.code === -32602, "tags and handles: checked");
   ok((await client.call("messages.set", { conversation: a, handle: "lite-docs", from: "x" })).error?.code === -32602, "a field the verb doesn't take: refused");
   const la = await tool(a, "list_agents", {});
@@ -74,7 +75,7 @@ try {
   await new Promise((r) => setTimeout(r, 50));
   const resumed = await client.call("messages.pause", { paused: false });
   ok(resumed.result?.delivered === 1 && resumed.result?.discarded === 1 && (await client.call("messages.list", {})).result.held.length === 0, "resumed: the held message delivered, the one past its deadline discarded (never late)", resumed.result);
-  ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 1, "kept in a versioned state file");
+  ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 2, "kept in a versioned state file");
   { const { other } = ownEntries(join(home, "state")); ok(other.length === 0, "a host that has been used: every file in its folder is one uninstall knows for its own (src/release/own.ts)", other); }
 
   // ---- an open model's key too short to refuse for (8 to 15 characters): masked in a message and in a note
@@ -198,7 +199,7 @@ try {
     ok(!k.files().includes(K), "the recent messages are kept as hashes, never their texts", k.files());
     k.M.stop();
     const f = join(k.dir, "rates.json"), d = JSON.parse(readFileSync(f, "utf8"));
-    d.data.recent["alpha>beta"] = [`status ${K} #`, `status ${K} #`];
+    d.data.recent[Object.keys(d.data.recent)[0]] = [`status ${K} #`, `status ${K} #`];
     d.data.sends = {};
     writeFileSync(f, JSON.stringify(d));
     k.known.push(K);
@@ -273,7 +274,7 @@ try {
   const pair = (dir, chats, extra = {}) => { const M = openMessages({ dir: join(home, dir), chats, now, retryMs: 3_600_000, ...extra }); M.setAgent(A1, { handle: "alpha", tags: ["t"] }); M.setAgent(B1, { handle: "beta", tags: ["t"] }); return M; };
 
   // 1, 2, 3: handoffs
-  const MM = openMemory({ dir: join(home, "cx-mem"), host: "lite", handleExists: () => true, mayHandOff: () => true });
+  const MM = openMemory({ dir: join(home, "cx-mem"), host: "lite", handOffTo: () => "" });
   const h1 = MM.write({ kind: "handoff", to: "beta", description: "Pinned handoff body here", pinned: true }, { by: "person" }).note;
   ok(!MM.standing(new Set(["global", "host"])).includes(h1.id), "1: a pinned handoff never goes into every agent's standing instructions");
   const h2 = MM.write({ kind: "handoff", to: "beta", description: "From alpha" }, { by: "agent", conversation: A1, handle: "alpha" }).note;
@@ -352,10 +353,10 @@ try {
   const d13 = join(home, "part13");
   mkdirSync(d13, { recursive: true });
   const retired = Array.from({ length: 10_000 }, (_, i) => `old-${i}`);
-  writeFileSync(join(d13, "agents.json"), JSON.stringify({ v: 1, data: { agents: { [B1]: { handle: "the-10001st", tags: [] } }, paused: false, held: [], retired } }));
+  writeFileSync(join(d13, "agents.json"), JSON.stringify({ v: 1, data: { agents: { [B1]: { handle: "the-10001st", tags: ["t"] } }, paused: false, held: [], retired } }));
   const M13 = openMessages({ dir: d13, chats: mkChats(), now });
   M13.forget(B1);
-  ok(!M13.setAgent(A1, { handle: "old-0", tags: [] }).ok && !M13.setAgent(A1, { handle: "the-10001st", tags: [] }).ok, "13: a removal that retires the 10,001st handle: the oldest is still never given again");
+  ok(!M13.setAgent(A1, { handle: "old-0", tags: [] }).ok && !M13.setAgent(A1, { handle: "the-10001st", tags: ["t"] }).ok, "13: a removal that retires the 10,001st handle: the oldest is still never given again");
   M13.stop();
   const d14 = join(home, "part14");
   mkdirSync(d14, { recursive: true });

@@ -95,6 +95,9 @@ export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1"
 export const FILES_AT_KEY = "sb-files-at-v1";
 /** The Agents page as it was last shown, for its first paint (agents/first-paint.js, page/first-paint.ts): goes whole. */
 export const FIRST_PAINT_KEY = "sb-first-paint-v1";
+/** What the person's projects are called (agents/project-names.ts), as the page's copy of the global records last said:
+ *  goes at a sign-out, with that copy. */
+export const PROJECTS_KEY = "sb-projects-v1";
 /** A new chat for a host, not made there yet: its id. */
 export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 export const isNewHostChat = (id: string) => id.startsWith("host-");
@@ -150,7 +153,8 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(FILES_AT_KEY, (v) => (its(v.key) ? {} : v), () => sessionStorage);
   edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
   for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
-  const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
+  if (host === undefined && !tab) try { localStorage.removeItem(PROJECTS_KEY); } catch {}
+  const section = (k: unknown) => typeof k === "string" && (host === undefined ? /^(host|project):/.test(k) : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
   // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)

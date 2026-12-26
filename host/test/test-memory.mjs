@@ -202,7 +202,7 @@ for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
     // (memory masks a known key as notes' bodies do)
     const N = "Sprint-Key-7", low = N.toLowerCase(), group = `group:${low}`, me = `${low}-bot`, dir = join(home, "later-shown"), known = [], ran = [];
     const last = (c) => ({ status: "ok", command: "x", at: t, fields: { title: `of ${c.repo ?? c.path}` } }), checker = { last, refresh: (cs) => ran.push(...cs), runAll: async (cs) => { ran.push(...cs); return new Map(); } };
-    const M = open(dir, { known: () => known, checker, handleExists: () => true, mayHandOff: () => true }), G = M.scopesFor([low]), T = new ToolTable(), V = new VerbTable(), by = { peer: { kind: "browser", id: "x" }, conn: { key: "x", paired: true } };
+    const M = open(dir, { known: () => known, checker, handOffTo: () => "" }), G = M.scopesFor([low]), T = new ToolTable(), V = new VerbTable(), by = { peer: { kind: "browser", id: "x" }, conn: { key: "x", paired: true } };
     registerMemoryTools(T, M, checker, () => me, () => G); registerMemoryVerbs(V, M);
     const mk = (x, who = P) => M.write({ body: "how it goes", ...x }, who).note, pr = (number) => ({ repo: `acme/${low}`, number });
     const task = mk({ kind: "task", description: "Ship the zebra", pr: pr(4) }), brief = mk({ kind: "brief", name: `run-${low}`, description: "Run the zebra", body: `with ${N}` }), draft = mk({ kind: "brief", name: `${low}-two`, description: "Another zebra" }, A);
@@ -483,7 +483,7 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
 
 // ================= handoffs: duplicates by recipient, the person's archived by the agent it's for
 {
-  const M = open(join(home, "m9"), { handleExists: () => true, mayHandOff: () => true });
+  const M = open(join(home, "m9"), { handOffTo: () => "" });
   const toA = M.write({ kind: "handoff", to: "alpha", description: "Review PR 12" }, { by: "person" });
   const toB = M.write({ kind: "handoff", to: "beta", description: "Review PR 12" }, { by: "person" });
   ok(toA.ok && toB.ok, "the same handoff to two agents: two notes (not a duplicate)");

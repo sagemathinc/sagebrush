@@ -111,7 +111,8 @@
   F.askRows = (n) => (n === null ? [] : [el("div", "asks-h first-host", "\u200b", bar(1)), ...Array.from({ length: Math.min(n, 20) }, (_, i) => el("div", "asks-row first-host", el("span", "", "\u200b", bar(i)), el("small", "", "\u200b", bar(i + 1))))]);
   /** Each host section of the record, whose host this browser still has. */
   const known = new Set((() => { try { const l = JSON.parse(get("sb-hosts-v1") ?? "[]"); return Array.isArray(l) ? l.map((h) => h?.id) : []; } catch { return []; } })());
-  const hostOf = (x) => (Array.isArray(x) && x[0] === "host" && typeof x[1] === "string" && known.has(x[1]) && Number.isInteger(num(x[2], 0, 1000)) ? { key: `host:${x[1]}`, n: x[2], shut: x[3] === true } : null);
+  const projects = new Set((() => { try { const l = JSON.parse(get("sb-projects-v1") ?? "[]"); return Array.isArray(l) ? l.map((p) => `project:${p?.id}`) : []; } catch { return []; } })());
+  const hostOf = (x) => (Array.isArray(x) && x[0] === "host" && typeof x[1] === "string" && (known.has(x[1]) || projects.has(x[1])) && Number.isInteger(num(x[2], 0, 1000)) ? { key: known.has(x[1]) ? `host:${x[1]}` : x[1], n: x[2], shut: x[3] === true } : null);
 
   // ---- drawn once the page's elements are there (index.html, right after them)
   F.draw = () => {
