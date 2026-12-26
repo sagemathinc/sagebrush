@@ -514,8 +514,9 @@ def _fraction_polynomial(R, x):
     field, a fraction x converts to, as Sage: the ring x comes from decides.
 
     A fraction over GF(p), 2 < p < 2^15.5, converts to its own polynomial
-    ring; to another only when constant, by its lift. Over the other fields
-    each coefficient converts, whatever the variable, never between fields
+    ring; to another only when constant, by its lift. Over the other fields,
+    and over GF(p) in sparse rings and with another implementation, each
+    coefficient converts, whatever the variable, never between fields
     with nothing in common::
 
         sage: f = GF(5)['s'].fraction_field()(GF(5)['s'].gen()); GF(5)['s'](f), Zmod(8)['s'](3*f/f)
@@ -540,6 +541,10 @@ def _fraction_polynomial(R, x):
         Traceback (most recent call last):
         ...
         TypeError: Attempt to coerce non-integral RealNumber to Integer
+        sage: g = PolynomialRing(GF(5), 's', sparse=True).fraction_field().gen(); GF(5)['s'](g), GF(7)['s'](2*g + 1)
+        (s, 2*s + 1)
+        sage: K.<r> = QuadraticField(2); K['s'](SR['t'].fraction_field()(1/2)), K['s'](AA['t'].fraction_field()(AA(2).sqrt()))
+        (1/2, r)
     """
     ff = _sys.modules.get("_sage_ff")
     num, den = x._num, x._den
@@ -548,7 +553,7 @@ def _fraction_polynomial(R, x):
     refused = TypeError("unable to convert %r to an element of %r" % (x, R))
     whole = den == 1
     prime = ff is not None and isinstance(A, ff.IntegerModRing_)
-    small = prime and 2 < A.order() and A.order() ** 2 < 1 << 31
+    small = prime and 2 < A.order() and A.order() ** 2 < 1 << 31 and not S._sparse and S._implementation is None
     if S is R:
         if whole:
             return num
@@ -565,6 +570,11 @@ def _fraction_polynomial(R, x):
     kind = type(num).__name__
     if kind == "Polynomial" or A is B:
         return R(num)
+    algebraic = ("_AlgebraicRealField", "_AlgebraicField")
+    if num and type(B).__name__ in algebraic and (prime or kind == "PolynomialInexact"):
+        raise refused
+    if not dest_ext and (kind == "_TowerPolynomial" and S._symbolic or type(A).__name__ in algebraic):
+        return R([B(c) for c in num.list()])
     if kind not in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact") or type(A).__name__ in ("ComplexField_", "ComplexDoubleField_"):
         raise refused
     if not num:

@@ -953,6 +953,8 @@ def _coefficient(B, c):
                 raise TypeError("not a constant polynomial")
             return B(c)
         return _coefficient(B, c.constant_coefficient())
+    if type(B).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+        return c  # (they take no residue and no p-adic number)
     if ff is not None and isinstance(c, ff.IntegerMod) and B.characteristic() == 0:
         return B(c.lift())
     if name == "pAdicCappedRelativeElement" and B.characteristic() == 0:

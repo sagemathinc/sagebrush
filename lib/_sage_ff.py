@@ -5045,6 +5045,8 @@ class PolynomialRing_ff_(_ParentMethods):
             return self([x])
         if type(x).__name__ == "MPolynomial":
             from _sage_poly import _dict_coeffs, _mpoly_coeffs
+            if isinstance(B, FiniteField_ext) and x.parent().base_ring() is _sa().SR:
+                raise TypeError("unable to convert %s to %r" % (x, B))
             return Polynomial_ff(self, _dict_coeffs(B, _mpoly_coeffs(x, self._name)))
         if type(x).__name__ == "FractionFieldElement":
             return _frac._fraction_polynomial(self, x)
