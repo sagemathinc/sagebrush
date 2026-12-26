@@ -51,8 +51,11 @@ const CALL_MS = 30_000, UNKNOWN_METHOD = -32601;
 /** the most of one fact that's shown: a request with a longer one isn't shown, rather than shown cut */
 const FACT_MAX = 4000;
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}+/gu, " ").trim().slice(0, max) : "");
+/** What shows as nothing, or as a plain space, and isn't one: other white space, controls and the like, what Unicode says
+ *  to draw as nothing (Hangul's fillers, variation selectors), and braille's empty pattern */
+const UNSEEN = String.raw`[^\S ]|[\p{C}\p{Default_Ignorable_Code_Point}\u2800]`, HARD = new RegExp(`^ | $| {2}|"|${UNSEEN}`, "u"), EACH = new RegExp(UNSEEN, "gu");
 /** A folder's name so that no two look the same: with anything in it that can't be seen as it is, in quotes and escaped */
-const folderName = (v: unknown) => { const f = typeof v === "string" ? v : ""; return /^ | $| {2}|[^\S ]|[\p{C}"]/u.test(f) ? `"${f.replace(/["\\]/g, "\\$&").replace(/[^\S ]|\p{C}/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"` : f; };
+const folderName = (v: unknown) => { const f = typeof v === "string" ? v : ""; return HARD.test(f) ? `"${f.replace(/["\\]/g, "\\$&").replace(EACH, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"` : f; };
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const left = (o: Record<string, unknown>, known: string[], under = ""): [string, string][] => Object.keys(o).filter((k) => !known.includes(k)).map((k) => [text(under + k, 200), text(JSON.stringify(o[k]), FACT_MAX + 1)]);

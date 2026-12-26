@@ -64,7 +64,15 @@ class Tab {
    * typed then would still be typed there. */
   async go() {
     await this.ev(`void (window.__before = true)`).catch(() => {});
-    await this.send("Page.navigate", { url: base });
+    // (a page with a text not saved asks whether to leave.  Now and then Chrome closes that question by itself, before the answer
+    // here comes, and stays: asked again, five times at most)
+    let left;
+    for (let i = 0; i < 5; i++) {
+      left = await this.send("Page.navigate", { url: base });
+      if (left?.errorText !== "net::ERR_ABORTED") break;
+      await sleep(100);
+    }
+    if (left?.errorText) throw new Error(`the page was not left: ${left.errorText}`);
     check(await this.until(`!window.__before`), "(the next page is there)");
   }
   /** Typed at the end of the first cell that takes it (a Welcome begins with text cells, shown, not edited). */
