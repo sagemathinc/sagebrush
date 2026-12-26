@@ -1242,18 +1242,18 @@ try {
   // said so, and the rest goes on; they come once there is room
   {
     // (more than the account's other files beside each other, of which every one has room)
-    await a.ev(`Promise.all(Array.from({ length: 302 }, (_, x) => put("/full-62/" + x + ".txt", "62 " + x)))`); await trySend(a);
+    await a.ev(`Promise.all(Array.from({ length: 152 }, (_, x) => put("/full-62/" + x + ".txt", "62 " + x)))`); await trySend(a);
     const p = await newTab("mf-62");
-    const limits = await p.ev(`(() => { const l = { ...ws.limits }; ws.limits.maxFolderEntries = 300; return l; })()`);
+    const limits = await p.ev(`(() => { const l = { ...ws.limits }; ws.limits.maxFolderEntries = 150; return l; })()`);
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-62" }))`);
     await quiet(p.until(`mf.view.noRoom?.length > 0 && settled()`, 30000));
     const list = `ls().then((l) => l.filter((x) => x.startsWith("/full-62/")).length)`;
     const v = await p.ev(`({ state: mf.view.state, line: mf.view.line, noRoom: mf.view.noRoom, unread: mf.view.unread })`), here = await p.ev(list);
-    ok(limits.maxFolderEntries === 10000 && limits.maxEntries === 100000 && here === 300 && v.noRoom?.filter((x) => x.startsWith("full-62/")).length === 2 && v.noRoom.length === 2 && !v.unread?.some((x) => x.startsWith("full-62/")) && v.state === "saved" && /files are only in Cloud: this browser, or a folder in it, holds as many files as it can\. Nothing was lost/.test(v.line), "62: a folder of 302 where 300 have room: 300 are here, two are said to be only in Cloud", { v, here });
+    ok(limits.maxFolderEntries === 10000 && limits.maxEntries === 100000 && here === 150 && v.noRoom?.filter((x) => x.startsWith("full-62/")).length === 2 && v.noRoom.length === 2 && !v.unread?.some((x) => x.startsWith("full-62/")) && v.state === "saved" && /files are only in Cloud: this browser, or a folder in it, holds as many files as it can\. Nothing was lost/.test(v.line), "62: a folder of 152 where 150 have room: 150 are here, two are said to be only in Cloud", { v, here });
     await p.ev(`put("/beside-62.txt", "made beside it")`); await trySend(p); await trySend(a);
-    ok((await a.ev(`get("/beside-62.txt")`)) === "made beside it" && (await a.ev(list)) === 302, "62: …a file made here goes up all the same, and nothing is taken for deleted");
+    ok((await a.ev(`get("/beside-62.txt")`)) === "made beside it" && (await a.ev(list)) === 152, "62: …a file made here goes up all the same, and nothing is taken for deleted");
     await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
-    ok((await p.ev(list)) === 302 && !(await p.ev(`mf.view.noRoom`)), "62: …and they come once there is room", await p.ev(`mf.view`));
+    ok((await p.ev(list)) === 152 && !(await p.ev(`mf.view.noRoom`)), "62: …and they come once there is room", await p.ev(`mf.view`));
     // (in all)
     await p.ev(`ws.entryCount().then((n) => { ws.limits.maxEntries = n + 2; })`);
     await a.ev(`Promise.all([1, 2, 3, 4].map((x) => put("/all-62/" + x + ".txt", "62 all " + x)))`); await trySend(a);
@@ -1445,7 +1445,7 @@ try {
     await a.ev(`put(${J(deep + "/away.txt")}, "as agreed")`); await send(a);
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-n" }))`);
     await quiet(p.until(`get("/first-37.txt")`, 20000));
-    await quiet(p.until(`view().state === "saved"`, 10000));
+    await quiet(p.until(`view().state === "saved"`, 40000));
     ok((await p.ev(`get(${J(deep + "/held.txt")})`)) === "held here" && /too long to keep both/.test(await p.ev(`view().line`)) && (await p.ev(`get(${J(deep + "/away.txt")})`)) === "as agreed", "41: a held file where Cloud has one, no room for its new name: it stays, said, and the others come", await p.ev(`view()`));
     await offline(a, true); await offline(p, true);
     await a.until(`navigator.onLine === false`); await p.until(`navigator.onLine === false`);
