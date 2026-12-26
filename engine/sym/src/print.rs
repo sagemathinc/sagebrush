@@ -130,6 +130,7 @@ fn sage(e: &Expr, o: &mut OrderCache) -> (String, u8) {
             let terms = o.sort_terms(v);
             let mut s = String::new();
             for (k, t) in terms.iter().enumerate() {
+                sagebrush_interrupt::check();
                 if k == 0 {
                     s.push_str(&paren(sage_inner(t, o), P_ADD));
                 } else if let Kind::Num(n) = &t.kind {

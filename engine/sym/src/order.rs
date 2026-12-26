@@ -586,6 +586,7 @@ impl OrderCache {
     fn info(&mut self, e: &Expr) -> Arc<Info> {
         let mut stack: Vec<(Expr, bool)> = vec![(e.clone(), false)];
         while let Some((x, parts_done)) = stack.pop() {
+            sagebrush_interrupt::check();
             if self.known(&x).is_some() {
                 continue;
             }
