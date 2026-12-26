@@ -78,7 +78,7 @@ print([[a.is_incident(b) for b in P.Vrepresentation()] for a in P.Vrepresentatio
 `);
 });
 
-test("RDF: the size of a body doesn't matter, and rounding that hides the faces is an error", () => {
+test("RDF: the size of a body doesn't matter, and rounding of about ten digits hides no face", () => {
   assert.equal(run(`from itertools import product
 for s in (1e-9, 1.0, 1e9):
     cube = Polyhedron(vertices=[[s * x + 3 * s for x in v] for v in product([-1, 1], repeat=3)], base_ring=RDF)
@@ -86,13 +86,93 @@ for s in (1e-9, 1.0, 1e9):
 print(Polyhedron(vertices=[(0, 0), (1, 0), (1, 1e-5)], base_ring=RDF).dim(), Polyhedron(ieqs=[(-1, 1), (0.9999999, -1)], base_ring=RDF).is_empty())
 import random; random.seed(800); prism = [[cos(2 * RDF.pi() * k / 7), sin(2 * RDF.pi() * k / 7), z] for k in range(7) for z in (-1, 1)]
 print(Polyhedron(vertices=prism, base_ring=RDF).f_vector())
-try: print(Polyhedron(vertices=[[float(x) + random.uniform(-1, 1) * 1e-8 for x in v] for v in prism], base_ring=RDF).f_vector())
-except ValueError as x: print(x)
+P = Polyhedron(vertices=[[float(x) + random.uniform(-1, 1) * 1e-10 for x in v] for v in prism], base_ring=RDF); print(P.f_vector(), P == P)
 `), `(1, 8, 12, 6, 1) (1, 3, 3, 1)
 (1, 8, 12, 6, 1) (1, 3, 3, 1)
 (1, 8, 12, 6, 1) (1, 3, 3, 1)
 2 True
 (1, 14, 21, 9, 1)
-the faces of this polyhedron can't be told from its rounded coordinates: type more digits, or use base_ring=QQ
+(1, 14, 21, 9, 1) True
+`);
+});
+
+const BODY = `from itertools import product
+def R(**kw): return Polyhedron(base_ring=RDF, **kw)
+# (what must hold for every body: its rows, vertices, faces and volume are of one and the same)
+def sound(P):
+    if P.is_empty(): return P == P and P.dim() == -1
+    f = list(P.f_vector()); H = P.inequalities()
+    ok = P == P and P.n_facets() == len(H) == len(P.facets()) or P.dim() == 0
+    if P.is_compact(): ok = ok and sum((-1) ** k * x for k, x in enumerate(f)) == 0 or P.dim() == 0
+    ok = ok and all(P.contains(v) and not P.interior_contains(v) for v in P.vertices_list())
+    ok = ok and all(h.contains(v) for h in P.Hrepresentation() for v in P.Vrepresentation())
+    A = R(vertices=P.vertices_list(), rays=P.rays_list(), lines=P.lines_list()); B = R(ieqs=P.inequalities_list(), eqns=P.equations_list())
+    return ok and A == P and P == A and B == P and P == B and hash(A) == hash(P) == hash(B)
+def show(name, P, *more): print(name, P.dim(), P.f_vector(), sound(P), *more)
+`;
+
+test("RDF: rows, faces, volume and membership are of one body", () => {
+  assert.equal(run(BODY + `V = [(x, y, z) for x, y in [(2, 0), (1, 1), (-1, 1), (-2, 0), (-1, -1), (1, -1)] for z in (-1, 1)]
+show('a lid', R(vertices=V + [(0, 0, 1.000000015)]))
+V = list(product([-1, 1], repeat=3)); V[-1] = (1, 1, 1.00000002); P = R(vertices=V)
+show('a corner moved', P, len(P.facets()) == P.n_inequalities(), abs(P.volume() - 8) < 1e-7)
+P = R(vertices=[(0, 0), (0, 3), (1, 1)]); show('triangle', P, P.contains((1, 1)), P.contains((1.00001, 1)))
+P = R(vertices=[(0, 0), (0, 1), (1, 0), (1, 1.00000001)]); show('square', P, P.contains((1, 1.00000001)))
+P = R(vertices=[(1, 10**9)]); show('point', P, P.contains((1, 10**9)), P.contains((0, 10**9)), P.equations_list())
+P = R(ieqs=[(-0.001, 1), (10**6, -1)]); show('interval', P, min(P.vertices_list()))
+for b in (1000000.01, 999999.999): show('far off', R(ieqs=[(-1000000, 1), (b, -1)]))
+P = R(vertices=[(0, 0), (1, 10**9)], lines=[(0, 1)]); show('strip', P)
+A, B = [R(ieqs=[(-t, 7 * t), (10000, -1)]) for t in (1, 1000)]; show('scaled rows', B, A == B, B == A)
+P = R(vertices=[(0, 0), (1e-10, 0), (0, 1e-10)]); show('small', P, P.volume())
+`), `a lid 3 (1, 12, 18, 8, 1) True
+a corner moved 3 (1, 8, 13, 7, 1) True True True
+triangle 2 (1, 3, 3, 1) True True False
+square 2 (1, 4, 4, 1) True True
+point 0 (1, 1, 1) True True False [[-1000000000.0, 0.0, 1.0], [-1.0, 1.0, 0.0]]
+interval 1 (1, 2, 1) True [0.001]
+far off 1 (1, 2, 1) True
+far off -1 (1) True
+strip 2 (1, 0, 2, 1) True
+scaled rows 1 (1, 2, 1) True True True
+small 2 (1, 3, 3, 1) True 5e-21
+`);
+});
+
+test("RDF: equations that contradict the inequalities give the empty polyhedron", () => {
+  assert.equal(run(BODY + `T = R(vertices=[(0, 0), (1, 0), (0, 1)])
+P = [R(vertices=[(2.0, 2.0)]).intersection(T), R(vertices=[(0, 0), (1, 1)]).intersection(R(vertices=[(2, 3), (3, 2)])),
+     R(eqns=[(-1.5, 1, 0), (-2, 0, 1)], ieqs=[(1, -1, 0), (1, 0, -1)]), R(eqns=[(-1.0, 1.0)], ieqs=[(0.5, -1.0)]),
+     R(eqns=[(-2, 1)], ieqs=[(1, -1)]), R(eqns=[(-3, 1, 1), (0, 1, -1)], ieqs=[(1, -1, 0)])]
+print([X.is_empty() for X in P], [X.dim() for X in P])
+show('meets', R(vertices=[(0.25, 0.25)]).intersection(T)); show('touches', R(vertices=[(1, 1), (0, 0)]).intersection(T))
+`), `[True, True, True, True, True, True] [-1, -1, -1, -1, -1, -1]
+meets 0 (1, 1, 1) True
+touches 1 (1, 2, 1) True
+`);
+});
+
+test("RDF: each coordinate has its own unit", () => {
+  assert.equal(run(BODY + `P = R(ieqs=[(0, 1, 0), (0, 0, 1), (2.5e6, -1, 0), (0.04, 0, -1), (1, -3e-7, -20)]); show('a rate', P, round(P.volume(), 2))
+show('flat box', R(vertices=[(x, y, z * 1e-8) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]))
+for ieqs in ([[0.0, 1.0, 0.0, 0.0], [7732015.040637831, -1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [1.4397237682756856, 0.0, -1.0, 0.0], [0.0, 0.0, 0.0, 1.0], [2.027793058597478, 0.0, 0.0, -1.0], [5.431935004994192, -6.820047988021939e-07, -1.2124426353834734, -1.4752160365262317]],
+             [[0.0, 1.0, 0.0], [7072075.650914902, -1.0, 0.0], [0.0, 0.0, 1.0], [8.234445685252204, 0.0, -1.0], [8.928107874768573, -1.258768921266204e-06, -0.7804751005150217]]):
+    show('by rows', R(ieqs=ieqs), R(ieqs=ieqs).f_vector() == Polyhedron(ieqs=[[QQ(float(x)) for x in r] for r in ieqs], base_ring=QQ).f_vector())
+for V in ([[2076955.134411335, -0.8073499075231383, 0.8002985124262987], [-1744280.4955194846, -0.7679769175468605, -0.5972213919244997], [361577.6554352263, 0.7908617611483997, -0.7843282808650065], [702150.1603588552, 0.05714928081433723, -0.049752145585399754], [1800387.735904598, -0.49605763252926005, 0.8023125202223649], [-1074197.703105625, -0.2185824766487463, 0.004859818017832529], [261842.21628268872, 0.4123465153237935, 0.6335121258943082]],
+          [[2521779.326103195, 0.24224366386474783], [4145551.91931788, -0.1292081995290335], [-9038039.856846511, -0.5490305871314316], [5770960.903219979, -0.15782219129987007], [1304058.962505783, 0.35280852212918346], [5136651.6326415315, -0.6749779535548623]]):
+    show('by vertices', R(vertices=V), R(vertices=V).f_vector() == Polyhedron(vertices=[[QQ(float(x)) for x in r] for r in V], base_ring=QQ).f_vector())
+`), `a rate 2 (1, 5, 5, 1) True 74791.67
+flat box 3 (1, 8, 12, 6, 1) True
+by rows 3 (1, 10, 15, 7, 1) True True
+by rows 2 (1, 5, 5, 1) True True
+by vertices 3 (1, 6, 12, 8, 1) True True
+by vertices 2 (1, 5, 5, 1) True True
+`);
+});
+
+test("a float beside an exact polyhedron is allowed its rounding, and no more", () => {
+  assert.equal(run(`P = Polyhedron(ieqs=[(-3, 10, 10), (3, 0, -10)]); print(P.base_ring(), P.contains((0.1, 0.2)), P.contains((0.1, 0.2 - 1e-9)), P.contains((1, 0.3)), P.contains((1, 0.3 + 1e-9)))
+Q = polytopes.hypercube(3); D = Polyhedron(vertices=Q.vertices_list(), base_ring=RDF); print(Q == D, D == Q, Q.interior_contains((0.5, 0, 1 - 1e-9)), Q.contains((0, 0, 1 + 1e-9)), D.contains((0, 0, 1 + 1e-9)), D.contains((0, 0, 1 + 1e-6)))
+`), `Rational Field True False True False
+True True True False True False
 `);
 });
