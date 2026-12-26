@@ -354,6 +354,8 @@ test("a matrix over a finite field beside one over the integers or the rationals
   same([[all, ""],
     ["A-D; A+D; A*D; D*A;", "[0 0]\n[0 0]\n[2 4]\n[1 3]\n[2 0]\n[0 2]\n[2 0]\n[0 2]"],
     ["A eq D, A ne D, D eq A, A eq Q, Q ne A;", "true false true false true"],
+    // (cmpeq takes an integer matrix into the field, not a rational one; membership takes both)
+    ["Z := Matrix(Rationals(), 2, 2, [1, 2, 3, 4]); A eq Z, A cmpeq Z, Z cmpeq A, A cmpne Z, A cmpeq D, D cmpeq A, A cmpne D, Z in [A], Position([A], Z);", "true false false true true true false true 1"],
     ["Q*A; Q-A; A-Q;", "[4 4]\n[0 2]\n[2 0]\n[0 0]\n[3 0]\n[0 0]"],
     ["B+D; D*B;", "[  0   w]\n[  1   1]\n[  1   w]\n[  1   w]"],
     // (in one of a module, a sum is in the algebra, and there is no product)

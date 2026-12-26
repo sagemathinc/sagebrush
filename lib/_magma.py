@@ -6148,8 +6148,17 @@ def _cmpeq(a, b):
         return False
 
 
+def _same(a, b):
+    """The operator cmpeq.  In Magma it lifts no rational matrix into a finite field, as eq and membership do: A eq Q
+    can be true where A cmpeq Q is false."""
+    if (isinstance(a, _MFFMat) and _over_numbers(b) and b.base_ring() is _sa.QQ
+            or isinstance(b, _MFFMat) and _over_numbers(a) and a.base_ring() is _sa.QQ):
+        return False
+    return _cmpeq(a, b)
+
+
 def _cmpne(a, b):
-    return not _cmpeq(a, b)
+    return not _same(a, b)
 
 
 _NOCOERCE = object()
