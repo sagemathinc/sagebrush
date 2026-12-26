@@ -1,0 +1,33 @@
+True d
+True d + 1
+True 2*d - 7
+True 1/3
+True -1/2*d + 1/2
+True 0
+False ValueError
+False ValueError
+True d
+False ValueError
+True d - 1
+True d
+True d + 1
+True 2*d - 7
+True 1/3
+True -1/2*d + 1/2
+True 0
+False ValueError
+False ValueError
+False ValueError
+False ValueError
+False ValueError
+True d
+True d + 1
+True 2*d - 7
+True 1/3
+True -1/2*d + 1/2
+True 0
+False ValueError
+False ValueError
+False ValueError
+False ValueError
+False ValueError

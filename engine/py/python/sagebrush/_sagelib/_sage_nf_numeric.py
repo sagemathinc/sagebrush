@@ -76,6 +76,12 @@ def interval_map(K):
     return not _cyclo_order(K) and _nf_embedded(K) and _nf_real(K)
 
 
+def interval_place(K):
+    """A place for mixed operations, including a default real quadratic place."""
+    from _sage_nf import _cyclo_order, _nf_embedded
+    return _cyclo_order(K) not in (1, 2) and (_nf_embedded(K) or interval_map(K))
+
+
 def interval_value(x):
     from _sage_nf import _nf_embedded
     from _sage_nf_more import _algebraic, _quadratic_parts

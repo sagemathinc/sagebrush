@@ -24,11 +24,7 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         return _restore_tower, (self.base_field(), tuple(self._f.list()), self._f.variable_name(), self._name)
 
     def __contains__(self, x):
-        if isinstance(x, str):
-            try:
-                self(x)
-            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-                pass
+        if x is None or isinstance(x, (str, list, tuple)) or type(x).__name__ == "Series":
             return False
         if isinstance(x, (int, _F)):
             return True
@@ -36,9 +32,12 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             S = x._K if isinstance(x, NumberFieldElement) else x.parent()
             if S is self or _below(self, S):
                 return True
-            return isinstance(x, _RelativeElement) and _rational_above(x, self)
-        from _sage_nf import _layer
+            from _sage_nf_convert import _descends
+            return isinstance(x, _RelativeElement) and _descends(x, self)
+        from _sage_nf import _layer, _is_a, _FRACTIONS
         kind, c = _layer(x)
+        if kind == "constant" and _is_a(x, _FRACTIONS) and isinstance(c, _RationalValue) and c._is_rational():
+            return True
         return kind == "constant" and c in self
 
     def variable_name(self):
@@ -51,8 +50,9 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             if x.parent() is self:
                 return x
             if x.parent() != self:
-                if _rational_above(x, self):
-                    return self(x._rational_())
+                if _below(x.parent(), self):
+                    from _sage_nf_convert import _descend
+                    return _descend(x, self)
                 raise TypeError("no natural map between relative fields")
         if getattr(x, "_is_ffmatrix", False) or type(x).__name__ in ("Polynomial_ff", "Series"):
             raise TypeError("not a scalar in this number field")
@@ -153,7 +153,7 @@ def _relative_op(method, reflected):
         from _sage_poly import Polynomial
         from _sage_nf import _is_container, _is_vector
         # (a vector or matrix scales itself; its entries are not coordinates)
-        if isinstance(other, (str, dict)) or _is_container(other) or _is_vector(other) or _is_expression(other):
+        if other is None or isinstance(other, (str, dict)) or _is_container(other) or _is_vector(other) or _is_expression(other):
             return NotImplemented
         if _inexact_number(other):
             raise TypeError("no embedding of this relative field into the inexact field")
@@ -188,19 +188,6 @@ def _lifted(S, x):
     """x in S when it is an element of a base field of S, at any depth; else x itself."""
     F = x._S if isinstance(x, _RelativeElement) else x._K if type(x) is NumberFieldElement else None
     return S(x) if F is not None and _below(S, F) else x
-
-
-def _absolute_section(x):
-    # rewritten from public sources: Sage 10.10 printed answers
-    try:
-        q = x._p[0]._rational_()
-    except TypeError:
-        if isinstance(x.parent().base_field(), NumberField_relative):
-            raise NotImplementedError("no section through an intermediate relative field") from None
-        raise ValueError("a rational constant is required for this restriction") from None
-    if x._p.degree() > 0:
-        raise ValueError("the element is not constant over its base")
-    return q
 
 
 def _rational_above(x, F):
@@ -263,7 +250,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
         # (no common parent, as Sage: L(2) == RR(2) is False)
-        if isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
+        if other is None or isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
             return False
         import _sage_ff
         if _sage_ff._inexact(other) is not None or _sage_ff._inexact_polynomial(other):
@@ -411,12 +398,6 @@ class _TowerField(NumberField_relative):
         raise NotImplementedError("specify relative or absolute discriminant")
 
     def __call__(self, x=0):
-        if isinstance(x, _RelativeElement) and _below(x.parent(), self):
-            from _sage_nf_convert import _descend
-            try:
-                return _descend(x, self)
-            except ValueError:
-                raise TypeError("the element is outside this relative field") from None
         if isinstance(x, str):
             from _sage_nf import _read_element
             return _read_element(self, x)
@@ -540,7 +521,16 @@ class _TowerField(NumberField_relative):
             return self._generator
         B = self.base_field()
         top = self.gen() * self._top_scale()
-        lower = B._primitive() if isinstance(B, _TowerField) else B._d * B.gen()
+        if isinstance(B, _TowerField):
+            lower = B._primitive()
+        else:
+            # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra VII §1
+            # For integral f with leading coefficient c, c^(n-1) f(X/c) is monic integral.
+            scale = B._d
+            if (self._f.leading_coefficient() == 1 and all(q.denominator == 1 for q in B._uf)
+                    and all(c._is_rational() and c._c[0].denominator == 1 for c in self._f.list())):
+                scale = B._uf[-1]
+            lower = scale * B.gen()
         step = self(lower) if B.absolute_degree() > 1 else self.zero()
         # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §§1–4
         g = top if isinstance(B, NumberField_absolute) and any(not c._is_rational() for c in self._f.list()) else top - step

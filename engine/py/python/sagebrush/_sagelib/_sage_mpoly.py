@@ -1002,7 +1002,9 @@ class MPolynomialRing_(_ParentMethods):
             if self._base is _sa().SR:
                 # (the symbol t is a constant of SR['t, u'], not its variable)
                 return MPolynomial(self, {(0,) * self._n: x})
-            # a symbolic expression in the variables
+            nf = _parents._modules.get("_sage_nf")
+            if _ring_kind(self._base) in ("nf", "real") or nf is not None and nf._is_tower_field(self._base):
+                return _expression_polynomial(self, x)
             return _eval_string(self, repr(x))
         if isinstance(x, MFraction):
             if x._den.is_constant():
@@ -1015,7 +1017,18 @@ class MPolynomialRing_(_ParentMethods):
                 except ValueError as e:
                     raise TypeError(*e.args)
             raise TypeError("fraction must have unit denominator")
-        c = dom._conv(x)
+        if _parents._is_a(x, _parents._SERIES) and _is_number_field(self._base):
+            x = _parents._series_value(x)
+        if _parents._is_a(x, _parents._INTERVAL) and _is_number_field(self._base):
+            if x._lo != x._hi or x._lo.denominator != 1:
+                raise TypeError("expected a single integer coefficient")
+            x = x._lo
+        try:
+            c = dom._conv(x)
+        except ValueError as err:
+            if _is_number_field(self._base):
+                raise TypeError("no image in the coefficient field") from err
+            raise
         if (dom.p is not None and c == 0) or (dom.p is None and not dom.generic and c == 0) or (dom.generic and not c):
             return MPolynomial(self, {})
         if self._base is _sa().ZZ and _F(c).denominator != 1:
@@ -1320,13 +1333,49 @@ def _map_vars(f, R, convert=False):
     return MPolynomial(R, _integral(R, d))
 
 
+def _expression_polynomial(R, x):
+    # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §1
+    from _sage_expr import Expression, _integral, _in_base
+    if not x._names():
+        try:
+            return R(_in_base(R._base, x))
+        except ValueError as err:
+            if getattr(x, "_gaussian", False):
+                raise TypeError("no image of this Gaussian coefficient") from err
+            raise
+    tag, *args = x._op()
+    if tag == "symbol" and str(x) in R._names:
+        return R.gen(R._names.index(str(x)))
+    if tag in ("mul", "add"):
+        # Keep the entire coefficient together. A product can belong to
+        # the field even when its individual factors do not.
+        import operator
+        combine = operator.mul if tag == "mul" else operator.add
+        identity = 1 if tag == "mul" else 0
+        constant = _sa().SR(identity)
+        value = R(identity)
+        for a in args:
+            term = Expression(a)
+            if term._names():
+                value = combine(value, _expression_polynomial(R, term))
+            else:
+                constant = combine(constant, term)
+        return combine(value, R(_in_base(R._base, constant)))
+    if tag == "neg":
+        return -_expression_polynomial(R, Expression(args[0]))
+    if tag == "pow":
+        n = _integral(Expression(args[1]))
+        if n is not None and n >= 0:
+            return _expression_polynomial(R, Expression(args[0])) ** n
+    raise TypeError("expected a polynomial in the specified variables")
+
+
 def _eval_string(R, s):
     import re
     s = s.replace("^", "**")
     s = re.sub(r"(\d+)/(\d+)", r"_Q(\1, \2)", s)
     ns = dict(zip(R._names, R.gens()))
     ns["_Q"] = lambda a, b: R(_F(a, b))
-    ns["I"] = None
     try:
         v = eval(s, {"__builtins__": {}}, ns)
     except Exception as e:
@@ -2427,7 +2476,8 @@ class MPolynomial:
                     neg, a = True, dom.one
                 elif mono and (" + " in cs or " - " in cs or cs.startswith("-")):
                     cs = "(" + cs + ")"
-            elif dom.generic and not dom._ext() and not _is_number_field(dom.base) and (" + " in cs or " - " in cs[1:]):
+            elif (dom.generic and not dom._ext() and not _is_number_field(dom.base)
+                  and (mono or type(c).__name__ != "_TowerElement") and (" + " in cs or " - " in cs[1:])):
                 cs = "(" + cs + ")"
             if not mono:
                 t = cs

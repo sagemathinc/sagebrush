@@ -9304,6 +9304,8 @@ def _in_base(B, c):
     """The constant expression c in the ring B, a float by its value; a variable is refused with Sage's error."""
     if type(B).__name__.startswith(("NumberField", "_Algebraic")) and c._names():
         raise NotImplementedError("%s is not in %r" % (c, B))
+    if type(B).__name__ == "NumberField_absolute" and c._op()[0] == "complex":
+        return B(c._gaussian_value())
     v = _py_number(c._s)
     return B(c if v is None else v)
 

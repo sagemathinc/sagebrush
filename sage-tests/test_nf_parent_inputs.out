@@ -1,0 +1,216 @@
+True True
+True True
+True True
+False False
+True True
+True True
+True True
+True True
+6*s + 5 False
+(6*s + 5) False
+6*s + 5 False
+(6*s + 5) False
+2*s + 1 False
+(2*s + 1) False
+2*s + 1 False
+(2*s + 1) False
+ValueError False TypeError
+TypeError False ValueError
+2 True 2
+3 False 3
+0 False 0
+TypeError False 3
+True False
+True False
+False False
+True True
+True True
+True True
+True True
+False False
+6*i + 5 False
+(6*i + 5) False
+6*i + 5 False
+(6*i + 5) False
+2*i + 1 False
+(2*i + 1) False
+2*i + 1 False
+(2*i + 1) False
+i True i
+i True i
+2 True 2
+3 False 3
+0 False 0
+TypeError False 3
+True False
+True False
+False False
+False False
+False False
+False False
+False False
+False False
+ValueError False
+TypeError False
+ValueError False
+ValueError False
+ValueError False
+TypeError False
+ValueError False
+ValueError False
+TypeError False TypeError
+TypeError False TypeError
+2 False 2
+3 False 3
+0 False 0
+TypeError False 3
+True False
+True False
+False False
+False True
+False True
+False False
+False True
+False True
+6*l + 5 False
+6*l + 5 False
+6*l + 5 False
+(6*l + 5) False
+2*l + 1 False
+2*l + 1 False
+2*l + 1 False
+(2*l + 1) False
+TypeError False TypeError
+TypeError False TypeError
+2 False 2
+3 False 3
+0 False 0
+TypeError False TypeError
+True
+True
+False
+False
+True
+True
+False
+False
+True
+True
+False
+False
+False
+False
+False
+False
+False
+False
+False
+False
+False
+False
+False
+True
+False
+False
+False
+False
+False
+False
+False
+False
+False
+False
+False
+False
+True
+False
+True
+False
+False
+False
+True
+False
+True
+False
+False
+True
+TypeError False
+TypeError False
+TypeError False
+3 False
+TypeError False
+2 False
+2 False
+3 False
+3 True
+2 False
+2 False
+3 True
+3 False
+2 False
+2 True
+3 True
+3 False
+2 False
+2 True
+True
+TypeError False
+TypeError False
+TypeError False
+3 False
+TypeError False
+2 False
+2 False
+3 False
+3 True
+2 False
+2 False
+3 True
+3 False
+2 False
+2 True
+3 True
+3 False
+2 False
+2 True
+False
+TypeError False
+TypeError False
+TypeError False
+3 False
+TypeError False
+2 False
+2 False
+3 False
+3 True
+2 False
+2 False
+3 True
+3 False
+2 False
+2 False
+3 True
+3 False
+2 False
+2 False
+False
+TypeError False
+TypeError False
+TypeError False
+3 False
+TypeError False
+2 False
+2 False
+3 False
+3 True
+2 False
+2 False
+TypeError False
+TypeError False
+TypeError False
+2 False
+TypeError False
+TypeError False
+TypeError False
+2 False
+False

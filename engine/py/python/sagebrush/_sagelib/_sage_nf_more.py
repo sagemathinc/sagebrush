@@ -998,6 +998,8 @@ class RationalValueMethods:
     def _order(self, other, op):
         import operator
         f = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}[op]
+        if other is None:
+            return f(1, 0)
         try:
             return f(_F(self._rational_()), _F(other._rational_() if isinstance(other, _RationalValue) else other)) if isinstance(other, (int, _F, _RationalValue)) else NotImplemented
         except TypeError:

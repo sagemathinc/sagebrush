@@ -5075,6 +5075,9 @@ class PolynomialRing_ff_(_ParentMethods):
             from _sage_poly import _series_list
             return self(_series_list(x, self))
         if type(x).__name__ in ("Vector", "FFVector"):
+            nf = _sys.modules.get("_sage_nf")
+            if nf is not None and nf._is_tower_field(B):
+                return Polynomial_ff(self, [B(x)])
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple, range)):
             from _sage_poly import _coefficients

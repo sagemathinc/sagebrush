@@ -6644,11 +6644,8 @@ class RealIntervalField_:
             return False  # (a number of a limited precision has no canonical interval)
         x = _series_value(x)
         if _is_a(x, _NUMBER_FIELD):
-            from _sage_nf import _nf_embedded, _cyclo_order
-            from _sage_nf_numeric import interval_map
-            if not x._is_rational() or _cyclo_order(x._K) in (1, 2):
-                return False
-            if not (_nf_embedded(x._K) or interval_map(x._K)):
+            from _sage_nf_numeric import interval_place
+            if not x._is_rational() or not interval_place(x._K):
                 return False
             t = self(x)
             return t._lo == t._hi
@@ -6808,6 +6805,11 @@ class RealIntervalField_:
         if _is_a(x, _NUMBER_FIELD):
             from _sage_nf_numeric import interval_value
             x = interval_value(x)
+        elif type(x).__name__ in ("_RelativeElement", "_TowerElement"):
+            try:
+                x = x._rational_()
+            except TypeError:
+                raise ValueError("no real image specified for this relative element") from None
         if _is_algebraic(x):
             # (an algebraic real: a rational one is a point, another its certified ball rounded
             # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined
@@ -7176,6 +7178,12 @@ class RealIntervalElement:
     def _o(self, o):
         if isinstance(o, RealIntervalElement):
             return o
+        if _is_a(o, _NUMBER_FIELD):
+            from _sage_nf_numeric import interval_place
+            if not interval_place(o._K):
+                raise TypeError("mixed interval arithmetic requires an embedding")
+        elif type(o).__name__ in ("_RelativeElement", "_TowerElement"):
+            raise TypeError("mixed interval arithmetic requires an embedding")
         return self._F_(o)
 
     def __add__(self, o):
@@ -7258,8 +7266,6 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def _comparison_interval(self, o):
-        if type(o).__name__ == "NumberFieldElement" and o._is_rational() and _parents._has_embedding(o._K):
-            o = o._rational_()
         return self._o(o)
 
     def __eq__(self, o):

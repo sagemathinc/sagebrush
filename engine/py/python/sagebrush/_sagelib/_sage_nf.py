@@ -432,9 +432,10 @@ class NumberField_absolute(_ParentMethods):
         if x is None:
             return self(0)
         if _is_tower_element(x):
-            from _sage_nf_relative import _below, _absolute_section
+            from _sage_nf_relative import _below
+            from _sage_nf_convert import _descend
             if _below(x.parent(), self):
-                return self(_absolute_section(x))
+                return _descend(x, self)
             return self(x._rational_())
         if _is_unit(x):
             return self(x.value())
@@ -448,7 +449,7 @@ class NumberField_absolute(_ParentMethods):
             try:
                 return _algebraic_preimage(self, x)
             except TypeError:
-                if _is_expression(x) and x._op()[0] == "complex" and _nf_embedded(self):
+                if _is_expression(x) and getattr(x, "_gaussian", False) and _nf_embedded(self):
                     raise ValueError("the embedded value does not lie in this field") from None
                 raise
         if _is_rational_polynomial(x) or type(x).__name__ == "PolynomialInexact":
@@ -458,6 +459,12 @@ class NumberField_absolute(_ParentMethods):
             return self(int(x))
         if isinstance(x, Polynomial_ff) and isinstance(x.base_ring(), IntegerModRing_):
             return self._from_model(self._from_user([int(c) for c in x.list()]))
+        if type(x).__name__ == "Series":
+            raise TypeError("a series is not a number field element")
+        if _is_a(x, _FRACTIONS) and _residue_operand(x):
+            raise TypeError("a rational function in positive characteristic has no number field image")
+        if type(x).__name__ == "pAdicCappedRelativeElement":
+            return self(x._rational_())
         kind, c = _layer(x)
         if kind == "constant":
             while _is_polynomial(c):
@@ -469,13 +476,13 @@ class NumberField_absolute(_ParentMethods):
             raise TypeError("%s is not a constant polynomial" % x)
         if _is_vector(x) or isinstance(x, (tuple, list)):
             if _cyclo_order(self):
-                if isinstance(x, tuple) and len(x) == 2 and all(isinstance(t, int) for t in x) and x[1]:
-                    return self(_F(*x))
+                if isinstance(x, tuple) and len(x) == 2 and all(isinstance(t, (int, IntegerMod)) for t in x) and x[1]:
+                    return self(_F(int(x[0]), int(x[1])))
                 if _is_vector(x) or not isinstance(x, list):
                     raise TypeError("expected a list of cyclotomic coordinates")
             elif len(x) != self._n:
                 raise ValueError("Length must be equal to the degree of this number field")
-            return self._from_model(self._from_user([_real_to_q(c) for c in x]))
+            return self._from_model(self._from_user([int(c) if isinstance(c, IntegerMod) else _real_to_q(c) for c in x]))
         convert = _sys.modules.get("_sage_nf_convert")
         if convert is not None and isinstance(x, convert._PolynomialMod):
             if x.modulus.list() != self.polynomial().list():
@@ -670,24 +677,16 @@ class NumberField_absolute(_ParentMethods):
         return hash(self._field_key())
 
     def __contains__(self, x):
-        if isinstance(x, str):
-            try:
-                self(x)
-            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-                pass
+        if x is None or isinstance(x, (str, list, tuple)):
             return False
         from _sage_ff import IntegerMod
         if isinstance(x, IntegerMod):
             return False
         if _is_tower_element(x):
-            from _sage_nf_relative import _below, _absolute_section
-            if not _below(x.parent(), self):
-                return False
-            try:
-                _absolute_section(x)
-                return True
-            except ValueError:
-                return False
+            from _sage_nf_convert import _descends
+            return _descends(x, self)
+        elif _is_expression(x) and getattr(x, "_gaussian", False):
+            return x._gaussian_value() in self
         elif _is_algebraic(x):
             if not _nf_embedded(self) or (type(x).__name__ == "AlgebraicReal" and not _more()._nf_real(self)):
                 return False
@@ -2302,8 +2301,8 @@ class NumberFieldElement(_RationalValue):
         # K(v) reads coordinates and K(f) evaluates at the generator.
         # Neither is a canonical map for mixed arithmetic.
         from _sage_poly import Polynomial
-        if (isinstance(other, (str, Polynomial)) or _is_container(other)
-                or _residue_operand(other) or type(other).__name__ == "_PolynomialMod"):
+        if (other is None or isinstance(other, (str, Polynomial)) or _is_container(other)
+                or _residue_operand(other) or type(other).__name__ in ("_PolynomialMod", "pAdicCappedRelativeElement")):
             raise TypeError("explicit conversion required")
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:

@@ -462,6 +462,8 @@ class SeriesRing_(_ParentMethods):
 
     def _element(self, x, prec):
         """x converted, to precision prec."""
+        if getattr(type(x), "_is_vector", False) and _over_number_field(self._base):
+            return Series(self, 0, [self._base(x)], prec)
         if isinstance(x, Series):
             if x._R is self:
                 r = x
@@ -469,7 +471,7 @@ class SeriesRing_(_ParentMethods):
                 # (a coefficient, in the other variable: S(s) over QQ[[s]] is s, not y)
                 r = Series(self, 0, [self._base(x)], None)
             else:
-                if not self._laurent and x._v < 0:
+                if not self._laurent and (x._v < 0 or x._R._laurent and _over_number_field(self._base)):
                     raise TypeError("self is not a power series")
                 if x._R._laurent and any(x._c) and type(x._R._base).__name__ == "SeriesRing_" and type(self._base).__name__.startswith("PolynomialRing_"):
                     # (Laurent series over QQ[[x]] give none over QQ['x'], though QQ['x'](QQ[[x]].gen()) is x)
@@ -725,6 +727,11 @@ def _foreign_field(K, B):
         return False
     sa = _sa()
     return B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B)
+
+
+def _over_number_field(K):
+    nf = _parents._modules.get("_sage_nf")
+    return nf is not None and (isinstance(K, nf.NumberField_absolute) or nf._is_tower_field(K))
 
 
 def _number_field(K):

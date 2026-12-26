@@ -16,9 +16,10 @@ def unsupported(a, b, op):
     if model._is_a(b, model._INTERVAL):
         if model._is_a(a, model._NUMBER_FIELD):
             from _sage_nf_more import _algebraic, _nf_real
-            if not model._has_embedding(a._K):
+            from _sage_nf_numeric import interval_place
+            if not interval_place(a._K):
                 return incompatible(a, b, op)
-            if _nf_real(a._K):
+            if not model._has_embedding(a._K) or _nf_real(a._K):
                 return op(b._comparison_interval(a), b)
             a = _algebraic(a)
         elif type(a).__name__ != "AlgebraicNumber":

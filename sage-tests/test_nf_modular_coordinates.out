@@ -1,0 +1,95 @@
+6*a + 5 False
+6*a + 5 False
+a + 5 False
+2*a + 1 False
+4*a + 5 False
+5*a + 1 False
+0 False
+6 False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+5 False
+4 False
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+6*s + 5 False
+6*s + 5 False
+s + 5 False
+2*s + 1 False
+4*s + 5 False
+5*s + 1 False
+0 False
+6 False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+5 False
+4 False
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+6*c + 5 False
+6*c + 5 False
+c + 5 False
+2*c + 1 False
+4*c + 5 False
+5*c + 1 False
+0 False
+6 False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+5 False
+4 False
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+2*d^2 + 4*d + 1 False
+6*d^2 + 4*d + 3 False
+6*d^2 + 3 False
+ValueError False
+5 False
+4 False
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+6*b + 5 False
+6*b + 5 False
+b + 5 False
+2*b + 1 False
+4*b + 5 False
+5*b + 1 False
+0 False
+6 False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+ValueError False
+5 False
+4 False
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'False']
+3/2
+1/2
+6*zeta3 + 5
+2
+TypeError

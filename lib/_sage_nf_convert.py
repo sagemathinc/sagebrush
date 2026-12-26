@@ -13,6 +13,16 @@ def _descend(x, F):
     return x
 
 
+def _descends(x, F):
+    if not _below(x.parent(), F):
+        return False
+    try:
+        _descend(x, F)
+        return True
+    except ValueError:
+        return False
+
+
 def _restore_extension(base, coefficients, variable, name):
     return base.extension(base[variable](coefficients), name)
 

@@ -5000,6 +5000,11 @@ def matrix(base, *args, **kwds):
     n = _dim(args[1], "columns") if len(args) > 1 and not isinstance(args[1], (list, tuple, range)) else m
     m, n = _dimensions(m, n)
     entries = args[2] if len(args) > 2 else (args[1] if len(args) == 2 and isinstance(args[1], (list, tuple, range)) else 0)
+    if _nf_ring(base):
+        # A symbolic scalar is a diagonal entry, even if callable.
+        from _sage_nf import _is_expression, _is_a, _FRACTIONS
+        if _is_expression(entries) or _is_a(entries, _FRACTIONS):
+            entries = base(entries)
     if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)) and not getattr(entries, "_sb_ring_element", False):
         rows = _matrix_data(entries, m, n, lambda r, c: _admit_size(base, r, c))
         P = _packed_from_ints(base, rows, m, n)
@@ -5097,9 +5102,13 @@ class FFVectorSpace:
             sage: VectorSpace(GF(3), 2)([4, 5])
             (1, 2)
         """
+        if x is None and _nf_ring(self._base):
+            x = 0
         if x == 0 and not isinstance(x, (list, tuple, FFVector)):
             _admit_vector(self._base, self._n)
             return FFVector(self._base, [0] * self._n)
+        if _nf_ring(self._base) and (getattr(x, "_sb_ring_element", False) or type(x).__name__ == "_TowerElement"):
+            raise TypeError("expected vector entries, not a scalar")
         from _sage_matrix import _bounded_list
         if hasattr(x, "__len__") and not isinstance(x, (str, bytes)):
             # (the length of anything sized is known without reading it:
