@@ -59,7 +59,7 @@ The line beside it says when you last exported on this device. When that was mor
 
 With sync on, your notebooks and data files sync between your own browsers and devices, through Sagebrush's server, signed in with your account. Everything is encrypted before it leaves your browser: the server can't read it (see [Encryption](#encryption)). (A self-hosted site doesn't sync: your notebooks and files stay in this browser.) It isn't peer-to-peer, and nothing is shared with other people.
 
-**Turn on sync…** in the Storage panel sets it up. On your first device it makes this browser's keys and shows a recovery code, once: save it. On every other device you approve the new browser from one that already syncs, or use the recovery code. Where a site doesn't offer sync yet, the panel says so.
+Sync is offered in browsers that have synced before: **Turn on sync…** in the Storage panel turns it on again there. In a browser that never synced, the Storage panel doesn't offer it. Where an account has no keys yet, turning it on makes them: on your first device it makes this browser's keys and shows a recovery code, once: save it. On every other device you approve the new browser from one that already syncs, or use the recovery code. Where a site doesn't offer sync yet, the panel says so.
 
 - **Data files**, such as CSV tables and images, sync with their contents.
 - **Notebooks:** cells' code and text, and pictures attached to text cells, sync; their outputs don't. Outputs aren't kept in TimeTravel or included in a push to GitHub either.
@@ -70,7 +70,7 @@ With sync on, your notebooks and data files sync between your own browsers and d
 - If a notebook can't sync (the server refuses its changes, or a change is too large), the Sync line says so, its changes stay in this browser, and the panel lists them.
 - Boards' contents don't sync yet. A board made on another device is listed, but can't be opened until boards sync.
 
-**Turn off sync here** stops syncing in this browser. Your files here stay.
+**Turn off sync here** stops syncing in this browser. Your files here stay. You can turn it on again there.
 
 When your plan has a storage limit, the Sync panel shows how much of it you've used. Synced files and what you publish count against the same storage.
 

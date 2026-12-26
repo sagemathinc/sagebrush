@@ -498,6 +498,22 @@ export async function lifeMarkOf(meta: IDBObjectStore): Promise<LifeMark> {
 export function readLife(w: Workspace): Promise<LifeMark> {
   return inTx(w.ws, "meta", "readonly", (tx) => lifeMarkOf(tx.objectStore("meta")));
 }
+/** (the suites' own mark that this workspace is offered sync as if it had synced: nothing in the app writes it, and no address
+ * or setting does. Not among sync's keys, "sync:", which would say that this browser had synced) */
+export const OFFER_KEY = "offer-sync-in-tests";
+/** Whether this browser has synced for `account` before (null: for any): its lease, on or off, is that account's, or something
+ * of that account's sync is still kept here. A browser cleared of what was synced before encryption (`why` "encrypted")
+ * counts for every account: whose it was isn't kept. */
+export function syncedHere(w: Workspace, account: string | null): Promise<boolean> {
+  return inTx(w.ws, "meta", "readonly", async (tx) => {
+    const meta = tx.objectStore("meta");
+    if ((await req(meta.get(OFFER_KEY))) === true) return true;
+    const cur = (await req(meta.get("sync:current"))) as (Lease & { why?: OffWhy }) | undefined;
+    if (cur && (account === null || cur.why === "encrypted" || cur.ns.startsWith(account + ":"))) return true;
+    // (";" is the character after ":")
+    return account !== null && (await req(meta.getKey(IDBKeyRange.bound(`sync:${account}:`, `sync:${account};`, false, true)))) !== undefined;
+  });
+}
 /** Why sync was turned off here, kept in the lease for the sidebar's line: "deleted" for this device's "Delete my
  * synced data"; "encrypted" once what was synced as it is was cleared here (sync-owner.ts clearUnsealed), until sync is
  * turned on again; "site": the site syncs nobody's files (a self-hosted one, since an update); "myfiles": these files are an

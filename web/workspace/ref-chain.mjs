@@ -77,6 +77,14 @@ export async function openStorage(b) {
   await b.ev(`document.querySelector("#wssidebar .fh button[aria-label=More]").click()`);
   return b.until(`(() => { const x = [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Storage…"); x?.click(); return !!x; })()`, 5000);
 }
+/** `b`'s workspace offered sync as a browser that synced before is (sync-pins.ts OFFER_KEY): one that never did isn't. */
+export const offerSync = (b) => b.ev(`new Promise((ok) => {
+  const r = indexedDB.open("sagebrush-workspace");
+  // (no such database yet: not made here)
+  r.onupgradeneeded = () => r.transaction.abort();
+  r.onerror = () => ok(false);
+  r.onsuccess = () => { const db = r.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(true, "offer-sync-in-tests"); tx.oncomplete = () => { db.close(); ok(true); }; tx.onabort = () => { db.close(); ok(false); }; };
+})`);
 /** "Turn on sync…" pressed in `b`, as a person does it: the account's first browser saves the recovery code it is shown;
  * a later one is set up from `by` (one that has the keys), its digits typed there; one with keys is just turned on.
  * `last`, if given, is done just before the last step of a first browser (sync is turned on as its dialog closes).
@@ -88,6 +96,7 @@ export async function turnOn(b, by = null, last = null, ms = 30_000) {
   return how;
 }
 async function turnOnSteps(b, by = null, last = null, ms = 30_000) {
+  await offerSync(b);
   if (!(await openStorage(b))) return null;
   const add = "Set up this browser from another device…";
   if (!(await b.until(`${shown("Turn on sync…")} || ${shown(add)}`, 20_000))) return null;

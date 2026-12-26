@@ -19,6 +19,7 @@ import { connect } from "node:net";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "../../agents/a14-cases.mjs";
+import { offerSync } from "../../workspace/ref-chain.mjs";
 import { startCloud } from "./test-harness.mjs";
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "../../dist"), OLD = process.env.OLD_SITE, J = JSON.stringify;
@@ -87,7 +88,7 @@ async function open() {
   P.line = () => P.ev(`document.querySelector("#wssidebar .fsync")?.textContent ?? null`);
   P.seen = async () => ({ line: await P.line(), cells: await P.ev(`[...document.querySelectorAll("#cells .cell textarea")].map((t) => t.value.slice(0, 40))`), sent: await P.ev(`sent.size`), errors: P.errors });
   /** sync turned on here, once this browser has keys */
-  P.on = async () => { await P.press("#wssidebar .fh button", "⋯"); await P.press(".sbfmenu button", "Storage…"); return (await P.press("button", "Turn on sync…")) && P.ready(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Turn off sync here")`); };
+  P.on = async () => { await offerSync(P); await P.press("#wssidebar .fh button", "⋯"); await P.press(".sbfmenu button", "Storage…"); return (await P.press("button", "Turn on sync…")) && P.ready(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Turn off sync here")`); };
   P.nb = async (name, text) => (await P.press("#wssidebar .frow .n", name)) && P.ready(has(text), 30_000);
   /** the open notebook's cell changed, once it takes input (read-only for a moment after a load), and saved */
   P.type = async (name, text) => (await P.ready(`(() => { const t = document.querySelector("#cells .cell:not(.markdown) textarea"); if (!t || t.readOnly || t.disabled) return false; t.focus(); t.value = ${J(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`))

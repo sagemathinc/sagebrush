@@ -20,7 +20,7 @@
 import type { Workspace } from "./api";
 import { req } from "./db";
 import { refusalsOf, switchToIf } from "./sync-outbox";
-import { readLife, sameLife, syncOffIf, type LifeMark } from "./sync-pins";
+import { readLife, sameLife, syncedHere, syncOffIf, type LifeMark } from "./sync-pins";
 import { STARTED_OVER, SyncOwner } from "./sync-owner";
 import { accountHash } from "../sync-protocol/protocol";
 import { openHistoryDb } from "../notebook/stores.js";
@@ -50,7 +50,9 @@ export type Status = { available: boolean; reason?: string; state: string; gener
 /** `verified`: the server named the account it computed the answer for (its echo) and it is the session's; an old
  * server names none: the answer is shown, but its limit is not taken and no delete is offered from it.  "mismatch":
  * the echo names another account: never applied, asked again after the poll's backoff (no immediate retry). */
-export type Answer = { ok: true; status: Status; account: string | null; email?: string | null; life?: LifeMark; verified: boolean } | { ok: false; why: "network" | "http" | "stale" | "mismatch"; code?: number; retryAfter?: number };
+/** Whether this browser synced before: for the account asked as (any, when that isn't known), and for any account at all. */
+export type Used = { here: boolean; any: boolean };
+export type Answer = { ok: true; status: Status; account: string | null; email?: string | null; life?: LifeMark; used?: Used; verified: boolean } | { ok: false; used?: Used; why: "network" | "http" | "stale" | "mismatch"; code?: number; retryAfter?: number };
 
 /** The server's delay as the panel takes it: a finite safe integer of ms, clamped; anything else, none. */
 export function clampDelay(ms: unknown): number | undefined {
@@ -220,8 +222,10 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   const e2eBox = h("div", { className: "sync-e2e" });
   into.append(sec, e2eBox);
   let last: { status: Status; account: string | null; email?: string | null; verified: boolean } | null = null;
-  // (whether this browser synced before (a lease kept): then a sync that is off for the account is said, not hidden)
-  let usedHere = false;
+  // (whether this browser synced before for the account shown: only then is sync offered here, and one that is off for
+  // the account said, not hidden. My files is the sync of a browser that never did)
+  let usedHere = false, usedAny = false;
+  const offered = () => usedHere || !!SYNC_E2E_HOOK.client;
   // (a deletion being followed: its account and generation, until status says off)
   let deleting: { generation: number; account: string } | null = null;
   let note = "";
@@ -246,7 +250,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const before = await readLife(w);
     const a = await askStatus(f, signal);
     if (!sameLife(await readLife(w), before)) return { ok: false, why: "stale" };
-    return a.ok ? { ...a, life: before } : a;
+    const any = await syncedHere(w, null), used = { here: a.ok && a.account !== null ? await syncedHere(w, a.account) : any, any };
+    return a.ok ? { ...a, life: before, used } : { ...a, used };
   };
   const poll = new PanelPoll(boundStatus, (a) => answered(a), opts.random, opts.after);
   const e2e = e2eSection(e2eBox, {
@@ -278,6 +283,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     hash: async () => (last?.verified ? last.account : null),
     // (an account's earlier sync, from before encryption, never stands in the way of the setup)
     sync: () => ({ on: false, used: false }),
+    offer: offered,
     enable: (expect) => enableOnce(expect),
     reason: () => owner.own.reason,
     reconcile: () => void owner.reconcile(),
@@ -297,6 +303,13 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       // (sync's status unknown or signed out: nothing of encryption's section is kept from an earlier answer)
       e2e.clear();
       const signedOut = a.why === "http" && a.code === 401;
+      // (never synced here: sync isn't offered here, so there is nothing to sign in for, or to check)
+      usedHere = a.used?.here === true;
+      if (!offered()) {
+        sec.replaceChildren();
+        if (!signedOut) poll.later(a.retryAfter);
+        return;
+      }
       // (signed out: sign-in itself, back to this page, never through the share dialog)
       sec.replaceChildren(h("h4", { textContent: "Sync" }), signedOut
         ? h("p", { className: "note" }, h("a", { className: "btn", href: signInUrl(location.pathname + location.search + location.hash), textContent: "Sign in" }), " to use sync")
@@ -312,7 +325,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       agreed = false;
     }
     last = { status: a.status, account: a.account, email: a.email ?? null, verified: a.verified };
-    if (!a.status.available && a.status.reason === "not_allowlisted") void readLife(w).then((l) => { const was = usedHere; usedHere = l.ns !== null; if (was !== usedHere) draw(); }, () => {});
+    usedHere = a.used?.here === true;
+    usedAny = a.used?.any === true;
     const st = a.status;
     // (the plan's limit is the account's: kept for this browser's sync only if its namespace is that account's, so no
     // other account's limit is ever published under it)
@@ -349,7 +363,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     sec.replaceChildren();
     // (off the allowlist: nothing at all, unless this browser synced before: then what changed, and as whom)
     if (!st.available && st.reason === "not_allowlisted") {
-      if (!usedHere) return;
+      if (!usedAny) return;
       sec.append(h("h4", { textContent: "Sync" }));
       sec.append(h("p", { className: "note" }, `${st.message ?? `Sync is off here: ${REASON_WORDS.not_allowlisted}`}${last.email ? ` (signed in as ${last.email})` : ""}. `.replace(/\.\. $/, ". "), learnMore("storage#sync-off")));
       return;
@@ -359,6 +373,11 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       sec.append(h("h4", { textContent: "Sync" }), h("p", { className: "note", textContent: st.message ?? sentence(REASON_WORDS.not_on_this_site) }));
       return;
     }
+    // (never synced here: nothing is offered. What the account synced from other browsers is said, and can be deleted)
+    const why = owner.view().s.reason, offer = offered();
+    const blocked = why === OLD_SYNC_REASON || why === UNREADABLE_REASON;
+    const running = owner.client !== null || owner.view().s.state !== "off";
+    if (!offer && !blocked && !running && !note && !deleting && (!st.available || st.state === "off")) return;
     sec.append(h("h4", { textContent: "Sync" }));
     if (note) sec.append(h("p", { className: "note", textContent: note }));
     // (one short line, and what it means or what to do in the docs: /docs/storage, web/docs/storage.md)
@@ -366,8 +385,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     // (EXACT-ONLY: old sync state here: sync can't be turned on, and the page says what to do; its sync data
     // unreadable (R-DET-1): off the same, without advice to clear anything.  Older sync data has a way out here, the
     // reset (sync-reset.ts, SyncOwner.resetHere); unreadable data has none (reload), so no reset is offered for it)
-    const why = owner.view().s.reason;
-    if (why === OLD_SYNC_REASON || why === UNREADABLE_REASON) {
+    if (blocked) {
       const sw = btn("Turn on sync…", () => {});
       sw.disabled = true;
       sec.append(sw);
@@ -379,6 +397,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       }
       return;
     }
+    if (!st.available && !offer) return;
     if (!st.available) {
       const sw = btn("Turn on sync…", () => {});
       sw.disabled = true;
@@ -394,10 +413,11 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     }
     const v = owner.view();
     const on = st.state !== "off";
-    const here = owner.client !== null || v.s.state !== "off";
+    const here = running;
     if (!on || !here) {
       const elsewhere = "Sync is on for your account, not in this browser.";
-      if (setup === "asking") sec.append(h("p", { className: "note", textContent: "Checking sync…" }));
+      if (!offer) { if (on) line(elsewhere, "storage#sync"); }
+      else if (setup === "asking") sec.append(h("p", { className: "note", textContent: "Checking sync…" }));
       else if (setup === "unknown") sec.append(h("p", { className: "note", textContent: "Can't check sync right now" }));
       else if (setup === "unavailable") line(`Sync is ${NOT_HERE}.`, "storage#sync");
       else if (setup === "withheld") sec.append(h("p", { className: "note", textContent: DOWNGRADED }));
@@ -518,7 +538,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   /** Turn on, for an account with no keys yet: the encryption section's own setup (its one button here), whose question
    * also says what will be uploaded; it then turns sync on (deps.enable). */
   async function setUpOnce() {
-    if (enabling || e2e.busy() || !last) return;
+    if (!offered() || enabling || e2e.busy() || !last) return;
     enabling = true;
     agreed = false;
     try { uploads = await uploadWords(last.status); } finally { enabling = false; }
@@ -548,7 +568,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   }
   /** `expect`: the account the caller turns sync on for (the E2E section's setup); nothing is sent for any other */
   async function enableOnce(expect?: string) {
-    if (enabling) return;
+    // (also what the encryption section's own flows end with: this browser's keys are set up, sync stays off)
+    if (!offered() || enabling) return;
     enabling = true;
     try { await enable(expect); } finally { enabling = false; }
   }

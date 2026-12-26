@@ -37,6 +37,8 @@ export type E2EPanelDeps = {
   hash(): Promise<string | null>;
   /** this browser's sync for the account: whether on, and whether it was used here or for the account before */
   sync(): { on: boolean; used: boolean };
+  /** whether sync is offered in this browser (sync-panel.ts): if not, neither its setup nor a way in for a new browser is */
+  offer(): boolean;
   /** turn sync on, by the panel's own flow (its lease and first sync); with `expect`, only if that is still the
    * verified account (the request names it, so the server refuses it for another) */
   enable(expect?: string): Promise<void>;
@@ -916,7 +918,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         const rest = h("div");
         out.push(rest);
         void finishRemoval(k, rest).catch(() => {});
-      } else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp()), " ", btn("Use your recovery code…", () => void recover())));
+      } else if (code === null && !deps.offer()) out.length = 0;
+      else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp()), " ", btn("Use your recovery code…", () => void recover())));
       // (a device record here that the chain no longer lists: removed from another device. Setting up again needs a reset)
       else if (code === "no_device") out.push(line(REMOVED_LINE), resetBtn());
       else if (code === "enroll_pending") {
@@ -935,7 +938,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         clearTimeout(pendingTimer);
       }
       else out.push(line("Can't check end-to-end encryption right now."));
-    } else {
+    } else if (!deps.offer()) out.length = 0;
+    else {
       const s = deps.sync();
       if (s.on || s.used) out.push(line(USED_LINE));
       else out.push(line("Encrypt your files in this browser before they are synced, so the server can't read them."), btn("Turn on encrypted sync…", () => void turnOn()));

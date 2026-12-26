@@ -33,7 +33,7 @@ let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 const J = JSON.stringify;
 const SITE = "https://sagebrush.test";
-const IDS = { AGR: "e2e0a000-00a1-4e2e-8e2e-e2e2e2e2e2a1", ONA: "e2e0a000-0001-4e2e-8e2e-e2e2e2e2e201", UNC: "e2e0a000-0002-4e2e-8e2e-e2e2e2e2e202", FRK: "e2e0a000-0003-4e2e-8e2e-e2e2e2e2e203", ESC: "e2e0a000-0004-4e2e-8e2e-e2e2e2e2e204", NEW1: "e2e0a000-0005-4e2e-8e2e-e2e2e2e2e205", SLOW: "e2e0a000-0006-4e2e-8e2e-e2e2e2e2e206", SWA: "e2e0a000-0007-4e2e-8e2e-e2e2e2e2e207", N1A: "e2e0a000-0008-4e2e-8e2e-e2e2e2e2e208", P3: "e2e0a000-0009-4e2e-8e2e-e2e2e2e2e209", RST: "e2e0a000-000a-4e2e-8e2e-e2e2e2e2e20a", N1B: "e2e0a000-000b-4e2e-8e2e-e2e2e2e2e20b", E5A: "e2e0a000-000c-4e2e-8e2e-e2e2e2e2e20c", E6A: "e2e0a000-000d-4e2e-8e2e-e2e2e2e2e20d", E7A: "e2e0a000-000e-4e2e-8e2e-e2e2e2e2e20e", ENR: "e2e0a000-000f-4e2e-8e2e-e2e2e2e2e20f", PNL: "e2e0a000-0010-4e2e-8e2e-e2e2e2e2e210", OLD: "e2e0a000-0011-4e2e-8e2e-e2e2e2e2e211" };
+const IDS = { AGR: "e2e0a000-00a1-4e2e-8e2e-e2e2e2e2e2a1", ONA: "e2e0a000-0001-4e2e-8e2e-e2e2e2e2e201", UNC: "e2e0a000-0002-4e2e-8e2e-e2e2e2e2e202", FRK: "e2e0a000-0003-4e2e-8e2e-e2e2e2e2e203", ESC: "e2e0a000-0004-4e2e-8e2e-e2e2e2e2e204", NEW1: "e2e0a000-0005-4e2e-8e2e-e2e2e2e2e205", SLOW: "e2e0a000-0006-4e2e-8e2e-e2e2e2e2e206", SWA: "e2e0a000-0007-4e2e-8e2e-e2e2e2e2e207", N1A: "e2e0a000-0008-4e2e-8e2e-e2e2e2e2e208", P3: "e2e0a000-0009-4e2e-8e2e-e2e2e2e2e209", RST: "e2e0a000-000a-4e2e-8e2e-e2e2e2e2e20a", N1B: "e2e0a000-000b-4e2e-8e2e-e2e2e2e2e20b", E5A: "e2e0a000-000c-4e2e-8e2e-e2e2e2e2e20c", E6A: "e2e0a000-000d-4e2e-8e2e-e2e2e2e2e20d", E7A: "e2e0a000-000e-4e2e-8e2e-e2e2e2e2e20e", ENR: "e2e0a000-000f-4e2e-8e2e-e2e2e2e2e20f", PNL: "e2e0a000-0010-4e2e-8e2e-e2e2e2e2e210", OLD: "e2e0a000-0011-4e2e-8e2e-e2e2e2e2e211", NVR: "e2e0a000-0012-4e2e-8e2e-e2e2e2e2e212" };
 const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
@@ -91,6 +91,7 @@ window.deps = (over = {}) => ({
   chunk: async () => K,
   hash: async () => accountHash(IDS[window.current]),
   sync: () => T.sync,
+  offer: () => T.offer !== false,
   // (as the Sync panel's own enable: asked for one account, it turns nothing on unless that is the signed-in one)
   enable: async (expect) => { T.enableArgs.push(expect ?? null); if (expect !== undefined && expect !== await accountHash(IDS[window.current])) return; T.enabled++; },
   reason: () => T.reason,
@@ -107,7 +108,7 @@ window.click = (label) => { const b = [...document.querySelectorAll("button")].f
 window.idb = (fn) => new Promise((res, rej) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction(["devices", "pins"], "readonly"); const out = fn(tx.objectStore("devices"), tx.objectStore("pins")); tx.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
 window.deviceOf = async (k) => { const key = e2eAccountOf(await accountHash(IDS[k])); return idb((d) => d.get(key)); };
 window.ready = true;</script>`;
-let chainDown = false;
+let chainDown = false, elsewhere = false;
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
@@ -120,7 +121,9 @@ const server = createServer(async (req, res) => {
   if (e2eOff && u.pathname.startsWith("/api/sync/v1/e2e/")) return res.writeHead(404).end("{}");
   // (PNL is an account that never had sync, as its status says until it is turned on: this server, unlike the site's
   // (web/cloud/sync), takes no keys before that)
-  if (as === "PNL" && !sent.on && u.pathname === "/api/sync/v1/status") return res.writeHead(200, { "content-type": "application/json" }).end(J({ available: true, state: "off", limit_bytes: null, used_bytes: 0, account: createHash("sha256").update("sagebrush-account\n" + IDS.PNL).digest("hex") }));
+  // (NVR: another one, whose sync isn't on, or is on in another browser: /__elsewhere/1)
+  if (u.pathname.startsWith("/__elsewhere/")) { elsewhere = u.pathname.endsWith("1"); return res.writeHead(204).end(); }
+  if ((as === "NVR" || (as === "PNL" && !sent.on)) && u.pathname === "/api/sync/v1/status") return res.writeHead(200, { "content-type": "application/json" }).end(J({ available: true, ...(as === "NVR" && elsewhere ? { state: "on", generation: 1 } : { state: "off" }), limit_bytes: null, used_bytes: 0, account: createHash("sha256").update("sagebrush-account\n" + IDS[as]).digest("hex") }));
   if (as === "PNL" && u.pathname === "/api/sync/v1/enable") sent.on = true;
   if (req.method !== "GET" && u.pathname.startsWith("/api/sync/")) sent.push(req.method + " " + u.pathname);
   if (u.pathname.startsWith("/__as/")) { as = u.pathname.slice(6); return res.writeHead(204).end(); }
@@ -549,6 +552,8 @@ try {
       window.panel = async (k, w, opts = {}) => {
         await as(k);
         w ??= await W.Workspace.open({ name: "pnl-" + k + Math.random(), mainName: "pnlm-" + k + Math.random() });
+        // (offered sync as a browser that synced before is, unless the case says not: sync-pins.ts OFFER_KEY)
+        if (!opts.never) await new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(true, "offer-sync-in-tests"); tx.oncomplete = ok; tx.onabort = () => no(tx.error); });
         document.getElementById("box").replaceChildren();
         window.confirmed = [];
         const owner = W.SyncOwner.of(w, { origin: location.origin }).start();
@@ -617,6 +622,24 @@ try {
     await P.ev(`fetch("/__chaindown/1").then(() => true)`);
     r = await P.ev(`(async () => { const waits = []; await panel("OLD", undefined, { random: () => 0.5, after: (ms, f) => { waits.push(ms); const t = setTimeout(f, 30); return () => clearTimeout(t); } }); await wait(() => waits.length >= 8); await fetch("/__chaindown/0"); const back = await wait(() => seen().length > 0); const n = waits.length; await new Promise((r) => setTimeout(r, 400)); return { waits: waits.slice(0, 8), back, seen: seen(), after: waits.length - n }; })()`);
     ok(J(r.waits) === J([2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000]) && r.back && r.after <= 1, "the account's keys can't be read: the panel asks again after 2 s, then twice as long each time, up to a minute, until they can", r);
+    await P.ev(`endPanel().then(() => true)`);
+    // ---- a browser that never synced: sync isn't offered here, nor started
+    await sentNow();
+    // (the panel has drawn all it draws once the status and the keys were read; what isn't there is looked for after that)
+    const settled = `await wait(() => reads > 0 && !text().includes("Checking sync")); await new Promise((r) => setTimeout(r, 600));`;
+    await P.ev(`(() => { window.reads = 0; const f = window.fetch; window.fetch = (...a) => { const r = f(...a); if (String(a[0]).includes("/e2e/chain")) r.then(() => reads++, () => {}); return r; }; return true; })()`);
+    r = await P.ev(`(async () => { await panel("NVR", undefined, { never: true }); await pn.w.create("/a.txt", { content: "hello" }); ${settled} return { seen: seen(), text: text(), all: document.querySelectorAll("#box button").length, lease: !!(await pn.owner.durable()), client: !!pn.owner.client }; })()`);
+    ok(r.text.trim() === "" && r.all === 0 && !r.lease && !r.client && J(await sentNow()) === "[]", "never synced here, an account without sync: nothing offered, nothing sent", r);
+    // (this browser gets the account's keys, as My files makes them: still nothing turned on, and the keys can be managed)
+    r = await P.ev(`(async () => { await endPanel(); reads = 0; const m = await K.DeviceKeys.create("here", e2eAccountOf(await accountHash(IDS.NVR))); await m.confirm(); await fetch("/__sent"); await panel("NVR", pn.w, { never: true }); ${settled} return { seen: seen(), text: text(), lease: !!(await pn.owner.durable()), client: !!pn.owner.client }; })()`);
+    ok(!r.seen.some((b) => /^Turn on/.test(b)) && r.seen.includes("Approve a new device…") && !r.lease && !r.client && !J(await sentNow()).includes("/enable"), "…with this browser's keys made by something else: they can be managed, and sync isn't offered", r);
+    // (the account syncs in another browser: said, and it can be deleted; no way in here)
+    r = await P.ev(`(async () => { await endPanel(); reads = 0; await fetch("/__elsewhere/1"); await panel("NVR", undefined, { never: true }); ${settled} return { seen: seen(), text: text(), lease: !!(await pn.owner.durable()), client: !!pn.owner.client }; })()`);
+    ok(/not in this browser/.test(r.text) && r.seen.includes("Delete my synced data…") && !r.seen.some((b) => /^Turn on/.test(b)) && !r.lease && !r.client && !J(await sentNow()).includes("/enable"), "never synced here, an account that syncs elsewhere: that is said, Delete is there, Turn on isn't", r);
+    // (one that synced and turned it off is offered it as before; for another account it isn't)
+    r = await P.ev(`(async () => { await endPanel(); await fetch("/__elsewhere/0"); const w = await W.Workspace.open({ name: "pnl-used" + Math.random(), mainName: "pnlm-used" + Math.random() }); await W.switchTo(w, (await accountHash(IDS.OLD)) + ":1:" + w.device); await W.syncOff(w);
+      await panel("OLD", w, { never: true }); const back = await wait(() => seen().includes("Turn on sync…")); await endPanel(); reads = 0; await panel("NVR", w, { never: true }); ${settled} return { back, seen: seen() }; })()`);
+    ok(r.back && !r.seen.some((b) => /^Turn on/.test(b)), "synced here before and turned off: offered to that account, not to another one", r);
     await P.ev(`endPanel().then(() => true)`);
     // (another browser of an account that has keys: the section's own way in, no Turn on)
     r = await P.ev(`(async () => { await K.resetDevice(e2eAccountOf(await accountHash(IDS.OLD))); await panel("OLD"); await wait(() => seen().some((b) => /^Set up this browser/.test(b))); return { seen: seen(), text: text(), client: !!pn.owner.client }; })()`);

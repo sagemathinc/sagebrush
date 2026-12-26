@@ -52,6 +52,8 @@ window.fetch = async (u, init) => {
 const send = WebSocket.prototype.send;
 WebSocket.prototype.send = function (m) { try { const f = JSON.parse(m); sent.push({ t: f.t, clear: f.t === "ops" || f.t === "batch" }); } catch {} return send.call(this, m); };
 const w = window.w = await W.Workspace.open({ name: "enc-page", mainName: "enc-page-main" });
+// (offered sync as a browser that synced before is: sync-pins.ts OFFER_KEY)
+await new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(true, "offer-sync-in-tests"); tx.oncomplete = ok; tx.onabort = () => no(tx.error); });
 if (plain) W.SYNC_E2E_HOOK.client = (w, opts) => new W.SyncClient(w, { onIndex: W.confirmedIndex(w), ...opts });
 const o = window.o = W.SyncOwner.of(w);
 const note = () => { const s = o.view().s, t = [s.state, s.reason ?? ""].join(" "); if (states.at(-1) !== t) states.push(t); };
