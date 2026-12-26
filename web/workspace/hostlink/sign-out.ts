@@ -138,38 +138,11 @@ export function forgetSeen(host: string) {
   forgetFiles(host, edit);
 }
 
-/** The past versions of the hosts' text files, kept in this browser as they're edited here (web/timetravel/): `host`'s, or
- *  every host's. (Only those: a notebook's history isn't touched.) Done in 3 s at most. */
-const forgetVersions = (host?: string): Promise<boolean> => within(new Promise<boolean>((done) => {
-  try {
-    const r = indexedDB.open("sagebrush-history");
-    // (none here: none is made)
-    r.onupgradeneeded = () => r.transaction!.abort();
-    r.onerror = () => done(true);
-    r.onsuccess = () => {
-      const db = r.result, end = (ok: boolean) => { db.close(); done(ok); };
-      try {
-        const t = db.transaction("history", "readwrite"), s = t.objectStore("history"), of = `place:machine:${host === undefined ? "" : `${host}:`}`;
-        t.oncomplete = () => end(true); t.onabort = () => end(false);
-        const q = s.openKeyCursor(IDBKeyRange.bound([of], [`${of}\uffff`]));
-        q.onsuccess = () => {
-          const id = (q.result?.primaryKey as [string, string] | undefined)?.[0];
-          if (id === undefined) return;
-          if (!/\.ipynb$/i.test(id)) s.delete(IDBKeyRange.bound([id, -Infinity], [id, []]));
-          q.result!.continue([id, []]);
-        };
-      } catch { end(false); }
-    };
-  } catch { done(false); }
-}), 3000, false);
-
 /** Take out of this browser's records what's of a host's chats and files: `host`'s when it's forgotten (text typed in its
  *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. `chat`: more chats that are the host's, by
  *  their ids, whose drafts go. */
 export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false): void {
   try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {}
-  // (and once more: a file open here keeps what was typed last as it closes)
-  if (!tab && typeof indexedDB !== "undefined") { void forgetVersions(host); setTimeout(() => void forgetVersions(host), 1000); }
   const edit = editor(tab);
   const ids = new Set<string>();
   edit(HOST_CHAT_LISTS, (v) => {
@@ -414,7 +387,7 @@ const keepOnlyHere = (): Promise<boolean> => within(new Promise<boolean>((done) 
 /** The keys, the copies of the chats, of the hosts' files and of the global records, and what opens the folders saved in Cloud: true when all are
  *  known to be gone (`sure`, as for deleteDb). Records whose they are the person hasn't said yet stay, but at a sign-out,
  *  which has asked about them. */
-const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_COPIES_DB, sure), deleteDb(HOST_FILES_DB, sure), forgetVersions().then(() => true), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_COPIES_DB, sure), deleteDb(HOST_FILES_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */
