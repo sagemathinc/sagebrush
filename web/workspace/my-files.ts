@@ -720,8 +720,9 @@ export class MyFiles {
   private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy } {
     const { ws } = this.h;
     const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
-    // (what a pull wrote here was read from Cloud)
+    // (what a pull wrote here was read from Cloud; what it put together wasn't: that counts once it is read back)
     const write = files.write;
+    files.put = write;
     files.write = async (path, bytes, ...how) => {
       const r = await write(path, bytes, ...how);
       if (r === true) await this.read?.pulled(path, bytes);

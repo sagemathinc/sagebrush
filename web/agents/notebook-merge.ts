@@ -18,7 +18,7 @@ type Cell = { id: string; outputs?: any[]; n?: unknown; ms?: unknown; metadata?:
 export type NotebookText = { fromFile(name: string, text: string): any; toIpynb(doc: any): string };
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b); // (no such field isn't one that is null)
 const markOf = (c: Cell) => (isObj(c.metadata) && isObj(c.metadata.sagebrush) ? c.metadata.sagebrush : {});
 
 /** The cell as its person has it: without what a run left, nor Sagebrush's marks (`hostOutputs`, put on every cell as a
@@ -36,16 +36,17 @@ const wrote = (c?: Cell) => JSON.stringify([c?.outputs ?? [], !!c && markOf(c).f
 type Side = { head: unknown; ids: string[]; by: Map<string, Cell>; place: Map<string, string>; ended?: ReadonlySet<string> };
 /** Whether cell `id` was run in `x` since `b`: another output; another count, but for one that is only the cell's place
  *  (a reactive notebook numbers its cells so, run or not); another time; or other code with a time (another
- *  program that edits a cell leaves the time there: taken for a run, as it may be one). */
-function ran(b: Side, x: Side, id: string): boolean {
+ *  program that edits a cell leaves the time there: taken for a run, as it may be one). `runs`: a count is the cell's
+ *  place only where it was that before too. */
+function ran(b: Side, x: Side, id: string, runs = false): boolean {
   const c = x.by.get(id), was = b.by.get(id);
   if (!c) return false;
-  return wrote(c) !== wrote(was) || (count(c) !== count(was) && count(c) !== x.place.get(id)) || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code)) || !!x.ended?.has(id);
+  return wrote(c) !== wrote(was) || (count(c) !== count(was) && count(c) !== x.place.get(id)) || (runs && count(c) !== count(was) && count(was) !== b.place.get(id)) || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code)) || !!x.ended?.has(id);
 }
 const ASK = Symbol("the person chooses");
 /** Cell `id` as both sides leave it (undefined: gone). */
 function one(b: Side, m: Side, t: Side, id: string, own: boolean, runs: boolean): Cell | undefined | typeof ASK {
-  const [was, mine, there] = [b, m, t].map((x) => x.by.get(id)), ranHere = ran(b, m, id), ranThere = ran(b, t, id);
+  const [was, mine, there] = [b, m, t].map((x) => x.by.get(id)), ranHere = ran(b, m, id, runs), ranThere = ran(b, t, id, runs);
   const edited = (c?: Cell) => (c && was ? words(c) !== words(was) : c !== was);
   const here = ranHere || edited(mine), elsewhere = ranThere || edited(there);
   if (!here && !elsewhere) return count(mine) === count(was) ? there : mine;
@@ -58,14 +59,16 @@ function one(b: Side, m: Side, t: Side, id: string, own: boolean, runs: boolean)
   return !ranHere ? there : own || runs ? mine : ASK;
 }
 /** The notebook's own fields: each the side's that changed it, as deep as they are objects. The seed of its random
- *  numbers, which each page makes at its first run, is the file's. */
-function fields(b: unknown, m: unknown, t: unknown, at = ""): unknown {
+ *  numbers, which each page makes at its first run, is the file's (`runs`: one of the two, the same whichever side is
+ *  `mine`, as is all of this). */
+function fields(b: unknown, m: unknown, t: unknown, runs: boolean, at = ""): unknown {
   if (same(m, t) || same(t, b)) return m;
-  if (same(m, b) || at === "/metadata/sagebrush/seed") return t;
+  if (same(m, b)) return t;
+  if (at === "/metadata/sagebrush/seed") return runs && JSON.stringify(m ?? null) < JSON.stringify(t ?? null) ? m : t;
   if (!isObj(m) || !isObj(t)) return ASK;
   const out: Record<string, unknown> = {};
-  for (const k of new Set([...Object.keys(t), ...Object.keys(m)])) {
-    const of = (x: unknown) => (isObj(x) && Object.hasOwn(x, k) ? x[k] : undefined), v = fields(of(b), of(m), of(t), `${at}/${k}`);
+  for (const k of new Set([...Object.keys(isObj(b) ? b : {}), ...[...Object.keys(t), ...Object.keys(m)].sort()])) {
+    const of = (x: unknown) => (isObj(x) && Object.hasOwn(x, k) ? x[k] : undefined), v = fields(of(b), of(m), of(t), runs, `${at}/${k}`);
     if (v === ASK) return ASK;
     if (v !== undefined) Object.defineProperty(out, k, { value: v, writable: true, enumerable: true, configurable: true });
   }
@@ -85,13 +88,13 @@ export function mergeNotebookText(mod: NotebookText, name: string, base: string,
       return { head, ids: cells.map((c) => c.id), by: new Map(cells.map((c) => [c.id, c])), place: new Map(cells.filter((c) => (c.type ?? "code") === "code").map((c, i) => [c.id, String(i + 1)])) };
     });
     if (own) M.ended = ended;
-    const head = fields(B.head, M.head, T.head);
+    const head = fields(B.head, M.head, T.head, runs);
     if (head === ASK) return null;
     if (runs && B.ids.length && [M, T].some((x) => !B.ids.some((id) => x.by.has(id)))) return null;
     const cells = new Map<string, Cell>();
     let ranHere = false, ranThere = false;
     for (const id of new Set([...B.ids, ...M.ids, ...T.ids])) {
-      const c = one(B, M, T, id, own, runs), here = ran(B, M, id), there = ran(B, T, id);
+      const c = one(B, M, T, id, own, runs), here = ran(B, M, id, runs), there = ran(B, T, id, runs);
       if (c === ASK) return null;
       if (!c) continue;
       cells.set(id, c);

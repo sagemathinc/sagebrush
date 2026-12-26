@@ -72,6 +72,8 @@ export interface Files {
   /** false if what's there isn't `expect`; "unread": these bytes can't be shown here (a document of a later format, say):
    *  nothing was written, and they stay the volume's only. A new file is made as `ident`, where that is given */
   write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread">;
+  /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together. Without it: `write` */
+  put?(path: string, bytes: Bytes, expect: string): Promise<boolean | "unread">;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
@@ -385,10 +387,10 @@ class Journal {
     this.moved(base, true);
     this.overtaken = false;
   }
-  /** the lines still to be written, as an attempt ends without its base */
-  flush() {
-    if (this.late.size === 0) return;
-    try { this.add(""); } catch {} // (overtaken: open sees to it)
+  /** the lines still to be written, as an attempt ends without its base; false: they aren't */
+  flush(): boolean {
+    if (this.late.size === 0) return true;
+    try { return !this.add(""); } catch { return false; } // (overtaken: open sees to it)
   }
   /** changes about to be made, each of a path that has one of `from` to `next`: written down together, for `change` (or
    *  `settle`); `ident`, what a new file at p would be made as */
@@ -706,6 +708,18 @@ export type VolumeOptions = {
   merge?: (path: string, base: Bytes, mine: Bytes, theirs: Bytes) => Bytes | null;
 };
 
+/** A file put together with the volume's version `sha`, of `snapshot`. `is`: what it is once written, noted before that; left
+ *  out once it is known to be written. */
+type Joined = { sha: string; snapshot: string; is?: string };
+/** (a state no file has) */
+const UNKNOWN = "?";
+
+/** What the volume no longer keeps: null. Any other failure ends this sync, to be tried again. */
+const noLonger = (e: unknown): null => {
+  if ((e instanceof CloudError && (e.status === 404 || e.status === 410)) || (e instanceof CoreError && e.kind === "MissingBlob")) return null;
+  throw e;
+};
+
 export class VolumeSync {
   readonly vid: string;
   private readonly o: VolumeOptions;
@@ -912,20 +926,26 @@ export class VolumeSync {
     then(b);
   }
 
-  /** What was put together here since `b` was kept (VolumeOptions.merge), and with which version of the volume's; `p` added.
-   *  It says nothing beside another base. (A store that refuses it: the next sync starts from the base's version) */
-  private joined(b: Base | null, p?: string, now?: { sha: string; snapshot: string }): Record<string, { sha: string; snapshot: string }> {
-    const key = this.baseKey() + ":joined", at = b?.snapshot ?? null;
-    const files: Record<string, { sha: string; snapshot: string }> = Object.create(null);
+  /** What was put together here since `b` was kept (VolumeOptions.merge), and with which version of the volume's. It says
+   *  nothing beside another base. */
+  private joined(b: Base | null): Record<string, Joined> {
+    const at = b?.snapshot ?? null, files: Record<string, Joined> = Object.create(null);
     try {
-      const kept = JSON.parse(this.store.get(key) || "null");
+      const kept = JSON.parse(this.store.get(this.baseKey() + ":joined") || "null");
       if (kept && at !== null && kept.base === at) Object.assign(files, kept.files);
     } catch {}
-    if (p !== undefined && now && at !== null) {
-      files[p] = now;
-      try { this.store.set(key, JSON.stringify({ base: at, files })); } catch {}
-    }
     return files;
+  }
+  /** …with `p`. False: the store refuses it. */
+  private join(b: Base | null, p: string, now: Joined): boolean {
+    if (!b?.snapshot) return false;
+    try { this.store.set(this.baseKey() + ":joined", JSON.stringify({ base: b.snapshot, files: { ...this.joined(b), [p]: now } })); return true; } catch { return false; }
+  }
+  /** The file at `p` was put together with `j`'s version: that one is what both sides have of it from here on. (The journal
+   *  first: with the note as it is before, a page closed in between finds the file as `j.is`, or keeps both) */
+  private isJoined(b: Base | null, p: string, { sha, snapshot }: Joined) {
+    this.journal.settle(p, [sha]);
+    if (this.journal.flush()) this.join(b, p, { sha, snapshot });
   }
 
   /** The conflict copies kept beside the base, `more` added and `less` taken out. (A store that refuses it: this page still
@@ -1038,9 +1058,6 @@ export class VolumeSync {
     const seen = seenIn(base);
     if (seen && (headSnap ? !(await this.follows(headSnap, seen.snapshot, seen.time)) : !base!.snapshot)) throw new Error("Cloud gave an older version of these files than this device has seen, so nothing was changed here");
     const baseFiles: Record<string, string> = base?.files ?? Object.create(null);
-    // (what an attempt cut short put together with a later version than the base's: that one is what both sides have of it)
-    const joined = this.joined(base);
-    for (const p in joined) if (p in baseFiles) baseFiles[p] = joined[p].sha; else delete joined[p];
     const owed: Record<string, string | string[]> = Object.assign(Object.create(null), base?.owed);
     // (what p may have here without the person having changed it)
     const known = (p: string): States => journal.did.get(p) ?? [baseFiles[p] ?? owed[p] ?? null].flat();
@@ -1049,6 +1066,23 @@ export class VolumeSync {
     // (another tab on this folder may have changed it since the base was read: its lines are known from here. A base it kept
     // meanwhile starts this again at the first change made here, or at the base kept below)
     journal.look();
+    // (what an attempt cut short put together with a later version than the base's: that one is what both sides have of it,
+    //  where the file is known to have been written. Else what the person started from isn't known: whatever is there, but
+    //  for that version itself, is their change, and never put together with another)
+    const joined = this.joined(base);
+    for (const p in joined) {
+      const j = joined[p], now = local.get(p);
+      if (!(p in baseFiles)) { delete joined[p]; continue; }
+      if (j.is !== undefined && now !== j.is && now !== j.sha) {
+        delete joined[p];
+        journal.settle(p, [UNKNOWN, j.sha], []);
+        continue;
+      }
+      baseFiles[p] = j.sha;
+      if (j.is !== undefined) this.isJoined(base, p, j);
+    }
+    /** where a pull cut short may have written another version than the one both had: what the person changed isn't known */
+    const unsure = new Set([...journal.did].filter(([p, was]) => was.length !== 1 || was[0] !== baseFiles[p]).map(([p]) => p));
     const away = new Set(base?.away);
     // (whether something here that isn't synced, or isn't downloaded, has p's name or is in the way of it)
     const as = (p: string) => this.files.listed?.(p) ?? p;
@@ -1311,18 +1345,15 @@ export class VolumeSync {
         }
       };
       const merged = new Map<string, string>();
-      // (what the volume no longer has; any other failure ends this sync, to be tried again)
-      const lost = (e: unknown) => { if (e instanceof CloudError && (e.status === 404 || e.status === 410)) return null; throw e; };
       /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one; null: not to be had. */
       const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<Bytes | null> => {
         const was = baseFiles[p];
-        // (what both were made from has to be sure: not where a pull cut short may have written another version here, but
-        //  for the one the volume has: what is in both sides alike is once in the two together)
-        const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(lost) : baseSnap;
-        if (!this.o.merge || !from || !was || known(p).some((x) => x !== was && x !== sha) || (await this.files.foreign?.(p))) return null;
+        // (what both were made from has to be sure)
+        const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(noLonger) : baseSnap;
+        if (!this.o.merge || !from || !was || unsure.has(p) || journal.elsewhere(p).length > 0 || (await this.files.foreign?.(p))) return null;
         const mine = await this.files.read(p);
         if ((await sha256(mine)) !== now) return null;
-        const base = await repo.read(from, p, this.fetch).catch(lost);
+        const base = await repo.read(from, p, this.fetch).catch(noLonger);
         return base && (await sha256(base)) === was ? this.o.merge(p, base, mine, theirs) : null;
       };
       const readAhead = async (from: number) => {
@@ -1395,17 +1426,16 @@ export class VolumeSync {
             continue;
           }
           // (changed on both sides, or here since it was listed: the two put together, if that is plain. Written as an edit of
-          //  the person's is, and what it was put together with is noted: were this sync cut short, the next one starts from
-          //  there, so nothing deleted here meanwhile is back)
+          //  the person's is, and what it is put together with is noted before and after: were this sync cut short, the next
+          //  one starts from there, or keeps both, so nothing deleted here meanwhile is back)
           if (now !== null && !known(p).includes(now)) {
-            const both = await bothOf(p, now, bytes, sha);
-            if (both) {
-              const is = await sha256(both), put = await this.files.write(p, both, now);
+            const both = await bothOf(p, now, bytes, sha), is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
+            if (both && is && this.join(base, p, { ...note, is })) {
+              const put = await (is !== sha && this.files.put ? this.files.put(p, both, now) : this.files.write(p, both, now));
               if (!put) continue;
               // (what the volume has, if nothing of ours is left to send)
               if (put === true) {
-                this.joined(base, p, { sha, snapshot: head.snapshot! });
-                journal.settle(p, [sha]);
+                this.isJoined(base, p, note);
                 if (is !== sha) merged.set(p, is);
                 break;
               }
