@@ -677,6 +677,25 @@ try {
     await make("/drag.txt", "another"); await undo();
     ok("SF-drag-undo-taken", (await said("/Not undone: drag\\.txt is there again/")) && (await settled(["another", "mine"], "/drag.txt", "/into/drag.txt")), "…another file at its name since: said, both left", [await toastText(), await state("/drag.txt", "/into/drag.txt")]);
   });
+  await part("SF-move-mixed", async () => {
+    // (a file and a folder cut together: both said, and one Undo for both)
+    await make("/mixed.txt", "mixed"); await ev(`(async () => { for (const d of ['/mixed', '/mixed-to']) await ${REG}["mk" + "dir"](d); return true; })()`); await make("/mixed/in.txt", "in");
+    for (const p of ["/mixed.txt", "/mixed", "/mixed-to"]) await rowSoon(p);
+    await click(row("/mixed")); await ctrlClick(row("/mixed.txt"));
+    await press(...CUT); await focused(row("/mixed-to")); await press(...PASTE);
+    const told = await said("/Moved 1 file and 1 folder to mixed-to/"), paths = ["/mixed.txt", "/mixed/in.txt", "/mixed-to/mixed.txt", "/mixed-to/mixed/in.txt"], words = await toastText();
+    const there = await settled([null, null, "mixed", "in"], ...paths).catch(notYet), has = await ev(`!!${UNDO}`);
+    if (has) await undo();
+    ok("SF-move-mixed", told && there && has && (await settled(["mixed", "in", null, null], ...paths).catch(notYet)), "a file and a folder moved together: both said, and Undo puts both back", [words, there, has, await toastText()]);
+  });
+  await far("SF-undo-shown", ["/qmove.txt", "/qinto/x.txt"], {}, async () => {
+    // (Undo before the machine has listed the folder without the file: what came back is shown at once)
+    await ev(`(() => { const S = ${m}; let held = false; S.waits = true; S.listHook = async (d, now) => { if (d === "/" && !held && S.calls.some(([w, a]) => w === "rename" && a === "/qmove.txt")) { held = true; while (S.waits) await new Promise((r) => setTimeout(r, 30)); } return now(); }; return true; })()`);
+    await focused(row("/qmove.txt", M)); await press(...CUT); await focused(row("/qinto", M)); await press(...PASTE);
+    await said("/Moved qmove\\.txt to qinto/"); await until(`!${row("/qmove.txt", M)}`, 5000);
+    await undo(); await said("/Moved qmove\\.txt back/"); await ev(`(${m}.waits = false, true)`);
+    ok("SF-undo-shown", await soon(`!!${row("/qmove.txt", M)}`, 3000), "a move undone: the file is shown where it was, at once", await ev(`[...document.querySelectorAll('#side-files-body .ft-row')].map((r) => r.dataset.path).filter((p) => /q/.test(p))`));
+  });
   await part("SF-drag-lost", async () => {
     // (a drag whose dragend never came, then files from the desktop dropped)
     await make("/lost.txt", "lost"); await ev(`${REG}["mk" + "dir"]('/target').then(() => true)`);

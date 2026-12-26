@@ -202,11 +202,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   }
   // (a .space.json, where this build and host offer the 3D view)
   if (__SB_SPACE__ && a.path && workspace && spaceOffered() && /\.space\.json$/i.test(a.path)) {
-    const ws = workspace;
+    const ws = workspace, bh = browserHead(a.path);
     mountSpaceView(h, {
       readUpTo: (p, max) => ws.readUpTo(p, max), write: (p, text, o) => ws.write(p, text, o),
       watch: (p, changed) => ws.watch((c) => { if (c.ops.some((o) => o.path === p || o.to === p)) changed(); }),
-    }, a.path, browserHead(a.path));
+    }, a.path, bh, (to) => bh?.moved(to, placeAddress(locations().find((l) => l.id === "browser")!, to)));
     keepFocus();
     return;
   }

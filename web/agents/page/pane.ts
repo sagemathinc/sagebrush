@@ -51,8 +51,9 @@ export type Host = {
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */
   dispose?: () => Promise<void>;
-  /** Its file is about to be renamed or moved: everything typed written first, and no write of it left on its way. */
-  settle?: () => Promise<void>;
+  /** Its file is about to be renamed or moved (`to`: its path then, in the same place): everything typed written first,
+   *  and no write of it left on its way; rejects, saying why, where something of it would be lost. */
+  settle?: (to?: string) => Promise<void>;
   /** …and it wasn't, after all: written in again. */
   stay?: () => void;
   /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its

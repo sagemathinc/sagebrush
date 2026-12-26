@@ -39,7 +39,7 @@ export interface TreeHooks {
    *  click replaces it, as VS Code has it); `pin`: a double click, a normal tab */
   open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean }): void;
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
-  moving?(a: TreeAddr): Promise<(() => void) | undefined>;
+  moving?(a: TreeAddr, to: TreeAddr): Promise<(() => void) | undefined>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
@@ -646,7 +646,7 @@ export function createFiles(hooks: TreeHooks) {
   const TYPING = "input.ft-input:not(.done)";
   /** A file or folder moved by `f`: what's open of it saved first, and its tabs follow it; not moved: as before. */
   const followed = async (was: TreeAddr, now: TreeAddr, f: () => Promise<unknown>) => {
-    const back = await hooks.moving?.(was);
+    const back = await hooks.moving?.(was, now);
     try { await f(); } catch (e) { back?.(); throw e; }
     hooks.moved?.(was, now);
   };
@@ -1447,7 +1447,7 @@ export function createFiles(hooks: TreeHooks) {
       for (const { it, e } of now) if (e) Object.assign(it, { size: e.size, ...(e.id !== undefined ? { id: e.id } : {}) });
       items = now.map((x) => x.it);
     }
-    let files = 0, folders = 0, bytes = 0, missing = 0, left = "";
+    let files = 0, folders = 0, bytes = 0, missing = 0, stayed = 0, left = ""; // (`stayed`: there already)
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
     // (what was moved within its place, for Undo: by its new id, where the place says one)
@@ -1482,7 +1482,7 @@ export function createFiles(hooks: TreeHooks) {
         const src = live(it.place);
         if (!src) throw new Error(`${labelOf(it.place)} is offline`);
         if (it.place === target.place && (dir === it.path || dir.startsWith(it.path + "/"))) throw new Error(`${baseOf(it.path)} can't go into itself`);
-        if (cut && it.place === target.place && parentOf(it.path) === dir) { went.push(it); continue; }
+        if (cut && it.place === target.place && parentOf(it.path) === dir) { went.push(it); stayed++; continue; }
         // (the one that was cut, copied or dragged, not another at its name since)
         if (it.id !== undefined && src.still && !(await src.still(it.path, it.id))) throw new Error(`${baseOf(it.path)} was moved or replaced meanwhile`);
         // (cancelled: nothing after the one it was on; the others stay where they are)
@@ -1530,8 +1530,9 @@ export function createFiles(hooks: TreeHooks) {
         making = null; went.push(it);
         void load(it.place, parentOf(it.path));
       }
-      const n = files || folders, what = n && items.length === 1 ? baseOf(items[0].path) : n ? `${n.toLocaleString("en")} ${files ? "file" : "folder"}${n === 1 ? "" : "s"}` : "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${stays}`, { ms: missing || back.length || stays ? 8000 : 4000, near: true, undo: back.length && back.length === n ? () => unmove(dstIo, back) : undefined });
+      const some = (n: number, of: string) => (n ? [`${n.toLocaleString("en")} ${of}${n === 1 ? "" : "s"}`] : []);
+      const n = files + folders, what = n && items.length === 1 ? baseOf(items[0].path) : [...some(files, "file"), ...some(folders, "folder")].join(" and ") || "nothing";
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${stays}`, { ms: missing || back.length || stays ? 8000 : 4000, near: true, undo: back.length && back.length === went.length - stayed ? () => unmove(dstIo, back) : undefined });
       unshow(false);
     } catch (e) {
       unshow(true);
@@ -1557,6 +1558,8 @@ export function createFiles(hooks: TreeHooks) {
       for (const it of [...items].reverse()) {
         if (await io.exists(it.from)) throw new Error(`${baseOf(it.from)} is there again`);
         await followed({ place, path: it.to }, { place, path: it.from }, () => move(io, it.to, it.from, it.kind, it.id));
+        // (shown there again at once, whether or not its folder has been listed since it was moved)
+        movingAway.delete(k(place, it.from)); pendingNew.delete(k(place, it.to));
         dirs.add(parentOf(it.from)).add(parentOf(it.to));
       }
       hooks.toast(`Moved ${items.length === 1 ? baseOf(items[0].from) : `${items.length} items`} back`, { ms: 2500, near: true });
