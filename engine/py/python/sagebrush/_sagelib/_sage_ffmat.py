@@ -954,6 +954,16 @@ def _never_meet(R, S):
     return False
 
 
+def _over_series(R, S):
+    """Whether R and S meet in polynomials over a ring of series, or one of
+    them is such a ring (or its fractions)."""
+    names = {type(_numerators(X)).__name__ for X in (R, S)}
+    if "_SeriesPolynomialRing" not in names and names != {"_TowerRing", "SeriesRing_"}:
+        return False
+    import _sage_series_poly
+    return _sage_series_poly.involved(R, S)
+
+
 def _vector_pushout(R, S):
     """The ring in which vectors over R and over S meet (their sum, product
     and cross product lie over it), as Sage's coercion finds it; None when
@@ -973,6 +983,8 @@ def _vector_pushout(R, S):
     """
     if R is S or R == S:
         return R
+    if _over_series(R, S):
+        return _sys.modules["_sage_series_poly"].meeting(R, S)
     import _sage_matrix
     if _sage_matrix._poly_base(R) or _sage_matrix._poly_base(S):
         from _sage_frac import _FractionField
@@ -1278,6 +1290,8 @@ def _meet_ring(R, S):
     R, S = _order_field(R), _order_field(S)
     if R is S or R == S:
         return R
+    if _over_series(R, S):
+        return _sys.modules["_sage_series_poly"].meeting(R, S)
     P = _beside_polynomials(R, S)
     if P is not NotImplemented:
         return P
@@ -1613,7 +1627,7 @@ def _sr_equal(u, v):
     return bool(SR(f(u)) == SR(f(v)))
 
 
-_POLYNOMIAL_RINGS = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "MPolynomialRing_", "_FractionField", "_TowerRing"))
+_POLYNOMIAL_RINGS = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "MPolynomialRing_", "_FractionField", "_TowerRing", "_SeriesPolynomialRing"))
 
 
 def _fractions_equal(P, u, v):
@@ -1627,7 +1641,7 @@ def _degrees_differ(R, S, x, y):
     """Whether two entries of the vectors or matrices x and y, over R and S,
     have different degrees as polynomials: they are then unequal over every
     ring where R and S meet, also one that isn't available."""
-    names = ("Polynomial", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "_TowerPolynomial")
+    names = ("Polynomial", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "_TowerPolynomial", "_SeriesPolynomial")
 
     def deg(e):
         # (0 for a constant and for 0; a fraction's is the same for every form of it)
