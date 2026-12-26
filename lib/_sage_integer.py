@@ -241,12 +241,12 @@ prime_factors = prime_divisors
 
 
 def next_prime(n, proof=None):
-    """The smallest prime greater than n.
+    """The least prime greater than n (proof as in the function next_prime).
 
     EXAMPLES::
 
-        sage: ZZ(100).next_prime(), ZZ(7).next_prime()
-        (101, 11)
+        sage: ZZ(100).next_prime(), ZZ(-7).next_prime()
+        (101, 2)
     """
     return _sa().next_prime(n, proof=proof)
 
@@ -263,12 +263,12 @@ def next_probable_prime(n):
 
 
 def previous_prime(n, proof=None):
-    """The largest prime less than n.
+    """The greatest prime less than n (proof as in the function next_prime).
 
     EXAMPLES::
 
-        sage: ZZ(100).previous_prime(), ZZ(11).previous_prime()
-        (97, 7)
+        sage: ZZ(100).previous_prime(), ZZ(3).previous_prime()
+        (97, 2)
     """
     return _sa().previous_prime(n, proof=proof)
 
@@ -326,18 +326,56 @@ def squarefree_part(n, bound=-1):
     return sa.Integer(part if n > 0 else -part)
 
 
+def _valuation_base(p):
+    """p as a Python int >= 2, or the errors of valuation's second argument."""
+    p = _sa()._the_integer(p)
+    if p < 2:
+        raise ValueError("You can only compute the valuation with respect to a integer larger than 1.")
+    return p
+
+
+def _valuation(n, p):
+    """The largest e with p^e dividing n != 0, for p >= 2."""
+    # (a plain int: the products of a NumPy integer would have its width)
+    n = _b.abs(_b.int.__index__(n))
+    if p == 2:
+        return (n & -n).bit_length() - 1
+    # (by p, p^2, p^4, ... while they divide, then back down through them:
+    # about 2 log2(e) divisions, where one step at a time takes e long ones)
+    powers, e = [p], 0
+    while True:
+        q, r = _b.divmod(n, powers[-1])
+        if r:
+            break
+        n, e = q, e + (1 << len(powers) - 1)
+        if 2 * powers[-1].bit_length() - 1 > n.bit_length():
+            break
+        powers.append(powers[-1] * powers[-1])
+    for i in _b.range(len(powers) - 1, -1, -1):
+        q, r = _b.divmod(n, powers[i])
+        if not r:
+            n, e = q, e + (1 << i)
+    return e
+
+
 def valuation(n, p):
-    """The exponent of the highest power of p that divides n (infinity for n = 0).
+    """The largest e with p^e dividing n, for an integer p >= 2, prime or not.
 
     EXAMPLES::
 
-        sage: ZZ(48).valuation(2), ZZ(48).valuation(3), ZZ(48).valuation(5)
-        (4, 1, 0)
-        sage: ZZ(0).valuation(2)
-        +Infinity
+        sage: ZZ(-162).valuation(3), ZZ(64).valuation(4), ZZ(35).valuation(2), ZZ(0).valuation(2)
+        (4, 3, 0, +Infinity)
+        sage: ZZ(10).valuation(5/2)
+        Traceback (most recent call last):
+        ...
+        TypeError: no conversion of this rational to integer
     """
     sa = _sa()
-    return sa.oo if (sa._valuation_base(p) and n == 0) else sa.valuation(n, p)
+    if not n:
+        # (at any integer p, 1 and -1 too, as Sage)
+        sa._the_integer(p)
+        return sa.oo
+    return sa.Integer(_valuation(n, _valuation_base(p)))
 
 
 # ------------------------------------------------------------------ arithmetic functions
@@ -408,14 +446,20 @@ def binomial(n, k):
 
 
 def factorial(n):
-    """n! = 1 * 2 * ... * n, for n >= 0.
+    """n! for n >= 0.
 
     EXAMPLES::
 
-        sage: ZZ(5).factorial(), ZZ(0).factorial()
-        (120, 1)
+        sage: ZZ(7).factorial(), ZZ(0).factorial()
+        (5040, 1)
+        sage: (2^64).factorial()
+        Traceback (most recent call last):
+        ...
+        OverflowError: argument too large for factorial
     """
-    return _sa().factorial(n)
+    if n >= 1 << 64:
+        raise OverflowError("argument too large for factorial")
+    return _sa()._int_factorial(int(n))
 
 
 # ------------------------------------------------------------------ gcd and modular arithmetic
@@ -546,11 +590,16 @@ def nth_root(n, k, truncate_mode=False):
     k = int(k)
     if k < 1:
         raise ValueError("k=%d must be positive" % k)
+    if k >= 1 << 31:
+        raise OverflowError("the index %d doesn't fit a C int" % k)
     if n < 0 and k % 2 == 0:
         raise ValueError("cannot take even root of negative number")
     a = _b.abs(int(n))
     if a < 2 or k == 1:
         c = a
+    elif k >= a.bit_length():
+        # (1 < a < 2^k; the powers below would be huge)
+        c = 1
     else:
         c = 1 << -(-a.bit_length() // k)
         while True:

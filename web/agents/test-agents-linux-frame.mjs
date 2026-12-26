@@ -21,6 +21,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { plainBox } from "./plain-box.mjs";
 
@@ -64,7 +65,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map(), sessions = new Map();
   let exceptions = [], dialogs = 0;
@@ -75,10 +76,10 @@ try {
     else if (m.method === "Runtime.exceptionThrown" && !m.sessionId) exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
   };
-  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const send = (method, params = {}, sessionId) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); return () => waiting.delete(id); });
   const evalIn = async (sessionId, expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
   const ev = (expression) => evalIn(undefined, expression);
-  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   /** The stand-in frame's own session (another site: its own process, an attached target). */
   const frameSession = async (part = "/linux/frame") => {
     for (let i = 0; i < 200; i++) {
@@ -90,7 +91,7 @@ try {
   };
   let F = null;
   const fe = (expr) => evalIn(F, expr);
-  const fUntil = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fe(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout (frame): " + expr); };
+  const fUntil = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fe(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout (frame): " + expr); };
   const say = async (text) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
@@ -144,7 +145,7 @@ try {
   const grantMsg = first[0], turnMsg = first.find((m) => m.turn);
   ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && first.slice(1, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
   const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
-  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "run_notebook", "run_file", "latex_build"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools and the three run verbs, and their instructions", names);
+  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, the three run verbs and those of the memory and the board, and their instructions", names);
   const T = turnMsg?.turn;
   ok("LF-turn", T && T.agent === "claude" && T.model === "claude-sonnet-5-6" && T.effort === "high" && T.prompt === "hello frame" && /^[\w.-]+$/.test(T.chat), "then the turn: Claude, the chat's model and thinking level, the message", T);
   const chat = T.chat, tid = T.id;
@@ -267,7 +268,7 @@ try {
   r = await call({ chat, actor: "agent:claude-in-browser", name: "edit", args: { path: "browser:/late.ipynb", old_string: "m = 1", new_string: "m = 2", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(r.content?.[0]?.text ?? "")?.[1] } });
   const refused = await ev(`(() => { const P = IDBObjectStore.prototype; [P.put, P.add] = window.__put; return window.__no; })()`);
   const TOLD = `document.querySelector("#log").innerText.split("TimeTravel didn't keep a version of its result").length - 1`;
-  await until(`${TOLD} > 0`, 5000).catch(() => {});
+  await until(`${TOLD} > 0`, 5000).catch(notYet);
   const told = await ev(TOLD);
   ok("LF-missed", refused > 0 && !r.isError && /Edited/.test(r.content[0].text) && told === 1, "a change whose result TimeTravel didn't keep: made, and the person is told in that turn, once", { refused, told, r });
 
@@ -347,6 +348,15 @@ try {
   ok("LF-switch-clear", true, "the switch: the chat's session in the frame forgotten");
   const cx = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => o.text), efforts: [...e.options].map((o) => o.text) }; })()`);
   ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["Default (GPT-5.6 Codex)", "GPT-5.6 Codex"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Default (Medium)", "Low", "Medium", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
+  // (Codex on the person's own computer: a host, and this page has the window that adds one)
+  await ev(`(localStorage.setItem('sb-hosts-preview', '1'), window.__same = 1, document.getElementById('who').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+  await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === 'Codex').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg a.lp-link')`);
+  await ev(`(document.querySelector('.lp-dlg a.lp-link').click(), true)`);
+  await until(`[...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`).catch(notYet);
+  ok("LF-on-computer", await ev(`window.__same === 1 && !document.querySelector('.lp-dlg') && [...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`), "Codex on your computer: the window that adds a host, on this page", await ev(`[location.href, [...document.querySelectorAll('dialog[open] h3')].map((h) => h.textContent)]`));
+  await ev(`(localStorage.removeItem('sb-hosts-preview'), document.querySelector('dialog[open] .sb-close')?.click(), true)`);
   await say("carry on");
   await fUntil(`__f.seen.filter((m) => m.turn).length >= 5`);
   const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[4].turn)`));
@@ -420,7 +430,7 @@ try {
   //  own agent is known once its menus are there)
   const reload = async () => { await ev(`(window.__old = true)`); await send("Page.reload"); await until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#agent-opts:not([hidden]) select')`, 30000); };
   await reload();
-  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 5000);
   await press(".cl-dlg .cl-clear-go");
@@ -433,13 +443,13 @@ try {
   await send("Page.reload");
   await until(`!window.__old && window.__held && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${chatB}"].on')`, 30000);
   await say("/clear");
-  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(() => false), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
+  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(notYet), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
   ok("LF-clear-early", asked && shown.workspace && /forgets this conversation/.test(shown.said), "/clear typed before the page's files are open: the same question, not that there's nothing to clear", shown);
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: early });
   await ev(`(window.__go = true)`);
   if (asked) await ev(`([...document.querySelectorAll('.cl-dlg button')].find((b) => b.textContent === 'Cancel').click(), true)`);
   await reload();
-  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
   await say("after the clear");
   await until(`!!document.querySelector('.lp-panel iframe')`);
   F = await frameSession();
@@ -456,9 +466,9 @@ try {
   await ev(`(window.__same = true, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), true)`);
   await fUntil(`__f.seen.some((m) => m.interrupt)`);
   dialogs = 0;
-  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(() => {});
+  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(notYet);
   let again = false;
-  for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(() => false); }
+  for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(notYet); }
   ok("LF-back-unasked", again && dialogs === 0, "left with an agent at work, then Back: loaded afresh, unasked", { again, dialogs });
   // ---- the classic page: no + menu there, so what else the chat may read is a checkbox by its menus
   ok("LF-next-no-box", await ev(`!document.querySelector('.lp-wide')`), "the next UI has the + for it, no checkbox");

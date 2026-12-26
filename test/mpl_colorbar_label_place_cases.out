@@ -1,0 +1,30 @@
+top 0.1 size 6 | 556 563
+top 0.1 size None | 569 576
+top 0.1 size 16 | 587 594
+top 1 size 6 | 551 558
+top 1 size None | 560 567
+top 1 size 16 | 573 580
+top 10 size 6 | 548 555
+top 10 size None | 556 563
+top 10 size 16 | 566 573
+top 1000 size 6 | 558 565
+top 1000 size None | 574 581
+top 1000 size 16 | 594 601
+top 1e+06 size 6 | 551 558
+top 1e+06 size None | 560 567
+top 1e+06 size 16 | 573 580
+labelpad -5 | 548 554
+labelpad 0 | 555 561
+labelpad 15 | 576 582
+fontsize 8 | 560 564
+fontsize 18 | 563 575
+4x3 inches | 365 372
+no ticks | 529 535
+tick labels given | 631 638
+two lines | 587 594
+turned 90 | 552 558
+turned 45 | 574 580
+minor | 609 615
+math | 563 570
+minor alone | 609 615
+log | 563 570

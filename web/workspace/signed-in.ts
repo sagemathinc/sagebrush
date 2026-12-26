@@ -23,6 +23,8 @@ export const UNREAD_KEY = "sagebrush-signed-in-unread";
  *  what counts; this is for what must know before it's open) */
 const BOUND_KEY = "sagebrush-myfiles-bound";
 const TURNS_KEY = "sagebrush-signed-in-turns", MAX_TURNS = 50;
+/** when the newest answer that counted was asked for, the same account's again included (olderThanKnown) */
+const ASKED_KEY = "sagebrush-signed-in-asked";
 /** One account's (or nobody's, "") time here: `read`, when a page read it; `from`, since when it may have been signed in
  *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
 type Turn = { who: string; read: number; from: number; to: number | null };
@@ -66,16 +68,29 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   const who = account ? await accountHash(account) : "";
   const all = turns(), cur = all.at(-1), now = Date.now();
   readHere = who;
-  if (cur && cur.read > asked) return;
+  if (cur && lastRead(now) > asked) return;
   if (!cur || cur.who !== who || signedInHere() !== who) {
-    if (cur && cur.to === null) cur.to = now;
+    if (cur && cur.to === null) cur.to = Math.max(now, cur.read);
     all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });
     put(TURNS_KEY, JSON.stringify(all.slice(-MAX_TURNS)));
     put(SIGNED_IN_KEY, who);
     if (typeof dispatchEvent === "function") dispatchEvent(new Event(SIGNED_IN_EVENT));
   }
+  if (asked > lastAsked(now)) put(ASKED_KEY, String(asked));
   answered(asked);
 }
+/** A time kept here that is later than now is from before the clock was set back: it makes no answer out of date. */
+const past = (t: number, now: number): number => (t <= now ? t : 0);
+const lastRead = (now = Date.now()): number => past(turns().at(-1)?.read ?? 0, now);
+const lastAsked = (now = Date.now()): number => past(Number(get(ASKED_KEY)), now);
+/** Whether who is signed in here has been read anew since `asked`: an answer to what was asked then is out of date. */
+export const olderThanKnown = (asked: number): boolean => Math.max(lastRead(), lastAsked()) > asked;
+/** Whether an answer to what was asked at `asked` is out of date and says something else than what is known now: nothing
+ *  may go by it. (Asked before it's written, which makes it the newest.) */
+export const outdated = async (account: string | null, asked: number): Promise<boolean> => {
+  const who = account ? await accountHash(account) : "";
+  return olderThanKnown(asked) && signedInHere() !== who;
+};
 /** Cloud answered as the account `who` to what was asked at `asked`: it is still the one signed in. Whether that decided
  *  anything. */
 export function accountStill(who: string, asked: number): boolean {

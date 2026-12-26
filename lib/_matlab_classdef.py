@@ -5,7 +5,8 @@ file, or the first call of a built-in only objects have (properties, methods, is
 
 What a class file uses that Sagebrush doesn't do yet is refused when the class loads, with a clear error, never
 ignored: superclasses (handle classes and inheritance), events, enumerations, property validation, Dependent and
-Abstract members, property get and set methods, and overloaded indexing (subsref, subsasgn, subsindex).
+Abstract members, property get and set methods, and overloaded indexing: a class with a method subsindex when it is
+loaded, one with subsref or subsasgn where MATLAB would call the method (guard).
 """
 
 import os as _os
@@ -18,7 +19,7 @@ class ClassDef:
     """a class: its name, its properties in order with their attributes, their defaults (evaluated once, when the
     class is first used), its constants, its methods by name (with their attributes), and its constructor"""
     __slots__ = ("name", "file", "props", "attrs", "defaults", "dvals", "consts", "cvals", "methods", "ctor_fn",
-                 "ctor", "folder_methods")
+                 "ctor", "folder_methods", "indexing")
 
     def __init__(self, name, file):
         self.name = name
@@ -33,10 +34,31 @@ class ClassDef:
         self.ctor_fn = None
         self.ctor = None
         self.folder_methods = set()
+        self.indexing = set()    # which of subsref and subsasgn it has
 
 
 _CLASSES = {}
 _STACK = []   # objects being constructed, innermost last (_m.cd_self)
+
+
+def not_one(vals, kind):
+    """the error of _m.cs_one: no value, or a list of several, which is MATLAB's error, as its comma-separated-lists page
+    words it for a brace list, not the list's first value"""
+    if not vals:
+        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
+    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
+               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+
+
+def field_one(obj, name, ctx):
+    """obj.name where only one value is allowed: a field of a struct array, or a property of an object array, is a
+    comma-separated list, one value an element; a method of an object array is called once, with the array (ctx: the class
+    whose method asks, with that class's access)"""
+    if type(obj) is _m.Struct or type(obj) is _m.HandleArr:
+        return _m.cs_one(_m.field_cs(obj, name), "dot")
+    if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+        return _m.cs_one(_m.field_cs(obj, name, ctx), "dot")
+    return _m.cfield(obj, name, ctx)
 
 
 def _attr(attrs, *names):
@@ -96,22 +118,75 @@ def define(meta, methods, defaults):
         if mname == name:
             cd.ctor_fn = fn
             continue
-        if mname in _INDEXING:
-            _refuse(name, "overloaded indexing (the method %s)" % mname)
+        _note_indexing(cd, mname)
         cd.methods[mname] = (fn, attrs, _true(attrs, "Static"))
     sig_attrs = {s["name"]: s["attrs"] for s in meta["sigs"]}
     for s in meta["sigs"]:
         if _true(s["attrs"], "Abstract"):
             _refuse(name, "Abstract methods")
-        if s["name"] in _INDEXING:
-            _refuse(name, "overloaded indexing (the method %s)" % s["name"])
+        _note_indexing(cd, s["name"])
     _PENDING.append((cd, sig_attrs))
     return cd
 
 
 _PENDING = []
-# (methods that would change what obj(k), obj{k}, obj.name and x(obj) mean)
-_INDEXING = ("subsref", "subsasgn", "subsindex")
+
+
+def _note_indexing(cd, mname):
+    """a method called mname: one that would change what obj(k), obj{k} and obj.name mean is noted, for guard; one that
+    would change what x(obj) means is refused"""
+    if mname == "subsindex":
+        _refuse(cd.name, "overloaded indexing (the method subsindex)")
+    if mname == "subsref" or mname == "subsasgn":
+        cd.indexing.add(mname)
+
+
+def guard(cd, mname, ctx=None):
+    """refuses indexing an object of class cd where MATLAB would call the class's own subsref or subsasgn (mname). In
+    the class's own methods (ctx, the class whose method the code is in) indexing is the built-in one; a helper
+    function in a method's file (ctx "Name>", src/matlab.ts) is no method"""
+    if mname in cd.indexing and ctx != cd.name:
+        _refuse(cd.name, "overloaded indexing (the method %s)" % mname)
+
+
+# (built-ins that pick an object array's elements one by one; whether MATLAB's do it with the class's subsref isn't known,
+# so they are refused for such a class; repelem too, by itself. reshape, permute, transposes and concatenation index nothing)
+_PICKING = ("repmat", "flip", "fliplr", "flipud", "rot90", "circshift", "num2cell")
+_WATCHED = set()
+
+
+def _watch(b):
+    """makes the built-in b refuse an object whose class has its own subsref; done when the first such class is loaded"""
+    if b in _WATCHED:
+        return
+    _WATCHED.add(b)
+    f = b.f
+
+    def checked(nargout, *args):
+        for a in args:
+            if type(a) is Obj or type(a) is ObjArr:
+                guard(a.cls, "subsref")
+        return f(nargout, *args)
+    b.f = checked
+
+
+def _outside(ctx, cd):
+    """whether code of context ctx is outside class cd, without its access: neither a method nor a helper in its file"""
+    return ctx != cd.name and ctx != cd.name + ">"
+
+
+def one_base(arr, ctx=None):
+    """refuses arr.name as the base of a further index, for an array of other than one object"""
+    guard(arr.cls, "subsref", ctx)
+    _m._one_base(len(arr.a), "f")
+
+
+def paren(obj, args, nargout, ctx):
+    """obj(args) in a method of class ctx, which has indexing methods of its own"""
+    if (type(obj) is Obj or type(obj) is ObjArr) and obj.cls.name == ctx:
+        r = _m.index(obj, args, True)
+        return [r] + [NOVAL] * (nargout - 1) if nargout > 1 else r
+    return _m.paren(obj, args, nargout)
 
 
 def overload(name, vals, ctx):
@@ -151,8 +226,7 @@ def load(name, path, body, function_file):
             if fn is None:
                 continue
             attrs = sig_attrs.get(mname, {})
-            if mname in _INDEXING:
-                _refuse(name, "overloaded indexing (the method %s)" % mname)
+            _note_indexing(cd, mname)
             if mname not in cd.methods:
                 cd.methods[mname] = (fn, attrs, _true(attrs, "Static"))
                 cd.folder_methods.add(mname)
@@ -168,6 +242,9 @@ def load(name, path, body, function_file):
         if not static:
             _m._CDM[mname] = True
     _m._CD_GEN[0] += 1
+    if "subsref" in cd.indexing:
+        for n in _PICKING:
+            _watch(_m._B[n])
     return cd.ctor
 
 
@@ -220,18 +297,19 @@ def _bound(fn, obj, name):
 
 
 def _check_get(cd, name, ctx):
-    if _get_access(cd, name) != "public" and ctx != cd.name:
+    if _get_access(cd, name) != "public" and _outside(ctx, cd):
         raise _err("No public property '%s' for class '%s'." % (name, cd.name), "MATLAB:class:GetProhibited")
 
 
 def _check_method(cd, name, attrs, ctx):
-    if (_attr(attrs, "Access") or "public") != "public" and ctx != cd.name:
+    if (_attr(attrs, "Access") or "public") != "public" and _outside(ctx, cd):
         raise _err("Cannot access method '%s' in class '%s'." % (name, cd.name), "MATLAB:class:MethodRestricted")
 
 
 def get(obj, name, ctx, call):
     """obj.name: a property's value, or a method, called (call) or as a callable, with the access of class ctx"""
     cd = obj.cls
+    guard(cd, "subsref", ctx)
     if name in obj.props:
         _check_get(cd, name, ctx)
         return obj.props[name]
@@ -250,14 +328,21 @@ def get(obj, name, ctx, call):
 
 
 def default_object(cd):
-    """an object the class's constructor makes with no arguments: a grown array's gap, as MATLAB fills it"""
-    return _construct(cd, ())
+    """an object the class's constructor makes with no arguments: a grown array's gap, as MATLAB fills it. What it
+    runs is not in the class whose method assigns"""
+    old = _m._CD_CTX[:]
+    _m._CD_CTX[:] = [None, False]
+    try:
+        return _construct(cd, ())
+    finally:
+        _m._CD_CTX[:] = old
 
 
 def get_array(arr, name, ctx, call):
     """arr.name for an array of objects: a property's values, the first as one value (all of them as arr.name in a
     comma-separated list, _m.field_cs); a method called with the array"""
     cd = arr.cls
+    guard(cd, "subsref", ctx)
     if name in cd.props or name in cd.consts:
         if not arr.a:
             raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
@@ -302,6 +387,7 @@ def set_member(obj, name, path, i, v, ctx, making=False):
     """obj.name = v (or deeper: obj.name.x = v, obj.name(k) = v), with the access of class ctx (making: written in its
     constructor)"""
     cd = obj.cls
+    guard(cd, "subsasgn", ctx)
     if name not in obj.props:
         if name in cd.consts:
             raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
@@ -309,7 +395,7 @@ def set_member(obj, name, path, i, v, ctx, making=False):
         raise _err("Unrecognized property '%s' for class '%s'." % (name, cd.name), "MATLAB:noPublicFieldForClass")
     acc = _set_access(cd, name)
     # (SetAccess = immutable: set by the constructor's own statements alone, not by a method it calls)
-    if acc != "public" and ctx != cd.name or acc == "immutable" and not making:
+    if acc != "public" and _outside(ctx, cd) or acc == "immutable" and not making:
         raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                    "MATLAB:class:SetProhibited")
     if i == len(path) - 1:

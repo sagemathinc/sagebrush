@@ -28,7 +28,7 @@
 //     and after a restart (msgOf); what no line says is in waiting.json (log.ts).
 //   - Removing a conversation stops its agent and moves its folder aside (.removed/), never deleting it outright.
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver, type ClaudeOptions } from "../agents/claude.ts";
 import { CLAUDE_MODELS, claudeLine, claudeModel } from "../agents/claude-models.ts";
@@ -42,6 +42,7 @@ import { agentName, type ChatAgent } from "../agents/programs.ts";
 import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driver.ts";
 import type { Account, Emit, Ended, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
+import { filesIn, openFolder } from "../state-file.ts";
 import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
@@ -98,6 +99,10 @@ export class TurnOver extends Error { constructor() { super("the turn it was for
 
 /** a question's text in the list, at most */
 const LIST_ASK = 300;
+/** What a chat without a title is called by: the first line of what was written that has words, cut to so many characters. */
+const NAME = 48;
+const firstLine = (text: string) => (text.split("\n").find((x) => x.trim()) ?? "").trim();
+const firstWords = (line: string) => [...line].slice(0, NAME).join("");
 const cut = (s: string, max: number) => { const c = [...s]; return c.length > max ? c.slice(0, max - 1).join("") + "…" : s; };
 /** the events of a turn that may come before its agent has its message (an error may too: not in the set) */
 const BEGUN = new Set(["turn_started", "turn_info", "model_prep"]);
@@ -154,6 +159,10 @@ export class Chats {
   private owed = new Map<string, Record<string, unknown>[]>();
   /** the event being written is a receipt whose questions were seen to when it was owed */
   private applied = false;
+  /** what each conversation without a title is called by: the first of the person's messages that was taken and stands (not
+   *  one refused, dropped or taken back, nor an answer), and its words; null: none yet. Read from its log when first asked
+   *  for and kept only here, so a message that goes takes its words with it */
+  private names = new Map<string, { id: string; line: string } | null>();
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
   private turnOpts = new Map<string, { model?: string; effort?: string; mode?: string; folder?: string }>();
   /** what each conversation's agent waits for the person to allow, in the order asked: only here, never on disk (its
@@ -164,7 +173,7 @@ export class Chats {
   readonly openModels: OpenModelDriver | null;
 
   constructor(private o: ChatsOptions) {
-    mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+    openFolder(o.dir, o.log);
     const meta = (chat: string) => this.logs.get(chat)?.meta;
     this.claude = new ClaudeDriver({
       ...o.claude,
@@ -184,7 +193,7 @@ export class Chats {
       temps: () => o.folders?.temps() ?? { slashTmp: false, tmpdir: false },
     });
     this.openModels = o.open ? new OpenModelDriver({ ...o.open, dir: (chat) => join(o.dir, chat), opts: (chat) => this.optsOf(chat) }) : null;
-    for (const name of readdirSync(o.dir)) {
+    for (const name of filesIn(o.dir)) {
       if (!CHAT_ID_RE.test(name)) continue;
       try { this.open(new ConversationLog(join(o.dir, name))); }
       catch (e) { o.log?.(`[chats] ${name}: not opened: ${(e as Error).message}`); }
@@ -304,6 +313,7 @@ export class Chats {
     // (what it says is so now, whenever it can be written: nothing else is written before it, so a restart reads the same)
     this.questions.get(l.meta.id)?.apply({ t: Date.now(), method: "chat.receipt", params: r });
     this.owe(l, r);
+    if (r.state === "dropped" && this.names.get(l.meta.id)?.id === r.id) this.names.delete(l.meta.id);
   }
   private owe(l: ConversationLog, r: Record<string, unknown>) {
     const o = this.owed.get(l.meta.id) ?? [];
@@ -413,7 +423,7 @@ export class Chats {
   /** A new conversation, on `agent`. `key`: its maker's own name for it: asked again with the same one (its answer was
    *  lost on the way), it's the one already made. */
   create(agent: ChatAgent, title = "", key?: string): ChatMeta {
-    if (key) for (const l of this.logs.values()) if (l.meta.key === key) return shown(l.meta);
+    if (key) for (const l of this.logs.values()) if (l.meta.key === key) return this.shown(l);
     if (agent === "open" && !this.openModels) throw new Error("this host has no open models");
     if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
     let id: string;
@@ -425,13 +435,41 @@ export class Chats {
     return shown(meta);
   }
 
+  /** What a conversation is called: its title, or, given none, the first words its person wrote in it ("" before any). */
+  /** `clean`: what another conversation's agent is told it through (the known keys replaced). It has the whole line, before
+   *  the cut, or a key that runs over the cut would be left there in part; so has a title that is such a cut line itself
+   *  (a page for an older host stored it as one). */
+  titleOf(chat: string, clean: (s: string) => string = (s) => s): string {
+    const l = this.logs.get(chat), t = l?.meta.title;
+    if (!l) return "";
+    const line = !t || t.length >= NAME ? this.named(l)?.line ?? "" : "";
+    return t && !line.startsWith(t) ? clean(t) : firstWords(clean(line));
+  }
+  private named(l: ConversationLog) {
+    let n = this.names.get(l.meta.id);
+    if (n !== undefined) return n;
+    const stand = new Map<unknown, string>(), gone = (r: Record<string, unknown>) => { if (r.state === "dropped") stand.delete(r.id); };
+    try {
+      for (const { method, params: p } of l.after(0, Number.MAX_SAFE_INTEGER)) {
+        if (method === "chat.receipt") gone(p);
+        // (sent again: its place is the last one's)
+        else if (method === "chat.message" && p.author === "person" && p.answers === undefined) { stand.delete(p.id); stand.set(p.id, firstLine(String(p.text))); }
+      }
+    } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: its first message couldn't be read (${(e as Error).message})`); }
+    for (const r of this.owed.get(l.meta.id) ?? []) gone(r);
+    const first = [...stand].find(([, line]) => line);
+    this.names.set(l.meta.id, (n = first ? { id: String(first[0]), line: first[1] } : null));
+    return n;
+  }
+  private shown(l: ConversationLog): ChatMeta { return { ...shown(l.meta), title: this.titleOf(l.meta.id) }; }
+
   /** Every conversation, the most recently used first, with whether a turn runs, how many messages wait, and its
    *  agent's open questions in short (`text` cut; openQuestions has them whole). */
   list() {
     return [...this.logs.values()].map((l) => {
       const open = this.questions.get(l.meta.id)!.open(), waits = this.openApprovals(l.meta.id), now = this.running.get(l.meta.id), off = now ? null : this.endings.get(l.meta.id)?.cut();
       return {
-        ...shown(l.meta), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
+        ...this.shown(l), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
         ...(open.length ? { asking: open.at(-1)!.text, questions: open.map((q) => ({ id: q.id, ...(q.title ? { title: q.title } : {}), text: cut(q.text, LIST_ASK), at: q.at })) } : {}),
         ...(waits.length ? { approvals: waits.map((a) => ({ id: a.id, text: cut(`${a.what}: ${a.text.trim().split("\n")[0]}`, LIST_ASK), at: a.at })) } : {}),
         ...(off ? { cut: off } : {}),
@@ -517,6 +555,7 @@ export class Chats {
     if (c.title !== undefined) next.title = c.title.slice(0, 200);
     if (swap) next.agent = c.agent!;
     l.saveMeta(next);
+    if (c.title !== undefined) this.names.delete(id);
     // (another agent for the conversation: the old one's process ends; the new one starts from what's in the log)
     if (swap) { try { this.driver(was).drop(id); } catch {} }
     // (a Claude model chosen: if Claude Code's own /model switched the running process since it started, it ends, so the
@@ -544,6 +583,8 @@ export class Chats {
     const owing = this.payOwed(l);
     if (owing) throw new Error(`the message wasn't taken: the conversation's log can't be written (${owing.message}); send it again`);
     const command = !m.from && !m.answers && l.meta.agent === "claude" && isCommand(text);
+    // (known before this message is in the log: it names the conversation only once it's taken)
+    const bare = !m.from && !m.answers && !this.titleOf(chat), name = bare ? firstLine(text) : "";
     const line = { id: m.id, author: m.from ? "agent" : "person", ...(m.from ? { from: m.from } : {}), text, ...(m.steer && !m.from ? { steer: true } : {}), ...(m.answers ? { answers: m.answers.id } : {}), ...(command ? { command } : {}) };
     const msg = msgOf(m.id, line, m.answers, m.context);
     // (a message that starts a turn of its own, or one with what waited, names it: its own line, synced, is what says it
@@ -553,7 +594,9 @@ export class Chats {
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
     seen.add(m.id);
-    return this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
+    const r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
+    if (name) { this.names.set(chat, { id: m.id, line: name }); this.o.onList?.(); }
+    return r;
   }
   /** With no turn running, all that waits, in the order it was sent, and then `m`: first what a turn whose program couldn't
    *  be installed never gave its agent, but for an answer (its question is open again) and the same words said again. */
@@ -988,6 +1031,7 @@ export class Chats {
     this.begun.delete(chat);
     this.gaveUp.delete(chat);
     this.owed.delete(chat);
+    this.names.delete(chat);
     this.ungiven.delete(chat);
     this.questions.delete(chat);
     this.endings.delete(chat);

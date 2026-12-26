@@ -5,7 +5,7 @@ run a real CPython (torch, CUDA) behind the page it already serves.  The host sp
 [ignore, pipe, pipe, pipe] and N = 3, and appends `--gateway-fd 3 [--dir <kernel_workdir>]` to `kernel_cmd`.
 
 The host's channel has already authenticated the person (its Noise session, the host-scope grant), so there is no
-pairing code or remembered session here, as on the relay: a code or session hello is refused.  A page key is still
+pairing code or remembered session here: a code or session hello is refused.  A page key is still
 required, and binds every request's DPoP proof.  Everything after the hello is the gateway's (gateway.py), unchanged:
 DPoP on every request bound to this process's token and the page's key, the fence, the bounds.
 
@@ -23,24 +23,185 @@ close 1000 and 1 otherwise.  `--pages` (the shared session's multiplexing, desig
 implemented here, as in src/gateway-fd.ts: it is refused.
 """
 
+# Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
+
 import argparse
 import asyncio
+import base64
+import hashlib
 import json
 import os
 import re
 import secrets
 import signal
+import socket
+import stat
 import sys
+import time
 
+from sagebrush._native import remote as _es256
 from sagebrush.remote.gateway import Gateway, drain_groups
-from sagebrush.remote.pair import PAIR_LIMITS, RealTimers, b64url, page_key_error, strict_json
-from sagebrush.remote.relay import close_other_fds, take_relay_fd
 
 GATE_DRAIN_S = 2.0
 # (a lone surrogate, which the gateway's ensure_ascii=False JSON can carry from a kernel's output, as its \\uXXXX
 #  escape: the line stays valid JSON and valid UTF-8 for a strict reader, as JavaScript's JSON.stringify writes it)
 _LONE = re.compile(r"[\ud800-\udfff]")
 READ_CHUNK = 64 * 1024
+PAIR_LIMITS = {
+    "helloMs": 30_000,        # from the start to the hello
+    "frame": int(2.25 * 1024 * 1024) + 64 * 1024,  # a message: a run's body and its envelope
+    "outData": 7 * 1024 * 1024,   # the stream's unsent output plus an answer
+    "outTotal": 8 * 1024 * 1024,  # ... plus a control message's (room for the 1013 close)
+    "keyChars": 64,           # jkt and the key's x and y, before any other check of them
+}
+_B64URL43 = re.compile(r"[A-Za-z0-9_-]{43}")
+
+
+def b64url(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode("ascii")
+
+
+def jwk_thumbprint(jwk):
+    """The RFC 7638 thumbprint of an EC P-256 public JWK: SHA-256 over {crv, kty, x, y} in that order."""
+    canon = json.dumps({"crv": jwk["crv"], "kty": jwk["kty"], "x": jwk["x"], "y": jwk["y"]}, separators=(",", ":"))
+    return b64url(hashlib.sha256(canon.encode("utf-8")).digest())
+
+
+def _canonical32(c):
+    """32 bytes as canonical base64url: 43 characters, the last one's unused bits zero."""
+    if not isinstance(c, str) or not _B64URL43.fullmatch(c):
+        return False
+    try:
+        raw = base64.urlsafe_b64decode(c + "=")
+    except ValueError:
+        return False
+    return len(raw) == 32 and b64url(raw) == c
+
+
+def strict_json(text):
+    """Strict JSON: valid JSON with no key twice in an object, no NaN or Infinity, or ValueError."""
+    def pairs(items):
+        d = {}
+        for k, v in items:
+            if k in d:
+                raise ValueError("a key twice")
+            d[k] = v
+        return d
+
+    def const(name):
+        raise ValueError("not JSON: %s" % name)
+    return json.loads(text, object_pairs_hook=pairs, parse_constant=const)
+
+
+def page_key_error(p, stats=None):
+    """Why the hello's DPoP key (params jwk and jkt) is refused, or None: lengths first, then the shape, canonical
+    base64url, a point on P-256, and only then the thumbprint (the one costly step, counted in stats)."""
+    jwk = p.get("jwk")
+    jx = jwk.get("x") if isinstance(jwk, dict) else None
+    jy = jwk.get("y") if isinstance(jwk, dict) else None
+
+    def too_long(v):
+        return isinstance(v, str) and len(v) > PAIR_LIMITS["keyChars"]
+    if too_long(p.get("jkt")) or too_long(jx) or too_long(jy):
+        return "the page's key is too long"
+    if not (isinstance(jwk, dict) and sorted(jwk) == ["crv", "kty", "x", "y"] and jwk["kty"] == "EC" and jwk["crv"] == "P-256"
+            and isinstance(jx, str) and isinstance(jy, str)):
+        return "the page's key must be an EC P-256 public key"
+    if not (isinstance(p.get("jkt"), str) and _B64URL43.fullmatch(p["jkt"]) and _canonical32(jx) and _canonical32(jy)):
+        return "the page's key is not canonical base64url"
+    if not _es256.es256_key_ok(base64.urlsafe_b64decode(jx + "="), base64.urlsafe_b64decode(jy + "=")):
+        return "the page's key isn't a point on P-256"
+    if stats is not None:
+        stats["thumbprints"] += 1
+    if p["jkt"] != jwk_thumbprint(jwk):
+        return "the key's thumbprint doesn't match"
+    return None
+
+
+class RealTimers:
+    def now(self):
+        return int(time.time() * 1000)
+
+    def set_timeout(self, fn, ms):
+        return asyncio.get_running_loop().call_later(ms / 1000, fn)
+
+    def clear_timeout(self, h):
+        if h is not None:
+            h.cancel()
+
+
+def close_other_fds(keep):
+    """Every inherited fd above 2 except keep closed (the kernel holds only stdio and its stream); or
+    RuntimeError, and it doesn't start (fail closed).  An fd can outlive a sweep bounded by any limit (a parent
+    may lower RLIMIT_NOFILE, soft and hard, after opening it), so the process's own fd table is the authority: the fds
+    below keep go first (freeing a slot for the listing), then the table is listed (/proc/self/fd, else /dev/fd) and
+    each fd in it but stdio and keep closed, and listed again to prove only those remain.  If no table can be listed
+    (no /proc or /dev/fd, or EMFILE with every slot under a lowered limit held), nothing proves a high inherited fd is
+    gone, so it refuses to start."""
+    os.closerange(3, keep)
+
+    def listing():
+        for table in ("/proc/self/fd", "/dev/fd"):
+            try:
+                return [int(x) for x in os.listdir(table)]
+            except (OSError, ValueError):
+                continue
+        return None
+
+    listed = listing()
+    if listed is None:
+        raise RuntimeError("the process's fd table can't be listed, so an inherited fd might stay open")
+    for fd in listed:
+        if fd > 2 and fd != keep:
+            try:
+                os.close(fd)
+            except OSError:
+                pass  # (the listing's own fd, already gone)
+    left = listing()
+    if left is None:
+        raise RuntimeError("the process's fd table can't be listed, so an inherited fd might stay open")
+    # (the second listing holds one fd of its own while it reads: it is closed by the time it returns, so whatever is
+    #  still open now is one of the listed fds; any above 2 but keep is a leak)
+    still = [fd for fd in left if fd > 2 and fd != keep]
+    still = [fd for fd in still if _is_open(fd)]
+    if still:
+        raise RuntimeError("inherited fds still open after closing: %s" % ", ".join(map(str, sorted(still))))
+
+
+def _is_open(fd):
+    try:
+        os.fstat(fd)
+        return True
+    except OSError:
+        return False
+
+
+def take_stream_fd(n):
+    """fd n as a socket, if it is a connected AF_UNIX SOCK_STREAM socket, made non-inheritable; or ValueError."""
+    try:
+        st = os.fstat(n)
+    except OSError:
+        raise ValueError("fd %d isn't open" % n)
+    if not stat.S_ISSOCK(st.st_mode):
+        raise ValueError("fd %d isn't a socket" % n)
+    try:
+        s = socket.socket(fileno=n)
+    except OSError as e:
+        raise ValueError("fd %d isn't a usable socket (%s)" % (n, e))
+    try:
+        if s.family != socket.AF_UNIX or s.type != socket.SOCK_STREAM:
+            raise ValueError("fd %d isn't a Unix stream socket" % n)
+        if getattr(socket, "SO_ACCEPTCONN", None) is not None and s.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
+            raise ValueError("fd %d is a listening socket, not a connected one" % n)
+        try:
+            s.getpeername()
+        except OSError:
+            raise ValueError("fd %d isn't a connected socket" % n)
+        s.set_inheritable(False)
+    except BaseException:
+        s.detach()
+        raise
+    return s
 
 
 class FdConn:
@@ -125,7 +286,7 @@ class FdServer:
             return self.conn.close(1009, "message too big")
         try:
             msg = strict_json(text)
-        except (ValueError, RecursionError):  # (a line nested past the parser's depth too, as relay.py)
+        except (ValueError, RecursionError):  # (a line nested past the parser's depth too)
             return self.conn.close(1007, "malformed JSON")
         if not self.conn.paired:
             return self._hello(msg)
@@ -148,8 +309,8 @@ class FdServer:
         p = msg["params"]
         if p.get("protocol") != 1 or isinstance(p.get("protocol"), bool):
             return self._refuse(rid, "protocol", "protocol 1 only")
-        # (the transport is the trust: the host authenticated the person, so a code or a session here is refused, as on
-        #  the relay; a page key is still required, and binds every request's DPoP proof)
+        # (the transport is the trust: the host authenticated the person, so a code or a session here is refused; a
+        #  page key is still required, and binds every request's DPoP proof)
         if "code" in p or "session" in p:
             return self._refuse(rid, "refused", "a code or session hello on the host's channel")
         if p.get("purpose") != "kernel":
@@ -271,7 +432,7 @@ def parse_args(argv):
 def main(argv=None):
     fd, cwd = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        sock = take_relay_fd(fd)
+        sock = take_stream_fd(fd)
         close_other_fds(fd)
     except (ValueError, RuntimeError) as e:
         sys.stderr.write("sagebrush.remote.fd: %s\n" % e)

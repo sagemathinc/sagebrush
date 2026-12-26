@@ -1,0 +1,40 @@
+{
+ "engine/algo-kmeans/src/fit.rs ::  :: use crate::{lloyd, Algorithm, Error, Fit, Options, Points, Stop, MAX_TABLE}; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/fit.rs :: kmeans :: if init.len() > MAX_TABLE || elkan && k as u128 * s.n as u128 > MAX_TABLE as u128 { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-kmeans/src/fit.rs :: kmeans :: if moved.iter().sum::<f64>() <= limit { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/fit.rs :: kmeans :: if options.max_iter == 0 || !(options.tol >= 0.0 && options.tol.is_finite()) { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/fit.rs :: kmeans :: let limit = if options.tol == 0.0 { 0.0 } else { options.tol * data.mean_variance(meter)? }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/fit.rs :: kmeans :: let mut stop = Stop::MaxIter; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/fit.rs :: kmeans :: while iterations < options.max_iter { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

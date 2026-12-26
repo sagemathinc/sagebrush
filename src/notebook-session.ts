@@ -97,8 +97,10 @@ installMagmaCompile(R);
 // is one step (at most about a quarter of a second, nothing else running meanwhile): a module, and the library files
 // it needs that no start has fetched, which the browser's worker fetches first (web/worker.ts).
 export const READ_AHEAD: Record<string, [module: string, ...files: string[]][]> = {
-  // (finite fields, then what a first number field and a first elliptic curve import: lib/_magma.py's _OnUse)
+  // (the intrinsics' argument types, which most first calls need, finite fields, then what a first number field and a
+  // first elliptic curve import: lib/_magma.py's _OnUse)
   magma: [
+    ["_magma_types", "_magma_types.py"],
     ["_sage_ff", "_sage_ff.py"],
     ["_sage_ffsub", "_sage_ffsub.py"],
     ["_sage_nf", "_sage_nf.py", "_erh.py"],
