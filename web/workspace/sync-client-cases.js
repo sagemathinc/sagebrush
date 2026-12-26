@@ -10936,6 +10936,53 @@ async function sealedOtherAnswers() {
   }
 }
 
+async function sealedOtherLog() {
+  // (this browser as an older copy of it left the account: the log has another change under the number of the one waiting here.
+  // Found in a page read after the sender's last run, with nothing changed here and no new connection: the rebuild starts by
+  // itself, and what waited goes up as new)
+  const t = "sealed, another change in the log under this device's number", f = await sealedFixture(await account()), w = await fresh(), nm = names();
+  let c = viewClient(w, sealedWith(f)), c2, w2;
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(() => settled(w, c)), `${t}: synced`);
+    await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 503, body: { error: "busy", retry_after: 1000 }, times: 1000 }] } });
+    await w.create("/mine.txt", { content: "mine" });
+    check(await until(async () => (await outbox(w)) === 1 && c.stats.puts > 0, 10_000), `${t}: (a change waits here)`);
+    await stop(c);
+    await ctl("set", { set: { fakeHttp: [] } });
+    // (the copy: a second browser with this one's device)
+    (await W.Workspace.open(nm)).close();
+    await new Promise((ok, no) => { const q = indexedDB.open(nm.name); q.onsuccess = () => { const db = q.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(w.device, "device"); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => no(tx.error); }; q.onerror = () => no(q.error); });
+    w2 = await W.Workspace.open(nm);
+    c2 = viewClient(w2, sealedWith(f));
+    await w2.mkdir("/other");
+    check(await until(async () => (await settled(w2, c2)) && (await outbox(w2)) === 0, 15_000), `${t}: (the copy's change is up)`);
+    await stop(c2);
+    // (the server takes bytes again: the wait it asked for is over)
+    await rawDelRetries(w, (await metaGet(w.ws, "sync:current")).ns);
+    // (the log's first page comes a second after the welcome, the sender's run and what the welcome began long over; what
+    // follows it as late, in its order)
+    let late = false;
+    c = viewClient(w, { ...sealedWith(f), WebSocket: class extends WebSocket {
+      set onmessage(g) {
+        super.onmessage = (e) => {
+          late ||= typeof e.data === "string" && JSON.parse(e.data).t === "index";
+          if (late) setTimeout(() => g(e), 1000);
+          else g(e);
+        };
+      }
+    } });
+    check(await until(() => c.stats.rebuildPasses > 0, 10_000), `${t}: rebuilt by itself: ` + J([c.status, c.debug()]));
+    check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 20_000), `${t}: synced after it: ` + J(c.status));
+    check((await contentOf(w, "/mine.txt")) === "mine" && !!(await w.stat("/other")), `${t}: both changes here: ` + J((await w.list("/")).map((e) => e.path)));
+  } finally {
+    await ctl("set", { set: { fakeHttp: [], serverNotices: false } });
+    await stop(c);
+    if (c2) await stop(c2);
+    w2?.close();
+  }
+}
+
 async function sealedFollowsNewest() {
   // (the first change after a rebuild follows this device's newest accepted envelope, whatever that was: a folder, a release
   // or a key declaration; named so where the change names it, and another device's own check of the log agrees)
@@ -12611,6 +12658,7 @@ const CASES = {
   sealedOldAddresses,
   sealedLargeSaved,
   sealedPutAnswers, sealedRefusedEach, sealedRefusedEachNew, sealedAgainBefore,
+  sealedOtherLog,
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
