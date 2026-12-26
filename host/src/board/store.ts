@@ -207,7 +207,9 @@ export function openBoard(o: BoardOptions) {
     const had = new Map((was?.untrusted ? [] : was?.posts ?? []).map((p) => [p.id, p.n]));
     let top = seq;
     // (masked as it's kept, or it would seem changed every time; the records themselves never change)
-    const next = masked({ ...t, posts: t.posts.map((p) => ({ ...p, n: had.get(p.id) ?? ++top })) }, known());
+    // (a thread whose records went, and that is one again: what doesn't come back with it stays, where it was)
+    const its = new Map(t.posts.map((p) => [p.id, p])), old = was?.untrusted ? [] : was?.posts ?? [], posts = old.some((p) => !its.has(p.id)) ? [...old.map((p) => its.get(p.id) ?? p), ...t.posts.filter((p) => !had.has(p.id))] : t.posts;
+    const next = masked({ ...t, posts: posts.map((p) => ({ ...p, n: had.get(p.id) ?? ++top })) }, known());
     if (was && !was.untrusted && macOf(was) === macOf(next)) return;
     // (whose it was before these: another's may have lapsed since the file was written)
     const mine = holder.get(t.id) ?? was?.claim?.by.conversation;
@@ -218,11 +220,14 @@ export function openBoard(o: BoardOptions) {
     if (mine && CHAT_RE.test(mine) && still && c && c.by.conversation !== mine) lost.set(mine, (lost.get(mine) ?? new Set()).add(t.id)); else if (c) lost.get(c.by.conversation)?.delete(t.id);
   }
   /** A global thread's records are about to go: what the person said there, which only those have, is kept in its file from
-   *  now on. They ended all of it, or the thread wouldn't go. */
-  function leave(id: string): void {
+   *  now on. They ended all of it, or the thread wouldn't go. ids: its posts. Whether that file has all of them now. */
+  function leave(id: string, ids: string[]): boolean {
     const t = threads.get(id);
-    if (!t || t.scope !== "global" || t.untrusted || !t.posts.some((p) => isPerson(p.by) && !p.ended)) return;
-    save({ ...t, posts: t.posts.map((p) => { const x = theirs(t, p); return x ? { ...p, text: x.text, ended: x.ended?.how ?? "done" } : p; }) });
+    if (!t || t.scope !== "global" || t.untrusted) return false;
+    const posts = t.posts.map((p) => { const x = theirs(t, p); return x?.ended ? { ...p, text: x.text, ended: x.ended.how } : p; }), here = new Set(posts.map((p) => p.id));
+    if (!ids.every((x) => here.has(x)) || posts.some((p) => isPerson(p.by) && !p.ended)) return false;
+    if (posts.some((p, i) => p !== t.posts[i] && (p.text !== t.posts[i].text || p.ended !== t.posts[i].ended))) save({ ...t, posts });
+    return true;
   }
   /** Whether what this agent writes in that scope would say a name with a key in it: its own handle, or the group. */
   const named = (who: Author, scope: string) => inName([who.handle, scope], known());

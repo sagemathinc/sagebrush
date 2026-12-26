@@ -161,7 +161,7 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   // (a host's own copy, by this same clock, as the page meets it; `no`: it takes nothing)
   const mk = (name) => openGlobal({ dir: `${home}/${name}`, macKey: new Uint8Array(32).fill(7), signers: () => [P.key.key], now: at });
   const peer = (id, G, no) => { const n = { gave: 0, G }; return { n, id, call: async (m, p) => { if (m === "global.give") { n.gave += p.records.length; if (no) return { result: { took: [], had: 0, refused: p.records.map((_, at) => ({ at, why: "full" })) } }; } const l = m === "global.take" ? p.ids.map((x) => n.G.get(x)).filter(Boolean) : []; return { result: m === "global.hello" ? { digest: n.G.digest() } : m === "global.have" ? { ids: n.G.ids(), more: false } : m === "global.take" ? { records: l.map((k) => k.rec), ages: l.map(n.G.age), left: 0 } : n.G.add(p.records, "page", p.ages) }; } }; };
-  const days = async (n, ...l) => { for (let i = 0; i < n; i++) { clock.ahead += DAY; for (const c of l) await c.clear(); } }, count = (i, x = P) => x.copy.of(th(i)).length, stored = (i) => [...P.db.rows.values()].filter((x) => x.rec.of === th(i)).length;
+  const days = async (n, ...l) => { for (let i = 0; i < n; i++) { clock.ahead += DAY; for (const c of l) await c.clear(); } }, count = (i, x = P) => (x.copy.over(th(i)) ? 0 : x.copy.of(th(i)).length), stored = (i) => [...P.db.rows.values()].filter((x) => x.rec.of === th(i)).length;
   const news = async (p) => { for (let i = 0; i < 3; i++) { P.carry.news(p.id); await P.carry.settled(); } }, ids = (i) => P.copy.of(th(i)).map((k) => k.id), whole = async (i, x = P) => { for (const w of ["there", "whole"]) await x.copy.mark(ids(i), w); };
   await P.copy.make("post", th(1), words(1, "x", "Quiet"), { conversation: chat });
   clock.ahead += 365 * DAY; for (let i = 0; i < 3; i++) await P.copy.clear(); clock.ahead -= 365 * DAY; await P.copy.clear();
@@ -184,13 +184,13 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   const both = count(4); await days(16, P.copy); const went = count(4); await news(a);
   ok(both === 3 && went === 0 && count(4) === 0 && A.of(th(4)).length === 3, "a thread that went here and a host still has: not taken again", [both, went, count(4)]);
   const given = await P.copy.add(A.of(th(4)).map((k) => k.rec), "hostA");
-  ok(given.had === 3 && !given.took.length && !count(4) && !stored(4), "…nor when it's given in so many words", [given, count(4)]);
+  ok(given.had === 3 && !given.took.length && !count(4) && stored(4) === 1 && !P.board.get(th(4)), "…nor when it's given in so many words", [given, count(4)]);
   const R = await browser({ db: P.db, key: P.key }), a2 = peer("hostA", A); await R.carry.met(a2); await R.carry.settled();
   ok(!count(4, R), "…nor by the page opened again"); R.carry.stop(); R.copy.stop();
   A.make("post", th(4), words(43, "I know it"), who); await news(a);
   ok(P.board.get(th(4))?.posts.map((p) => p.text).join() === "first,second,I know it" && P.board.get(th(4)).title === "What broke" && stored(4) === 4, "…and once somebody writes in it there, all of it comes, its start too", P.board.get(th(4)));
-  A.make("done", th(4), {}, who); await news(a); for (let i = 0; i < 16; i++) { clock.ahead += DAY; A.clear(); } const gone = A.of(th(4)).length, gave = a.n.gave; await news(a); await news(a);
-  ok(gone === 0 && count(4) === 5 && !A.of(th(4)).length && a.n.gave - gave <= 5, "one that went at a host and is still here: given once, had, and not given again and again", [gone, count(4), a.n.gave - gave]);
+  A.make("done", th(4), {}, who); await news(a); for (let i = 0; i < 16; i++) { clock.ahead += DAY; A.clear(); } const gone = A.over(th(4)), gave = a.n.gave; await news(a); await news(a);
+  ok(gone && count(4) === 5 && A.over(th(4)) && a.n.gave - gave <= 5, "one that went at a host and is still here: given once, had, and not given again and again", [gone, count(4), a.n.gave - gave]);
   await P.copy.make("post", th(4), words(44, "So do I"), { conversation: chat }); await news(a);
   ok(A.of(th(4)).length === 6 && P.carry.peers().length === 1, "…and with something new in it the host has all of it", A.of(th(4)).length);
   // (its start from one host, its end from another, and neither has both)
@@ -198,6 +198,23 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   const b = peer("hostB", B, true), c = peer("hostC", C, true); await X.carry.met(b); await X.carry.met(c); await days(70, X.copy); const parts = count(6, X);
   C.add([B.of(th(6))[0].rec], "x"); X.carry.news("hostC"); await X.carry.settled(); await days(1, X.copy);
   ok(parts === 2 && count(6, X) === 0, "a thread of which each of two hosts has a part: it goes once one of them has all of it", [parts, count(6, X)]); X.carry.stop(); X.copy.stop();
+  // (a browser of theirs that was away: it has what the person said, and never had that they ended it)
+  {
+    const Y = await browser(), D = mk("d"), d = peer("hostD", D), d2 = peer("hostD", D), told = (x, c) => { const m = x.board.forMessage(c); x.board.started(c, true); return m; }, meet = async (x, p) => { await x.carry.met(p); for (let i = 0; i < 2; i++) { x.carry.news(p.id); await x.carry.settled(); } };
+    await P.copy.vouch(Y.key.key, true); await Y.copy.vouch(P.key.key, true); await P.copy.make("post", th(10), words(101, "Buy an artichoke", "Shopping"), "person"); D.make("post", th(11), words(111, "x", "By an agent"), who);
+    await meet(P, d); await meet(Y, d2); Y.carry.left("hostD"); const first = [told(P, "c1"), told(Y, "c1")];
+    D.make("post", th(10), words(102, "Bought it"), who); await P.carry.news("hostD"); await P.carry.settled(); await P.copy.make("done", th(10), {}, "person"); D.make("done", th(11), {}, who); await meet(P, d);
+    for (let i = 0; i < 16; i++) { clock.ahead += DAY; D.clear(); await P.copy.clear(); }
+    const went = [D.over(th(10)), D.over(th(11)), count(10), count(11), P.board.get(th(10))], over = told(P, "c1"), open = [10, 11].every((i) => Y.board.get(th(i)) && !Y.board.get(th(i)).done), n = d2.n.gave;
+    await meet(Y, d2); await meet(Y, d2); const says = told(Y, "c1"), other = told(Y, "c2");
+    ok(first.every((x) => /artichoke/.test(x)) && went.join() === "true,true,0,0," && /p0000000101 "Buy an artichoke": the person marked its thread done/.test(over), "a thread the person ended goes from the page too, and a chat that was given their words is told that they ended it", [went, over]);
+    ok(open && [10, 11].every((i) => Y.board.get(th(i)).done) && /marked its thread done/.test(says) && !/artichoke/.test(other + says.replace(/\n- p0000000101 .*/, "")) && D.over(th(10)) && d2.n.gave - n <= 4, "a browser that was away and has a thread without its end: it learns that it ended, no chat is given it, and it isn't given again and again", [open, says, other, d2.n.gave - n]);
+    // (a host that never had any of it is given the end before what it ends)
+    const l = []; await meet(Y, { id: "hostN", call: async (m, p) => { if (m === "global.give") l.push(...p.records); return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: l.map(hostId), more: false } : { took: [], had: 0, refused: [] } }; } });
+    const at = (k) => l.findIndex((r) => r.of === th(10) && r.kind === k), b1 = l.findIndex((r) => r.kind !== "browser");
+    ok(l[0].kind === "browser" && at("done") >= b1 && at("done") < at("post"), "a host is given whose word is the person's first, and an end before what it ends", l.map((r) => [r.kind, r.of, r.n]));
+    Y.carry.stop(); Y.copy.stop();
+  }
   P.carry.stop();
 
   // ---- two tabs that don't hear of each other
@@ -207,8 +224,8 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
     await post(P, 7, 71, "first", "Two tabs"); await whole(7); T.copy.heard(await P.db.get(ids(7)));
     await days(59, P.copy, T.copy); await post(T, 7, 72, "Still going"); await days(2, P.copy);
     ok(stored(7) === 2 && P.board.get(th(7))?.posts.length === 2, "written in one tab as the other clears out: the thread stays, whole, and that tab has it all", [stored(7), P.board.get(th(7))?.posts.length]);
-    await P.copy.mark(ids(7), "whole"); await days(62, P.copy); const gone = [count(7), stored(7), count(7, T)]; await post(T, 7, 73, "And on"); const N = await browser({ db: P.db, key: P.key });
-    ok(gone.join() === "0,0,2" && N.board.get(th(7))?.posts.map((p) => p.text).join() === "first,Still going,And on", "…and written in a tab that didn't hear that it went: it's a thread again, its start too", [gone, N.board.get(th(7))?.posts.map((p) => p.text)]);
+    await P.copy.mark(ids(7), "whole"); await days(62, P.copy); const gone = [count(7), stored(7), count(7, T)]; await T.copy.make("post", th(7), words(73, "And on"), "person"); const N = await browser({ db: P.db, key: P.key });
+    ok(gone.join() === "0,0,2" && N.board.get(th(7))?.posts.map((p) => p.text).join() === "first,Still going,And on", "…and the person writes in a tab that didn't hear that it went: it's a thread again, its start too", [gone, N.board.get(th(7))?.posts.map((p) => p.text)]);
     // (one that was away for two months: what comes there is new)
     await days(62, P.copy); await T.copy.add([said("post", th(8), words(81, "Just now", "New"))], "hostA"); await T.copy.mark(T.copy.of(th(8)).map((k) => k.id), "whole"); await T.copy.clear(); const first = [count(8, T), stored(8)]; await days(58, T.copy); const till = stored(8); await days(3, T.copy);
     ok(first.join() === "1,1" && till === 1 && !stored(8), "a tab that was away for two months: a thread that comes there is there for as long as any other", [first, till, stored(8)]);

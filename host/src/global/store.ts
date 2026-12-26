@@ -10,7 +10,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, inThread, isSigned, type Kept, type Lived, livedAt, namesAll, placesOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, threadOver, topOf, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, type Lived, livedAt, namesAll, placesOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, type Went, wordsIn, WORDS_MAX } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
 /** (less than this isn't looked at: setBack) */
@@ -19,7 +19,7 @@ const BACK_MS = 60_000;
 const CLEAR_MS = 6 * 3_600_000;
 /** What that goes by, beside the records: how long this copy has lived, how long it had when it got each record of a thread
  *  (one that isn't there: now), and the threads that went. */
-type Ages = Lived & { had: Record<string, number>; gone: [string, string[]][] };
+type Ages = Lived & { had: Record<string, number>; gone: Went[] };
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
 const AGES: StateFormat<Ages | null> = {
   name: "ages of the global records", version: 1, initial: () => null,
@@ -70,7 +70,7 @@ export function openGlobal(o: GlobalOptions) {
   // (never written over then, a newer host's say: so nothing goes, as it would come back)
   try { was = readState(agesAt, AGES); } catch (e) { noAges = (e as Error).message; log(`[global] no thread is cleared out: ${noAges}`); }
   let age: Lived = was ?? { lived: 0, wall: now() };
-  const gone = new Gone(was?.gone);
+  let gone = new Gone();
   /** for how long this copy has had one, of the time it has lived */
   const hadFor = (k: Kept) => age.lived - (had.get(k.id) ?? Infinity);
 
@@ -84,30 +84,31 @@ export function openGlobal(o: GlobalOptions) {
     about.set(k.rec.of, was ? l.map((x) => (x.id === k.id ? k : x)) : [...l, k]);
     if (!was) { size.set(k.id, len); bytes += len; digest = null; if (inThread(k.rec)) { had.set(k.id, livedAt(age, now()).lived); gone.back(k.rec.of); } }
   }
+  /** Not kept any more. (A file that couldn't be deleted now is, as this host starts again: `gone` has it.) */
+  function drop(k: Kept) {
+    try { rmSync(join(dir, `${k.id}.json`), { force: true }); } catch (e) { log(`[global] ${k.id} couldn't be cleared out: ${(e as Error).message}`); }
+    bytes -= size.get(k.id) ?? 0; digest = null; rev++;
+    size.delete(k.id); all.delete(k.id); had.delete(k.id);
+    const l = (about.get(k.rec.of) ?? []).filter((x) => x.id !== k.id);
+    if (l.length) about.set(k.rec.of, l); else about.delete(k.rec.of);
+  }
   /** Threads in which nobody has said anything for weeks go (records.ts, threadOver). This host's own board keeps them, and
-   *  its agents find them there: it has taken what it needs before anything goes, and what went is noted before too. */
+   *  its agents find them there: it has taken what it needs before anything goes, and what goes is noted before too. */
   function clear(): number {
     setBack();
     age = livedAt(age, now());
     if (noAges) return 0;
-    const over: [string, Kept[]][] = [];
-    for (const [of, l] of about) if (inThread(l[0].rec) && threadOver(l, hadFor)) try { for (const f of leaving) f(of); over.push([of, l]); } catch (e) { log(`[global] ${of} isn't cleared out: ${(e as Error).message}`); }
-    const goes = new Set(over.flatMap(([, l]) => l.map((k) => k.id))), before = gone.list();
-    for (const [of, l] of over) gone.add(of, l.map((k) => k.id));
-    try { writeState(agesAt, AGES, { ...age, had: Object.fromEntries([...had].filter(([id]) => !goes.has(id))), gone: gone.list() }); } catch (e) {
+    const goes = goesNow(about, gone, hadFor, (of) => { try { for (const f of leaving) f(of); return true; } catch (e) { log(`[global] ${of} isn't cleared out: ${(e as Error).message}`); return false; } });
+    const next = new Gone(gone.list()), ids = new Set(goes.flatMap(([, l]) => l));
+    for (const x of goes) next.add(...x);
+    try { writeState(agesAt, AGES, { ...age, had: Object.fromEntries([...had].filter(([id]) => !ids.has(id))), gone: next.list() }); } catch (e) {
       log(`[global] no thread is cleared out: how long each has been here couldn't be saved: ${(e as Error).message}`);
-      for (const [of] of over) gone.back(of);
-      for (const [of, ids] of before) if (!gone.has(ids[0])) gone.add(of, ids);
       return 0;
     }
-    let n = 0;
-    for (const [of, l] of over) {
-      const left = l.filter((k) => { try { rmSync(join(dir, `${k.id}.json`), { force: true }); return false; } catch (e) { log(`[global] ${k.id} couldn't be cleared out: ${(e as Error).message}`); return true; } });
-      for (const k of l) if (!left.includes(k)) { bytes -= size.get(k.id) ?? 0; size.delete(k.id); all.delete(k.id); had.delete(k.id); n++; }
-      if (left.length) about.set(of, left); else about.delete(of);
-    }
-    if (n) { rev++; digest = null; log(`[global] cleared out ${over.length} threads in which nobody had said anything for weeks`); }
-    return over.length;
+    gone = next;
+    for (const id of ids) drop(all.get(id)!);
+    if (goes.length) { rev++; log(`[global] cleared out ${goes.length} threads in which nobody had said anything for weeks`); }
+    return goes.length;
   }
   /** This host's clock was put back: everything stays as old as it was, or a claim would hold for as long as the clock was
    *  ahead. Told by the latest this host has seen it at; after a start, by the newest there is. */
@@ -138,6 +139,13 @@ export function openGlobal(o: GlobalOptions) {
     } catch (e) { log(`[global] ${f} is left out: ${(e as Error).message}`); }
   }
   for (const [id, at] of Object.entries(was?.had ?? {})) if (had.has(id)) had.set(id, at);
+  // (those that went: one that is still here was to be deleted as this host stopped, unless something new came in its thread)
+  for (const [of, ids, stayed] of was?.gone ?? []) {
+    const l = about.get(of) ?? [], went = new Set(ids), known = new Set([...ids, ...stayed]);
+    if (!l.every((k) => known.has(k.id))) continue;
+    gone.add(of, ids, stayed);
+    for (const k of l) if (went.has(k.id)) drop(k);
+  }
   if (older) log(`[global] ${older} records of an earlier kind aren't read`);
 
   /** Which of the signed ones are the person's now: those that weren't known for it before. */
@@ -235,6 +243,8 @@ export function openGlobal(o: GlobalOptions) {
     /** once whoever keeps something of a thread listens (`onLeave`): what's over goes, now and every few hours */
     begin: () => { clear(); every ??= setInterval(clear, CLEAR_MS); every.unref?.(); },
     stop: () => { clearInterval(every); every = undefined; },
+    /** whether that thread went from here: what stays of it says only that it ended */
+    over: (thread: string) => gone.over(thread),
     /** told of a thread before its records go; one that throws keeps it here */
     onLeave: (f: (thread: string) => void) => { leaving.push(f); },
     all: () => { setBack(); return all.values(); }, of: (id: string): Kept[] => { setBack(); return about.get(id) ?? []; }, get: (id: string) => all.get(id), count: () => all.size,

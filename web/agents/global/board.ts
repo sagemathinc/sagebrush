@@ -45,6 +45,8 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     for (const x of threads.values()) {
       if (x.claim) lapse = Math.min(lapse, x.claim.until);
       for (const p of x.posts) if (p.by === "person") { const was = own.get(p.id); if (!was || x.id < was.t.id) own.set(p.id, { t: x, p }); }
+      // (one that went isn't listed; what the person said there is known to have ended)
+      if (copy.over(x.id)) threads.delete(x.id);
     }
     for (const r of copy.rows()) if (r.rec.kind === "post") { const p = `${r.rec.of} ${r.rec.data.post}`; came.set(p, Math.min(came.get(p) ?? Infinity, r.got)); top = Math.max(top, r.got); }
     return threads;

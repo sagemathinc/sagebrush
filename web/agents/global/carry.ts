@@ -2,7 +2,7 @@
 // to, what either lacks goes over, as it connects and as something new comes. One exchange at a time with each host. A
 // host that lies, or floods, is held to copy.ts's limits; one too old for it is left alone until it connects again.
 import { bytesOf, CALL_BYTES, CALL_MAX, COPY_MAX, inThread, isSigned, WORDS_MAX } from "../../../host/src/global/records";
-import type { Copy } from "./copy";
+import type { Copy, Row } from "./copy";
 
 export type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown; timeout?: unknown };
 export type Peer = { id: string; call: (method: string, params: unknown) => Promise<Reply> };
@@ -51,8 +51,9 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
       const left = Number.isSafeInteger(r.left) && r.left > 0 && l.length > 0 ? ids.slice(-Math.min(r.left, ids.length - 1)) : [];
       for (const id of ids) if (!left.includes(id) && !copy.get(id) && !copy.went(id)) w.refused.add(id);
     }
-    // ---- and here that aren't there: the person's first
-    const give = [...copy.rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id) && !w.had.has(r.id)).sort((a, b) => Number(isSigned(b.rec.by)) - Number(isSigned(a.rec.by)) || a.rec.n - b.rec.n);
+    // ---- and here that aren't there: whose word is the person's, what they signed, then the rest, the latest first: so an end
+    // comes before what it ends, and nothing that no longer holds stands as an instruction in between
+    const rank = (r: Row) => (r.rec.kind === "browser" ? 0 : isSigned(r.rec.by) ? 1 : 2), give = [...copy.rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id) && !w.had.has(r.id)).sort((a, b) => rank(a) - rank(b) || b.rec.n - a.rec.n);
     for (let i = 0; i < give.length; ) {
       const batch: typeof give = [];
       for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = bytesOf(JSON.stringify(give[i].rec)); if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }

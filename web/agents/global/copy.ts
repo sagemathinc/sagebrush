@@ -6,7 +6,7 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, inThread, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, threadOver, topOf, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, type Went as WentThread, wordsIn, WORDS_MAX } from "../../../host/src/global/records";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
 /** A record as it's kept. got: when it came; since: when there was one (records.ts), if earlier; from: the host it came from, none: made in this browser. there: some host has it
@@ -14,7 +14,7 @@ import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
  *  once, this one too. lived: how long this copy had lived as it was stored (records.ts, Lived). */
 export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true; whole?: true; lived?: number };
 /** the threads that went, and how often that changed */
-export type Went = { list: [string, string[]][]; rev: number };
+export type Went = { list: WentThread[]; rev: number };
 /** Where it's kept (stored.ts). */
 export type Db = {
   /** the records, this browser's id (made once), and the threads that went */
@@ -25,9 +25,9 @@ export type Db = {
   put(rows: Row[], now: number, known: { rev: number; back: string[]; of: (thread: string) => Row[] }): Promise<Went | undefined>;
   /** on those that are still kept */
   mark(marks: (Pick<Row, "id"> & Pick<Partial<Row>, "there" | "whole">)[]): Promise<void>;
-  /** How long this copy has lived is counted on, and the threads that `over` names, of all that's kept, go with their
-   *  records. What there is after. */
-  clear(now: number, over: (rows: Row[], lived: number) => [string, string[]][]): Promise<{ rows: Row[]; gone: Went; went: number }>;
+  /** How long this copy has lived is counted on, and what `goes` names, of all that's kept (`gone`: the threads that went
+   *  before), goes. What there is after. */
+  clear(now: number, goes: (rows: Row[], lived: number, gone: Gone) => WentThread[]): Promise<{ rows: Row[]; gone: Went; went: number }>;
   get(ids: string[]): Promise<Row[]>;
   went(): Promise<Went>;
   /** what each chat was told of the board (board.ts) */
@@ -97,17 +97,17 @@ export async function openCopy(o: CopyOptions) {
   /** Threads in which nobody has said anything for weeks go from this browser (records.ts, threadOver), once one host has all
    *  of one: the hosts' own boards keep them. Told by what is stored, for all its tabs; this one then has what is there. */
   const clear = () => turn(async () => {
-    const after = await o.db.clear(now(), (stored, lived) => {
-      const keys1 = trustedKeys([key.key], stored.map(kept)), by = new Map<string, Row[]>(), had = new Map(stored.map((r) => [r.id, lived - (r.lived ?? lived)]));
-      for (const r of stored) if (inThread(r.rec)) { const l = by.get(r.rec.of); if (l) l.push(r); else by.set(r.rec.of, [r]); }
-      return [...by].filter(([, l]) => l.every((r) => r.whole) && threadOver(l.map((r) => ({ ...kept(r), person: isSigned(r.rec.by) && keys1.has(r.rec.by.key) })), (k) => had.get(k.id)!)).map(([of, l]): [string, string[]] => [of, l.map((r) => r.id)]);
+    const after = await o.db.clear(now(), (stored, lived, gone1) => {
+      const l = stored.map(kept), keys1 = trustedKeys([key.key], l), row = new Map(stored.map((r) => [r.id, r])), by = new Map<string, Kept[]>();
+      for (const k of l) { k.person = isSigned(k.rec.by) && keys1.has(k.rec.by.key); const x = by.get(k.rec.of); if (x) x.push(k); else by.set(k.rec.of, [k]); }
+      return goesNow(by, gone1, (k) => lived - (row.get(k.id)!.lived ?? lived), (_, x) => x.every((k) => row.get(k.id)!.whole));
     });
     if (over) return 0;
     gone = new Gone(after.gone.list); goneRev = after.gone.rev;
     const there = new Set(after.rows.map((r) => r.id)), left = [...rows.values()].filter((r) => !there.has(r.id)), news = after.rows.filter((r) => !rows.has(r.id) && check(r.rec).ok);
     for (const r of left) drop(r);
     for (const r of news) hold(r);
-    if (left.length || news.length) { settle(); tell(news.map((r) => r.id), false); }
+    if (left.length || news.length || after.went) { settle(); tell(news.map((r) => r.id), false); }
     if (after.went) o.tell?.(left.map((r) => r.id));
     return after.went;
   });
@@ -146,7 +146,7 @@ export async function openCopy(o: CopyOptions) {
     return p;
   }
   async function take(list: unknown[], from: string, ages: readonly unknown[]): Promise<Gave> {
-    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [], back: [string, string[]][] = [], went: [number, unknown][] = [];
+    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [], back: WentThread[] = [], went: [number, unknown][] = [];
     const one = async (at: number, x: unknown, last = false): Promise<void> => {
       const c = check(x);
       if (!c.ok) { got.refused.push({ at, why: (c as { why: string }).why }); return; }
@@ -158,7 +158,7 @@ export async function openCopy(o: CopyOptions) {
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec, from);
       if (no) { got.refused.push({ at, id, ...no }); return; }
       const got1 = tick(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true }, was = gone.back(c.rec.of);
-      if (was) back.push([c.rec.of, was]);
+      if (was) back.push(was);
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
     };
@@ -201,7 +201,7 @@ export async function openCopy(o: CopyOptions) {
   }
   const first = setTimeout(() => void clear().catch(() => {}), 30_000), every = setInterval(() => void clear().catch(() => {}), CLEAR_MS);
   return {
-    clear, /** whether it went from here, with its thread */ went: (id: string) => gone.has(id),
+    clear, /** whether it went from here, with its thread */ went: (id: string) => gone.has(id), /** whether that thread went: what stays of it says only that it ended */ over: (thread: string) => gone.over(thread),
     me, key: key.key, code: codeOf(key.key),
     get rev() { setBack(); return rev; },
     /** now, as rows have it: this device's clock, but never put back */
