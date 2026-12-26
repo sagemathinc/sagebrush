@@ -197,6 +197,19 @@ await Promise.all([
     for (const x of [p, q, r]) x.c.close(); H.h.c.close();
   })(),
   (async () => {
+    // (240,000 bytes: too few for a mark while the window is large, and more than half of what it is once a third pipe opens.
+    // A sender that then waits for the reader would wait for good, were the reader not asked)
+    const total = 4 * MiB, H = await hostAt(relay({ bufferedBytesPerId: total, windowBytes: total / 8 })), p = await H.pipe(READS, READS), texts = [], early = [];
+    for (let i = 0; i < 4; i++) p.hs.send(new Uint8Array(60_000));
+    const q = await H.pipe(READS, READS);
+    for (let bytes = 0; bytes < 240_000; ) { const m = await p.c.next(); if (!m) break; if (typeof m === "string") early.push(m); else bytes += m.length; }
+    const r = await H.pipe(READS, READS);
+    for (let i = 0, m; i < 2 && (m = await p.c.next(3000)); ) if (isMark(m)) { p.c.send(m); i++; }
+    for (let m; (m = await p.hs.next(3000)); ) { texts.push(m); if (m.startsWith('{"t":"read","n":240000,')) break; }
+    ok(!early.some(isMark) && texts.at(-1)?.startsWith('{"t":"read","n":240000,'), "a window shrinks to where its reader has to be asked: it is, and the sender hears what it has read", [early, texts]);
+    for (const x of [p, q, r]) x.c.close(); H.h.c.close();
+  })(),
+  (async () => {
     // (twenty at once, each with 2 MiB for a reader that takes it slowly and answers: less may wait in all than twenty windows)
     const total = 16 * MiB, L = relay({ bufferedBytesPerId: total }), H = await hostAt(L), ps = [];
     let most = 0; const look = setInterval(() => { most = Math.max(most, L.stats().waiting); }, 10);
