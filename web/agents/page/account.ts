@@ -4,7 +4,7 @@
 // panel form (`side`, the prototype's): its menu opens upward.
 import { mountAccount } from "../../workspace/account";
 import { accountHash } from "../../sync-protocol/protocol";
-import { myBrowsers, setAccount } from "./my-files";
+import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
 import { sideRead, watchSignedOut } from "./signed-out";
 
 let mounted = false, signedInName: string | null = null;
@@ -17,12 +17,13 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   //  the lookup failed): read again when the browser is back online, and every so often (at most RETRY_MAX_MS apart), so
   //  My files starts once it can, with what was made here meanwhile)
   let wait = RETRY_MS;
-  let now: { destroy(): void } | null = null;
+  let now: ReturnType<typeof mountAccount> | null = null;
   /** who it names (their hash), "" nobody, null: the site said nothing; undefined: being read */
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
     const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers }));
+    m.look(browsersLook());
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;
       if (a.state === "in" && a.id) setAccount(a.id, a.email);
@@ -39,6 +40,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
     }, () => {});
   };
   read();
+  onMyFiles(() => now?.look(browsersLook()));
   // (a sign-in that ends while the page is open)
   watchSignedOut({ shows: () => shows, read: () => { now?.destroy(); read(); } });
 }
