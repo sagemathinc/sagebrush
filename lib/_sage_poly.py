@@ -1987,6 +1987,17 @@ class Polynomial:
         """
         return bool(self._c) and self._c[-1] == 1
 
+    def is_square(self, root=False):
+        """Whether the polynomial is a square in its ring; with root=True also a square root, or None.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (x^2 + 2*x + 1).is_square(), (x^2/4).is_square(root=True), (2*x^2).is_square(root=True)
+            (True, (True, 1/2*x), (False, None))
+        """
+        import _sage_nt_more
+        return _sage_nt_more.polynomial_is_square(self, root)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 
@@ -3550,6 +3561,37 @@ class Polynomial:
             # second review's R2-POL-F3); over a field it is a unit
             return all(e == 1 for _, e in self.factor())
         return all(e == 1 for _, e in self.factor())
+
+    def radical(self):
+        """The product of the distinct irreducible factors, with the
+        leading coefficient; over ZZ times the radical of the content.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (5*(x - 2)^3*(x + 1)).radical()
+            5*x^2 - 5*x - 10
+            sage: S.<y> = ZZ[]; (18*y^4*(y - 1)).radical()
+            6*y^2 - 6*y
+        """
+        import _sage_nthroot
+        return _sage_nthroot.poly_radical(self)
+
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root in
+        QQ or ZZ, positive for n even.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (9/4*(x - 2)^2).nth_root(2), ((x - 2)^3).nth_root(3)
+            (-3/2*x + 3, x - 2)
+            sage: (x^3 + 8).nth_root(3)
+            Traceback (most recent call last):
+            ...
+            ValueError: not a 3rd power
+        """
+        import _sage_nthroot
+        return _sage_nthroot.poly_root(self, n)
 
     def squarefree_decomposition(self):
         """The square-free decomposition, as Sage's: one factor for each

@@ -14,6 +14,7 @@ export const foot = (): never => never("foot");
 export const sidebarLine = (): never => never("sidebarLine");
 export const sidebarTitle = (): never => never("sidebarTitle");
 export const readNotebooks = (): never => never("readNotebooks");
+export const NB_AGAIN_MS = 0;
 export const syncSection = (): never => never("syncSection");
 export const rowIcons = (): never => never("rowIcons");
 export const ROWICON = { max: 0, minGapMs: 0 };

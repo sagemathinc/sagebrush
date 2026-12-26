@@ -53,7 +53,9 @@
 //                                                              account: whose it is (the account's hash)}
 //   POST /api/cloud/v1/own                                     {vid: one of the account's volumes} -> {vid, account}:
 //                                                              claimed as its own if it has none, else the one it has
-//                                                              (set once); x-sagebrush-account required
+//                                                              (set once); x-sagebrush-account required.  With a key
+//                                                              chain, only a volume whose key is in it is the account's
+//                                                              own: another counts as none, and can't be claimed
 //   GET  /api/cloud/v1/feed                                    a WebSocket told of each commit to a volume of the
 //                                                              account (feed.ts). A browser can set no header on one, so
 //                                                              the token and the account are offered as subprotocols,
@@ -276,6 +278,14 @@ export async function authed(req: Request, env: CloudEnv, url: URL, said: Said =
   return { who, owner, device: member.device, tokenDevice: token.device, until: Math.min(token.expires, who.expires * 1000) };
 }
 
+/** Whether a volume may be the account's own: with a key chain, its key is in it. Null: the account can't say. (Only a
+ *  device of the chain gets this far once there is one, so a session's own token says there is none.) */
+async function inChain(env: CloudEnv, a: Exclude<Awaited<ReturnType<typeof authed>> | Awaited<ReturnType<typeof handleCli>>, Response>, vid: string): Promise<boolean | null> {
+  if (a.who && a.tokenDevice === null) return true;
+  const r = await accountOf(env, a.owner).e2eVolumeKeys({ account: a.who ? a.who.id : a.account, volume: vid }).catch(() => null);
+  return r === null || "error" in r ? null : r.ok.keys.length > 0;
+}
+
 /** /api/cloud/v1/*, or null for any other path. */
 export async function handleCloud(req: Request, env: CloudEnv): Promise<Response | null> {
   const url = new URL(req.url);
@@ -334,8 +344,10 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   // (the account's own volume, its My files: one object per account keeps it; a claim names a volume the account owns,
   //  checked here first, and the first claim stays)
   if (path.length === 1 && path[0] === "own") {
-    const reg = mine();
-    if (req.method === "GET") return json(200, { ...(await reg.ownVolume({ owner })), account: owner });
+    const reg = mine(), had = (await reg.ownVolume({ owner })).vid;
+    const keyed = had === null ? false : await inChain(env, a, had);
+    if (keyed === null) return unsaid();
+    if (req.method === "GET") return json(200, { vid: keyed ? had : null, account: owner });
     if (req.method !== "POST") return no(405, "invalid", "method");
     // (set once and for good, so only for the account the page names: authed has checked it is this session's)
     if (req.headers.get(ACCOUNT_HEADER) === null) return no(400, "invalid", ACCOUNT_HEADER + ": the account this volume is claimed for");
@@ -344,7 +356,10 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (typeof b.vid !== "string" || !VID.test(b.vid)) return no(400, "invalid", "vid");
     const h = await vol(b.vid).head({ owner });
     if ("error" in h) return fromVol(h, () => json(200, {}));
-    return fromVol(await reg.claimOwnVolume({ owner, vid: b.vid }), (v) => json(200, { ...v, account: owner }));
+    const kept = await inChain(env, a, b.vid);
+    if (kept === null) return unsaid();
+    if (!kept) return no(409, "conflict", "this volume's key isn't in the account's key chain");
+    return fromVol(await reg.claimOwnVolume({ owner, vid: b.vid, ...(had !== null && !keyed ? { over: had } : {}) }), (v) => json(200, { ...v, account: owner }));
   }
   if (path[0] !== "volumes") return no(404, "missing", "not found");
   if (path.length === 1) {

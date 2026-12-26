@@ -7,8 +7,8 @@ export { authorOf, authorProblem, authorText, stepText, versionLine } from "./au
 export * from "../notebook/history.js";
 export { IdbPatchStore, IdbStore, openHistoryDb, openDb, deleteNotebookRecord } from "../notebook/stores.js";
 export { PATCH_PAYLOAD_MAX } from "./e2e/doc-payload";
-export { fileTools } from "../agents/om/file-tools";
-export { authorFor, missedNotice } from "../agents/om/open-model";
+export { fileTools, missedNotice } from "../agents/om/file-tools";
+export { authorFor } from "../agents/om/open-model";
 export { createNotebook } from "../notebook/notebook.js";
 export { WorkerKernel } from "../notebook/worker-kernel.js";
 export { pageSession } from "../page/session";
