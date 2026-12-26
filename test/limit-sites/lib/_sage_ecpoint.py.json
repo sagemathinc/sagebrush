@@ -1,0 +1,12 @@
+{
+ "lib/_sage_ecpoint.py :: points_over :: Points over any other ring are not available: NotImplementedError. #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "docstring naming the refusal below"
+ },
+ "lib/_sage_ecpoint.py :: points_over :: raise NotImplementedError(\"the points of %s over %s aren't available yet\" % (text, ring)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "E(K) for a field K other than the curve's own: the points over an extension are not listed yet; unsupported, not a cap"
+ }
+}

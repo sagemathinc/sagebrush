@@ -281,6 +281,7 @@ window.run = async () => {
   for (const action of ["leaveTwice", "stay", "committing", "queuedEdit", "downstream", "editAssignment", "deleteAssignment",
     "editOther", "runOther", "rerunAway", ...reopenRuns, "move", "insertAway", "recover", "retry", "discard", "editDone", "modeDone"])
     late[action] = await completeRun((id, doc) => new W.IdbStore(w.main, id, doc), action);
+  for (const other of [false, true]) late[other ? "readOnlyOther" : "readOnly"] = await openedReadOnly((id, doc) => new W.IdbStore(w.main, id, doc), other);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
   const Kit = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
@@ -572,6 +573,40 @@ window.ready = true;
 
 // A result that comes once its notebook was left, whose last save had failed: the result's save opens the store again,
 // and saved() sends the failed one behind it. Both end, both are stored, and the store lets go of its lock.
+// A record with a number from before reactive notebooks were numbered by position, opened while the notebook is read-only, as
+// the page has it until it has opened one: the number shown is stored once it can be edited, and once only.  `other`:
+// another one is opened before that, and the first record stays as it was.
+async function openedReadOnly(make, other) {
+  const k = { on() {} }, analyzer = { rename: async () => null, analyze: async (c, mode) => analysisToWire(analyzeCell(c, "c", { mode })) };
+  const id = crypto.randomUUID(), at = async (st) => { const d = await st.loadRecord(); return [d.rev, d.cells.map((c) => c.n)]; };
+  const first = document.body.appendChild(document.createElement("div")), was = createNotebook(first, { kernel: k, reactive: false });
+  const a = make(id, { name: "A", mode: "python", cells: [{ id: "a", code: "1", n: "9" }] });
+  await was.attach(a);
+  was.setInput(was.cells()[0], "1+1");
+  await was.saved();
+  was.destroy();
+  const out = { before: await at(a) };
+  const root = document.body.appendChild(document.createElement("div")), nb = createNotebook(root, { kernel: k, reactive: true, analyzer });
+  nb.setReadOnly(true);
+  const b = make(id, {});
+  await nb.attach(b);
+  await sleep(900);
+  await nb.saved();
+  out.held = await at(b);
+  if (other) await nb.attach(make(crypto.randomUUID(), { name: "B", mode: "python", cells: [{ id: "a", code: "0" }] }));
+  nb.setReadOnly(false);
+  await sleep(900);
+  await nb.saved();
+  out.after = await at(b);
+  nb.setReadOnly(true);
+  nb.setReadOnly(false);
+  await sleep(900);
+  await nb.saved();
+  out.later = await at(b);
+  nb.destroy(); first.remove(); root.remove();
+  return out;
+}
+
 async function resentBehindLate(make) {
   const root = document.body.appendChild(document.createElement("div")), started = Promise.withResolvers();
   const k = { on() {}, execute(code, opts, sink) { if (!opts.cell) return sink.done(0, {}); sink.start(); started.resolve(sink); } };

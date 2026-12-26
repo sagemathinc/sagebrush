@@ -120,6 +120,12 @@ def constant_part(e, k):
         (log(sqrt(3)), 0.498015668118356)
     """
     from _sage_expr import _deeper, _expr
+    if hasattr(e._s, "atoms"):
+        # (an algebraic number as a radical, where it is one: sqrt(2), not a decimal)
+        try:
+            e = type(e)(e._s.image())
+        except NotImplementedError:
+            pass
     deep = _deeper(e._s, 200)
     if deep:
         p = _plain_parts(e)
