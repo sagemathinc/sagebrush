@@ -395,7 +395,8 @@ const tabOf = (): string | null => { try { return sessionStorage.getItem(TAB_KEY
 const setTabOf = (id: string) => { try { sessionStorage.setItem(TAB_KEY, id); } catch {} };
 /** What was nobody's is the account's that the hosts are of now. */
 const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
-if (typeof window !== "undefined" && typeof sessionStorage !== "undefined") {
+// (a browser that keeps no storage for this page: even asking for sessionStorage throws, so only inside a try)
+if (typeof window !== "undefined") {
   if (tabOf() && tabOf() !== ownerNow()) { forgetKept(undefined, true); setTabOf(""); }
   tabNow();
   window.addEventListener("storage", (e) => { if (e.key === OWNER_KEY) tabNow(); });
