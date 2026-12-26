@@ -4000,7 +4000,12 @@ class ufunc:
                 p, c = divmod(p, n)
                 i.append(c)
             i = tuple(reversed(i))
-            r = self(a[i]) if self.nin == 1 else self(a[i], bs[k])
+            if a.dtype.kind == "O":
+                # (by the object loop, whatever the element is)
+                one = a[_builtins.tuple(slice(j, j + 1) for j in i)].ravel()
+                r = (self(one) if self.nin == 1 else self(one, bs[k:k + 1]))[0]
+            else:
+                r = self(a[i]) if self.nin == 1 else self(a[i], bs[k])
             a[i] = asarray(r).astype(a.dtype)[()]
 
 

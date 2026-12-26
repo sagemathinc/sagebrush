@@ -33,6 +33,8 @@ Names as in `test_numpy_large_integers.sage`: `A = 2^63`, `C = 2^65`, `E = -2^63
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `np.array([1., 2.]) * A` | [9.223372036854776e+18, 1.8446744073709552e+19], object | the same, float64 |
+| `np.add(A, np.array([1.5, 2.5]))` | [9.223372036854776e+18, 9.223372036854776e+18], object | the same, float64 |
+| `np.array([1., 2.]) * 10^400` | [inf, inf], object | OverflowError: the product is not infinite |
 | `np.linspace(0, A, 3)` | [0, 4611686018427387904, 9223372036854775808], object | the same as floats, float64 |
 | `np.median([A, 1])` | 9223372036854775809/2 | 4.611686018427388e+18 |
 | `np.linalg.norm([A, 1])` | sqrt(85070591730234615865843651857942052865) | 9.223372036854776e+18 |
@@ -44,6 +46,7 @@ Names as in `test_numpy_large_integers.sage`: `A = 2^63`, `C = 2^65`, `E = -2^63
 | `np.array([U])` | uint64 | object |
 | `np.square(U)`, `np.sum([U, U])` | 0, uint64 | 85070591730234615865843651857942052864 and 18446744073709551616 |
 | `np.exp(P)`, `np.log(P)` | TypeError | e^18446744073709551616, log(18446744073709551616) |
+| `np.array([P, 3], dtype=object) / int(2)` | [9.223372036854776e+18, 1.5], object | [9223372036854775808, 3/2], exact |
 | `np.reciprocal(P)` | 5.421010862427522e-20 | 1/18446744073709551616 |
 
 **6. `np.invert(A)`.** NumPy's `invert` flips the bits: -9223372036854775809. Sage's is 1/9223372036854775808, since `~` of an Integer is its inverse.

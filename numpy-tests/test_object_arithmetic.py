@@ -83,3 +83,70 @@ a, m, F = env["a"], env["m"], env["F"]
 for op, x, y in [("+=", a, 1), ("*=", a, a), ("-=", a, [1, 2, 3, 4]), ("/=", a, 2), ("//=", a, 0), ("**=", a, 2), ("+=", m, [1, 2, 3]),
                  ("+=", a, m[0]), ("+=", a[:1], a), ("+=", np.array([1, 2, 3, 4]), a), ("%=", a, 2), ("&=", a, 1), ("+=", a[::2], 1), ("+=", F, m)]:
     inplace(op, x, y)
+
+
+# out=, where=, the methods of the ufuncs, and other operands
+class Plain:
+    def __radd__(self, o):
+        return "radd", o
+
+
+class Priority:
+    __array_priority__ = 1000
+
+    def __radd__(self, o):
+        return "asked"
+
+
+class Own:
+    asked = 0
+
+    def __array__(self, dtype=None, copy=None):
+        Own.asked += 1
+        return np.array([2**70], dtype=object)
+
+
+def own(f):
+    Own.asked = 0
+    return f(Own()), Own.asked
+
+
+def into(f, n=2):
+    o = np.zeros(n, dtype=object)
+    return f(o) is o, o
+
+
+def at(uf, x, *args):
+    x = x.copy()
+    uf.at(x, *args)
+    return x
+
+
+def read_only():
+    x = a.copy()
+    x.flags.writeable = False
+    x += 1
+
+
+a = np.array([2**70, 3], dtype=object)
+for name, f in [
+    ("out-negative", lambda: into(lambda o: np.negative(a, out=o))), ("out-add", lambda: into(lambda o: np.add(a, 1, out=o))),
+    ("out-float", lambda: np.add(a, 1, out=np.zeros(2))), ("out-unsafe", lambda: np.add(a, 1, out=np.zeros(2), casting="unsafe")),
+    ("where-add", lambda: np.add(a, 1, where=np.array([True, False]), out=np.zeros(2, dtype=object))),
+    ("where-negative", lambda: np.negative(a, where=np.array([False, True]), out=np.zeros(2, dtype=object))),
+    ("sum-out", lambda: a.sum(out=np.zeros((), dtype=object))), ("sum-out-float", lambda: a.sum(out=np.zeros(()))),
+    ("cumsum-out", lambda: into(lambda o: np.cumsum(a, out=o))), ("reduce-keepdims", lambda: np.add.reduce(a, keepdims=True)),
+    ("reduce-initial", lambda: np.add.reduce(a, initial=5)), ("maximum-initial", lambda: np.maximum.reduce(a, initial=2**71)),
+    ("outer", lambda: np.multiply.outer(a, a)), ("add-at", lambda: at(np.add, a, [0, 0], 1)), ("negative-at", lambda: at(np.negative, a, [0])),
+    ("multiply-at", lambda: at(np.multiply, a, [0, 1], [2, 2**65])), ("read-only", read_only), ("plain", lambda: a + Plain()),
+    ("priority", lambda: a + Priority()), ("text", lambda: a + "x"), ("None", lambda: a == None), ("column", lambda: a[:, None] + a),
+    ("shapes", lambda: a + np.arange(3)), ("empty", lambda: np.array([], dtype=object) + 1), ("var-ddof", lambda: a.var(ddof=1)),
+    ("mean-keepdims", lambda: a.mean(keepdims=True)), ("mean-empty", lambda: np.mean(np.array([], dtype=object))),
+    ("lists", lambda: np.sum(np.array([[1], [2, 2]], dtype=object))), ("nonzero", lambda: a.nonzero()),
+    ("own-negative", lambda: own(np.negative)), ("own-add", lambda: own(lambda x: np.add(x, 1))),
+    ("own-beside", lambda: own(lambda x: a + x)), ("own-less", lambda: own(lambda x: np.less(x, 5))),
+    ("less-out", lambda: np.less(a, 2**70, out=np.zeros(2, dtype=bool)))]:
+    try:
+        print(name, "->", repr(f()).replace("\n", ""))
+    except Exception as e:
+        print(name, "!!", type(e).__name__, e)

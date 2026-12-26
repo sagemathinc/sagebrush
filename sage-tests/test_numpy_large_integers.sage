@@ -39,3 +39,5 @@ rows("sums, products, order", ["np.sum([A, A])", "np.array([A, two]).sum()", "np
   "np.dot([A], [A])", "np.dot([one, two], [A, one])", "np.array([[A, one], [two, three]]) @ np.array([one, two])", "np.matmul([[A]], [[two]])", "np.outer([A], [one, two])", "np.inner([A, one], [two, three])",
   "np.diff([A, one])", "np.max([A, one])", "np.min([A, one])", "np.argmax([one, A])", "np.sort([A, one])", "np.unique([A, A])", "np.any([A])", "np.all([A, A - A])", "np.clip([A, one], two - two, five)",
   "np.array([[A, one], [two, three]]).sum(axis=one)", "np.array([[A, one], [two, three]]).max(axis=one - one)", "np.polyval([one, two], A)", "np.isin(A, [A])", "np.array_equal([A], [A])"])
+rows("beside lists, truth values and floats", ["np.%s(%s)" % (f, x) for f in ("maximum", "minimum", "add", "less") for x in ("A, [one, two]", "[A, one], [two, C]",
+  "np.array([True, False]), A", "A, np.array([1.5, 2.5])", "np.array([A, one]), np.array([1.5, 2.5])")] + ["np.add([one, two], A)", "np.array([True, False]) * A", "np.equal(A, np.array([True, False]))"])

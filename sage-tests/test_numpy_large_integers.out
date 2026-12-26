@@ -187,3 +187,27 @@ np.array([[A, one], [two, three]]).max(axis=one - one) -> [9223372036854775808, 
 np.polyval([one, two], A) -> 9223372036854775810 | - | int
 np.isin(A, [A]) -> True | bool () | -
 np.array_equal([A], [A]) -> True | - | bool
+# beside lists, truth values and floats
+np.maximum(A, [one, two]) -> [9223372036854775808, 9223372036854775808] | object (2,) | int
+np.maximum([A, one], [two, C]) -> [9223372036854775808, 36893488147419103232] | object (2,) | int
+np.maximum(np.array([True, False]), A) -> [9223372036854775808, 9223372036854775808] | object (2,) | int
+np.maximum(A, np.array([1.5, 2.5])) -> [9223372036854775808, 9223372036854775808] | object (2,) | int
+np.maximum(np.array([A, one]), np.array([1.5, 2.5])) -> [9223372036854775808, 2.5] | object (2,) | int
+np.minimum(A, [one, two]) -> [1, 2] | object (2,) | int
+np.minimum([A, one], [two, C]) -> [2, 1] | object (2,) | int
+np.minimum(np.array([True, False]), A) -> [True, False] | object (2,) | bool
+np.minimum(A, np.array([1.5, 2.5])) -> [1.5, 2.5] | object (2,) | float
+np.minimum(np.array([A, one]), np.array([1.5, 2.5])) -> [1.5, 1] | object (2,) | float
+np.add(A, [one, two]) -> [9223372036854775809, 9223372036854775810] | object (2,) | int
+np.add([A, one], [two, C]) -> [9223372036854775810, 36893488147419103233] | object (2,) | int
+np.add(np.array([True, False]), A) -> [9223372036854775809, 9223372036854775808] | object (2,) | int
+np.add(A, np.array([1.5, 2.5])) -> [9.223372036854776e+18, 9.223372036854776e+18] | float64 (2,) | -
+np.add(np.array([A, one]), np.array([1.5, 2.5])) -> [9.223372036854776e+18, 3.5] | object (2,) | float
+np.less(A, [one, two]) -> [False, False] | bool (2,) | -
+np.less([A, one], [two, C]) -> [False, True] | bool (2,) | -
+np.less(np.array([True, False]), A) -> [True, True] | bool (2,) | -
+np.less(A, np.array([1.5, 2.5])) -> [False, False] | bool (2,) | -
+np.less(np.array([A, one]), np.array([1.5, 2.5])) -> [False, True] | bool (2,) | -
+np.add([one, two], A) -> [9223372036854775809, 9223372036854775810] | object (2,) | int
+np.array([True, False]) * A -> [9223372036854775808, 0] | object (2,) | int
+np.equal(A, np.array([True, False])) -> [False, False] | bool (2,) | -

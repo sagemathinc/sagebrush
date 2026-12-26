@@ -11507,8 +11507,10 @@ const rationalList = (x: any): any => {
     return x;
   }
 };
+// (an object with an array of its own, asked for it once: one of objects has the object loop)
+const givesArray = (x: any): boolean => x !== null && typeof x === "object" && !anyArray(x) && !Array.isArray(x) && !(x instanceof Obj.FloatBox) && pyScalar(x, true) === null && !strLike(x) && arrayMethod(x) !== undefined;
 const arithOperand = (x: any): any => {
-  if (sageSeq(x)) return fromPy(x, null, undefined, true);
+  if (sageSeq(x) || givesArray(x)) return fromPy(x, null, undefined, true);
   const v = rationalList(asOperand(x));
   return Array.isArray(v) && v !== x ? fromPy(v, null, undefined, true) : v;
 };
@@ -12499,6 +12501,8 @@ newBuiltinModule("_numpy", (m) => {
     return { v: r };
   };
   const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null, inLoop = false): any => {
+    // (an Integer of Sage's past int64 beside bools, or past the doubles)
+    if (sageInts() && [[x, y], [y, x]].some(([u, v]) => objectInt(u) && v instanceof NDArray && (v.dt.kind === "b" || !Number.isFinite(Number(u))))) return objCompareOut(op, objOperandK(x), y, false, where);
     const X = cmpSide(x), Y = cmpSide(y);
     const special = (s: CmpSide) => s.v instanceof StrArray || s.bytes === true;
     const arrays = (): any[] => [X.v, Y.v].filter((v) => v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray);
@@ -12722,7 +12726,7 @@ newBuiltinModule("_numpy", (m) => {
         return a;
       }
       if (isO(a)) {
-        writable(NO(a));
+        outWritable(NO(a));
         const r = objArith(a, o, (x, y) => objOp(x, y, py));
         if (r.ndim !== a.ndim || r.shape.some((n, i) => n !== a.shape[i])) raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} doesn't match the broadcast shape ${shapeStr(r.shape)}`);
         const v = transpose(NO(a), a.shape.map((_: number, i: number) => i)), w = NO(r);
@@ -13426,7 +13430,7 @@ newBuiltinModule("_numpy", (m) => {
       if (r !== undefined) return O.f64Make(r);
     }
     if (ufunc && overrides(x)) return NotImplemented;
-    if (Array.isArray(x) || isOtherSeq(x) || sageSeq(x)) {
+    if (Array.isArray(x) || isOtherSeq(x) || sageSeq(x) || givesArray(x)) {
       x = arithOperand(x);
     }
     if (isO(x)) return (op === "log" ? rationalLog(x) : null) ?? objValue(objUnary(op, x));
@@ -13469,10 +13473,14 @@ newBuiltinModule("_numpy", (m) => {
     x = read(x);
     y = read(y);
     if (objectInt(x) || objectInt(y)) {
+      // (a list beside one: its array)
+      if (sageInts()) [x, y] = [x, y].map((v) => (Array.isArray(v) ? fromPy(v, null, undefined, true) : v));
+      if ((isO(x) || isO(y)) && !OBJ_CMP[op]) return objResult(op, x, y);
       const kind = (v: any): string => (v instanceof NDArray ? v.dt.kind : Array.isArray(v) ? "" : pyScalar(v, true)?.kind ?? "");
-      const loop = BINOPS.some((b) => b[1] === op) || /^(f?(max|min)|logical_(and|or)$)/.test(op), arrays = x instanceof NDArray || y instanceof NDArray;
+      // (the loops that give one of the operands itself)
+      const picks = /^(f?(max|min)|logical_(and|or)$)/.test(op), loop = BINOPS.some((b) => b[1] === op) || picks, arrays = x instanceof NDArray || y instanceof NDArray;
       // (integers in a session of Sage's: the object loop, where it has the operation)
-      if (loop && /[iub]/.test(kind(x)) && /[iub]/.test(kind(y)) && sageInts()) return objResult(op, x, y);
+      if (loop && [x, y].every((v) => (picks ? /[iubfc]/ : /[iub]/).test(kind(v))) && sageInts()) return objResult(op, x, y);
       const plain = (v: any) => O.isPyInt(v) || (sageInts() && /[iubf]/.test(kind(v)));
       if (OBJ_CMP[op] && !arrays && plain(x) && plain(y)) return objCompareOut(op, objOperand(x), y);
       for (const v of [x, y]) if (loop && objectInt(v) && !Number.isFinite(Number(v)) && kind(v === x ? y : x) !== "") raise(T.OverflowError, "int too large to convert to float");

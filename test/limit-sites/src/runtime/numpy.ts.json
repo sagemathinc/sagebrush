@@ -1014,7 +1014,7 @@
   "owner": "NumPy shim",
   "reason": "not a cap: NumPy's own UFuncTypeError: the bitwise operators and shifts have no loop for floats, a NumPy number beside a Sage Rational, in NumPy's words"
  },
- "src/runtime/numpy.ts :: kind :: const loop = BINOPS.some((b) => b[1] === op) || /^(f?(max|min)|logical_(and|or)$)/.test(op), arrays = x instanceof NDArray || y instanceof NDArray; #0": {
+ "src/runtime/numpy.ts :: kind :: const picks = /^(f?(max|min)|logical_(and|or)$)/.test(op), loop = BINOPS.some((b) => b[1] === op) || picks, arrays = x instanceof NDArray || y instanceof NDArray; #0": {
   "class": "none",
   "owner": "python",
   "reason": "the maximum of NumPy's functions and ufuncs (maximum, fmax, amax, argmax), no limit"
