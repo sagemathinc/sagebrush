@@ -94,6 +94,8 @@ test("refused in words: what belongs to other parts, a class with its own way of
     ["s <- summary(c(1, 1, 1)); mtcars[1:2, s[1]]", no("selecting columns with this index")],
     // (sample() of one number with a class: what isn't plain)
     ["sample(I(3), prob = c(1, 2, 3))", no("sample() and sample.int() with prob =")],
+    ["sample(10, summary(c(2, 3)))", no("sample() and sample.int() with this kind of size")],
+    ["sample.int(10, I(2:4))", no("sample() and sample.int() with this kind of size")],
     ["sample(5, as.Date(2))", no("sample() and sample.int() with this kind of size")],
     ["sample.int(as.Date(4))", no("sample.int() of this kind of n")],
     // (a name is read as its text by some functions, BASIS.md row 60, and by no others)

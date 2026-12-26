@@ -369,8 +369,8 @@ def _sample_error(message, call, via):
     return err
 
 
-# (the classes with which a number is still a number, and those whose values is.numeric() says aren't)
-_NUMBER_CLASSES = frozenset(("AsIs", "table", "summaryDefault"))
+# (the classes with which one number is still a number, and those whose values is.numeric() says aren't)
+_NUMBER_CLASSES = frozenset(("AsIs", "table"))
 _NO_NUMBER_CLASSES = frozenset(("factor", "Date", "difftime"))
 
 
@@ -378,7 +378,7 @@ def _whole(v):
     """A numeric argument's first element as a float (NaN for NA), or None when it isn't a number."""
     cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not v.data or \
-            cls is not None and not _NUMBER_CLASSES.issuperset(cls.data):
+            cls is not None and (len(v.data) != 1 or not _NUMBER_CLASSES.issuperset(cls.data)):
         return None
     e = v.data[0]
     return math.nan if e is None else float(e)
