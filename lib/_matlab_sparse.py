@@ -391,9 +391,14 @@ def index_arg(a):
     return full(a) if type(a) is Sparse else a
 
 
+def _subscripts(args):
+    """subscripts for _matlab's _ivec: a sparse logical one stays as it is, S(S > 5), and is read by its true elements"""
+    return [a if type(a) is Sparse and islogical(a) else index_arg(a) for a in args]
+
+
 def index(S, args):
     """S(args): always sparse, as MATLAB's (S(2,2) too)"""
-    args = [index_arg(a) for a in args]
+    args = _subscripts(args)
     if not args:
         return S
     if len(args) == 1:
@@ -503,7 +508,7 @@ def _rhs_values(v, cls):
 
 def assign(S, args, v):
     """S(args) = v: sparse, its class kept (complex if a complex value goes in)"""
-    args = [index_arg(a) for a in args]
+    args = _subscripts(args)
     cls = class_(S)
     if S.m == 0 and S.n == 0 and cls == "double" and _m.class_(v) in ("single", "logical"):
         # ([] takes the class of what is assigned into it)
@@ -578,7 +583,7 @@ def assign(S, args, v):
 
 def delete(S, args):
     """S(args) = []"""
-    args = [index_arg(a) for a in args]
+    args = _subscripts(args)
     m, n = S.m, S.n
     key = _keys(S)
     if len(args) == 1:
@@ -1071,6 +1076,9 @@ def _elementwise_fn(name):
                 vals = _m._cplx(vals.real, np.where(vals.imag == 0, 0.0, vals.imag)).astype(vals.dtype)
             out = make(x.m, x.n, x.ir, _cols(x), vals) if vals.size == x.pr.size else from_full(r)
             return out
+        r = _on_stored(name, f, nargout, args) if type(x) is Sparse else None
+        if r is not None:
+            return r
         r = f(nargout, *[full(a) if type(a) is Sparse else a for a in args])
         if type(x) is Sparse and _m._isnumlike(r) and _m.class_(r) in ("double", "single", "logical") and len(_m._dims(r)) == 2:
             return from_full(r)
@@ -1351,6 +1359,15 @@ _SPARSE_OUT = {
     "inv": (0,), "lu": (0, 1, 2), "chol": (0,), "qr": (0, 1),
 }
 _SPARSE_OUT_FN = {}
+# (of these, the ones _matlab_sparse_large computes on the stored elements)
+_STORED = set("max min prod sum circshift rot90 permute squeeze dot sort unique".split())
+
+
+def _on_stored(name, f, nargout, args):
+    """the result computed on the stored elements, so that a large matrix is never made full; None where it isn't"""
+    import _matlab_sparse_large
+
+    return _matlab_sparse_large.native(name, f, nargout, args)
 
 
 def _keeps_sparse(name, args):
@@ -1393,6 +1410,9 @@ def _sparse_out(name):
     def g(nargout, *args):
         if not _has_sparse(args):
             return f(nargout, *args)
+        r = _on_stored(name, f, nargout, args) if name in _STORED else None
+        if r is not None:
+            return r
         r = f(nargout, *[full(a) if type(a) is Sparse else a for a in args])
         if name == "chol" and type(r) is list and len(r) == 2 and float(r[1]) > 0:
             lower = len(args) > 1 and _m._istext(args[1]) and _m._text(args[1]) == "lower"
@@ -2664,6 +2684,10 @@ def _cast_b(nargout, x, *args):
 
 def _accumarray_b(nargout, *args):
     sparse_ = len(args) >= 6 and _m._numel(args[5]) == 1 and _m.cond(args[5])
+    if sparse_:
+        r = _on_stored("accumarray", _full_fn("accumarray"), nargout, args)
+        if r is not None:
+            return r
     r = _FULL["accumarray"](nargout, *[full(a) if type(a) is Sparse else a for a in args])
     return from_full(r) if sparse_ else r
 
@@ -3030,6 +3054,10 @@ def _hypot_s(f, nargout, *args):
     if len(args) != 2 or type(args[0]) is not Sparse or type(args[1]) is not Sparse:
         return f(nargout, *_fulls(args))
     a, b = args
+    if (a.m * a.n == 1) != (b.m * b.n == 1) and not (islogical(a) or islogical(b)):
+        r = _on_stored("hypot", f, nargout, args)
+        if r is not None:
+            return r
     if (a.m, a.n) != (b.m, b.n) or islogical(a) or islogical(b):
         return from_full(f(nargout, full(a), full(b)))  # (for logical ones hypot's refusal)
     if (a.pr.size + b.pr.size) * 10 >= a.m * a.n:
@@ -3039,6 +3067,11 @@ def _hypot_s(f, nargout, *args):
     va, vb = (_m._box(v.astype(x.pr.dtype).reshape((1, -1))) for v, x in ((va, a), (vb, b)))
     r = f(nargout, va, vb)
     return _from_keys(a.m, a.n, keys, _m._arr(r).reshape(-1), _m.class_(r))
+
+
+def _trace_s(f, nargout, *args):
+    r = _on_stored("trace", f, nargout, args)
+    return f(nargout, *_fulls(args)) if r is None else r
 
 
 def _keeping(name, keep):
@@ -3135,7 +3168,7 @@ def _no_sparse(name):
 # wrapper, only when an argument is sparse, so that full arguments go the same way whether or not this file is loaded.
 _ON_SPARSE = {"hypot": _hypot_s, "diff": _diff_s, "mode": _keeping("mode", (0, 1))}
 _ON_SPARSE.update((_n, _keeping(_n, (0,))) for _n in "cummax cummin trapz cumtrapz cross gammaln".split())
-_ON_SPARSE.update(bsxfun=_bsxfun_s, ipermute=_dims_moved, shiftdim=_shiftdim_s, pagetranspose=_pages_s(False), pagectranspose=_pages_s(True))
+_ON_SPARSE.update(trace=_trace_s, bsxfun=_bsxfun_s, ipermute=_dims_moved, shiftdim=_shiftdim_s, pagetranspose=_pages_s(False), pagectranspose=_pages_s(True))
 # ("x cannot be sparse", each one's page)
 _ON_SPARSE.update((_n, _no_sparse(_n)) for _n in "erf erfc erfcx erfinv erfcinv".split())
 
@@ -3173,8 +3206,8 @@ transpose ctranspose cat horzcat vertcat
 pcg minres gmres bicgstab lsqr eigs subsref subsasgn containers.Map""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
-# (complex of sparse parts is sparse; the two validators ask whether the value is)
-_PASS |= {"complex", "mustBeNonsparse", "mustBeSparse"}
+# (isequal compares stored elements; complex of sparse parts is sparse; the two validators ask whether the value is)
+_PASS |= {"isequal", "isequaln", "complex", "mustBeNonsparse", "mustBeSparse"}
 
 
 def _has_sparse(args):

@@ -3672,9 +3672,8 @@ def _ivec(arg, n, pos, grow, big=None, dele=False):
         if k > n and not grow:
             raise oob(pos, n)
         return np.array([k - 1], dtype=np.int64), (1, 1), False
-    if t is bool or (t is np.ndarray and arg.dtype.kind == "b"):
-        m = _arr(arg).reshape(-1)
-        idx = np.nonzero(m)[0].astype(np.int64)
+    if t is bool or (t is np.ndarray and arg.dtype.kind == "b") or (t is Sparse and arg.pr.dtype.kind == "b"):
+        idx = _sp._keys(arg) if t is Sparse else np.nonzero(_arr(arg).reshape(-1))[0].astype(np.int64)
         if idx.size and idx[-1] >= n and not grow:
             if dele:
                 raise oob(pos, n)
@@ -8084,6 +8083,7 @@ def _collapse(A, dims):
     return B, shape
 
 
+@np.errstate(invalid="ignore", over="ignore")
 def _reduce(x, args, f, name, empty_value=0.0, out_cls=None):
     """f(A, axis) along MATLAB dimension dim of x (that dimension becomes 1)"""
     d = _dims(x)
@@ -9340,7 +9340,8 @@ def dot_(a, b, *dim):
             raise _err("A and B must be same size.", "MATLAB:dot:InputSizeMismatch")
         A = _farr(a).reshape(-1)
         B = _farr(b).reshape(-1)
-        return _box(np.array([[np.sum(np.conj(A) * B)]]))
+        with np.errstate(invalid="ignore", over="ignore"):
+            return _box(np.array([[np.sum(np.conj(A) * B)]]))
     if _dims(a) != _dims(b):
         raise _err("A and B must be same size.", "MATLAB:dot:InputSizeMismatch")
     return sum_(times(conj_(a), b), *dim)
@@ -12246,6 +12247,9 @@ def _isequal2(a, b, nan_equal):
         return False
     if _dims(a) != _dims(b):
         return False
+    if ta is Sparse and tb is Sparse:
+        import _matlab_sparse_large
+        return _matlab_sparse_large.same(a, b, nan_equal)
     # (a single is compared as the double it exactly is)
     A = _farr(a)
     B = _farr(b)
