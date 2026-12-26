@@ -12,6 +12,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
@@ -76,7 +77,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map(), exceptions = [];
   cdp.onmessage = (e) => {
@@ -84,9 +85,9 @@ try {
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const seen = async (expr, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(40); } return false; };
+  const seen = async (expr, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(40); } return false; };
   const until = async (expr, ms = 30000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr); return true; };
   const size = (width, height = 900, mobile = false) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   await send("Runtime.enable");
@@ -349,7 +350,7 @@ try {
   ok("ML-copy-part", c4 === web(`t1/${partKey("b")}`), "…with words of one of a turn's messages selected: that one", c4);
 
   // ---- opened from the address bar
-  const bar = async (url) => { await go(`${origin}/agents/connect/`).catch(() => {}); const n = await ev("history.length"); await go(url); return n; };
+  const bar = async (url) => { await go(`${origin}/agents/connect/`).catch(notYet); const n = await ev("history.length"); await go(url); return n; };
   {
     const n = await bar(c4), at = await marked("the second of its messages");
     ok("ML-bar", !at.never && at.chat === "mine" && at.entries === n + 1 && !(await ev("location.search")).includes("msg="), "the copied address in the address bar: the page opens at that message, one entry of the history", { at, n, search: await ev("location.search") });

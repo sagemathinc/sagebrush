@@ -407,7 +407,7 @@ try {
   await anew();
   await key("f", "KeyF", 70, 2);
   await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "pangolin"; i.dispatchEvent(new Event("input")); return true; })()`);
-  await until(`window.__sbFind.state().count === 2 && window.__sbFind.state().query === "pangolin"`, 5000).catch(() => {});
+  await until(`window.__sbFind.state().count === 2 && window.__sbFind.state().query === "pangolin"`, 5000).catch(notYet);
   const f12 = await find();
   ok("HP-end-find", (await seen(`(CSS.highlights?.get("sb-find-cur")?.size ?? 0) === 1`, 3000)) && f12.current?.entry === "t900" && (await find()).y, "find in it: the last match, though it isn't drawn yet, is gone to and marked", f12);
   await key("Escape", "Escape", 27);
