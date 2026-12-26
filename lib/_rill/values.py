@@ -50,6 +50,11 @@ def has_class(v, name):
     return cls is not None and name in cls.data
 
 
+def plain(v):
+    """Whether v has no attribute but names, which an argument may always have: m[1, 2] of a labelled matrix has one."""
+    return not v.attrs or set(v.attrs) == {"names"}
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic

@@ -10,7 +10,7 @@ from .eval import (DATASETS, FRAME_DATASETS, Callback, EnvFrame, LazyArg, NotSup
                    _missing_error, force_arg)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector,
-                     SpecialFrame, Sym, sym)
+                     SpecialFrame, Sym, sym, plain)
 
 HASH_SIZE = 29
 
@@ -98,13 +98,13 @@ def _frame(sess, v, call, what, error="invalid 'envir' argument", kind="envir"):
         raise NotSupported("%s with envir = a frame number" % what)
     if kind != "pos":
         raise RError(error, call)
-    if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and not v.attrs:
+    if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and plain(v):
         if v.data[0] == -1:
             return _current(sess, what)
         if v.data[0] == 1:
             return None
         raise NotSupported("%s of a position on the search path other than 1" % what)
-    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and not v.attrs:
+    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and plain(v):
         if v.data[0] == ".GlobalEnv":
             return None
         if v.data[0] == "package:base":
@@ -540,7 +540,7 @@ def mget(sess, call, args):
     missing = _arg(args, "ifnotfound", MISSING)
     if missing is not MISSING:
         # (checked without a copy: an atomic fallback's elements are made one at a time, when used)
-        if not (isinstance(missing, RList) or isinstance(missing, RVector) and not missing.attrs):
+        if not (isinstance(missing, RList) or isinstance(missing, RVector) and plain(missing)):
             raise NotSupported("mget(ifnotfound =) of this kind of value")
         if len(missing.data) not in (1, len(x.data)):
             raise RError("wrong length for 'ifnotfound' argument", call)

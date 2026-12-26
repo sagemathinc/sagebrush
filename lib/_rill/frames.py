@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector
+from .values import MISSING, NULL, REnv, RList, RVector, plain
 
 
 def is_df(v):
@@ -131,7 +131,7 @@ FORMALS = ("row.names", "check.rows", "check.names", "fix.empty.names", "strings
 
 
 def _flag(v, what):
-    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and plain(v):
         return v.data[0]
     raise NotSupported("%s other than TRUE or FALSE" % what)
 
@@ -233,7 +233,7 @@ def data_frame(sess, call, args):
 
 
 def _row_names_arg(v, n, has_args, call):
-    if isinstance(v, RVector) and v.type in ("character", "integer") and len(v.data) == n and not v.attrs \
+    if isinstance(v, RVector) and v.type in ("character", "integer") and len(v.data) == n and plain(v) \
             and None not in v.data and len(set(v.data)) == n:
         return RVector(v.type, list(v.data))
     # (names of the wrong length are R's error, checked before their duplicates or NAs; a single string or number
@@ -470,7 +470,7 @@ def _cols_index(df, j, call):
     k = len(names)
     if j is MISSING:
         return list(range(k))
-    if not isinstance(j, RVector) or j.attrs:
+    if not isinstance(j, RVector) or not plain(j):
         raise NotSupported("selecting columns with this index")
     if j.type == "character":
         out = []

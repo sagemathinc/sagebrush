@@ -14,7 +14,7 @@ import math
 
 from . import factors, fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, plain, sym
 
 USE_NA = ("no", "ifany", "always")
 # (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
@@ -32,7 +32,7 @@ def _arg(args, formal, default=MISSING):
 
 
 def _string(v, what):
-    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
+    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None and plain(v):
         return v.data[0]
     raise NotSupported("%s other than a string" % what)
 
@@ -143,7 +143,7 @@ def table(sess, call, args):
     elif exclude is NULL:
         use_na, drop_nan = "ifany", False
     else:
-        if not (isinstance(exclude, RVector) and not exclude.attrs
+        if not (isinstance(exclude, RVector) and plain(exclude)
                 and exclude.type in ("logical", "double", "character")
                 and all(e is None or e != e for e in exclude.data)):
             raise NotSupported("table(exclude =) other than NULL, NA or NaN")
@@ -153,7 +153,7 @@ def table(sess, call, args):
     if level is MISSING:
         level = 1
     elif isinstance(level, RVector) and level.type in ("integer", "double") and len(level.data) == 1 \
-            and level.data[0] in (0, 1, 2) and not level.attrs:
+            and level.data[0] in (0, 1, 2) and plain(level):
         level = int(level.data[0])
     else:
         raise NotSupported("table(deparse.level =) other than 0, 1 or 2")
@@ -163,7 +163,7 @@ def table(sess, call, args):
     elif dnn is NULL:
         names = None
     elif isinstance(dnn, RVector) and dnn.type == "character" and len(dnn.data) == len(items) \
-            and None not in dnn.data and not dnn.attrs:
+            and None not in dnn.data and plain(dnn):
         names = list(dnn.data)
     else:
         raise NotSupported("table(dnn =) other than one name per factor")
@@ -223,14 +223,14 @@ def prop_table(sess, call, args):
     if margin is MISSING or margin is NULL:
         keep = []
     elif is_table(x) and isinstance(margin, RVector) and margin.type in ("logical", "integer", "double") \
-            and not margin.attrs and len(margin.data) == 1 and (margin.data[0] is None or margin.data[0] != margin.data[0]
+            and plain(margin) and len(margin.data) == 1 and (margin.data[0] is None or margin.data[0] != margin.data[0]
                                                                or margin.data[0] > len(extents)):
         # (one margin that is NA, NaN or past the dims: R's error from the apply() inside, R 4.5.3)
         err = RError("'MARGIN' does not match dim(X)", Lang(sym("apply"), [(None, sym("x")), (None, sym("margin")),
                                                                            (None, sym("sum"))]))
         err.frames = ("prop.table", "sweep", "aperm", "array", "marginSums", "apply")
         raise err
-    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("integer", "double") and not margin.attrs \
+    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("integer", "double") and plain(margin) \
             and 0 < len(margin.data) <= len(extents) and len(set(margin.data)) == len(margin.data) \
             and all(m is not None and m == m and not math.isinf(m) and m == int(m) and 1 <= m <= len(extents)
                     for m in margin.data):

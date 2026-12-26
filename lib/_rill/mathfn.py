@@ -35,7 +35,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, sym
+from .values import NULL, Lang, RList, RVector, plain, sym
 
 NONNUM = "non-numeric argument to mathematical function"
 NAN = float("nan")
@@ -110,8 +110,10 @@ def _factor_round(x, call, name, digits):
     args = [(None, _codes_expr(x.data, name))]
     if digits is not None or name == "signif":
         d = digits if digits is not None else RVector("double", [6.0])
-        if not isinstance(d, RVector) or len(d.data) != 1 or d.attrs:
+        if not isinstance(d, RVector) or len(d.data) != 1 or not plain(d):
             raise NotSupported("%s() of a factor with these digits" % name)
+        if d.attrs:
+            d = Lang(sym("c"), [(d.attrs["names"].data[0], RVector(d.type, d.data))])
         args.append((None, d))
     raise RError("‘%s’ not meaningful for factors" % name, Lang(sym("Math.factor"), args))
 

@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, plain
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -161,7 +161,7 @@ def double_bracket(sess, call, args):
 def _call_part(x, i, call):
     """A call's part by position: its function first, then its arguments (R 4.5.3: f[[1]] of y ~ x is `~`); an NA
     or a name it doesn't have is NULL."""
-    if not isinstance(i, RVector) or len(i.data) != 1 or i.attrs:
+    if not isinstance(i, RVector) or len(i.data) != 1 or not plain(i):
         raise NotSupported("[[ on a call with this subscript")
     e = i.data[0]
     if i.type == "logical" and e is None:

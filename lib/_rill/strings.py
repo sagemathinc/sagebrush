@@ -20,7 +20,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector, cplx_na, has_class
+from .values import MISSING, NULL, RVector, Sym, cplx_na, has_class, plain
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
 # character takes up to 4 bytes in the host
@@ -815,7 +815,7 @@ def pretty_num(sess, call, args):
     if any(name not in ("x", "big.mark") for name, _ in args):
         raise NotSupported("prettyNum() with additional decoration controls")
     x = _arg(args, "x")
-    if not isinstance(x, RVector) or x.type not in ("integer", "double") or x.attrs:
+    if not isinstance(x, RVector) or x.type not in ("integer", "double") or not plain(x):
         raise NotSupported("prettyNum() of this kind of value")
     mark = _big_mark(args, "prettyNum", call)
     digits, scipen = sess.options["digits"], sess.options["scipen"]
