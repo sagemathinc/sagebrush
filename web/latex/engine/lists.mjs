@@ -3,8 +3,7 @@
 // \begin{enumerate}[(a)], and calc's expressions in \setcounter. The main group asks for it when a document needs it
 // (render.mjs needLists; pipeline.mjs declaresLists preloads it); the CLI and the tests install it at once. Each rule was
 // fitted to TeX Live's output (enumitem is MIT, enumerate and calc LPPL: documentation and output only).
-import { mayLoadAms } from "./packages.mjs";
-export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }) {
+export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }) {
   // ---- enumitem's key=value options. A part without "=" counts only if it is one of enumitem's own keys (nosep, wide,
   //  ...), or, first, with [shortlabels], a short label; otherwise (a beamer overlay) the argument isn't enumitem's: null
   const FLAGS = new Set(["nosep", "noitemsep", "nolistsep", "wide", "first", "first*", "before", "after"]);
