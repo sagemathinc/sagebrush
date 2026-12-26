@@ -256,9 +256,10 @@ const readJson = <T>(f: string): T | null => { try { return JSON.parse(readFileS
 const writeJson = (f: string, v: unknown) => {
   mkdirSync(join(f, ".."), { recursive: true, mode: 0o700 });
   const tmp = `${f}.tmp-${randomBytes(4).toString("hex")}`;
-  writeFileSync(tmp, JSON.stringify(v, null, 1) + "\n", { mode: 0o600 });
-  renameSync(tmp, f);
+  // (nothing of it stays when it can't be written)
+  try { writeFileSync(tmp, text(v), { mode: 0o600 }); renameSync(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
 };
+const text = (v: unknown) => JSON.stringify(v, null, 1) + "\n";
 export const readPending = (dir: string) => readJson<Pending>(layout(dir).pending);
 export const writePending = (dir: string, p: Pending) => writeJson(layout(dir).pending, p);
 export const readNote = (dir: string) => readJson<Note>(layout(dir).note);
@@ -284,6 +285,19 @@ export function addFailed(dir: string, v: string) {
 /** How many starts a new version gets to come up healthy; the next one rolls it back. */
 export const MAX_ATTEMPTS = 2;
 export type Startup = { action: "none" } | { action: "trial"; attempts: number } | { action: "rolled-back"; from: string; to: string };
+/** This start counted. On a full disk (an upgrade may be what filled it) over the old record, which takes no more room, so
+ *  that a version that never comes up is rolled back there too; else not at all, for that is no reason not to start. */
+function count(dir: string, p: Pending) {
+  try { return writePending(dir, p); } catch {}
+  try {
+    const f = layout(dir).pending, was = statSync(f).size, now = Buffer.from(text(p).trimEnd());
+    if (now.length > was) return;
+    const fd = openSync(f, "r+");
+    try { writeSync(fd, Buffer.concat([now, Buffer.alloc(was - now.length, "\n")]), 0, was, 0); } finally { closeSync(fd); }
+  } catch {}
+}
+/** A note for the person; one that can't be written stops nothing. */
+const note = (dir: string, n: Note) => { try { writeNote(dir, n); } catch {} };
 /** At the start of the host, before anything else: a pending upgrade to this version counts one more attempt; one more
  *  than MAX_ATTEMPTS switches bin/current back to the version it came from (the caller exits for the service to start
  *  that), with a note. A pending upgrade to another version is over (it was rolled back, or never switched). */
@@ -292,10 +306,10 @@ export function startupCheck(dir: string, running: string): Startup {
   if (!p) return { action: "none" };
   if (p.to !== running) { try { unlinkSync(layout(dir).pending); } catch {} return { action: "none" }; }
   const attempts = (Number.isSafeInteger(p.attempts) ? p.attempts : 0) + 1;
-  if (attempts <= MAX_ATTEMPTS) { writePending(dir, { ...p, attempts }); return { action: "trial", attempts }; }
+  if (attempts <= MAX_ATTEMPTS) { count(dir, { ...p, attempts }); return { action: "trial", attempts }; }
   try { unlinkSync(layout(dir).pending); } catch {}
   if (typeof p.from !== "string" || !VERSION_RE.test(p.from) || !existsSync(exeOf(dir, p.from))) {
-    writeNote(dir, { kind: "failed", from: String(p.from), to: p.to, at: Date.now(), text: `the upgrade to ${p.to} didn't come up healthy, and ${p.from} isn't there to go back to` });
+    note(dir, { kind: "failed", from: String(p.from), to: p.to, at: Date.now(), text: `the upgrade to ${p.to} didn't come up healthy, and ${p.from} isn't there to go back to` });
     return { action: "none" };
   }
   // (a failed-releases file this host can't read is left as it is; the rollback still happens, and the note says the
@@ -304,7 +318,7 @@ export function startupCheck(dir: string, running: string): Startup {
   try { addFailed(dir, p.to); } catch (e: any) { unrecorded = ` (not recorded as failed: ${e?.message ?? e})`; }
   switchTo(dir, p.from);
   const why = typeof p.why === "string" && p.why ? `: ${p.why}` : ` (it started ${MAX_ATTEMPTS} times without coming up; its log says more)`;
-  writeNote(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed${why}; rolled back to ${p.from}${unrecorded}. ${p.to} isn't offered again by itself; running install.sh again installs it anyway` });
+  note(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed${why}; rolled back to ${p.from}${unrecorded}. ${p.to} isn't offered again by itself; running install.sh again installs it anyway` });
   return { action: "rolled-back", from: p.from, to: p.to };
 }
 const onPending = (dir: string, running: string, f: (p: Pending) => Pending) => {
@@ -320,8 +334,9 @@ export const trialWaits = (dir: string, running: string, waiting: boolean) => on
 export function markHealthy(dir: string, running: string): boolean {
   const p = readPending(dir);
   if (!p || p.to !== running) return false;
-  try { unlinkSync(layout(dir).pending); } catch {}
-  writeNote(dir, { kind: "upgraded", from: p.from, to: p.to, at: Date.now(), text: compareVersions(p.to, p.from) > 0 ? `upgraded from ${p.from} to ${p.to}` : `rolled back from ${p.from} to ${p.to}` });
+  // (a record that can't be taken away counts from the start again: this version did come up)
+  try { unlinkSync(layout(dir).pending); } catch { count(dir, { ...p, attempts: 0 }); }
+  note(dir, { kind: "upgraded", from: p.from, to: p.to, at: Date.now(), text: compareVersions(p.to, p.from) > 0 ? `upgraded from ${p.from} to ${p.to}` : `rolled back from ${p.from} to ${p.to}` });
   return true;
 }
 

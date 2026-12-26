@@ -149,6 +149,48 @@ writePending(D, { from: "0.0.9", to: "0.1.2", attempts: MAX_ATTEMPTS, at: Date.n
 s = startupCheck(D, "0.1.2");
 ok(s.action === "none" && readNote(D).kind === "failed" && linkVersion(layout(D).current) === "0.1.2", "nothing to roll back to: a note, and the version stays");
 
+// ---- a folder in which nothing can be written, as on a full disk: that is no reason not to start
+if (process.getuid?.() !== 0) {
+  const F = join(D, "full");
+  for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(F, "versions", v), { recursive: true }); writeFileSync(exeOf(F, v), "", { mode: 0o755 }); }
+  mkdirSync(join(F, "bin")); switchTo(F, "0.1.2");
+  writePending(F, { from: "0.1.1", to: "0.1.2", attempts: 0, at: 1 });
+  chmodSync(F, 0o500);
+  const said = [];
+  for (let i = 0; i < MAX_ATTEMPTS; i++) { let r; try { r = startupCheck(F, "0.1.2"); } catch (e) { r = e.message; } said.push(r.action ?? r, r.attempts, readPending(F)?.attempts); }
+  ok(said.join() === Array.from({ length: MAX_ATTEMPTS }, (_, i) => `trial,${i + 1},${i + 1}`).join(), "the start goes on where its count can't be written anew, and is counted all the same", said);
+  let up; try { up = markHealthy(F, "0.1.2"); } catch (e) { up = e.message; }
+  ok(up === true && readPending(F)?.attempts === 0, "…and so does the host that came up, with no note; its starts are counted from none again", [up, readPending(F)]);
+  chmodSync(F, 0o700);
+  const next = startupCheck(F, "0.1.2");
+  ok(next.attempts === 1 && markHealthy(F, "0.1.2") && !readPending(F) && readNote(F)?.kind === "upgraded", "…and once it can be written again, all of it is as ever", next);
+  ok(!readdirSync(F).some((n) => /\.tmp-/.test(n)), "…and nothing half written is left", readdirSync(F));
+}
+
+// ---- a disk that is really full (one of its own, in memory, where this system lets a test have one): each start of a new
+// version that never comes up is counted, and the one past the last goes back to the old one
+{
+  const F = join(D, "disk"); mkdirSync(F);
+  const child = `import { appendFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"; import { join } from "node:path";
+    import { exeOf, layout, linkVersion, readPending, startupCheck, switchTo, writePending } from ${JSON.stringify(new URL("../src/release/upgrade.ts", import.meta.url).pathname)};
+    const F = ${JSON.stringify(F)};
+    for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(F, "versions", v), { recursive: true }); writeFileSync(exeOf(F, v), "x", { mode: 0o755 }); }
+    mkdirSync(join(F, "bin")); mkdirSync(join(F, "state")); switchTo(F, "0.1.2"); writePending(F, { from: "0.1.1", to: "0.1.2", attempts: 0, at: 1 });
+    let full = ""; try { for (;;) appendFileSync(join(F, "fill"), Buffer.alloc(4096)); } catch (e) { full = e.code; }
+    const said = []; for (let i = 0; i <= ${MAX_ATTEMPTS}; i++) { try { const r = startupCheck(F, "0.1.2"); said.push(r.action, readPending(F)?.attempts ?? null); } catch (e) { said.push(e.message); } }
+    console.log(JSON.stringify({ full, said, now: linkVersion(layout(F).current), parts: readdirSync(F).filter((n) => /tmp-/.test(n)) }));`;
+  writeFileSync(join(D, "full.mjs"), child);
+  // (the disk is seen by this one process only, and goes with it; as root where a user may not have one)
+  const run = (...how) => { try { return Bun.spawnSync([...how, "sh", "-c", 'mount -t tmpfs -o size=256k tmpfs "$1" && echo mounted >&2 && exec "$2" "$3"', "sh", F, process.execPath, join(D, "full.mjs")]); } catch (e) { return { stdout: "", stderr: String(e?.message ?? e) }; } };
+  const had = (p) => /mounted/.test(p.stderr.toString());
+  let p = run("unshare", "-Urm"); if (!had(p)) p = run("sudo", "-n", "unshare", "-m");
+  if (!had(p)) console.log("  (not run: no disk of its own here)", p.stderr.toString().trim().slice(0, 120));
+  else {
+    let r; try { r = JSON.parse(p.stdout.toString()); } catch { r = { err: p.stderr.toString().slice(0, 300) }; }
+    ok(r.full === "ENOSPC" && r.said?.join() === [...Array.from({ length: MAX_ATTEMPTS }, (_, i) => ["trial", i + 1]).flat(), "rolled-back", null].join() && r.now === "0.1.1" && !r.parts.length, "a full disk: a new version that never comes up is given its starts, then the old one is back", r);
+  }
+}
+
 // ---- draining
 let busy = 2, interrupted = 0;
 let drain = new Drain({ busy: () => busy, when: "idle", interrupt: () => interrupted++, pollMs: 10 });

@@ -481,7 +481,7 @@ export async function runHost(argv: string[]) {
   const service = !!process.env.SB_HOST_SERVICE, dir = dirOf(argv);
   const start = startupCheck(dir, VERSION);
   if (start.action === "rolled-back") {
-    console.log(`[upgrade] ${readNote(dir)?.text ?? `${start.to} didn't come up healthy: back to ${start.from}`}${service ? " (restarting)" : " (start the host again)"}`);
+    console.log(`[upgrade] ${((n) => (n?.kind === "rolled-back" && n.to === start.to ? n.text : undefined))(readNote(dir)) ?? `${start.to} didn't come up healthy: back to ${start.from}`}${service ? " (restarting)" : " (start the host again)"}`);
     process.exit(service ? RESTART_CODE : 1);
   }
   if (start.action === "trial") console.log(`[upgrade] ${VERSION}: start ${start.attempts} after the upgrade`);
@@ -569,7 +569,7 @@ export async function runHost(argv: string[]) {
     console.log(linkText({ link: host.pairingLink().link, relay: !!options.relay, port }, { dir, away: awayFrom(), user: userName() }));
     console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
   }
-  if (markHealthy(dir, VERSION)) console.log(`[upgrade] ${readNote(dir)?.text}`);
+  if (markHealthy(dir, VERSION)) { const n = readNote(dir); console.log(`[upgrade] ${n?.to === VERSION ? n.text : `${VERSION} is up`}`); }
   return host;
 }
 
