@@ -53,7 +53,7 @@ export const unreadSince = (): number => unread()?.first ?? Infinity;
 /** A page asks for the account now (before it does): when, for the answer (setSignedInHere, accountStill). */
 export function accountAsked(): number {
   const now = Date.now();
-  put(UNREAD_KEY, `${unread()?.first ?? now} ${now}`);
+  put(UNREAD_KEY, `${Math.min(unread()?.first ?? now, now)} ${now}`);
   return now;
 }
 /** An answer to what was asked at `asked`: the pages that asked later still have none. */
@@ -68,7 +68,8 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   const who = account ? await accountHash(account) : "";
   const all = turns(), cur = all.at(-1), now = Date.now();
   readHere = who;
-  if (cur && lastRead(now) > asked) return;
+  // (it says what is known: what was asked by then has its answer all the same)
+  if (cur && olderThanKnown(asked)) { if (cur.who === who && signedInHere() === who) answered(asked); return; }
   if (!cur || cur.who !== who || signedInHere() !== who) {
     if (cur && cur.to === null) cur.to = Math.max(now, cur.read);
     all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });
@@ -76,15 +77,18 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
     put(SIGNED_IN_KEY, who);
     if (typeof dispatchEvent === "function") dispatchEvent(new Event(SIGNED_IN_EVENT));
   }
-  if (asked > lastAsked(now)) put(ASKED_KEY, String(asked));
+  // (the same one's, read before the clock was set back: read now)
+  else if (cur.read > now) { cur.read = now; cur.from = Math.min(cur.from, now); put(TURNS_KEY, JSON.stringify(all)); }
+  if (asked <= now && asked > lastAsked(now)) put(ASKED_KEY, String(asked));
   answered(asked);
 }
 /** A time kept here that is later than now is from before the clock was set back: it makes no answer out of date. */
 const past = (t: number, now: number): number => (t <= now ? t : 0);
 const lastRead = (now = Date.now()): number => past(turns().at(-1)?.read ?? 0, now);
 const lastAsked = (now = Date.now()): number => past(Number(get(ASKED_KEY)), now);
-/** Whether who is signed in here has been read anew since `asked`: an answer to what was asked then is out of date. */
-export const olderThanKnown = (asked: number): boolean => Math.max(lastRead(), lastAsked()) > asked;
+/** Whether who is signed in here has been read anew since `asked`: an answer to what was asked then is out of date. (Asked
+ *  later than it is now: the clock was set back since, and what has been read meanwhile can't be told. So it is one too.) */
+export const olderThanKnown = (asked: number): boolean => asked > Date.now() || Math.max(lastRead(), lastAsked()) > asked;
 /** Whether an answer to what was asked at `asked` is out of date and says something else than what is known now: nothing
  *  may go by it. (Asked before it's written, which makes it the newest.) */
 export const outdated = async (account: string | null, asked: number): Promise<boolean> => {

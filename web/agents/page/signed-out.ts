@@ -12,7 +12,7 @@
 //   one to take the computers' chats out of this browser for good.
 import { readAccount } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
-import { olderThanKnown, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
+import { olderThanKnown, outdated, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
 import { askOwner, copyHidden, copyKept, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
@@ -45,18 +45,43 @@ const text = {
   set: (keys: string[]) => { try { if (keys.length) sessionStorage.setItem(TEXT_KEY, JSON.stringify({ of: ownerNow(), keys })); else sessionStorage.removeItem(TEXT_KEY); } catch {} },
 };
 
-let asked = 0, asking = false, reread = () => {};
+let asked = 0, asking = false;
+/** The account's place in the side: whom it names (account.ts), and how to have it read again. */
+let side: { shows(): string | null | undefined; read(): void } = { shows: () => undefined, read() {} };
+let sideAt = -Infinity, sideT: ReturnType<typeof setTimeout> | undefined;
+/** It names who is signed in here as far as this browser knows, whichever tab has found that out: read again where it names
+ *  somebody else, every five seconds at most, the last change too. `news`: something has changed, so also where the site had
+ *  said nothing (else account.ts asks again itself, by and by). */
+function sideNow(news = false) {
+  clearTimeout(sideT);
+  const shows = side.shows(), known = signedInHere();
+  if (shows === undefined || known === null || (shows === null ? !news : shows === known)) return;
+  const wait = signingOut() ? SOON_MS : SOON_MS - (performance.now() - sideAt);
+  if (wait > 0) { sideT = setTimeout(sideNow, wait, news); return; }
+  sideAt = performance.now();
+  side.read();
+}
+/** It has been read. */
+export const sideRead = () => sideNow();
 /** Ask the site who is signed in, unless it was asked `ms` ago or less; what is new is read as the page's start reads it. */
 async function ask(ms: number, behind = false) {
   if (asking || Date.now() - asked < ms || navigator.onLine === false || (!behind && document.visibilityState === "hidden")) return;
-  asking = true; asked = Date.now();
+  asking = true;
   try {
-    const at = asked, epoch = linkEpoch(), first = await readAccount(AbortSignal.timeout(10_000));
-    const id = first.state === "in" ? first.id : null, who = id ? await accountHash(id) : "";
-    // (no answer, or a sign-out is under way; or it's older than what is known here)
-    if (!(id || first.state === "out") || signingOut() || olderThanKnown(at)) return;
+    const was = hidden();
+    let at = 0, epoch = 0, id: string | null = null, first!: Awaited<ReturnType<typeof readAccount>>;
+    // (an answer that is out of date and says something else than what is known here: asked once more)
+    for (let i = 0; i < 2; i++) {
+      at = asked = Date.now(); epoch = linkEpoch(); first = await readAccount(AbortSignal.timeout(10_000));
+      id = first.state === "in" ? first.id : null;
+      // (no answer, or a sign-out is under way)
+      if (!(id || first.state === "out") || signingOut()) return;
+      if (!(await outdated(id, at))) break;
+    }
+    if (olderThanKnown(at)) return;
+    const who = id ? await accountHash(id) : "";
     // (nothing new: noted all the same, so that an older answer that comes after it, in any tab, counts for nothing)
-    if (signedInHere() === who) return void await setSignedInHere(id, at);
+    if (signedInHere() === who) { await setSignedInHere(id, at); return sideNow(); }
     // (this very answer counts, though the next question may get none)
     // (somebody else: what this browser has of the last one's computers goes before anything of the new one is here)
     if (id && ownerNow() !== null && ownerNow() !== id && linkEpoch() === epoch) {
@@ -65,8 +90,8 @@ async function ask(ms: number, behind = false) {
       await askOwner(async () => (n++ ? readAccount(AbortSignal.timeout(10_000)) : first));
     }
     await setSignedInHere(id, at);
-    // (hidden by it: follow reads the account again)
-    if (!hostsHidden()) reread();
+    // (hidden by it, or shown again: that's follow's)
+    if (hidden() === hid && was && !hid) reopenGlobal();
   } finally { asking = false; }
 }
 /** What is open over the page, or said at its foot, may name a computer or a file of one: as the chats go all of it is
@@ -134,7 +159,7 @@ function draw() {
   main.prepend(n);
 }
 
-let hid = false, readAt = 0;
+let hid = false;
 /** Something of an account's is out of sight here: the computers and their chats, or the notes and the board for all its
  *  agents, which this browser has with no computer paired too. */
 const hidden = () => hostsHidden() || copyHidden();
@@ -143,9 +168,9 @@ function follow() {
   // (a sign-out chosen here forgets the computers itself, and loads the page: a moment later it's known to be one)
   setTimeout(() => {
     const now = hidden();
-    if (now === hid || signingOut()) return;
+    if (now === hid || signingOut()) return sideNow(true);
     hid = now;
-    if (!now) { text.set([]); draw(); ourHosts(); reopenGlobal(); return; }
+    if (!now) { text.set([]); draw(); ourHosts(); reopenGlobal(); return sideNow(true); }
     const had = hasGlobal();
     // (what was typed first: it goes with the chats. Also with nothing else here: a window may have words in it)
     keepTyped();
@@ -154,23 +179,20 @@ function follow() {
     const any = letGoOfHosts() || had;
     draw();
     if (any && !state.threads.some((t) => session.isRunning(t)) && !asks()) { location.reload(); return; }
-    // (the account's place in the side says so too, whoever asked; not again and again where the answers go back and forth)
-    if (Date.now() - readAt < SOON_MS) return;
-    readAt = Date.now();
-    reread();
+    sideNow(true);
   }, 50);
 }
 
-/** Watched from here on; `again`: the account read as the page's start reads it. */
-export function watchSignedOut(again: () => void) {
+/** Watched from here on; `place`: the account's in the side, read as the page's start reads it. */
+export function watchSignedOut(place: typeof side) {
   if (!uiNext()) return;
-  reread = again;
+  side = place;
   hid = hidden();
   if (!hid) text.set([]);
   draw();
   addEventListener(SIGNED_IN_EVENT, follow);
   addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === null) follow(); });
-  addEventListener(HOSTS_FORGOTTEN, () => { hid = hidden(); text.set([]); draw(); });
+  addEventListener(HOSTS_FORGOTTEN, () => { const was = hid; hid = hidden(); text.set([]); draw(); if (was && !hid && signedInHere()) sideNow(true); });
   // (also in a tab in the background)
   onNotAdmitted.add(() => void ask(SOON_MS, true));
   addEventListener("focus", () => void ask(SOON_MS));
