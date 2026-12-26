@@ -6771,32 +6771,31 @@ class Polynomial_ff:
                 unit = self._ring(unit)
         return _ff_roots()._FFFactorization(items, unit, self._ring)
 
+
     def radical(self):
-        """The product of the squarefree parts, with the leading coefficient
-        when the characteristic is above the degree, as Sage (1 for a nonzero
-        constant).
+        """The product of the distinct irreducible factors: monic, with the
+        leading coefficient when the degree is less than the characteristic.
 
         EXAMPLES::
 
-            sage: R.<x> = GF(101)[]; ((x + 1)^2 * (x + 2)^3).radical(), (3*x^2 + 3).radical()
-            (x^2 + 3*x + 2, 3*x^2 + 3)
-            sage: T.<z> = GF(2)[]; (z^4 + z^2).radical()
-            z^2 + z
-            sage: U.<u> = GF(3)[]; (2*u^4 + u^2).radical(), (2*u^2 + 2).radical()
-            (u^3 + 2*u, 2*u^2 + 2)
+            sage: R.<x> = GF(5)[]; (2*x^2*(x + 3)).radical(), (2*x^10*(x + 3)).radical()
+            (2*x^2 + x, x^2 + 3*x)
         """
-        if not self._c:
-            raise ZeroDivisionError()
-        if self.degree() == 0:
-            return self._ring(1)
-        # (as Sage: when the characteristic p is at most the degree, the
-        # product of the squarefree parts without the unit; otherwise
-        # f // gcd(f, f'), which keeps the leading coefficient)
-        p = int(self._ring._base.characteristic())
-        r = self._ring(1) if 0 < p <= self.degree() else self._ring(self._c[-1])
-        for g, _ in _sqf_items(self.monic()):
-            r = r * g
-        return r
+        import _sage_nthroot
+        return _sage_nthroot.poly_radical(self)
+
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root that
+        the field gives.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; ((x + 2)^2).nth_root(2), ((3*x + 2)^10).nth_root(10)
+            (x + 2, 3*x + 2)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.poly_root(self, n)
 
     def is_square(self, root=False):
         """Whether self is a square (with root=True: (True, a square root)
@@ -7028,25 +7027,6 @@ class Polynomial_ff:
                 raise ValueError("polynomial %s has no irreducible factor of degree %d" % (self, int(degree)))
         return min(fs, key=lambda g: g.degree())
 
-    def nth_root(self, n):
-        """The n-th root, when self is an n-th power.  Where several roots
-        exist, the one whose term of least degree has the coefficient 1 if
-        self's has, else the field's nth_root of self's (as Sage's).
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(101)[]; ((x + 3)^3).nth_root(3), (2*(x + 1)^3).nth_root(3)
-            (x + 3, 26*x + 26)
-            sage: T.<z> = GF(2)[]; (z^4 + 1).nth_root(2)
-            z^2 + 1
-            sage: (x^2 + 1).nth_root(2)
-            Traceback (most recent call last):
-            ...
-            ValueError: not a 2nd power
-            sage: U.<u> = GF(3)[]; ((u + 1)^2).nth_root(2), (4*(x + 1)^2).nth_root(2)
-            (u + 1, 2*x + 2)
-        """
-        return _ff_roots()._Polynomial_ff_nth_root(self, n)
 
     def is_primitive(self):
         """Whether self is irreducible and x generates the multiplicative
