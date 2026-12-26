@@ -4,6 +4,7 @@
 import { makeNoise } from "../../../web/workspace/fleet/channel/noise-core.mjs";
 import { nobleCrypto } from "../../../web/workspace/fleet/channel/crypto-noble.mjs";
 import { respond } from "./channel.mjs";
+import { theirLine } from "../memory/read.ts";
 import { b64u } from "../relay/wire.ts";
 import type { HostKeys } from "./keys.ts";
 
@@ -52,7 +53,7 @@ export function noiseServer(keys: HostKeys, via: Via, raw: RawSock, h: ConnHandl
         if (text !== null && conn) h.text(conn, text);
       } catch (e) {
         // (anything that isn't this channel's next message: the connection goes, at once)
-        log(`a ${via} connection refused: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+        log(`a ${via} connection refused: ${theirLine((e as Error)?.message) || "no reason"}`);
         kill(4400, "bad channel message");
       }
     },

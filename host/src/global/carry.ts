@@ -2,6 +2,7 @@
 // (verbs/global.ts), as it connects and as something new comes. A page takes what it lacks and gives what the host does, so
 // it carries them between the person's hosts; a host only takes (peers/peers.ts). One exchange at a time with each. A host
 // that lies, or floods, is held to the copy's limits; one too old for it is left alone until it connects again.
+import { theirLine } from "../memory/read.ts";
 import { bytesOf, CALL_BYTES, CALL_MAX, isSigned, type Rec, REC_ID } from "./records.ts";
 
 export type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown; timeout?: unknown };
@@ -15,10 +16,10 @@ export type Peer = { id: string; call: (method: string, params: unknown) => Prom
 const LATER_MS = 600_000;
 const NAMED_MAX = 50_000;
 export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) => void = (s) => console.info(s)) {
-  type With = { peer: Peer; run: Promise<boolean>; again: boolean; old?: boolean; refused: Set<string>; /** what it said is new, where that's all there is to ask about */ news: Set<string> | null; /** the next try */ later?: ReturnType<typeof setTimeout> };
+  type With = { peer: Peer; run: Promise<boolean>; again: boolean; old?: boolean; refused: Set<string>; /** what it said is new, where that's all there is to ask about */ news: Set<string> | null; /** when a fault of it was last logged: one a minute is */ logged: number; /** the next try */ later?: ReturnType<typeof setTimeout> };
   const peers = new Map<string, With>();
 
-  const asker = (w: With) => async (method: string, params: unknown) => { const a = await w.peer.call(method, params); if (a.error?.code === -32601) w.old = true; if (!a.result) throw new Error(a.error?.message ?? "no answer"); return a.result; };
+  const asker = (w: With) => async (method: string, params: unknown) => { const a = await w.peer.call(method, params); if (a.error?.code === -32601) w.old = true; if (!a.result) throw new Error(theirLine(a.error?.message) || "no answer"); return a.result; };
   /** Those of a host's records that aren't here. False: some come later. */
   async function take(w: With, ids: Iterable<string>): Promise<boolean> {
     const ask = asker(w);
@@ -78,14 +79,14 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
     if (w.old) return w.run;
     if (w.again) { if (!ids) w.news = null; else for (const id of ids) w.news?.add(id); return w.run; }
     w.again = true; w.news = ids ? new Set(ids) : null;
-    return (w.run = w.run.then(async () => { const news = w.news; w.again = false; if (peers.get(w.peer.id) !== w) return false; try { return await (news ? take(w, news) : exchange(w)); } catch (e) { if (!w.old) log(`global: ${w.peer.id}: ${(e as Error).message}`); return false; } }));
+    return (w.run = w.run.then(async () => { const news = w.news; w.again = false; if (peers.get(w.peer.id) !== w) return false; try { return await (news ? take(w, news) : exchange(w)); } catch (e) { if (!w.old && performance.now() - w.logged >= 60_000) { w.logged = performance.now(); log(`global: ${w.peer.id}: ${theirLine((e as Error).message)}`); } return false; } }));
   }
   let soon: ReturnType<typeof setTimeout> | undefined;
   // (none by name: something went, which is nothing for a host)
   const off = copy.onChange((ids) => { if (!ids.length) return; clearTimeout(soon); soon = setTimeout(() => { for (const w of peers.values()) void go(w); }, 300); });
   return {
     /** a host connected (or again: what it refused may be taken now) */
-    met(peer: Peer) { clearTimeout(peers.get(peer.id)?.later); const w: With = { peer, run: Promise.resolve(true), again: false, refused: new Set(), news: null }; peers.set(peer.id, w); return go(w); },
+    met(peer: Peer) { clearTimeout(peers.get(peer.id)?.later); const w: With = { peer, run: Promise.resolve(true), again: false, refused: new Set(), news: null, logged: -Infinity }; peers.set(peer.id, w); return go(w); },
     left(id: string) { clearTimeout(peers.get(id)?.later); peers.delete(id); },
     /** it has something new; ids: these */
     news(id: string, ids?: unknown) { const w = peers.get(id); if (w) void go(w, Array.isArray(ids) && ids.length && ids.length <= CALL_MAX && ids.every((x) => typeof x === "string" && REC_ID.test(x)) ? ids : undefined); },

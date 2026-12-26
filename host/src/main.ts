@@ -447,8 +447,9 @@ export function startHost(o: HostOptions) {
         handler: (p) => admin!.upgrade(p),
       });
     }
-    // (each on its own: one that fails doesn't keep the other running)
-    const removed = (key: string) => { peers.look(); for (const its of [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
+    // (each on its own: one that fails doesn't keep the other running. One that signed out: its terminals only, which nobody
+    //  can come back to; what a notebook runs may still write its files)
+    const removed = (key: string, left: boolean) => { peers.look(); for (const its of left ? [terms] : [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
     transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, onDeviceRemoved: removed, hosts: { linked: peers.linked, came: peers.came, relayUp: peers.up } });
   } catch (e) {
     try { terms?.stop(); } catch {}

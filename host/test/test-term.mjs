@@ -472,6 +472,15 @@ const B2 = await again(D2);
   await sleep(50);
   await A.call("device.remove", { key: keyOf(D3) });
   ok((await R.closed).code === 4403 && pid > 1 && await until(() => !alive(pid), 2000), "a removed browser: its connection and its own shell end at once");
+  // (…and one that signs out)
+  const L = await pair(newDevice());
+  await L.call("term.open", { id: "left", ...S, cwd: home });
+  const sl = screen(L, "left");
+  await type(L, "left", "stty -echo; echo pid=$$.\n");
+  await until(() => /pid=\d+\./.test(sl.text()));
+  const pid2 = Number(/pid=(\d+)\./.exec(sl.text())?.[1]);
+  void L.call("device.leave", {});
+  ok((await L.closed).code === 4403 && pid2 > 1 && await until(() => !alive(pid2), 2000), "a browser that signs out: its own shell ends at once too");
   await sleep(300);
   ok(!existsSync(join(home, "started")) && alive(shellPid) && !H.terms.list({ key: "" }).some((t) => t.device === fingerprint(keyOf(D3)) && t.kind !== "shell"), "…a sign-in it had asked for never starts, and the shell goes on");
 }

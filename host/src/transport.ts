@@ -46,8 +46,8 @@ export type TransportOptions = {
   connIdleMs?: number;
   helloMs?: number;
   maxInflight?: number;
-  /** a device was removed (its connections are being ended): what else is kept for it ends */
-  onDeviceRemoved?: (key: string) => void;
+  /** a device was removed, or signed out (`left`), and its connections are being ended: what else is kept for it ends */
+  onDeviceRemoved?: (key: string, left: boolean) => void;
   /** the person's other hosts: whether a key is one's that works with this one now, one of them connected, and this host
    *  is connected to its relay */
   hosts?: { linked(key: string): boolean; came(key: string): void; relayUp?(): void };
@@ -97,7 +97,7 @@ export function startTransport(o: TransportOptions) {
       log(`a device (${fingerprint(e.key)}) ${removed ? "removed" : "signed out"}; ${set?.size ?? 0} connection(s) ended`);
       // (closed once what is already running has had its turn: a device removing itself still gets its reply)
       for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, removed ? "this device was removed" : "signed out"), 0);
-      if (removed) try { o.onDeviceRemoved?.(e.key); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
+      try { o.onDeviceRemoved?.(e.key, !removed); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
       for (const l of states.values()) if (l.paired && l.kind !== "host" && l.conn.key !== e.key) send(l, { jsonrpc: "2.0", method: `device.${e.type}`, params: { fingerprint: fingerprint(e.key) } });
     } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
