@@ -100,7 +100,7 @@ const slow = [];
 const pipes = []; globalThis.WebSocket = class extends WebSocket { constructor(at, ...o) { super(at, ...o); if (/\/v1\/connect\?/.test(at)) pipes.push(this); } };
 VerbTable.prototype.register = function (v) { names.add(v.name); register.call(this, v); if (v.name === "peer.list") register.call(this, { name: "peer.slow", peers: ["host"], params: () => ({}), handler: () => new Promise((r) => { slow.push(r); }) }); };
 const logs = [], conv = "a".repeat(16);
-const start = (name, o = {}) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (l) => logs.push(`${name}: ${l}`), peers: { awayMs: 4000, retryMs: 1000 }, ...o });
+const start = (name, o = {}) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, direct: "on", site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (l) => logs.push(`${name}: ${l}`), peers: { awayMs: 4000, retryMs: 1000 }, ...o });
 const keyOfHost = (H) => b64u(H.transport.keys.noise.raw), dataOf = (H, name, linked = true) => ({ id: H.transport.keys.id, name, linked });
 const viaRelay = (H) => ({ url: `${url}/v1/connect?host=${H.transport.keys.id}`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, token: TOKEN });
 /** The person's page for a moment: paired with a host, it gives it records, and is gone. */
@@ -212,7 +212,7 @@ const hello = (c) => c.hello({ kind: "host" });
   const keys = C.transport.keys; C.stop();
   await until(() => connected(A) === "beta");
   const { client: c } = await asHost(A, keys.noise), h = await hello(c);
-  ok(h.result?.host.id === A.transport.keys.id && !("deployment" in h.result), "a linked one's: let in", h);
+  ok(h.result?.host.id === A.transport.keys.id && ["deployment", "loopback", "direct"].every((k) => !(k in h.result)) && names.has("link.offer"), "a linked one's: let in, and told of no other way in", h);
   const open = [], asked = [...names].filter((n) => n !== "hello");
   for (const n of asked) { const a = await c.call(n, {}); if (!(a.error?.code === -32003 && /isn't for a host/.test(a.error.message))) open.push(n); }
   const may = ["global.have", "global.hello", "global.take", "ping"];

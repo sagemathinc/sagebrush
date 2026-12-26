@@ -15,6 +15,7 @@ import { chmodSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { copyPath } from "../workspace/copy-name.ts";
@@ -55,7 +56,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -67,11 +68,11 @@ try {
     // (the page's "leave this page?" on a reload: counted, and accepted)
     else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
   // (an error of the expression's own may be a page on its way; if it lasts, it's what is said)
-  const until = async (expr, ms = 20000) => { const t = Date.now(); let bad = null; while (Date.now() - t < ms) { if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; })) return true; await sleep(50); } throw new Error(`timeout: ${expr}${bad ? `: ${bad.message}` : ""}`); };
-  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); let bad = null; while (Date.now() - t < ms) { if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; return notYet(e); })) return true; await sleep(50); } throw new Error(`timeout: ${expr}${bad ? `: ${bad.message}` : ""}`); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
   await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -130,6 +131,14 @@ try {
   //  the file before the host's change)
   const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
   ok("HF-saved-said", await seen(`/^Saved/.test(${savedWord})`, 10000), "…and the page says so", await ev(savedWord));
+  // ---- the host's port learned, or another one: the page only notes it, and what's open stays
+  const FIELD = `document.querySelector('#artifacts textarea.lf-edit')`;
+  const newPort = (by) => ev(`(() => { const l = JSON.parse(localStorage.getItem("sb-hosts-v1")); for (const r of l) r.port += ${by}; localStorage.setItem("sb-hosts-v1", JSON.stringify(l)); window.dispatchEvent(new Event("sb-hosts-changed")); return true; })()`);
+  await ev(`(${FIELD}.stays = ${row("proj/")}.stays = true)`);
+  await newPort(1); await sleep(700);
+  const stays = await ev(`[${FIELD}?.stays === true, ${row("proj/")}?.stays === true, document.activeElement === ${FIELD}]`);
+  await newPort(-1); await sleep(300);
+  ok("HF-port", stays.every(Boolean), "another port of the host's own in its record: the open file's field, with its undo and the keyboard, and the tree stay as they are", stays);
   await send("Input.insertText", { text: " again" });
   writeFileSync(file, "# Notes\n\ntheirs");
   ok("HF-conflict-bar", await seen(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 10000), "a change made on the host while the person's text isn't saved: the bar asks");
@@ -256,12 +265,12 @@ try {
     const main = ev;
     const anotherTab = async (script = "") => {
       const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map(), downloads = [];
-      await new Promise((r) => (w.onopen = r));
+      await socketOpen(w);
       let k = 0;
       w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result ?? { refused: m.error }); if (m.method === "Page.downloadWillBegin") downloads.push(m.params.suggestedFilename); if (m.method === "Page.javascriptDialogOpening") w.send(JSON.stringify({ id: ++k, method: "Page.handleJavaScriptDialog", params: { accept: true } })); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
-      const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
+      const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++k; wait.set(id, r); w.send(JSON.stringify({ id, method, params })); return () => wait.delete(id); });
       const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }), bad = r?.exceptionDetails ?? r?.refused; if (bad) throw new Error(`in another tab: ${JSON.stringify(bad).slice(0, 300)}`); return r?.result?.value; };
-      const until = async (expr, ms = 15000) => { let bad = null; for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; })) return true; throw new Error(`timeout in another tab: ${expr}${bad ? `: ${bad.message}` : ""}`); };
+      const until = async (expr, ms = 15000) => { let bad = null; for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; return notYet(e); })) return true; throw new Error(`timeout in another tab: ${expr}${bad ? `: ${bad.message}` : ""}`); };
       const press = (sel) => until(pressing(sel));
       // (ended for good: a slow computer may take seconds over a crash, in which the tab still counts as open)
       const die = async () => {
@@ -279,7 +288,7 @@ try {
     };
     const typedElsewhere = async (name, words, { alive = false, script = "" } = {}) => {
       const { send, ev, until, press, die } = await anotherTab(script);
-      if (!(await until(`!!${row(name)}`, 4000).catch(() => false))) await press(row("proj/"));
+      if (!(await until(`!!${row(name)}`, 4000).catch(notYet))) await press(row("proj/"));
       await press(row(name));
       const at = /ipynb$/.test(name) ? cell : box;
       if (at === box) await press(toggle);
@@ -353,7 +362,7 @@ try {
     await ev(`(window.__ended(), true)`);
     ok("HF-dead-late", heldOn && await on(join(home, "proj", "late1.txt"), "late base and mine", 6000) && /late base and mine/.test(await ev(shown)), "…also when that tab hasn't quite ended as the file is opened", { heldOn, file: readFileSync(join(home, "proj", "late1.txt"), "utf8"), pane: await ev(shown) });
     // (…and its view closed while that's waited for: there when it's opened again)
-    await until(`!Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`, 8000).catch(() => {});
+    await until(`!Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`, 8000).catch(notYet);
     heldOn = await openLate("late2.txt");
     await press(vis(`#artifacts [data-close$="/late2.txt"]`));
     const shut = await seen(`!${vis(`#artifacts [data-close$="/late2.txt"]`)}`, 5000);
@@ -426,7 +435,7 @@ try {
     const early = await seen(`/earlier text of yours/.test(${bar}) && /and a short draft/.test(${shown})`, 8000);
     await sleep(2000);
     ok("HF-dead-earlier", early && read("base2.txt") === "base", "a text that isn't the last one typed: shown and said to be an earlier one, not saved by itself", { bar: await ev(bar), file: read("base2.txt") });
-    await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`).catch(() => {});
+    await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`).catch(notYet);
     ok("HF-dead-earlier-keep", await on(at("base2.txt"), "base and a short draft", 8000) && await seen(no, 5000), "…saved by the person's choice", { bar: await ev(bar), file: read("base2.txt") });
 
     // (typed on in a notebook while the bar asks, nothing being saved)
@@ -510,9 +519,9 @@ try {
       const saw = [], ask = `(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`;
       for (let i = 0; i < 2; i++) {
         const X = await anotherTab();
-        if (!(await X.until(`!!${row("base10.csv", "browser")}`, 3000).catch(() => false))) await X.ev(`(${mine}.click(), true)`);
+        if (!(await X.until(`!!${row("base10.csv", "browser")}`, 3000).catch(notYet))) await X.ev(`(${mine}.click(), true)`);
         await X.until(`!!${row("base10.csv", "browser")}`); await X.press(row("base10.csv", "browser"));
-        await X.until(`/^base10/.test(${ask})`, 8000).catch(() => {});
+        await X.until(`/^base10/.test(${ask})`, 8000).catch(notYet);
         saw.push([(await X.ev(shown)).slice(0, 80), (await X.ev(ask)).slice(0, 80)]);
         if (i) { await X.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))?.click(), true)`); await sleep(2000); }
         await X.die();
@@ -541,7 +550,7 @@ try {
         const field = `document.querySelector("#side-files-body input.ft-input:not(.done)")`, why = [];
         for (let i = 0; i < 6; i++) {
           await P.until(`!!${r}`, 10000); await P.send("Page.bringToFront"); await P.ev(`(${r}.focus(), true)`); await key("F2", 113);
-          if (!(await P.until(`!!${field}`, 2000).catch(() => false))) { why.push("no box, on " + (await P.ev(`document.hasFocus() + " " + document.activeElement?.outerHTML.slice(0, 80)`))); continue; }
+          if (!(await P.until(`!!${field}`, 2000).catch(notYet))) { why.push("no box, on " + (await P.ev(`document.hasFocus() + " " + document.activeElement?.outerHTML.slice(0, 80)`))); continue; }
           await P.ev(`(${field}?.select(), true)`); await P.send("Input.insertText", { text: to });
           if (await P.ev(`${field}?.value === ${JSON.stringify(to)}`)) { await key("Enter", 13); return; }
           why.push("the box shut, or without the name"); await key("Escape", 27); await sleep(500);
@@ -556,9 +565,9 @@ try {
       await sleep(1500);
       const inTab = async (name, then) => {
         const X = await anotherTab();
-        if (!(await X.until(`!!${row(name, "browser")}`, 3000).catch(() => false))) await X.ev(`(${mine}.click(), true)`);
+        if (!(await X.until(`!!${row(name, "browser")}`, 3000).catch(notYet))) await X.ev(`(${mine}.click(), true)`);
         await X.until(`!!${row(name, "browser")}`); await X.press(row(name, "browser"));
-        await X.until(`/^base11/.test(${ask})`, 8000).catch(() => {});
+        await X.until(`/^base11/.test(${ask})`, 8000).catch(notYet);
         const saw = [(await X.ev(shown)).slice(0, 80), (await X.ev(ask)).slice(0, 80)];
         await then?.(X);
         await X.die();
@@ -575,9 +584,9 @@ try {
         const X = await anotherTab(), ours = `Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => k + sessionStorage.getItem(k)).join(" ")`;
         const look = async () => [(await X.ev(shown)).trim().slice(0, 80), (await X.ev(ask)).slice(0, 80), await X.ev(ours)];
         // (the browser's own place opened if it's shut: never pressed blindly, which would shut one that was only slow)
-        const opened = async (T, r) => { await T.send("Page.bringToFront"); for (let i = 0; i < 8; i++) { if (await T.until(`!!${r}`, 4000).then(() => true, () => false)) break; await T.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await T.until(`!!${r}`); await T.ev(`(${r}.click(), true)`); };
+        const opened = async (T, r) => { await T.send("Page.bringToFront"); for (let i = 0; i < 8; i++) { if (await T.until(`!!${r}`, 4000).then(() => true, notYet)) break; await T.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await T.until(`!!${r}`); await T.ev(`(${r}.click(), true)`); };
         const open = () => opened(X, row("base11b.csv", "browser"));
-        await open(); await X.until(`/^base11/.test(${ask})`, 8000).catch(() => {});
+        await open(); await X.until(`/^base11/.test(${ask})`, 8000).catch(notYet);
         const was = await look();
         // (and another tab, where such a text was given up for the file's, with words typed since)
         await ev(`(localStorage.setItem(${JSON.stringify(rec11[0].replace("base11b.csv", "base6.csv"))}, ${JSON.stringify(rec11[1])}), true)`);
@@ -596,16 +605,16 @@ try {
         await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base17.csv"), ${JSON.stringify(NB)}), true)`);
         const Z = await anotherTab(), waits = `/can't be shown in this view/.test(${ask})`, held = `[localStorage, sessionStorage].map((s) => Object.keys(s).map((k) => s.getItem(k)).filter((v) => /waiting notebook words/.test(v)).join()).join("|")`;
         await opened(Z, row("base17.csv", "browser"));
-        const third = [await Z.until(waits, 8000).then(() => true, () => false)];
+        const third = [await Z.until(waits, 8000).then(() => true, notYet)];
         if (!(await Z.ev(`!!${box}`))) { await Z.press(toggle); await Z.until(`!!${box}`); }
-        await Z.ev(`(${box}.focus(), true)`); await Z.send("Input.insertText", { text: "own " }); await Z.until(`/^Saved/.test(${word})`, 8000).catch(() => {}); await sleep(800);
+        await Z.ev(`(${box}.focus(), true)`); await Z.send("Input.insertText", { text: "own " }); await Z.until(`/^Saved/.test(${word})`, 8000).catch(notYet); await sleep(800);
         await rename(Z, row("base17.csv", "browser"), "base17b.csv"); await Z.until(`!!${row("base17b.csv", "browser")}`, 8000); await sleep(2500);
         third.push(await Z.ev(held));
         // (…and one more, where words of this browser's own can't be saved beside such a text)
         await ev(`${REG}.create("/base18.csv", new TextEncoder().encode("base")).then(() => true)`);
         await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base18.csv"), ${JSON.stringify(NB)}), true)`);
-        const W = await anotherTab(); await opened(W, row("base18.csv", "browser")); await W.until(`/base18.*can't be shown in this view/.test(${ask})`, 8000).catch(() => {});
-        for (let i = 0; i < 5 && !(await W.ev(`!!${box}`)); i++) { await W.ev(`(${toggle}?.click(), true)`); await W.until(`!!${box}`, 2000).catch(() => {}); }
+        const W = await anotherTab(); await opened(W, row("base18.csv", "browser")); await W.until(`/base18.*can't be shown in this view/.test(${ask})`, 8000).catch(notYet);
+        for (let i = 0; i < 5 && !(await W.ev(`!!${box}`)); i++) { await W.ev(`(${toggle}?.click(), true)`); await W.until(`!!${box}`, 2000).catch(notYet); }
         await W.ev(`((r) => { r.write = async () => { throw new Error("refused for the test"); }; })(${REG}), true`);
         await W.ev(`(${box}.focus(), true)`); await W.send("Input.insertText", { text: "local edit " }); await sleep(1500);
         const typed = `${box}?.value ?? ${shown}`; third.local = [await W.ev(typed)];
@@ -622,7 +631,7 @@ try {
         await X.die();
         await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await sleep(1500);
         await openSix();
-        const own = (await Y.until(`/typed since/.test(${shown})`, 5000).catch(() => false)) === true, sixth = (await Y.ev(shown)).slice(0, 80);
+        const own = (await Y.until(`/typed since/.test(${shown})`, 5000).catch(notYet)) === true, sixth = (await Y.ev(shown)).slice(0, 80);
         await Y.die();
         return { was, then, after, kept, own, sixth, third, local: third.local };
       };
@@ -633,7 +642,7 @@ try {
         const to = `base13${"x".repeat(241)}.json`, draft = book("x = 1 # my draft");
         writeFileSync(at("base13.ipynb"), book("x = 1 # original"));
         await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base13.ipynb", "left13"]))}, JSON.stringify({ text: ${JSON.stringify(draft)}, base: null, as: "notebook", at: Date.now() - 60000 })), true)`);
-        const X = await anotherTab(); if (!(await X.until(`!!${row("base13.ipynb")}`, 4000).catch(() => false))) await X.press(row("proj/"));
+        const X = await anotherTab(); if (!(await X.until(`!!${row("base13.ipynb")}`, 4000).catch(notYet))) await X.press(row("proj/"));
         await X.until(`!!${row("base13.ipynb")}`); await rename(X, row("base13.ipynb"), to); await X.until(`!!${row(to)}`, 10000); await sleep(1500);
         await X.press(row(to)); await X.until(`/original/.test(${shown})`, 15000); await sleep(1500);
         const its = `Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base13")).map((k) => localStorage.getItem(k)).join()`;
@@ -646,7 +655,7 @@ try {
       {
         writeFileSync(at("base14.ipynb"), book("x = 1 # original"));
         await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base14.ipynb", "left14"]))}, JSON.stringify({ text: ${JSON.stringify(book("x = 1 # put back"))}, base: null, as: "notebook", at: Date.now() - 60000 })), true)`);
-        const X = await anotherTab(); if (!(await X.until(`!!${row("base14.ipynb")}`, 4000).catch(() => false))) await X.press(row("proj/"));
+        const X = await anotherTab(); if (!(await X.until(`!!${row("base14.ipynb")}`, 4000).catch(notYet))) await X.press(row("proj/"));
         await X.until(`!!${row("base14.ipynb")}`);
         await X.ev(`(() => { window.none = 0; window.looks = 0; const has = () => [localStorage, sessionStorage].some((s) => Object.keys(s).some((k) => k.includes("base14") && /put back/.test(s.getItem(k)))); setInterval(() => { looks++; if (!has()) none++; }, 5); ${row("base14.ipynb")}.click(); return true; })()`);
         await X.until(`/^base14/.test(${ask})`, 15000); await sleep(1500);
@@ -656,7 +665,7 @@ try {
         await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base14")).forEach((k) => localStorage.removeItem(k)), true)`);
       }
 
-      const inProj = async (P, name) => { if (!(await P.until(`!!${row(name)}`, 4000).catch(() => false))) await P.press(row("proj/")); await P.until(`!!${row(name)}`, 15000); };
+      const inProj = async (P, name) => { if (!(await P.until(`!!${row(name)}`, 4000).catch(notYet))) await P.press(row("proj/")); await P.until(`!!${row(name)}`, 15000); };
       const forget = (name) => ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("${name}")).forEach((k) => localStorage.removeItem(k)), true)`);
       // (renamed to a kind whose view can't take the text, and back while a copy's name is still being looked for: every one
       //  is taken, each asked for on a slow line)
@@ -670,7 +679,7 @@ try {
         await rename(X, row("base15.png"), "base15.csv"); await X.until(`!!${row("base15.csv")}`, 10000);
         const during = await X.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base15")).join()`);
         await sleep(6000); await X.ev(`(window.__slow = 0, ${row("base15.csv")}.click(), true)`);
-        const back = await X.until(`/base fifteen draft/.test(${shown})`, 8000).catch(() => false), kept = await X.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base15")).join()`);
+        const back = await X.until(`/base fifteen draft/.test(${shown})`, 8000).catch(notYet), kept = await X.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base15")).join()`);
         await X.die();
         for (const p of names) rmSync(p, { force: true });
         ok("HF-moved-back", back, "renamed so that no view or copy can have a closed tab's text, and back while that is found out: the text is at its name again", { during, kept });
@@ -683,7 +692,7 @@ try {
         const X = await anotherTab(); await inProj(X, "base16.csv");
         await rename(X, row("base16.csv"), long); await X.until(`!!${row(long)}`, 10000); await sleep(1500); await X.die();
         const Y = await anotherTab(); await inProj(Y, long); await Y.press(row(long));
-        const offered = await Y.until(`/can't be shown in this view/.test(${ask}) && [...document.querySelectorAll(".pane-bar button")].some((b) => b.textContent === "Download a copy")`, 8000).catch(() => false);
+        const offered = await Y.until(`/can't be shown in this view/.test(${ask}) && [...document.querySelectorAll(".pane-bar button")].some((b) => b.textContent === "Download a copy")`, 8000).catch(notYet);
         const said = await Y.ev(ask), kept = await Y.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base16")).map((k) => localStorage.getItem(k)).join()`);
         await Y.die();
         ok("HF-moved-fresh-tab", offered && /sixteen draft/.test(kept), "a text its file's view can't take, in a tab opened later: offered as a download there, and stored still", { said, kept: kept.slice(0, 200) });
@@ -698,21 +707,21 @@ try {
         const X = await anotherTab(); await inProj(X, "base18.ipynb");
         await rename(X, row("base18.ipynb"), to); await X.until(`!!${row(to)}`, 10000); await sleep(1500);
         const kept = () => X.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base18")).map((k) => localStorage.getItem(k)).join()`);
-        await X.press(row(to)); await X.until(`/original/.test(${shown})`, 15000); await X.until(`/can't be shown/.test(${ask})`, 8000).catch(() => {});
+        await X.press(row(to)); await X.until(`/original/.test(${shown})`, 15000); await X.until(`/can't be shown/.test(${ask})`, 8000).catch(notYet);
         chmodSync(at(""), 0o555);
         let saw;
         try {
           await X.press(toggle); await X.until(`!!${box}`);
           await X.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await X.send("Input.insertText", { text: "new edit " });
-          await X.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {}); await sleep(800);
+          await X.until(`/^Not saved/.test(${ask})`, 10000).catch(notYet); await sleep(800);
           const both = await kept();
           await X.send("Page.reload"); await sleep(500); await X.until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
           await inProj(X, to); await X.press(row(to));
-          const back = await X.until(`/new edit/.test(${shown})`, 10000).catch(() => false);
+          const back = await X.until(`/new edit/.test(${shown})`, 10000).catch(notYet);
           saw = { back, both: [/new edit/, /eighteen draft/].map((r) => r.test(both)), after: await kept() };
         } finally { chmodSync(at(""), 0o755); }
         await X.ev(`([...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Try again")?.click(), true)`);
-        const offered = await X.until(`/can't be shown/.test(${ask})`, 10000).catch(() => false), saved = read(to).startsWith("new edit");
+        const offered = await X.until(`/can't be shown/.test(${ask})`, 10000).catch(notYet), saved = read(to).startsWith("new edit");
         await X.die();
         ok("HF-moved-both", saw.back && saw.both.every(Boolean) && /new edit/.test(saw.after) && /eighteen draft/.test(saw.after) && offered && saved, "typed in a renamed file while an older text waits beside it, the host's disk refusing it: both stored, and there after a reload", { ...saw, after: saw.after.slice(0, 300), offered, saved, ask: "" });
         await forget("base18");
@@ -728,14 +737,14 @@ try {
         const X = await anotherTab(); await inProj(X, "base20.json");
         await rename(X, row("base20.json"), "base20.ipynb"); await X.until(`!!${row("base20.ipynb")}`, 10000); await sleep(500);
         const Y = await anotherTab(); await inProj(Y, "base20.ipynb"); await Y.press(row("base20.ipynb"));
-        const saw = [await Y.until(OFFERS, 10000).catch(() => false)];
+        const saw = [await Y.until(OFFERS, 10000).catch(notYet)];
         // (…offered in every tab that has the file open, till it's downloaded in one)
-        await X.press(row("base20.ipynb")); saw.push(await X.until(OFFERS, 10000).catch(() => false));
+        await X.press(row("base20.ipynb")); saw.push(await X.until(OFFERS, 10000).catch(notYet));
         await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
-        await inProj(Y, "base20.ipynb"); await Y.press(row("base20.ipynb")); saw.push(await Y.until(OFFERS, 10000).catch(() => false)); await sleep(1500);
+        await inProj(Y, "base20.ipynb"); await Y.press(row("base20.ipynb")); saw.push(await Y.until(OFFERS, 10000).catch(notYet)); await sleep(1500);
         const file = read("base20.ipynb") === nb, kept = await rec(X, "base20");
         await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
-        const over = await X.until(`!(${OFFERS})`, 5000).catch(() => false), rest = await rec(X, "base20");
+        const over = await X.until(`!(${OFFERS})`, 5000).catch(notYet), rest = await rec(X, "base20");
         await X.die(); await Y.die();
         ok("HF-moved-to-notebook", saw.every(Boolean) && file && kept === "/proj/base20.ipynb=unfinished JSON", "a file's text, the file named as a notebook since: offered in each tab that has it open, also after a reload, and never written into the notebook", { saw, file, kept });
         ok("HF-moved-downloaded", over && rest === "" && Y.downloads.length === 1, "…downloaded in one: the browser has it, the other offers it no more, and it isn't stored", { over, rest, downloads: Y.downloads });
@@ -752,8 +761,8 @@ try {
         await rename(X, row("base22next.csv"), "base22cur.csv"); await X.until(`!!${row("base22cur.csv")}`, 10000); await sleep(500);
         const chain = await rec(X, "base22"), all = await rec(X, "base21");
         await X.press(row("base22old.csv")); await sleep(1500); const old = [await X.ev(shown), read("base22old.csv")];
-        await X.press(row("base21c.csv")); const back = await X.until(`/newer draft/.test(${shown})`, 8000).catch(() => false);
-        await X.until(`/^base21c/.test(${ask})`, 8000).catch(() => {}); await X.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))?.click(), true)`);
+        await X.press(row("base21c.csv")); const back = await X.until(`/newer draft/.test(${shown})`, 8000).catch(notYet);
+        await X.until(`/^base21c/.test(${ask})`, 8000).catch(notYet); await X.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))?.click(), true)`);
         for (let i = 0; i < 80 && read("base21c.csv") !== "newer draft"; i++) await sleep(100);
         await sleep(500); const rest = await rec(X, "base21"); await X.die();
         ok("HF-moved-two", away === "/proj/base21.png=newer draft,/proj/base21.png=older draft" && all === "/proj/base21c.csv=newer draft,/proj/base21c.csv=older draft" && back && read("base21c.csv") === "newer draft" && rest === "/proj/base21c.csv=older draft", "two closed tabs' texts of a file renamed to another kind, back and on: both go along, the newer is put back, and once it's saved only the older is left", { away, all, back, rest, file: read("base21c.csv") });
@@ -774,13 +783,13 @@ try {
         try {
           if (!(await O.ev(`!!${box}`))) { await O.press(toggle); await O.until(`!!${box}`); }
           await O.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await O.send("Input.insertText", { text: "open b " });
-          await O.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {}); await sleep(800);
+          await O.until(`/^Not saved/.test(${ask})`, 10000).catch(notYet); await sleep(800);
         } finally { chmodSync(at(""), 0o755); }
         const had = await rec(O, "base23b");
         await inProj(X, "base23a.csv");
         await rename(X, row("base23a.csv"), "base23a.png"); await rename(X, row("base23b.csv"), "base23bb.csv"); await X.until(`!!${row("base23bb.csv")}`, 10000); await sleep(6000);
         const n0 = await X.ev("window.__looks"); await sleep(1000); const looks = (await X.ev("window.__looks")) - n0;
-        await X.press(row("base23c.csv")); saw = await X.until(`/base c/.test(${shown})`, 5000).catch(() => false);
+        await X.press(row("base23c.csv")); saw = await X.until(`/base c/.test(${shown})`, 5000).catch(notYet);
         await X.die(); await O.die();
         ok("HF-moved-quiet", /open b/.test(had) && looks < 20 && saw, "two files renamed one after the other, the second with an open tab's text: the page is at rest after, and opens the next file", { had, looks, saw });
         await forget("base23");
@@ -797,7 +806,7 @@ try {
           await P.send("Page.bringToFront"); await P.ev(`(${row(name)}.focus(), true)`); await key("x", "KeyX", 88); await P.ev(`(${mine}.focus(), true)`); await key("v", "KeyV", 86);
           for (let i = 0; i < 100 && existsSync(at(name)); i++) await sleep(100);
         };
-        const openB = async (P, name) => { for (let i = 0; i < 8; i++) { if (await P.until(`!!${row(name, "browser")}`, 3000).then(() => true, () => false)) break; await P.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await P.press(row(name, "browser")); };
+        const openB = async (P, name) => { for (let i = 0; i < 8; i++) { if (await P.until(`!!${row(name, "browser")}`, 3000).then(() => true, notYet)) break; await P.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await P.press(row(name, "browser")); };
         const copyOf = (name) => copyPath(`/${name}`, 1), has = async (P, name, re) => { for (let i = 0; i < 60; i++) { if (re.test((await inB(P, "/base2[4-8]/"))[copyOf(name)] ?? "")) return true; await sleep(100); } return false; };
         const X = await anotherTab();
         // (a closed tab's text of each)
@@ -810,16 +819,16 @@ try {
         try {
           if (!(await X.ev(`!!${box}`))) { await X.press(toggle); await X.until(`!!${box}`); }
           await X.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await X.send("Input.insertText", { text: "open code draft " });
-          await X.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {});
+          await X.until(`/^Not saved/.test(${ask})`, 10000).catch(notYet);
           chmodSync(at("base26.py"), 0o644); writeFileSync(at("base26.py"), "theirs");
-          await X.until(`/changed elsewhere/.test(${ask})`, 10000).catch(() => {});
+          await X.until(`/changed elsewhere/.test(${ask})`, 10000).catch(notYet);
         } finally { chmodSync(at(""), 0o755); }
         await inProj(X, "base24.py"); await inProj(X, "base25.ipynb");
         for (const f of ["base26.py", "base24.py", "base25.ipynb"]) await move(X, f);
         const made = [await has(X, "base24.py", /^closed code draft$/), await has(X, "base25.ipynb", /closed notebook draft/), await has(X, "base26.py", /^open code draft base$/)];
         await sleep(500);
         const kept24 = [await rec(X, "base24"), await rec(X, "base25"), await rec(X, "base26")].join("");
-        await openB(X, "base24.py"); const quiet = await X.until(OFFERS, 2500).then(() => false, () => true);
+        await openB(X, "base24.py"); const quiet = !(await X.until(OFFERS, 2500).catch(notYet));
         ok("HF-moved-own-editor", made.every(Boolean) && kept24 === "" && quiet, "files moved to this browser, where its own editors open them: a closed tab's text, a notebook's and an open tab's are each a copy beside the file, and kept no more", { made, kept24, quiet, there: await inB(X, "/base2[4-8]/") });
         // (no copy can be made)
         writeFileSync(at("base27.py"), "base"); await left("base27.py", "no copy draft");
@@ -829,14 +838,14 @@ try {
         await move(X, "base27.py"); await move(X, "base28.ipynb"); await sleep(1500);
         const saw = [];
         for (const [f, words] of [["base27.py", "no copy draft"], ["base28.ipynb", "no copy notebook"]]) {
-          await openB(X, f); saw.push(await X.until(OFFERS, 10000).catch(() => false), (await rec(X, f.slice(0, 6))).includes(words));
+          await openB(X, f); saw.push(await X.until(OFFERS, 10000).catch(notYet), (await rec(X, f.slice(0, 6))).includes(words));
         }
-        const Y = await anotherTab(); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(() => false));
-        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(() => false));
-        await openB(X, "base27.py"); await X.until(OFFERS, 10000).catch(() => {});
+        const Y = await anotherTab(); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
+        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
+        await openB(X, "base27.py"); await X.until(OFFERS, 10000).catch(notYet);
         await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; })(), true`);
         await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
-        const got = await Y.until(`window.__saved === "no copy draft"`, 5000).catch(() => false), over = [await X.until(`!(${OFFERS})`, 5000).catch(() => false), await Y.until(`!(${OFFERS})`, 5000).catch(() => false)], rest = await rec(X, "base27");
+        const got = await Y.until(`window.__saved === "no copy draft"`, 5000).catch(notYet), over = [await X.until(`!(${OFFERS})`, 5000).catch(notYet), await Y.until(`!(${OFFERS})`, 5000).catch(notYet)], rest = await rec(X, "base27");
         ok("HF-moved-own-offer", saw.every(Boolean) && got && Y.downloads.length === 1 && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the code editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, downloads: Y.downloads, over, rest });
         await X.die(); await Y.die(); await forget("base28");
         for (const f of readdirSync(join(home, "proj"))) if (/^base2[4-8]/.test(f)) rmSync(at(f));

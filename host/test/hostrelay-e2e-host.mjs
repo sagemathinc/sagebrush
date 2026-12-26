@@ -1,14 +1,17 @@
 // The host and a client of web/cloud/hostrelay/test-hostrelay-e2e.mjs: a Sagebrush host (host/src/transport.ts) linked
 // to the hosted relay at RELAY (its Worker in Miniflare), a client pairing and calling through it, and what crossed.
+// Then the page's own client (web/workspace/hostlink): twenty connections at once, and a relay that starts again.
 // Prints one JSON line of results; the Node suite checks them. Not a suite of its own (no ci header).
 //   RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... bun host/test/hostrelay-e2e-host.mjs
 import { webcrypto } from "node:crypto";
 import { join } from "node:path";
 import { textOf } from "../src/global/records.ts";
 import { startHost } from "../src/main.ts";
-import { b64u } from "../src/relay/wire.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
+import { deviceKey } from "../../web/workspace/hostlink/device-key.ts";
+import { b64u, connectHost, hello } from "../../web/workspace/hostlink/host-client.ts";
+import { openHost } from "../../web/workspace/hostlink/hosts.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { freePort, tempHome, until } from "./kit.mjs";
 
@@ -33,6 +36,52 @@ a.client?.close();
 const again = await pairedClient({ ...via, device: A }, {});
 out.known = again.reply?.result?.paired ?? null;
 again.client?.close();
+
+// ---- twenty connections at once, each end saying what it has read (relay/paced.ts), much for several of them
+const MiB = 2 ** 20, text = (n) => { let s = ""; for (let i = 0; s.length < n; i++) s += `${i} the line it is on, `; return s.slice(0, n); };
+const sum = (s) => { let h = 7; for (let i = 0; i < s.length; i += 997) h = (h * 31 + s.charCodeAt(i)) % 1e9; return `${s.length}:${h}`; };
+const big = text(6 * MiB), bigSum = sum(big);
+verbs.register({ name: "chat.give", params: (r) => r, handler: () => ({ text: big }) });
+verbs.register({ name: "chat.take", params: (r) => r, handler: (p) => ({ sum: sum(p.text) }) });
+const memStore = () => { let k; return { get: async () => k, put: async (p) => (k ? "exists" : ((k = p), "put")), clear: async () => {} }; };
+const token = async () => process.env.CLIENT_TOKEN, key = b64u(H.keys.noise.raw), D = await deviceKey(memStore()), E = await deviceKey(memStore());
+// (what the relay tells each page it may have on its way)
+const maxes = [], page = async (device, code, headers = {}) => {
+  const mine = []; maxes.push(mine);
+  class Seen extends WebSocket { constructor(url) { super(url, { headers }); this.addEventListener("message", (e) => { if (typeof e.data === "string") { const m = JSON.parse(e.data); if (m.t === "read") mine.push(m.max); } }); } }
+  const r = await connectHost({ host: H.keys.id, key, way: { relay: front } }, { device, token, WebSocketImpl: Seen }), h = r.client && await hello(r.client, code ? { code } : {});
+  return h?.result ? r.client : null;
+};
+{
+  const all = [await page(D, H.pairing().code)], closed = [];
+  // (opened a few at a time, then all at work at once)
+  while (all.length < 20) all.push(...await Promise.all(Array.from({ length: Math.min(5, 20 - all.length) }, () => page(D))));
+  for (const c of all) void c?.closed.then((x) => closed.push(x));
+  const t0 = Date.now();
+  const got = await Promise.all(all.map(async (c, i) => {
+    if (i % 3 === 0) return sum((await c?.call("chat.give", {}, 60_000))?.result?.text ?? "") === bigSum;
+    if (i % 6 === 1) return (await c?.call("chat.take", { text: big }, 60_000))?.result?.sum === bigSum;
+    return !!(await c?.call("chat.echo", { text: "small" }, 60_000))?.result;
+  }));
+  out.many = { open: all.filter(Boolean).length, ms: Date.now() - t0, whole: got.filter(Boolean).length, closed: closed.length, first: maxes[0][0], least: Math.min(...maxes.flat()) };
+  for (const c of all) c?.close();
+  await until(() => H.connections() === 0, 5000);
+}
+
+// ---- the relay starts again (here: as soon as it ends a connection whose page hasn't said that it read all): the host
+// comes back by itself, and a page that opens again gets in. (When a page does that by itself: test-agents-host-again.)
+{
+  const c = await page(E, H.pairing().code), left = await page(D, undefined, { "x-test-limits": JSON.stringify({ closedBytesPerId: 1 }) });
+  // (the host ends this one, in the middle of an answer)
+  void left?.call("chat.give"); void left?.call("device.remove", { key: b64u(D.publicRaw) });
+  const t0 = Date.now(), end = await Promise.race([c?.closed, Bun.sleep(10_000)]);
+  out.again = { ended: end?.code ?? null, tries: 0 };
+  let back = null;
+  while (!back && Date.now() - t0 < 20_000) { out.again.tries++; const o = await openHost({ id: H.keys.id, name: "e2e", key, relay: front, paired: 1 }, { device: E, relays: [], token }); if (o.client) back = o.client; else { (out.again.said ??= []).push(o.failed); await Bun.sleep(500); } }
+  out.again.echo = !!(await back?.call("chat.echo", { text: "back" }))?.result; out.again.ms = Date.now() - t0;
+  back?.close();
+}
+
 // ---- two whole hosts, each with a token of its own, that work together with no client there (peers/peers.ts)
 {
   const k = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), key = Buffer.from(await webcrypto.subtle.exportKey("raw", k.publicKey)).toString("base64url");

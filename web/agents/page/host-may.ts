@@ -47,11 +47,12 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       const free = (on: boolean) => { for (const l of lists) l.el.disabled = !on; };
       // (one at a time, in the order chosen; what the host doesn't take is shown as it still is)
       const jobs: (() => Promise<string | null>)[] = [];
-      const drain = async () => {
+      const drain = async (after?: Promise<unknown>) => {
         busy = true;
         said.textContent = "Saving…";
         const p = (async () => {
           let no: string | null = null;
+          await after?.catch(() => {});
           for (let j; (j = jobs.shift()); ) no = (await j().catch((e) => String(e?.message ?? e))) ?? no;
           return { no, said: said.isConnected };
         })();
@@ -63,7 +64,8 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       };
       const keep = (change: () => Promise<string | null>) => new Promise<string | null>((done) => {
         jobs.push(async () => { let no: string | null = null; try { no = await change(); } catch (e) { no = String((e as Error)?.message ?? e); } done(no); return no; });
-        if (!busy) void drain();
+        // (told of as it's chosen, also when it has to wait: a message sent now is for after it)
+        if (!busy || was) { const after = was; was = undefined; void drain(after); }
       });
       const go = async () => {
         // (a part whose choice this page doesn't know: the other part alone can't be kept)
@@ -83,8 +85,8 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       into.append(...lists.map((l) => l.el), ...(place ? [place.el] : []), said);
       const mine = () => { if (!busy && (o.mode() ?? "") !== kept) { show(); said.textContent = "It was changed in another browser. This is how it is now."; } else if (!busy) place?.show(!!kept); };
       // (one from this sheet as it was open before: shown once it's done, and a folder set meanwhile kept then)
-      const was = o.before();
-      if (was) { busy = true; free(false); said.textContent = "Saving…"; const on = () => { busy = false; free(true); show(); said.textContent = words; if (jobs.length) void drain(); }; void was.then(on, on); }
+      let was = o.before();
+      if (was) { busy = true; free(false); said.textContent = "Saving…"; const on = () => { free(true); show(); if (was) { was = undefined; busy = false; said.textContent = words; } }; void was.then(on, on); }
       again = mine;
       return () => { if (again === mine) again = null; };
     },
