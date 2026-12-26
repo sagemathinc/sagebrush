@@ -1,0 +1,164 @@
+y, 1.5 of Real Double Field + | y + 1.5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+y, 1.5 of Real Double Field reversed + | y + 1.5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+y, 1.5 of Real Double Field * | 1.5*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+y, 1.5 of Real Double Field reversed * | 1.5*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+y, 1.5 of Real Double Field - | y - 1.5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+y, 1.5 of Real Double Field reversed - | -y + 1.5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+y, 1.5 of Real Double Field == | False | 
+y, 1.5 of Real Double Field reversed == | False | 
+z, 1.5 of Real Double Field + | y + 1.5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+z, 1.5 of Real Double Field reversed + | y + 1.5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+z, 1.5 of Real Double Field * | 1.5*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+z, 1.5 of Real Double Field reversed * | 1.5*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+z, 1.5 of Real Double Field - | y - 1.5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+z, 1.5 of Real Double Field reversed - | -y + 1.5 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+z, 1.5 of Real Double Field == | False | 
+z, 1.5 of Real Double Field reversed == | False | 
+0.6666666666666666*y Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field
+y, 1.50000000000000 of Real Field with 53 bits of precision + | y + 1.50000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y, 1.50000000000000 of Real Field with 53 bits of precision reversed + | y + 1.50000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y, 1.50000000000000 of Real Field with 53 bits of precision * | 1.50000000000000*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y, 1.50000000000000 of Real Field with 53 bits of precision reversed * | 1.50000000000000*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y, 1.50000000000000 of Real Field with 53 bits of precision - | y - 1.50000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y, 1.50000000000000 of Real Field with 53 bits of precision reversed - | -y + 1.50000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y, 1.50000000000000 of Real Field with 53 bits of precision == | False | 
+y, 1.50000000000000 of Real Field with 53 bits of precision reversed == | False | 
+z, 1.50000000000000 of Real Field with 53 bits of precision + | y + 1.50000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+z, 1.50000000000000 of Real Field with 53 bits of precision reversed + | y + 1.50000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+z, 1.50000000000000 of Real Field with 53 bits of precision * | 1.50000000000000*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+z, 1.50000000000000 of Real Field with 53 bits of precision reversed * | 1.50000000000000*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+z, 1.50000000000000 of Real Field with 53 bits of precision - | y - 1.50000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+z, 1.50000000000000 of Real Field with 53 bits of precision reversed - | -y + 1.50000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+z, 1.50000000000000 of Real Field with 53 bits of precision == | False | 
+z, 1.50000000000000 of Real Field with 53 bits of precision reversed == | False | 
+0.666666666666667*y Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y, 0.75000000000000000000000000000 of Real Field with 100 bits of precision + | y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+y, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed + | y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+y, 0.75000000000000000000000000000 of Real Field with 100 bits of precision * | 0.75000000000000000000000000000*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+y, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed * | 0.75000000000000000000000000000*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+y, 0.75000000000000000000000000000 of Real Field with 100 bits of precision - | y - 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+y, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed - | -y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+y, 0.75000000000000000000000000000 of Real Field with 100 bits of precision == | False | 
+y, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed == | False | 
+z, 0.75000000000000000000000000000 of Real Field with 100 bits of precision + | y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+z, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed + | y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+z, 0.75000000000000000000000000000 of Real Field with 100 bits of precision * | 0.75000000000000000000000000000*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+z, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed * | 0.75000000000000000000000000000*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+z, 0.75000000000000000000000000000 of Real Field with 100 bits of precision - | y - 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+z, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed - | -y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+z, 0.75000000000000000000000000000 of Real Field with 100 bits of precision == | False | 
+z, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed == | False | 
+1.3333333333333333333333333333*y Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+y + 1.00000000000000 + 2.00000000000000*I | y + 1.00000000000000 + 2.00000000000000*I | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+y * 1.00000000000000 + 2.00000000000000*I | (1.00000000000000 + 2.00000000000000*I)*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+y - 1.00000000000000 + 2.00000000000000*I | y - 1.00000000000000 - 2.00000000000000*I | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+y / 1.00000000000000 + 2.00000000000000*I | (0.200000000000000 - 0.400000000000000*I)*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+y + 1.0 + 2.0*I | y + 1.0 + 2.0*I | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Double Field
+y * 1.0 + 2.0*I | (1.0 + 2.0*I)*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Double Field
+y - 1.0 + 2.0*I | y - 1.0 - 2.0*I | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Double Field
+y / 1.0 + 2.0*I | (0.19999999999999998 - 0.39999999999999997*I)*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Double Field
+y + 1.414213562373095? | y + 1.414213562373095? | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Algebraic Real Field
+y * 1.414213562373095? | 1.414213562373095?*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Algebraic Real Field
+y - 1.414213562373095? | y - 1.414213562373095? | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Algebraic Real Field
+y / 1.414213562373095? | 0.7071067811865475?*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Algebraic Real Field
+y + I | y + I | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Algebraic Field
+y * I | I*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Algebraic Field
+y - I | y - I | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Algebraic Field
+y / I | -I*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Algebraic Field
+y + a | y + a | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+y * a | a*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+y - a | y - a | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+y / a | 1/2*a*y | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+True True 0.333333333333333*x*y + 0.333333333333333*x^2
+w, 1.50000000000000 of Real Field with 53 bits of precision + | y + 1.50000000000000 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w, 1.50000000000000 of Real Field with 53 bits of precision reversed + | y + 1.50000000000000 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w, 1.50000000000000 of Real Field with 53 bits of precision * | 1.50000000000000*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w, 1.50000000000000 of Real Field with 53 bits of precision reversed * | 1.50000000000000*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w, 1.50000000000000 of Real Field with 53 bits of precision - | y - 1.50000000000000 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w, 1.50000000000000 of Real Field with 53 bits of precision reversed - | -y + 1.50000000000000 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w, 1.50000000000000 of Real Field with 53 bits of precision / | 0.666666666666667*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w, 1.50000000000000 of Real Field with 53 bits of precision reversed / | 1.50000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w, 1.50000000000000 of Real Field with 53 bits of precision == | False | 
+w, 1.50000000000000 of Real Field with 53 bits of precision reversed == | False | 
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision + | y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed + | y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision * | 0.75000000000000000000000000000*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed * | 0.75000000000000000000000000000*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision - | y - 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed - | -y + 0.75000000000000000000000000000 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision / | 1.3333333333333333333333333333*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed / | 0.75000000000000000000000000000/y | Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision == | False | 
+w, 0.75000000000000000000000000000 of Real Field with 100 bits of precision reversed == | False | 
+1/y, 2 of Finite Field of size 5 + | ERR TypeError
+1/y, 2 of Finite Field of size 5 reversed + | ERR TypeError
+1/y, 2 of Finite Field of size 5 * | ERR TypeError
+1/y, 2 of Finite Field of size 5 reversed * | ERR TypeError
+1/y, 2 of Finite Field of size 5 - | ERR TypeError
+1/y, 2 of Finite Field of size 5 reversed - | ERR TypeError
+1/y, 2 of Finite Field of size 5 / | ERR TypeError
+1/y, 2 of Finite Field of size 5 reversed / | ERR TypeError
+1/y, 2 of Finite Field of size 5 == | False | 
+1/y, 2 of Finite Field of size 5 reversed == | False | 
+1/y, 5 of Ring of integers modulo 6 + | ERR TypeError
+1/y, 5 of Ring of integers modulo 6 reversed + | ERR TypeError
+1/y, 5 of Ring of integers modulo 6 * | ERR TypeError
+1/y, 5 of Ring of integers modulo 6 reversed * | ERR TypeError
+1/y, 5 of Ring of integers modulo 6 - | ERR TypeError
+1/y, 5 of Ring of integers modulo 6 reversed - | ERR TypeError
+1/y, 5 of Ring of integers modulo 6 / | ERR TypeError
+1/y, 5 of Ring of integers modulo 6 reversed / | ERR TypeError
+1/y, 5 of Ring of integers modulo 6 == | False | 
+1/y, 5 of Ring of integers modulo 6 reversed == | False | 
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 + | ERR TypeError
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 reversed + | ERR TypeError
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 * | ERR TypeError
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 reversed * | ERR TypeError
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 - | ERR TypeError
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 reversed - | ERR TypeError
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 / | ERR TypeError
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 reversed / | ERR TypeError
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 == | False | 
+1/y, x of Univariate Polynomial Ring in x over Finite Field of size 5 reversed == | False | 
+1/y, x of K[x] + | (x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/y, x of K[x] reversed + | (x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/y, x of K[x] * | x/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/y, x of K[x] reversed * | x/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/y, x of K[x] - | (-x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/y, x of K[x] reversed - | (x*y - 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/y, x of K[x] / | 1/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/y, x of K[x] reversed / | x*y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/y, x of K[x] == | False | 
+1/y, x of K[x] reversed == | False | 
+1/y, x of QQ[x] + | (x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of QQ[x] reversed + | (x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of QQ[x] * | x/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of QQ[x] reversed * | x/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of QQ[x] - | (-x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of QQ[x] reversed - | (x*y - 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of QQ[x] / | 1/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of QQ[x] reversed / | x*y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of QQ[x] == | False | 
+1/y, x of QQ[x] reversed == | False | 
+1/y, x of ZZ[x] + | (x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of ZZ[x] reversed + | (x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of ZZ[x] * | x/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of ZZ[x] reversed * | x/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of ZZ[x] - | (-x*y + 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of ZZ[x] reversed - | (x*y - 1)/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of ZZ[x] / | 1/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of ZZ[x] reversed / | x*y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, x of ZZ[x] == | False | 
+1/y, x of ZZ[x] reversed == | False | 
+1/y, 1/x of ZZ[x] + | (y + x)/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, 1/x of ZZ[x] reversed + | (y + x)/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, 1/x of ZZ[x] * | 1/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, 1/x of ZZ[x] reversed * | 1/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, 1/x of ZZ[x] - | (-y + x)/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, 1/x of ZZ[x] reversed - | (y - x)/(x*y) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, 1/x of ZZ[x] / | x/y | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, 1/x of ZZ[x] reversed / | y/x | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y, 1/x of ZZ[x] == | False | 
+1/y, 1/x of ZZ[x] reversed == | False | 
+True False False False
+False True True False False

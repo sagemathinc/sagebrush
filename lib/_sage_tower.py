@@ -516,6 +516,10 @@ class _TowerPolynomial:
             if (isinstance(other, (_frac.FractionFieldElement, _multi.MFraction, _multi.MPolynomial)) or _multi._univariate_ring(other) is not None) and (
                     other.parent().ring() if _multi._is_fraction(other) else other.parent()) != A:
                 return _multi._frac_more()._tower_meet(self, other)
+            if isinstance(other, (float, complex)) or _frac._is_number(other) and not isinstance(other, int):
+                T = _multi._frac_more()._tower_over(R, other)
+                if T is not R:
+                    return T(self), T(other)
             from _sage_ff import IntegerMod, FiniteFieldElement, Polynomial_ff
             rational = isinstance(other, _poly._F) or type(other) is _poly._sa().Rational
             if isinstance(other, (_poly.Polynomial, Polynomial_ff, _multi.MPolynomial)):
@@ -889,6 +893,10 @@ class _TowerPolynomial:
         if isinstance(other, _TowerPolynomial) or not b.is_constant():
             return R.fraction_field()(a, b)
         if not (R._field or R._symbolic):
+            if R is not self._ring and _frac._is_number(other):
+                # (over the field where the numbers meet, as Sage: y/RDF(3) in RDF['x']['y'])
+                d = R._inner.base_ring()(other)
+                return R([c / d for c in a])
             R = ring(R._base.fraction_field(), R._name)
         d = R.base_ring()(b[0])
         if not d:
