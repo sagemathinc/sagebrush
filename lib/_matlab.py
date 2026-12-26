@@ -505,6 +505,9 @@ def _vo_op(name, a, b):
         raise _err("Operator '%s' is not supported for operands of type 'missing'."
                    % {"plus": "+", "minus": "-", "times": ".*", "mtimes": "*", "rdivide": "./", "mrdivide": "/", "uminus": "-",
                       "power": ".^", "mpower": "^", "colon": ":"}.get(name, name))
+    for x in (a if type(a) is tuple else (a, b)):
+        if isinstance(x, ValueObj) and x.operator is not None:
+            return x.operator(name, a, b)
     import _matlab_datetime
     return _matlab_datetime.binop(name, a, b)
 
@@ -586,7 +589,7 @@ def _numel(v):
     if t is Sparse:
         return v.m * v.n
     if isinstance(v, ValueObj):
-        return len(v.a)
+        return _prod(v.shape)
     if type(v) is Undef:
         raise _undefined(v.name)
     return 1
@@ -2396,9 +2399,22 @@ class ValueObj:
     mclass (its class name), _like(items, shape) (a value of the same kind, from a list of elements or an array of
     them), fill (an element for gaps a growth leaves), convert(v) (another value as this class, for assignment and
     concatenation: a value of the same kind, or an error as MATLAB's), copy(), blocks() (display), getprop(name) and
-    setprop(name, v) (dot access), and binop(name, other, swapped) for the operators it supports."""
+    setprop(name, v) (dot access).
+    A class whose values aren't an array of elements, or that does one of these its own way, gives the hooks below
+    (design/matlab.md, "Adding a class of values"); None is what an array of elements does."""
     __slots__ = ()
     _value_class = True
+    paren = None  # paren(args): v(args)
+    braces = None  # braces(args): the list v{args}
+    set_paren = None  # set_paren(args, x): v with v(args) = x
+    set_braces = None  # set_braces(args, x): v with v{args} = x
+    delete = None  # delete(args): v with v(args) = []
+    empty = None  # empty(): what v(args) = x starts from in a new variable
+    join = None  # join(vals, dim): a concatenation with v in it
+    operator = None  # operator(name, a, b): v is a or b (b None for one operand; "colon": a is (start, step, stop))
+    equal = None  # equal(other, nan_equal): isequal, isequaln
+    brief = None  # brief(in_cell): v as an element of a cell or a field of a structure
+    methods = ()  # the built-ins v.name(args) calls as name(v, args)
 
 
 class Missing(ValueObj):
@@ -2650,7 +2666,7 @@ def mfield(obj, name, ctx=None):
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
-    if t is MapObj and name in obj.methods:
+    if (t is MapObj or isinstance(obj, ValueObj)) and name in obj.methods:
         # (m.isKey(k) is isKey(m, k))
         return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
     return field_b(obj, name)
@@ -2793,7 +2809,7 @@ def _is_method(obj, name):
     """whether obj.name is a method (a property of that name comes first), a class's static method or a namespace's
     function, which obj.name calls"""
     t = type(obj)
-    if t is MapObj:
+    if t is MapObj or isinstance(obj, ValueObj):
         return name in obj.methods
     if t is Namespace:
         return type(obj.member(name)) in (Builtin, Function)
@@ -3925,6 +3941,8 @@ def index(obj, args, own=False):
             return Char(r)
         return _box(r)
     if t is Cell or t is Struct or t is StrArr or t is HandleArr or t is ObjArr or isinstance(obj, ValueObj):
+        if getattr(obj, "paren", None) is not None:
+            return obj.paren(args)
         pos, out = _positions(obj.shape, args)
         if isinstance(obj, ValueObj):
             return obj._like(obj.a[pos.reshape(-1)], out)
@@ -4011,6 +4029,8 @@ def brace_cs(obj, args):
         r = index(obj, args)
         # (no character is missing)
         return [Missing((1, 1)) if s is None else Char(s) for s in ([r.s] if type(r) is Str else r.a)]
+    if isinstance(obj, ValueObj) and obj.braces is not None:
+        return obj.braces(_quoted_colons(args))
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
     if t is Obj or t is ObjArr:
@@ -4064,7 +4084,7 @@ def fieldname(v):
 
 def field_cs(obj, name, ctx=None):
     if isinstance(obj, ValueObj):
-        return [obj.getprop(name)]
+        return [field(obj, name)]
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
@@ -4108,7 +4128,7 @@ def field_cs(obj, name, ctx=None):
 
 def field(obj, name):
     if isinstance(obj, ValueObj):
-        return obj.getprop(name)
+        return _B[name].call(1, [obj]) if name in obj.methods else obj.getprop(name)
     if type(obj) is Obj:
         return _cd().get(obj, name, None, True)
     if type(obj) is ObjArr:
@@ -4485,6 +4505,12 @@ def _asg(cur, path, i, v):
             raise _err("Unable to perform assignment: an element of a string array indexed with braces takes a character vector.",
                        "MATLAB:string:MustBeCharVector")
         return _assign_paren(c, arg, Str(v.text()))
+    if isinstance(c, ValueObj) and c.set_braces is not None:
+        if not last:
+            inner = c.braces(arg)
+            _one_base(len(inner), "b")
+            v = _asg(inner[0], path, i + 1, v)
+        return c.set_braces(_quoted_colons(arg), v)
     if type(c) is not Cell:
         raise _err("Unable to perform assignment because brace indexing is not supported for variables of this type.", "MATLAB:cellAssToNonCell")
     if last:
@@ -4732,6 +4758,8 @@ def _assign_paren_any(cur, args, v, brace=False):
     if type(v) is _NullAssign:
         if type(cur) is Sparse:
             return _sp.delete(cur, args)
+        if isinstance(cur, ValueObj) and cur.delete is not None:
+            return cur.delete(args)
         return _delete(_empty_double() if cur is None else cur, args)
     if type(cur) is Sparse and not brace:
         return _sp.assign(cur, args, _missing_as(v, 0.0) if type(v) is Missing else v)
@@ -4756,6 +4784,11 @@ def _assign_paren_any(cur, args, v, brace=False):
             if i == a0 and j == a1:
                 cur[j - 1, i - 1] = v
                 return cur
+    if not brace:
+        if isinstance(v, ValueObj) and v.empty is not None and (cur is None or _isempty_double(cur)):
+            cur = v.empty()
+        if isinstance(cur, ValueObj) and cur.set_paren is not None:
+            return cur.set_paren(args, v)
     if tv is Missing and cur is not None and not _isempty_double(cur) and type(cur) is not Cell:
         v = _missing_as(v, cur)
         tv = type(v)
@@ -5192,6 +5225,8 @@ def _cat(vals, dim, narrow=True, keep=None):
                 return r
             break
         if isinstance(v, ValueObj):
+            if v.join is not None:
+                return v.join(vals, dim)
             if any(type(x) is Missing for x in vals) and any(type(x) is not Missing and not _isempty_double(x) for x in vals):
                 return _cat(_missing_joined(vals), dim, narrow, keep)
             # (a value class's concatenation: every part converted to it, as its own conversions allow)
@@ -5844,6 +5879,8 @@ def _brief(v, in_cell):
         return "%s string" % _dimstr(d) if in_cell else "[%s string]" % _dimstr(d)
     if isinstance(v, ValueObj):
         # (a datetime, duration or calendarDuration: one is its text, {[09-Jan-2019]}; more, {1×3 datetime})
+        if v.brief is not None:
+            return v.brief(in_cell)
         if type(v) is Missing:
             return "%s missing" % _dimstr(d) if in_cell else "[%s missing]" % _dimstr(d)
         if len(v.a) == 1:
@@ -9410,7 +9447,7 @@ def squeeze_(x):
     return reshape_(x, np.array([float(v) for v in nd]).reshape((len(nd), 1)))
 
 
-_DATE_CLASSES = ("datetime", "duration", "calendarDuration")
+_DATE_CLASSES = ["datetime", "duration", "calendarDuration"]  # (and a class of elements that adds its name)
 
 
 @_bs("permute")
@@ -12178,6 +12215,9 @@ def _isequal2(a, b, nan_equal):
     if isinstance(a, ValueObj) or isinstance(b, ValueObj):
         # (first, before strings, cells and structs: two datetimes, durations or calendarDurations of one size with the same values; NaT and NaN equal only
         # for isequaln; text with a datetime or duration is read in its format first, as MATLAB compares them)
+        for x, y in ((a, b), (b, a)):
+            if isinstance(x, ValueObj) and x.equal is not None:
+                return x.equal(y, nan_equal)
         if type(a) is not type(b):
             if type(a) is Missing or type(b) is Missing:
                 return False
@@ -15060,12 +15100,14 @@ def _lazy_builtin(module, name):
         real = _B[name]
         if real.f is g:
             raise _err("%s: %s does not define it." % (name, module))
-        return real.call(nargout, list(args))
+        _matlab_fn.overloads()
+        return _B[name].call(nargout, list(args))
     g._lazy_module = module  # (the family it stands for: the registration guards compare it with _LAZY_FAMILIES)
     return Builtin(g, name)
 
 
 _LAZY_FAMILIES = {}
+import _matlab_fn  # noqa: E402  (a file for each area of functions, and the classes of values with their own built-ins)
 
 
 def _lazy_family(module, names):
@@ -15084,6 +15126,7 @@ def _lazy_loaded(module):
     sp = _sys.modules.get("_matlab_sparse")
     if sp is not None:
         sp.late(_LAZY_FAMILIES.get(module, ()))
+    _matlab_fn.overloads()
 
 
 # (lib/_matlab_files.py, the search path's built-ins: in the lazy matlab-more chunk too)
@@ -15473,6 +15516,5 @@ _lazy_family("_matlab_more", ("split", "replace", "join", "extractBetween", "rep
                               "erase", "reverse", "append", "splitlines", "strings", "dec2bin", "dec2hex",
                               "bin2dec", "hex2dec", "sub2ind", "ind2sub", "mat2cell"))
 # (lib/_matlab_fn/: a file for each area, its functions found in the files themselves; new functions go there)
-import _matlab_fn  # noqa: E402
 for _a, _n in _matlab_fn.TABLE.items():
     _lazy_family("_matlab_fn." + _a, _n)

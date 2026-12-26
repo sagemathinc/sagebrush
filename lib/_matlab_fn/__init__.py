@@ -15,6 +15,9 @@ _matlab_fn/_table.py (scripts/build-id.mjs; never committed), and in a source tr
 start registers a stub for each name (lib/_matlab.py), whose first call imports the file.
 
 A sparse argument reaches a function as the full matrix it stands for; sparse=True hands it over as it is.
+
+A file may also define a class of values, a subclass of _matlab.ValueObj, whose hooks say how it is indexed, joined,
+compared and shown; and, with @overload, the class's own version of built-ins that exist without it.
 """
 
 
@@ -80,3 +83,49 @@ def bs(*names, sparse=False):
         _register(names, g, m._arity(f, 0), sparse)
         return f
     return deco
+
+
+_OVER = {}  # built-in -> [(class, function)]
+
+
+def overload(cls, *names):
+    """cls's own version, f(nargout, *args), of built-ins that exist: called when an argument is a cls.  Nothing changes
+    before the class's file is loaded, and then only these built-ins look at their arguments' types"""
+    def deco(f):
+        for n in names:
+            _OVER.setdefault(n, []).append((cls, f))
+        overloads()
+        return f
+    return deco
+
+
+def overloads():
+    """puts the versions in _OVER before their built-ins: again after a file has registered its own over a stub"""
+    if not _OVER:
+        return
+    import _matlab as m
+    for n, versions in _OVER.items():
+        b = m._B.get(n)
+        if b is None:
+            raise NameError("overload: MATLAB mode has no built-in %s: define it with bi or bs" % n)
+        if getattr(b.f, "_versions", None) is not versions:
+            _put_before(m, b, versions)
+
+
+def _put_before(m, b, versions):
+    old = m.Builtin(b.f, b.name, (b.lo, b.hi))
+
+    def g(nargout, *args):
+        for a in args:
+            t = type(a)
+            for cls, f in versions:
+                if t is cls:
+                    return f(nargout, *args)
+        return old.call(nargout, args)
+    g.__doc__ = b.f.__doc__
+    g._versions = versions
+    # (what the sparse matrices' file asks a built-in, and the stub's module)
+    for k in ("_lazy_family", "_lazy_module", "_takes_sparse", "_expanding"):
+        if hasattr(b.f, k):
+            setattr(g, k, getattr(b.f, k))
+    b.f, b.lo, b.hi = g, 0, None

@@ -3308,3 +3308,4 @@ def _register():
 
 
 _register()
+_m._matlab_fn.overloads()
