@@ -181,3 +181,26 @@ test("Magma previous values persist across separately translated notebook cells"
   assert.equal(out(2), "8 7\n");
   assert.equal(out(3), "16\n");
 });
+
+test("a session keeps the names of unresolved forwards only, and a later input resolves one", async () => {
+  const { magmaToPython, MagmaSyntaxError, MagmaSession } = require("../../src/magma");
+  const { magmaSessionRan } = require("../../src/magma-session");
+  const s = new MagmaSession();
+  for (let k = 0; k < 20; k++) {
+    magmaToPython(`forward v${k}; delete v${k};`, "<cell>", { session: s });
+    magmaSessionRan(s, {});
+    assert.throws(() => magmaToPython(`forward w${k}; w${k}(;`, "<cell>", { session: s }), MagmaSyntaxError);
+  }
+  assert.equal(s.forwards.size, 0);
+  const { notebookSession } = require("../../src/notebook-session");
+  const msgs: any[] = [];
+  const n = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await n.ready;
+  const cells = ["forward a, b; g := func<k | a(k)>;", "a := 5;", "a := func<k | k + 1>; g(1);", "a := 7; g(1), a; b;"];
+  for (const [k, code] of cells.entries()) await n.handle({ id: k + 1, code, magma: true });
+  const out = (id: number) => msgs.filter((m) => m.id === id && (m.stream === "stdout" || m.stream === "stderr")).map((m) => m.text).join("");
+  assert.equal(out(1), "");
+  assert.match(JSON.stringify(msgs.filter((m) => m.id === 2)), /Forward declared variable must be resolved to a user(?: |\\n)+program/);
+  assert.equal(out(3), "2\n");
+  assert.equal(out(4), "2 7\nUnresolved user program\n");
+});

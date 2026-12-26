@@ -1,0 +1,353 @@
+6
+24
+
+>> h(1);
+    ^
+Runtime error in procedure call: Illegal call of unresolved forward declared 
+user program
+true
+false
+2
+1
+4
+
+>> c := 5;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+Unresolved user program
+
+>> e1 := 5;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+6
+
+>> f3 := function(n) if n eq 0 then return 1; end if; return n*f3(n-1);
+                                                               ^
+User error: Identifier 'f3' has not been declared or assigned
+
+>> f3(3);
+   ^
+User error: Identifier 'f3' has not been declared or assigned
+8
+1
+1
+6
+
+>> f := Abs; f(-3);
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+
+>> f := Abs; f(-3);
+              ^
+Runtime error in procedure call: Illegal call of unresolved forward declared 
+user program
+
+>> f := map<Integers()->Integers() | x:->x+1>; f(2);
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+
+>> f := map<Integers()->Integers() | x:->x+1>; f(2);
+                                                ^
+Runtime error in procedure call: Illegal call of unresolved forward declared 
+user program
+2
+2
+
+>> f := 5;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+
+>> f := 5;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+
+>> f := 6;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+
+>> f := 5;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+
+>> x, f := Explode([1,2]); x; f;
+      ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+1
+Unresolved user program
+
+>> f := x; f(2);
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+
+>> f := x; f(2);
+            ^
+Runtime error in procedure call: Illegal call of unresolved forward declared 
+user program
+
+>> f +:= 1;
+     ^
+Runtime error in '+:=': Bad argument types
+
+Unresolved user program
+5
+true
+Unresolved user program
+[ Unresolved user program ]
+1
+2
+function(n) ... end function
+5
+2
+3
+7
+
+>> f(1);
+    ^
+Runtime error in procedure call: Illegal call of unresolved forward declared 
+user program
+
+>> f := 3;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+
+k(
+)
+>> f := 5;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+Unresolved user program
+2
+2
+8
+4
+4
+1
+11
+1
+11
+3
+5
+4
+1
+2
+
+>> f := [1,2];
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+
+>> x := q(4);
+         ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> [q(4)];
+     ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> print q(4);
+          ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> q(4), 1;
+    ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> 1, q(4);
+       ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> 1 + q(4);
+        ^
+Runtime error: Attempt to call user procedure as a function
+
+4
+
+f(
+)
+>> f := function() return q(4); end function;
+                           ^
+Runtime error: Attempt to call user procedure as a function
+
+4
+1
+
+>> if q(4) then 1; end if;
+       ^
+Runtime error: Attempt to call user procedure as a function
+
+
+f(
+    n: 2
+)
+>> f := func<n|q(n)>;
+                ^
+Runtime error: Attempt to call user procedure as a function
+
+[ procedure(n) ... end procedure ]
+procedure(n) ... end procedure
+3
+3
+3
+
+>> x := q(~z);
+          ^
+User error: References are only allowed as procedure call arguments (function 
+call attempted)
+3
+4
+5
+6
+
+>> x := q(4);
+         ^
+Runtime error: Attempt to call user procedure as a function
+
+4
+5
+4
+5
+ok
+1 2
+1 3
+
+>> q(1); q(1 : k := 3); x := q(1 : k := 3);
+                              ^
+Runtime error: Attempt to call user procedure as a function
+
+
+f(
+    p: procedure(n) ... end procedure
+)
+>> f := func<p | p(3)>;
+                  ^
+Runtime error: Attempt to call user procedure as a function
+
+3
+2
+[ 2 ]
+1
+
+>> q(1); [q(1)];
+           ^
+Runtime error: Attempt to call user procedure as a function
+
+[ 2 ]
+1
+2
+
+>> [q(i) : i in [1..2]];
+     ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> assert q(1);
+           ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> printf "%o", q(1);
+                 ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> a, b := q(1);
+            ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> S := [1]; S[1] := q(1); S;
+                      ^
+Runtime error: Attempt to call user procedure as a function
+
+[ 1 ]
+
+>> q(q(1));
+      ^
+Runtime error: Attempt to call user procedure as a function
+
+1
+
+>> #q(1);
+     ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> q(); x := q();
+              ^
+Runtime error: Attempt to call user procedure as a function
+
+[ 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610 ]
+
+>> f := hom<Integers()->Integers() | x:->x>;
+   ^
+Runtime error in :=: Forward declared variable must be resolved to a user 
+program
+
+>> f, g := func<n|n>;
+        ^
+Runtime error in :=: Expected to assign 2 value(s) but only computed 1 value(s)
+1
+
+>> f(1);
+    ^
+Runtime error in procedure call: Illegal call of unresolved forward declared 
+user program
+2
+
+>> x := f(1);
+         ^
+Runtime error: Illegal call of unresolved forward declared user program
+
+2
+
+>> [f(1)];
+     ^
+Runtime error: Illegal call of unresolved forward declared user program
+
+
+>> f(1), 2;
+    ^
+Runtime error: Illegal call of unresolved forward declared user program
+
+
+>> 1 + f(1);
+        ^
+Runtime error: Illegal call of unresolved forward declared user program
+
+
+>> (f(1));
+     ^
+Runtime error in procedure call: Illegal call of unresolved forward declared 
+user program
+
+>> if f(1) then 2; end if;
+       ^
+Runtime error: Illegal call of unresolved forward declared user program
+
+[ Unresolved user program, Unresolved user program ]
+<Unresolved user program, 1>
+{* 1 *}
+[ function(n) ... end function ]
+[ Unresolved user program ]
