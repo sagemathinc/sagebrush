@@ -109,6 +109,7 @@ try {
   await sleep(1500); // (what is kept of all that is written a moment later)
   ok(all(await kept(P)), "(this browser keeps its chat, its key and the file)", await kept(P));
 
+  ok(await F.ev(`/plan\\.txt/.test(localStorage.getItem("sb-home-tabs-v1") ?? "")`), "(this browser remembers that it's open in Home)", await F.ev(`localStorage.getItem("sb-home-tabs-v1")`));
   for (const state of ["asked", "out"]) {
     const it = state === "asked" ? "it isn't certain who is signed in" : "nobody is signed in";
     // (a page that would lose something stays: else it's loaded again once nobody is signed in)
@@ -125,6 +126,13 @@ try {
     await P.click(`${WIN}.querySelector('[data-key="close"]')`);
     await F.send("Page.bringToFront"); // (a tab nobody sees isn't drawn anew until it's shown)
     ok(await seen(F, out, 5000), "…nor does Home, in its tab, name the file", [said, await F.ev(`${SHOWN}.match(/.{0,60}(lab box|first words|plan\\.txt|kept words).{0,60}/gs)`)]);
+    // (a tab opened then, Home as it was left, with that file: from its start on)
+    const G = await tab();
+    await G.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = IDBObjectStore.prototype.get; window.__read = []; IDBObjectStore.prototype.get = function (k) { if (this.transaction.db.name === "sagebrush-place-files-v1") window.__read.push(String(k)); return get.call(this, k); }; }` });
+    await G.go("&home");
+    await seen(G, `!!${NOTICE}`); await sleep(1500);
+    const its = await G.ev(`({ shown: ${SHOWN}.match(${NAMES})?.[0] ?? null, text: /kept words/.test(document.documentElement.textContent + [...document.querySelectorAll("textarea")].map((t) => t.value).join()), read: window.__read, notice: !!${NOTICE} })`);
+    ok(its.notice && !its.shown && !its.text && !its.read.length && all(await kept(G)), "…nor does a tab opened then with that file: nothing of it is shown, or read from what this browser keeps", its);
     await L.send("Page.bringToFront");
     ok(await seen(L, `!!${NOTICE} && !/lab box|first words/.test(${SHOWN})`, 5000), "…nor does what the link says stay, in the other tab", said);
     await over(); await over();
@@ -140,6 +148,9 @@ try {
     ok(await usage(P) && await seen(P, `/lab box/.test(${WIN}?.innerText ?? "")`), "…Usage names the host", said);
     await F.look();
     ok(await seen(F, `${ON} && ${FILE}`, 20_000), "…it's open in Home", said);
+    await G.look();
+    ok(await seen(G, `${ON} && ${FILE}`, 20_000), "…and in the tab opened meanwhile", said);
+    ok(!G.errors.length, "…with no page errors there", G.errors); await G.send("Page.close").catch(() => {});
     await L.look();
     ok(await seen(L, ON, 20_000) && await point() && await seen(L, `/first words/.test(${PEEK}?.innerText ?? "")`, 5000), "…and the link says its message", said);
     ok(H.terms.list({ key: "" }).length === 1 && all(await kept(P)), "…the same shell, and no other", [H.terms.list({ key: "" }).length, await kept(P)]);

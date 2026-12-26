@@ -10,9 +10,10 @@
 // Bounded: FILE_MAX a file, TOTAL_MAX and COUNT_MAX in all, the least recently opened let go first. Forgetting the
 // place forgets its files here (keepOnly, with the places still known). Anything that fails here (no IndexedDB, a full
 // disk) only means the file is read from its place, as it was before. A sign-out deletes the database (sign-out.ts).
+// While nobody is signed in here, or it isn't certain who is, none of it is given, in any tab, and none of it deleted.
 import { openDb, within } from "../board/idb-open";
 import { dropBy, writerOf } from "./hostlink/chat-cache";
-import { deleteDb, HOST_FILES_DB, linkEpoch } from "./hostlink/sign-out";
+import { copyHidden, deleteDb, HOST_FILES_DB, linkEpoch } from "./hostlink/sign-out";
 
 export type Kept = { bytes: Uint8Array; version: string; sha256: string };
 export interface FileCache {
@@ -90,7 +91,8 @@ export function idbRows(name = HOST_FILES_DB): Rows {
 }
 
 const writer = writerOf(HOST_FILES_DB);
-export function fileCache(rows: Rows = idbRows(), now: () => number = Date.now): FileCache {
+/** `hidden`: they are out of sight now (sign-out.ts copyHidden), asked as they're asked for and again as they are given. */
+export function fileCache(rows: Rows = idbRows(), now: () => number = Date.now, hidden: () => boolean = () => false): FileCache {
   // (the places still known, once said: nothing is kept or given of another, whatever was still on its way)
   let known: Set<string> | null = null;
   const may = (place: string) => known?.has(place) !== false;
@@ -107,11 +109,11 @@ export function fileCache(rows: Rows = idbRows(), now: () => number = Date.now):
   };
   return {
     async get(place, path) {
-      if (slow || !may(place)) return null;
-      const asked = next(async () => (may(place) ? await rows.get(place, path, now()) : undefined)).then((r) => r ?? null, () => null);
+      if (slow || hidden() || !may(place)) return null;
+      const asked = next(async () => (may(place) && !hidden() ? await rows.get(place, path, now()) : undefined)).then((r) => r ?? null, () => null);
       const r = await within<Row | null | "late">(asked, READ_WAIT_MS, "late");
       if (r === "late") { slow = true; return null; }
-      return r && may(place) && r.bytes instanceof Uint8Array && typeof r.version === "string" ? { bytes: r.bytes, version: r.version, sha256: r.sha256 } : null;
+      return r && !hidden() && may(place) && r.bytes instanceof Uint8Array && typeof r.version === "string" ? { bytes: r.bytes, version: r.version, sha256: r.sha256 } : null;
     },
     put(place, path, k) {
       const size = k.bytes.length;
@@ -136,4 +138,4 @@ export function fileCache(rows: Rows = idbRows(), now: () => number = Date.now):
 
 let hosts: FileCache | null = null;
 /** The paired hosts' files, the page's one cache of them (nothing is opened or made for having it). */
-export const hostFiles = (): FileCache => (hosts ??= fileCache());
+export const hostFiles = (): FileCache => (hosts ??= fileCache(idbRows(), Date.now, copyHidden));

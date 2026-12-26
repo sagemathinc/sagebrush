@@ -64,6 +64,16 @@ function rows(o = {}) {
   await sleep(50);
   ok(R2.m.size === 0, "and its row");
 }
+{ // nobody is signed in, or it isn't certain who is: none given, also not what was asked for a moment before; all still there
+  const R = rows({ wait: 20 }); let hidden = false;
+  R.has("h", "/a", 5, kept("words"));
+  const C = fileCache(R, Date.now, () => hidden), before = C.get("h", "/a");
+  await sleep(5); hidden = true;
+  const got = [await before, await C.get("h", "/a"), R.m.get(JSON.stringify(["h", "/a"])).at === 5 || "opened"];
+  ok(got[0] === null && got[1] === null && R.m.size === 1, "while they are out of sight none is given, also one asked for just before, and none is deleted", got.map(String));
+  hidden = false;
+  ok(dec((await C.get("h", "/a"))?.bytes ?? enc("")) === "words", "…and given again after");
+}
 { // only the places still known
   const R = rows(), C = fileCache(R);
   C.put("h1", "/a", kept("a")); C.put("h2", "/a", kept("b"));
