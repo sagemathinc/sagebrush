@@ -12,6 +12,7 @@ import math
 from .adapt import _RUNNING, has_class, view
 from .elementwise import NO_NUMBER, census, each, holds, holds_nan, whole
 from .eval import NotSupported, RError
+from .mem import reserve
 from .parts.arithmetic import vector_ops
 from .values import NULL, Lang, RList, RVector, sym
 
@@ -57,14 +58,17 @@ def short_pair(op):                                             # row 77 of arit
         if logical or op in vector_ops.COMPARISON:
             if one == "double" and holds_nan(x) or two == "double" and holds_nan(y):
                 return None
-            return RVector("logical", each(loops, x, y, n))
+            with reserve(n, "logical"):
+                return RVector("logical", each(loops, x, y, n))
         if op in "/^" or one == "double" or two == "double":
             if op == "^" and holds(x, -math.inf):
                 return None
             if op in "/^":
                 x, y = list(map(float, x)), list(map(float, y))
-            return RVector("double", each(loops, x, y, n))
-        data = each(loops, x, y, n)
+            with reserve(n, "double"):
+                return RVector("double", each(loops, x, y, n))
+        with reserve(n, "integer"):
+            data = each(loops, x, y, n)
         return RVector("integer", data) if max(data) <= largest and min(data) >= -largest else None
     return operate
 
