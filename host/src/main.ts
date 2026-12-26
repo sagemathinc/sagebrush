@@ -58,7 +58,7 @@ import { plain } from "./release/ask.ts";
 import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
 import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts";
 import { readConfig, relayTokenFile } from "./release/service.ts";
-import { RESTART_CODE, Updater, markHealthy, readFailed, readNote, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
+import { RESTART_CODE, Updater, markHealthy, readFailed, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
 import { registerAccountVerbs } from "./verbs/accounts.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
@@ -84,7 +84,7 @@ import { registerXchatVerbs } from "./verbs/xchat.ts";
 import { contextNote, validateContext } from "./xchat/context-note.ts";
 import { Checker } from "./checks/checks.ts";
 import { WakeBudget } from "./watches/budget.ts";
-import { openWatches, type Watches } from "./watches/watches.ts";
+import { openWatches, type Watches, type WatchesOptions } from "./watches/watches.ts";
 import { watchReach } from "./watches/reach.ts";
 import { registerWatchTools, WATCH_USES } from "./tools/watch-tools.ts";
 import { registerSensorApprovalVerbs, registerSensorVerbs } from "./verbs/sensor.ts";
@@ -130,6 +130,8 @@ export type HostOptions = {
   kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
   drive?: Pick<DriveOptions, "times" | "saver">;
+  /** watches (watches/): for tests, shorter times */
+  watches?: Pick<WatchesOptions, "every">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -379,7 +381,7 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
-    watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
@@ -481,7 +483,7 @@ export async function runHost(argv: string[]) {
   const service = !!process.env.SB_HOST_SERVICE, dir = dirOf(argv);
   const start = startupCheck(dir, VERSION);
   if (start.action === "rolled-back") {
-    console.log(`[upgrade] ${readNote(dir)?.text ?? `${start.to} didn't come up healthy: back to ${start.from}`}${service ? " (restarting)" : " (start the host again)"}`);
+    console.log(`[upgrade] ${start.text}${service ? " (restarting)" : " (start the host again)"}`);
     process.exit(service ? RESTART_CODE : 1);
   }
   if (start.action === "trial") console.log(`[upgrade] ${VERSION}: start ${start.attempts} after the upgrade`);
@@ -517,7 +519,7 @@ export async function runHost(argv: string[]) {
   if (other) console.error(`[loopback] ${other} (--site) isn't one of the pages that may connect over loopback (${v.origins.join(" ")}): over loopback its page is refused. To allow it, give --origin=${other} too`);
 
   // (the port given, else the one kept, else, at the first start, one chosen now: link/port.ts. It's kept before any link
-  //  names it: a host that couldn't would be on another port at its next start)
+  //  names it: a host that couldn't would be on another port at its next start, unless --port says which)
   type Blocked = { why: string; help?: string; port?: number };
   const ready = (): Blocked | { port: number } => {
     let kept: number | null = null;
@@ -526,7 +528,8 @@ export async function runHost(argv: string[]) {
     try {
       const port = v.port ?? kept ?? choosePort(), code = port ? portTaken(port) : null;
       if (code) return { why: portWhy(dir, port, code), help: portHelp(dir, port, code), port };
-      if (port && port !== kept) try { keepPort(dir, port); } catch (e: any) { return { why: `couldn't keep the loopback port: ${e?.message ?? e}` }; }
+      // (one given is given at the next start too)
+      if (port && port !== kept) try { keepPort(dir, port); } catch (e: any) { if (v.port === null) return { why: `couldn't keep the loopback port: ${e?.message ?? e}` }; console.error(`[loopback] couldn't write down port ${port} (${e?.message ?? e}): it's used because --port says so`); }
       return { port };
     } catch (e: any) { return { why: String(e?.message ?? e) }; }
   };
@@ -569,7 +572,8 @@ export async function runHost(argv: string[]) {
     console.log(linkText({ link: host.pairingLink().link, relay: !!options.relay, port }, { dir, away: awayFrom(), user: userName() }));
     console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
   }
-  if (markHealthy(dir, VERSION)) console.log(`[upgrade] ${readNote(dir)?.text}`);
+  const upgraded = markHealthy(dir, VERSION);
+  if (upgraded) console.log(`[upgrade] ${upgraded}`);
   return host;
 }
 
