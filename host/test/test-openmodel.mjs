@@ -727,9 +727,9 @@ await part("temperature and steps", async () => {
   const sm = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
   const p = S.pairingLink(), { client } = await pairedClient({ url: `ws://127.0.0.1:${S.transport.loopbackPort}/sagebrush`, hostId: S.transport.keys.id, hostKey: S.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
   const a = S.chats.create("open", "a"), b = S.chats.create("open", "b"); for (const c of [a, b]) S.chats.set(c.id, { model: sm.id });
-  // (a model that lists a folder of its own each time, and never answers)
-  let n = 0; const more = () => ({ call: { name: "ls", args: { path: "./".repeat(1 + (++n % 5)) } } });
-  const turn = async (c, text) => { const L = S.chats.get(c.id), was = finished(L).length, n0 = seen.length; S.chats.send(c.id, { id: `s${++n}`, text }); await until(() => finished(L).length > was, 60_000); return seen.slice(n0); };
+  // (a model that lists a folder of its own each time, and answers only long after each limit here)
+  let n = 0, from = 0; const more = () => (seen.length - from > 400 ? { text: "Never stopped." } : { call: { name: "ls", args: { path: "./".repeat(1 + (++n % 5)) } } });
+  const turn = async (c, text) => { const L = S.chats.get(c.id), was = finished(L).length, n0 = from = seen.length; S.chats.send(c.id, { id: `s${++n}`, text }); await until(() => finished(L).length > was, 60_000); return seen.slice(n0); };
   const words = (c) => events(S.chats.get(c.id)).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
   script = more;
   const list = (await client.call("models.list", {})).result;
