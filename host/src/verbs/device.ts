@@ -1,4 +1,4 @@
-// The verbs of pairing and devices (P1): hello, ping, device.add, device.remove, device.list. What each may do is in
+// The verbs of pairing and devices (P1): hello, ping, device.add, device.remove, device.leave, device.list. What each may do is in
 // sessions.ts; who is calling comes from the channel (ctx.conn.key, the device key), never from params.
 //   hello {protocol, client: {kind, name?}, code?, page?}
 //       (`page`: the origin of the page that asks. The answer's `loopback`: the port this host listens on for programs of
@@ -8,19 +8,23 @@
 //       known, or paired with the host's one-time code. Refused: error NOT_ALLOWED with data {reason} (and, for a key
 //       the host doesn't know, data.fingerprint, so the device can show the person what to compare); the transport
 //       then closes the connection.
+//       Another host of the person's says the kind "host" (peers/peers.ts). Which of the two a caller is goes by its key,
+//       never by what it says: a host's key never pairs, and one that's both is refused as both.
 //       Its answer has the host's time (`beat`, beat.ts) and how the host is deployed (`deployment`, protocol.ts).
 //   ping {}                                    -> {beat}: the connection is alive, and the host's time
 //   device.add {key, name?, kind?}             -> {state: "waiting", fingerprint, expires}   (step 1: nothing added)
 //   device.add {key, confirm: <fingerprint>}   -> {state: "added", device}                   (step 2: the person's yes)
 //   device.remove {key}                        -> {removed}: the key refused from then on, its connections ended, and what runs here for
 //                                                 it alone (its notebooks); agents' work goes on. The other devices are told (device.removed)
-//   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], waiting: [...], ends: true}
+//   device.leave {}                            -> {}: the caller is signed out: its key is refused from then on, and it stays in the list
+//   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], left: [...and since when], waiting: [...], ends: true}
+//       (left: with no way in any more, signed out or let go as idle; device.remove takes one from there too)
 //       (ends: removing a device ends what runs here for it alone, which a host before this didn't do)
 import type { Beats } from "../beat.ts";
 import type { DirectMode } from "../link/direct-offer.ts";
 import { DEPLOYMENT, ERR, negotiate, PROTOCOL } from "../protocol.ts";
 import { DeviceError, fingerprint, type Sessions } from "../sessions.ts";
-import { CLIENT_KINDS, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
+import { AND_HOSTS, CLIENT_KINDS, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
 
 const kindOf = (v: unknown, def?: ClientKind): ClientKind => {
   if (v === undefined && def) return def;
@@ -33,13 +37,13 @@ const by = (ctx: CallContext) => {
 };
 const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; } };
 
-export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode }) {
+export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode; /** whose key it is, by what this host knows: another host's that works with this one, a device's, or both */ whose: (key: string) => "host" | "device" | "both" }) {
   t.register({
     name: "hello",
     params: (raw) => {
       const o = obj(raw);
       const c = obj(o.client);
-      return { protocol: o.protocol, kind: kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), page: typeof o.page === "string" && o.page.length <= 200 ? o.page : undefined, code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
+      return { protocol: o.protocol, kind: c.kind === "host" ? "host" as const : kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), page: typeof o.page === "string" && o.page.length <= 200 ? o.page : undefined, code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
     },
     handler: (p, ctx) => {
       const conn = ctx.conn;
@@ -47,6 +51,13 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
       if (conn.paired) throw new VerbError(ERR.NOT_ALLOWED, "this connection has said hello already");
       const v = negotiate(p.protocol);
       if (v === null) throw new VerbError(ERR.PROTOCOL_UNSUPPORTED, `this host speaks protocol ${PROTOCOL.min} to ${PROTOCOL.max}`, { protocol: { ...PROTOCOL } });
+      const whose = d.whose(conn.key);
+      if (p.kind === "host" || whose !== "device") {
+        // (a direct connection is a browser's: link.offer (link.ts) takes no host's offer, and none is taken as one here)
+        if (p.kind !== "host" || whose !== "host" || conn.via === "direct") throw new VerbError(ERR.NOT_ALLOWED, "that host doesn't work with this one", { reason: "unknown" });
+        conn.pair("host", v);
+        return { protocol: v, host: d.host, beat: d.beats.now() };
+      }
       const r = d.sessions.hello(conn.key, { code: p.code, kind: p.kind, name: p.name });
       if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
       conn.pair(r.device.kind, v);
@@ -54,7 +65,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
       return { ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, beat: d.beats.now() };
     },
   });
-  t.register({ name: "ping", params: (raw) => (obj(raw ?? {}), {}), handler: () => ({ beat: d.beats.now() }) });
+  t.register({ name: "ping", peers: AND_HOSTS, params: (raw) => (obj(raw ?? {}), {}), handler: () => ({ beat: d.beats.now() }) });
   t.register({
     name: "device.add",
     params: (raw) => {
@@ -73,12 +84,17 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
     handler: (p, ctx) => asVerbError(() => ({ removed: d.sessions.remove(by(ctx), p.key) })),
   });
   t.register({
+    name: "device.leave",
+    params: (raw) => (obj(raw ?? {}), {}),
+    handler: (_p, ctx) => asVerbError(() => { d.sessions.leave(by(ctx)); return {}; }),
+  });
+  t.register({
     name: "device.list",
     params: (raw) => (obj(raw ?? {}), {}),
     handler: (_p, ctx) => {
       const me = by(ctx);
       const l = d.sessions.list();
-      return { devices: l.devices.map((x) => ({ ...x, current: x.key === me })), waiting: l.waiting, ends: true };
+      return { devices: l.devices.map((x) => ({ ...x, current: x.key === me })), left: l.left, waiting: l.waiting, ends: true };
     },
   });
 }

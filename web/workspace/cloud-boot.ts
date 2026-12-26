@@ -8,6 +8,8 @@ import { CloudClient, CloudError } from "./cloud-client.ts";
 import { pageDevice } from "./cloud-device.ts";
 // (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
 export { CloudError, CloudClient };
+// (a host's folder saved in Cloud, opened while the host is off: hostlink/host-copy.ts)
+export { openCopy } from "./copy-reader.ts";
 import type { SyncState, VolumeSync } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 import { bootMockCloud } from "../cloud-volume/mock-demo.ts";

@@ -1,5 +1,5 @@
 // The browsers and apps a host is paired with, in its own window (host-page.ts, Details): a line each, this one first, the
-// others by when they last used it, each with its code (a browser gives its own name, so two may have the same) and those
+// others by when they last used it, the ones signed out last, each with its code (a browser gives its own name, so two may have the same) and those
 // another one added with that one's name; each other one has Remove: the host ends its connections, refuses it from then on,
 // and ends what runs there for it alone (its device.remove verb). As last known while the host isn't connected, with
 // nothing to press. What came of it is said below the list: a toast would be behind the window.
@@ -9,7 +9,8 @@ import type { HostLink } from "./host-live";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 const nameOf = (d: Device) => d.name || "a browser or app without a name";
-const lineOf = (d: Device) => (d.current ? `${nameOf(d)} (this browser)` : d.lastUsed ? `${nameOf(d)}, last used ${day(d.lastUsed)}` : nameOf(d));
+const gone = (d: Device) => !!d.out || !!d.idle;
+const lineOf = (d: Device) => (d.current ? `${nameOf(d)} (this browser)` : d.out ? `${nameOf(d)}, signed out ${day(d.out)}` : d.idle ? `${nameOf(d)}, last used ${day(d.lastUsed)}, so it has to be paired again` : d.lastUsed ? `${nameOf(d)}, last used ${day(d.lastUsed)}` : nameOf(d));
 
 export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElement; note: HTMLElement; draw: () => void } {
   const host = link.record.name, list = el("dd", { className: "hp-paired", tabIndex: -1 }), note = el("p", { className: "muted hp-paired-note" });
@@ -27,7 +28,7 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     const which = `${lineOf(d)}${d.added ? `, paired ${day(d.added)}` : ""}${d.code ? `, code ${d.code},` : ""}`;
     // (a host from before removals ended anything: said, for it's the reason to remove one you don't have any more)
     const ends = facts.ends ? "notebooks and terminals only it uses there end, a shared terminal stays open" : `what it runs there goes on, for ${host} is of an older version: update it first to have that end too`;
-    if (!confirm(`Remove ${which} from ${host}? It's disconnected at once and has to be paired again to come back; ${ends}. Agents' work goes on.`)) return;
+    if (!confirm(gone(d) ? `Remove ${which} from ${host}? It can't connect any more as it is. What it said of your other hosts no longer counts on ${host} then.` : `Remove ${which} from ${host}? It's disconnected at once and has to be paired again to come back; ${ends}. Agents' work goes on.`)) return;
     // (the connection as it is after the question: it may have been opened anew meanwhile)
     const c = link.client;
     if (!c) { note.textContent = `Not removed: ${host} isn't connected.`; return; }
@@ -49,7 +50,7 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     const had = list.contains(document.activeElement), its = [...list.querySelectorAll("button")], at = its.findIndex((b) => b === document.activeElement);
     if (at >= 0) next = [...its.slice(at), ...its.slice(0, at).reverse()].map((b) => b.dataset.key!);
     else if (!had) next = [];
-    list.replaceChildren(...[...ds].sort((a, b) => Number(b.current) - Number(a.current) || b.lastUsed - a.lastUsed).map((d) => {
+    list.replaceChildren(...[...ds].sort((a, b) => Number(b.current) - Number(a.current) || Number(gone(a)) - Number(gone(b)) || b.lastUsed - a.lastUsed).map((d) => {
       const row = el("div", { className: "hp-b" }, el("span", { textContent: lineOf(d), title: d.added ? `Paired ${day(d.added)}` : "" }));
       const more = [d.code, byOf(d)].filter(Boolean).join(", ");
       if (more) row.firstElementChild!.append(el("small", { textContent: more }));

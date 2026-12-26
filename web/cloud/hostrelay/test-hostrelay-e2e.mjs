@@ -59,6 +59,7 @@ ok(o.known === "known", "the paired device again, with its key alone", o.known);
 ok(o.many?.whole === 20 && o.many.closed === 0 && o.many.ms < 40_000, "twenty connections at once, 6 MiB to seven of them and from four: all of it arrives whole, and none is cut", o.many ?? run.stderr?.slice(-2000));
 ok(o.many?.first === 2 << 20 && o.many.least < 500_000, "…each has less on its way than one alone may", o.many);
 ok(o.again?.ended === 1006 && o.again.echo === true, "the relay starts again: the host comes back by itself, a page that opens again gets in, and calls go on", o.again);
+ok(o.together === true && o.crossed === true, "two hosts of the account, each with its own token: connected with each other, and a note crosses each way, with no client there", { o: { ...o, lines: o.lines?.slice(-12) } });
 await new Promise((r) => setTimeout(r, 300));
 const use = await db.prepare("SELECT pipes, bytes_up, bytes_down FROM relay_usage WHERE account_id = ?1").bind(A).first();
 ok(use && use.pipes >= 2 && use.bytes_up > 200_000, "the pipes are metered to the host's account", use);

@@ -7,13 +7,14 @@ import { HOST_FACTS } from "../../workspace/hostlink/sign-out";
 import type { HostLink } from "./host-live";
 import { updatesOf } from "./host-update";
 
-export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string };
+export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}/gu, "").trim().slice(0, max) : "");
 /** The host's answer, taken only as far as it has the shape expected. */
 function devicesOf(v: unknown): Device[] | null {
-  const l = (v as { devices?: unknown } | null | undefined)?.devices;
-  return Array.isArray(l) ? l.slice(0, 200).filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}) })) : null;
+  const { devices: l, left } = (v ?? {}) as { devices?: unknown; left?: unknown };
+  const out = (Array.isArray(left) ? left : []).slice(-50).filter((x) => x && typeof x === "object").map((x) => ({ ...x, current: false, ...(x.idle === true ? {} : { out: x.left }) }));
+  return Array.isArray(l) ? [...l.slice(0, 200), ...out].filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) })) : null;
 }
 const all = (): Record<string, unknown> => { try { const v = JSON.parse(localStorage.getItem(HOST_FACTS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 
@@ -36,7 +37,7 @@ function follow(link: HostLink) {
     // (a sign-out, or this host forgotten, meanwhile: nothing of it is written after)
     if (link.dropped || !hostRecords().some((r) => r.id === id)) return;
     try {
-      const v = all(), now = { devices: devices && devices.map(({ name, current, lastUsed }) => ({ name, current, lastUsed })), version, ...(deployment ? { deployment } : {}) };
+      const v = all(), now = { devices: devices && devices.map(({ name, current, lastUsed, out, idle }) => ({ name, current, lastUsed, out, idle })), version, ...(deployment ? { deployment } : {}) };
       if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
     } catch {}
   }
@@ -56,7 +57,7 @@ function follow(link: HostLink) {
     tell();
   };
   link.state.add(onState);
-  link.notify.add((method) => { if (method === "device.added" || method === "device.removed") void ask(); });
+  link.notify.add((method) => { if (/^device\.(added|removed|left)$/.test(method)) void ask(); });
   updates.told.add(() => { const v = updates.status?.version; if (v && v !== version) { version = v; keep(); } });
   onState();
   return {
