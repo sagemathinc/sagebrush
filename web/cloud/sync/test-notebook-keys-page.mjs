@@ -7,7 +7,8 @@
 //   1. what such a page leaves (its e2e bundle here has no functions for a notebook's key; or OLD_SITE, the web/dist of
 //      a build from before the fix): the notebooks stopped, their edits waiting, nothing of them sent;
 //   2. the page loaded again, now this build's: the edits go up by themselves, with nothing typed;
-//   3. another browser of the account opens them with those edits, and then sees the next one.
+//   3. another browser of the account opens them with those edits, and then sees the next one;
+//   4. the first one has only the Agents page open: what is changed in its pane goes up, and what comes shows there.
 // And the browser that synced encrypted with a page from before goes on with this build's: the same sync state, never
 // started over, nothing asked; its files' next edits reach the other browser too. (That page's marker is put there; with
 // OLD_SITE it is what that build leaves.)
@@ -143,6 +144,14 @@ try {
   for (const n of ["m", "n"]) ok(await B.nb(`${n}.ipynb`, `${n} = 2`), `3. another browser opens notebook ${n} with the edit that waited`, await B.seen());
   ok(await B.ready(reads("t.txt", "t 2"), 30_000), "3. and a file with the edit made since", await B.seen());
   ok((await A.type("n.ipynb", "n = 3")) && (await B.ready(has("n = 3"), 30_000)), "3. and the next edit reaches it", { A: await A.seen(), B: await B.seen() });
+  // ---- 4. the first browser with the Agents page alone (web/workspace/page-sync.ts)
+  await A.send("Page.navigate", { url: origin + "/agents/index.html?ui=next&chat" });
+  await A.ready(`(() => { const r = [...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === "n.ipynb"); r?.click(); return r; })()`, 30_000);
+  const pane = `[...document.querySelectorAll("#artifacts .cell textarea")]`, shows = (t) => A.ready(`${pane}.some((x) => x.value === ${J(t)} && !x.readOnly && !x.disabled)`, 30_000), panes = () => A.ev(`${pane}.map((x) => x.value)`);
+  const put = (t) => A.ev(`(() => { const x = ${pane}[0]; x.focus(); x.value = ${J(t)}; x.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  ok((await shows("n = 3")) && (await put("n = 4")) && (await B.ready(has("n = 4"), 30_000)), "4. the Agents page alone: a notebook changed in its pane reaches the other browser", { A: await panes(), B: await B.seen() });
+  ok((await put("n = 5")) && (await B.ready(has("n = 5"), 30_000)), "4. …the next change too, as it's saved", { A: await panes(), B: await B.seen() });
+  ok((await B.type("n.ipynb", "n = 6")) && (await shows("n = 6")), "4. …and the other's change shows in the pane", { A: await panes(), B: await B.seen() });
 } catch (e) {
   ok(false, "no exception", String(e?.stack ?? e));
 } finally {

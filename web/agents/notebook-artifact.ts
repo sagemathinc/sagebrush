@@ -14,6 +14,7 @@ import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
 import { type DownloadFile, type Whole, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
+import { docTell } from "../workspace/doc-tell";
 
 // (stores.js's FENCE, the workspace's record in the notebooks store; test-agents-artifacts checks they're equal)
 export const FENCE = "__sagebrush-workspace__";
@@ -771,6 +772,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const hist: any = journal ? await import(new URL("sagebrush-history.js", SITE).href) : null;
     const hdb: IDBDatabase | null = journal ? await mod.openHistoryDb() : null;
     if (!alive) return;
+    if (hist) void docTell.then((t) => Object.assign(hist.DOC_SYNC, t));
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
