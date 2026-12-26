@@ -4,7 +4,7 @@
 //   bun host/test/test-left.mjs
 // ci: checks.1 order=91 runner=bun
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver } from "../src/agents/claude.ts";
 import { runningPrograms } from "../src/agents/left.ts";
@@ -21,6 +21,17 @@ const home = tempHome(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const STUBS = new URL("./stubs/", import.meta.url).pathname, linux = process.platform === "linux";
 const script = (name, text) => { const f = join(home, name); writeFileSync(f, `#!/bin/sh\n${text}\n`); chmodSync(f, 0o755); return f; };
 const alive = (p) => startedAt(p) !== null;
+// (on a Mac it once never ended, and nothing said where: after four minutes it's said what runs and where this test is, and
+//  it's over, and red also if it ends by itself meanwhile. In a process of its own, for this one may be what's stuck; it
+//  goes within two seconds of this one, and ends it only while the number is its own. Nothing it asks can hold it up)
+if (!linux) {
+  const me = process.pid, t0 = performance.now(), w = spawn("sh", ["-c", `for_() { perl -e 'alarm shift; exec @ARGV' "$@"; }; at() { for_ 10 ps -o lstart= -p ${me}; }; was=$(at)
+mine() { kill -0 ${me} 2>/dev/null || return 1; now=$(at); [ -z "$was" ] || [ -z "$now" ] || [ "$now" = "$was" ]; }
+i=0; while [ $i -lt 120 ]; do sleep 2; kill -0 ${me} 2>/dev/null || exit; i=$((i + 1)); done; mine || exit
+echo "FAIL left: not over after four minutes. Where it is:"; for_ 60 sample ${me} 2 2>&1 | head -n 120
+echo "What runs:"; for_ 10 ps -ax -o pid=,ppid=,pgid=,stat=,etime=,command= | cut -c1-160 | tail -n 60; mine && kill -9 ${me}`], { stdio: ["ignore", "inherit", "inherit"], detached: true });
+  w.unref(); process.on("exit", () => { try { process.kill(-w.pid, "SIGKILL"); } catch {} if (performance.now() - t0 > 240_000) { console.log("FAIL left: it took over four minutes"); process.exitCode = 1; } });
+}
 
 // ================= what a killed host left running
 {
@@ -159,8 +170,8 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
 {
   const log = join(home, "claude-runs"), was = process.env.STUB_LOG, work = join(home, "work-s");
   const make = (id, bin, o) => new ClaudeDriver({ cwd: work, bin: () => bin, privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", session: () => ({ id, started: false }), started() {}, ...o });
-  process.env.STUB_LOG = log;
-  const folder = (c) => { const at = join(c, "projects", work.replace(/[^A-Za-z0-9]/g, "-")); mkdirSync(at, { recursive: true }); return at; };
+  process.env.STUB_LOG = log; mkdirSync(work, { recursive: true });
+  const folder = (c) => { const at = join(c, "projects", realpathSync(work).replace(/[^A-Za-z0-9]/g, "-")); mkdirSync(at, { recursive: true }); return at; };
   const how = async (id, line, o = {}, account = { id: "default", configDir: join(home, "claude-s") }) => {
     const at = line === null || line ? folder(account.configDir) : "";
     if (line) writeFileSync(join(at, `${id}.jsonl`), JSON.stringify(line) + "\n");
