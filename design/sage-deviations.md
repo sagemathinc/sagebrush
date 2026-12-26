@@ -1287,3 +1287,32 @@ points, listed one after the other in one session. For the other 30 the elements
 Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
 another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
 and the arithmetic don't depend on the order.
+
+## The range of a symbolic sum
+
+`sum(f, k, a, b)` and `symbolic_sum` add `f` at $k = a, a+1, \ldots$ up to $b$, and an empty range gives 0. Sage 10.10
+does the same for almost every range. In the cases below it stops with an internal message of its computer algebra system or
+asks for an assumption, and Sagebrush gives the value, or names the reason.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `sum(k^k, k, 0, 3)` | `RuntimeError` (`0^0`) | `33`: `0^0` is 1, as `SR(0)^0` is in Sage |
+| `sum(2^k, k, -oo, 0)` | `ValueError`, asks for an assumption | `2` |
+| `sum(1/k^2, k, -oo, -1)` | `ValueError`, asks for an assumption | `1/6*pi^2` |
+| `sum(k, k, 1, (sqrt(2)+1)*(sqrt(2)-1))` | `RuntimeError`: the lower bound is greater than the upper | `1`: the upper end is 1 |
+| `sum(1/k, k, -1, 1)` | `RuntimeError` | `ValueError: the summand has no value at k = 0, which lies in the range` |
+| `sum(k, k, 1, I)` | `RuntimeError` | `ValueError: the distance between the ends of the sum must be real` |
+| `sum(I, k, 1, oo)` | `RuntimeError` | `ValueError: Sum is divergent.` |
+| `sum(n, k, 1, oo)` | `ValueError`, asks for an assumption | `ValueError: the sign of n must be known for a sum without end; use assume()` |
+| `sum(2^k, k, -oo, I)` | `ValueError`, asks for an assumption | `2*2^I` |
+| `sum(k - 10^17, k, 10^17 + 0.0, 10^17 + 5)`, ends from $2^{53}$ on | `0`: doubles this large miss points | `15.0`: counted exactly |
+| `sum(0.1^k, k, 330, 340)` | `0`, or coefficients like `1e-323` | `ValueError`: too small for a float |
+| `sum(1e-200*k^(-80), k, 100, 1201)` | `0`: every term underflows | the sum, unevaluated |
+| `sum((-1)^k*k, k, 0.1, 2.1)` | an error: root of a negative float | the principal complex root |
+| `assume(n > 0); sum(x, k, 0, -n)` | the formula `-(n - 1)*x` | `0`: the range is empty |
+
+With a float as the start, or in the summand, the points and terms are doubles, added from first to last, as in Sage. The last
+digits can differ for powers such as `2^k`, `gamma`, `factorial`, and from 10,001 terms on, where Sagebrush rounds once at the end.
+
+A sum of a few fractions is left as they are added: `sum(1/k, k, n, n + 2)` is `1/(n + 2) + 1/(n + 1) + 1/n`, where Sage
+puts them over one denominator. The values are equal. Pinned in `test/sage-sum-range.test.ts`.
