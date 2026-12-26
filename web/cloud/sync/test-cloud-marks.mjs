@@ -13,7 +13,7 @@ import { cases, KINDS, round } from "./marks-model.mjs";
 const source = buildEntry("test-cloud-volume-entry.ts");
 const shaOf = (b) => createHash("sha256").update(b).digest("hex");
 const load = async (code) => ({ ...(await import("data:text/javascript," + encodeURIComponent(code))), shaOf });
-const names = "VolumeSync CloudError CoreError mockCore myFilesFiles volumeFetch tokenOf".split(" ");
+const names = "VolumeSync CloudError CoreError mockCore myFilesFiles volumeFetch tokenOf mergeBoth".split(" ");
 const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEED ?? Date.now() % 1e9);
 const run = async (M, seed, rounds, count) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
@@ -69,6 +69,7 @@ const PLANTS = [
   ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
   ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
+  ["a file that isn't here is to be put together with the volume's, line by line", "if (isToken(now))", "if (false)", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    const gone", "const gone", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
