@@ -330,6 +330,25 @@ try {
     await mouse(`${Q}.sb-no`); await seen(`localStorage.getItem("sb-global-whose") === null`, 5000); await sleep(500);
   }
 
+  // (Remember clicked before they were signed in, and its save beginning only after another page has looked: the drawing between
+  //  the two takes a moment. It's kept, and they're asked after all; one clicked after that is just kept)
+  for (const after of [false, true]) {
+    await load(); await openMem(); await until(`/No notes yet/.test(document.querySelector("dialog.win .win-body")?.innerText ?? "")`); await sleep(500);
+    await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await until(`!!document.querySelector("#log .user .remember-msg")`); await mouse("#log .user .remember-msg"); await until(`!!document.querySelector(${JSON.stringify(key("keep new"))})`);
+    await ev(`(() => { const request = LockManager.prototype.request; LockManager.prototype.request = function (name, o, ...a) { if (o?.mode !== "shared") return request.call(this, name, o, ...a); return new Promise((ok, no) => { window.__save = () => { LockManager.prototype.request = request; request.call(this, name, o, ...a).then(ok, no); }; }); }; return true; })()`);
+    const settled = async () => (await ev(askNow), await seen(`localStorage.getItem("sb-global-whose") === null`, 5000));
+    let none = after && await settled();
+    if (after) await sleep(100);
+    await mouse(key("keep new")); const began = await seen(`!!window.__save`, 5000);
+    if (!after) none = await settled();
+    await ev(`(window.__save?.(), true)`);
+    const kept = await soon(async () => (await count()) === 1, 5000), open4 = after ? (await sleep(1500), await ev(`!document.querySelector("${Q.trim()}")`)) : await asked(), mark = await ev(`localStorage.getItem("sb-global-whose")`);
+    ok(`G-whose-clicked-${after ? "after" : "late"}`, began && none && kept && open4 && mark === (after ? null : "1"), after ? "…clicked after that: kept, and nobody is asked" : "Remember clicked before they signed in, its save begun after it was settled that there was nothing: kept, and they're asked whose it is", [began, none, kept, open4, mark]);
+    if (mark) { await mouse(`${Q}.sb-no`); await seen(`localStorage.getItem("sb-global-whose") === null`, 5000); }
+    else await ev(`(document.querySelector("dialog.win")?.close(), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
+    await sleep(500);
+  }
+
   // (their sign-in ran out, and a first host is paired: what only this browser has waits for them. Nobody else sees a word of
   //  it, and no host has any; signed in as before it's theirs again; another account finds nothing)
   const me = (who) => `(() => { const f = window.fetch.bind(window); window.fetch = (u, ...a) => (String(u?.url ?? u).endsWith("/api/share/me") ? Promise.resolve(new Response(${JSON.stringify(who ? JSON.stringify({ account_id: who, email: `${who}@example.org`, name: who }) : "{}")}, { status: ${who ? 200 : 401}, headers: { "Content-Type": "application/json" } })) : f(u, ...a)); })()`;
