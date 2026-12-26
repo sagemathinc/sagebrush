@@ -1642,6 +1642,8 @@ SIGNATURES = {
     "Vector": {
         "SeqEnum": ("A vector of the integers or rationals of a sequence (over the rationals if any is not an integer).",
                     "> Vector([3, -1]);\n( 3 -1)"),
+        "Rng, RngIntElt, SeqEnum": ("The vector of n entries over a ring, from a sequence of length n.",
+                                    "> Vector(GF(5), 2, [6, 7]);\n(1 2)"),
         "Rng, SeqEnum": ("A vector over the integers or the rationals of the elements of a sequence.",
                          "> Vector(Rationals(), [1, 2]) * Matrix(Rationals(), 2, 2, [1, 2, 3, 4]);\n( 7 10)"),
     },
@@ -1737,6 +1739,8 @@ SIGNATURES = {
                          "> P<x> := PolynomialRing(Rationals());\n> g := Polynomial(Rationals(),[1,2,3]); g; Parent(g) eq P;\n3*x^2 + 2*x + 1\ntrue"),
     },
     "ChangeRing": {
+        "Mtrx, Rng": ("The matrix with each entry coerced into another ring: the integers, the rationals or a finite field.",
+                      "> ChangeRing(Matrix(1, 2, [1/2, 3]), GF(5));\n[3 3]"),
         "RngUPol, Rng": ("The univariate polynomial ring over R (the integers, the rationals or a finite field), and the map to it.",
                          "> P<x> := PolynomialRing(Integers());\n> ChangeRing(P, GF(25));\nUnivariate Polynomial Ring over GF(5^2)\nMapping from: RngUPol: P to Univariate Polynomial Ring over GF(5^2)"),
         "RngUPolElt, Rng": ("The polynomial with each coefficient coerced into R; between finite fields into an overfield or a subfield.",
@@ -1758,58 +1762,6 @@ SIGNATURES = {
         "MtrxS": ("The trace of a square matrix: the sum of its diagonal entries.",
                   "> Trace(Matrix(Integers(), 2, 2, [1, 2, 3, 4]));\n5"),
     },
-    "IntegerToSequence": "(n, b, k)",
-    "SequenceToInteger": "(s, b)",
-    "Multinomial": "(n, s)",
-    "PrimitiveRoot": "(m)",
-    "Iroot": "(a, n)",
-    "Ilog": "(b, n)",
-    "Ilog2": "(n)",
-    "KroneckerSymbol": "(n, m)",
-    "JacobiSymbol": "(n, m)",
-    "LegendreSymbol": "(n, m)",
-    "Modorder": "(a, m)",
-    "RandomPrime": "(n)",
-    "IsPower": "(n, k)",
-    "ExactQuotient": "(a, b)",
-    "NumberOfPartitions": "(n)",
-    "Partitions": "(n, k)",
-    "RestrictedPartitions": "(n, k, S)",
-    "ContinuedFraction": "(r)",
-    "Convergents": "(s)",
-    "Rotate": "(S, n)",
-    "Partition": "(S, n)",
-    "IsDefined": "(S, i)",
-    "Subsequences": "(S, k)",
-    "Permutations": "(S, k)",
-    "Split": "(S, D)",
-    "Substring": "(S, n, k)",
-    "StringToCode": "(S)",
-    "CodeToString": "(n)",
-    "Realtime": "(t)",
-    "Cputime": "(t)",
-    "InnerProduct": "(v, w)",
-    "Rows": "(A)",
-    "RowSequence": "(A)",
-    "SwapRows": "(A, i, j)",
-    "SwapColumns": "(A, i, j)",
-    "AddRow": "(A, c, i, j)",
-    "AddColumn": "(A, c, i, j)",
-    "MultiplyRow": "(A, c, i)",
-    "MultiplyColumn": "(A, c, i)",
-    "RemoveRow": "(A, i)",
-    "RemoveColumn": "(A, j)",
-    "KroneckerProduct": "(A, B)",
-    "TensorProduct": "(A, B)",
-    "DiagonalJoin": "(A, B)",
-    "IsInvertible": "(A)",
-    "IsSingular": "(A)",
-    "IsDiagonal": "(A)",
-    "IsScalar": "(A)",
-    "IsIdentity": "(A)",
-    "IsUpperTriangular": "(A)",
-    "IsLowerTriangular": "(A)",
-    "NumberOfNonZeroEntries": "(A)",
 }
 
 
@@ -1835,6 +1787,41 @@ LANGUAGE = [
 ]
 
 
+# The parameters of the intrinsics whose Python functions take any (lib/_magma_everyday.py checks them itself).
+FORMS = {n: form for form, names in {
+    "(n [, b, k])": "IntegerToSequence",
+    "(s [, b])": "SequenceToInteger",
+    "(n, s)": "Multinomial",
+    "(m)": "PrimitiveRoot",
+    "(a, n)": "Iroot",
+    "(b, n)": "Ilog",
+    "(n)": "Ilog2 RandomPrime NumberOfPartitions CodeToString",
+    "(n, m)": "KroneckerSymbol JacobiSymbol LegendreSymbol",
+    "(a, m)": "Modorder",
+    "(n [, k])": "IsPower Partitions",
+    "(a, b)": "ExactQuotient",
+    "(n [, k], S)": "RestrictedPartitions",
+    "(r)": "ContinuedFraction",
+    "(s)": "Convergents",
+    "(S, n)": "Rotate Partition",
+    "(S, i)": "IsDefined",
+    "(S, k)": "Subsequences",
+    "(S [, k])": "Permutations",
+    "(S [, D])": "Split",
+    "(S, n, k)": "Substring",
+    "(S)": "StringToCode",
+    "([t])": "Realtime Cputime",
+    "(v, w)": "InnerProduct",
+    "(A)": "Rows RowSequence IsInvertible IsSingular IsDiagonal IsScalar IsIdentity IsUpperTriangular IsLowerTriangular NumberOfNonZeroEntries",
+    "(A, i, j)": "SwapRows SwapColumns",
+    "(A, c, i, j)": "AddRow AddColumn",
+    "(A, c, i)": "MultiplyRow MultiplyColumn",
+    "(A, i)": "RemoveRow",
+    "(A, j)": "RemoveColumn",
+    "(A, B)": "KroneckerProduct TensorProduct DiagonalJoin",
+}.items() for n in names.split()}
+
+
 def _magma_signature(name, f):
     """name(x, y [, z] : Param): from the parameters of Sagebrush's own
     function (optional positional arguments in brackets; capitalized ones
@@ -1842,6 +1829,8 @@ def _magma_signature(name, f):
     # The one-argument form omits R. Q is positional in both forms.
     if name == "DiagonalMatrix":
         return name + "(R, Q)"
+    if name in FORMS:
+        return name + FORMS[name]
     from _pyjs_help import signature
     try:
         sig = signature(f) or ""
