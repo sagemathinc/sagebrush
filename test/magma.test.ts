@@ -1447,8 +1447,6 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["Trace(A[1]);", "Trace of a matrix or vector over a finite field is not supported yet"],
     ["Gcd([A]);", "Gcd of a matrix or vector over a finite field is not supported yet"],
     ["[Parent(A) | 1, 2];", "a collection over a matrix or vector space over a finite field is not supported yet"],
-    ["<A, 1>;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
-    ["RF := recformat<v>; r := rec<RF | v := A>; r;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
     ["IsSquare([[], [A]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[AlgMatElt[FldFin]]]"],
   ];
   const src = "F := GF(5); A := Matrix(F, 2, 2, [1, 2, 3, 4]); B := Matrix(F, 2, 3, [1, 2, 3, 4, 5, 6]); S := Matrix(F, 2, 2, [1, 2, 2, 4]);\n" +

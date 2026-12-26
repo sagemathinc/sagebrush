@@ -1,0 +1,1246 @@
+true
+true
+true
+true
+true
+true
+true
+true
+true
+false
+true
+true
+true
+true
+true
+
+>> DQ in Parent(X);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> DQ in Parent(XI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+
+>> DQ in Parent(M6);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+false
+false
+true
+true
+
+>> U in Parent(S);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> U in Parent(SI);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+false
+false
+false
+
+>> U in Parent(M6);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+false
+true
+true
+
+>> UI in Parent(S);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> UI in Parent(SI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+false
+
+>> UI in Parent(M6);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+false
+false
+
+>> S in Parent(U);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> S in Parent(UI);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+
+>> S in Parent(X);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> S in Parent(XI);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> S in Parent(XQ);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> S in Parent(M6);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+
+>> SI in Parent(U);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> SI in Parent(UI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+
+>> SI in Parent(X);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> SI in Parent(XI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> SI in Parent(XQ);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> SI in Parent(M6);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+false
+
+>> X in Parent(DQ);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+false
+false
+
+>> X in Parent(S);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> X in Parent(SI);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+true
+
+>> X in Parent(M6);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+
+>> XI in Parent(DQ);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+
+>> XI in Parent(S);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> XI in Parent(SI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+true
+
+>> XI in Parent(M6);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+false
+false
+false
+false
+
+>> XQ in Parent(S);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> XQ in Parent(SI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+false
+false
+true
+
+>> XQ in Parent(M6);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+
+>> M6 in Parent(DQ);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M6 in Parent(U);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M6 in Parent(UI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M6 in Parent(S);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M6 in Parent(SI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M6 in Parent(X);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M6 in Parent(XI);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M6 in Parent(XQ);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+[-1.00000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 -0.500000000000000000000000000000]
+[0.500000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 1.00000000000000000000000000000]
+[0.500000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 1.00000000000000000000000000000]
+
+>> Integers(6)!2 - U;
+                 ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngIntResElt, AlgMatElt[FldRe]
+
+[1.00000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 1.00000000000000000000000000000]
+[0.500000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 0.500000000000000000000000000000]
+[2.00000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 2.00000000000000000000000000000]
+[-0.500000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 -0.500000000000000000000000000000]
+
+>> GF(5)!2 - UI;
+           ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[FldRe]
+
+[1/2*(-2*s + 1)             -1]
+[      -1/2 1/6*(-2*s + 3)]
+
+>> 2.0 - S;
+       ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldReElt, AlgMatElt[FldQuad[FldRat]]
+
+[      -s + 3           -1]
+[    -1/2 1/3*(-s + 9)]
+[      -s + 2           -1]
+[    -1/2 1/3*(-s + 6)]
+[1/2*(-2*s + 1)             -1]
+[      -1/2 1/6*(-2*s + 3)]
+
+>> GF(5)!2 - S;
+           ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[FldQuad[FldRat]]
+
+[-1/2       -2]
+[      -3 -7/2]
+
+>> 2.0 - SI;
+       ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldReElt, AlgMatElt[FldQuad[FldRat]]
+
+[ 2 -2]
+[-3 -1]
+[ 1 -2]
+[-3 -2]
+[-1/2       -2]
+[      -3 -7/2]
+
+>> GF(5)!2 - SI;
+           ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[FldQuad[FldRat]]
+
+
+>> 1/2 - X;
+       ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldRatElt, AlgMatElt[RngUPol[RngInt]]
+
+
+>> s - X;
+     ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldQuadElt[FldRat], AlgMatElt[RngUPol[RngInt]]
+
+[       0       -1]
+[       0 -x^2 + x]
+[       0       -1]
+[       0 -x^2 + x]
+[  -x + 2       -1]
+[       0 -x^2 + 2]
+[ 1 -1]
+[ 0  0]
+[ 1 -1]
+[ 0  0]
+[ 2 -1]
+[ 0  1]
+[ 1 -1]
+[ 0  0]
+[-1/2   -1]
+[   0 -3/2]
+[ 1 -1]
+[ 0  0]
+[  -z + 1/2       -1/2]
+[         0 -z^2 + 1/2]
+[  -z + 3     -1/2]
+[       0 -z^2 + 3]
+[  -z + 2     -1/2]
+[       0 -z^2 + 2]
+[  -z + 1/2       -1/2]
+[         0 -z^2 + 1/2]
+
+>> GF(5)!2 - XQ;
+           ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[RngUPol[FldRat]]
+
+[3 2]
+[3 0]
+
+>> M6 + 1/2;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], FldRatElt
+
+
+>> 1/2 - M6;
+       ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldRatElt, AlgMatElt[RngIntRes]
+
+
+>> M6 + 1.5;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], FldReElt
+
+
+>> M6 + 2.0;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], FldReElt
+
+
+>> 2.0 - M6;
+       ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldReElt, AlgMatElt[RngIntRes]
+
+
+>> M6 + s;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], FldQuadElt[FldRat]
+
+[4 2]
+[3 1]
+[2 4]
+[3 5]
+
+>> M6 + x;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], RngUPolElt[RngInt]
+
+[3 2]
+[3 0]
+[1 4]
+[3 4]
+
+>> M6 + z;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], RngUPolElt[FldRat]
+
+
+>> M6 + PQ!(1/2);
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], RngUPolElt[FldRat]
+
+
+>> PQ!(1/2) - M6;
+            ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngUPolElt[FldRat], AlgMatElt[RngIntRes]
+
+[3 2]
+[3 0]
+
+>> M6 + GF(5)!2;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], FldFinElt
+
+
+>> GF(5)!2 - M6;
+           ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[RngIntRes]
+
+[0.500000000000000000000000000000 0.666666666666666666666666666667]
+[0.000000000000000000000000000000 0.333333333333333333333333333333]
+
+>> U/(0*s);
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[0.750000000000000000000000000000 1.00000000000000000000000000000]
+[0.000000000000000000000000000000 0.500000000000000000000000000000]
+[0.500000000000000000000000000000 1.00000000000000000000000000000]
+[0.000000000000000000000000000000 0.500000000000000000000000000000]
+[1.00000000000000000000000000000 2.00000000000000000000000000000]
+[0.000000000000000000000000000000 1.00000000000000000000000000000]
+[2.00000000000000000000000000000 4.00000000000000000000000000000]
+[0.000000000000000000000000000000 2.00000000000000000000000000000]
+[1.50000000000000000000000000000 3.00000000000000000000000000000]
+[0.000000000000000000000000000000 1.50000000000000000000000000000]
+[      1 1/2*s]
+[1/4*s 1/3]
+
+>> S/1.0;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], FldReElt
+
+[      2*s         2]
+[        1 2/3*s]
+
+>> 1.5*S;
+      ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldReElt, AlgMatElt[FldQuad[FldRat]]
+
+[      s + 2       s + 1]
+[1/2*(s + 1) 1/3*(s + 2)]
+[  1/2*s         s]
+[3/2*s       2*s]
+
+>> SI/1.0;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], FldReElt
+
+[2 4]
+[6 8]
+
+>> 1.5*SI;
+      ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldReElt, AlgMatElt[FldQuad[FldRat]]
+
+[  s + 1 2*s + 2]
+[3*s + 3 4*s + 4]
+[        1         s         0]
+[  1/2*s         s 3/2*s]
+
+>> RN/0.0;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldQuad[FldRat]], FldReElt
+
+[1/2*s       1       0]
+[1/2       1 3/2]
+[  2 2*s   0]
+[  s 2*s 3*s]
+
+>> X/2;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> X/(1+s);
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], FldQuadElt[FldRat]
+
+
+>> X/(0*s);
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> 1/2*X;
+      ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldRatElt, AlgMatElt[RngUPol[RngInt]]
+
+
+>> (1+s)*X;
+        ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldQuadElt[FldRat], AlgMatElt[RngUPol[RngInt]]
+
+[  1/3*z     1/6]
+[      0 1/3*z^2]
+[  2*z     1]
+[    0 2*z^2]
+
+>> XQ*s;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], FldQuadElt[FldRat]
+
+[1.00000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 4.00000000000000000000000000000]
+[0.000000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 0.500000000000000000000000000000]
+true
+true
+[      2*s         2]
+[        1 2/3*s]
+
+>> (x)*S;
+      ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], AlgMatElt[FldQuad[FldRat]]
+
+
+>> S/(z);
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], RngUPolElt[FldRat]
+
+[1/2*s 1/2]
+[1/4 1/6*s]
+[    3*s       3]
+[3/2       s]
+
+>> S/(z/2);
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], RngUPolElt[FldRat]
+
+
+>> S*(GF(5)!2);
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], FldFinElt
+
+
+>> (GF(9)!2)*S;
+            ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[FldQuad[FldRat]]
+
+
+>> S/(t);
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], FldQuadElt[FldRat]
+
+[1/2*s 1/2]
+[1/4 1/6*s]
+
+>> (x)*SI;
+      ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], AlgMatElt[FldQuad[FldRat]]
+
+
+>> SI/(z);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], RngUPolElt[FldRat]
+
+[1/2       1]
+[3/2       2]
+[ 3  6]
+[ 9 12]
+
+>> SI/(z/2);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], RngUPolElt[FldRat]
+
+
+>> SI*(GF(5)!2);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], FldFinElt
+
+
+>> (GF(9)!2)*SI;
+            ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[FldQuad[FldRat]]
+
+
+>> SI/(t);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], FldQuadElt[FldRat]
+
+[1/2       1]
+[3/2       2]
+[x^2   x]
+[  0 x^3]
+
+>> X/(z);
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[  1/2*z     1/2]
+[      0 1/2*z^2]
+
+>> X/(PQ!3);
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[  2*x     2]
+[    0 2*x^2]
+
+>> X/(GF(5)!2);
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> X*(t);
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], FldQuadElt[FldRat]
+
+[  2*x     2]
+[    0 2*x^2]
+
+>> X/(K!(1/2));
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], FldQuadElt[FldRat]
+
+[  z^2 1/2*z]
+[    0   z^3]
+[  2*z     1]
+[    0 2*z^2]
+[  2*z     1]
+[    0 2*z^2]
+[1/2*z^2   1/4*z]
+[      0 1/2*z^3]
+
+>> (Integers(6)!2)*XQ;
+                  ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngIntResElt, AlgMatElt[RngUPol[FldRat]]
+
+
+>> XQ/(GF(5)!2);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], FldFinElt
+
+
+>> XQ*(t);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], FldQuadElt[FldRat]
+
+[  2*z     1]
+[    0 2*z^2]
+[  2*z     1]
+[    0 2*z^2]
+[z^2   z]
+[  0 z^2]
+[2*z   2]
+[  0 2*z]
+[2*z   2]
+[  0 2*z]
+[1/2*z^2   1/2*z]
+[      0 1/2*z^2]
+
+>> (Integers(6)!2)*XF;
+                  ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngIntResElt, AlgMatElt[RngUPol[FldRat]]
+
+
+>> XF/(GF(5)!2);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], FldFinElt
+
+
+>> XF*(t);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], FldQuadElt[FldRat]
+
+[2*z   2]
+[  0 2*z]
+[2*z   2]
+[  0 2*z]
+[  x   x]
+[  0 2*x]
+[2 2]
+[0 4]
+[3 3]
+[0 6]
+[1/2*z 1/2*z]
+[    0     z]
+[2 2]
+[0 4]
+[2 2]
+[0 4]
+
+>> XI/(t);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], FldQuadElt[FldRat]
+
+
+>> XI*(K!(1/2));
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], FldQuadElt[FldRat]
+
+
+>> t - S;
+     ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldQuadElt[FldRat], AlgMatElt[FldQuad[FldRat]]
+
+
+>> Integers(3)!2 - S;
+                 ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngIntResElt, AlgMatElt[FldQuad[FldRat]]
+
+
+>> GF(9)!2 - S;
+           ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[FldQuad[FldRat]]
+
+[  -x + 2       -1]
+[       0 -x^2 + 2]
+[      -1/2*z           -1]
+[           0 -z^2 + 1/2*z]
+
+>> t - XQ;
+     ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldQuadElt[FldRat], AlgMatElt[RngUPol[FldRat]]
+
+
+>> Integers(3)!2 - XQ;
+                 ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngIntResElt, AlgMatElt[RngUPol[FldRat]]
+
+
+>> GF(9)!2 - XQ;
+           ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[RngUPol[FldRat]]
+
+
+>> M6 + t;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], FldQuadElt[FldRat]
+
+[3 2]
+[3 0]
+[1 4]
+[3 4]
+[3 2]
+[3 0]
+
+>> M6 + z/2;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], RngUPolElt[FldRat]
+
+
+>> z/2 - M6;
+       ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngUPolElt[FldRat], AlgMatElt[RngIntRes]
+
+
+>> M6 + GF(9)!2;
+      ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], FldFinElt
+
+[0.500000000000000000000000000000 -2.00000000000000000000000000000]
+[0.000000000000000000000000000000 1.00000000000000000000000000000]
+
+>> GF(9)!2 - U;
+           ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, AlgMatElt[FldRe]
+
+[2*x   2   0]
+[  2   4   6]
+
+>> RX/(2);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> RX*(1/2);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[RngInt]], FldRatElt
+
+
+>> RX/(1/2);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[RngInt]], FldRatElt
+
+
+>> RX*(s);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[RngInt]], FldQuadElt[FldRat]
+
+
+>> (s)*RX;
+      ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldQuadElt[FldRat], ModMatRngElt[RngUPol[RngInt]]
+
+
+>> RX/(s);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[RngInt]], FldQuadElt[FldRat]
+
+[3*x   3   0]
+[  3   6   9]
+
+>> RX/(N!3);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> RX*(1.5);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[RngInt]], FldReElt
+
+
+>> RX/(1.5);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[RngInt]], FldReElt
+
+[2*x   2   0]
+[  2   4   6]
+
+>> RX/(2.0);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+[x^2   x   0]
+[  x 2*x 3*x]
+[x^2   x   0]
+[  x 2*x 3*x]
+
+>> RX/(x);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+[x^2   x   0]
+[  x 2*x 3*x]
+
+>> RX/(z);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+[2*x   2   0]
+[  2   4   6]
+
+>> RX/(P!2);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> RX*(PQ!(1/2));
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[RngInt]], RngUPolElt[FldRat]
+
+
+>> RX/(PQ!(1/2));
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[RngInt]], RngUPolElt[FldRat]
+
+[2*x   2   0]
+[  2   4   6]
+[2*x   2   0]
+[  2   4   6]
+
+>> RX/(Integers(6)!2);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+[2*x   2   0]
+[  2   4   6]
+
+>> RX/(GF(5)!2);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+[1/2*z   1/4     0]
+[  1/2     1   3/2]
+
+>> (s)*RQ;
+      ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldQuadElt[FldRat], ModMatRngElt[RngUPol[FldRat]]
+
+[1/3*z   1/6     0]
+[  1/3   2/3     1]
+
+>> RQ*(2.0);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[FldRat]], FldReElt
+
+[  z^2 1/2*z     0]
+[    z   2*z   3*z]
+
+>> RQ/(z);
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+[1/2*z   1/4     0]
+[  1/2     1   3/2]
+
+>> (Integers(6)!2)*RQ;
+                  ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngIntResElt, ModMatRngElt[RngUPol[FldRat]]
+
+
+>> RQ/(GF(5)!2);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatRngElt[RngUPol[FldRat]], FldFinElt
+
+[1/2*s       1       0]
+[1/2       1 3/2]
+[  2 2*s   0]
+[  s 2*s 3*s]
+[1/3*s 2/3       0]
+[1/3 2/3       1]
+
+>> RN*(2.0);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldQuad[FldRat]], FldReElt
+
+
+>> (x)*RN;
+      ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], ModMatFldElt[FldQuad[FldRat]]
+
+
+>> RN/(z);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldQuad[FldRat]], RngUPolElt[FldRat]
+
+[1/2*s       1       0]
+[1/2       1 3/2]
+
+>> (Integers(6)!2)*RN;
+                  ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngIntResElt, ModMatFldElt[FldQuad[FldRat]]
+
+
+>> RN/(GF(5)!2);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldQuad[FldRat]], FldFinElt
+
+false
+false
+true
+true
+false
+
+>> XF in Parent(S);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> XF in Parent(M6);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+
+>> DQ*2 in Parent(X);
+        ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+true
+
+>> DQ*2 in Parent(M6);
+        ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> (x)/D;
+      ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], AlgMatElt[RngUPol[RngInt]]
+
+
+>> SK in Parent(S);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> S in Parent(SK);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> SI in Parent(SK);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M3 in Parent(M6);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> M6 in Parent(M3);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+
+>> XI/(1/2);
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], FldRatElt
+
+
+>> M6/2;
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+[5 4]
+[3 2]
+[5 4]
+[3 2]
+
+>> M6*(1/2);
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], FldRatElt
+
+[5 4]
+[3 2]
+[5 4]
+[3 2]
+
+>> MX+1;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatRngElt[RngUPol[RngInt]], RngIntElt
+
+
+>> MX+x;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatRngElt[RngUPol[RngInt]], RngUPolElt[RngInt]
+
+[2*x^2 + 2]
+[x^3 + x]
+[x^2 + 1]
+
+>> MX eq x^2+1;
+      ^
+Runtime error in 'eq': Bad argument types
+Argument types given: ModMatRngElt[RngUPol[RngInt]], RngUPolElt[RngInt]
+
+false
+true
+
+>> MX*0 in Parent(MZ);
+        ^
+Runtime error in 'in': Arguments are not compatible
+
+true
+true
+false
+false
+true
+true
+true
+true
+false
+true
+true
+false
+false
+true
+false
+true
+false
+true
+true
+true
+false
+false
+false
+false
+true
+true
+true
+false
+true
+true
+true
+true
+true
+false
+false
+true
+true
+false
+true
+false
+false
+false
+[3.00000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 6.00000000000000000000000000000]
+[-1.00000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 2.00000000000000000000000000000]
+[1.00000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 4.00000000000000000000000000000]
+[2 2]
+[3 5]
+[2 4]
+[0 2]
+[    2*z       1]
+[      0 z^2 + z]
+[  1/2*z     1/2]
+[      0 1/2*z^2]
+[  1/2*z     1/2]
+[      0 1/2*z^2]
+[      1 1/2*s]
+[1/4*s 1/3]
+[3.00000000000000000000000000000 4.00000000000000000000000000000]
+[0.000000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 4.00000000000000000000000000000]
+[0.000000000000000000000000000000 2.00000000000000000000000000000]
+[2 4]
+[0 2]
+[3 2]
+[3 0]
+false
+false
+true
+s + 1
+2*s
+(    3 s + 4)
+[ 2*s + 9 4*s + 10]
+[6*s + 15 8*s + 24]
+[   s + 9 4*s + 10]
+[6*s + 15 7*s + 24]
+[1/5*(2*s + 1)      -1/5*s]
+[  -3/10*s  1/10*(s + 2)]
+5*s
+2
+[1 0]
+[0 1]
+true
+true
+true
+[s + 1     3]
+[    2 s + 4]
+[ 5 10]
+[15 20]
+true
+[ 4*s  -12]
+[  -6 12*s]
+Full Matrix Algebra of degree 2 over Real field of precision 30
+Full Matrix Algebra of degree 2 over IntegerRing(6)
+true

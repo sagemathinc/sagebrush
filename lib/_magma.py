@@ -4075,8 +4075,10 @@ class MRec:
             # a record, a list of structures or a tuple of one nests 4
             # deeper; a value that wraps (a long sequence or string)
             # continues 8 deeper
-            deep = isinstance(v, MRec) or (isinstance(v, (MSeq, MSet, MTuple)) and _multiline(v))
-            if isinstance(v, MTuple) and deep:
+            # (a matrix, or a tuple holding one, at the field itself)
+            block = _in_block(v)
+            deep = block or isinstance(v, MRec) or (isinstance(v, (MSeq, MSet, MTuple)) and _multiline(v))
+            if isinstance(v, MTuple) and deep and not block:
                 # (its structure 4 deeper, its continuation 8, CORR-4F1-2)
                 lines.append(pad + start + _nested(v, _tuple_str, v, indent + step, indent + step + len(start), "", indent + 2 * step))
             else:
@@ -5065,8 +5067,6 @@ def _rule_add(A, B, a, b, err, unsupported):
         raise err("C")
     if A[0] == B[0] == "M" and (A[1], A[2]) != (B[1], B[2]):
         raise err("C" if _sq(A) and _sq(B) else "B")
-    if (A[0] == "M") != (B[0] == "M"):
-        raise unsupported("adding a scalar to a matrix")
     _poly_rings(A, B, a, b, unsupported)
 
 
@@ -5131,7 +5131,7 @@ def _rule_mul(A, B, a, b, err, pos, unsupported):
         if ky == "M" and kx != "M":
             if kx == "P" and X[1] == "Z" and Y[3] == "Q":
                 raise err("C")
-            if not _sq(Y):
+            if not _sq(Y) or isinstance(b if X is A else a, _MModMat):
                 # a scalar of the matrix's base ring (by value) only
                 vb = _value_base(x)
                 if vb is None or (vb == "Q" and Y[3] == "Z") or vb == "R":
@@ -5286,6 +5286,10 @@ def _add(a, b, pos=None, op="+"):
         return _fun_binary("+", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("+", a, b, pos)
+    if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
+        r = _matalg().beside_scalar(op, a, b, pos)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("+", a, b, pos)
@@ -5311,6 +5315,10 @@ def _sub(a, b, pos=None, op="-"):
         return _fun_binary("-", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("-", a, b, pos)
+    if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
+        r = _matalg().beside_scalar(op, a, b, pos)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("-", a, b, pos)
@@ -5341,6 +5349,10 @@ def _mul(a, b, pos=None, op="*"):
         return _fun_binary("*", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("*", a, b, pos)
+    if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
+        r = _matalg().beside_scalar(op, a, b, pos)
+        if r is not None:
+            return r
     if isinstance(a, _MATRIX_VALUES) != isinstance(b, _MATRIX_VALUES):
         r = _scaled(a, b, pos, op)
         if r is not None:
@@ -5423,6 +5435,10 @@ def _div1(a, b, pos, op):
         return _fun_binary(op, a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("/", a, b, pos)
+    if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
+        r = _matalg().beside_scalar(op, a, b, pos)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op(op, a, b, pos)
@@ -6149,10 +6165,14 @@ def _eq(a, b, pos=None, op="eq"):
         raise MagmaError("Cannot test equality for those maps", "'%s'" % op, True, pos)
     if ka == "tup":
         # tuples of one length whose entries compare
-        if len(a) != len(b) or any(_eq_kind(x) != _eq_kind(y) and not isinstance(x, (_MMPoly, _MFunRatElt))
-                                   and not isinstance(y, (_MMPoly, _MFunRatElt)) for x, y in zip(a, b)):
-            raise MagmaError("Arguments are not compatible\nArgument types given: Tup, Tup", "'%s'" % op, True, pos)
-        return all(_eq(x, y) for x, y in zip(a, b))
+        apart = MagmaError("Arguments are not compatible\nArgument types given: Tup, Tup", "'%s'" % op, True, pos)
+        mats = [isinstance(x, _MFFMat) or isinstance(y, _MFFMat) for x, y in zip(a, b)]
+        if len(a) != len(b) or any(_eq_kind(x) != _eq_kind(y) and not isinstance(x, (_MMPoly, _MFunRatElt)) and not mat
+                                   and not isinstance(y, (_MMPoly, _MFunRatElt)) for x, y, mat in zip(a, b, mats)):
+            raise apart
+        if any(mats) and not _matalg().slots_equal(a, b, mats, apart):
+            return False
+        return all(_eq(x, y) for x, y, mat in zip(a, b, mats) if not mat)
     if ka == "seq" and all(isinstance(s, MRange) or len(s) for s in (a, b)) and any(
             not isinstance(s, MRange) and isinstance(s[0], (_SubgroupData, _SubgroupRecord)) for s in (a, b)):
         raise _Refusal("No equality algorithm for sequence elements", "'%s'" % op, True, pos)
@@ -6312,6 +6332,10 @@ def _same(a, b):
     if (isinstance(a, _MFFMat) and _over_numbers(b) and b.base_ring() is _sa.QQ
             or isinstance(b, _MFFMat) and _over_numbers(a) and a.base_ring() is _sa.QQ):
         return False
+    if isinstance(a, MTuple) and isinstance(b, MTuple):
+        # (two of one Cartesian product: <1, 2> cmpeq <1/1, 2> is false, though eq says true)
+        from _magma_universe import same_slots
+        return same_slots(a, b) and _cmpeq(a, b)
     return _cmpeq(a, b)
 
 
@@ -6427,7 +6451,7 @@ def _in(x, s, pos=None, op="in"):
             return x._denominator == 1 and x._numerator in s
         raise MagmaError("membership of a non-integer in an integer ideal is not supported yet", "'%s'" % op, True, pos)
     if isinstance(s, _MATRIX_SPACES):
-        return _matrix_contains(x, s, pos)
+        return _matalg().in_space(x, s, pos, op)
     if _is_perm_group(s):
         x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G; in [(1, 2)] it stays a cycle)
     if isinstance(s, (_MCoeffPoly, _MMPoly, _MMIdeal)):
@@ -8430,6 +8454,9 @@ def _inline1(v, in_tuple):
         return _ff_str(v)
     if _user_fn(v):
         return _fn_text(v)
+    if (isinstance(v, _smat.Matrix) or getattr(v, "_is_ffmatrix", False)) and v.ncols() and any(
+            not isinstance(x, (int, _Fraction)) for r in v._rows for x in r):
+        return _matalg().text(v)
     return repr(v)
 
 
@@ -8514,7 +8541,7 @@ def _str1(v, indent, col, tail):
     if isinstance(v, (_smat.Matrix, _MFFMat)) and (v.nrows() == 0 or v.ncols() == 0):
         m, n = v.nrows(), v.ncols()
         return "Matrix with %d row%s and %d column%s" % (m, "" if m == 1 else "s", n, "" if n == 1 else "s"), False  # (as Magma prints one)
-    if indent and (isinstance(v, _smat.Matrix) or _is_perm_group(v)):
+    if indent and (isinstance(v, _smat.Matrix) or getattr(v, "_is_ffmatrix", False) or _is_perm_group(v)):
         # (inside a collection: each line at the element's indentation)
         return ("\n" + " " * indent).join(_inline(v).split("\n")) + tail, True
     if isinstance(v, _smat.MatrixSpace_):
@@ -8522,6 +8549,10 @@ def _str1(v, indent, col, tail):
         # Sage's "Full MatrixSpace of ... dense matrices")
         R = v.base_ring()
         name = "Integer Ring" if R == _sp.ZZ else "Rational Field" if R == _sp.QQ else None
+        K = getattr(v, "_magma_ring", None)
+        if K is not None and v.nrows() == v.ncols() and K[0] in "RMN":
+            # (Magma's own short name of Integers(m) here)
+            name = {"R": "Real field of precision %s", "M": "IntegerRing(%s)"}.get(K[0], "%s") % (K[1].m if K[0] == "M" else _inline(K[1]))
         if name is None:
             raise MagmaError("printing this matrix space is not supported yet")
         if v.nrows() == v.ncols():
@@ -8537,19 +8568,19 @@ def _str1(v, indent, col, tail):
         # other on a line of its own, 4 deeper, and so does the first atomic element after it; the closing *] on a
         # line of its own after such an element, else after a space; checked against Magma 2.18)
         pad = " " * (indent + 4)
-        out, struct, after = "[*", False, False
+        out, struct, after = "[*", any(not _atomic(x) and type(x).__name__ != "MList" for x in v), False
         for k, x in enumerate(v):
             comma = "," if k < len(v) - 1 else ""
             if _atomic(x) or type(x).__name__ == "MList":
-                # (a list on a line of its own, or after an element on one, is laid out 4 deeper)
+                # (a list beside an element on a line of its own is laid out 4 deeper)
                 text = _inline(x) if _atomic(x) else _str(x, indent + 4 if struct else indent)
                 out += ("\n" + pad if after else " ") + text + comma
                 after = False
             else:
                 # (its comma as the tail, laid out with its last chunk, as in a sequence: a record followed by one
                 # never takes column 80 for its closer, _close)
-                out += "\n" + pad + _str(x, indent + 4, None, comma)
-                struct = after = True
+                out += ("\n\n" if k and _in_block(x) else "\n") + pad + _str(x, indent + 4, None, comma)
+                after = True
         return out + ("\n" + " " * indent + "*]" if struct else " *]"), False
     if isinstance(v, MRange) and len(v) == 1:
         v = MSeq([v.a], _ZZ)  # (laid out as that sequence)
@@ -8594,12 +8625,10 @@ def _str1(v, indent, col, tail):
         # before the comma, as Magma prints {* a^^2, a + 1 *} one to a line)
         mult = (lambda x: "^^%d" % v.keys[_key(x)][1] if v.keys[_key(x)][1] > 1 else "") if isinstance(v, MSet) and v.kind == "multi" else (lambda x: "")
         inner = [pad + ("undef" + ("," if k < len(raw) - 1 else "") if x is _UNDEF else _str(x, indent + step, None, mult(x) + ("," if k < len(raw) - 1 else ""))) for k, x in enumerate(raw)]
-        # (a matrix is followed by an empty line, as
+        # (a matrix, or a tuple holding one, is followed by an empty line, as
         # Magma prints a sequence of them)
-        body = "".join(t + ("\n\n" if isinstance(raw[k], (_MFFMat, _smat.Matrix)) else "\n") for k, t in enumerate(inner[:-1])) + inner[-1]
+        body = "".join(t + ("\n\n" if _in_block(raw[k]) else "\n") for k, t in enumerate(inner[:-1])) + inner[-1]
         return o.strip() + "\n" + body + "\n" + " " * indent + c.strip(), False
-    if isinstance(v, MRec) and any(isinstance(p, _MFFMat) for p in v.vals.values()):
-        raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, MRec):
         return v._str(indent, tail), True
     if isinstance(v, (_MFFMat, _MPrime)):
@@ -8609,8 +8638,6 @@ def _str1(v, indent, col, tail):
         # (its lines under one another, at the indentation it is printed at,
         # as Magma prints FourDescent's sequence)
         return ("\n" + " " * indent).join(repr(v).split("\n")) + tail, True
-    if isinstance(v, (MTuple, MRec)) and any(isinstance(p, _MFFMat) for p in (v if isinstance(v, MTuple) else v.vals.values())):
-        raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, _MOrder):
         return v._str(col, indent, tail), True
     if type(v) is _MNumberField and _SPRINT[0] is None:
@@ -8621,11 +8648,21 @@ def _str1(v, indent, col, tail):
         return v._str(col, indent, tail), True
     if getattr(v, "_magma_nowrap", False):
         return _inline(v), False
+    if isinstance(v, MTuple) and _in_block(v):
+        # (a tuple holding a matrix, as Magma prints it: each part on lines of its own, an empty line between two)
+        pad = " " * (indent + (0 if _SPRINT[0] is not None else 4))
+        parts = [pad + _str(_inline(p, True) if isinstance(p, str) else p, len(pad), None, "," if k < len(v) - 1 else "") for k, p in enumerate(v)]
+        return "<\n" + "\n\n".join(parts) + "\n" + " " * indent + ">" + tail, True
     if isinstance(v, MTuple) and any(_multiline(p) for p in v):
         return _tuple_str(v, indent, col, tail), True
     if _making_string():
         return _inline(v) + tail, True
     return _wrap(_inline(v) + tail, col, indent + _extra(v), indent), True
+
+
+def _in_block(v):
+    """Whether v is a matrix, or a tuple with such a part: an empty line follows it in a sequence or a tuple."""
+    return isinstance(v, _MATRICES) or getattr(v, "_is_ffmatrix", False) or isinstance(v, MTuple) and _nested(v, lambda: any(_in_block(p) for p in v))
 
 
 def _multiline(v, depth=0):
@@ -8939,8 +8976,8 @@ def _format_line(vals):
                 out += "\n"
             if isinstance(vals[k - 1], (_smat.Matrix, _MFFMat)) and isinstance(v, _MSubspace):
                 out += "\n"  # IsConsistent separates the solution and its kernel
-            if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]):
-                out += "\n"  # a group starts on its own line
+            if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]) or _in_block(v):
+                out += "\n"  # a group starts on its own line, a matrix (or a tuple holding one) after an empty one
         col = len(out) - (out.rfind("\n") + 1)
         # (ConjugacyClasses' sequence, as its table: printed as a value of
         # its own only, _str1)
@@ -9406,6 +9443,12 @@ def Parent(x):
         return RealField_(x.prec)
     if isinstance(x, _sp.Polynomial):
         return x._ring
+    if isinstance(x, _smat.Matrix):
+        if x.base_ring() is _sa.ZZ or x.base_ring() is _sa.QQ:
+            return x.parent()
+        s = _smat.MatrixSpace_(x.base_ring(), x.nrows(), x.ncols())
+        s._magma_ring = _matalg().kind_of(x)  # (matrices of real numbers and of residues have one base here)
+        return s
     if hasattr(x, "parent"):
         return x.parent()
     raise MagmaError("Parent: unknown structure")
@@ -9664,12 +9707,18 @@ def _ext_type(x):
         return "%s[%s]" % (x._cat(), _ring_cat(x.base))
     if isinstance(x, _MSubspace):
         return "%s[%s]" % (x._cat(), "FldFin" if x.ff else _ring_cat(x.base))
-    if isinstance(x, _MModMat):
+    if isinstance(x, _MModMat) and _ring_cat(x.base_ring()) != "Any":
         return "%s[%s]" % (_type_name(x), _ring_cat(x.base_ring()))
     if isinstance(x, _smat.Matrix):
         # (a matrix that isn't square: over a field ModMatFldElt, as Magma's,
         # else ModMatRngElt)
         R = x.base_ring()
+        if R is not _sp.ZZ and R is not _sp.QQ:
+            K = _matalg().kind_of(x)
+            if K is not None:
+                v = {"R": "FldRe", "M": "RngIntRes", "PZ": "RngUPol[RngInt]", "PQ": "RngUPol[FldRat]"}.get(K[0]) or _ext_type(K[1])
+                kind = "AlgMatElt" if x.is_square() and not isinstance(x, _MModMat) else "ModMatFldElt" if K[0] in "RN" else "ModMatRngElt"
+                return "%s[%s]" % (kind, v)
         kind = "AlgMatElt" if x.is_square() else "ModMatFldElt" if getattr(R, "is_field", lambda: False)() else "ModMatRngElt"
         return "%s[%s]" % (kind, _ring_cat(R))
     if isinstance(x, _Cat):
@@ -16489,6 +16538,39 @@ class _MMatrix(_smat.Matrix):
         _check_index(self.nrows(), i)
         return _MVector(self._rows[i - 1], self._base)
 
+    def _over_field(self):
+        """This matrix over a number field in the class that computes there, or None for another ring."""
+        return _sffmat.FFMatrix(self._base, self._rows) if isinstance(self._base, _MNumberField) and self._rows else None
+
+    def det(self):
+        M = self._over_field()
+        return super().det() if M is None else M.det()
+
+    def rank(self):
+        M = self._over_field()
+        return super().rank() if M is None else M.rank()
+
+    def echelon_form(self):
+        M = self._over_field()
+        return super().echelon_form() if M is None else _nf_matrix(M.echelon_form(), self._base)
+
+    def solve_left(self, B):
+        M = self._over_field()
+        return super().solve_left(B) if M is None else _nf_matrix(M.solve_left(_sffmat.FFMatrix(self._base, B._rows)), self._base)
+
+    def __pow__(self, n):
+        M = self._over_field() if _int(n) and n < 0 and self.is_square() else None
+        if M is None:
+            return super().__pow__(n)
+        if M.det() == 0:
+            raise MagmaError("Argument 1 is not invertible", "'^'", True, None)
+        return _nf_matrix(M ** n, self._base)
+
+
+def _nf_matrix(M, K):
+    n, v = M.ncols(), M.list()
+    return _MMatrix(K, [v[i:i + n] for i in range(0, len(v), n)], n)
+
 
 class _MModMat(_MMatrix):
     """A square matrix of a module of matrices, Magma's RMatrixSpace or
@@ -16587,6 +16669,8 @@ def _mod_result(r, op, a, b=None):
     matrix it is the algebra's); -B, B^n, B / c of one."""
     if isinstance(r, _MNFElt) and any(isinstance(x, (_MOrderElt, _MOrderFraction)) for x in (a, b)):
         return _order_result(r, op, a, b)
+    if isinstance(a, _smat.Matrix) and not isinstance(r, _smat.Matrix) and type(r) is _sffmat.FFMatrix:
+        r = _nf_matrix(r, a.base_ring())  # (a power over a number field, which that class computes)
     if not isinstance(r, _smat.Matrix) or r.nrows() != r.ncols():
         return r
     ma, mb = isinstance(a, _MModMat), isinstance(b, _MModMat)
@@ -17281,28 +17365,6 @@ def _matrix_scalar(base, m, n, x, paid=None, where="'!'"):
     return x if _matrix_fits(_QQ if base is _sa.QQ else _ZZ, x) else None
 
 
-def _matrix_contains(x, s, pos):
-    if isinstance(s, _MFFMatSpace) and isinstance(x, _MFFMat):
-        _check_ff_presentation(x.F, s.F, "in")
-        if x.F is s.F and (x.nrows(), x.ncols()) == (s.m, s.n):
-            return True
-    base, m, n = _matrix_space_data(s)
-    # A rational may reduce modulo p by value, but Q does not embed here.
-    if isinstance(base, _MFinField) and isinstance(x, _Fraction):
-        raise MagmaError("Bad argument types", "'in'", True, pos)
-    if not getattr(s, "mod", False) and _matrix_scalar(base, m, n, x) is not None:
-        return True
-    if not isinstance(x, (_smat.Matrix, _MFFMat)) or (m != n and x.is_square() and not isinstance(x, _MModMat)):
-        raise MagmaError("Bad argument types", "'in'", True, pos)
-    ring = x.F if isinstance(x, _MFFMat) else x.base_ring()
-    if getattr(s, "mod", False) and ring is not base and (x.nrows(), x.ncols()) == (m, n) and getattr(ring, "p", base.p) == base.p:
-        # (Magma takes square ones by the values of their entries, but none that aren't square)
-        raise MagmaError("membership of a matrix over another ring in a square KMatrixSpace is not supported yet", "'in'", True, pos)
-    if ring is not base or (x.nrows(), x.ncols()) != (m, n):
-        raise MagmaError("Arguments are not compatible", "'in'", True, pos)
-    return True
-
-
 def _matrix_coerce(s, x):
     base, m, n = _matrix_space_data(s)
     if not isinstance(x, (_smat.Matrix, _MFFMat)):
@@ -17833,6 +17895,7 @@ def _ffm_like(c, x):
     return None
 
 
+_MATRICES = (_smat.Matrix, _MFFMat)
 _FFLIN = (_MFFMat, _MFFVec)
 _FFLINALL = (_MFFMat, _MFFVec, _MFFMatSpace, _MFFVecSpace)
 
@@ -18013,7 +18076,9 @@ def _ffm_beside(o, a, b, pos):
     x, y = (a, b) if isinstance(a, _MFFMat) else (b, a)
     algebras = x.is_algebra() and y.is_square()
     spaces = o != "*" and not x.is_algebra() and not y.is_square() and y.base_ring() is _sa.QQ
-    z = _ffm_like(x, y) if algebras or spaces or o != "*" and x.is_square() and y.is_square() else None
+    # (a rational one goes into a module's space for + and - alone)
+    mixed = o in ("+", "-") or o != "*" and y.base_ring() is _sa.ZZ
+    z = _ffm_like(x, y) if algebras or spaces or mixed and x.is_square() and y.is_square() else None
     if z is not None:
         z = _MFFMat(z.F, z.M, spaces)
         return (x, z) if x is a else (z, x)

@@ -3,8 +3,11 @@ that mix integers (or rationals, or finite field elements) with square matrices.
 _magma imports this module when a collection first holds a matrix, so a session
 without one does not hold it."""
 
+import math
+
+import _magma as _m
 import _sage_ffsub as _ffsub
-from _magma import (MRange, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
+from _magma import (MRange, MReal, _FFRefusal, _MModSpace, _check_ff_presentation, _eq, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
                     _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
                     _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ff_norm, _ff_unrelated, _ffm_like, _ffm_matrix, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
@@ -143,6 +146,8 @@ def ff_compares(x, y):
         if ff_meet(u, v) is not None:
             continue
         if not isinstance(v, _MFFMat):
+            if isinstance(v, _smat.Matrix) and v.base_ring() is _sa.ZZ and isinstance(u, _MFFMat) and (u.nrows(), u.ncols()) == (v.nrows(), v.ncols()):
+                continue  # (an integer matrix's collection: u's entries by value)
             return False
         if isinstance(u, _smat.Matrix):
             vals = [c for r in u._rows for c in r] if (u.nrows(), u.ncols()) == (v.nrows(), v.ncols()) and u.base_ring() in (_sa.ZZ, _sa.QQ) else None
@@ -513,3 +518,408 @@ def set_operands(op, a, b, pos, message):
 def cat(a, b, U):
     """a cat b, sequences which meet in the algebra U."""
     return over_algebra(MSeq(_into_algebra(a, U) + _into_algebra(b, U)), U, a, b)
+
+
+def slots_equal(a, b, mats, apart):
+    """Whether the entries of the tuples a and b agree where mats says that one is a matrix over a finite field; the
+    error apart where two of them don't meet."""
+    same = True
+    for x, y, mat in zip(a, b, mats):
+        if mat:
+            try:
+                if any(isinstance(v, _smat.Matrix) and v.base_ring() is _sa.QQ for v in (x, y)) and x.is_square() and y.is_square():
+                    # (`eq` has an error for a rational matrix beside one of a module; in a tuple they are compared)
+                    x, y = (_MFFMat(v.F, v.M) if isinstance(v, _MFFMat) else v for v in (x, y))
+                same &= bool(_eq(x, y))
+            except _FFRefusal:
+                raise
+            except MagmaError:
+                raise apart
+    return same
+
+
+def _scalar_in(x, base):
+    """Whether the number x is in the ring base of a matrix algebra; None where Magma has no common structure."""
+    if _int(x):
+        return True
+    if isinstance(base, _MFinField):
+        return _ff_into(base, x) is not None if _is_ff(x) and _ffwrap(x.parent()).p == base.p else None
+    if base is _sa.QQ:
+        return True if isinstance(x, _Fraction) else False if isinstance(x, MReal) else None
+    if base is not _sa.ZZ:
+        return None
+    if _is_ff(x):
+        return _ffsub.prime_value(x) is not None
+    return x == int(x) if isinstance(x, _Fraction) else _whole(x) is not None if isinstance(x, MReal) else None
+
+
+def _whole(x):
+    from _magma_universe import whole
+    return whole(x)
+
+
+def _entries_in(x, ring, base):
+    """Whether the entries of the matrix x over ring are in base, by value; None where Magma has no common structure
+    for the two."""
+    if ring is base or ring is _sa.ZZ:
+        return True
+    if isinstance(ring, _MFinField):
+        rows = x.M._rows
+        if base is _sa.ZZ:
+            return all(_ffsub.prime_value(v) is not None for r in rows for v in r)
+        if not isinstance(base, _MFinField) or ring.p != base.p:
+            return None
+        _check_ff_presentation(ring, base, "in")
+        paid = [_ffsub.WORK]
+        return all(_ff_into(base, v, paid) is not None for r in rows for v in r)
+    return None
+
+
+def in_space(x, s, pos, op="in"):
+    """x in s, a space of matrices or a matrix algebra: by the values of the entries where one of the two is of an
+    algebra, else in the same ring only."""
+    error = lambda text: MagmaError(text, "'%s'" % op, True, pos)
+    base, m, n = _matrix_space_data(s)
+    algebra = m == n and not getattr(s, "mod", False) and not isinstance(s, _MModSpace)
+    if not isinstance(x, (_smat.Matrix, _MFFMat)):
+        r = _scalar_in(x, base) if algebra else None
+        if r is None:
+            raise error("Bad argument types")
+        return r
+    ring = x.F if isinstance(x, _MFFMat) else x.base_ring()
+    own = x.is_algebra() if isinstance(x, _MFFMat) else x.is_square() and not isinstance(x, _MModMat)
+    apart = "Arguments have no covering structure" if own and algebra else "Bad argument types" if own or algebra else "Arguments are not compatible"
+    if (x.nrows(), x.ncols()) != (m, n):
+        raise error(apart)
+    if isinstance(x, _MFFMat) or isinstance(base, _MFinField):
+        if ring is base:
+            return True
+        r = _entries_in(x, ring, base) if own or algebra else None
+    else:
+        J, K = kind_of(x), getattr(s, "_magma_ring", None) or _base_kind(base)
+        if _same_kind(J, K):
+            return True
+        r = None
+        if (own or algebra) and J and K and (J[0] == "Z" or (J[0], K[0]) in _BY_VALUE):
+            r = all(_in_ring(v, K) is not None for row in x._rows for v in row)
+    if r is None:
+        raise error(apart)
+    return r
+
+
+def _over_field(M, F):
+    """The matrix M over the integers or the rationals as one of the algebra over the finite field F, or None (a
+    denominator is 0 there)."""
+    if any(v.denominator % F.p == 0 for r in M._rows for v in r):
+        return None
+    return _m._MFFMat(F, _m._ffm_matrix(F, (M._rows,)).M)
+
+
+# A matrix's coefficient ring, or a scalar's, as a pair of its kind and itself: the integers Z, the rationals Q, the
+# reals R (with their precision), a number field N, the session's polynomials PZ and PQ over Z and Q, Integers(m) M.
+# _UP: the kinds that a ring goes into without being asked; _BY_VALUE: the pairs of algebras for which Magma's `in`
+# looks at the entries' values (it has "no covering structure" for the others, the integers' matrices apart, which are
+# in all).
+_UP = {"Z": ("Q", "N", "R", "PZ", "PQ", "M"), "Q": ("N", "R", "PQ"), "PZ": ("PQ",)}
+_BY_VALUE = {(a, b) for a, bs in {"Q": "Z R N PQ", "R": "Z Q PZ PQ", "PZ": "Z R PQ", "PQ": "Z Q R PZ", "N": "Z Q", "M": "Z"}.items()
+             for b in bs.split()}
+
+
+def _value_kind(v):
+    """The kind of the ring of the scalar v, or None for one of another ring."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return "Z", _sa.ZZ
+    if isinstance(v, _Fraction):
+        return "Q", _sa.QQ
+    if isinstance(v, MReal):
+        return "R", v.prec
+    if isinstance(v, _m._MResElt):
+        return "M", v.parent()
+    if isinstance(v, _m._NFElt):
+        return None if _m._cyc_elt(v) else ("N", v.parent())
+    return _base_kind(v.parent()) if isinstance(v, _m._sp.Polynomial) else None
+
+
+def _base_kind(R):
+    if R is _sa.ZZ or R is _sa.QQ:
+        return ("Z" if R is _sa.ZZ else "Q"), R
+    if isinstance(R, _m._MPolyRingZQ):
+        return ("PZ" if R._base is _m._sp.ZZ else "PQ"), R
+    return ("N", R) if isinstance(R, _m._MNumberField) and not isinstance(R, _m._MCycField) else None
+
+
+def kind_of(M):
+    """The kind of the matrix M's coefficient ring, by its entries: one of real numbers says no ring of its own."""
+    K = None
+    for r in M._rows:
+        for v in r:
+            if not isinstance(v, (int, _Fraction)):
+                K = _value_kind(v)
+                if K is None or K[0] != "R":
+                    return K
+                break  # (one precision a row is enough)
+        else:
+            if K is None:
+                continue
+        if K is not None:
+            return K
+    return _base_kind(M.base_ring())
+
+
+def _same_kind(J, K):
+    return bool(J and K) and J[0] == K[0] and (J[0] not in "NM" or J[1] is K[1] or J[1] == K[1])
+
+
+def _join(J, K):
+    """The ring that J and K meet in, None if there is none; "PR" for the polynomials over the reals."""
+    if _same_kind(J, K):
+        return J
+    if K[0] in _UP.get(J[0], ()):
+        return K
+    if J[0] in _UP.get(K[0], ()):
+        return J
+    return "PR" if {J[0], K[0]} in ({"R", "PZ"}, {"R", "PQ"}) else None
+
+
+def _number(v):
+    """The integer or the fraction that v is, in whatever ring, else v itself: a constant polynomial, a rational element
+    of a number field; a residue or a prime field's element is the integer it lifts to."""
+    if isinstance(v, _m._MResElt):
+        return v.v
+    if _is_ff(v):
+        v = _ffsub.prime_value(v)
+        return v if v is None else int(v)
+    if isinstance(v, _m._sp.Polynomial) and v.degree() <= 0:
+        v = v.list()[0] if v else 0
+    if isinstance(v, _m._NFElt):
+        v = _m._rational(v)
+    if isinstance(v, (_m._NFElt, _m._sp.Polynomial, MReal)):
+        return v
+    v = _Fraction(v)
+    return int(v) if v.denominator == 1 else v
+
+
+def _up(v, K):
+    """v in the ring K, which its own ring goes into."""
+    k, R = K
+    if k == "R":
+        return MReal.of(v, R)
+    if k == "M":
+        return v if isinstance(v, _m._MResElt) else _m._MResElt(int(v), R)
+    if isinstance(v, _m._sp.Polynomial):
+        return R(v.list())
+    return v if isinstance(v, (_m._NFElt, _m._MResElt)) else R(v)
+
+
+def _in_ring(v, K):
+    """v in the ring K by its value, as Magma puts a scalar into a matrix algebra, or None. A real number is in Z and
+    Z[x] when it is whole, in no other ring; a residue lifts to the integers only."""
+    k, R = K
+    if _same_kind(_value_kind(v), K):
+        return v
+    lifted = isinstance(v, _m._MResElt) or _is_ff(v)
+    if lifted and (k not in ("Z", "PZ", "M") or k == "M" and _is_ff(v)):
+        return None
+    if isinstance(v, MReal):
+        v = _whole(v) if k in ("Z", "PZ") else None
+    v = _number(v) if v is not None else None
+    if v is None:
+        return None
+    if isinstance(v, _m._sp.Polynomial):
+        if k == "PQ" or k == "PZ" and all(_Fraction(a).denominator == 1 for a in v.list()):
+            return R([int(a) if k == "PZ" else a for a in v.list()])
+        return None
+    if k == "M" and isinstance(v, _Fraction) and math.gcd(v.denominator, R.m) == 1:
+        v = int(v.numerator) * pow(int(v.denominator), -1, R.m)
+    if isinstance(v, _m._NFElt) or k in ("Z", "PZ", "M") and not isinstance(v, int):
+        return None
+    return _up(v, K)
+
+
+def _beside(op, M, c, first, algebra, J, pos, a, b):
+    """The matrix M over the ring J beside the scalar c, by Magma's rules (2.18-5): c goes into J by value, else both go
+    into the ring where the two meet, if M is of an algebra and nothing is divided. An algebra's +:= and the like go by
+    the two rings alone."""
+    o, L = op[0], _value_kind(c)
+    mutate = op.endswith(":=") and algebra
+    K, k = J, None if mutate else _in_ring(c, J)
+    if k is None:
+        if "R" in (J[0], L and L[0]) and "N" in (J[0], L and L[0]) and J[0] == "R" and not mutate:
+            raise MagmaError("arithmetic of a matrix of real numbers and an irrational element of a number field is not supported yet",
+                             "'%s'" % o, True, pos)
+        K = _join(J, L) if L and (mutate or algebra and o != "/") else None
+        if K == "PR":
+            raise MagmaError("a matrix of polynomials over the real numbers is not supported yet", "'%s'" % o, True, pos)
+        if K is None:
+            raise _m._bad_types(op, (a, b), pos) if mutate else _m._incompatible("C", o, a, b, pos)
+        k = _up(c, K)
+    rows = M._rows if K is J else [[_up(v, K) for v in r] for r in M._rows]
+    if o in "*/":
+        if o == "/":
+            k = _inverse(k, K, mutate, pos)
+        rows = [[k * v for v in r] for r in rows]
+    else:
+        if o == "-" and first:
+            k = -k
+        elif o == "-":
+            rows = [[-v for v in r] for r in rows]
+        rows = [[v + k if i == j else v for j, v in enumerate(r)] for i, r in enumerate(rows)]
+    R = K[1] if K[0] in "ZQN" else _sa.SR  # (what Matrix(...) gives those of the other rings)
+    return (_MModMat if isinstance(M, _MModMat) else _MMatrix)(R, rows, M.ncols())
+
+
+def _inverse(k, K, mutate, pos):
+    n = _number(k)
+    if K[0] in ("Z", "PZ"):
+        r = k if n in (1, -1) else None
+    elif K[0] == "M":
+        r = _m._MResElt(pow(int(n), -1, K[1].m), K[1]) if math.gcd(int(n), K[1].m) == 1 else None
+    else:
+        r = None if n == 0 or isinstance(n, _m._sp.Polynomial) else 1 / k if K[0] in "RN" else _up(_Fraction(1) / n, K)
+    if r is None:
+        raise MagmaError("Argument 1 is not invertible" if mutate else "Argument 2 is not a unit", "'/%s'" % (":=" if mutate else ""), True, pos)
+    return r
+
+
+def beside_scalar(op, a, b, pos):
+    """The matrix and the scalar a and b (one of each, in any order) under op, one of + - / and, for an element of a
+    finite field, *, as Magma: the scalar goes into the matrix algebra by value, else both go where their rings meet;
+    a module of matrices takes only products and units.  An algebra's +:= and the like go by the scalar's ring.
+    None for what the shared operations do."""
+    o, first = op[0], isinstance(a, _m._MATRICES)
+    M, c = (a, b) if first else (b, a)
+    ff, over_ff = _is_ff(c), isinstance(M, _MFFMat)
+    if over_ff:
+        algebra = M.is_algebra()
+        if o == "/" and (ff or _m._num(c) and not isinstance(c, (bool, MReal))):
+            if not first and algebra:
+                raise _no_quotient("FldFin", pos)
+            if first and c == 0:
+                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+        if not ff or _ffwrap(c.parent()) is M.F:
+            return None
+    else:
+        R = M.base_ring()
+        J, algebra = kind_of(M), M.is_square() and not isinstance(M, _MModMat)
+        if not (ff or _value_kind(c)):
+            return None
+        if J is None or J[0] not in "ZQ":
+            if J is None or not first and o == "/":
+                return None
+            if not algebra and o in "+-":
+                return _bad(op, a, b, pos)
+            return _beside(op, M, c, first, algebra, J, pos, a, b)
+        R = M.base_ring()
+        if op.endswith(":=") and algebra and (isinstance(c, MReal) or isinstance(c, _m._MResElt) and R is _sa.ZZ):
+            return _beside(op, M, c, first, algebra, J, pos, a, b)
+        if o == "*" and not (ff or isinstance(c, (MReal, _m._NFElt)) or isinstance(_number(c), _m._sp.Polynomial)):
+            return None
+        ring = isinstance(c, (_m._sp.Polynomial, _m._NFElt))
+        if not (ff or ring or isinstance(c, (_m._MResElt, MReal)) or _m._num(c) and not isinstance(c, bool)):
+            return None
+    if not algebra and (o in "+-" or not first and o == "/"):
+        return _bad(op, a, b, pos)
+    apart = _m._incompatible("C", o, a, b, pos)
+    if over_ff:
+        K = _ffwrap(c.parent())
+        k = _ff_into(M.F, c) if K.p == M.F.p else None
+        if K.p != M.F.p:
+            raise apart
+        if k is None:
+            if not algebra or _m._ff_unrelated(M.F, K):
+                raise apart
+            if o == "/":
+                raise _no_quotient("FldFin", pos)
+            z = K.K(0)
+            c = _m._ffm_new(K, [[c if i == j else z for j in range(M.ncols())] for i in range(M.nrows())])
+        else:
+            c = k
+        return _combine(o, M, c, first, pos)
+    mutate = op.endswith(":=") and algebra
+    if not first and o == "/":
+        if R is _sa.QQ and isinstance(c, _m._MResElt):
+            return _bad(op, a, b, pos)
+        if R is _sa.QQ and _m._ext_type(c) == "RngUPolElt[RngInt]":
+            raise apart
+        raise _no_quotient("FldRat" if type(c) is int and R is _sa.QQ else _m._ext_type(c).replace("Elt", "", 1), pos)
+    if isinstance(c, MReal):
+        k = _whole(c) if R is _sa.ZZ else None
+    else:
+        v = _m._rational(c)  # (a number field's element that is one)
+        k = None if mutate and ff or isinstance(v, _m._NFElt) else _m._into_zq(R, v)
+    if k is not None and (not mutate or type(c) is int or R is _sa.QQ):
+        if o == "*":
+            return _m._scaled(M, _m._qelt(k), pos) if isinstance(c, (MReal, _m._NFElt)) else None
+        if o == "/":
+            if not k or R is _sa.ZZ and k not in (1, -1):
+                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+            return _m._scaled(M, _sa.QQ(1) / k if R is _sa.QQ else _m._qelt(k), pos) if k != 1 else M
+        return _diagonal(R, M._rows, M, k, o, first)
+    if ff and algebra:
+        F = _ffwrap(c.parent())
+        N = _over_field(M, F)
+        if N is None:
+            raise apart
+        if o == "/" and not mutate:
+            raise _no_quotient("FldFin", pos)
+        return _combine(o, N, c, first, pos)
+    if isinstance(c, _m._MResElt) or not algebra or R is _sa.QQ and _m._ext_type(c) == "RngUPolElt[RngInt]":
+        raise apart
+    if o == "*" and isinstance(c, _Fraction):
+        return None
+    if o == "/" and not (mutate and isinstance(c, _Fraction)):
+        raise _no_quotient(_m._ext_type(c).replace("Elt", "", 1), pos)
+    if isinstance(c, _Fraction):
+        rows = [[_sa.QQ(v) for v in r] for r in M._rows]
+        N = _m._MMatrix(_sa.QQ, rows, M.ncols())
+        if o == "/":
+            return beside_scalar("/", N, c, pos)
+        return _diagonal(_sa.QQ, rows, M, _sa.QQ(c), o, first)
+    return _beside(op, M, c, first, algebra, J, pos, a, b)
+
+
+def _bad(op, a, b, pos):
+    raise _m._bad_types(op, (a, b), pos)
+
+
+def _no_quotient(ring, pos):
+    return MagmaError("Arguments are not compatible\nArgument types given: AlgMatElt[%s], AlgMatElt[%s]" % (ring, ring), "'/'", True, pos)
+
+
+def _diagonal(R, rows, M, k, o, first):
+    """M + k, M - k or, with the scalar first, k - M, over the ring R."""
+    if o == "-":
+        if first:
+            k = -k
+        else:
+            rows = [[-v for v in r] for r in rows]
+    return _m._MMatrix(R, [[v + k if i == j else v for j, v in enumerate(r)] for i, r in enumerate(rows)], M.ncols())
+
+
+def _combine(o, M, c, first, pos):
+    if o == "/":
+        if c == 0:
+            raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+        return _m._mul(M, 1 / c, pos)
+    return {"+": _m._add, "-": _m._sub, "*": _m._mul}[o](*((M, c) if first else (c, M)), pos)
+
+
+def text(M):
+    """The matrix M, not over the integers or the rationals alone, as Magma prints it: the columns all of one width; real
+    entries one space apart."""
+    rows = [[(_m._inline(v), v) for v in r] for r in M._rows]
+    if any(isinstance(v, MReal) for r in M._rows for v in r):
+        return "\n".join("[" + " ".join(t for t, _ in r) + "]" for r in rows)
+    long = lambda t, v: _long(v) if isinstance(v, _m._NFElt) else len(t)
+    rows = [[(t, long(t, v)) for t, v in r] for r in rows]
+    width = max(n for r in rows for _, n in r)
+    return "\n".join("[" + " ".join(" " * (width - n) + t for t, n in r) + "]" for r in rows)
+
+
+def _long(x):
+    """The room Magma gives the number field element x in a matrix: that of 1/d*(...), d its denominator, though it
+    prints 1/2*i and 3/2."""
+    d = math.lcm(*(int(_Fraction(v).denominator) for v in x.list()))
+    return len(_m._inline(x)) if d == 1 else len("1/%d*(%s)" % (d, _m._inline(x * d)))

@@ -130,7 +130,7 @@ test("permutation groups keep their lines inside sequences and tuples", () => {
   ].join("\n"));
   const z = "Permutation group Z acting on a set of cardinality 4";
   assert.equal(out, `[\n    ${z}\n    Order = 1\n]\n<${z}\nOrder = 1>\n[\n    <${z}\n    Order = 1>\n]\n` +
-    "[\n    [1 2]\n    [3 4]\n]\n<[1 2]\n[3 4]>\n[ <1, 2>, <3, 4> ]\n<[ 1, 2 ], 3>\n");
+    "[\n    [1 2]\n    [3 4]\n]\n\n<\n    [1 2]\n    [3 4]\n>\n[ <1, 2>, <3, 4> ]\n<[ 1, 2 ], 3>\n");
 });
 
 test("SymmetricGroup on an integer interval and refusals for other point sets", () => {
