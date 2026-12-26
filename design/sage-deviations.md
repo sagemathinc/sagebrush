@@ -1319,3 +1319,36 @@ digits can differ for powers such as `2^k`, `gamma`, `factorial`, and from 10,00
 
 A sum of a few fractions is left as they are added: `sum(1/k, k, n, n + 2)` is `1/(n + 2) + 1/(n + 1) + 1/n`, where Sage
 puts them over one denominator. The values are equal. Pinned in `test/sage-sum-range.test.ts`.
+
+## The order of the rows of a polyhedron
+
+A polyhedron has two lists, `P.Vrepresentation()` and `P.Hrepresentation()`. The one that was typed keeps the order Sage 10.10
+prints. The one that is computed is sorted, equations and lines first: Sage's order there depends on the steps of its library,
+ours only on the polyhedron. So over `ZZ` and `QQ` the same polyhedron typed in different ways has the same computed list. The
+rows are the same as Sage's, up to multiples of the equations or lines; `==` and `hash` don't depend on the order.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `P.Hrepresentation(2)`, with `P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]])` | `An inequality (-1, -1) x + 1 >= 0` | `An inequality (1, 0) x + 0 >= 0` |
+| `Polyhedron(ieqs=[(0, 2, 0), (0, 0, 4), (6, -2, -2)]).vertices_list()` | `[[3, 0], [0, 3], [0, 0]]` | `[[0, 0], [0, 3], [3, 0]]` |
+| `Polyhedron(eqns=[(1, 3, 1, 1, 1), (2, 1, 5, 1, 2)]).lines()` | directions `(3, 5, 0, -14)`, `(1, 0, -5, 2)` | `(0, 1, 3, -4)`, `(1, 0, -5, 2)`: the reduced echelon form |
+| `[f.ambient_V_indices() for f in polytopes.hypercube(3).faces(2)]` | begins `(0, 3, 4, 5), (0, 1, 5, 6)` | begins `(0, 1, 2, 3), (0, 1, 4, 5)`: the same six squares, other numbers |
+| `V.is_incident(W)` for two vertices, rays or lines | the facet with the number of `W` contains `V`, or an `IndexError` | some facet contains both |
+
+A program should pick a row by what it is, not by its number. In a few cases with several redundant rows (8 of 1,254 tried) the
+typed side has another order than Sage's too.
+
+Over `RDF` the coordinates are rounded, so the computed list of the same polyhedron typed in another way can differ in the last
+digits, and with it the order. What is decided there doesn't depend on the size of the body:
+
+| Input, all with `base_ring=RDF` | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `Polyhedron(vertices=[(0, 0), (1e-8, 0), (0, 1e-8)]).f_vector()` | `(1, 1)` | `(1, 3, 3, 1)` |
+| `Polyhedron(vertices=[(0, 0), (1e8, 0), (0, 1e8)]).f_vector()` | `ValueError` | `(1, 3, 3, 1)` |
+| `Polyhedron(vertices=[(0, 0), (1, 0), (1, 1e-5)]).dim()` | `1` | `2` |
+| `Polyhedron(ieqs=[(-1, 1), (0.9999999, -1)])` | a point | the empty polyhedron |
+| `Polyhedron(ieqs=[(-1, 0, 0)]).Hrepresentation()` | `()` | `(An equation -1.0 == 0,)` |
+
+When rounding hides which vertices lie on a common facet, the faces are a `ValueError`.
+
+Pinned by `test/sage-polyhedra-order.test.ts`.
