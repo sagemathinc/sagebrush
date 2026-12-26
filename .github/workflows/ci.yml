@@ -162,6 +162,10 @@ jobs:
       # (on every run, so the pull request that adds a module crate's edge to engine/py, or a read of it, fails here)
       - name: no wasm module is built from what the wasm source leaves out (scripts/test-wasm-source-excluded.mjs)
         run: node scripts/test-wasm-source-excluded.mjs
+      # (half a second, and no install: on every run, since a pull request's fast run leaves out web-runner, whose
+      # test-history-census.mjs checks the same with its controls; a new writer first failed in a train)
+      - name: every readwrite transaction in web/ is classified (web/history/census.mjs)
+        run: bun web/history/census.mjs
       # (the suites name their jobs in "// ci:" headers, not the workflows: a suite without one, or a target no
       # workflow runs, fails here, in the job every run has)
       - name: test discovery (scripts/web-tests.mjs check)
