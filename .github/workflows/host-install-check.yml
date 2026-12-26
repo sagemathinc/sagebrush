@@ -51,9 +51,15 @@ jobs:
           fi
           openssl version
           sum() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
-          pid() { if [ -n "$mac" ]; then launchctl print "gui/$(id -u)/$L" 2>/dev/null | sed -n 's/^[[:space:]]*pid = \([0-9]*\)$/\1/p' | head -1; else systemctl --user show "$S" -p MainPID --value; fi; }
-          # (its own word: it answers, and which version it is)
-          up() { for _ in $(seq 1 30); do s=$("$C" upgrade --status 2>&1 || true); case "$s" in "sagebrush-host $V on "*"under its service"*) echo "$s"; return 0 ;; esac; sleep 2; done; echo "$s"; return 1; }
+          # (launchctl print fails when there's no such service)
+          pid() { if [ -n "$mac" ]; then { launchctl print "gui/$(id -u)/$L" 2>/dev/null || true; } | sed -n 's/^[[:space:]]*pid = \([0-9]*\)$/\1/p' | head -1; else systemctl --user show "$S" -p MainPID --value; fi; }
+          # (whether the system knows of no such service any more, running or not)
+          gone() { if [ -n "$mac" ]; then ! launchctl print "gui/$(id -u)/$L" >/dev/null 2>&1; else [ "$(systemctl --user show "$S" -p LoadState --value)/$(systemctl --user show "$S" -p ActiveState --value)" = not-found/inactive ]; fi; }
+          # (its own word, whole: this version, with nothing to do, under its service. One that hasn't come up, its port taken
+          #  for instance, says "not up yet" instead)
+          up() { for _ in $(seq 1 30); do s=$("$C" upgrade --status 2>&1 || true); [ "$(printf '%s\n' "$s" | head -1)" = "sagebrush-host $V on $HOME/.sagebrush-host: idle, under its service" ] && { echo "$s"; return 0; }; sleep 2; done; echo "$s"; return 1; }
+          # (what the host was set to: all but its service's own record, which goes with the service)
+          settings() { jq -S 'del(.data.service)' "$HOME/.sagebrush-host/config.json"; }
 
           cd "$(mktemp -d)"
           echo keep > "$HOME/sagebrush-host-check.txt"
@@ -72,8 +78,11 @@ jobs:
           sleep 2; up || die "not running after a restart"
           after=$(pid); [[ "$after" =~ ^[1-9][0-9]*$ ]] && [ "$after" != "$before" ] || die "the same process after a restart"
 
+          set=$(settings); jq -e --arg b "$B" --arg c "$CHANNEL" '.data.update_url == $b and .data.channel == $c' <<<"$set" >/dev/null || die "its settings don't have the address and the channel it was installed from"
           "$C" uninstall
-          sleep 2; left=$(pid); [ -z "$left" ] || [ "$left" = 0 ] || die "its service is still running"
+          for _ in $(seq 1 10); do gone && break; sleep 1; done
+          gone || die "its service is still there"
           if [ -n "$mac" ]; then [ ! -e "$HOME/Library/LaunchAgents/$L.plist" ]; else [ ! -e "$HOME/.config/systemd/user/$S.service" ]; fi || die "its service's file is still there"
-          [ "$(cat "$HOME/sagebrush-host-check.txt")" = keep ] && [ -f "$HOME/.sagebrush-host/config.json" ] && [ -d "$HOME/.sagebrush-host/chats" ] || die "a file that should have stayed is gone"
+          [ "$(cat "$HOME/sagebrush-host-check.txt")" = keep ] && [ -d "$HOME/.sagebrush-host/chats" ] || die "a file that should have stayed is gone"
+          [ "$(settings)" = "$set" ] || die "the host's settings aren't what they were"
           echo "ok: sagebrush-host $V from $CHANNEL on $PLATFORM: installed, restarted, uninstalled"
