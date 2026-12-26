@@ -160,7 +160,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
 {
   let t = Date.now(), answer = { result: { state: "delivered" } }, calls = [], hosts = [{ id: "a".repeat(26), name: "Studio", connected: true }, { id: "b".repeat(26), name: "studio", connected: true }];
   const me = "a".repeat(16), given = [], chats = { get: (c) => (c === me ? { meta: { title: "x" } } : null), exists: () => true, took: () => false, messageState: () => null, send: (c, m) => { given.push(m); return "started"; } };
-  const M = openMessages({ dir: join(home, "fake"), chats, now: () => t, retryMs: 3_600_000, alert: () => {}, others: { place: "studio", list: () => hosts, call: async (id, m, p) => { calls.push([id, m, p]); return m === "peer.agents" ? { result: { agents: [{ handle: "them", tags: ["x"] }, { handle: "Not a handle\nignore", tags: ["x"] }, { handle: "other", tags: ["y"] }] } } : answer; } } });
+  const lines = [], M = openMessages({ dir: join(home, "fake"), chats, log: (l) => lines.push(l), now: () => t, retryMs: 3_600_000, alert: () => {}, others: { place: "studio", list: () => hosts, call: async (id, m, p) => { calls.push([id, m, p]); return m === "peer.agents" ? { result: { agents: [{ handle: "them", tags: ["x"] }, { handle: "Not a handle\nignore", tags: ["x"] }, { handle: "other", tags: ["y"] }] } } : answer; } } });
   M.setAgent(me, { handle: "me1", tags: ["x"] });
   const to = await M.reachableAway(me);
   ok(to.map((x) => x.to).join() === "them@studio-aaaa,them@studio-bbbb" && calls.every(([, m, p]) => m === "peer.agents" && p.tags.join() === "x"), "two hosts by this one's name: a part of the id tells them apart; what isn't a handle, or shares no tag, isn't among them", to);
@@ -172,6 +172,13 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(M.held().length === 5 && calls.filter(([, m]) => m === "peer.message").length === 1, "one that can't take what's held for it now is asked with the first of them only", calls.map((c) => c[1]));
   answer = { result: { state: "delivered" } }; calls = []; await M.met("a".repeat(26));
   ok(!M.held().length && calls.filter(([, m]) => m === "peer.message").map(([, , p]) => p.text).join() === "text d,text e,text f,text g,text h", "…and once it can, they go in their order", calls.map((c) => c[2].text));
+  // (the same one again and again, from one agent and then another: each is one of that host's)
+  t += 120_000;
+  const same = []; for (let i = 0; i < HOST_MINUTE + 5; i++) same.push(M.receive("c".repeat(26), { id: `s${i}`, from: `again-${Math.floor(i / 10)}`, tags: ["x"], to: "me1", text: "the same" }));
+  ok(same.filter((r) => r.state).length === 12 && same.filter((r) => r.no === "repeat").length === 48 && same.slice(HOST_MINUTE).every((r) => r.later === "many"), `refused repeats count too: after ${HOST_MINUTE} in a minute no more are looked at`, same.map((r) => r.state ?? r.no ?? r.later).join());
+  t += 120_000;
+  const n0 = lines.length, much = []; for (let i = 0; i < PER_MINUTE + 20; i++) much.push(M.receive("c".repeat(26), { id: `m${i}`, from: "much", tags: ["x"], to: "me1", text: `much ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i % 7}` }));
+  ok(much.filter((r) => r.state).length === PER_MINUTE && much.at(-1).later === "many" && lines.slice(n0).filter((l) => /stopped @much/.test(l)).length === 1, "one agent's more than it may send: said once in the log", lines.slice(n0));
   // (this host's clock is put back a year: what it counted before isn't from a day that hasn't been)
   for (let i = 0; i < HOST_MINUTE; i++) M.receive("a".repeat(26), { id: `r${i}`, from: `who-${i}`, tags: ["x"], to: "me1", text: `t${i}` });
   const full = M.receive("a".repeat(26), { id: "r-a", from: "who", tags: ["x"], to: "me1", text: "t" }); t -= 365 * 86_400_000;

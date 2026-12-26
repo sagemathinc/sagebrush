@@ -197,13 +197,14 @@ export function openMessages(o: MessagesOptions) {
     return !!a && !!b && o.chats.exists(from) && o.chats.exists(to) && from !== to && (!fromHandle || a.handle === fromHandle) && (!toHandle || b.handle === toHandle) && b.tags.some((t) => a.tags.includes(t));
   };
 
-  /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. */
+  /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. Whether it did. */
   const alertOnce = (key: string, windowMs: number, conversation: string, text: string) => {
     const t = now();
-    if (t - (alertedAt.get(key) ?? -Infinity) < windowMs) return;
+    if (t - (alertedAt.get(key) ?? -Infinity) < windowMs) return false;
     alertedAt.set(key, t);
     keepRates();
     try { o.alert?.(conversation, text); } catch {}
+    return true;
   };
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
   function deliver(held: Held): { ok: true } | { ok: false; why: string } {
@@ -233,8 +234,7 @@ export function openMessages(o: MessagesOptions) {
     if (minute.length >= PER_MINUTE || day.length >= PER_PAIR_DAY) {
       const perMin = minute.length >= PER_MINUTE;
       const why = perMin ? `more than ${PER_MINUTE} messages in a minute` : `more than ${PER_PAIR_DAY} messages to @${to.shown} in a day`;
-      log(`[messages] stopped @${from.shown}: ${why}`);
-      alertOnce(perMin ? `min:${from.key}` : `day:${pair}`, perMin ? 60_000 : 86_400_000, conversation, `Messages from @${from.shown} were stopped: ${why}. Its next messages go again once it's under the limit.`);
+      if (alertOnce(perMin ? `min:${from.key}` : `day:${pair}`, perMin ? 60_000 : 86_400_000, conversation, `Messages from @${from.shown} were stopped: ${why}. Its next messages go again once it's under the limit.`)) log(`[messages] stopped @${from.shown}: ${why}`);
       return { no: `${why}. The person has been told. Stop sending and wait for them.`, again: true };
     }
     return { count: () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(from.key, [...minute, t]); sentAt.set(pair, [...day, t]); keepRates(); } };
@@ -414,7 +414,12 @@ export function openMessages(o: MessagesOptions) {
       return { later: "many" };
     }
     const g = guard({ key: `${p.from}@${host}`, shown: from }, { key: them.handle, shown: them.handle }, p.text, to);
-    if ("no" in g) return g.again ? { later: "many" } : { no: "repeat" };
+    if ("no" in g) {
+      if (g.again) return { later: "many" };
+      // (refused, and one of that host's all the same)
+      sentAt.set(`@${host}`, [...all, t]);
+      return { no: "repeat" };
+    }
     const r = deliver({ id, from, to: them.handle, text: p.text, at: t, fromConversation: "", toConversation: to });
     if (!r.ok) { log(`[messages] one from ${from} couldn't be given to @${them.handle}: ${r.why}`); return { later: "failed" }; }
     sentAt.set(`@${host}`, [...all, t]);
