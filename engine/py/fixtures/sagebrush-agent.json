@@ -1,0 +1,5 @@
+{
+ "//": "The reviewed sagebrush-agent release beside this file, read by web/agents/test-agents-site.mjs",
+ "version": "0.9.0",
+ "sha256": "b61d2cd65da153094bb8248ae4171aa72a832c0670dc61a3930538f2426369da"
+}

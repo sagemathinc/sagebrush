@@ -648,6 +648,20 @@ def _values(v, n, pos=None, skip=()):
     return [v]
 
 
+def _where_values(v, n, pos, skip=()):
+    """The n values of x, y where x, y is v (those of _ at the indices skip)."""
+    m = len(v) if isinstance(v, Multi) else 1
+    if m < n:
+        raise MagmaError("Expected %d values for 'where' identifiers but only computed %d value(s)" % (n, m), None, True, pos)
+    return _values(v, n, pos, skip)
+
+
+def _where_value(values, k, second):
+    """What binds a where's name k in the first round of its loop (src/magma.ts where): nothing if the call didn't
+    return that value.  The second has run the code already."""
+    return () if values[k] is _NOVAL and not second else (values[k],)
+
+
 class _Rejected(Exception):
     """A definition Magma rejects before running it, found where it is made: reported as Magma's "User error" at
     (line, col) (_report)."""
@@ -794,6 +808,16 @@ def _read_at(f, pos):
         if getattr(e, "_mpos", None) is None:
             e._mpos = pos
         raise
+
+
+def _declared_at(f, pos):
+    """The check that a name read in an arm of a select is declared, whichever arm runs (src/magma.ts selectArms).  One
+    a where around it leaves without a value (_where_value) is: Python's error for it speaks of a free variable."""
+    try:
+        _read_at(f, pos)
+    except NameError as e:
+        if "free variable" not in str(e):
+            raise
 
 
 def _capture(read, name, pos=None):
@@ -4321,16 +4345,26 @@ class MMap:
         return MMap(self.cod, self.dom, inverse_of=self)
 
 
-def _normalize_map_graph(graph, pairs, where):
-    """Normalize the two syntax forms; explicit arrow pairs take precedence."""
-    if pairs is not None:
-        graph = [tuple(pair) for pair in pairs]
-    elif graph is not None:
-        items = graph.ordered() if isinstance(graph, MSet) else list(graph)
-        if not all(isinstance(pair, MTuple) and len(pair) == 2 for pair in items):
-            raise MagmaError("argument 1 does not yield a pair or a set or sequence of pairs in the map's graph", where)
-        graph = [tuple(pair) for pair in items]
-    return graph
+def _bad_map_pair(k, where):
+    return MagmaError("argument %d does not yield a pair or a set or sequence of pairs in the map's graph" % k, where)
+
+
+def _normalize_map_graph(pairs, where):
+    """The pairs of a map's graph, and for each the number of the argument it is from: an argument x -> y is a Python
+    tuple, any other a pair <x, y>, or a set or sequence of pairs."""
+    graph, at = [], []
+    for k, item in enumerate(pairs, 1):
+        if type(item) is tuple or (isinstance(item, MTuple) and len(item) == 2):
+            items = [item]
+        elif isinstance(item, (MSet, MSeq)):
+            items = item.ordered() if isinstance(item, MSet) else list(item)
+            if not all(isinstance(pair, MTuple) and len(pair) == 2 for pair in items):
+                raise _bad_map_pair(k, where)
+        else:
+            raise _bad_map_pair(k, where)
+        graph.extend(tuple(pair) for pair in items)
+        at.extend([k] * len(items))
+    return graph, at
 
 
 def _map_graph_target(target, codomain, where):
@@ -4368,7 +4402,7 @@ def _map_graph_target(target, codomain, where):
     return _map_result(target, space, where)
 
 
-def _validate_map_graph(graph, kind, domain, codomain, where):
+def _validate_map_graph(graph, at, kind, domain, codomain, where):
     """Check duplicates, admit sources and coerce targets, then check coverage.
 
     Even identical repeated pairs are duplicates. Partial graphs skip
@@ -4383,11 +4417,10 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
     distinct()
     coerced = False
     _check_map_codomain(codomain, where)
-    bad_pair = "argument 1 does not yield a pair or a set or sequence of pairs in the map's graph"
     for index, (source, target) in enumerate(graph):
         given, source = source, _map_takes(source, domain)
         if source is _NOCOERCE:
-            raise MagmaError(bad_pair, where)
+            raise _bad_map_pair(at[index], where)
         coerced = coerced or source is not given
         try:
             target = _map_graph_target(target, codomain, where)
@@ -4396,7 +4429,7 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
         except Exception as e:
             if hasattr(e, "need_bytes") or (isinstance(e, MagmaError) and "not supported yet" in str(e)):
                 raise
-            raise MagmaError(bad_pair, where)
+            raise _bad_map_pair(at[index], where)
         graph[index] = (source, target)
     if coerced:
         # (1 and 6 are different integers, and one element of GF(5))
@@ -4415,16 +4448,17 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
             raise MagmaError("Not enough images given to constructor", where)
 
 
-def _map(kind, dom, cod, rule=None, inv=None, graph=None, pairs=None, pos=None):
+def _map(kind, dom, cod, rule=None, inv=None, pairs=None, pos=None):
     """map< A -> B | ... > (kind "map", "pmap" or "hom").  A graph gives at
     most one image for each element, and a map's (not a pmap's) gives one
     for every element of its domain, which must then be finite (Magma's
     errors, checked against Magma)."""
     where = "%s< ... >" % kind
     try:
-        graph = _normalize_map_graph(graph, pairs, where)
-        if graph is not None:
-            _validate_map_graph(graph, kind, dom, cod, where)
+        graph = None
+        if pairs is not None:
+            graph, at = _normalize_map_graph(pairs, where)
+            _validate_map_graph(graph, at, kind, dom, cod, where)
         return MMap(dom, cod, rule, inv, graph, kind == "pmap")
     except MagmaError as e:
         e.pos = e.pos or pos
@@ -9545,13 +9579,14 @@ def _elt_type(s):
         return "RngIntElt"
     if u is _QQ:
         return "FldRatElt"
-    if isinstance(s, MSeq) and not s:
+    if isinstance(s, (MSeq, MSet)) and not len(s):
         base = _vector_universe_base(u)
         if base is not None:
             return "%sElt[%s]" % (u._cat(), "FldFin" if isinstance(base, _MFinField) else _ring_cat(base))
     types = []
     seen = set()
-    for y in _iter(s):
+    # (a set's elements in no order: Magma's of vectors, groups and matrices isn't known here, and a type needs none)
+    for y in s.items if isinstance(s, MSet) else _iter(s):
         # (one element held many times, a shared inner sequence, is typed once: its type is the same each time)
         if not isinstance(y, (int, str, float, bool)):
             if id(y) in seen:
@@ -9565,6 +9600,8 @@ def _elt_type(s):
             types.append(t)
     if not types:
         return "Any"
+    # (beside [1], an empty [] is a SeqEnum[RngIntElt] too)
+    types = [t for t in types if not t.endswith("[Any]") or not any(v != t and v.startswith(t[:-4]) for v in types)]
     if len(types) == 1:
         return types[0]
     return "FldRatElt" if set(types) <= {"RngIntElt", "FldRatElt"} else "Any"
@@ -10498,6 +10535,8 @@ def _refcall(*args, **kw):
         elif any(a is _UNASSIGNED for a in args):
             # (an intrinsic given a variable without a value)
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
+        if _user_fn(prog):
+            _REFCALL[0] = None  # (the calls in a program's body are none of them this one)
         return f(*args, **kw)
     finally:
         _REFCALL[0] = old
@@ -10910,9 +10949,18 @@ def _zq_operands(name, args):
     return _zq_lift(_zq_items(list(args), "'%s'" % name))
 
 
+def _field_element(x):
+    """Whether x is an element of a field Magma mode has numbers of: none is prime or irreducible, as Magma's."""
+    return isinstance(x, (_Fraction, MReal, _MNFElt)) or _is_ff(x)
+
+
 def IsIrreducible(f):
     if isinstance(f, _MFFPoly):
         return _ffp_is_irreducible(f)
+    if isinstance(f, int) and not isinstance(f, bool):
+        return bool(_sa.is_prime(abs(f)))
+    if _field_element(f):
+        return False
     _nonzero_poly("IsIrreducible", f)
     if isinstance(f, _sp.Polynomial) and f.degree() < 1:
         # (a constant: over the integers a prime p or -p is a prime element of Z[x], so irreducible, as Magma 2.30
@@ -11667,6 +11715,15 @@ def IsPrime(n, *, Proof=None):
         n = n.gen()
     if isinstance(n, _Fraction):
         return False  # (a rational, an integral one too: as Magma, no warning)
+    if _field_element(n):
+        return False
+    if isinstance(n, (_sp.Polynomial, _MFFPoly)):
+        _nonzero_poly("IsPrime", n)
+        if isinstance(n, _MFFPoly) and n == 0:
+            raise _arg_error("IsPrime", "Argument 1 is not non-zero")
+        return IsIrreducible(n)
+    if isinstance(n, _MResElt):
+        raise MagmaError("Algorithm not possible for this type of element", "'IsPrime'", True)
     # (Magma's: -7 is prime, as 7 is)
     return _sa.is_prime(abs(n), proof=Proof)
 
@@ -11681,12 +11738,16 @@ def IsProbablePrime(n, *, Bases=None):
 
 
 def NextPrime(n, *, Proof=None):
+    if not _int(n):
+        raise _bad_types("NextPrime", (n,))
     if n < 0:
         raise _arg_error("NextPrime", "Argument 1 (%d) should be >= 0" % n)
     return _sa.next_prime(n, proof=Proof)
 
 
 def PreviousPrime(n, *, Proof=None):
+    if not _int(n):
+        raise _bad_types("PreviousPrime", (n,))
     if n < 3:
         raise _arg_error("PreviousPrime", "Argument 1 (%d) should be >= 3" % n)
     return _sa.previous_prime(n, proof=Proof)
@@ -11876,6 +11937,10 @@ def SumOfDivisors(n):
 
 
 def DivisorSigma(k, n):
+    if k < 0:
+        raise _arg_error("DivisorSigma", "Argument 1 (%d) should be >= 0" % k)
+    if n < 1:
+        raise _arg_error("DivisorSigma", "Argument 2 (%d) should be >= 1" % n)
     return _sa.sigma(n, k)
 
 
@@ -12170,6 +12235,10 @@ def Binomial(n, k):
 
 
 def Factorial(n):
+    if not _int(n):
+        raise _bad_types("Factorial", (n,))
+    if n >= 1 << 30:
+        raise _arg_error("Factorial", "Argument 1 (%d) is too large" % n)
     if n < 0:
         raise _arg_error("Factorial", "Argument 1 (%d) should be >= 0" % n)
     return _sa.factorial(n)
@@ -12539,6 +12608,7 @@ _CALL_POS_NAMES = frozenset((
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
+    "Abs DivisorSigma Floor Gamma0 IsPrime Seqint "
     "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin "
@@ -13398,25 +13468,51 @@ def Abs(x):
     _no_perm("Abs", x)
     if isinstance(x, _MADE):
         raise _bad_types("Abs", (x,))
+    if isinstance(x, _sp.Polynomial):
+        return -x if _poly_sign("Abs", x) < 0 else x
     return abs(x)
+
+
+def _poly_sign(name, f):
+    """The sign of a polynomial over the integers, its leading coefficient's."""
+    if f.parent().base_ring() != _sp.ZZ:
+        raise MagmaError("Coefficient ring of argument must be Z", "'%s'" % name, True)
+    c = f.leading_coefficient() if f else 0
+    return (c > 0) - (c < 0)
 
 
 def Sign(x):
     if isinstance(x, _MPerm):
         return x._sign()
     _no_perm("Sign", x)
+    if isinstance(x, _sp.Polynomial):
+        return _poly_sign("Sign", x)
     return (x > 0) - (x < 0)
 
 
+def _constant(name, x):
+    """x, a constant polynomial as its number (Magma's Floor(P!5) is 5; one with a variable is no argument)."""
+    if isinstance(x, _sp.Polynomial):
+        if x.degree() > 0:
+            raise _bad_types(name, (x,))
+        return x[0]
+    return x
+
+
 def Floor(x):
+    x = _constant("Floor", x)
     return _math.floor(x.frac() if isinstance(x, MReal) else x)
 
 
 def Ceiling(x):
+    x = _constant("Ceiling", x)
     return _math.ceil(x.frac() if isinstance(x, MReal) else x)
 
 
 def Round(x):
+    if isinstance(x, _sp.Polynomial):
+        # (coefficient by coefficient, in Z[x])
+        return PolynomialRing(_ZZ)([Round(c) for c in x.list()])
     f = x.frac() if isinstance(x, MReal) else _Fraction(x)
     # half away from zero
     return int(_math.floor(f + _Fraction(1, 2))) if f >= 0 else -int(_math.floor(-f + _Fraction(1, 2)))
@@ -13497,7 +13593,9 @@ def _extreme(s, f, name):
     _no_made(name, items, one=True)
     _require_order(items, name)
     m = f(items, key=_matrix_sort_key(items))
-    return _multi([m, items.index(m) + 1]) if isinstance(s, (MSeq, MRange)) else m
+    # (an indexed set has positions too)
+    placed = isinstance(s, (MSeq, MRange)) or isinstance(s, MSet) and s.kind == "indexed"
+    return _multi([m, items.index(m) + 1]) if placed else m
 
 
 def _not_made(name, x, yet=(), ok=()):
@@ -13603,6 +13701,8 @@ def _poly_valuation(f, g):
 
 
 def Valuation(n, p):
+    if isinstance(n, MReal) or isinstance(p, (MReal, _Fraction)):
+        raise _bad_types("Valuation", (n, p))
     if isinstance(n, _sp.Polynomial) and isinstance(p, _sp.Polynomial) and _zq_poly(n) and _zq_poly(p):
         return _poly_valuation(n, p)
     if isinstance(n, _sp.Polynomial) and _zq_poly(n) and not isinstance(p, _sp.Polynomial):
@@ -13811,10 +13911,14 @@ def Intseq(n, b=10, s=None):
     return MSeq(d)
 
 
-def Seqint(s, b=10):
+def Seqint(s, b=None):
+    given = (s,) if b is None else (s, b)
+    b = 10 if b is None else b
     if b < 2:
         raise MagmaError("Argument 2 (%d) should be >= 2" % b, "'Seqint'")
     s = list(s)
+    if not all(_int(d) for d in s):
+        raise _bad_types("Seqint", given)
     for i, d in enumerate(s):
         if not 0 <= d < b:
             raise _arg_error("Seqint", "Sequence digit %d should be >= 0 and < %d" % (i + 1, b))
@@ -14628,6 +14732,10 @@ def Insert(s, i, x):
 def Reverse(s):
     if isinstance(s, str):
         return s[::-1]
+    if isinstance(s, MList):
+        if _REFCALL[0] is not None:
+            raise _bad_types("Reverse", (s,))  # (Reverse(~L) takes a sequence only, as Magma's)
+        return MList(reversed(s))
     _complete(s, "Reverse", "Sequence 1 must be complete")
     t = _as_seq(s)
     t.reverse()
@@ -14657,12 +14765,21 @@ def Sort(s, f=None):
     if f is None:
         _no_made("Sort", items, one=True)
         _require_order(items, "Sort")
-        return _carry(MSeq(sorted(items, key=_matrix_sort_key(items)), _declared(s)), s)
+        items = sorted(items, key=_matrix_sort_key(items))
+        if isinstance(s, MSet):
+            return _carry(MSet(items, kind="indexed", universe=_declared(s)), s)
+        return _carry(MSeq(items, _declared(s)), s)
     import functools
     order = sorted(range(len(items)), key=functools.cmp_to_key(lambda i, j: f(items[i], items[j])))
+    if isinstance(s, MSet):
+        # (an indexed set, without the permutation, as Magma's)
+        return _carry(MSet((items[i] for i in order), kind="indexed", universe=_declared(s)), s)
     # the permutation taking positions in the result to positions in s
     # (keeping a declared universe as the default sort does, CORR-CBA-2)
-    return _multi([_carry(MSeq((items[i] for i in order), _declared(s)), s), Perm(i + 1 for i in order)])
+    done = _carry(MSeq((items[i] for i in order), _declared(s)), s)
+    if _REFCALL[0] is not None and _REFCALL[0][1] == (0,):
+        return done  # (Sort(~S, f): no permutation asked for, nothing printed)
+    return _multi([done, Perm(i + 1 for i in order)])
 
 
 def _index_of(name, s, x):
@@ -14959,6 +15076,8 @@ class MGamma0:
 
 
 def Gamma0(N):
+    if N < 1:
+        raise _arg_error("Gamma0", "Argument must be a positive integer")
     return MGamma0(N)
 
 
@@ -18128,7 +18247,7 @@ _FF_SIGS = {
     # (a polynomial over a finite field: NumberField's own message; anything else over one: Bad argument types)
     "NumberField": lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly),
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFMatSpace))) or None,
-    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
+    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1, "IsPrime": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)
     "Universe": lambda a: (len(a) == 1 and (isinstance(_fixed_universe(a[0]), (_MPairUniverse, _MFFPolyRing, _MFFMatSpace)) or
@@ -19279,9 +19398,76 @@ _ARGS_FIRST = {
 _MARKED_TAKEN = frozenset("Type Category ExtendedType ExtendedCategory ISA Parent".split())
 
 
+# What each intrinsic takes, as Magma 2.18-5 answers (lib/_magma_types.py): the letter of each type, the line of each
+# intrinsic as it is written there (read into sets, all of them take megabytes), and the answers found so far for a
+# name and its types
+_TYPE_LETTERS = {}
+_TAKES = {}
+_TAKEN = {}
+
+
+def _load_takes():
+    import _magma_types
+    _TYPE_LETTERS.update((t, chr(k + (65 if k < 26 else 71))) for k, t in enumerate(_magma_types.TYPES.split()))
+    for line in _magma_types.TAKES.strip().splitlines():
+        names, _, types = line.partition("|")
+        for name in names.split():
+            _TAKES[name] = types
+
+
+# (the classes that are one Magma type each, whatever the value)
+_ONE_TYPE = frozenset((int, bool, str, MReal, type(_qelt(1)), MSeq, MTuple, MList))
+
+
+# (intrinsics of two ring elements that Magma puts into one ring first, and names there)
+_IN_ONE_RING = frozenset("GCD Gcd GreatestCommonDivisor LCM Lcm LeastCommonMultiple XGCD Xgcd ExtendedGreatestCommonDivisor "
+                         "Modinv InverseMod Max Maximum Min Minimum Quotrem Resultant".split())
+_NUMBER_KINDS = {t: k for k, ts in enumerate(("RngIntElt", "FldRatElt", "FldReElt FldComElt FldFinElt RngIntResElt RngUPolElt "
+                                              "FldFunRatUElt FldQuadElt FldNumElt", "AlgMatElt")) for t in ts.split()}
+
+
+def _common_kind(name, args):
+    """The arguments as Magma's error names their types: Gcd(1/2, 6) is of FldRatElt, FldRatElt."""
+    if len(args) == 2 and name in _IN_ONE_RING:
+        i, j = (_NUMBER_KINDS.get(_dispatch_type(a)) for a in args)
+        if i is not None and j is not None and i != j:
+            return (args[0 if i > j else 1],) * 2
+    return args
+
+
+# (what Sort(~S) and Reverse(~S) take, by reference; the other intrinsics' calls by reference aren't checked)
+_BY_REF_TYPES = {"Sort": ("SeqEnum", "SetIndx"), "Reverse": ("SeqEnum",)}
+
+
+def _takes(name, args):
+    """Whether Magma's intrinsic `name` takes arguments of these types.  True as well where that isn't known: more than
+    two arguments, a type the table doesn't have, a name it doesn't have."""
+    if not 1 <= len(args) <= 2:
+        return True
+    key = (name, *["RngIntElt" if type(a) is int else _dispatch_type(a) for a in args])
+    known = _TAKEN.get(key)
+    if known is None:
+        if not _TAKES:
+            _load_takes()
+        letters = [_TYPE_LETTERS.get(t) for t in key[1:]]
+        line = _TAKES.get(name)
+        if line is None or None in letters:
+            known = True
+        else:
+            one, _, two = line.partition("|")
+            if len(letters) == 1:
+                known = one == "*" or letters[0] in one
+            else:
+                known = not two or any((a == "*" or letters[0] in a) and (b == "*" or letters[1] in b)
+                                       for a, _, b in (p.partition(":") for p in two.split()))
+        _TAKEN[key] = known
+    return known
+
+
 def _guarded(name, f):
     strs, bools = _STR_ARGS.get(name, ()), _BOOL_ARGS.get(name, ())
     ints = _INT_ARGS.get(name, ())
+    taken = set()  # (the classes of arguments found right before, of those in _ONE_TYPE)
 
     def intrinsic(*args, **kw):
         for a in args:
@@ -19292,6 +19478,15 @@ def _guarded(name, f):
                 continue  # the sequence's universe checks the new element
             if isinstance(a, (_MCoeffPoly, _MCoeffPolyRing, _MMRing, _MMPoly, _MMIdeal)) and name not in a._intrinsics:
                 raise MagmaError("%s of this polynomial or its ring is not supported yet" % name, "'%s'" % name)
+        by_ref = _REFCALL[0] is not None and _REFCALL[0][0] is intrinsic
+        if by_ref:
+            if name in _BY_REF_TYPES and args and _dispatch_type(args[0]) not in _BY_REF_TYPES[name]:
+                raise _bad_types(name, args, _call_pos(name))
+        elif tuple(map(type, args)) not in taken:
+            if not _takes(name, args):
+                raise _bad_types(name, _common_kind(name, args), _call_pos(name))
+            if all(type(a) in _ONE_TYPE for a in args):
+                taken.add(tuple(map(type, args)))
         pre = _ARGS_BEFORE_PARAMS.get(name)
         if pre is not None and kw:
             pre(args)  # (its argument's error first, as Magma's: ClassGroup(5 : Proof := 3))
