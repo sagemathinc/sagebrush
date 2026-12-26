@@ -18,6 +18,7 @@ import { check, until } from "../../../host/test/kit.mjs";
 import { fileCache } from "../file-cache.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
+import { spaceFilesOf } from "../../agents/page/space-view.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
 import { ENTRIES_MAX, walk } from "./host-download.ts";
 
@@ -327,6 +328,20 @@ try {
     await K.read("/keep.txt"); rmSync(join(home, "keep.txt"));
     await K.versions(["/keep.txt"]);
     ok((await K.recent("/keep.txt")) === null, "found gone on the host: not kept");
+    // (the 3D view's reads of a host's file: a refusal in the view's own words; the host away, the kept one)
+    {
+      let gone = false;
+      const S = spaceFilesOf(hostLocation({ ...conn, online: () => !gone, ensure: async () => !gone, call: (m, p, ms) => (gone ? Promise.resolve({ closed: { code: 1006, reason: "not connected" } }) : conn.call(m, p, ms)) }, { id: H.transport.keys.id, label: "test host", place: "test-host", cache })), read = (max = 1000) => S.readUpTo("/room.space.json", max).then((r) => ({ text: dec(r.content), rev: r.entry.rev, kept: !!r.kept }), (e) => e.code);
+      writeFileSync(join(home, "room.space.json"), "{}\n");
+      const one = await read(), large = await read(2);
+      ok(one.text === "{}\n" && !one.kept && large === "limit", "the 3D view's read of a host's file; one too large, as the view knows it", [one, large]);
+      gone = true;
+      const held = await read();
+      gone = false;
+      ok(held.text === "{}\n" && held.kept && held.rev === one.rev, "the host away: the space kept here, said to be that", held);
+      rmSync(join(home, "room.space.json"));
+      ok((await read()) === "missing", "deleted on the host: missing, as the view knows it", await read());
+    }
     writeFileSync(join(home, "large.txt"), "x".repeat(100_000));
     await K.read("/large.txt"); calls.length = 0;
     const again = await K.read("/large.txt");

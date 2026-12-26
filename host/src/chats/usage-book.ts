@@ -1,14 +1,16 @@
 // What the host's agents used, added up: the Usage window's numbers (usage.get, usage.rows: verbs/usage.ts), fast however
 // many conversations there are.
 //   - The logs (log.ts) are the only truth: each turn's record is its last turn_usage event (host/docs/agents.md). This is
-//     one SQLite file (usage/usage.db, WAL) beside them, a sum per conversation, half hour, agent, model, where it ran and
+//     one SQLite file (usage/usage.db, WAL) beside them, a sum per conversation, quarter hour, agent, model, where it ran and
 //     how it was paid. One that's damaged, missing, or of another version is made again from the logs.
 //   - Numbers and ids only: no title, no text, nothing of what was said.
 //   - Each event is counted once: a conversation's sums, the last event in them (`upto`) and what the turn now running
 //     has said so far (`last`; its next record replaces it) are written together. After a start what's newer in the logs
 //     is added, in slices with the host's other work between them.
+//   - A turn is all in the quarter hour of its last record, as the page has its own (web/agents/usage/data.ts): one that
+//     goes on past midnight is on the day it ended, never part of it on each.
 //   - A removed conversation's sums stay. Its log is in chats/.removed: counted from there when the file is made again.
-//   - By half hour, so that a day is one where the person is, not where the host is.
+//   - By quarter hour, so that a day is one where the person is, not where the host is: every zone's days begin on one.
 //   - A cost is what the record says (what the program reported, or what it came to by the prices of its day), else by the
 //     price table now (prices.ts). `none`: tokens of a model no price is known of; once there's a newer table, a
 //     conversation that has any is counted again.
@@ -20,8 +22,8 @@ import { MODEL_RE } from "../../../web/workspace/agent-chat/usage.ts";
 import { type Kind, SUMS, type Sums, type Use, usesOf, zero } from "../../../web/workspace/agent-chat/use-sums.ts";
 import { CHAT_ID_RE, ConversationLog, type LogEvent } from "./log.ts";
 
-export const BOOK_VERSION = 1;
-export const HALF_HOUR = 1_800_000;
+export const BOOK_VERSION = 2;
+export const QUARTER_HOUR = 900_000;
 /** the conversations given with an answer, the most used first; and the rows in a page of usage.rows */
 export const MAX_CHATS = 200, PAGE_ROWS = 2000;
 const REST_MS = 2, KEEP_MS = 30_000;
@@ -40,6 +42,7 @@ export type UsageAnswer = {
   /** conversations whose log couldn't be read: what they used isn't all in here */
   unread?: string[];
 };
+/** `half`: which quarter hour, counted from 1970 (once they were half hours) */
 type Row = { half: number } & Kind & Sums;
 
 const WORDS = ['"type":"turn_usage"', '"type":"turn_info"'];
@@ -52,12 +55,12 @@ export function dayIn(tz: string): (half: number) => string {
   const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }), had = new Map<number, string>();
   return (half) => {
     let d = had.get(half);
-    if (!d) { const p = Object.fromEntries(f.formatToParts(half * HALF_HOUR).map((x) => [x.type, x.value])); had.set(half, (d = `${p.year}-${p.month}-${p.day}`)); }
+    if (!d) { const p = Object.fromEntries(f.formatToParts(half * QUARTER_HOUR).map((x) => [x.type, x.value])); had.set(half, (d = `${p.year}-${p.month}-${p.day}`)); }
     return d;
   };
 }
 
-type Chat = { n: number; id: string; upto: number; turn: string; last: Use[]; /** what the turn read runs on, for old records */ model: string };
+type Chat = { n: number; id: string; upto: number; turn: string; /** each with where it's counted */ last: (Use & { half: number })[]; /** what the turn read runs on, for old records */ model: string };
 
 export class UsageBook {
   private db: Database | null = null;
@@ -99,7 +102,7 @@ export class UsageBook {
         })();
       }
       const rows = db.query("SELECT n, id, upto, turn, last FROM chats").all() as { n: number; id: string; upto: number; turn: string; last: string }[];
-      this.chats = new Map(rows.map((r) => [r.id, { ...r, last: JSON.parse(r.last) as Use[], model: "" }]));
+      this.chats = new Map(rows.map((r) => [r.id, { ...r, last: JSON.parse(r.last) as Chat["last"], model: "" }]));
       this.db = db;
     } catch (e) {
       try { db?.close(); } catch {}
@@ -127,15 +130,17 @@ export class UsageBook {
   /** A conversation's events counted, all or none: `at` is the last event looked at. */
   private count(id: string, events: LogEvent[], at: number, gone = false) {
     const db = this.db!, was = this.chats.get(id), c: Chat = was ? { ...was } : { n: 0, id, upto: 0, turn: "", last: [], model: "" }, add = new Map<string, Row>();
+    let moved = false;
     for (const e of events) {
       if (e.seq <= c.upto || e.method !== "turn.event") continue;
       const p = e.params as { turn_id?: unknown; agent?: unknown; event?: Record<string, any> }, turn = String(p.turn_id ?? ""), v = p.event;
       if (turn !== c.turn) { c.turn = turn; c.last = []; c.model = ""; }
       if (v?.type === "turn_info" && typeof v.model === "string" && MODEL_RE.test(v.model)) c.model = v.model;
       if (v?.type !== "turn_usage") continue;
-      const half = Math.floor((Number.isFinite(e.t) ? e.t : 0) / HALF_HOUR), next = usesOf(typeof p.agent === "string" ? p.agent.slice(0, 40) : "", v, c.model);
-      // (what the turn said before is in the sums already: only the rest of it is new)
-      for (const [list, by] of [[next, 1], [c.last, -1]] as const) for (const { agent, model, src, paid, ...x } of list) {
+      const now = Math.floor((Number.isFinite(e.t) ? e.t : 0) / QUARTER_HOUR), next = usesOf(typeof p.agent === "string" ? p.agent.slice(0, 40) : "", v, c.model).map((u) => ({ ...u, half: now }));
+      // (what the turn said before is in the sums already, where it was counted: taken out there)
+      for (const [list, by] of [[next, 1], [c.last, -1]] as const) for (const { half, agent, model, src, paid, ...x } of list) {
+        if (half !== now) moved = true;
         const key = JSON.stringify([half, agent, model, src, paid]), r = add.get(key) ?? { half, agent, model, src, paid, ...zero() };
         for (const k of SUMS) r[k] += by * x[k];
         add.set(key, r);
@@ -147,6 +152,8 @@ export class UsageBook {
       if (c.n) this.stmt("UPDATE chats SET upto = ?, turn = ?, last = ?, gone = MAX(gone, ?) WHERE n = ?").run(c.upto, c.turn, JSON.stringify(c.last), gone ? 1 : 0, c.n);
       else c.n = (this.stmt("INSERT INTO chats (id, upto, turn, last, gone, prices) VALUES (?, ?, ?, ?, ?, ?) RETURNING n").get(id, c.upto, c.turn, JSON.stringify(c.last), gone ? 1 : 0, PRICES_VERSION) as { n: number }).n;
       for (const r of add.values()) this.stmt(`INSERT INTO used VALUES (?, ?, ?, ?, ?, ?, ${SUMS.map(() => "?").join(", ")}) ON CONFLICT DO UPDATE SET ${SUMS.map((k) => `"${k}" = "${k}" + excluded."${k}"`).join(", ")}`).run(r.half, c.n, r.agent, r.model, r.src, r.paid, ...SUMS.map((k) => r[k]));
+      // (nothing is left where a turn was counted before)
+      if (moved) this.stmt(`DELETE FROM used WHERE chat = ? AND ${SUMS.map((k) => `ABS("${k}") < 1e-9`).join(" AND ")}`).run(c.n);
     })();
     this.chats.set(id, c);
   }
@@ -252,7 +259,7 @@ export class UsageBook {
   async done() { while (this.working) await this.working; }
 
   // ---- asking
-  private range(a: UsageAsk) { return [Math.floor(a.from / HALF_HOUR), Math.ceil(a.to / HALF_HOUR)] as const; }
+  private range(a: UsageAsk) { return [Math.floor(a.from / QUARTER_HOUR), Math.ceil(a.to / QUARTER_HOUR)] as const; }
   private ready(): Database { if (!this.db) throw new Error(`what was used couldn't be added up on this host: ${this.lost || "it has stopped"}`); return this.db; }
   get(a: UsageAsk): UsageAnswer {
     this.ready();
@@ -267,7 +274,7 @@ export class UsageBook {
     return {
       days: [...days.values()].map(({ day, agent, model, src, paid, ...s }) => ({ day, agent, model, src, paid, ...slim(s) })).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0)),
       chats: chats.slice(0, MAX_CHATS).map(({ chat, gone, ...s }) => ({ chat, ...(gone ? { gone: true as const } : {}), ...slim(s) })),
-      more: Math.max(0, chats.length - MAX_CHATS), first: first === null ? null : first * HALF_HOUR, ...(this.progress ? { reading: { ...this.progress } } : {}),
+      more: Math.max(0, chats.length - MAX_CHATS), first: first === null ? null : first * QUARTER_HOUR, ...(this.progress ? { reading: { ...this.progress } } : {}),
       ...(this.unread.size ? { unread: [...this.unread].slice(0, MAX_CHATS) } : {}),
     };
   }

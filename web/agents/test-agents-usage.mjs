@@ -179,6 +179,18 @@ try {
   const rows = file ? readFileSync(join(downs, file), "utf8").trim().split("\r\n") : [];
   ok("US-file", rows[0]?.startsWith("day,place,chat,title,agent,model") && Math.abs(rows.slice(1).reduce((s, r) => s + Number(r.split(",").at(-2)), 0) - total) < 0.01 && rows.some((r) => r.includes(",Here and free,")) && rows.some((r) => r.includes(",lab box,")), "…each day, chat and model, coming to the same", [rows.length, rows[1], total]);
 
+  // (another computer of the same name: a chat's title is still found)
+  const called = (from, to) => ev(`(() => { for (const k of Object.keys(localStorage)) if (localStorage[k].includes(${J(H2.transport.keys.id)}) && localStorage[k].includes(${J(`"${from}"`)})) { const l = JSON.parse(localStorage[k]); for (const r of l) if (r.id === ${J(H2.transport.keys.id)}) r.name = ${J(to)}; localStorage[k] = JSON.stringify(l); return true; } return false; })()`);
+  const named = await called("old mac", "lab box");
+  await press("range today"); await big("/\\$/"); await press("range 7"); await big("/\\$/");
+  const both = await seen(`[...document.querySelectorAll("${D} .use-place option")].filter((x) => x.innerText === "lab box").length === 2`);
+  for (const f of readdirSync(downs)) rmSync(join(downs, f));
+  await press("csv");
+  let file2; for (let i = 0; i < 100 && !file2; i++) { file2 = readdirSync(downs).find((f) => f.endsWith(".csv")); await sleep(50); }
+  const its = file2 ? readFileSync(join(downs, file2), "utf8").split("\r\n").filter((r) => r.includes(",lab box,chata")) : [];
+  ok("US-file-names", named && both && its.length > 0 && its.every((r) => r.includes(TITLES[0])), "two computers of one name: the file has the chats' titles all the same", [named, both, its.slice(0, 2)]);
+  await called("lab box", "old mac"); await press("range today"); await big("/\\$/"); await press("range 7"); await big("/\\$/");
+
   // ---- a phone
   await size(390, 800, true); await sleep(300);
   await shot("usage-phone");

@@ -86,17 +86,18 @@ export function openUsage(o: UsageOptions) {
     forget() { gen++; clearTimeout(again); places = new Map(); mine = null; },
     places: (): Place[] => [...places.values(), { id: HERE, name: "This browser", asking: false, ...(mine ? { answer: mine } : {}) }],
     /** Every row of the places given, for a file; and those it couldn't have. */
-    async rows(ids: string[]): Promise<{ rows: (Row & { place: string })[]; not: string[] }> {
-      const s = stretch(range), rows: (Row & { place: string })[] = [], not: string[] = [];
+    async rows(ids: string[]): Promise<{ rows: (Row & { place: string; placeId: string })[]; not: string[] }> {
+      // (two computers may have one name)
+      const s = stretch(range), rows: (Row & { place: string; placeId: string })[] = [], not: string[] = [];
       for (const p of this.places().filter((x) => ids.includes(x.id))) {
-        if (p.id === HERE) { rows.push(...mineOf(o.mine(), s.from, s.to).rows.map((r) => ({ ...r, place: p.name }))); continue; }
+        if (p.id === HERE) { rows.push(...mineOf(o.mine(), s.from, s.to).rows.map((r) => ({ ...r, place: p.name, placeId: p.id }))); continue; }
         const its: Row[] = [];
         for (let at: number | null = 0; at !== null;) {
           const a: Awaited<ReturnType<typeof call<{ rows: Row[]; next: number | null }>>> = await call(p.id, "usage.rows", { ...s, tz, at }, 30_000);
           if (!("ok" in a)) { not.push(p.name); its.length = 0; break; }
           its.push(...a.ok.rows); at = a.ok.next;
         }
-        rows.push(...its.map((r) => ({ ...r, place: p.name })));
+        rows.push(...its.map((r) => ({ ...r, place: p.name, placeId: p.id })));
       }
       return { rows, not };
     },

@@ -6,7 +6,7 @@ import { PRICE_PAGES } from "../../workspace/agent-chat/prices";
 import { modelWords, usdWords } from "../../workspace/agent-chat/use-box";
 import { SUMS, type Sums, zero } from "../../workspace/agent-chat/use-sums";
 import { el, type Kid, makeWindow, plural, type Props } from "../window/window";
-import { add, bars, csv, dayAt, dayOf, HERE, type Range, stretch, summed, ticks, tokens, type Usage } from "./data";
+import { add, bars, csv, dayAt, dayOf, type Range, stretch, summed, ticks, tokens, type Usage } from "./data";
 import css from "./usage.css" with { type: "text" };
 
 export type ViewOptions = {
@@ -44,9 +44,9 @@ export function mountUsage(o: ViewOptions): View {
     if (!win.shown) return;
     if (!rows.length) { said = not.length ? `Nothing to download: no answer from ${not.join(", ")}.` : "Nothing was used then."; return win.draw(); }
     rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-    const ids = new Map(usage.places().map((p) => [p.name, p.id])), name = `usage-${usage.range === "all" ? "" : `${dayOf(from)}-to-`}${dayOf(Date.now())}.csv`;
+    const name = `usage-${usage.range === "all" ? "" : `${dayOf(from)}-to-`}${dayOf(Date.now())}.csv`;
     const text = csv(["day", "place", "chat", "title", "agent", "model", "ran on", "paid by", "new input", "read from cache", "written to cache", "of that for an hour", "output", "of that thinking", "US dollars through the API", "tokens with no known price"],
-      rows.map((r) => [r.day, r.place, r.chat, o.title(ids.get(r.place) ?? HERE, r.chat) ?? "", r.agent, r.model, r.src, r.paid, r.input ?? 0, r.read ?? 0, r.write ?? 0, r.write1h ?? 0, r.output ?? 0, r.thinking ?? 0, Math.round((r.usd ?? 0) * 1e6) / 1e6, r.none ?? 0]));
+      rows.map((r) => [r.day, r.place, r.chat, o.title(r.placeId, r.chat) ?? "", r.agent, r.model, r.src, r.paid, r.input ?? 0, r.read ?? 0, r.write ?? 0, r.write1h ?? 0, r.output ?? 0, r.thinking ?? 0, Math.round((r.usd ?? 0) * 1e6) / 1e6, r.none ?? 0]));
     const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
     el("a", "", { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
