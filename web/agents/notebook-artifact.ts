@@ -14,6 +14,7 @@ import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
 import { type DownloadFile, type Whole, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
+import { cellMark } from "./page/bookmark-files";
 
 // (stores.js's FENCE, the workspace's record in the notebooks store; test-agents-artifacts checks they're equal)
 export const FENCE = "__sagebrush-workspace__";
@@ -809,7 +810,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     };
     // (reactive in the next UI, as the notebook page and the prototype's pane are: a person's Run reruns what depends on
     //  what it changed; an agent's edit still runs nothing (applyEdits, run: false))
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, cantRun: (m: string) => !!cantRun(m) }));
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, cellButton: cellMark, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, cantRun: (m: string) => !!cantRun(m) }));
     // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)
     if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneRunAll = () => comp.runAllGesture();
 

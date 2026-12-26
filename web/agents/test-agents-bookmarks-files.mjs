@@ -13,6 +13,9 @@ await rig("agents-bookmarks-files", async (K) => {
   mkdirSync(join(home, "teaching"));
   writeFileSync(join(home, "teaching", "backups.md"), "# Backups\n\nNightly to the second disk, weekly off site.\n");
   copyFileSync(new URL("../../examples/board/calculus/gallery-calculus.board.json", import.meta.url).pathname, join(home, "relay.board.json"));
+  const nb = (cells) => JSON.stringify({ cells: cells.map(([id, source, type = "code"]) => ({ cell_type: type, id, metadata: {}, source, ...(type === "code" ? { outputs: [], execution_count: null } : {}) })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  const cells = [["intro", "# Fourier", "markdown"], ...Array.from({ length: 30 }, (_, i) => [`c${i}`, `x${i} = ${i}`]), ["peak", "N = 25\nplot(partial(N))"]];
+  writeFileSync(join(home, "fourier.ipynb"), nb(cells));
   const sums = K.chat(H1, "Partial sums");
   H1.chats.send(sums, { id: "u1", text: "hello" });
   await K.pair(H1); await K.pair(K.H2); await K.open(); await K.press(K.row(sums)); await P.until(`!!document.querySelector("#log .turn")`, 20_000);
@@ -51,4 +54,25 @@ await rig("agents-bookmarks-files", async (K) => {
   ok(await seen(`${LIST}.some((x) => /^copies\\.md .*it isn't there any more/.test(x))`, 15_000), "deleted, it says so, and its lines are there", await list());
   await K.press("#marks-page .k-e:nth-child(2) .k-go");
   ok(await seen(`/isn't there any more/.test(document.querySelector("#toast").innerText) && document.body.classList.contains("marks-on")`, 3000), "…and why, as it's pressed");
+
+  // ---- a notebook's cell
+  await K.press("#threads .thread.on"); await open("/fourier.ipynb");
+  const cell = (id) => `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .cell")].find((e) => e.cell?.id === ${js(id)})`;
+  ok(await seen(`!!${cell("peak")}?.querySelector(".head > .mark-cell")`, 20_000), "a cell's toolbar has the icon");
+  const vis = (id) => P.ev(`getComputedStyle(${cell(id)}.querySelector(".mark-cell")).visibility`);
+  await P.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+  await P.ev(`(${cell("peak")}.querySelector(".mark-cell").click(), true)`);
+  ok(await until(() => marks().some((m) => m.kind === "cell" && m.to === "cell:peak lite:/fourier.ipynb" && m.lines === "N = 25\nplot(partial(N))"), 15_000), "one press bookmarks the cell: its code, and which it is", marks().filter((m) => m.kind === "cell"));
+  await P.ev(`(document.querySelector("#artifacts .pane-host:not([hidden])").scrollTop = 0, true)`);
+  ok((await vis("peak")) === "visible" && (await vis("c12")) === "hidden", "it stays in sight there", [await vis("peak"), await vis("c12")]);
+  await P.ev(`(${cell("peak")}.scrollIntoView({ block: "center" }), true)`); await K.shot("cell");
+  await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
+  // (put elsewhere in the notebook meanwhile)
+  writeFileSync(join(home, "fourier.ipynb"), nb([cells[0], cells.at(-1), ...cells.slice(1, -1)]));
+  await K.press(ROW); await seen(`${LIST}.length === 3`); await K.shot("cells-list"); await K.press("#marks-page .k-e:nth-child(1) .k-go");
+  ok(await seen(`(() => { const e = ${cell("peak")}; if (!e?.classList.contains("msg-here")) return false; const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`, 20_000), "a press opens the notebook at the cell, wherever it is by then, and marks it");
+  await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
+  writeFileSync(join(home, "fourier.ipynb"), nb(cells.slice(0, -1)));
+  await K.press(ROW); await seen(`${LIST}.length === 3`); await K.press("#marks-page .k-e:nth-child(1) .k-go");
+  ok(await seen(`/That cell isn't in the notebook any more/.test(document.querySelector("#toast").innerText)`, 20_000), "deleted from it: said");
 });

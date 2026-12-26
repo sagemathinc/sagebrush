@@ -71,14 +71,14 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
   };
   function entry(m: Mark, n: Now, names: Map<string, string>): HTMLElement {
     const k = KINDS.find(([x]) => x === m.kind), title = n.title || m.title, where = n.where ?? m.where, said = m.kind === "message" || m.kind === "cell";
-    const words = said ? m.lines || "(no words)" : title || m.lines || m.to, under: Kid[] = [];
+    const words = said ? m.lines || (m.kind === "cell" ? "(an empty cell)" : "(no words)") : title || m.lines || m.to, under: Kid[] = [];
     const add = (...x: Kid[]) => { if (under.length) under.push(" · "); under.push(...x); };
     if (m.kind === "message") add(el("b", "", {}, m.who ?? "Message"), title ? ` in ${title}` : ""); else if (m.kind === "chat") add(`Chat with ${m.who ?? "an agent"}`); else if (said && title) add(el("b", "", {}, title));
     if (where) add(where);
     if (m.project && names.has(m.project)) add(names.get(m.project)!);
     if (n.gone ?? n.off) add(n.gone ?? n.off);
     add(el("time", "", { dateTime: new Date(m.at).toISOString(), title: new Date(m.at).toLocaleString() }, ago(m.at)));
-    const go = el("button", "k-go", { type: "button", "data-to": m.to }, icon(m.kind === "file" ? fileIcon(title ?? "") : k?.[2] ?? "bookmark"), el("span", "k-x", {}, el("span", m.kind === "cell" ? "k-w k-code" : "k-w", { dir: "auto" }, words), !said && !!title && !!m.lines && el("span", "k-l", { dir: "auto" }, m.lines.replace(/\s+/g, " ")), el("span", "k-s", { dir: "auto" }, ...under)));
+    const go = el("button", "k-go", { type: "button", "data-to": m.to }, icon(m.kind === "file" ? fileIcon(title ?? "") : k?.[2] ?? "bookmark"), el("span", "k-x", {}, el("span", m.kind === "cell" ? "k-w k-code" : "k-w", { dir: "auto" }, words), !said && !!title && !!m.lines && el("span", "k-l", { dir: "auto" }, m.lines.replace(/\s+/g, " ")), el("span", "k-s", { dir: "auto" }, ...under)), !!m.pic && el("img", "k-pic", { src: m.pic, alt: "" }));
     go.onclick = () => o.go(m);
     const b = el("button", "mark-b", { type: "button", "aria-label": "Bookmark", "data-mark": m.to }, icon("bookmark"));
     const say = () => { const is = on.has(m.to); b.setAttribute("aria-pressed", String(is)); b.title = is ? "Remove the bookmark" : "Bookmark"; };
@@ -100,7 +100,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     const at = document.activeElement as HTMLElement | null, had = at && list.contains(at) ? (["to", "mark"] as const).map((k) => [k, at.dataset[k]] as const).find(([, v]) => v) : undefined;
     const narrowed = q || kind.value || project.value;
     list.replaceChildren(...its.slice(0, most).map(({ m, n }) => entry(m, n, names)));
-    if (!its.length) list.append(el("p", "k-none", {}, narrowed ? "No bookmark fits that." : "Nothing yet. Press the bookmark icon at a message, or at the top of a chat, a file or a whiteboard, and it's here."));
+    if (!its.length) list.append(el("p", "k-none", {}, narrowed ? "No bookmark fits that." : "Nothing yet. Press the bookmark icon at a message or a notebook's cell, or at the top of a chat, a file or a whiteboard, and it's here."));
     if (its.length > most) { const b = el("button", "k-more", { type: "button" }, `Show more (${its.length - most})`); b.onclick = () => { most += SHOWN; draw(); }; list.append(b); }
     says.textContent = narrowed ? `${its.length} ${its.length === 1 ? "bookmark" : "bookmarks"}` : "";
     if (had) [...list.querySelectorAll<HTMLElement>(`[data-${had[0]}]`)].find((e) => e.dataset[had[0]] === had[1])?.focus({ preventScroll: true });

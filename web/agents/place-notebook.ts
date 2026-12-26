@@ -17,6 +17,7 @@ import { historyOf, notebookChrome, notebookModule } from "./notebook-chrome";
 import { type DownloadFile, wholeNotebook } from "./notebook-whole";
 import { mergeNotebookText } from "./notebook-merge";
 import { analyzer, reactiveHere } from "./nb-analyzer";
+import { cellMark } from "./page/bookmark-files";
 import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopsThere, stopThere, takeBack, textMark, type HostPlace, type Run, type Taken } from "./page/host-kernel";
 
 const SITE = new URL("../", import.meta.url);
@@ -484,7 +485,7 @@ export function mountPlaceNotebook(o: {
       if (l.has("")) { void comp.runAll({ seen }); return; }
       for (const c of comp.cells()) if (l.has(c.id)) void comp.run(c, { seen });
     };
-    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { pressedNow(ids, seen); for (const id of ids ?? [""]) early?.add(id); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    made = mod.createNotebook(nbRoot, { kernel: k, cellButton: cellMark, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { pressedNow(ids, seen); for (const id of ids ?? [""]) early?.add(id); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { made.destroy?.(); return; }
     // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
     //  is started by opening a notebook. What it ran already isn't run again for a cell that uses it, if it would run the

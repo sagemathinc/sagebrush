@@ -23,6 +23,7 @@ body.side-hidden #marks-page .k-side { display: inline-grid; }
 #marks-page .k-code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; background: #f4f2ec; border: solid #f4f2ec; border-width: 6px 9px; border-radius: 6px; }
 #marks-page .k-s { display: block; font-size: 12.5px; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
 #marks-page .k-s b { font-weight: 600; color: var(--ink); }
+#marks-page .k-pic { flex: none; align-self: flex-start; max-width: 104px; max-height: 62px; border-radius: 4px; background: #fff; }
 #marks-page .k-gone .k-w { opacity: .6; }
 #marks-page .k-e > .mark-b { margin-top: 7px; }
 #marks-page .k-none { color: var(--muted); padding: 22px 10px; margin: 0; }

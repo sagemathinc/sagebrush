@@ -1,7 +1,8 @@
-// The Agents page's next UI: bookmarks of files, notebooks and whiteboards (design/bookmarks.md): the icon in the head of
+// The Agents page's next UI: bookmarks of files, notebooks and whiteboards, and of a notebook's cells (design/bookmarks.md): the icon in the head of
 // the pane that shows one, what is kept of it (its name, its first lines, where it is), whether it's still there, and
 // opening it. It's kept by its address (web/workspace/address.ts: `lite:~/notes.md`), so one bookmark is of one file
 // whichever chat it was opened beside; a file renamed or moved in Sagebrush takes its bookmark along.
+//   - A cell's is `cell:<its id>` and the notebook's address: it's found by its id, wherever it is in the notebook by then.
 //   - This browser's own files are another's `browser:/…` too: unless they are the person's My files, the same in all of
 //     their browsers, the address has which browser it is before it.
 import type { Artifact } from "../../workspace/agent-chat/events";
@@ -14,14 +15,15 @@ import { markButton, marksChanged } from "./bookmark-button";
 import { globalNow } from "./global";
 import { hooks } from "./hooks";
 import { hereName, onMyFiles } from "./my-files";
-import { shownHost } from "./pane";
+import { fileOf, shownHost } from "./pane";
 import { PROJECT_TAG } from "../project-names";
 import { fileMode } from "./home";
 import { current } from "./session";
-import { hostAgents } from "./state";
+import { hostAgents, hosts } from "./state";
+import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
 
-const KINDS = new Set(["file", "board"]), OWN = /^in-([A-Za-z0-9_-]{4,64})\/(.*)$/s;
+const KINDS = new Set(["file", "board", "cell"]), CELL = /^cell:([A-Za-z0-9_-]{1,64}) (.*)$/s, OWN = /^in-([A-Za-z0-9_-]{4,64})\/(.*)$/s;
 export const isFile = (m: Pick<Thing, "kind">) => KINDS.has(m.kind);
 /** An address as it's kept; null: not known yet which browser this is. */
 function kept(text: string): string | null {
@@ -29,9 +31,9 @@ function kept(text: string): string | null {
   const me = globalNow()?.copy.me;
   return me ? `in-${me}/${text}` : null;
 }
-/** The address here of one that's kept; null: another browser's own file. */
-function here(to: string): string | null {
-  const m = OWN.exec(to);
+/** The address here of one that's kept, a cell's notebook's; null: another browser's own file. */
+function here(of: string): string | null {
+  const to = CELL.exec(of)?.[2] ?? of, m = OWN.exec(to);
   return !m ? to : m[1] === globalNow()?.copy.me ? m[2] : null;
 }
 const locOf = (place: string | undefined) => locations().find((l) => l.id === (place ?? "browser"));
@@ -72,6 +74,66 @@ export function fileMark(a: Artifact): HTMLButtonElement | null {
   return b;
 }
 
+// ---- a notebook's cell
+/** (the notebook's own: web/notebook/notebook.js) */
+type Cell = { id: string; el: HTMLElement; type: string; ta: HTMLTextAreaElement; out: HTMLElement };
+const notebookOf = (cell: Cell) => { for (const [k, h] of hosts) if (h.el.contains(cell.el)) return fileOf(k); return null; };
+const PIC_W = 208, PIC_H = 124, PIC_MAX = 8 * 1024;
+/** A small picture of a cell's plot, where this page may read it (a host's outputs are drawn where it can't). */
+function picOf(cell: Cell): string | undefined {
+  for (const x of cell.out.querySelectorAll<HTMLImageElement | HTMLCanvasElement>("img, canvas")) {
+    const [w, h] = x instanceof HTMLImageElement ? [x.naturalWidth, x.naturalHeight] : [x.width, x.height];
+    if (w < 60 || h < 40) continue;
+    const c = document.createElement("canvas"), by = Math.min(PIC_W / w, PIC_H / h, 1);
+    c.width = Math.round(w * by); c.height = Math.round(h * by);
+    try {
+      c.getContext("2d")!.drawImage(x, 0, 0, c.width, c.height);
+      for (const q of [0.8, 0.5]) { const s = c.toDataURL("image/webp", q); if (s.length <= PIC_MAX && s.startsWith("data:image/")) return s; }
+    } catch {}
+  }
+}
+let soon = 0;
+/** The icon in a cell's toolbar. */
+export function cellMark(cell: Cell): HTMLButtonElement | null {
+  if (!uiNext()) return null;
+  const to = () => { const f = notebookOf(cell), at = f && fileTo(f.place, f.path); return at ? `cell:${cell.id} ${at}` : null; };
+  const b = markButton({
+    key: to,
+    thing() {
+      const f = notebookOf(cell), t = f && fileThing(f.place, f.path), at = to();
+      return t && at ? { ...t, kind: "cell", to: at, lines: cell.ta.value, pic: picOf(cell) } : null;
+    },
+  }, "mark-cell");
+  // (made before the notebook is in the page: which file it's of is known then)
+  if (!soon) soon = window.setTimeout(() => { soon = 0; marksChanged(); }, 50);
+  return b;
+}
+/** The cell shown, once its notebook is, and marked for a moment. */
+async function toCell(id: string) {
+  const cells = () => [...(shownHost()?.el.querySelectorAll<HTMLElement & { cell?: Cell }>(".cell") ?? [])];
+  let done = false;
+  const stop = () => { done = true; }, TYPES = ["pointerdown", "wheel", "keydown"];
+  for (const t of TYPES) addEventListener(t, stop, { capture: true, passive: true, once: true });
+  let marked: HTMLElement | null = null, since = 0, none = 0;
+  for (const t0 = Date.now(); !done && Date.now() - t0 < 20_000 && !(since && Date.now() - since > 2200); await new Promise((r) => setTimeout(r, 60))) {
+    const l = cells(), at = l.find((e) => e.cell?.id === id);
+    if (at) {
+      since ||= Date.now(); none = 0;
+      // (kept in view for a moment: the notebook goes back to where it was last left, and what's above it is still drawn)
+      const r = at.getBoundingClientRect(), box = shownHost()!.el.getBoundingClientRect();
+      if (r.top < box.top || (r.bottom > box.bottom && r.top > box.top + 60)) at.scrollIntoView({ block: r.height < box.height * 0.8 ? "center" : "start" });
+      if (at !== marked) { marked?.classList.remove("msg-here"); (marked = at).classList.add("msg-here"); at.focus({ preventScroll: true }); }
+      continue;
+    }
+    // (all its cells are drawn at once: none with that id a while after is none; nor one that goes as the notebook, shown
+    //  as it was last seen here, is read again)
+    if (l.length > 1 || l[0]?.cell?.ta.value) none ||= Date.now();
+    if (none && Date.now() - none > (since ? 600 : 2000)) { toast("That cell isn't in the notebook any more.", 5000); break; }
+  }
+  marked?.classList.remove("msg-here");
+  for (const t of TYPES) removeEventListener(t, stop, true);
+}
+
 // ---- what is known of one now
 /** The files looked for and not found, by address: asked as the bookmarks are opened. */
 let missing = new Set<string>();
@@ -103,7 +165,10 @@ export function fileNow(m: Mark): Now {
   if (missing.has(m.to)) return { gone: "it isn't there any more", why: `${r.shown} isn't there any more: it was deleted, or renamed outside Sagebrush. ${words}` };
   return r.loc.status() === "online" ? {} : { off: `${r.loc.label} is ${r.loc.status() === "locked" ? "locked" : "off"}` };
 }
-export const openFile = (m: Mark) => { const at = here(m.to); if (at !== null) void openAddress(at); };
+export function openFile(m: Mark) {
+  const at = here(m.to), cell = CELL.exec(m.to)?.[1];
+  if (at !== null) void openAddress(at).then(() => { if (cell) void toCell(cell); });
+}
 
 if (typeof window !== "undefined" && uiNext()) {
   // (a file or a folder renamed or moved here: the bookmarks of it, and of what's in it, go along)
@@ -115,7 +180,8 @@ if (typeof window !== "undefined" && uiNext()) {
       try { r = at && resolve(at); } catch {}
       if (!r || r.loc.id !== from.place || !(r.path === from.path || r.path.startsWith(from.path + "/"))) continue;
       const path = to.path + r.path.slice(from.path.length), next = fileThing(to.place, path);
-      if (next && next.to !== m.to) void p!.marks.move(m.to, { ...m, kind: next.kind, to: next.to, title: next.title, where: next.where }).then(marksChanged);
+      const cell = CELL.exec(m.to)?.[1], now = next && (cell ? `cell:${cell} ${next.to}` : next.to);
+      if (next && now && now !== m.to) void p!.marks.move(m.to, { ...m, kind: cell ? m.kind : next.kind, to: now, title: next.title, where: next.where }).then(marksChanged);
     }
   });
   onMyFiles(marksChanged);
