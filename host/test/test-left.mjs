@@ -68,6 +68,28 @@ const alive = (p) => startedAt(p) !== null;
   }
   for (const p of [b, z]) try { process.kill(-p.pid, "SIGKILL"); } catch {}
 }
+// ================= Stop, on a computer where the list of processes can't always be read (here: no more files can be opened)
+if (linux) {
+  const code = join(home, "full.mjs"), left = JSON.stringify(new URL("../src/agents/left.ts", import.meta.url).pathname);
+  writeFileSync(code, `import { spawn } from "node:child_process"; import { closeSync, openSync, readFileSync } from "node:fs"; import { commandsNow, holdCommands } from ${left};
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), open = [], fill = () => { try { for (;;) open.push(openSync("/dev/null", "r")); } catch {} }, free = () => { for (const f of open.splice(0)) closeSync(f); };
+    const state = (p) => { try { const s = readFileSync("/proc/" + p + "/stat", "utf8"); return s.slice(s.lastIndexOf(")") + 2)[0]; } catch { return "gone"; } };
+    // (a program with one command, in a session of its own)
+    const program = spawn("sh", ["-c", "setsid sleep 60 & echo $!; wait"], { stdio: ["ignore", "pipe", "inherit"] }), command = Number(await new Promise((r) => program.stdout.once("data", (b) => r(String(b))))); await wait(200);
+    try {
+      const before = commandsNow(program.pid); fill(); const full = commandsNow(program.pid), n = open.length; free();
+      holdCommands(program.pid, full)(); await wait(100);
+      const early = state(command), kill = process.kill.bind(process);
+      // (the list can be read once more, till the command is held)
+      process.kill = (p, s) => { const r = kill(p, s); if (s === "SIGSTOP") fill(); return r; };
+      const end = holdCommands(program.pid, new Map()); end(); free(); process.kill = kill; await wait(100);
+      console.log(JSON.stringify({ knew: before?.has(command), n, full, early, late: state(command) }));
+    } finally { free(); for (const p of [command, program.pid]) if (p > 1) try { process.kill(p, "SIGKILL"); } catch {} }`);
+  const r = spawnSync("sh", ["-c", `ulimit -n 200; exec "$0" "$1"`, process.execPath, code], { encoding: "utf8", timeout: 30_000 });
+  let x = {}; try { x = JSON.parse(r.stdout); } catch {}
+  ok(x.knew && x.n > 0 && x.full === null && x.early === "S", "what ran as a turn began couldn't be read: it isn't taken for nothing, and its Stop ends no command", x.early ? x : r.stderr);
+  ok(["gone", "Z"].includes(x.late), "the list can't be read again after a command was held: it's ended all the same, never left standing", x.late);
+}
 {
   // (the host's own start, by a command of an agent that was left: it ends that agent, not itself)
   const dir = join(home, "programs-own"), said = join(home, "own"); mkdirSync(dir);

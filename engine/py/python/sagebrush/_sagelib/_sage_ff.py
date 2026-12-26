@@ -2043,13 +2043,14 @@ def _mod_int_str(x):
 _DEC_EXP_MAX = 10**6
 
 
-def _eval_str(x, name, gen, const, names=None, decimals=False):
+def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
     review's R2-POL-F4).  A small tokenizer of its own: the browser runtime
     has no tokenize module (Astra's review).  `names` adds other names (the
-    base field's generator); `name` wins over them when they share one."""
+    base field's generator); `name` wins over them when they share one.
+    With `modn` the values are _ModnTerm's, exponents too."""
     src = x.replace("^", "**")
     toks = []  # (kind, text): "num", "name", "op", "sp"
     k = 0
@@ -2250,6 +2251,8 @@ def _eval_str(x, name, gen, const, names=None, decimals=False):
 
     env = dict(names or {})
     env.update({name: gen, "__c": const, "__q": lit, "__r": rat, "__p": power, "__builtins__": {}})
+    if modn:
+        env.update({"__r": lambda t: const(lit(t)), "__p": lambda b, e: b ** e})
     r = eval("".join(out), env)
     if type(r).__name__ == "FractionFieldElement":
         # (an exact quotient is the polynomial, as Sage reads it:
@@ -2260,6 +2263,196 @@ def _eval_str(x, name, gen, const, names=None, decimals=False):
             raise TypeError("unable to convert %r: not a polynomial" % (x,))
         return r._num if den == 1 else r._num * (1 / den[0])
     return r
+
+
+class _ModnTerm:
+    """A value met while a string is read over Zmod(n), n composite, where
+    polynomials have no fractions: an integer (an int), a quotient of integers
+    (a Fraction, also when it is whole) or a polynomial over Zmod(n).
+
+    As in Sage, a polynomial takes an integer beside it but no quotient, and
+    is divided only by an integer invertible modulo n::
+
+        sage: R = Zmod(8)['s']; R('s/3'), R('4/2'), R('1/2 + 1/2'), R('3^-1'), R('(s + 1)^(4/2)/3')
+        (3*s, 2, 1, 3, 3*s^2 + 6*s + 3)
+        sage: for t in ('s + 1/3', '4/2*s', 's/s', '2*s/2', 's/2 - s/2', '1/2', '2^(4/2)*s', 'None'):
+        ....:     try: R(t)
+        ....:     except (TypeError, ZeroDivisionError) as e: print(type(e).__name__)
+        TypeError
+        TypeError
+        TypeError
+        ZeroDivisionError
+        ZeroDivisionError
+        ZeroDivisionError
+        TypeError
+        TypeError
+    """
+
+    __slots__ = ("_R", "_v")
+    _exact = False  # (_ModnExact: numbers are not taken modulo n)
+
+    def __init__(self, R, v):
+        self._R, self._v = R, v
+
+    def _pair(self, o):
+        if not isinstance(o, _ModnTerm):
+            raise TypeError("no operation of a polynomial with %r" % (o,))
+        a, b = self._v, o._v
+        if isinstance(a, (int, _F)) and isinstance(b, (int, _F)):
+            return a, b
+        if isinstance(a, _F) or isinstance(b, _F):
+            raise TypeError("no common parent for a rational number and an element of %r" % (self._R,))
+        return self._R(a), self._R(b)
+
+    def __add__(self, o):
+        a, b = self._pair(o)
+        return type(self)(self._R, a + b)
+
+    def __sub__(self, o):
+        a, b = self._pair(o)
+        return type(self)(self._R, a - b)
+
+    def __mul__(self, o):
+        a, b = self._pair(o)
+        return type(self)(self._R, a * b)
+
+    def __truediv__(self, o):
+        a, b = self._pair(o)
+        if isinstance(a, (int, _F)):
+            return type(self)(self._R, _F(a) / b)
+        if not isinstance(o._v, int):
+            raise TypeError("%r has no fraction field" % (self._R,))
+        return type(self)(self._R, a * self._R._base(_F(1, o._v)))
+
+    def __floordiv__(self, o):
+        raise SyntaxError("unable to read // or % in a polynomial")
+
+    __mod__ = __floordiv__
+
+    def __neg__(self):
+        return type(self)(self._R, -self._v)
+
+    def __pos__(self):
+        return self
+
+    def __eq__(self, o):
+        if isinstance(o, _ModnTerm) and isinstance(self._v, (int, _F)) != isinstance(o._v, (int, _F)) and (
+                isinstance(self._v, _F) or isinstance(o._v, _F)):
+            return False  # (a quotient of integers is no polynomial)
+        a, b = self._pair(o)
+        return a == b
+
+    __hash__ = None
+
+    def __lt__(self, o):
+        a, b = self._pair(o)
+        return a < b
+
+    def __le__(self, o):
+        a, b = self._pair(o)
+        return a <= b
+
+    def __gt__(self, o):
+        a, b = self._pair(o)
+        return a > b
+
+    def __ge__(self, o):
+        a, b = self._pair(o)
+        return a >= b
+
+    def __pow__(self, e):
+        a, R = self._v, self._R
+        n = e._v if isinstance(e, _ModnTerm) else None
+        if not isinstance(n, (int, _F)):
+            raise TypeError("the exponent of a power must be a number")
+        k = int(n) if n == int(n) else None
+        if not isinstance(a, (int, _F)):
+            small = R._base._n.bit_length() <= 64
+            if k is not None and -1 << 63 <= k < 0 and not a and small:
+                return self  # (as Sage: 0^-1 is 0 there)
+            if k is not None and k < -1 << 63 and a.degree() <= 0 and small:
+                # (past a machine integer Sage inverts a constant, and finds no inverse of 0)
+                return type(self)(R, R(R._base(_F(1, int(a[0].lift()) if a else 0)) ** -k))
+            if k is None or k < 0:
+                raise TypeError("no power %s of a polynomial over %r" % (n, R._base))
+            return type(self)(R, a ** k)
+        if k is None:
+            # (an exact root, or none: 4^(1/2) is 2)
+            q = _sa().QQ(a)
+            if q < 0:
+                raise TypeError("%s has no exact power %s" % (a, n))
+            try:
+                a, k = _F(q.nth_root(n.denominator)), n.numerator
+            except ValueError:
+                raise TypeError("%s has no exact power %s" % (a, n)) from None
+        if a == 0 and k < 0:
+            raise ZeroDivisionError("rational division by zero")
+        a = _F(a) if k < 0 or isinstance(n, _F) else a
+        bits = abs(k) * max(int(a.numerator).bit_length(), int(a.denominator).bit_length())
+        if self._exact and bits > 1 << 28 and abs(a) != 1:
+            import _memguard
+            raise _memguard.memory_guard("Comparing the power %s^%s exactly" % (str(a)[:20], str(k)[:20]), bits // 8, 1 << 25,
+                                         "a number in a comparison", fixed=True)
+        if not self._exact and bits > 1 << 22 and abs(a) != 1:
+            # (too large to write out: its residue, which divides nothing)
+            return type(self)(R, R(R._base(_F(1) / a if k < 0 else a) ** abs(k)))
+        return type(self)(R, a ** k)
+
+
+class _ModnExact(_ModnTerm):
+    """A value on one side of a comparison: its numbers stay exact (examples: _comparison_modn)."""
+
+    __slots__ = ()
+    _exact = True
+
+
+def _eval_str_modn(x, R):
+    """The string x in the polynomial ring R over Zmod(n), n composite (examples: _ModnTerm)."""
+    import re
+    if re.search(r"(?<![\w.])(and|or|not|True|False|None|if|else|in|is|lambda|for)(?!\w)", x):
+        raise TypeError("unable to convert %r to an element of %r" % (x, R))
+    r = _comparison_modn(x, R)
+    if r is None:
+        r = _side_modn(x, R, _ModnTerm)._v
+    return R(R._base(r)) if isinstance(r, (int, _F)) else r
+
+
+def _side_modn(x, R, kind):
+    r = _eval_str(x.strip(), R._name, kind(R, R.gen()), lambda n: kind(R, int(n)), modn=True)
+    if not isinstance(r, _ModnTerm):
+        raise (TypeError if r is None else SyntaxError)("unable to convert %r to an element of %r" % (x, R))
+    return r
+
+
+def _comparison_modn(x, R):
+    """1 or 0 for a string x with a comparison, None for one without. As in
+    Sage, there may be one, of two whole expressions (= is ==), and it
+    compares integers and quotients of integers as such, not modulo n::
+
+        sage: R = Zmod(8)['s']; R('8 < 7'), R('-1 == 7'), R('2^2200000 < 1'), R('s = s'), R('8*s == 0')
+        (0, 0, 0, 1, 1)
+        sage: for t in ('0 < s < 2*s', '(1 < 2)', 's*(1 < 2)', '1 <> 2'):
+        ....:     try: R(t)
+        ....:     except SyntaxError: print("SyntaxError")
+        SyntaxError
+        SyntaxError
+        SyntaxError
+        SyntaxError
+        sage: try: R('2^(10^12) < 1')  # sagebrush only
+        ....: except MemoryError: print("MemoryError")
+        MemoryError
+    """
+    import operator
+    import re
+    found = list(re.finditer(r"[<>=!]+", x))
+    if not found:
+        return None
+    ops = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge, "==": operator.eq, "=": operator.eq, "!=": operator.ne}
+    i, j = found[0].span()
+    if len(found) > 1 or found[0].group() not in ops or x[:i].count("(") != x[:i].count(")"):
+        raise SyntaxError("unable to convert %r to an element of %r" % (x, R))
+    a, b = (_side_modn(t, R, _ModnExact) for t in (x[:i], x[j:]))
+    return int(ops[found[0].group()](a, b))
 
 
 def _derivative_count(args, gen, name):
@@ -3305,6 +3498,10 @@ class FiniteFieldElement:
     def __hash__(self):
         if self.is_in_prime_field():
             return hash(self._c[0])
+        # Small extension fields use the base-p encoding. Put it on the
+        # element so tuple and frozenset hashes use it too.
+        if self._parent._q < 2 ** 16:
+            return int(self.to_integer())
         return hash(self._c)
 
     def __bool__(self):
@@ -4413,7 +4610,7 @@ class FiniteFieldHomset:
 
 
 def Hom(X, Y, category=None):
-    """The set of homomorphisms from X to Y (finite fields or number fields).
+    """The set of homomorphisms from X to Y (finite fields, number fields or combinatorial free modules).
 
     EXAMPLES::
 
@@ -4427,6 +4624,9 @@ def Hom(X, Y, category=None):
     fields = (NumberField_absolute, _TowerField)
     if isinstance(X, fields) and isinstance(Y, fields):
         return _NumberFieldHomset(X, Y)
+    from _sage_free_module import CombinatorialFreeModule
+    if isinstance(X, CombinatorialFreeModule):
+        return X._hom(Y, category)
     raise NotImplementedError("Hom of %r and %r is not supported yet" % (X, Y))
 
 
@@ -4864,14 +5064,30 @@ class PolynomialRing_ff_(_ParentMethods):
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if type(x).__name__ == "Series":
+            from _sage_poly import _series_list
+            return self(_series_list(x, self))
         if type(x).__name__ in ("Vector", "FFVector"):
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
-        if isinstance(x, (list, tuple)):
-            from _sage_poly import _numbers
-            return Polynomial_ff(self, [B(c) for c in _numbers(x, B)])
+        if isinstance(x, (list, tuple, range)):
+            from _sage_poly import _coefficients
+            return Polynomial_ff(self, [B(c) for c in _coefficients(B, x)])
+        if x is None:
+            return self([x])
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _dict_coeffs, _mpoly_coeffs
+            return Polynomial_ff(self, _dict_coeffs(B, _mpoly_coeffs(x, self._name)))
+        if type(x).__name__ == "FractionFieldElement":
+            return _frac._fraction_polynomial(self, x)
         if isinstance(x, str):
+            if isinstance(B, IntegerModRing_) and not B.is_field():
+                return _eval_str_modn(x, self)
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
-            return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
+            if isinstance(r, Polynomial_ff) and r._ring is self:
+                return r
+            if r is None and isinstance(B, IntegerModRing_):
+                raise TypeError("unable to convert %r to an element of %r" % (x, self))
+            return self(r)
         from _sage_poly import _symbolic_poly
         p = _symbolic_poly(x, self)
         if p is not None:
@@ -6559,32 +6775,31 @@ class Polynomial_ff:
                 unit = self._ring(unit)
         return _ff_roots()._FFFactorization(items, unit, self._ring)
 
+
     def radical(self):
-        """The product of the squarefree parts, with the leading coefficient
-        when the characteristic is above the degree, as Sage (1 for a nonzero
-        constant).
+        """The product of the distinct irreducible factors: monic, with the
+        leading coefficient when the degree is less than the characteristic.
 
         EXAMPLES::
 
-            sage: R.<x> = GF(101)[]; ((x + 1)^2 * (x + 2)^3).radical(), (3*x^2 + 3).radical()
-            (x^2 + 3*x + 2, 3*x^2 + 3)
-            sage: T.<z> = GF(2)[]; (z^4 + z^2).radical()
-            z^2 + z
-            sage: U.<u> = GF(3)[]; (2*u^4 + u^2).radical(), (2*u^2 + 2).radical()
-            (u^3 + 2*u, 2*u^2 + 2)
+            sage: R.<x> = GF(5)[]; (2*x^2*(x + 3)).radical(), (2*x^10*(x + 3)).radical()
+            (2*x^2 + x, x^2 + 3*x)
         """
-        if not self._c:
-            raise ZeroDivisionError()
-        if self.degree() == 0:
-            return self._ring(1)
-        # (as Sage: when the characteristic p is at most the degree, the
-        # product of the squarefree parts without the unit; otherwise
-        # f // gcd(f, f'), which keeps the leading coefficient)
-        p = int(self._ring._base.characteristic())
-        r = self._ring(1) if 0 < p <= self.degree() else self._ring(self._c[-1])
-        for g, _ in _sqf_items(self.monic()):
-            r = r * g
-        return r
+        import _sage_nthroot
+        return _sage_nthroot.poly_radical(self)
+
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root that
+        the field gives.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; ((x + 2)^2).nth_root(2), ((3*x + 2)^10).nth_root(10)
+            (x + 2, 3*x + 2)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.poly_root(self, n)
 
     def is_square(self, root=False):
         """Whether self is a square (with root=True: (True, a square root)
@@ -6816,25 +7031,6 @@ class Polynomial_ff:
                 raise ValueError("polynomial %s has no irreducible factor of degree %d" % (self, int(degree)))
         return min(fs, key=lambda g: g.degree())
 
-    def nth_root(self, n):
-        """The n-th root, when self is an n-th power.  Where several roots
-        exist, the one whose term of least degree has the coefficient 1 if
-        self's has, else the field's nth_root of self's (as Sage's).
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(101)[]; ((x + 3)^3).nth_root(3), (2*(x + 1)^3).nth_root(3)
-            (x + 3, 26*x + 26)
-            sage: T.<z> = GF(2)[]; (z^4 + 1).nth_root(2)
-            z^2 + 1
-            sage: (x^2 + 1).nth_root(2)
-            Traceback (most recent call last):
-            ...
-            ValueError: not a 2nd power
-            sage: U.<u> = GF(3)[]; ((u + 1)^2).nth_root(2), (4*(x + 1)^2).nth_root(2)
-            (u + 1, 2*x + 2)
-        """
-        return _ff_roots()._Polynomial_ff_nth_root(self, n)
 
     def is_primitive(self):
         """Whether self is irreducible and x generates the multiplicative

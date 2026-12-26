@@ -54,7 +54,17 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
  },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: to, last = _to_end(t, h, tf, direction, maxstep, self.unit) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
  "lib/_matlab_ode_stiff.py :: _Rosenbrock.step :: def step(self, tf, maxstep, direction): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _Rosenbrock.step :: h, last = _to_end(t, h, tf, direction, maxstep, self.unit) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
@@ -103,6 +113,21 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches numpy's maximum in the error norm, each component against max(RelTol*|y|, AbsTol) as the odeset page documents; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: _to_end :: def _to_end(t, h, tf, direction, maxstep, unit): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _to_end :: if left > 0 and abs(tf - t) > maxstep * (1 + 1e-9): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _to_end :: the smallest step before it. Where that step would be longer than maxstep, half the way instead\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
  },
  "lib/_matlab_ode_stiff.py :: ode15s_ :: (a constant matrix), MaxOrder and BDF.\"\"\" #0": {
   "class": "none",

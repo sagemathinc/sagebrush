@@ -8,10 +8,16 @@
 //   "fail …"    the result is an error
 //   "limit …"   a rate-limit event (rejected), then an error result
 //   "compact …" its context is compacted before the reply
+//   "hold …"    a Bash call that takes 1.5 s, and its result, a moment before the reply
+//   "exits N"   a Bash call that goes on, and then the program itself exits with that code, saying nothing
+//   (SIGINT, as Claude Code 2.1.358 takes it with a tool running: its record says the person interrupted it, it gives its
+//               result, and exits 0)
 //   "crash"     a line on stderr, then it exits 3 with no result
-//   "think …"   a thinking block before the text
+//   "think …"   a thinking block before the text ("think twice": two, one message each, as Claude Code sends them)
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
 //   "sh CMD"    a Bash tool call that runs CMD in its folder and waits for it, then the command's output as its result
+//   "shbg CMD"  CMD begun and left running, as a background task. Each command has a session of its own, as Claude
+//               Code gives it one, and goes on when this program is ended
 //   "eat everything"  it takes memory until it's ended for it
 //   "/model M"  the process runs on M from then on (as Claude Code's own /model command does), and says so
 //   "ask C"     it wants to run the command C ("touch P" makes the file P), as its permission mode has it: does it, asks
@@ -25,6 +31,7 @@
 // (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
 // --resume needs that transcript to be there. With $STUB_REQUESTS set, each message handled appends a line there,
 // {model, text}: the model its request would have been sent with.
+import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -74,19 +81,41 @@ async function want(command, cancel = false) {
   act(a.updatedInput?.command ?? command);
   return "did it";
 }
+// (STUB_SLOW_END=1: something it started keeps its error output open for 5 s, also after it has ended)
+if (process.env.STUB_SLOW_END === "1") Bun.spawn(["sleep", "5"], { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+process.on("SIGINT", () => {
+  out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: `call${n}`, is_error: true, content: "The user doesn't want to proceed with this tool use. STOP what you are doing and wait for the user to tell you how to proceed." }] } });
+  out({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] } });
+  result({ type: "result", subtype: "error_during_execution", is_error: true, result: "" });
+  setTimeout(() => process.exit(0), 100);
+});
 let n = 0;
 const queue = [];
 let busy = false, behind = null;
-async function handle(text) {
+async function handle(given) {
   if (behind) { await behind; behind = null; }
+  // (what the host puts first when the last turn was cut off isn't part of what's asked)
+  const text = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, "");
   n++;
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
-  if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text }) + "\n");
+  if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text: given }) + "\n");
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
+  if (text.startsWith("hold")) {
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
+    await sleep(1500);
+    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
+    await sleep(300);
+  }
+  if (text.startsWith("exits ")) {
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
+    await sleep(100); process.exit(Number(text.slice(6)));
+  }
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
+  // (another agent's message comes quoted, after a line that says whose it is)
+  if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
   if (rest.startsWith("limit")) {
     out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1800000000 } });
@@ -115,10 +144,13 @@ async function handle(text) {
     const r = how === "asklater" || how === "askbehind" ? "later" : how === "asklong" ? await want("x".repeat(120_000)) : how === "askhold" ? (await Promise.all([1, 2, 3].map((k) => want(`${c}${k}`)))).join("; ") : await want(c, how === "askcancel");
     out({ type: "assistant", message: { id: `${id}a`, content: [{ type: "text", text: `asked: ${r}` }] } });
   }
+  if (rest.startsWith("shbg ")) spawn("sh", ["-c", rest.slice(5)], { stdio: "ignore", detached: true }).unref();
   if (rest.startsWith("sh ")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: rest.slice(3) } }] } });
-    const p = Bun.spawn(["sh", "-c", rest.slice(3)], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    const said = await new Response(p.stdout).text() + await new Response(p.stderr).text(), code = await p.exited;
+    const p = spawn("sh", ["-c", rest.slice(3)], { stdio: ["ignore", "pipe", "pipe"], detached: true }), over = new Promise((r) => p.on("close", (c, sig) => r(sig ? 137 : c)));
+    let so = "", se = "";
+    p.stdout.on("data", (b) => (so += b)); p.stderr.on("data", (b) => (se += b));
+    const code = await over, said = so + se;
     // (as Claude Code gives a command that failed)
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, ...(code ? { is_error: true } : {}), content: code ? `Exit code ${code}\n${said}` : said }] } });
   }
@@ -126,12 +158,13 @@ async function handle(text) {
   if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
   const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
   const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
+  if (text === "think twice") for (const s of ["one", "two"]) out({ type: "assistant", message: { id: `${id}k`, content: [{ type: "thinking", thinking: `thought ${s}` }] } });
   out({ type: "stream_event", event: { type: "message_start", message: { id } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
   while (held(text)) await sleep(20);
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
   out({ type: "stream_event", event: { type: "message_stop" } });
-  const content = [...(text.startsWith("think") ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
+  const content = [...(text.startsWith("think") && text !== "think twice" ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
   out({ type: "assistant", message: { id, content } });
   result({ type: "result", subtype: "success", is_error: false, result: reply, usage: { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 } });
 }

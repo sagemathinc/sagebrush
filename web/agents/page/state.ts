@@ -5,7 +5,6 @@ import type { AgentPairing } from "../../workspace/agent-pair";
 import type { Workspace } from "../../workspace/api";
 import type { AgentCells } from "../notebook-artifact";
 import type { mountComposer } from "../../workspace/agent-chat/composer";
-import type { chatHere } from "../chat-here";
 import type { DelegateTasks } from "../delegate";
 import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
@@ -36,7 +35,8 @@ type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
-  showChat(chat: string): void;
+  showChat(chat: string | null): void;
+  tell(chat: string, text: string): boolean;
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
   close?(why?: string): void;
@@ -73,16 +73,39 @@ export type HostAgents = {
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | ""; words: string } | null;
+  /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
+   *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
+  follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): void;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
   /** the chats with a turn running, on the computers connected now */
-  running(): { id: string; title: string; agent: string; host: string }[];
+  running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
   /** a turn whose agent's program couldn't be installed on its host, tried again */
   retry(id: string, turn: string): Promise<void>;
+  /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
+  dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
+  /** the hosts to search with Search chats (host-search.ts), and that its box closed */
+  places(): import("../chat-search-ui").SearchPlace[];
+  searched(): void;
+  /** (tests) how many characters of their chats are in memory for that */
+  keptHere(): number;
+  /** whether a chat is on a host, once that host has listed its chats */
+  isOn(host: string, id: string): Promise<boolean>;
+  /** whether a chat there is still being read */
+  reading(id: string): boolean;
+  /** told as a host comes or goes */
+  readonly placesChanged: Set<() => void>;
+  /** a chat looked at far back, with only a part of it loaded (host-past.ts) */
+  readonly past: {
+    open(chat: string, seq: number): Promise<{ show(): void } | string>;
+    thread(): import("../../workspace/agent-chat/events").Thread | null;
+    whole(): import("../chat-search-ui").WholeChat | null;
+    state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;
+  };
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
   hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
@@ -125,9 +148,6 @@ export let headKey = "";
 export const agentCellsByPath = new Map<string, Promise<AgentCells | null>>();
 // (connected on this page, or a reload record found: a chat made since isn't the demo's either)
 export let connectedHere = false;
-// (an attempt to one of your computers, between Chat here and its agent.ready: the header's "Connecting to …")
-export let connectingTo: string | null = null;
-export let waitingFor = false; // (its runner not connected yet: the header says it waits)
 // (the person in another artifact: the one shown is the one they last used in the pane (focused, pointed at, typed in);
 //  an artifact of the agent's own left shown, untouched, is no reason to keep the pane there)
 export let personIn: string | null = null;
@@ -135,13 +155,12 @@ export let personIn: string | null = null;
 // (a press in the chat list holds the pane's redraw too: renderArtifacts asks for it, the release draws it)
 export let artifactsPending = false;
 
-// The page's handles, made by page.ts in its order as the page starts (the composer, dictation, Delegate, Chat here's
-// section), each given here at once, for the modules that use them after.
+// The page's handles, made by page.ts in its order as the page starts (the composer, dictation, Delegate), each given
+// here at once, for the modules that use them after.
 export let editor: ReturnType<typeof mountComposer>;
 export let dictation: ReturnType<typeof mountDictation>;
 export let delegateTasks: DelegateTasks;
 export let delegateUi: ReturnType<typeof mountDelegate>;
-export let chatHereSection: ReturnType<typeof chatHere>;
 
 // The setters: another module changes these through them (an imported binding can't be assigned).
 export function setLinuxClaude(v: typeof linuxClaude) { linuxClaude = v; }
@@ -155,12 +174,9 @@ export function setOpenArtifact(v: typeof openArtifact) { openArtifact = v; }
 export function setFullscreen(v: typeof fullscreen) { fullscreen = v; }
 export function setHeadKey(v: typeof headKey) { headKey = v; }
 export function setConnectedHere(v: typeof connectedHere) { connectedHere = v; }
-export function setConnectingTo(v: typeof connectingTo) { connectingTo = v; }
-export function setWaitingFor(v: typeof waitingFor) { waitingFor = v; }
 export function setPersonIn(v: typeof personIn) { personIn = v; }
 export function setArtifactsPending(v: typeof artifactsPending) { artifactsPending = v; }
 export function setEditor(v: typeof editor) { editor = v; }
 export function setDictation(v: typeof dictation) { dictation = v; }
 export function setDelegateTasks(v: typeof delegateTasks) { delegateTasks = v; }
 export function setDelegateUi(v: typeof delegateUi) { delegateUi = v; }
-export function setChatHereSection(v: typeof chatHereSection) { chatHereSection = v; }

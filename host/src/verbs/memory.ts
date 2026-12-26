@@ -12,11 +12,29 @@
 //                                                                     (version: the note as the person read it; one that
 //                                                                      changed since is refused, not changed)
 //   memory.undo {entry}                         -> {entry, warn?}
+//   memory.import {notes: [{kind, scope?, description, body?, triggers?, name?, private?, confirmed?}],
+//                  confirmed?, entry?}
+//                                               -> {made: [ids], same, confirmed, refused: [{at, why}], masked?, entry?}
+//                                                                     (from a file: at most 200 notes at a time; a larger
+//                                                                      one in several calls, each with the entry the first
+//                                                                      gave, which undoes it all. confirmed: true, only by
+//                                                                      the person's own press as they upload: a decision or
+//                                                                      profile note the file marks confirmed, and a brief
+//                                                                      it marks so, is their word here; without it none
+//                                                                      is, whatever the file says, and none is ever
+//                                                                      pinned. private: true stays so, and is refused in
+//                                                                      the global scope. same: how many were there already;
+//                                                                      confirmed: how many are the person's word by this;
+//                                                                      masked: how many had a key the host knows)
+//   memory.confirm {notes: [{id, version}]}     -> {confirmed: [ids], refused: [{at, why}]}
+//                                                                     (at most 200 at a time; a brief: approved; each as the
+//                                                                      person was shown it)
 //   memory.changes {max?}                       -> {entries, more}    (the newest entries, newest last; about 4 MiB)
+// A note is given with every key the host knows masked in it (Memory.shown), whenever it was written.
 // Notification to every paired client: memory.note {note} (a note written or changed).
 import { ERR } from "../protocol.ts";
-import { ID_RE, type Memory } from "../memory/store.ts";
-import { obj, str, VerbError, type VerbTable } from "../verbs.ts";
+import { breather, ID_RE, IMPORT_MAX, type LogEntry, type Memory, type R } from "../memory/store.ts";
+import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 
 const idOf = (o: Record<string, unknown>, k = "id") => {
   const id = str(o, k, { max: 40 });
@@ -46,11 +64,16 @@ const int0 = (o: Record<string, unknown>, k: string, def: number, max: number) =
   return v;
 };
 
+/** The paired device that calls, from its channel: what is the person's own word needs one. */
+const deviceOf = (ctx: CallContext | undefined) => { const p = ctx?.peer, c = ctx?.conn; if (!p || !c?.paired || !c.key || c.key !== p.id || !(CLIENT_KINDS as readonly unknown[]).includes(p.kind)) throw new VerbError(ERR.NOT_ALLOWED, "only the person does that, on a device paired with this host"); };
 const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? undefined : int0(o, "version", 1, Number.MAX_SAFE_INTEGER));
 
-export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
+/** signed: why the person's change to that note isn't made through this host (global/memory.ts), or undefined */
+export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: string) => string | undefined = () => undefined) {
   /** Refused if the note isn't the version the person read any more. */
-  const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); };
+  const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); const why = signed(id); if (why) refused(why); };
+  /** Refused if the note a new one is to replace is one that only a browser can. */
+  const stands = (old: unknown) => { const why = typeof old === "string" && !mem.get(old)?.superseded_by ? signed(old) : undefined; if (why) refused(why); };
   t.register({
     name: "memory.list",
     params: (raw) => {
@@ -63,9 +86,9 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
       const every = mem.all(), all = every.filter((n) => (p.archived || !n.archived) && n.id > p.after && n.updated >= p.since).sort((a, b) => (a.id < b.id ? -1 : 1));
       const notes = [];
       let bytes = 0;
-      for (const n of all) {
+      for (const n of mem.shownAll(all.slice(0, p.max))) {
         const k = JSON.stringify(n).length;
-        if (notes.length >= p.max || (notes.length && bytes + k > PAGE_BYTES)) break;
+        if (notes.length && bytes + k > PAGE_BYTES) break;
         notes.push(n); bytes += k;
       }
       return { notes, more: notes.length < all.length, count: every.length, versions: every.reduce((x, n) => x + n.version, 0) };
@@ -74,17 +97,17 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
   t.register({
     name: "memory.search",
     params: (raw) => { const o = obj(raw); only(o, [], ["query", "max"]); return { query: str(o, "query", { max: 2000 }), max: int0(o, "max", 20, 100) }; },
-    handler: (p) => ({ notes: p.query.trim() ? mem.search(p.query, new Set(mem.all().map((n) => n.scope)), { limit: p.max, replaced: false }).filter((x) => x.s > 0).map((x) => x.n) : [] }),
+    handler: (p) => ({ notes: p.query.trim() ? mem.shownAll(mem.search(p.query, new Set(mem.all().map((n) => n.scope)), { limit: p.max, replaced: false }).filter((x) => x.s > 0).map((x) => x.n)) : [] }),
   });
   t.register({
     name: "memory.write",
     params: (raw) => only(obj(raw), FIELDS),
-    handler: (p) => { const r = mem.write(p, { by: "person" }); return r.ok ? { note: r.note, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: (p) => { stands(p.replaces); const r = mem.write(p, { by: "person" }); return r.ok ? { note: mem.shown(r.note), ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.edit",
     params: (raw) => { const o = obj(raw); return { id: idOf(o), version: versionOf(o), patch: only(o, EDITABLE, ["id", "version"]) }; },
-    handler: (p) => { asRead(p.id, p.version); const r = mem.edit(p.id, p.patch); return r.ok ? { note: r.note, entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: (p) => { asRead(p.id, p.version); const r = mem.edit(p.id, p.patch); return r.ok ? { note: mem.shown(r.note), entry: mem.shownEntries([r.entry])[0], ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.change",
@@ -93,23 +116,55 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
       only(o, ["pinned", "confirm", "archived", "approve"], ["id", "version"]);
       return { id: idOf(o), version: versionOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
     },
-    handler: (p) => { asRead(p.id, p.version); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: r.note, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: (p) => { asRead(p.id, p.version); if (p.what.confirm) stands(mem.get(p.id)?.replaces); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: mem.shown(r.note), ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.undo",
     params: (raw) => { const e = str(obj(raw), "entry", { max: 40 }); if (!/^c-[0-9a-f]{12}$/.test(e)) refused("entry: a change log entry's id"); return { entry: e }; },
-    handler: (p) => { const r = mem.undo(p.entry); return r.ok ? { entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: async (p) => { const r: R<{ entry: LogEntry; warn?: string }> = mem.isImport(p.entry) ? await mem.undoImport(p.entry) : mem.undo(p.entry); return r.ok ? { entry: mem.shownEntries([r.entry])[0], ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+  });
+  t.register({
+    name: "memory.import",
+    params: (raw) => {
+      const o = obj(raw);
+      only(o, [], ["notes", "confirmed", "entry"]);
+      if (!Array.isArray(o.notes) || !o.notes.length || o.notes.length > IMPORT_MAX) refused(`notes: 1 to ${IMPORT_MAX} notes`);
+      return { notes: o.notes as unknown[], confirmed: bool(o, "confirmed") === true, entry: o.entry === undefined ? undefined : str(o, "entry", { max: 40 }) };
+    },
+    // (that a file's marks are the person's word only they say, on a device of theirs)
+    handler: (p, ctx) => { if (p.confirmed) deviceOf(ctx); return mem.importNotes(p.notes, { confirmed: p.confirmed, signal: ctx.signal, ...(p.entry === undefined ? {} : { entry: p.entry }) }); },
+  });
+  t.register({
+    name: "memory.confirm",
+    params: (raw) => {
+      const o = obj(raw);
+      only(o, [], ["notes"]);
+      if (!Array.isArray(o.notes) || !o.notes.length || o.notes.length > IMPORT_MAX) refused(`notes: 1 to ${IMPORT_MAX} notes`);
+      return (o.notes as unknown[]).map((x) => { const n = obj(x); only(n, [], ["id", "version"]); return { id: idOf(n), version: int0(n, "version", 0, Number.MAX_SAFE_INTEGER) }; });
+    },
+    handler: async (l, ctx) => {
+      deviceOf(ctx);
+      const confirmed: string[] = [], no: { at: number; why: string }[] = [], breath = breather(0);
+      const one = ({ id, version }: { id: string; version: number }, at: number) => {
+        try { if (!version) refused("version: the note as you were shown it"); asRead(id, version); stands(mem.get(id)?.replaces); } catch (e) { no.push({ at, why: (e as Error).message }); return; }
+        const r = mem.change(id, mem.get(id)?.kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" });
+        if (r.ok) confirmed.push(id); else no.push({ at, why: r.why });
+      };
+      // (whoever asked has gone: what isn't confirmed yet waits for them)
+      for (const [at, x] of l.entries()) { if (ctx.signal.aborted) break; one(x, at); await breath(); }
+      return { confirmed, refused: no };
+    },
   });
   t.register({
     name: "memory.changes",
     params: (raw) => { const o = obj(raw); only(o, [], ["max"]); return { max: int0(o, "max", 100, 2000) }; },
     handler: (p) => {
-      const all = mem.changes(), entries = [];
+      const all = mem.changes(), last = mem.shownEntries(all.slice(-p.max)), entries: LogEntry[] = [];
       let bytes = 0;
-      for (let i = all.length - 1; i >= 0 && entries.length < p.max; i--) {
-        const k = JSON.stringify(all[i]).length;
+      for (const e of last.reverse()) {
+        const k = JSON.stringify(e).length;
         if (entries.length && bytes + k > PAGE_BYTES) break;
-        entries.unshift(all[i]); bytes += k;
+        entries.unshift(e); bytes += k;
       }
       return { entries, more: entries.length < all.length };
     },

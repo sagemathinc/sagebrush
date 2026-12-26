@@ -565,8 +565,12 @@ class _StepData:
 
 
 def _event_time(g, a, b, ga, gb):
-    """a zero of g on [a, b], where g changes sign, by the Illinois variant
-    of regula falsi (Sagebrush's choice), to a few ulps of the step"""
+    """a zero of g on [a, b], where g changes sign or becomes 0, by the Illinois
+    variant of regula falsi (Sagebrush's choice), to a few ulps of the step.
+    A point where g is exactly 0 can lie inside an interval of zeros, whose
+    first one is the event: _first_zero looks for it from the earlier end"""
+    if gb == 0:
+        return _first_zero(g, a, b, ga)
     for _ in range(200):
         if abs(b - a) <= 4 * _EPS * max(1.0, abs(a), abs(b)):
             break
@@ -575,7 +579,7 @@ def _event_time(g, a, b, ga, gb):
             m = (a + b) / 2
         gm = g(m)
         if gm == 0:
-            return m
+            return _first_zero(g, a, m, ga) if a < b else _first_zero(g, b, m, gb)
         if (gm < 0) == (gb < 0):
             b, gb = m, gm
             ga = ga / 2
@@ -583,6 +587,31 @@ def _event_time(g, a, b, ga, gb):
             a, ga = b, gb
             b, gb = m, gm
     return b
+
+
+def _first_zero(g, a, z, ga):
+    """a point of (a, z] where g stops having its sign at a, a < z, given
+    g(z) = 0: steps back from z, 16 times longer each time, until g has that
+    sign again, then bisection.  An isolated zero takes one evaluation"""
+    width = 4 * _EPS * max(1.0, abs(a), abs(z))
+    d = width
+    lo = a
+    while d < z - a:
+        m = z - d
+        gm = g(m)
+        if (gm < 0) == (ga < 0) and gm != 0:
+            lo = m
+            break
+        z = m
+        d *= 16
+    while z - lo > width:
+        m = (lo + z) / 2
+        gm = g(m)
+        if (gm < 0) == (ga < 0) and gm != 0:
+            lo = m
+        else:
+            z = m
+    return z
 
 
 @_bi("ode45")

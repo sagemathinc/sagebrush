@@ -364,6 +364,8 @@ class _Ring:
             sage: QQ^3
             Vector space of dimension 3 over Rational Field
         """
+        if self is ZZ:
+            return _sa().FreeModule(self, n)
         return _sa().VectorSpace(self, n)
 
     def random_element(self, x=None, y=None, distribution=None):
@@ -935,6 +937,93 @@ def _numbers(x, B):
     return [_in_base(B, c) if isinstance(c, Expression) else c for c in x]
 
 
+def _coefficients(B, x):
+    """The entries of x as coefficients over B, each converted as B converts
+    it: None is 0, a constant polynomial its constant term, a residue its
+    lift where B has characteristic 0.
+
+    TESTS::
+
+        sage: QQ['s']([GF(5)(3), None, ZZ['t'](2)]), GF(5)['s']([None, 1])
+        (2*s^2 + 3, s)
+        sage: K.<a> = NumberField(polygen(QQ)^2 + 5); K['s']([Zmod(6)(5), a])
+        a*s + 5
+        sage: QQ['s']([ZZ['t'].gen(), 1])
+        Traceback (most recent call last):
+        ...
+        TypeError: not a constant polynomial
+    """
+    if isinstance(x, range) and x:
+        import _sage_rpoly
+        n = (x[-1] - x.start) // x.step + 1  # (len() of a range stops at 2^63)
+        _sage_rpoly._admit(n, "Converting a range to a polynomial of degree %d" % (n - 1))
+    x = list(x)  # (read once: a caller's list may count its reads)
+    plain = (int, _F, _sa().Rational) if B is QQ else (int,)
+    return [c if type(c) in plain else _coefficient(B, c) for c in _numbers(x, B)]
+
+
+def _coefficient(B, c):
+    ff = _sys.modules.get("_sage_ff")
+    if c is None:
+        if ff is not None and isinstance(B, ff.FiniteField_ext) and B._p == 2 and B._n >= 16:
+            # (the binary fields of 2^16 elements and more convert no None)
+            raise TypeError("unable to convert None to an element of %r" % (B,))
+        return 0
+    name = type(c).__name__
+    if name in ("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial"):
+        if c.degree() > 0:
+            if B is ZZ or B is QQ:
+                raise TypeError("not a constant polynomial")
+            return B(c)
+        return _coefficient(B, c.constant_coefficient())
+    if ff is not None and isinstance(c, ff.IntegerMod) and B.characteristic() == 0:
+        return B(c.lift())
+    if name == "pAdicCappedRelativeElement" and B.characteristic() == 0:
+        return ZZ(c) if B is ZZ else B(QQ(c))
+    return _ring_coefficient(B, c) if B is ZZ or B is QQ else c
+
+
+def _series_list(x, R):
+    """The coefficients of the power series x, for the polynomial ring R; a
+    Laurent series converts into none, not even a constant one, as in Sage.
+
+    A coefficient ring with no way into R's is refused, as Sage refuses it::
+
+        sage: t = PowerSeriesRing(GF(5), 't').gen(); u = PowerSeriesRing(SR, 't').gen()
+        sage: for R, f in ((AA['x'], t), (QQbar['x'], t), (GF(25, 'a')['x'], u), (AA['x'], 0*t)):
+        ....:     try: print(R(f))
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+        TypeError
+        0
+    """
+    S, K = x.parent(), R.base_ring()
+    B, name = S._base, type(S._base).__name__
+    ext, padic = type(K).__name__ == "FiniteField_ext", name.startswith("pAdic")
+    algebraic, p = K is _sa().AA or K is _sa().QQbar, _parents._ring_characteristic(B)
+    if (S._laurent or padic and (algebraic or ext) or any(x._c) and (
+            algebraic and (padic or p) or ext and (B is _sa().SR or name == "_FractionField")
+            or name == "_FractionField" and p and not K.characteristic())):
+        raise TypeError("unable to convert %r to an element of %r" % (x, R))
+    if name in ("_FractionField", "_TowerRing") and K is not B:
+        return [_constant_value(c) for c in x.list()]
+    return x.list()
+
+
+def _constant_value(c):
+    """The number a constant polynomial in several levels, or fraction, is; c itself if it isn't constant."""
+    f = c
+    while True:
+        name = type(f).__name__
+        if name == "FractionFieldElement" and f._den.degree() == 0 and f._num.degree() <= 0:
+            n, d = f._num[0], f._den[0]
+            return n if d == 1 else QQ(n) / d if isinstance(n, int) else n / d
+        if name not in ("_TowerPolynomial", "Polynomial", "Polynomial_ff", "Polynomial_nf") or f.degree() > 0:
+            return c if name in ("_TowerPolynomial", "Polynomial", "Polynomial_ff", "Polynomial_nf", "FractionFieldElement") else f
+        f = f[0]
+
+
 def _symbolic_poly(x, ring):
     """A symbolic expression or function x as a polynomial in ring; None for any other x.
 
@@ -1124,6 +1213,38 @@ class PolynomialRing_(_ParentMethods):
             ...
             TypeError: y is not a variable of Univariate Polynomial Ring in x over Rational Field
 
+        Over ZZ each coefficient is converted to an integer, or refused::
+
+            sage: S = ZZ['s']; S(GF(5)(3)), S([QQ['s'](2), 6/3]), S(RR['s']([1, 2]))
+            (3, 2*s + 2, 2*s + 1)
+            sage: S(QQ['s', 't'](1/2))
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
+
+        A range of up to 2^20 numbers converts; a longer one is refused before
+        it is read, over every base ring::
+
+            sage: [B['s'](range(2^20)).degree() for B in (ZZ, QQ, GF(5), Zmod(8))]
+            [1048575, 1048575, 1048574, 1048575]
+            sage: K.<a> = NumberField(polygen(QQ)^2 + 5)
+            sage: for B in (ZZ, QQ, GF(5), Zmod(8), GF(4, 'c'), K):  # sagebrush only
+            ....:     for r in (range(2^20 + 1), range(2^21, 0, -1)):
+            ....:         try: print(B['s'](r).degree())
+            ....:         except MemoryError: pass
+
+        A power series converts by its known coefficients, a Laurent series
+        not at all::
+
+            sage: w = PowerSeriesRing(QQ, 'w').gen(); QQ['s'](w^2 + 1/2 + O(w^4)), GF(5)['s'](3*w)
+            (s^2 + 1/2, 3*s)
+            sage: for B in (QQ, GF(5), K):
+            ....:     try: B['s'](LaurentSeriesRing(QQ, 's').gen())
+            ....:     except TypeError: print("TypeError")
+            TypeError
+            TypeError
+            TypeError
+
         A dictionary or a polynomial becomes a dense list::
 
             sage: try:  # sagebrush only
@@ -1164,7 +1285,7 @@ class PolynomialRing_(_ParentMethods):
                 import _memguard
                 raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % max(cs),
                                              (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
-            return Polynomial(self, [_ring_coefficient(self._base, cs.get(i, 0)) for i in range(max(cs) + 1)] if cs else [])
+            return self([cs.get(i, 0) for i in range(max(cs) + 1)] if cs else [])
         if type(x).__name__ == "FractionFieldElement" and isinstance(x._den, Polynomial):
             # a quotient with denominator 1 (its normal form), as Sage:
             # R((x^2 - 1)/(x - 1)) is x + 1; else Sage's TypeError, worded by
@@ -1175,13 +1296,17 @@ class PolynomialRing_(_ParentMethods):
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if type(x).__name__ == "FractionFieldElement":
+            import _sage_frac
+            return _sage_frac._fraction_polynomial(self, x)
+        if type(x).__name__ == "Series":
+            return self(_series_list(x, self))
         if type(x).__name__ in ("Vector", "FFVector"):
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
-        if isinstance(x, (list, tuple)):
-            f = Polynomial(self, [_ring_coefficient(self._base, a) for a in x])
-            if f.parent() is not self:
-                raise TypeError("no conversion of this rational to integer")
-            return f
+        if isinstance(x, (list, tuple, range)):
+            # (each coefficient in the base or an error: Polynomial() itself
+            # moves to QQ for one that is not integral, as arithmetic wants)
+            return Polynomial(self, _coefficients(self._base, x))
         if isinstance(x, str):
             # (integer literals are rationals: plain eval made '1/10' a float
             # and '3' a Python int; a rational result in ZZ['x'] is refused
@@ -1192,9 +1317,15 @@ class PolynomialRing_(_ParentMethods):
         p = _symbolic_poly(x, self)
         if p is not None:
             return p
+        if type(x).__name__ in ("Polynomial_nf", "PolynomialInexact"):
+            return self(x.list())
+        if type(x).__name__ == "_SeriesPolynomial":
+            if x:
+                raise TypeError("unable to convert %s to an element of %r" % (x, self))
+            return self([])  # (as Sage: the zero alone)
         if self._base is QQ and type(x).__name__ == "FiniteFieldElement":
             x = ZZ(x)  # (alone, as Sage; in a list, a dictionary or a polynomial it is refused)
-        return Polynomial(self, [_ring_coefficient(self._base, x)])
+        return self([x])
 
     def is_field(self):
         """False: a polynomial ring is not a field.
@@ -1628,6 +1759,9 @@ def PolynomialRing(base, *args, **kwds):
     if type(base).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative"):
         import _sage_padic_ext
         return _sage_padic_ext.PolynomialRing_padic(base, names)
+    if type(base).__name__ == "SeriesRing_":
+        import _sage_series_poly
+        return _sage_series_poly.ring(base, names)
     import _sage_rpoly
     if _sage_rpoly.is_inexact_field(base):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
@@ -1914,6 +2048,17 @@ class Polynomial:
             (True, False)
         """
         return bool(self._c) and self._c[-1] == 1
+
+    def is_square(self, root=False):
+        """Whether the polynomial is a square in its ring; with root=True also a square root, or None.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (x^2 + 2*x + 1).is_square(), (x^2/4).is_square(root=True), (2*x^2).is_square(root=True)
+            (True, (True, 1/2*x), (False, None))
+        """
+        import _sage_nt_more
+        return _sage_nt_more.polynomial_is_square(self, root)
 
     def is_constant(self):
         """Whether the degree is at most 0.
@@ -3478,6 +3623,37 @@ class Polynomial:
             # second review's R2-POL-F3); over a field it is a unit
             return all(e == 1 for _, e in self.factor())
         return all(e == 1 for _, e in self.factor())
+
+    def radical(self):
+        """The product of the distinct irreducible factors, with the
+        leading coefficient; over ZZ times the radical of the content.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (5*(x - 2)^3*(x + 1)).radical()
+            5*x^2 - 5*x - 10
+            sage: S.<y> = ZZ[]; (18*y^4*(y - 1)).radical()
+            6*y^2 - 6*y
+        """
+        import _sage_nthroot
+        return _sage_nthroot.poly_radical(self)
+
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root in
+        QQ or ZZ, positive for n even.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (9/4*(x - 2)^2).nth_root(2), ((x - 2)^3).nth_root(3)
+            (-3/2*x + 3, x - 2)
+            sage: (x^3 + 8).nth_root(3)
+            Traceback (most recent call last):
+            ...
+            ValueError: not a 3rd power
+        """
+        import _sage_nthroot
+        return _sage_nthroot.poly_root(self, n)
 
     def squarefree_decomposition(self):
         """The square-free decomposition, as Sage's: one factor for each

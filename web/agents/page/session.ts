@@ -2,7 +2,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { ChatSession } from "../../workspace/agent-chat/session";
 import { startFakeTurn } from "../fake-agent";
-import { NOT_SENT, goneHere, mayDemo } from "./connection";
+import { goneHere, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
@@ -13,7 +13,7 @@ import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { fileMode } from "./home";
 import { closedElsewhere } from "./pane";
-import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
+import { chatStoreNow, keepsNothing, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
 // The conversation (agent-chat/session.ts): its threads, the queue, the paired agent's turns and cards; this page's
@@ -91,7 +91,7 @@ export const session = new ChatSession({
       storeWaiting = false;
       try {
         localStorage.setItem(STORE, JSON.stringify(s));
-        storeFailed = false;
+        storeFailed = keepsNothing(); // (stored in this page alone)
       } catch {
         storeFailed = true;
         // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
@@ -144,9 +144,8 @@ export const session = new ChatSession({
     if (all) renderAll(); else renderComposer();
   },
   notSent(why) {
-    // (each cause in its own words: over a runner, a queue that's full now; a message over the connection's limit)
-    if (why === "full") toast(NOT_SENT.full(agentName()), 6000);
-    else if (why === "over") toast(pairing?.link ? NOT_SENT.over : NOT_SENT.overDirect, 6000);
+    // (agent-pair.ts's bound on a frame)
+    if (why === "over") toast("This message is over this connection's limit of about 12 MB, so it wasn't sent.", 6000);
     else toast("The agent is disconnected");
   },
 });

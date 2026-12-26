@@ -8,6 +8,8 @@ Line magics:
     %matplotlib [inline]      figures are shown inline already
     %config InlineBackend.figure_format = 'svg'   (or 'png', or figure_formats = {'png', 'svg'}): how figures
                               are shown (sagebrush.figures; the default is "auto")
+    %config Sagebrush.compile_loops = True   (or False; without a value it is shown): whether functions with loops
+                              over arrays and numbers are compiled without @njit
     %load_ext autoreload, %reload_ext autoreload, %unload_ext autoreload
     %autoreload [0|1|2|off|explicit|all|now], %aimport [mod, -mod]
     %time STATEMENT           the wall time (Sagebrush cannot measure CPU time)
@@ -510,10 +512,21 @@ _FORMAT_NAMES = {"png": "png", "svg": "svg", "retina": "png", "png2x": "png"}
 def _config(line):
     import re
     import _graphics
+    m = re.match(r"\s*Sagebrush\.compile_loops\s*(?:=\s*(.+?)\s*)?$", line, re.S)
+    if m is not None:
+        import _njit
+        if m.group(1) is None:
+            print(_njit.unmarked())
+            return
+        v = eval(m.group(1), _user_ns())
+        if v is not True and v is not False:
+            raise UsageError("%%config Sagebrush.compile_loops: give True or False, not %r" % (v,))
+        _njit.unmarked(v)
+        return
     m = re.match(r"\s*InlineBackend\.(figure_formats?)\s*=\s*(.+?)\s*$", line, re.S)
     if m is None:
-        print("Sagebrush's %%config sets InlineBackend.figure_formats (or InlineBackend.figure_format) only, how "
-              "figures are shown; %s is not used." % (line.strip() or "(nothing)"), file=sys.stderr)
+        print("Sagebrush's %%config sets InlineBackend.figure_formats (or InlineBackend.figure_format), how "
+              "figures are shown, and Sagebrush.compile_loops only; %s is not used." % (line.strip() or "(nothing)"), file=sys.stderr)
         return
     v = eval(m.group(2), _user_ns())
     names = [v] if isinstance(v, str) else list(v) if isinstance(v, (list, tuple, set, frozenset)) else None
