@@ -166,8 +166,11 @@ export async function takeBack(p: HostPlace, path: string): Promise<Taken | null
 // ---- kernels to stop. One whose host can't be reached is stopped when it can: by this page once it's connected again,
 // else by the next one that opens a notebook there (the host ends it by itself after its keep time).
 const stopping = new Set<string>();
+/** Those this page ended: a list of what runs there that was asked for before has them still. */
+export const endedHere = new Set<string>();
 export async function stopThere(p: HostPlace, id?: string): Promise<void> {
   const key = keyOf(p.id, ""), left = () => { const s = kept(key).stop; return Array.isArray(s) ? s.filter((x) => typeof x === "string") : []; };
+  if (id) endedHere.add(id);
   if (id) keep(key, { stop: [...left().slice(1 - MAX_STOP), id] });
   if (stopping.has(p.id) || !left().length) return;
   stopping.add(p.id);

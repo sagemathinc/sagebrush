@@ -13,6 +13,7 @@ import { toast } from "./dom";
 import { FILES, fileMode, goHome, showChat } from "./home";
 import { openHostShell, openHostTerminal } from "./host-term";
 import { hooks } from "./hooks";
+import { endedHere } from "./host-kernel";
 import { openLocationFile } from "./location-file";
 import { closedOf, hostKey, renderArtifacts, runningNotebooks } from "./pane";
 import { session, state } from "./session";
@@ -80,7 +81,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
       })),
       // (those no page has open here: their browser was closed, or it's another browser of the person's. They can only be
       //  ended, whichever browser started them)
-      ...hostRecords().flatMap((r) => (kernels.get(r.id) ?? []).filter((k) => !known.has(k.id)).map((k) => thing(`${r.id}/${k.id}`, last(k.path), k.running, r.name, {
+      ...hostRecords().flatMap((r) => (kernels.get(r.id) ?? []).filter((k) => !known.has(k.id) && !endedHere.has(k.id)).map((k) => thing(`${r.id}/${k.id}`, last(k.path), k.running, r.name, {
         async show() {
           const loc = locations().find((l) => l.id === `machine:${r.id}`), path = loc ? inHome(await homeOf(r.id), k.path) : null;
           if (!loc || !path) return toast("That notebook can't be opened now: its host isn't connected.", 5000);

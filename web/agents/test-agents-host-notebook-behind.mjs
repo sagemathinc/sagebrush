@@ -219,6 +219,19 @@ try {
   await run("long");
   ok("NB-reload-stop", await seen(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 15000), "…and Stop stops it", await ev(out("long")));
 
+  // ---- Stop in the kernel's own dialog (its state clicked): its kernel on the host ends, also while a cell runs
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 10000);
+  const inPop = (what) => `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .hnb-kacts button")].find((b) => b.offsetParent && b.textContent === ${JSON.stringify(what)})`;
+  await press(`document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kstate")`);
+  await press(inPop("Stop"));
+  ok("NB-dialog-stop", await seen(`/not started/.test(${word("hnb-kstate")}) && ${idle("long")} && !!${inPop("Start")}`, 5000) && await onHost(() => H.kernels.count() === 0), "Stop in the kernel's dialog ends it on the host, and says so", [H.kernels.count(), await ev(`[${word("hnb-kstate")}, ${word("hnb-kpop")}, ${cell("long")}.className]`)]);
+  await act();
+  ok("NB-dialog-listed", await seen(`!!document.querySelector(".win")`, 5000) && (await ev(`${books} === 0`)) && !(await seen(`${books} > 0`, 1500)), "…and Activity doesn't list it", await ev(`document.querySelector(".win")?.innerText`));
+  await shut();
+  await run("first");
+  ok("NB-dialog-again", await seen(`/made x/.test(${out("first")}) && /idle/.test(${word("hnb-kstate")})`, 60000) && H.kernels.count() === 1, "…and the next run starts another", [H.kernels.count(), await ev(word("hnb-kstate"))]);
+
   // ---- the browser that had it is gone: still listed, and ended from here
   await run("long");
   await until(`${cell("long")}.classList.contains("running")`, 10000);
