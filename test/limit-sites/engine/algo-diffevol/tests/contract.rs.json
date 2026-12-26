@@ -1,0 +1,147 @@
+{
+ "engine/algo-diffevol/tests/contract.rs :: a_number_equal_to_the_recombination :: let o = Options { crossover, factor: Factor::Constant(0.5), recombination: 0.0, init: Init::Unit(&members), maxfun: Some(7), ..D }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: any_numbers :: assert!(!m.fun.is_nan() && m.nfev <= o.maxfun.unwrap_or(u64::MAX)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: any_numbers :: let odd = [0.0, -0.0, 1.0, -1.0, 0.5, 2.0, 1.9999, 1e-320, -1e-320, 1e308, -1e308, f64::MAX, f64::MIN, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 3.0, 7.5]; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: any_numbers :: maxfun: if r.below(2) == 0 { Some(r.below(30) as u64) } else { None }, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: any_numbers :: maxiter: r.below(4), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: any_numbers :: popsize: if r.below(50) == 0 { usize::MAX >> r.below(18) } else { r.below(5) }, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: cancelled_everywhere :: let o = Options { updating, tol: -1.0, maxiter: 3, ..D }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: cancelled_everywhere :: minimize(&mut p, &[-1.0; 2], &[1.0; 2], &Options { updating, tol: -1.0, maxiter: 3, ..D }, &mut Rng(5)).expect(\"run\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: cancelled_inside_a_shuffle :: let o = Options { popsize: (1 << 21) + 1, maxiter: 0, ..D }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: extreme_numbers :: let o = Options { x0: Some(&half), maxiter: 0, ..D }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: given_points_are_clipped :: assert_eq!((r.x[0], r.fun, r.nit, r.nfev, r.status), (2.0, -2.0, 0, 5, Status::MaxIterations)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: given_points_are_clipped :: let o = Options { init: Init::Points(&[-2.0, -3.0, 0.5, 2.0, 7.0]), maxiter: 0, ..D }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: go :: maxfun: None, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: go :: maxiter: 1000, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: hand_values_of_the_mutants :: let o = Options { mutation, crossover, factor: Factor::Constant(0.5), recombination: 0.0, init: Init::Unit(&members), maxfun: Some(8), ..D }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: limits_are_kept :: assert_eq!((r.nfev, count.get(), r.status), (limit, limit, Status::MaxEvaluations)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: limits_are_kept :: assert_eq!(r.energies.iter().filter(|e| e.is_infinite()).count(), 30usize.saturating_sub(limit as usize)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: limits_are_kept :: fn limits_are_kept() { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: limits_are_kept :: for limit in 0..100 { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: limits_are_kept :: let o = Options { updating, maxfun: Some(limit), tol: -1.0, ..D }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: limits_are_kept :: let r = minimize(&mut p, &[-1.0; 2], &[1.0; 2], &o, &mut Rng(limit)).expect(\"run\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: negative_tolerances :: let (stops, goes_on) = ((1, Status::Converged), (20, Status::MaxIterations)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: negative_tolerances :: let r = minimize(&mut F(|x: &[f64]| f(x[0])), &[-1.0], &[1.0], &Options { tol, atol, maxiter: 20, ..D }, &mut Rng(4)).expect(\"run\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: polls_in_long_passes :: let o = Options { init: Init::Random, popsize: 1, maxiter: 1, integrality: &vec![false; n], ..D }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: polls_in_long_passes :: minimize(&mut p, &[0.0], &[1.0], &Options { popsize: size, maxiter: 0, ..D }, &mut Rng(5)).expect(\"run\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: population_sizes :: go(lo, hi, &Options { popsize: 7, maxiter: 0, integrality, ..D }).expect(\"run\").energies.len() #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: too_many_constraints :: for m in [MAX_CELLS / 8 + 1, 1 << 61, (1 << 61) + 1, 1 << 62, usize::MAX / 8 + 1, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: what_callbacks_leave_out :: let r = minimize(&mut p, &[0.0], &[1.0], &Options { updating, maxiter: 2, ..D }, &mut Rng(1)).expect(\"run\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/contract.rs :: what_is_refused :: for popsize in [usize::MAX, usize::MAX / 2, MAX_CELLS] { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

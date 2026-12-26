@@ -9,6 +9,11 @@
   "owner": "Sage groups",
   "reason": "Sage 10.10 rejects rational exponents even when their denominator is one."
  },
+ "lib/_sage_characters.py :: ClassFunction.__sub__ :: raise NotImplementedError(\"subtraction requires a class function\") #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "The error for an operand that is not a class function, of the kind Sage raises; nothing is refused for its size."
+ },
  "lib/_sage_characters.py :: admit :: budget = heap_figure() // 4 #0": {
   "class": "2",
   "disposition": {

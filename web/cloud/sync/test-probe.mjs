@@ -91,6 +91,9 @@ const op = (o, fixture, run) => post("probe.test", { op: o, token: TOKEN, fixtur
   await refused("an unknown fixture", await post("probe.test", { ...good, fixture: "f9" }));
   await refused("a malformed run id", await post("probe.test", { ...good, run: "ABC" }));
   await refused("a GET", await dispatch(mf, "https://probe.test/api/sync/dev/size-probe").then(async (r) => ({ status: r.status, text: await r.text() })));
+  // (Miniflare counts a limit within a minute of the clock: begun with 10 s of one left or more)
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 10_000) await new Promise((r) => setTimeout(r, left + 50));
   const first = await post("tight.test", good), second = await post("tight.test", good);
   ok(first.status === 200 && second.status === 404 && second.text === "", `gate: past the pre-authentication limit, 404 (${first.status}, ${second.status})`);
   const r = await post("probe.test", good);

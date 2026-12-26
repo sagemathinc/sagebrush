@@ -44,6 +44,9 @@ export interface Store {
   gone(id: string): Promise<string | undefined>;
   /** …and by which deletion (its op's page), if that is kept */
   goneBy?(id: string): Promise<number | undefined>;
+  /** …and the text it had then ("": not a data file), if the device that deleted it hadn't read of that, or of its being there
+   * (sync-reduce.ts unreadBy) */
+  goneUnread?(id: string): Promise<string | undefined>;
   /** every entry directly in the folder whose key is `folderKey` (at most the workspace's 10,000) */
   folder(folderKey: string): Promise<SyncEntry[]>;
   /** how many entries are under the folder whose key is `folderKey` (its descendants, one count: D11) */
@@ -561,7 +564,7 @@ export type PageResult = { base: PartialIndex; taken: number; changed: Set<strin
 
 /** The op that releases index references (sync-refs.ts RELEASE_OP), which a page runs alone. */
 const RELEASE_OP = "release";
-const kept = (o: Outcome): Outcome => ({ changed: [], ...(o.skipped !== undefined ? { skipped: o.skipped } : {}), ...(o.holder !== undefined ? { holder: o.holder } : {}) });
+const kept = (o: Outcome): Outcome => ({ changed: [], ...(o.skipped !== undefined ? { skipped: o.skipped } : {}), ...(o.holder !== undefined ? { holder: o.holder } : {}), ...(o.unread ? { unread: o.unread } : {}) });
 
 export async function runPage(store: Store, ops: SyncOp[], carried = 0, large?: LargeOpts): Promise<PageResult> {
   const base = new PartialIndex(), changed = new Set<string>(), outcomes: Outcome[] = [];
