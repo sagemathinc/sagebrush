@@ -39,9 +39,9 @@ test("_matlab_fn: a build's table is what a source tree finds in the files", asy
   const { libFiles, matlabNames } = await import(join(ROOT, "scripts", "build-id.mjs"));
   const table = libFiles(ROOT + "/")["_matlab_fn/_table.py"] as string;
   assert.equal(run(["-c", `import _matlab_fn as f\nns = {}\nexec(${JSON.stringify(table)}, ns)\nprint(ns["TABLE"] == f.TABLE, len(f.TABLE) > 0)`]), "True True\n");
-  const text = '@bs("a")\n@bi("b", "c", sparse=True)\n    @bs("inner")\n# @bs("no")\n@bs( "d" )\n@bs("matlab.lang.x")\n';
-  assert.deepEqual(matlabNames(text), ["a", "b", "c", "d", "matlab.lang.x"]);
-  assert.equal(run(["-c", `import _matlab_fn as f\nprint(f.names_in(${JSON.stringify(text)}))`]), "['a', 'b', 'c', 'd', 'matlab.lang.x']\n");
+  const text = '@bs("a")\n@bi("b", "c", sparse=True)\n    @bs("inner")\n# @bs("no")\n@bs( "d" )\n@bs("matlab.lang.x")\n@bs("e")  # element-wise, "not this"\n@bi("f", sparse=True)  # (g)\n';
+  assert.deepEqual(matlabNames(text), ["a", "b", "c", "d", "matlab.lang.x", "e", "f"]);
+  assert.equal(run(["-c", `import _matlab_fn as f\nprint(f.names_in(${JSON.stringify(text)}))`]), "['a', 'b', 'c', 'd', 'matlab.lang.x', 'e', 'f']\n");
 });
 
 test("_matlab_fn: MATLAB's start imports no area, and _matlab_fn/_table.py is never committed", () => {
@@ -73,6 +73,22 @@ test("_matlab_fn: a function's own catalog entry takes the place of its absent o
     "json.dump([e('absent', alternative='g'), g], open(d + '/matlab/absent.json', 'w'))",
     "json.dump([e('full')], open(d + '/matlab/f.json', 'w'))",
     "print([(k, x['name'], x['status']) for k, x in c.load('matlab', d)], c.check(['matlab'], d))",
+    // (the entry left out is checked all the same)
+    "json.dump([e('absent'), g], open(d + '/matlab/absent.json', 'w'))",
+    "print(len(c.load('matlab', d)), c.check(['matlab'], d))",
+    // (in Magma mode a name has an entry for each signature: an absent one stays beside the others)
+    "print([x['status'] for _, x in c.load('magma') if x['name'] == 'PrimesUpTo'])",
   ].join("\n")]);
-  assert.equal(out, "[('absent', 'g', 'absent'), ('f', 'f', 'full')] []\n");
+  assert.equal(out, "[('absent', 'g', 'absent'), ('f', 'f', 'full')] []\n2 ['matlab/absent: f: an absent entry needs an alternative']\n['partial', 'absent']\n");
+});
+
+test("realpow: the domain is asked of the operands, before a power can round to 0; integer exponents; characters", () => {
+  assert.equal(run(["--matlab"], [
+    "function t(varargin), try, disp(realpow(varargin{:})), catch e, disp(e.message), end, end",
+    "t([-1e-200 4], [2.5 2])", "t([-1e-200; 4], [2 2.5])", "t(sparse([-8 0 4]), 0.5)", "t([4 9; 0 1], sparse([0.5 0.5; 2 0]))",
+    "t(-8, [NaN Inf 2])", "t(int8([2 3]), int8([2 -1]))", "t(int8([2 3]), int8([2 1]))", "t(int8(-8), 0.5)", "t('A', 2)", "t(\"A\", 2)", "t([true false], 2)", "t(single(-2), 3)", "t(zeros(0, 3), 0.5)",
+  ].join("\n") + "\n").replace(/ +/g, " "), [
+    "Realpow produced complex result.", "Realpow produced complex result.", "Realpow produced complex result.", " 2 3", " 0 1", " NaN Inf 64",
+    "realpow: with integer types the exponents must be nonnegative.", " 4 3", "Realpow produced complex result.", " 4225", "realpow: the inputs must be numeric.", " 1 0", " -8", "",
+  ].join("\n"));
 });

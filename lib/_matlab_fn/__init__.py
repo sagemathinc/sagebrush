@@ -20,14 +20,12 @@ A sparse argument reaches a function as the full matrix it stands for; sparse=Tr
 
 def names_in(text):
     """the names a file's bi and bs lines define (scripts/build-id.mjs matlabNames is the same rule)"""
+    import re
     out = []
     for line in text.split("\n"):
-        if line.startswith(("@bi(", "@bs(")):
-            for part in line[4:].split(","):
-                part = part.strip().rstrip(") ")
-                if not part.startswith('"'):
-                    break
-                out.append(part.strip('"'))
+        m = re.match(r'@b[is]\(((?:\s*"[^"]*"\s*,?)*)', line)
+        if m:
+            out += re.findall(r'"([^"]*)"', m.group(1))
     return out
 
 
