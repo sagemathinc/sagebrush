@@ -1,5 +1,5 @@
 # Generated from ../test_character_operations.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_6 = Integer(6); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_1000 = Integer(1000); _sage_const_9 = Integer(9); _sage_const_4p0 = RealNumber('4.0'); _sage_const_4 = Integer(4); _sage_const_7 = Integer(7); _sage_const_13 = Integer(13); _sage_const_31 = Integer(31); _sage_const_63 = Integer(63); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_2p0 = RealNumber('2.0'); _sage_const_8 = Integer(8)# Cycle types as partitions, and restriction, induction, tensor products and
+_sage_const_6 = Integer(6); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_1000 = Integer(1000); _sage_const_9 = Integer(9); _sage_const_4p0 = RealNumber('4.0'); _sage_const_4 = Integer(4); _sage_const_7 = Integer(7); _sage_const_13 = Integer(13); _sage_const_31 = Integer(31); _sage_const_63 = Integer(63); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_2p0 = RealNumber('2.0'); _sage_const_8 = Integer(8); _sage_const_3p0 = RealNumber('3.0'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_100 = Integer(100); _sage_const_2p5 = RealNumber('2.5')# Cycle types as partitions, and restriction, induction, tensor products and
 # power operations of class functions
 def show(f):
     try:
@@ -98,3 +98,55 @@ for K in [SymmetricGroup(_sage_const_5 ), AlternatingGroup(_sage_const_5 ), Dihe
         print(x.adams_operation(_sage_const_2 ).values(), x.adams_operation(_sage_const_3 ).values(), x.adams_operation(-_sage_const_1 ).values())
         print(x.symmetric_power(_sage_const_2 ).values(), x.symmetric_power(_sage_const_3 ).values(), x.exterior_power(_sage_const_2 ).values(), x.exterior_power(_sage_const_3 ).values())
         print(x.determinant_character().values(), x.tensor_product(x).values(), x.tensor_product(x).norm())
+
+# --- lengths of to_exp
+ks = [_sage_const_0 , _sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_7 , -_sage_const_1 , None, SR(_sage_const_4 ), SR(_sage_const_3 ), SR(_sage_const_2 ), SR(-_sage_const_1 ), SR(_sage_const_1 /_sage_const_2 ), SR(_sage_const_4p0 ), SR(_sage_const_9 /_sage_const_2 ), pi, var('x'), x + _sage_const_1 , -_sage_const_1 /_sage_const_2 , _sage_const_1 /_sage_const_2 , _sage_const_4 /_sage_const_1 , _sage_const_3 /_sage_const_1 , _sage_const_1 /_sage_const_1 , _sage_const_3p0 , _sage_const_4p0 , _sage_const_1p0 , -_sage_const_1p0 , float(_sage_const_3 ), True, False, 'a', '4', [_sage_const_1 ], (_sage_const_4 ,), int(_sage_const_4 ), GF(_sage_const_7 )(_sage_const_4 ), Mod(_sage_const_4 , _sage_const_7 ), RR(_sage_const_5 ), oo, -oo, I, sqrt(_sage_const_2 ), sqrt(_sage_const_4 ), Partition([_sage_const_4 ]), {}]
+for p in [[_sage_const_3 , _sage_const_1 ], [], [_sage_const_1 ], [_sage_const_3 , _sage_const_2 , _sage_const_1 ], [_sage_const_5 ]]:
+    print(p)
+    for k in ks:
+        show(lambda: Partition(p).to_exp(k))
+
+# --- sequences of values
+s = SymmetricGroup(_sage_const_3 ).character([_sage_const_2 , _sage_const_0 , -_sage_const_1 ]); z = CyclotomicField(_sage_const_3 ).gen(); q = ClassFunction(SymmetricGroup(_sage_const_3 ), [_sage_const_1 /_sage_const_2 , _sage_const_1 , _sage_const_0 ])
+from fractions import Fraction
+for v in [s.values(), [_sage_const_1 , _sage_const_2 , _sage_const_3 ], (_sage_const_1 , _sage_const_2 , _sage_const_3 ), [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ], [_sage_const_1 , _sage_const_2 , _sage_const_3 , 'a'], [_sage_const_1 , _sage_const_2 , _sage_const_3 , None], [_sage_const_1 , _sage_const_1 /_sage_const_2 , _sage_const_0 ], [_sage_const_1 , z, _sage_const_2 ], [CyclotomicField(_sage_const_5 ).gen(), _sage_const_0 , CyclotomicField(_sage_const_4 ).gen()], [_sage_const_2 **_sage_const_100 , _sage_const_1 , _sage_const_1 ], [int(_sage_const_1 ), int(_sage_const_2 ), int(_sage_const_3 )], (ellipsis_range(_sage_const_1 ,Ellipsis,_sage_const_3 )), vector([_sage_const_1 , _sage_const_2 , _sage_const_3 ]), vector(QQ, [_sage_const_1 , _sage_const_1 /_sage_const_2 , _sage_const_3 ]), Partition([_sage_const_3 , _sage_const_2 , _sage_const_1 ]), Permutation([_sage_const_3 , _sage_const_1 , _sage_const_2 ]), Composition([_sage_const_1 , _sage_const_2 , _sage_const_3 ]), [AA(_sage_const_2 ), QQbar(_sage_const_1 ), _sage_const_1 ], [sqrt(_sage_const_4 ), _sage_const_1 , _sage_const_1 ], f.values(), chi.values()]:
+    show(lambda: s.tensor_product(v).values())
+    show(lambda: q.tensor_product(v).values())
+for v in [[_sage_const_1 , _sage_const_2 ], [], (), [[_sage_const_1 , _sage_const_2 , _sage_const_3 ]], [_sage_const_1 , _sage_const_2p0 , _sage_const_3 ], [_sage_const_1 , 'a', _sage_const_3 ], [_sage_const_1 , None, _sage_const_3 ], [True, _sage_const_1 , _sage_const_1 ], [_sage_const_1 , SR(_sage_const_2 ), _sage_const_3 ], [_sage_const_1 , sqrt(_sage_const_2 ), _sage_const_3 ], [_sage_const_1 , float(_sage_const_2 ), _sage_const_3 ], [Fraction('1'), _sage_const_1 , _sage_const_1 ], [AA(sqrt(_sage_const_2 )), _sage_const_1 , _sage_const_1 ], [GF(_sage_const_5 )(_sage_const_1 ), _sage_const_1 , _sage_const_1 ], [s], [_sage_const_2 ], '123', '', {_sage_const_1 : _sage_const_2 }, range(_sage_const_3 ), iter([_sage_const_1 , _sage_const_2 , _sage_const_3 ]), {_sage_const_1 , _sage_const_2 , _sage_const_3 }, b'abc', matrix([[_sage_const_1 , _sage_const_2 , _sage_const_3 ]]), _sage_const_2 , _sage_const_1 /_sage_const_2 , _sage_const_2p0 , float(_sage_const_2 ), SR(_sage_const_2 ), z, Set([_sage_const_1 , _sage_const_2 , _sage_const_3 ])]:
+    show(lambda: s.tensor_product(v).values())
+print(s.tensor_product([_sage_const_1 , _sage_const_2 , _sage_const_3 ]), s.tensor_product(other=[_sage_const_1 , _sage_const_2 , _sage_const_3 ]) == s*SymmetricGroup(_sage_const_3 ).character([_sage_const_1 , _sage_const_2 , _sage_const_3 ]))
+print(chi.tensor_product([_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 ]).values(), SymmetricGroup(_sage_const_1 ).trivial_character().tensor_product([_sage_const_3 ]).values())
+show(lambda: chi.tensor_product([_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ]).values())
+
+# --- Python's fractions, symbolic and other numbers as k
+for k in [Fraction('0'), Fraction('1'), Fraction('2'), Fraction('-1'), Fraction('5/2'), Fraction('6/3'), SR(_sage_const_2 ), SR(_sage_const_2p0 ), SR(_sage_const_5 /_sage_const_2 ), SR(_sage_const_2p5 ), True, _sage_const_2p0 , _sage_const_2p5 , float(_sage_const_2 ), int(_sage_const_2 ), QQ(_sage_const_2 ), RR(_sage_const_2 ), AA(_sage_const_2 ), GF(_sage_const_5 )(_sage_const_2 ), Mod(_sage_const_2 , _sage_const_6 ), CC(_sage_const_2 ), ' 2 ', '2.0', pi, x]:
+    show(lambda: s.adams_operation(k).values())
+    show(lambda: s.symmetric_power(k).values())
+    show(lambda: s.exterior_power(k).values())
+print(s.adams_operation(Fraction('1000000000000000000000000000001')).values())
+
+# --- class functions on other points
+x1 = G.subgroup([G('(1,2,3)')]).trivial_character()
+for K in [PermutationGroup([('a','b','c')]), PermutationGroup([('a','b','c')], domain=['b','c','a']), PermutationGroup([(_sage_const_4 ,_sage_const_5 ,_sage_const_6 )], domain=[_sage_const_4 ,_sage_const_5 ,_sage_const_6 ]), PermutationGroup([(_sage_const_4 ,_sage_const_5 ,_sage_const_6 )]), PermutationGroup([(_sage_const_2 ,_sage_const_3 ,_sage_const_4 )]), PermutationGroup([(_sage_const_1 ,_sage_const_2 ,_sage_const_4 )]), G.subgroup([G('(1,2,4)')])]:
+    y = K.trivial_character()
+    show(lambda: (x1*y).values())
+    show(lambda: (y*x1).values())
+    show(lambda: x1.tensor_product(y).values())
+    show(lambda: x1.scalar_product(y))
+    show(lambda: y.scalar_product(x1))
+    print(x1 == y, y == x1, x1 != y)
+H = PermutationGroup([('a','b','c')]); y = H.trivial_character()
+print((x1 + y).values(), (y + x1).values(), (x1 - y).values(), (y - x1).values())
+u = SymmetricGroup(_sage_const_3 ).subgroup([(_sage_const_1 ,_sage_const_2 )]).character([_sage_const_1 , -_sage_const_1 ]); w = SymmetricGroup(['a','b']).character([_sage_const_1 , -_sage_const_1 ])
+print((u + w).values(), (w + u).values(), u == w, w == u)
+for t in ['u*w', 'w*u', 'u.tensor_product(w)', 'w.tensor_product(u)', 'u.scalar_product(w)', 'w.scalar_product(u)']:
+    show(lambda: sage_eval(t, locals={'u': u, 'w': w}))
+
+# --- one row for each
+print(SymmetricGroup([_sage_const_2 ,_sage_const_3 ,_sage_const_4 ]).is_subgroup(AlternatingGroup(_sage_const_4 )), PermutationGroup([(_sage_const_2 ,_sage_const_3 ,_sage_const_4 )], domain=[_sage_const_2 ,_sage_const_3 ,_sage_const_4 ]).is_subgroup(AlternatingGroup(_sage_const_4 )), SymmetricGroup([_sage_const_2 ,_sage_const_3 ,_sage_const_4 ]).is_subgroup(SymmetricGroup(_sage_const_4 )))
+for v in ['a', '', '2', [_sage_const_1 , _sage_const_2 ], (_sage_const_1 , _sage_const_2 ), [], ['a'], [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ]]:
+    show(lambda: s*v)
+    show(lambda: v*s)
+show(lambda: Partition([_sage_const_3 ,_sage_const_2 ,_sage_const_1 ]).to_exp(_sage_const_3p0 ))
+show(lambda: Partition([_sage_const_3 ,_sage_const_2 ,_sage_const_1 ]).to_exp(SR(_sage_const_4 )))
+show(lambda: SymmetricGroup(_sage_const_3 ).character([_sage_const_2 ,_sage_const_0 ,-_sage_const_1 ]).adams_operation(Fraction('2')).values())

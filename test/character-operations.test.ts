@@ -79,23 +79,24 @@ def check(G):
         for b in E:
             H = PermutationGroup([a, b], domain=G.domain())
             subgroups.setdefault(frozenset(H.list()), H)
-    X = G.irreducible_characters(); pairs = 0
+    X = G.irreducible_characters(); pairs = sums = 0
     for k, H in subgroups.items():
         for y in H.irreducible_characters():
             f = y.induct(G)
             assert f.degree() == y.degree()*G.order()/H.order()
             assert all(f.scalar_product(x) == y.scalar_product(x.restrict(H)) for x in X)
-        for g, v in zip(G.conjugacy_classes_representatives(), f.values()):
-            assert v == sum(y(x*g*x^-1) for x in E if x*g*x^-1 in k)/len(k)
+            for g, v in zip(G.conjugacy_classes_representatives(), f.values()):
+                assert v == sum(y(x*g*x^-1) for x in E if x*g*x^-1 in k)/len(k)
+                sums += 1
         for l, K in subgroups.items():
             if l <= k:
                 pairs += 1
                 for z in K.irreducible_characters():
                     assert z.induct(H).induct(G) == z.induct(G)
                 assert all(x.restrict(H).restrict(K) == x.restrict(K) for x in X)
-    return len(subgroups), pairs
+    return len(subgroups), pairs, sums
 print([check(G) for G in [SymmetricGroup(4), QuaternionGroup(), DihedralGroup(4)]])
-`), ["[(30, 150), (6, 18), (10, 34)]"]);
+`), ["[(30, 150, 475), (6, 18, 100), (10, 34, 140)]"]);
 });
 
 test("Sage 10.10 tensor products and Adams operations", () => {
@@ -335,4 +336,60 @@ print(A == B, all((x + y)(g) == x(g) + y(B(g)) for x in A.irreducible_characters
     "[3, 0, 0] [8, 0, 0, 2, 0] [3, 1, 0] [8, 0, 0, -1, 0]",
     "True True",
   ]);
+});
+
+// The second table of sage-tests/test_character_operations.deviations.md
+test("deviations: class functions on groups that move different points have no product", () => {
+  assert.deepEqual(sage(`
+def kinds(x, y):
+    out = []
+    for f in [lambda: x*y, lambda: y*x, lambda: x.tensor_product(y), lambda: x.scalar_product(y), lambda: y.scalar_product(x), lambda: x + y, lambda: y + x, lambda: x - y]:
+        try:
+            r = f(); out.append(r.values() if hasattr(r, 'values') else r)
+        except Exception as e:
+            out.append(type(e).__name__)
+    return out if len(set(map(str, out))) > 1 else out[:1]
+S4 = SymmetricGroup(4); x = S4.subgroup([S4((1,2,3))]).trivial_character()
+for H in [PermutationGroup([('a','b','c')]), PermutationGroup([('a','b','c')], domain=['b','c','a']), PermutationGroup([(4,5,6)], domain=[4,5,6]), PermutationGroup([(4,5,6)]), PermutationGroup([(1,2,4)])]:
+    print(kinds(x, H.trivial_character()))
+print(kinds(PermutationGroup([('a','b')]).character([1,-1]), PermutationGroup([('c','d')]).character([1,-1])))
+print(kinds(SymmetricGroup(3).subgroup([(1,2)]).character([1,-1]), SymmetricGroup(['a','b']).character([1,-1])))
+# the same permutations, on other domains
+for H in [PermutationGroup([(1,2,3)]), PermutationGroup([(1,2,3)], domain=[1..5]), PermutationGroup([(1,2,3)], domain=[3,1,2]), PermutationGroup([(1,2,3)], domain=[1,2,3,'a']), AlternatingGroup(3)]:
+    print(kinds(x, H.trivial_character()))
+# == goes by places, as in Sage
+y = PermutationGroup([('a','b','c')]).trivial_character(); print(x == y, y == x, x != y)
+`), [
+    // (== goes by places: Sage and Sagebrush add the values of such groups, and multiply none)
+    ...Array(3).fill("['GAPError', 'GAPError', 'GAPError', 'GAPError', 'GAPError', [2, 2, 2], [2, 2, 2], [0, 0, 0]]"),
+    "['GAPError']", "['GAPError']",
+    ...Array(2).fill("['GAPError', 'GAPError', 'GAPError', 'GAPError', 'GAPError', [2, -2], [2, -2], [0, 0]]"),
+    ...Array(5).fill("[[1, 1, 1], [1, 1, 1], [1, 1, 1], 1, 1, [2, 2, 2], [2, 2, 2], [0, 0, 0]]"),
+    "False True True",
+  ]);
+});
+
+test("Sage 10.10 character powers of NumPy numbers", () => {
+  assert.deepEqual(sage(`
+import numpy as np
+s = SymmetricGroup(3).character([2, 0, -1])
+print(s.symmetric_power(np.int64(2)).values(), s.exterior_power(np.float64(2)).values(), s.adams_operation(np.int64(5)).values(), s.adams_operation(np.bool_(True)).values())
+for k in [np.float32(2), np.array(2)]:
+    for f in [s.symmetric_power, s.exterior_power]:
+        try:
+            print(f(k).values())
+        except Exception as e:
+            print(type(e).__name__)
+`), ["[3, 1, 0] [1, -1, 1] [2, 0, -1] [2, 0, -1]", ...Array(4).fill("TypeError")]);
+});
+
+test("tensor_product takes exact values only", () => {
+  assert.deepEqual(sage(`
+s = SymmetricGroup(3).character([2, 0, -1])
+for v in [[1, oo, 1], [1, [2], 3], [s, s, s], [s, 2, 3], [I, 1, 1], [QuadraticField(5).gen(), 1, 1]]:
+    try:
+        print(s.tensor_product(v).values())
+    except Exception as e:
+        print(type(e).__name__)
+`), Array(6).fill("GAPError"));
 });
