@@ -1,0 +1,27 @@
+{
+ "lib/_magma_forms.py ::  :: from _magma import MSeq, MSet, MTuple, MagmaError, _COLLECT_MAX, _MFFMat, _arg_error, _bad_types, _int, _math, _multi, _sa, _smat #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the import of the collection bound"
+ },
+ "lib/_magma_forms.py :: Multisets :: if (_math.comb(n + k - 1, k) if n else not k) > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "partitions and subsequences listed: the collection bound, their number known before any is made"
+ },
+ "lib/_magma_forms.py :: Multisets :: raise MagmaError(\"a collection of more than %d elements is not supported yet\" % _COLLECT_MAX, \"'Multisets'\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "partitions and subsequences listed: the collection bound, their number known before any is made"
+ }
+}
