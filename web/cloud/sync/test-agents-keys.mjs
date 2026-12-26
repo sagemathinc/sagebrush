@@ -73,7 +73,8 @@ try {
   const line = (P) => P.ev(`(${PLACE})?.text ?? null`);
   const saved = (P, ms = 40000) => P.until(`/saved/.test((${PLACE})?.text ?? "") && (${PLACE}).label === "My files"`, ms).catch(async (e) => { throw new Error(`not saved: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
   const note = (P, r, ms = 30000) => P.until(`${r}.test(${NOTE})`, ms);
-  const act = (P, label) => P.ev(`(() => { [...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === ${J(label)}).click(); return true; })()`);
+  // (once it's drawn: a moment after the page is ready)
+  const act = (P, label) => P.until(`(() => { const b = [...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === ${J(label)}); b?.click(); return !!b; })()`, 30000);
   const put = (P, p, t) => P.ev(`${W}.putFile(${J(p)}, new TextEncoder().encode(${J(t)})).then(() => true)`);
   const get = (P, p) => P.ev(`${W}.read(${J(p)}).then((r) => new TextDecoder().decode(r.content), () => null)`);
   /** The text file at `path` opened beside the chat in P, to be written in; `js` then, with `ta` its field and `type` what types
