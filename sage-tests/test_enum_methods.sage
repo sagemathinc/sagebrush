@@ -1,7 +1,7 @@
 # Sage 10.10. For random draws compare the element kind and membership.
 import sys
 import itertools
-sys.tracebacklimit = 0
+sys.tracebacklimit = int(0)
 
 
 def show(f):
@@ -219,7 +219,9 @@ show(lambda: multiset_access(Permutations([3, 1, 3, 2, 1])))
 show(lambda: multiset_access(Permutations([2, 1, 2], 2)))
 show(lambda: Permutations([3, 1, 3, 2, 1])[1::7])
 show(lambda: Permutations([2, 'x', 2]).unrank(0))
+show(lambda: Permutations([2, 'x', 2]).unrank(float(4)))
 show(lambda: Permutations([2, 'x', 2])[:])
+show(lambda: Permutations([2, 'x', 2], 3).unrank(0))
 show(lambda: multiset_access(Permutations([3, 1, 3, 2, 1], 3)))
 show(lambda: multiset_access(Permutations([2, 1, 2], 3)))
 show(lambda: multiset_access(Permutations([2, 1, 2], 0)))
@@ -230,3 +232,74 @@ show(lambda: Permutations(['z', 'a', 'z']).unrank(0))
 show(lambda: [(Q.first(), Q.last()) for Q in
               (Permutations(0), Permutations(3), Permutations([3, 1, 4], 2),
                Permutations([2, 1, 2], 0), Permutations([3, 1, 3, 2, 1], 3))])
+
+
+# Run the cached inputs too. Pin each side of the deliberate difference
+# without asking the fresh Sage stdout rows to depend on a warmed parent.
+try:
+    import sage_all
+    using_sagebrush = True
+except ImportError:
+    using_sagebrush = False
+
+
+def after_listing(f, sage, sagebrush):
+    try:
+        result = f()
+    except Exception as e:
+        result = type(e).__name__
+    print(result == (sagebrush if using_sagebrush else sage))
+
+
+def listed_access(P):
+    xs = P.list()
+    return (list(P) == xs, P[::-2] == xs[::-2],
+            all(P[i] == P.unrank(i) == xs[i] for i in range(-len(xs), len(xs))))
+
+
+P = Permutations([2, 1, 1])
+xs = P.list()
+after_listing(lambda: [Permutations([2, 1, 1])[i] for i in range(-3, 3)],
+              xs * 2, xs[::-1] * 2)
+after_listing(lambda: (xs[0], P[0], P.unrank(0)),
+              (xs[0], xs[0], xs[0]), (xs[0], xs[-1], xs[-1]))
+after_listing(lambda: P.unrank(-1), xs[-1], 'ValueError')
+P = Permutations([2, 1, 2])
+xs = P[:]
+after_listing(lambda: Permutations([2, 1, 2]).unrank(0), xs[0], xs[-1])
+after_listing(lambda: (P[0], P[-1], P[::-1], P[::2]),
+              (xs[0], xs[-1], xs[::-1], xs[::2]), (xs[-1], xs[0], xs[::-1], xs[::2]))
+after_listing(lambda: listed_access(Permutations([3, 1, 3, 2, 1])), (True, True, True), 'ValueError')
+after_listing(lambda: listed_access(Permutations([2, 1, 2], 2)), (True, True, True), 'ValueError')
+
+# Range and slope constraints share the guarded iterator in both directions.
+show(lambda: [(P, P.first(), P.last()) for P in
+              (Partitions(6, min_length=2, max_length=3), Partitions(6, min_length=2, max_length=4, min_slope=-1),
+               Partitions(6, min_length=1, max_length=4, min_part=2, max_part=3))])
+show(lambda: (Partitions(5, min_length=2, max_length=2), Partitions(5, max_length=0),
+              Partitions(5, min_length=6).last(), Partitions(0, min_length=1)))
+show(lambda: (Partitions(5, min_slope=-1) is Partitions(5, min_slope=-1),
+              Partitions(5, max_slope=0) is Partitions(5)))
+show(lambda: [(P([4, 1]), [4, 1] in P, [3, 2] in P, [2, 2, 1] in P)
+              for P in [Partitions(5, min_slope=-1, max_length=2)]])
+show(lambda: Partitions(5, parts_in=[2, 3], min_length=1))
+show(lambda: Partitions(5, parts_in=[2, 3])([4, 1]))
+
+# Element operations keep the right parent and distinguish foreign arrangements.
+show(lambda: [(c.parent(), c.reversed().parent(), c == Partition([3, 1]), (c + [1]).parent())
+              for c in [Compositions(4, length=2)([3, 1])]])
+show(lambda: [P[0].parent() is P for P in (Permutations(3, 2), Permutations([1, 3, 4], 2),
+                                           Permutations([2, 1, 2]), Permutations([2, 1, 2], 2))])
+show(lambda: Permutations([2, 1, 2], 3).rank(Permutations([1, 2, 2], 3)[0]))
+
+# Set partitions compare across parents: B's elements are elements of A.
+A = SetPartitions(3); B = SetPartitions(3, 2)
+print(len(set(A) & set(B)), B.first() in A, A.rank(B.first()))
+
+# Feasible part and length ranges at zero share the unrestricted parent.
+print(Partitions(0, max_length=2) == Partitions(0))
+print([P is Partitions(0) for P in (Partitions(0, max_length=0), Partitions(0, min_part=2),
+                                    Partitions(0, length=0, max_part=1), Partitions(0, min_length=1),
+                                    Partitions(0, length=0), Partitions(0, parts_in=[1]),
+                                    Partitions(0, max_length=2, min_slope=-1))])
+print(Partitions(2, max_length=2) == Partitions(2))

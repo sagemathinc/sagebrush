@@ -57,14 +57,18 @@ const cookie = await h.signIn(A);
 ok((await h.enable(cookie)).status === 200, "(sync on)");
 // (`before` a request reaches the server: a status it gets instead; `after`: a status in place of the server's answer)
 const lie = { off: false, account: null, one: null, before: null, after: null };
+// (what the page was told when it asked whether the site offers this: its last few answers, each with its time)
+const began = Date.now(), offered = [], asked = (status, body) => { offered.push([Date.now() - began, status, String(body).slice(0, 200)]); offered.splice(0, offered.length - 5); };
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
   if (!u.pathname.startsWith("/api/")) return res.writeHead(200, { "content-type": "text/html" }).end(html);
   const chunks = [];
   for await (const c of req) chunks.push(c);
-  const answer = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(body);
-  if (u.pathname === "/api/sync/v1/e2e/enroll-cli" && req.method === "GET") {
+  const offers = u.pathname === "/api/sync/v1/e2e/enroll-cli" && req.method === "GET";
+  if (offers) asked("asked", "");
+  const answer = (status, body) => (offers && asked(status, body), res).writeHead(status, { "content-type": "application/json" }).end(body);
+  if (offers) {
     if (lie.off) return answer(404, `{"error":"not found"}`);
     if (lie.account) return answer(200, J({ account: lie.account }));
   }
@@ -99,8 +103,15 @@ try {
   // (the button to add one comes when the site has said that it offers it, after the rest is shown)
   const look = async () => { await P.until(`buttons().includes(${J(ADD)})`, lie.off || lie.account ? 500 : 5000).catch(() => {}); return P.ev(`({ text: text(), buttons: buttons(), dialog: !!dlg() })`); };
   const draw = async () => { await P.ev(`section().refresh().then(() => true)`); await look(); };
-  /** the button, and the code the dialog then shows */
-  const start = async () => { await look(); await P.ev(`click(${J(ADD)})`); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
+  /** the button clicked, once it is there */
+  const add = async () => {
+    // (on a busy machine the site's answer, which brings the button, may take long)
+    const there = await P.until(`buttons().includes(${J(ADD)})`, 20000).then(() => true, () => false);
+    if (!there) { ok(false, "the button to add a command-line device is there in 20 s", { offered, ...(await look()) }); throw new Error("no button to add a command-line device"); }
+    await P.ev(`click(${J(ADD)})`);
+  };
+  /** …and the code the dialog then shows */
+  const start = async () => { await add(); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
   const digits = async () => { await P.until(`dlg() && [...dlg().querySelectorAll("button")].some((b) => b.textContent === ${J(MATCH)})`, 20000); return P.ev(`({ code: pres()[0], text: dlg().innerText })`); };
 
   // ---- where it is offered
@@ -116,7 +127,7 @@ try {
   // ---- a recent sign-in first
   await signedIn(OLD);
   await draw();
-  await P.ev(`click(${J(ADD)})`);
+  await add();
   await P.until(`idle() && text().includes(Panel.CLI_SIGN_IN)`, 15000);
   {
     const a = await P.ev(`(() => { const a = document.querySelector("#box a[href^='/auth/']"); return { href: a?.getAttribute("href"), tab: a?.target, errors: document.querySelectorAll("#box .error").length, dialog: !!dlg() }; })()`);

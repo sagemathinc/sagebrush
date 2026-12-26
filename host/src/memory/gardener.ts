@@ -12,7 +12,8 @@ export type GardenRun = { at: number; done: string[]; deferred: number };
 export function gardener(o: { mem: Memory; checker?: Checker; log?: (s: string) => void; graceMs?: number; perRun?: number; now?: () => number }) {
   const GRACE = o.graceMs ?? 86_400_000, PER_RUN = o.perRun ?? 25, now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
-  const current = (n: Note) => !n.archived && !n.superseded_by;
+  // (a global note is every host's: two hosts' gardeners would each put away the other's copy)
+  const current = (n: Note) => !n.archived && !n.superseded_by && n.scope !== "global";
   const touchable = (n: Note) => !n.untrusted && !n.pinned && !(n.provenance === "confirmed");
   let running: Promise<GardenRun> | null = null, stopped = false;
 
