@@ -30,11 +30,14 @@ function fakeApi({ routes = {}, lists = {} } = {}) {
     if (method !== "GET") return reply(201, {});
     const path = u.pathname + u.search;
     const page = Number(u.searchParams.get("page") ?? 0);
+    const per = Number(u.searchParams.get("per_page") ?? 100);
     u.searchParams.delete("page"); u.searchParams.delete("per_page");
     const base = u.pathname + (u.searchParams.toString() ? "?" + u.searchParams.toString() : "");
     if (page && base in lists) {
-      const { items, key, total } = lists[base];
-      const got = items.slice((page - 1) * 100, page * 100);
+      const { items, key, total, big502 } = lists[base];
+      // (GitHub's quirk: some runs' jobs answer 502 at 100 a page and 200 at a smaller page)
+      if (big502 && per >= 100) return reply(502, { message: "Server Error" });
+      const got = items.slice((page - 1) * per, page * per);
       return reply(200, key ? { total_count: total ?? items.length, [key]: got } : got);
     }
     if (path in routes) return reply(200, routes[path]);
@@ -126,6 +129,28 @@ test("plan: a run repeated once counts by its second attempt: green with every r
   assert.match((await plan(red)).deploy.reason, /run 50: job .* failure/);
   assert.match((await plan(world({ runs: [second({ status: "in_progress", conclusion: null })] }))).deploy.reason, /in_progress/);
   assert.match((await plan(world({ runs: [second({ conclusion: "failure" })] }))).deploy.reason, /concluded failure/);
+});
+test("plan: a second attempt whose jobs answer 502 at 100 a page is read at 30 and still deploys; a 100-a-page job list is refused", async () => {
+  // (GitHub 502s the jobs of this re-run at 100 a page; the plan reads 30, as flake-quarantine does, and deploys)
+  const w = world({ runs: [run({ run_attempt: 2 })] });
+  w.lists[`/repos/${REPO}/actions/runs/50/attempts/2/jobs`] = { items: JOBS, key: "jobs", big502: true };
+  const api = fakeApi(w);
+  const d = await planCycle({ ...api, git: git(), repo: REPO, nOf });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.ok(api.calls.some(([m, p]) => m === "GET" && p.includes("/attempts/2/jobs") && p.includes("per_page=30")), "the second attempt's jobs are read at 30 a page");
+  assert.ok(!api.calls.some(([m, p]) => m === "GET" && p.includes("/attempts/2/jobs") && p.includes("per_page=100")), "100 a page isn't used for the second attempt");
+  // a first attempt keeps 100 a page
+  const a1 = fakeApi(world({ runs: [run({})] }));
+  await planCycle({ ...a1, git: git(), repo: REPO, nOf });
+  assert.ok(a1.calls.some(([m, p]) => m === "GET" && p.includes("/attempts/1/jobs") && p.includes("per_page=100")), "the first attempt's jobs are read at 100 a page");
+});
+test("plan: a GitHub read that fails for one commit makes that commit wait, not the whole plan fail", async () => {
+  // M's runs list 502s at every page; candidateOf falls back to the older green DEP, the plan doesn't throw
+  const w = world({ runs: [], older: { [DEP]: [run({ id: 61, head_sha: DEP, run_attempt: 1 })] } });
+  w.lists[`/repos/${REPO}/actions/runs?head_sha=${M}`] = { items: [], key: "workflow_runs", big502: true };
+  const d = await planCycle({ ...fakeApi(w), git: git(), repo: REPO, nOf });
+  assert.equal(d.main, DEP, "an older green commit is taken when M's read fails");
+  assert.ok(d.candidate.skipped.some((s) => s.commit === M && /couldn't be read/.test(s.reason)), "M is passed over with the read's reason");
 });
 // (the merge queue's run of ci at a commit: GitHub's own branch for the group, in this repository)
 const mq = (o) => run({ id: 70, event: "merge_group", path: ".github/workflows/ci.yml", head_branch: `${QUEUE_PREFIX}pr-4731-${S("9")}`, head_repository: { full_name: REPO }, ...o });
