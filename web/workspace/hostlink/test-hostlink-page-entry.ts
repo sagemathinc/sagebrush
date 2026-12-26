@@ -8,7 +8,7 @@ import { linkOf } from "../../agents/page/host-live";
 import { updatesOf } from "../../agents/page/host-update";
 import { hooks } from "../../agents/page/hooks";
 import { mountAccount } from "../account";
-import { chatCache } from "./chat-cache";
+import { chatCache, keepOnlyHosts, type ChatRows } from "./chat-cache";
 import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
@@ -138,24 +138,50 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     const after = what === "key" ? [!!(await kept())] : await Promise.all(["late", ...ids].map(async (id) => !!(await cache.get("host-1", id))));
     return { heard, before, after };
   },
-  /** one host forgotten, a chat of it kept here (and one of `other`, which stays): what is said, and the copies there as it
-   *  is; the copies' database answers only `late` ms after it's asked (null: never) */
-  async forgetOne(r: HostRecord, other: HostRecord | null, late: number | null) {
-    const chat = (id: string) => ({ thread: { id, entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 }), ids = [r, other].flatMap((x) => (x ? [x.id] : []));
-    for (const x of [r, other]) if (x) keepHost(x);
-    const cache = chatCache(); for (const id of ids) cache.put(id, "kept", chat("kept"));
-    await begun(async () => (await cache.list()).length === ids.length);
+  /** a chat kept here of each of these hosts, all remembered */
+  async keepOf(...hosts: HostRecord[]) {
+    for (const x of hosts) keepHost(x);
+    const cache = chatCache();
+    for (const x of hosts) cache.put(x.id, "kept", { thread: { id: "kept", entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 });
+    await begun(async () => (await cache.list()).length === hosts.length);
+  },
+  /** whose chats are kept here */
+  copies: async () => (await chatCache().list()).map((x) => x.host),
+  /** one host forgotten, a chat of it kept here (and one of `other`, which stays): what is said, how long after, whether the
+   *  copies' database had answered by then, and the copies there as it is; it answers only `late` ms after it's asked
+   *  (null: never). `out`: another tab's sign-out heard while it's asked */
+  async forgetOne(r: HostRecord, other: HostRecord | null, late: number | null, out = false) {
+    await (window as any).o.keepOf(...(other ? [r, other] : [r]));
     const F = indexedDB, open = F.open, del = F.deleteDatabase, toast = document.getElementById("toast")!; toast.textContent = "";
+    let asked = false, answered = false, first: { at: number; answered: boolean } | null = null;
     const held = (real: any) => ((name: string, ...a: any[]) => {
       if (name !== HOST_CHATS_DB) return real.call(F, name, ...a);
       const q: any = {};
-      if (late !== null) setTimeout(() => { const w = real.call(F, name, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { try { q.result = w.result; } catch {} q[k]?.(e); }; }, late);
+      if (out && !asked) setTimeout(() => (window as any).o.hear(), 50);
+      asked = true;
+      if (late !== null) setTimeout(() => { const w = real.call(F, name, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { answered = true; q.transaction = w.transaction; try { q.result = w.result; } catch {} q[k]?.(e); }; }, late);
       return q;
     }) as any;
+    const from = performance.now(), look = new MutationObserver(() => { if (toast.textContent) first ??= { at: Math.round(performance.now() - from), answered }; });
+    look.observe(toast, { childList: true, characterData: true, subtree: true });
     F.open = held(open); F.deleteDatabase = held(del);
-    const kept = ids.length;
-    try { await forget(r); } finally { F.open = open; F.deleteDatabase = del; }
-    return { kept, said: toast.textContent, left: (await chatCache().list()).map((x) => x.host) };
+    let told: boolean;
+    try { told = await forget(r); } finally { F.open = open; F.deleteDatabase = del; }
+    await new Promise((f) => setTimeout(f)); look.disconnect();
+    return { told, first, said: toast.textContent, left: await (window as any).o.copies() };
+  },
+  /** what is known of the copies to delete: a chat's deletion answers `ms` later ("slow"), or fails; the whole database held
+   *  open by another tab for `ms` ("held") */
+  async known(how: "slow" | "fails" | "held", ms = 0) {
+    const pause = () => new Promise((f) => setTimeout(f, ms)), from = performance.now();
+    let gone = false;
+    const rows = { keys: async () => [{ host: "host-1", chat: "kept", at: 1 }], del: async () => { await pause(); if (how === "fails") throw new Error("no room"); gone = true; } } as unknown as ChatRows;
+    if (how === "held") {
+      // (as a page that doesn't let go of it when asked to)
+      const db = await new Promise<IDBDatabase>((f) => { const o = indexedDB.open(HOST_CHATS_DB, 1); o.onupgradeneeded = () => { for (const x of ["chats", "seen"]) o.result.createObjectStore(x, { keyPath: ["host", "chat"] }); }; o.onsuccess = () => f(o.result); });
+      void pause().then(() => { gone = true; db.close(); });
+    }
+    return { known: how === "held" ? await keepOnlyHosts(new Set()) : await keepOnlyHosts(new Set(["host-2"]), chatCache(rows)), gone, ms: Math.round(performance.now() - from) };
   },
   /** a host's chat kept (its copy 1) as another tab's sign-out is heard, and what's left of it: copy 3 kept just after, in the
    *  same millisecond ("same"), or as the copies to take back are being looked up ("between"); copy 1 kept and copy 2 not,

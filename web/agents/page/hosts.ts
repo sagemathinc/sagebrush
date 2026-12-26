@@ -60,6 +60,9 @@ export function reachedBy(h: { relay?: string; port?: number }, asking = false):
   return `through ${at === location.host ? "this site" : asking ? "another site" : at}, encrypted end to end`;
 }
 
+/** What this browser kept of the chats of hosts it no longer lists goes: whether it's known to be gone. */
+const keepListed = () => keepOnlyHosts(new Set(hostRecords().map((x) => x.id)));
+
 const UNSURE = "This browser couldn't make sure whose hosts these are. Close this site's other tabs, then try again.";
 
 function dialog(): HTMLDialogElement {
@@ -70,15 +73,17 @@ function dialog(): HTMLDialogElement {
   return d;
 }
 
-/** Forget a host, and say how it went. False when a sign-out came while the site was asked for its relays: that host
- *  went with the rest, and nothing is dialed after. */
+/** Forget a host, and say how it went. False, and nothing said, when a sign-out came meanwhile: that host went with the
+ *  rest, and nothing is dialed after. */
 export async function forget(h: HostRecord): Promise<boolean> {
   const at = linkEpoch(), relays = await relaysFor(h.relay);
   if (linkEpoch() !== at) return false;
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token });
   // (what this browser kept of its chats too, whichever UI this is and whichever showed them)
   let gone = true;
-  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); gone = await keepOnlyHosts(new Set(hostRecords().map((x) => x.id))); }
+  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); gone = await keepListed(); }
+  // (signed out, or somebody else's page by now: its name isn't for them)
+  if (linkEpoch() !== at) return false;
   const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
   toast(gone ? said : `${said} The copies of its chats here go when the Agents page is next opened.`, gone ? 4000 : 8000);
   return true;
@@ -372,6 +377,10 @@ hooks.headerRender.push(() => {
   entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a host, and the ones you have", "sb-hosts-plus");
   entry("sb-hosts-home", document.querySelector("#home .start"), "Add a host", "Use Claude Code or Codex on a machine of yours from here");
 });
+
+// (copies that couldn't be deleted as their host was forgotten go at the page's next start: here in the classic UI, by
+//  host-agents.ts in the next one, which reads them)
+if (typeof document !== "undefined" && !uiNext()) void keepListed();
 
 // (the link this page was opened with, once the page is up)
 const show = (f: ReturnType<typeof readPairing>) => { if ("refused" in f) refused(f.refused); else if ("pairing" in f) askToPair(f.pairing); };
