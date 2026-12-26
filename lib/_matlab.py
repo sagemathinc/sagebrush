@@ -14645,6 +14645,10 @@ def rmdir_(nargout, d, *opts):
     return ok if nargout >= 1 else NOVAL
 
 
+# (delete's step for one file; recycle('on'), lib/_matlab_fn/files_manage.py, puts its own here)
+_remove = [_os.remove]
+
+
 @_bi("delete")
 def delete_(nargout, *files):
     for f in files:
@@ -14658,10 +14662,10 @@ def delete_(nargout, *files):
             d, pat = (t.rsplit("/", 1) if "/" in t else (".", t))
             for name in _os.listdir(d):
                 if _glob_match(pat, name):
-                    _os.remove(_os.path.join(d, name))
+                    _remove[0](_os.path.join(d, name))
             continue
         try:
-            _os.remove(t)
+            _remove[0](t)
         except OSError:
             warning_("File '%s' not found." % t)
     if any(_istext(f) for f in files):
