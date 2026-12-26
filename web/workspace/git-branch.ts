@@ -6,7 +6,7 @@
 // does the reconcile, which therefore never sees a live run's `making` record.  In order:
 //   1. reconcile (records whose root left /Branches/<name> released; a `making` one of a run that ended, failed);
 //   2. capture: the entries, their identity and revision, their logical sizes; the limits checked, and that the branch
-//      store has room for the first commit (made, if need be, of what only removed branches used: branch-free.ts), so a branch too large is refused before anything is made or copied;
+//      store has room for the first commit (made, if need be, of what no branch uses: branch-free.ts), so a branch too large is refused before anything is made or copied;
 //   3. the root and its reservation made together (makeBranchRoot), or nothing made;
 //   4. each entry copied (copyForBranch: rechecked holding the workspace's lock right before it is written);
 //   5. published (publishBranch): ready, with the hashes' pages, in one transaction, if the root is still its own.
@@ -36,7 +36,7 @@ export const BRANCH_TEXT = {
   branches: `this workspace has ${BRANCH_LIMITS.branches} branches, the most it holds: ask the person to remove one, or work in the folders you have`,
   entries: "main has more than 2,000 entries, the most git_branch copies: work in the folders you have",
   bytes: (n: number) => `main's files come to ${mib(n)}, and git_branch copies at most ${mib(BRANCH_LIMITS.bytes)}: work in the folders you have`,
-  room: (need: number, left: number, freed: Freed) => `a branch of main needs ${mib(need)} of this workspace's branch history, which has ${Math.floor((left / 2 ** 20) * 10) / 10} MiB left of ${mib(HISTORY_CAP.bytes)}${freed.bytes ? `, after ${mib(freed.bytes)} of removed branches was freed` : ""}: ${freed.why === "busy" ? "a commit under way kept removed branches' part from being freed, so try again, " : "ask the person to remove branches they no longer need, "}or work in the folders you have, where files, saving and TimeTravel work as before`,
+  room: (need: number, left: number, freed: Freed) => `a branch of main needs ${mib(need)} of this workspace's branch history, which has ${Math.floor((left / 2 ** 20) * 10) / 10} MiB left of ${mib(HISTORY_CAP.bytes)}${freed.bytes ? `, after ${mib(freed.bytes)} that no branch used any more was freed` : ""}: ${freed.why === "busy" ? "a commit under way kept what no branch uses from being freed, so try again, " : "ask the person to remove branches they no longer need, "}or work in the folders you have, where files, saving and TimeTravel work as before`,
   hashBytes: "main's paths are too long in total for git_branch to copy: work in the folders you have",
   failed: (reason: string, name: string) => `the branch couldn't be made (${reason}): what was copied stays in ${BRANCHES}/${name} until the person removes it; try another name, or work in the folders you have`,
   moved: "the branch couldn't be made: its folder in /Branches was moved, removed or replaced during the copy; make a new one with git_branch",

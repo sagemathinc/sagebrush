@@ -119,6 +119,8 @@ const CASES = {
     W.HISTORY_CAP.bytes = (await store.usage()) + 20_000;
     const e = await caught(make(w, "next"));
     check(e === null && !(await blobIds(w)).includes(gone), `not enough: the removed branch's part is freed, and the branch is made (${e?.message ?? "made"})`);
+    const rows = (await snapshot(w)).split("\n"), ids = new Set(await blobIds(w)), refs = new Set(await Promise.all(["keep", "roomy", "next"].map(async (b) => W.refOf(await fidOf(w, b)))));
+    check(rows.filter((l) => l.startsWith("refs ")).every((l) => refs.has(l.split(" ")[1])) && rows.filter((l) => l.startsWith("meta full:")).every((l) => ids.has(l.split(" ")[1].slice(5))), "the removed branch's pointer and its commits' lists of documents went too");
     check((await reads()) === was, "the living branch's commits, files, whole documents and review: as before, byte for byte");
     const left = (await store.usage()), sum = await blobSum(w);
     check(left === sum && left < used + 41_000, `the count is what is there: ${left} of ${sum}`);
@@ -134,8 +136,15 @@ const CASES = {
     await w.putFile("/more.txt", enc("m".repeat(500_000)));
     W.HISTORY_CAP.bytes = 300_000;
     const e = await caught(make(w, "next"));
-    check(/^a branch of main needs 0\.5 MiB .* has 0\.2 MiB left of 0\.3 MiB, after 0\.1 MiB of removed branches was freed: ask the person/.test(e?.message ?? "") && !(await w.stat(B("next"))), `refused, saying what was freed (${e?.message})`);
+    check(/^a branch of main needs 0\.5 MiB .* has 0\.2 MiB left of 0\.3 MiB, after 0\.1 MiB that no branch used any more was freed: ask the person/.test(e?.message ?? "") && !(await w.stat(B("next"))), `refused, saying what was freed (${e?.message})`);
     check((await store.usage()) === (await blobSum(w)), "a count 7 MB too high is right again");
+    // (a commit refused by such a count alone: nothing went, and the same commit fits)
+    W.HISTORY_CAP.bytes = REAL_CAP;
+    await poke(w, "meta", "usage", REAL_CAP);
+    await edit(w, B("keep/intro.txt"), () => enc("b"));
+    const e2 = await caught(commit(w, "keep", "b"));
+    check(e2?.message === G.recounted && e2.code === "limit", `a commit refused by a count too high: said, with no word of removing branches (${e2?.message})`);
+    check((await caught(commit(w, "keep", "b"))) === null, "the same commit again: made");
   },
 
   async freeingCommit(check) {
@@ -154,6 +163,17 @@ const CASES = {
     await edit(w, B("keep/intro.txt"), () => enc("o".repeat(20_000)));
     const was = await snapshot(w), e2 = await caught(commit(w, "keep", "more"));
     check(e2?.message === G.history && (await snapshot(w)) === was, `with nothing left to free: refused as full, nothing changed (${e2?.message})`);
+    // (a commit that came to nothing, on a branch still there: freed, and not said to be a removed branch's)
+    const w3 = await fresh("free-dropped"); await smallMain(w3); await make(w3, "only");
+    const s3 = await W.openBranchStore(w3.dbName);
+    await edit(w3, B("only/intro.txt"), () => enc("d".repeat(3000)));
+    W.HISTORY_CAP.bytes = REAL_CAP;
+    W.GIT_HOOK.step = async (s) => { if (s === "pending") { W.GIT_HOOK.step = undefined; await edit(w3, B("only/intro.txt"), () => enc("e".repeat(500))); } };
+    check((await caught(commit(w3, "only", "d")))?.message === G.changed, "a commit whose files changed under way: refused");
+    W.HISTORY_CAP.bytes = await s3.usage();
+    const e3 = await caught(commit(w3, "only", "e"));
+    check(e3?.message === G.freed(3000) && !/remov/.test(e3.message), `its bytes are freed when room is needed, and no removed branch is named (${e3?.message})`);
+    check((await caught(commit(w3, "only", "e"))) === null, "the next commit: made");
   },
 
   async freeingDoubt(check) {
@@ -188,6 +208,38 @@ const CASES = {
       const { w } = await start();
       await poke(w, "refs", await W.refOf(await fidOf(w, "keep")), undefined);
       await nothing(w, "a living branch's pointer missing");
+    }
+    {
+      // (a commit's list of whole documents: not there, short, naming what isn't that file's document)
+      const { w, head, store } = await start(), key = "full:" + head, list = await store.get("meta", key);
+      const paper = list.find(([p]) => p === "paper.ipynb"), intro = list.find(([p]) => p === "intro.txt"), others = list.filter((e) => e !== paper);
+      for (const [what, bad] of [["missing", undefined], ["without its notebook", others], ["empty", []], ["not a list", {}], ["with one file twice", [...others, intro]], ["with a commit as the notebook's document", [...others, ["paper.ipynb", { ...paper[1], oid: head }]]],
+        ["with another file's bytes as the notebook's document", [...others, ["paper.ipynb", { ...paper[1], oid: intro[1].oid }]]], ["with another path", [...others, ["paper2.ipynb", paper[1]]]], ["with the notebook as a text file", [...others, ["paper.ipynb", { ...paper[1], kind: "file" }]]]]) {
+        await poke(w, "meta", key, bad);
+        await nothing(w, `a living commit's list of documents ${what}`);
+      }
+      await poke(w, "meta", key, list);
+      check(freedAll(await W.freeUnused(gh(w))) && JSON.parse(dec((await store.fullAt(head, "paper.ipynb")).bytes)).cells[0].outputs[0].text === "641 * 6700417", "the list put back: freed, and the notebook's whole document is there");
+    }
+    {
+      // (a branch removed while it is being committed to: that commit has its lock still)
+      const { w, store } = await start(); let seen;
+      const fid = await fidOf(w, "keep");
+      await edit(w, B("keep/intro.txt"), () => enc("z".repeat(12_000)));
+      W.GIT_HOOK.step = async (s) => {
+        if (s !== "pending") return;
+        await w.remove(B("keep"));
+        await w.putFile("/more.txt", enc("m".repeat(100)));
+        W.HISTORY_CAP.bytes = await store.usage();
+        const was = await snapshot(w);
+        seen = [await caught(make(w, "next")), await W.freeUnused(gh(w)), (await snapshot(w)) === was];
+        W.HISTORY_CAP.bytes = REAL_CAP;
+      };
+      const e = await caught(commit(w, "keep", "z"));
+      check(/ so try again, /.test(seen?.[0]?.message ?? "") && seen[1].why === "busy" && seen[2], `a branch removed during its commit: nothing is deleted until the commit has ended (${seen?.[0]?.message ?? "made"})`);
+      W.GIT_HOOK.step = undefined;
+      const r = await W.freeUnused(gh(w));
+      check(e !== null && r.why === undefined && r.bytes > 50_000 + 30_000 + 12_000 && !(await store.head(await W.refOf(fid))), `after it: freed, that branch's too (${JSON.stringify(r)})`);
     }
     for (const field of ["head", "base"]) {
       const { w } = await start(), key = W.BRANCH_REVIEW_KEY + (await fidOf(w, "keep")), st = () => w.ws.transaction("meta", "readwrite").objectStore("meta");

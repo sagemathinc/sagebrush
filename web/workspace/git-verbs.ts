@@ -54,8 +54,9 @@ export const GIT_TEXT = {
   message: `a commit message is 1 to ${STORE_LIMITS.message.toLocaleString("en-US")} characters`,
   commits: `this branch has ${STORE_LIMITS.commits} commits, the most it keeps: make a new branch with git_branch for further work`,
   history: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all): ask the person to remove branches they no longer need, then commit again; the files themselves, saving and TimeTravel still work`,
-  busy: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all), and other work on its branches just now kept what removed branches used from being freed: commit again`,
-  freed: (n: number) => `this workspace's branch history was full, and ${mib(n)} that only removed branches used is free now: commit again`,
+  busy: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all), and other work on its branches just now kept what no branch uses from being freed: commit again`,
+  freed: (n: number) => `this workspace's branch history was full, and ${mib(n)} that no branch used any more is free now: commit again`,
+  recounted: "this workspace's branch history had been counted as fuller than it is, and the count is right now: commit again",
   changed: "the branch changed while it was being committed (another tab or run is still writing to it): commit again when it's done",
   raced: "another commit on this branch came first: call git_status, then commit again",
   grantChanged: "your grant changed: ask the person to connect you again",
@@ -257,7 +258,7 @@ export async function gitCommit(host: GitHost, p: { name: string; message: strin
     // (no room: made now that this commit has ended, never within it, so that the next try can pass)
     if ((e as Error)?.message !== GIT_TEXT.history) throw e;
     const freed = await freeUnused(host).catch((): Freed => ({ bytes: 0, why: "doubt" }));
-    throw freed.bytes ? said("limit", GIT_TEXT.freed(freed.bytes)) : freed.why === "busy" ? said("limit", GIT_TEXT.busy) : e;
+    throw freed.bytes ? said("limit", GIT_TEXT.freed(freed.bytes)) : freed.why === "busy" ? said("limit", GIT_TEXT.busy) : (freed.less ?? 0) > 0 ? said("limit", GIT_TEXT.recounted) : e;
   });
 }
 

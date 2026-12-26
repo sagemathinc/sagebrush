@@ -1,16 +1,19 @@
 // Room made in a workspace's branch history (branch-store.ts) when, and only when, some is needed: git_branch before it
 // refuses for lack of room, and a git_commit refused for it, once that commit has ended.  Removing a branch deletes its
-// record and its review, so nothing on any page reaches its history again; what only such branches used goes.  Nothing is
-// deleted because a branch was removed, only because the room is needed.
+// record and its review, so nothing on any page reaches its history again; what no branch uses goes: what only removed ones
+// used, and the commits that came to nothing.  Nothing is deleted because a branch was removed, only because the room is
+// needed.
 //
 // It deletes, so in doubt it keeps, all of it: a folder in /Branches without a record (made elsewhere, or its record
-// damaged), a branch whose history isn't whole, or a branch being committed to right now.
+// damaged), a branch whose history isn't whole (each commit's list of whole documents too), or a branch being committed
+// to right now, even one removed meanwhile.
 //
 // It runs holding the creation lock and the commit lock of every branch there is: the locks git_branch and git_commit
 // have always taken, so a tab still open with an older version is kept out too.  A lock someone holds is never waited
 // for.  What is deleted, and the new count, are one transaction: a tab closed at any moment leaves all of it or none.
 
 import { BRANCHES, type BranchRecord, type BranchReview } from "./branch-rules";
+import { canonBytes, type Canon } from "./branch-canon";
 import { done, objectId, openBranchStore, refOf, req, type BranchStore, type ObjType } from "./branch-store";
 import type { Kind } from "./paths";
 
@@ -29,14 +32,15 @@ export type FreeHost = {
   records(): Promise<Map<string, BranchRecord>>;
   branchReview(fid: string, name: string): Promise<{ record: BranchRecord; review: BranchReview | null } | null>;
 };
-/** How many bytes went; `why`, if nothing was tried: a branch in use right now ("busy"), or something not understood. */
-export type Freed = { bytes: number; why?: "busy" | "doubt" };
+/** How many bytes went, and by how many the count fell (`less`: more, where it was too high); `why`, if nothing was tried:
+ * a branch in use right now ("busy"), or something not understood. */
+export type Freed = { bytes: number; less?: number; why?: "busy" | "doubt" };
 /** Tests' hook: every lock held; everything in use known, nothing deleted yet. */
 export const FREE_HOOK: { step?: (s: "locked" | "collected") => void | Promise<void> } = {};
 /** Tests' hook: the last act inside freeFrom's transaction, before it commits (a tab closed there keeps everything). */
 export const FREE_TX: { last?: () => void } = {};
 
-/** What only removed branches used, deleted.  `held`: the caller has the creation lock (git_branch). */
+/** What no branch uses, deleted.  `held`: the caller has the creation lock (git_branch). */
 export async function freeUnused(host: FreeHost, { held = false } = {}): Promise<Freed> {
   const locks = (globalThis.navigator as any)?.locks;
   if (!locks || typeof locks.request !== "function") return { bytes: 0, why: "doubt" };
@@ -47,13 +51,23 @@ export async function freeUnused(host: FreeHost, { held = false } = {}): Promise
     // (under the creation lock no branch is added: the ones there now are all there can be)
     const fids = [...(await host.records()).keys()].sort();
     return holding(fids.map(commitLock), async () => {
+      const store = await openBranchStore(host.dbName);
+      if (await othersCommit(locks, store, fids)) return busy;
       await FREE_HOOK.step?.("locked");
       const living = await inUse(host);
       if (!living) return { bytes: 0, why: "doubt" };
-      const bytes = await freeFrom(await openBranchStore(host.dbName), living, async () => { await FREE_HOOK.step?.("collected"); });
-      return bytes === null ? { bytes: 0, why: "doubt" } : { bytes };
+      return (await freeFrom(store, living, async () => { await FREE_HOOK.step?.("collected"); })) ?? { bytes: 0, why: "doubt" };
     });
   });
+}
+
+/** Whether a commit is under way on a branch of this store that isn't among `fids`: one removed since the commit began.
+ * (None can begin on such a branch: a commit looks for the branch again once it has the lock.) */
+async function othersCommit(locks: any, store: BranchStore, fids: string[]): Promise<boolean> {
+  const own = new Set(fids.map(commitLock)), all = commitLock("");
+  for (const { name } of ((await locks.query()).held ?? []) as { name: string }[])
+    if (name.startsWith(all) && !own.has(name) && (await store.head(await refOf(name.slice(all.length))))) return true;
+  return false;
 }
 
 /** Each branch's ref and the commits its review names; null: something here isn't understood. */
@@ -72,21 +86,45 @@ async function inUse(host: FreeHost): Promise<InUse[] | null> {
   return out;
 }
 
-/** Everything `living` doesn't use, deleted from `store` (freeUnused holds the locks that keep every commit out); the
- * blob bytes that went, and the count made anew from what is left.  Null, and nothing deleted, if anything in use
- * isn't there, isn't what its id says or can't be read.  `ready` is awaited once all in use is known. */
-async function freeFrom(store: BranchStore, living: InUse[], ready: () => Promise<void>): Promise<number | null> {
+/** Everything `living` doesn't use, deleted from `store` (freeUnused holds the locks that keep every commit out), and the
+ * count made anew from what is left; what went.  Null, and nothing deleted, if anything in use isn't there, isn't what
+ * its id says or can't be read, or a commit's list of whole documents isn't of its files.  `ready` is awaited once all in use is known. */
+async function freeFrom(store: BranchStore, living: InUse[], ready: () => Promise<void>): Promise<Freed | null> {
   const all = (await req((await store.open()).transaction("objects", "readonly").objectStore("objects").getAllKeys())) as string[];
-  const used = new Set<string>(), commits = new Set<string>(), heads = new Map<string, string | null>();
+  const used = new Map<string, ObjType>(), commits = new Set<string>(), heads = new Map<string, string | null>();
   const whole = async (oid: string, type: ObjType) => {
+    if (used.has(oid)) { if (used.get(oid) !== type) throw new Error(`the branch history's object ${oid} isn't a ${type}`); return; }
     const o = await store.object(oid);
     if (o.type !== type || !(o.bytes instanceof Uint8Array) || (await objectId(type, o.bytes)) !== oid) throw new Error(`the branch history's object ${oid} isn't whole`);
-    used.add(oid);
+    used.set(oid, type);
   };
-  const tree = async (oid: string): Promise<void> => {
-    if (used.has(oid)) return;
+  // (each folder once: its files, by path from there, and their blobs)
+  const trees = new Map<string, [string, string][]>();
+  const tree = async (oid: string): Promise<[string, string][]> => {
+    const had = trees.get(oid);
+    if (had) return had;
     await whole(oid, "tree");
-    for (const [mode, , id] of await store.entriesOf(oid)) { if (mode === "40000") await tree(id); else if (!used.has(id)) await whole(id, "blob"); }
+    const files: [string, string][] = [];
+    for (const [mode, name, id] of await store.entriesOf(oid)) {
+      if (mode === "40000") for (const [p, b] of await tree(id)) files.push([`${name}/${p}`, b]);
+      else { await whole(id, "blob"); files.push([name, id]); }
+    }
+    trees.set(oid, files);
+    return files;
+  };
+  // (a commit's list of whole documents: one for each of its files, and the one that file was made from)
+  const from = new Set<string>();
+  const documents = async (oid: string, files: Map<string, string>, canon: Canon) => {
+    const index = await store.get<[string, { oid: string; kind: Exclude<Kind, "folder"> }][]>("meta", "full:" + oid);
+    if (!Array.isArray(index) || index.length !== files.size || new Set(index.map(([p]) => p)).size !== files.size) throw new Error(`the commit ${oid}'s documents aren't those of its files`);
+    for (const [p, f] of index) {
+      await whole(f.oid, "blob");
+      const file = files.get(p), key = `${f.kind} ${canon} ${f.oid} ${file}`;
+      if (from.has(key)) continue;
+      const { bytes } = await store.object(f.oid), content = f.kind === "file" ? bytes : JSON.parse(new TextDecoder().decode(bytes));
+      if ((await objectId("blob", canonBytes(f.kind, content, canon))) !== file) throw new Error(`the commit ${oid}'s document of ${p} isn't that file's`);
+      from.add(key);
+    }
   };
   try {
     for (const b of living) {
@@ -101,8 +139,9 @@ async function freeFrom(store: BranchStore, living: InUse[], ready: () => Promis
         await whole(oid, "commit");
         commits.add(oid);
         const c = await store.commitOf(oid);
-        await tree(c.tree);
-        for (const [, f] of (await store.get<[string, { oid: string }][]>("meta", "full:" + oid)) ?? []) if (!used.has(f.oid)) await whole(f.oid, "blob");
+        const canon = /\nSagebrush-Canon: ([12])\n$/.exec("\n" + c.message)?.[1];
+        if (!canon) return null;
+        await documents(oid, new Map(await tree(c.tree)), Number(canon) as Canon);
         next.push(...c.parent);
       }
     }
@@ -128,8 +167,9 @@ async function freeFrom(store: BranchStore, living: InUse[], ready: () => Promis
       c.continue();
     };
   })]);
+  const less = (((await req(meta.get("usage"))) as number | undefined) ?? 0) - left;
   meta.put(left, "usage");
   FREE_TX.last?.();
   await finished;
-  return freed;
+  return { bytes: freed, less };
 }
