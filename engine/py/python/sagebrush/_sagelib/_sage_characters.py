@@ -240,6 +240,26 @@ def character_data(group):
     return field, [rows[i] for i in _row_order(group, orders, spectra, rows)]
 
 
+def _need_group(G):
+    # The kinds of error Sage raises for other arguments.
+    from sage_permgroup import PermutationGroup
+    if G is None:
+        raise AttributeError("expected a permutation group, not None")
+    if not isinstance(G, PermutationGroup):
+        from sage_all import GAPError
+        raise GAPError("expected a permutation group")
+
+
+def _within(H, G):
+    # By points, not by places in the domains. (is_subgroup would also record a membership test on a projective group.)
+    return bool(H._subgroup_query(G, "is_subgroup"))
+
+
+def _placed(g, G):
+    """The permutation g, known to lie in G, as an element of G. (G(g) would build the stabilizer chain of g's parent.)"""
+    return g if g._parent is G else G._elt(G._images(g))
+
+
 class ClassFunction:
     def __init__(self, group, values):
         self._group = group
@@ -324,11 +344,18 @@ class ClassFunction:
     def _pairs(self, other):
         if not isinstance(other, ClassFunction):
             raise NotImplementedError
-        if self._group != other._group:
-            raise ValueError("class functions must have the same domain")
         values = other._entries
-        if self._group is not other._group:
-            values = tuple(other(x) for x, _ in self._group._classes())
+        G, H = self._group, other._group
+        if G is not H:
+            # The same permutations, whatever ambient groups the domains record:
+            # == distinguishes those, and only on its left side.
+            if G.order() == H.order() and _within(H, G):
+                values = tuple(other(_placed(g, H)) for g, _ in G._classes())
+            elif G == H or H == G:
+                values = tuple(other(g) for g, _ in G._classes())
+            else:
+                from sage_all import GAPError
+                raise GAPError("different character domains")
         if self._field is other._field:
             return zip(self, values)
         _, combined = self._convert(self._entries + values)
@@ -347,6 +374,8 @@ class ClassFunction:
         if isinstance(other, ClassFunction):
             values = (a*b for a, b in self._pairs(other))
         else:
+            if other is None or isinstance(other, (str, list, tuple)):
+                self._class_function(other)
             _, v = self._convert((other,) + self._entries)
             values = (v[0]*a for a in v[1:])
         return ClassFunction(self._group, values)
@@ -368,7 +397,90 @@ class ClassFunction:
         admit("Power of a character", bits * abs(k) // 8)
         return ClassFunction(self._group, (x**k for x in self))
 
+    @staticmethod
+    def _class_function(other):
+        # The kinds of error Sage raises for other arguments.
+        if other is None:
+            raise AttributeError("expected a class function, not None")
+        if not isinstance(other, ClassFunction):
+            from sage_all import GAPError
+            raise GAPError("expected a class function on the same group")
+        return other
+
+    @staticmethod
+    def _fusion(H, G):
+        """The class of G that contains each class of its subgroup H, by position."""
+        if not _within(H, G):
+            from sage_all import GAPError
+            raise GAPError("%s is not a subgroup of %s" % (H, G))
+        return [G._class_index(_placed(h, G)) for h, _ in H._classes()]
+
+    def restrict(self, H):
+        """The restriction to a subgroup H of the domain.
+
+        EXAMPLES::
+
+            sage: chi = SymmetricGroup(4).character([3, 1, -1, 0, -1])
+            sage: chi.restrict(AlternatingGroup(4)).values()
+            [3, -1, 0, 0]
+        """
+        _need_group(H)
+        return ClassFunction(H, [self._entries[i] for i in self._fusion(H, self._group)])
+
+    def induct(self, G):
+        """The class function induced to a group G that contains the domain.
+
+        EXAMPLES::
+
+            sage: AlternatingGroup(4).trivial_character().induct(SymmetricGroup(4)).values()
+            [2, 0, 2, 2, 0]
+        """
+        # I. M. Isaacs, Character Theory of Finite Groups, chapter 5: at g the value is
+        # |C_G(g)| * sum f(h)/|C_H(h)|, over representatives h of the classes of H inside the class of g.
+        _need_group(G)
+        H = self._group
+        from sage_permgroup import AlternatingGroup
+        if isinstance(G, AlternatingGroup):
+            # (at least half as many classes as the symmetric group has: refused before a stabilizer chain is built)
+            _admit_partitions(G._n, False)
+        sums = {}
+        for i, x, (_, size) in zip(self._fusion(H, G), self._entries, H._classes()):
+            sums[i] = sums.get(i, 0) + x*size
+        classes, index = G._classes(), G.order()//H.order()
+        # (most classes of a large G can miss H)
+        values = [self._field(0)]*len(classes)
+        for i, x in sums.items():
+            values[i] = x*index/classes[i][1]
+        return ClassFunction(G, values)
+
+    def tensor_product(self, other):
+        """The product of two class functions on the same group.
+
+        EXAMPLES::
+
+            sage: chi = SymmetricGroup(3).character([2, 0, -1])
+            sage: chi.tensor_product(chi).values()
+            [4, 0, 1]
+        """
+        return self * self._class_function(other)
+
+    def adams_operation(self, k):
+        """The class function g -> self(g^k), for any integer k.
+
+        EXAMPLES::
+
+            sage: SymmetricGroup(4).character([3, 1, -1, 0, -1]).adams_operation(2).values()
+            [3, 3, 3, 0, -1]
+        """
+        from operator import index
+        if not isinstance(k, int) and hasattr(k, "denominator"):
+            raise TypeError("an Adams operation needs an integer, not the rational number %s" % k)  # (2/1 too, as in Sage)
+        k = index(k)
+        # (k can be far larger than the order of g)
+        return ClassFunction(self._group, [self(g**(k % int(g.order()))) for g, _ in self._group._classes()])
+
     def scalar_product(self, other):
+        self._class_function(other)
         pairs = self._pairs(other)
         weighted = ((a*b.conjugate())*int(s)
                     for (a, b), (_, s) in zip(pairs, self._group._classes()))
@@ -399,10 +511,13 @@ class ClassFunction:
         return ClassFunction(self._group, (x*int(s)/d for x, (_, s) in zip(self, self._group._classes())))
 
     def _power(self, n, exterior):
-        from operator import index
-        n = index(n)
+        from sage_all import GAPError, _int_value
+        if isinstance(n, (list, tuple)):
+            # (ZZ would read them as digits)
+            raise TypeError("unable to convert %r to an integer" % (n,))
+        # (2.0 and '2' are read as 2, as in Sage; None is 0)
+        n = _int_value(n)
         if n <= 0:
-            from sage_all import GAPError
             raise GAPError("Error, MaximumList: <list> must contain at least one element")
         admit("Powers of a character", (n+1) * (512+128*int(self._field.degree())))
 
