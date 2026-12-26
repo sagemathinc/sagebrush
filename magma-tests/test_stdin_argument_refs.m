@@ -1,0 +1,46 @@
+// The checks of argument types beside calls by reference: Sort(~S) and Reverse(~S), calls inside a procedure given a reference, Seqint's base, IsPrime of a polynomial over a finite field.
+S := {*2,2,1*}; Sort(~S);
+S; #S;
+T := {@3,1,2@}; Sort(~T); T;
+F<z> := PolynomialRing(GF(7)); IsPrime(z); IsPrime(z^2-1);
+IsPrime(z^2+1); IsPrime(F!3); IsPrime(F!0);
+Seqint([1/2,2],10);
+Seqint([1/2,2],11);
+Seqint([1/2,2]);
+Seqint([1,2],10);
+Seqint([1,2]);
+Seqint([GF(5)!1,2],10);
+Seqint(["a"],10);
+Seqint([],10);
+K<v>:=GF(4); G<t>:=PolynomialRing(K); IsPrime(t^2+t+1); IsPrime(t^2+t+v);
+Sort({*1*}); 
+s:=Sort([3,1]); s;
+S := {2,1}; Sort(~S);
+T:=<1,2>; Reverse(~T); T;
+T:={1,2}; Reverse(~T); T;
+T:={@1,2@}; Reverse(~T); T;
+T:=[*1,"a"*]; Reverse(~T); T;
+T:="abc"; Reverse(~T); T;
+T:=5; Sort(~T); T;
+T:=[3,1,2]; Sort(~T); T; Reverse(~T); T;
+T:=[3,1,2]; Sort(~T, func<a,b|b-a>); T;
+T:={3,1,2}; Sort(~T, func<a,b|b-a>); T;
+IsPrime(z^2+z+3); IsPrime(3*z); IsPrime(3*z^2+3);
+T:=[3,1,2]; Sort(~T, func<a,b|#Sort([a,b])-1>); T;
+s, p := Sort([3,1,2], func<a,b|b-a>); s; p;
+T:=[[3,1],[2]]; Sort(~T[1]); T; Reverse(~T[1]); T;
+T:=["b","a"]; Sort(~T); T;
+T:={@3,1,2@}; Sort(~T, func<a,b|b-a>); T;
+procedure p(~x)
+  x := Seqint(<2,3>);
+end procedure;
+a := 0; p(~a);
+a;
+procedure q(~x) x := Reverse([*2,3*]); end procedure; q(~a); a;
+procedure r(~x) Sort(~x); x := Reverse(x); end procedure; T:=[3,1,2]; r(~T); T;
+procedure r(~x) Append(~x, Max({1,2})); end procedure; r(~T); T;
+procedure r(~x)
+  x := Abs("a");
+end procedure;
+r(~T);
+T;
