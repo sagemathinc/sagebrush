@@ -39,6 +39,11 @@ ok(notice({ durability: { state: "ok" }, witnessDown: { opfs: WEBKIT } }) === nu
 ok(notice({ durability: { state: "ok" }, witnessDown: { local: "QuotaExceededError." } }) === null, "localStorage alone can't be written: no notice (OPFS still tells)");
 const t = notice({ durability: { state: "ok" }, witnessDown: { local: "QuotaExceededError.", opfs: WEBKIT } });
 ok(t === `A lost workspace can't be detected in this browser: QuotaExceededError; ${WEBKIT.replace(/\.$/, "")}.`, `neither can be written: the notice, one sentence: ${t}`);
+const lost = { durability: { state: "confirmed", why: "this browser had a workspace, and its storage is gone" }, reset: async () => {} }, plain = notice(lost);
+globalThis.localStorage = { ["sagebrush-cloud-folder:" + J(["vol", "browser-1", J(["my-files", "w", 1, "vol"])])]: "{}" };
+const cloud = notice(lost), nothing = notice({ durability: { state: "ok" } });
+delete globalThis.localStorage;
+ok(!/Cloud/.test(plain) && /gone\)\. What was in Cloud is safe there, and comes back here then\. Nothing can be changed until you choose\.$/.test(cloud) && nothing === null, `a loss where the files are My files' copy: what was in Cloud is safe, said: ${cloud}`);
 const u = notice({ durability: both });
 ok(!!u && !/\)\)|\.\)|\)\.\)/.test(u) && u.endsWith(").") === WEBKIT.endsWith(").") && u.startsWith("A lost workspace can't be detected in this browser: no record"), `neither can be read: no "))" or ".)": ${u}`);
 

@@ -24,10 +24,12 @@ import type { Files, BaseStore } from "./cloud-volume";
 import { sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
-import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
+import { MAX_PATH, kindOf, nameOf, normPath, parentOf, within, TRASH } from "./paths";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { canonical, type BoardDoc } from "../board/doc";
 import { boardJson } from "./upload";
+import { langOf } from "../code/langs";
+import { mergeText, resolveText } from "./review/merge3";
 
 const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { fatal: true });
 const abs = (rel: string) => "/" + rel;
@@ -43,6 +45,10 @@ export const identOf = (e: Pick<Entry, "ident" | "fid" | "ref" | "path">) => e.i
 
 /** How many files `wipe` puts in Trash before it empties it of them: a page closed in between leaves no more there. */
 const WIPE_AT_ONCE = 32;
+
+/** The texts two versions of are put together line by line: what a person writes. (Not JSON: two good files may make one
+ *  that isn't) */
+const byLines = (path: string) => /\.(md|markdown|tex|bib|rst|org)$/i.test(path) || !["json", null].includes(langOf(path));
 
 type Aliases = Record<string, { local: string; remote: string }>;
 
@@ -330,6 +336,23 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       save("aliases", a);
       return true;
     },
+    async merge(rel, base, theirs, expect) {
+      here();
+      const e = await statFile(rel);
+      if (!e || e.kind !== "file" || !byLines(rel) || !(await mine(e))) return false;
+      const was = await still(rel, e, expect), c = was && (await textOf(e));
+      if (!c || (await sha256(c)) !== expect) return false;
+      let t: string[];
+      // (as they are, to the byte: a mark at the start of a file is a character of its own here)
+      try { const as = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }); t = [base, c, theirs].map((b) => as.decode(b)); } catch { return false; }
+      if (t.some((x) => x.includes("\0"))) return false;
+      const m = mergeText(t[0], t[1], t[2]);
+      if (m.conflicts) return false;
+      const all = resolveText(m, {});
+      if (all === t[1]) return true;
+      const { rev, ...expected } = was!;
+      return unless(ws.write(at(rel), enc.encode(all), { base: rev, expect: expected, keepEmpty: true }));
+    },
     async remove(rel, expect) {
       here();
       const e = await statFile(rel);
@@ -337,7 +360,13 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       // (never a file that isn't the account's)
       if (!(await mine(e))) return false;
       const was = await still(rel, e, expect);
-      return !!was && unless(ws.remove(at(rel), was));
+      if (!was || !(await unless(ws.remove(at(rel), was)))) return false;
+      // (the last one in its folder: a folder deleted, moved or renamed elsewhere doesn't stay here with nothing in it)
+      for (let d = parentOf(at(rel)); d !== "/" && !(await ws.list(d).catch(() => [0])).length; d = parentOf(d)) {
+        const f = await ws.stat(d);
+        if (f?.kind !== "folder" || !(await dropEmpty(ws, f))) break;
+      }
+      return true;
     },
     async rename(from, to, expect) {
       here();

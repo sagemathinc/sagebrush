@@ -25,6 +25,8 @@ export type NotebookUi = {
   saved(text: string): void;
   /** A bar over the notebook (null: none): its text, its kind, and buttons. */
   bar(b: { kind: "conflict" | "refused" | "readonly" | "gone"; text: string; actions?: { label: string; run: () => void }[] } | null): void;
+  /** Opens the notebook at `path` (this one, under another name now). */
+  open?(path: string): void;
   /** The paired agent's name, for the written-by label. */
   agentName(): string;
   /** A cell started or stopped running (the tab's running mark). */
@@ -889,8 +891,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     });
 
     // The file moved, went to Trash, was replaced, or the workspace was reset: stop saving here, keep what's shown.
-    const gone = (why: string) => {
+    // (`to`: where it is now, for the person to go on there)
+    const gone = (why: string, to?: string) => {
       if (!owned()) return;
+      const all = !touched;
       bound = false; // (first: the pending save detach flushes is refused)
       endRuns(); // (an agent's run in it ends now, not when its cell does)
       comp.detach();
@@ -898,7 +902,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       void jstore?.release();
       handover?.bind(null);
       ui.saved("Not saved");
-      ui.bar({ kind: "gone", text: `${why} What's shown here isn't saved anymore.`, actions: [{ label: "Save as a copy…", run: () => void saveCopy() }] });
+      const open = to && ui.open ? [{ label: "Open it", run: () => ui.open!(to) }] : [];
+      ui.bar({ kind: "gone", text: `${why} ${open.length && all ? "Open it to go on." : "What's shown here isn't saved anymore."}`, actions: [...open, ...(open.length && all ? [] : [{ label: "Save as a copy…", run: () => void saveCopy() }])] });
     };
     const saveCopy = async () => {
       const snap = alive && nb === comp ? comp.snapshot?.() : null;
@@ -918,6 +923,12 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       const e = await ws.stat(at).catch(() => undefined);
       const f = await fenceOf(db);
       if (!owned() || moving || at !== path) return;
+      // (the sync keeps both of two versions of it: this one is under another name then)
+      if (!e || (e.ref !== ref && !(e as any).trashed)) {
+        const now = await ws.list("/", { recursive: true }).then((l: any[]) => l.find((x) => x.kind === "notebook" && x.ref === ref && !x.trashed), () => undefined);
+        if (!owned() || moving || at !== path) return;
+        if (now) return gone(`This notebook is now ${now.path.split("/").pop()}.`, now.path);
+      }
       if (!e) return gone("This notebook was moved or removed.");
       if ((e as any).trashed) return gone("This notebook went to Trash.");
       if (e.ref !== ref) return gone("Another notebook replaced this one at the same path.");

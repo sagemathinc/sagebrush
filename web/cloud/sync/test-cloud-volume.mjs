@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
-const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } = M;
+const { holding, VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } = M;
 
 const { myFilesFiles, Given, claimFor } = M;
 const { workspaceFiles } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-volume-ws.ts")));
@@ -30,7 +30,7 @@ function ok(cond, what) {
     console.log("FAIL", what);
   }
 }
-const enc = new TextEncoder(), dec = new TextDecoder();
+const enc = new TextEncoder(), dec = new TextDecoder(), J = JSON.stringify;
 const refused = async (p) => {
   try {
     await p;
@@ -692,10 +692,16 @@ async function races(seed, count, mine = false) {
   return null;
 }
 
+/** `mem` with the workspace's own answers, where My files' adapter reads more of them than a folder's does */
+const whole = (mem) => ({ ...mem,
+  list: async (root) => [...mem.entries.values()].filter((e) => root === "/" || e.path.startsWith(root + "/")),
+  async write(p, bytes, o) { await mem.write(p, bytes, o); const e = mem.entries.get(p); return { entry: e, rev: e.rev }; },
+  async create(p, o) { await mem.create(p, o); return mem.entries.get(p); } });
+
 /** One random round of a person's agents at work in My files: a browser with ten tabs open, an agent writing in each, and a
  *  second browser of the same account with two more. Both are the real copy (my-files-ws.ts, over the workspace as above).
- *  An agent does as its file tools do: it reads a file and, at some later moment, writes it back with a line of its own at
- *  the revision it read, of the file its page gave it under that number (given.ts), which the other agents of that page
+ *  An agent does as its file tools do: it reads a file and, at some later moment, writes it back with a line of its own,
+ *  its first or its last (so two browsers' changes are put together now and then, or both kept), at the revision it read, of the file its page gave it under that number (given.ts), which the other agents of that page
  *  have listed, read or written meanwhile, or another in its place; writes one it only saw in a listing, at the revision
  *  listed; makes one, now and then with the bytes another has; writes one whole, whatever is there; renames or deletes one. One tab of a browser syncs
  *  at a time (the Web Lock), the next one once that is gone. At any wait of a sync: an agent's step in any tab of either
@@ -720,13 +726,7 @@ async function agents(seed, count) {
   /** a tab: what its agents have read and not written back yet, and what its page gave them */
   const page = (b) => ({ b, n: ++b.opened, reads: [], given: new Given(), gone: false });
   const browser = (name, tabs) => {
-    const mem = memWorkspace(), folder = mem.folder, store = memStore();
-    // (the workspace's own answers, where the adapter reads more of them than a folder's does)
-    const ws = { ...mem,
-      list: async (root) => [...mem.entries.values()].filter((e) => root === "/" || e.path.startsWith(root + "/")),
-      async write(p, bytes, o) { await mem.write(p, bytes, o); const e = mem.entries.get(p); return { entry: e, rev: e.rev }; },
-      async create(p, o) { await mem.create(p, o); return mem.entries.get(p); } };
-    void folder;
+    const mem = memWorkspace(), store = memStore(), ws = whole(mem);
     const b = { name, mem, ws, store, off: false, tabs: [], opened: 0, said: new Set() };
     for (let i = 0; i < tabs; i++) b.tabs.push(page(b));
     return b;
@@ -748,7 +748,7 @@ async function agents(seed, count) {
       // (what one of them read or saw a while ago, at the number it was given it by: with its own line, or whole)
       const { path, n, e, text = "" } = t.reads.splice(Math.floor(random() * t.reads.length), 1)[0], line = `line ${++lines} by ${who}`;
       const { rev, ...expect } = t.given.at(path, n);
-      return said(`${e ? "rewrites" : "edits"} ${path} (${line})`, async () => give((await ws.write(path, enc.encode(text + line + "\n"), { base: rev, expect })).entry), () => { if (e) drop(e); told.add(line); });
+      return said(`${e ? "rewrites" : "edits"} ${path} (${line})`, async () => give((await ws.write(path, enc.encode(chance(0.5) ? text + line + "\n" : line + "\n" + text), { base: rev, expect })).entry), () => { if (e) drop(e); told.add(line); });
     }
     if (files.length && chance(0.1)) {
       // (all of them listed; one of them, perhaps, to be written)
@@ -830,6 +830,8 @@ async function agents(seed, count) {
     const files = myFilesFiles(own, { scope: vid, store: b.store });
     const { rename } = files;
     files.rename = async (from, to, sha) => { const r = await rename(from, to, sha); if (r === "done") { count.conflicts++; log.push(`${b.name} keeps ${from} as ${to}`); } return r; };
+    const { merge } = files;
+    files.merge = async (...x) => { const r = await merge(...x); if (r) { count.merged++; log.push(`${b.name} puts together ${x[0]}`); } return r; };
     const repo = await VolumeSync.open(base, mockCore, vid, pass), edit = repo.edit.bind(repo);
     repo.edit = (from, changes, ...rest) => (most && changes.filter((c) => c.bytes !== null).length > most ? Promise.reject(new CoreError("TooLarge", "split")) : edit(from, changes, ...rest));
     t.sync = new VolumeSync(files, { vid, client, device: "dev-" + b.name, store: b.store, now: () => ++clock });
@@ -3452,7 +3454,7 @@ try {
   // ---- ten tabs of one browser with an agent in each, a second browser, on one My files (agents)
   {
     const first = Number(process.env.SEED ?? 50001), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
-    const count = { edits: 0, rewrites: 0, lists: 0, creates: 0, copies: 0, writes: 0, renames: 0, deletes: 0, refused: 0, conflicts: 0, kills: 0, closes: 0, faults: 0, outages: 0, late: 0, gone: 0 }, wrong = [];
+    const count = { edits: 0, rewrites: 0, lists: 0, creates: 0, copies: 0, writes: 0, renames: 0, deletes: 0, refused: 0, conflicts: 0, merged: 0, kills: 0, closes: 0, faults: 0, outages: 0, late: 0, gone: 0 }, wrong = [];
     for (let i = 0; i < rounds; i++) {
       const w = await agents(first + i, count);
       if (w) wrong.push(w);
@@ -3462,6 +3464,62 @@ try {
     if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
     ok(wrong.length === 0, `ten tabs: ${wrong.length} of ${rounds} random rounds went wrong (seeds ${wrong.slice(0, 20).map((w) => w.seed).join(", ")})`);
     ok(rounds < 100 || Object.values(count).every((n) => n > 0), "ten tabs: every kind of event came up: " + JSON.stringify(count));
+  }
+
+  // ---- a text changed in other lines on two browsers: put together by the one sync that finds it, and sent by it
+  {
+    const base = memClient(), vid = await VolumeSync.create(base, mockCore, pass), away = new Set();
+    const one = async (name) => {
+      const mem = memWorkspace(), store = memStore(), ws = whole(mem);
+      const files = myFilesFiles(ws, { scope: vid, store, away: () => away.has(name) });
+      const sync = new VolumeSync(files, { vid, client: base, device: "dev-" + name, store });
+      sync.setRepo(await VolumeSync.open(base, mockCore, vid, pass));
+      const edit = async (p, text) => { const e = mem.entries.get(p), b = typeof text === "string" ? enc.encode(text) : text; e ? await ws.write(p, b, { base: e.rev }) : await ws.create(p, { content: b }); };
+      return { mem, sync, edit, names: () => [...mem.entries.keys()].sort().join(), text: (p) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(mem.entries.get(p).bytes) };
+    };
+    const a = await one("a"), b = await one("b");
+    /** `was` at p on both, then `x` on a and `y` on b, b's sent first; and what a's one sync says */
+    const both = async (p, was, x, y) => {
+      await a.edit(p, was); await a.sync.sync(); await b.sync.sync();
+      await a.edit(p, x); await b.edit(p, y);
+      await b.sync.sync();
+      const s = await a.sync.sync(), left = await a.sync.pending();
+      await b.sync.sync();
+      return { s, left: left.count };
+    };
+    let r = await both("/n.txt", "one\ntwo\nthree\n", "one, a\ntwo\nthree\n", "one\ntwo\nthree, b\nfour\n");
+    const all = "one, a\ntwo\nthree, b\nfour\n";
+    ok(r.s.state === "idle" && !r.s.conflicts.length && r.left === 0 && a.text("/n.txt") === all && b.text("/n.txt") === all && a.names() === "/n.txt" && b.names() === "/n.txt", "changed in other lines on both: one file with both changes, on both, sent by the sync that found it: " + J([r, a.text("/n.txt"), b.text("/n.txt"), a.names()]));
+    r = await both("/m.md", "\ufeffone\r\ntwo\r\nthree\r\n", "\ufeffone\r\ntwo\r\nthree, a\r\n", "\ufeffone, b\r\ntwo\r\nthree\r\n");
+    ok(a.text("/m.md") === "\ufeffone, b\r\ntwo\r\nthree, a\r\n" && b.text("/m.md") === a.text("/m.md"), "…to the byte: its mark at the start and its line ends as they were: " + J(a.text("/m.md")));
+    const kept = async (p, was, x, y, why) => {
+      const n = await both(p, was, x, y), copy = p.replace(".", " (conflict, dev-a).");
+      ok(J(n.s.conflicts) === J([copy.slice(1)]) && b.mem.entries.has(copy) && dec.decode(b.mem.entries.get(copy).bytes) === dec.decode(typeof x === "string" ? enc.encode(x) : x) && dec.decode(a.mem.entries.get(p).bytes) === dec.decode(typeof y === "string" ? enc.encode(y) : y), why + ": both files are kept: " + J([n, a.names()]));
+    };
+    await kept("/same.txt", "one\ntwo\n", "one, a\ntwo\n", "one, b\ntwo\n", "the same line changed on both");
+    await kept("/data.json", "{\n\"a\": 1,\n\"b\": 2,\n\"c\": 3\n}\n", "{\n\"a\": 9,\n\"b\": 2,\n\"c\": 3\n}\n", "{\n\"a\": 1,\n\"b\": 2,\n\"c\": 9\n}\n", "JSON changed in other lines");
+    const latin = (t) => Uint8Array.from(t, (c) => c.charCodeAt(0));
+    await kept("/latin.txt", latin("caf\xe9\ntwo\nthree\n"), latin("caf\xe9 a\ntwo\nthree\n"), latin("caf\xe9\ntwo\nthree b\n"), "a text that isn't UTF-8");
+    // (another account's change here is never put together with the account's own)
+    await a.edit("/theirs.txt", "one\ntwo\nthree\n"); await a.sync.sync(); await b.sync.sync();
+    away.add("a");
+    await a.edit("/theirs.txt", "one, by another\ntwo\nthree\n"); await b.edit("/theirs.txt", "one\ntwo\nthree, b\n");
+    await b.sync.sync(); await a.sync.sync(); await b.sync.sync();
+    ok(b.text("/theirs.txt") === "one\ntwo\nthree, b\n" && ![...b.mem.entries.values()].some((e) => /by another/.test(dec.decode(e.bytes))), "another account's change to the file here isn't put into the account's: " + J([a.names(), b.names()]));
+  }
+
+  // ---- the packs a sync reads, held while it runs, and no more of them than may be
+  {
+    const calls = [], f = holding(async (key, range) => { calls.push(key); if (key === "data/gone") throw new CloudError(404, "missing", "gone"); return new Uint8Array(range ? 1 : Number(key.split("-")[1] ?? 9)); }, 100);
+    const ask = async (...keys) => { const n = calls.length; for (const k of keys) await f(k); return calls.slice(n).join(); };
+    ok((await ask("data/a-40", "data/b-40", "data/a-40", "data/b-40", "data/a-40")) === "data/a-40,data/b-40", "two packs asked for in turn: each read once");
+    ok((await ask("data/c-30", "data/a-40", "data/b-40")) === "data/c-30,data/b-40", "no room for a third: the one asked for longest ago is let go");
+    ok((await ask("data/big-101", "data/big-101", "data/b-40")) === "data/big-101,data/big-101", "one larger than all of it isn't held, and pushes none out");
+    ok((await ask("index/x-9", "index/x-9")) === "index/x-9,index/x-9" && (await f("data/b-40", { start: 0, end: 0 })).length === 1, "only packs, whole");
+    const gone = [await refused(f("data/gone")), await refused(f("data/gone"))];
+    ok(gone.every((e) => e?.status === 404), "one that isn't there: its own error each time");
+    f.forget();
+    ok((await ask("data/b-40")) === "data/b-40", "forgotten once the sync is over");
   }
 
   // ---- conflict names

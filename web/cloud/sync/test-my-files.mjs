@@ -238,7 +238,7 @@ try {
   await a.ev(`put("/new.txt", "made after")`);
   await send(a);
   const va = await a.ev(`view()`);
-  ok(va.state === "saved" && va.pending === 0 && va.held === 2 && va.line === "saved" && va.holder, "1: …a new file synced: the line says saved, the held files counted apart", va);
+  ok(va.state === "saved" && va.pending === 0 && va.held === 2 && va.line === "saved · 2 files only in this browser" && va.holder, "1: …a new file synced: the line says saved, and how many files are in this browser only", va);
 
   // ---- 2. a second browser: the same volume once it's approved; pulls it, never the held files
   const w2 = await b.ev(`boot({ device: "dev-b" })`);

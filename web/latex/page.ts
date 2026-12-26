@@ -1171,6 +1171,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let actor: string | null = null;
   let waits = 0;
   const actorName = (op: any) => { const by = typeof op.by === "string" ? op.by : "";
+    if (by === "elsewhere") return by; // (a place's file: it doesn't say who)
     return op.origin === "server" ? "another device" : by === "agent:page" ? "an agent in this page" : by.startsWith("agent:") ? by.slice(6).replace(/[-_]+/g, " ").trim() || "an agent" : "another tab"; };
   const unwatchDoc = host.ws.watch((c) => {
     let hit = false;
@@ -1325,13 +1326,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // hidden, pagehide and a switch. (For every text file: one that can't be saved here now may become saveable, its
   // text replaced by a change made elsewhere; until then its edits are drafts, and it says Read-only)
   {
+    const beside: string[] = [];
     saver = new AutoSaver({
       write: writeText,
       // (a recovered draft kept as a version of this file, never written over it: by its entry, checked to be this file)
       keepVersion: async (text: string) => {
         const at = await host.ws.pathOfFile(host.fid);
         if (!at.ok || at.entry.fid !== host.fid) throw new Error("this file isn't here any more");
-        await host.ws.keepVersion(at.entry, encodeText(text, eol));
+        const made = await host.ws.keepVersion(at.entry, encodeText(text, eol)) as unknown;
+        if (typeof made === "string") beside.push(nameOf(made)); // (a place's file: kept beside it)
       },
     }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
@@ -1352,6 +1355,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
       if (r.recovered) say("Recovered your unsaved edits");
+      else if (beside.length) say(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
       else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
     });
   }

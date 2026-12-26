@@ -11,6 +11,7 @@ import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { letFilesGo } from "./pane";
 import { hosts, workspace } from "./state";
+import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
 import { filesBound, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
 import { endSignInAgain } from "../../workspace/sign-in-again";
@@ -101,6 +102,18 @@ export function workspaceOpened() {
   maybeStart();
 }
 
+// (a file changed here and on another of the person's browsers: said once, by name, where the page is seen: the tree's
+//  line has room for a few words only)
+let untold: string[] = [];
+function copied(paths: string[]) {
+  untold.push(...paths);
+  if (document.hidden) return void document.addEventListener("visibilitychange", () => { if (untold.length) copied([]); }, { once: true });
+  const all = [...new Set(untold)], name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+  untold = [];
+  if (all.length) toast(all.length === 1 ? `A file was changed here and on another device. Both versions are kept: the one from here is now ${name(all[0])}.`
+    : `${all.length} files were changed here and on another device. Both versions of each are kept: the ones from here are now ${all.slice(0, 2).map(name).join(", ")}${all.length > 2 ? ` and ${all.length - 2} more` : ""}.`, 12_000);
+}
+
 function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
@@ -108,6 +121,7 @@ function maybeStart() {
   starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
     chunk = m;
     ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo }));
+    mf.onCopied = copied;
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });
     ui.onChange(tell);

@@ -8,7 +8,8 @@
 //   2. the remote changes: diff(base, head); the local ones: every file whose SHA-256 differs from the base's;
 //   3. merge at file level: a path changed on one side only takes that side; changed on both, both are kept: the
 //      remote's under the name, ours renamed "name (conflict, <device>).ext" and pushed (workspace-files §7.2). So too
-//      where one side has a file and the other a folder of that name;
+//      where one side has a file and the other a folder of that name. Where the folder can put a text's two versions
+//      together (Files.merge: no line changed on both), the file here becomes that, a change of ours like any other;
 //   4. edit(head, our changes) -> staged objects; upload them under a push's lease; commit at HEAD's generation;
 //   5. a 409 (HEAD moved) starts again at 1; a 410 (a staged object gone) uploads the same objects again once.
 //
@@ -73,6 +74,9 @@ export interface Files {
   /** false if what's there isn't `expect`; "unread": these bytes can't be shown here (a document of a later format, say):
    *  nothing was written, and they stay the volume's only. A new file is made as `ident`, where that is given */
   write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread">;
+  /** the file at `path`, still `expect`, made the text that has both its own changes since `base` and those of `theirs`;
+   *  false if there's none (the same lines changed, not such a text), or it isn't `expect` any more. Nothing changed then */
+  merge?(path: string, base: Bytes, theirs: Bytes, expect: string): Promise<boolean>;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
@@ -688,6 +692,26 @@ export function volumeFetch(client: CloudClient, vid: string): Fetch {
   };
 }
 
+/** How much of the packs read is held while a sync runs. */
+const PACKS_BYTES = 2 ** 26;
+/** `fetch`, for a pull of many files: up to 16 MiB of them lie together in one pack, their folders in another, and the core
+ *  asks for both whole at each file. So the packs read last are held (each is what its name says, for good; the core checks
+ *  it every time as before), till `forget()`. */
+export function holding(fetch: Fetch, most = PACKS_BYTES): Fetch & { forget(): void } {
+  const packs = new Map<string, Bytes>();
+  let size = 0;
+  const f = async (key: string, range?: { start: number; end: number }) => {
+    if (range || !key.startsWith("data/")) return fetch(key, range);
+    const b = packs.get(key) ?? (await fetch(key));
+    // (the one asked for last is let go last)
+    if (packs.delete(key)) size -= b.length;
+    if (b.length <= most) { packs.set(key, b); size += b.length; }
+    for (const [k, x] of packs) { if (size <= most) break; packs.delete(k); size -= x.length; }
+    return b;
+  };
+  return Object.assign(f, { forget() { packs.clear(); size = 0; } });
+}
+
 export type VolumeOptions = {
   vid: string;
   client: CloudClient;
@@ -708,6 +732,7 @@ export class VolumeSync {
   readonly vid: string;
   private readonly o: VolumeOptions;
   private readonly fetch: Fetch;
+  private readonly packs: { forget(): void };
   private readonly store: BaseStore;
   private readonly now: () => number;
   private subs = new Set<(s: SyncState) => void>();
@@ -734,7 +759,7 @@ export class VolumeSync {
     this.repo = o.repo ?? null;
     // (the index files and snapshots read are kept while HEAD names them: each is what its name says, for good, and a
     //  look at a volume nothing changed in asks for its HEAD only, however many pushes it has had)
-    const fetch = volumeFetch(o.client, o.vid);
+    const fetch = (this.packs = holding(volumeFetch(o.client, o.vid)));
     this.fetch = async (key, range) => {
       if (range || !/^(index|snapshots)\//.test(key)) return fetch(key, range);
       const b = this.kept.get(key) ?? (await fetch(key));
@@ -955,7 +980,7 @@ export class VolumeSync {
         this.conflicts = [];
       }
       return s;
-    })().finally(() => (this.running = null));
+    })().finally(() => { this.running = null; this.packs.forget(); });
     return this.running;
   }
 
@@ -1336,6 +1361,16 @@ export class VolumeSync {
         delete unread[p];
         if (unchanged(p, sha)) continue;
         twins.delete(p);
+        // (changed on both sides, in different lines: both changes in the one file, which is ours from then on, to be sent.
+        //  Written as a change of the person's is, with nothing of it in the journal but what the volume has: a page closed
+        //  at any moment finds the file changed on both sides, or only here, and puts together what already is)
+        const joined = async (now: string) => {
+          const was = p in baseFiles ? baseFiles[p] : null;
+          if (!this.files.merge || !baseSnap || was === null || redo.has(p) || p in owed || !known(p).every((x) => x === was || x === sha) || (await this.files.foreign?.(p))) return false;
+          const old = await repo.read(baseSnap, p, this.fetch).catch(() => null);
+          return !!old && (await sha256(old)) === was && this.files.merge(p, old, bytes, now);
+        };
+        let ourNow: string | null = null;
         // (each step only if the file is still what was just read here: an edit landing in between starts the file again)
         for (let tries = 0; ; tries++) {
           if (tries === FILE_TRIES) throw new Error(`${p} couldn't be written: it kept changing here, or something that isn't synced has its name`);
@@ -1359,6 +1394,12 @@ export class VolumeSync {
           }
           // (changed on both sides, or here since it was listed: both kept, ours under a new name)
           if (now !== null && !known(p).includes(now)) {
+            if (await joined(now)) {
+              journal.settle(p, [sha]);
+              ourNow = await this.files.sha(p);
+              if (ourNow === sha) ourNow = null;
+              break;
+            }
             const copy = copyName(as(p));
             if (copy === null) { long.add(p); leave(p); break; }
             await makeWay(p, copy, now);
@@ -1394,6 +1435,7 @@ export class VolumeSync {
           }
         }
         ours.delete(p);
+        if (ourNow !== null) { local.set(p, ourNow); ours.set(p, ourNow); }
       }
       for (const p of gone) {
         delete agreed[p];

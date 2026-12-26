@@ -6,6 +6,7 @@
 //   - asked only once something changed there, and not again by a look that finds nothing; the other tab of the browser,
 //     which doesn't sync, has it too;
 //   - a site that doesn't tell it: nothing is said, the sync as ever, and it isn't asked again;
+//   - 300 small files are read by another browser with a few requests, for they lie together in Cloud;
 //   - the built Agents page: beside "My files" in Files, in few words, the line under it as it was.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-my-files-used.mjs
 import { checks, PLACE, rig } from "./my-files-rig.mjs";
@@ -46,10 +47,15 @@ try {
     const other = await ask({ authorization: "Bearer " + token }), none = await ask({});
     ok(other.status === 403 && !/bytes/.test(await other.text()) && none.status === 401, "another account is told nothing of it, nor is a request without a token", [other.status, none.status]);
 
+    // (300 small files, sent together: a browser new to them reads them with a few requests, not two for each)
+    await a.ev(`Promise.all(Array.from({ length: 300 }, (_, i) => put("/many/f" + i + ".txt", "file " + i + " " + crypto.randomUUID()))).then(() => true)`);
+    await a.until(`settled()`, 60000);
     r.origins[1].rewrite((url) => (url.endsWith("/usage") ? 404 : null));
     const b = await r.tab(1);
     await b.ev(`(m.MY_FILES.usedMs = 0, boot("dev-b"))`);
-    await b.until(`settled() && ${asks} === 1`);
+    await b.until(`settled() && ${asks} === 1`, 120000);
+    const pieces = await b.ev(`requests.filter((x) => /^GET .*[/]objects[/]data[/]/.test(x)).length`);
+    ok((await b.ev(`get("/many/f299.txt")`))?.startsWith("file 299 ") && pieces > 0 && pieces < 10, "300 small files, in a browser that has none of them: there with a few requests", pieces);
     await b.ev(`put("/b.txt", "from b").then(() => mf.flush())`);
     await b.until(`settled()`);
     await b.ev(`new Promise((r) => setTimeout(r, 500))`);
