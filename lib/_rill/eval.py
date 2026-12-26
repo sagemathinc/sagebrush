@@ -1332,7 +1332,7 @@ class Session:
         if name == "with" and self.frame is not None:
             raise NotSupported("with() called inside a user closure")
         written = e
-        args = self._expand_dots(e.args, builtin=True)
+        args = self._expand_dots(e.args, builtin=name != "[")
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
             e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)

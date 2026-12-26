@@ -61,7 +61,7 @@ const CASES: [string, string][] = [
   ["clamp(cat('no'), 2, 3, 4)", "Error in clamp(cat(\"no\"), 2, 3, 4) : unused argument (4)\n"],
   ["clamp('a')", "Error in clamp(\"a\") : 'x' must be numeric\n"],
   ["clamp(factor('a'))", "Error: Sagebrush's R doesn't support clamp() of a factor yet\n"],
-  ["clamp(1, , 3); settings(a = 1, 2, b = 3); settings(1, )", "[1] 1\n[1] \"a\" \"\"  \"b\"\nError: Sagebrush's R doesn't support an empty argument yet\n"],
+  ["clamp(1, , 3); settings(a = 1, 2, b = 3); settings(1, )", "[1] 1\n[1] \"a\" \"\"  \"b\"\nError in settings(1, ) : argument is missing, with no default\n"],
   ["cell(1, , 2, ); cell(1)", "[1] 2\n[1] 0\n"],
   // (one whose arguments aren't evaluated: when it says so, as often as it says so, where the call stands)
   ["f <- function(n) written(n + 1, times = 2); f(3)", "evaluated n + 1\n[1] 4\n"],
@@ -268,6 +268,29 @@ test("on.exit() runs when a jump leaves through an argument of a part", { timeou
   beside((run) => {
     const got = outputs(run, EXITS.map(([src]) => src));
     for (const [i, [src, want]] of EXITS.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// An empty argument stays one on its way through `...` and to a method, where it keeps its place; one that `...` of the
+// function takes is an error only when it is evaluated.  (R 4.5.3; cell() counts the empty ones, holes() names them)
+const EMPTIES: [string, string][] = [
+  ["f <- function(...) cell(...); f(2, , 3); f(2, 3, ); g <- function(...) f(...); g(2, , 3, ); f <- function(x, ...) cell(x, ..., 5); f(2, , 3)", "[1] 1\n[1] 1\n[1] 2\n[1] 1\n"],
+  ["f <- function(...) holes(...); f(2, , 3); f(, 2); g <- function(...) f(..., 4); g(1, , 3)", "[1] \"holes\"       \"x=promise 2\" \"=empty\"      \"=promise 3\" \n[1] \"holes\"      \"x=empty\"    \"=promise 2\"\n[1] \"holes\"       \"x=promise 1\" \"=empty\"      \"=promise 3\"  \"=promise 4\" \n"],
+  ["trio(money(1), , 3); trio(money(1), 5, , 6); pair(money(1), , 3); trio(coin(1), , 3); f <- function(...) trio(...); g <- function(...) f(...); g(coin(1), , 3)", "[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"money\"  \"beta=1\" \"x=5\"    \"=6\"    \n[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"coin\"                 \"beta=promise coin(1)\" \"alpha=promise 3\"     \n[1] \"coin\"                 \"beta=promise coin(1)\" \"alpha=promise 3\"     \n"],
+  ["sends(money(1), alpha = , 3); trio(both(1), , 3); `trio<-`(money(1), , 3, value = 9); x <- money(1); trio(x, , 3) <- 9; x", "[1] \"money\"  \"beta=1\" \"x=3\"   \n[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"money\"   \"x=1\"     \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"alpha=3\" \"value=9\"\n"],
+  ["f <- function(...) missing(..2); f(1, , 3); f <- function(...) clamp(..., hi = 3); f(1:5, ); g <- function(a, b) c(missing(a), missing(b)); f <- function(...) g(...); f(, 2)", "[1] TRUE\n[1] 1 2 3 3 3\n[1]  TRUE FALSE\n"],
+  ["settings(1, )", "Error in settings(1, ) : argument is missing, with no default\n"],
+  ["settings(cat(\"one\\n\"), , cat(\"two\\n\"))", "one\nError in settings(cat(\"one\\n\"), , cat(\"two\\n\")) : \n  argument is missing, with no default\n"],
+  ["f <- function(...) settings(...); f(1, , 2)", "Error in settings(<object>, <object>, <object>) : \n  argument is missing, with no default\nCalls: f -> settings\n"],
+  ["f <- function(...) settings(..., ); f(1)", "Error in settings(<object>, ) : argument is missing, with no default\nCalls: f -> settings\n"],
+  ["tryCatch(settings(a = , 1), error = function(e) conditionMessage(e))", "[1] \"argument is missing, with no default\"\n"],
+  ["f <- function(...) { d <- data.frame(a = 1:3, b = 4:6); d[...] }; f(2, ); f(, 2)", "  a b\n2 2 5\n[1] 4 5 6\n"],
+];
+
+test("an empty argument keeps its mark through `...` and to a method", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EMPTIES.map(([src]) => src));
+    for (const [i, [src, want]] of EMPTIES.entries()) assert.equal(got[i], want, src);
   });
 });
 

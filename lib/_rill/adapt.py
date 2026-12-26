@@ -110,6 +110,34 @@ def match_empty(call, sig, name, options=None):
     return plan
 
 
+class _Lacking(Callback):
+    """An empty argument that `...` took: R's error, in this call, whenever it is evaluated."""
+    __slots__ = ()
+
+    def __init__(self, call):
+        self.frame_call = call
+
+    @property
+    def steps(self):
+        call = self.frame_call
+        err = RError("argument is missing, with no default", getattr(call, "written", call))
+        err.frames = _aliased(call, (getattr(call.fn, "name", "<Anonymous>"),))
+        raise err
+
+
+def _emptied(args, plan, how, call):
+    """A call's arguments, each empty one as MISSING if it is a formal's or the function is given empty ones."""
+    return [((tag, MISSING if how.empty or f is not None else _Lacking(call)) if is_empty(v) else (tag, v))
+            for f, (tag, v) in zip(plan, args)]
+
+
+def _given_alone(args, how, keep):
+    """Matched arguments without the empty ones; keep: without those whose formal has a value too."""
+    held = {name for name, v in args if v is not MISSING}
+    formals = getattr(how.signature, "formals", ())
+    return [(name, v) for name, v in args if v is not MISSING or keep and not (name in held and name in formals)]
+
+
 def enter(sess, name, written, e, f, konts):
     """Start a call of a part's function (parts/): its own registration, joined.py, says what eval.py's sets of
     names say for base's."""
@@ -119,19 +147,18 @@ def enter(sess, name, written, e, f, konts):
         e = _with(e, [e.args[0], (None, _field(e.args[1][1]))])
     try:
         plan = [None] * len(e.args) if sig is None else match_empty(e, sig, name, sess.options)
-        if isinstance(sig, Closure):
-            # (an empty argument is a missing one, R Language Definition, 4.3.3; one for `...` is refused)
-            if not how.empty and any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
+        held = plan
+        if any(is_empty(v) for _, v in e.args):
+            # (an empty argument is a missing one, R Language Definition, 4.3.3: run() leaves it out, and a method, which
+            # matches the arguments anew, has it.  One for `...` is an error if it is evaluated)
+            if isinstance(sig, Closure):
+                e, held = _with(e, _emptied(e.args, plan, how, e)), [f for f, (_, v) in zip(plan, e.args) if not is_empty(v)]
+            elif how.empty:
+                e = _with(e, [(tag, MISSING if is_empty(v) else v) for tag, v in e.args])
+            elif any(v is MISSING for _, v in e.args):
                 raise NotSupported("an empty argument")
-            given = [j for j, (_, v) in enumerate(e.args) if not is_empty(v) or plan[j] is None
-                     or how.empty and v is MISSING and plan.count(plan[j]) == 1]
-            if len(given) < len(plan):
-                e = _with(e, [e.args[j] for j in given])
-                plan = [plan[j] for j in given]
-        elif not how.empty and any(v is MISSING for _, v in e.args):
-            raise NotSupported("an empty argument")
         if sig is not None:
-            check_required(e, sig, plan)
+            check_required(e, sig, held)
     except RError as err:
         if err.message.endswith(" is missing, with no default") and not err.frames:
             err.frames = (name,)            # (R finds it inside the function: "Calls: h -> two")
@@ -308,10 +335,11 @@ def _ordered(args, sig):
     return sorted(args, key=lambda pair: at.get(pair[0], dots) if pair[0] != DOTS else dots)
 
 
-def run(joined, sess, call, args, generic=None, tags=None):
+def run(joined, sess, call, args, generic=None, tags=None, empty=False):
     """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator.
     generic: for a method, and for a replacement function in a replacement, the function that was called.  tags: the
-    arguments' own names, where the call or the arguments don't have them."""
+    arguments' own names, where the call or the arguments don't have them.  empty: the function gets EMPTY whatever its
+    registration says."""
     how, function = spec(joined), found(joined)
     seen = view(sess)
     raw = args
@@ -322,6 +350,10 @@ def run(joined, sess, call, args, generic=None, tags=None):
     extra = (_env_of(seen.rill),) if how.env else ()
     now = _began(seen, call, joined, generic)
     now.given = args, raw, tags
+    for _, v in args:
+        if v is MISSING:
+            args = _given_alone(args, how, empty or how.empty)
+            break
     args = _ordered(args, how.signature)
     _RUNNING.append(now)
     try:
@@ -363,7 +395,10 @@ def _as_called(now, args):
             if j in used:
                 j = None
         out.append(((last if j is None else j, i), (name if j is None else tags[j], v)))
+        used.add(j)
         last = last if j is None else j
+    # (an empty argument the function wasn't given keeps its place there too)
+    out.extend(((j, 0), (tags[j], v)) for j, (_, v) in enumerate(given) if v is MISSING and j not in used)
     return [pair for _, pair in sorted(out, key=lambda one: one[0])]
 
 
@@ -426,14 +461,21 @@ def run_matched(joined, sess, call, args, generic=None):
     first: its value, or a Callback as run() gives it.  generic: the function that was called, a method's or itself."""
     how, tags = spec(joined), None
     args = [(name, LazyArg(v.inner) if isinstance(v, Promise) else v) for name, v in args]
+    # (a method of `[` and the like is given x[1, ]'s empty subscript, and one whose generic is given empty arguments)
+    own = FUNCTIONS.get(generic)
+    empty = own is None or generic in _SUBSCRIPTS or spec(own).empty
     if how.signature is not None:
         try:
-            plan = match(Lang(call.fn, args), how.signature, joined.name, sess.options)
+            plan = match_empty(Lang(call.fn, args), how.signature, joined.name, sess.options)
         except RError as err:
             err.call = call
             raise err if generic is None else _unmatched(sess, joined, generic, call, args)
+        held = plan
+        if not empty and any(v is MISSING for _, v in args):
+            held = [f for f, (_, v) in zip(plan, args) if v is not MISSING]
+            args = [(tag, LazyArg(v) if isinstance(v, _Lacking) else v) for tag, v in _emptied(args, plan, how, call)]
         for name in getattr(how.signature, "required", ()):
-            if name not in plan:
+            if name not in held:
                 err = RError('argument "%s" is missing, with no default' % name, call)
                 if generic is not None:
                     err.call, err.frames = _named_by_r(joined, generic, call)
@@ -442,7 +484,7 @@ def run_matched(joined, sess, call, args, generic=None):
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
     if not how.evaluated:
         args = _written(sess, call, args, generic)
-    return run(joined, sess, call, args, generic, tags)
+    return run(joined, sess, call, args, generic, tags, empty)
 
 
 # the functions whose method R 4.5.3 lists alone on the line "Calls:", without the generic: operators, and the groups
@@ -472,7 +514,7 @@ def _unmatched(sess, joined, generic, call, args):
               w if isinstance(w, (Sym, Lang)) and generic not in ("$", "@") else _expression(v))
              for (tag, v), (_, w) in zip(args, call.args)]
     try:
-        match(Lang(call.fn, asked), spec(joined).signature, joined.name, sess.options)
+        match_empty(Lang(call.fn, asked), spec(joined).signature, joined.name, sess.options)
     except RError as err:
         err.call, frames = _named_by_r(joined, generic, call)
         err.frames = frames[:-1]
@@ -686,6 +728,8 @@ def _expression(value):
         value = value.expr
     if isinstance(value, _Unwritten):
         raise NotSupported("the expression of this argument")
+    if isinstance(value, _Lacking):
+        raise NotSupported("an empty argument")
     return value.value if isinstance(value, _Literal) else value
 
 
