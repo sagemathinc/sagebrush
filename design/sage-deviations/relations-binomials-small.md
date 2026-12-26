@@ -18,11 +18,13 @@
 - `newton_slopes(p)` lists +Infinity once for each root 0, the valuation of 0 (Sage: TypeError).
 
 **Polygons and polars**
-- `polytopes.regular_polygon` over RDF chooses its own order of the vertices, and prints all digits.
+- `polytopes.regular_polygon` over RDF chooses its own order of the vertices, and prints all digits. `bounding_box()` gives its bounds as floats, (-1.0, -1.0), where Sage gives whole numbers for the square.
+- `volume(measure=...)` of a regular polygon refuses every measure but the ambient one in words (a `NotImplementedError`; Sage needs an optional program for 'induced_lattice' and has a `TypeError` for an unknown name).
 - For an irrational polygon over `ZZ` or `QQ` the TypeError doesn't name a coordinate.
 
 **Tables**
 - `table(..., align='center')` puts the odd space on the other side, and a frame around a single header row ends in a single line.
+- `t.options(frame=True, header_row=1)`, a call that ends in a `TypeError`, changes no option. Sage has set `frame` by then.
 
 **Expressions**
 - `SR(4/2).pyobject()` is an Integer (Sage: a Rational); `pi.pyobject()` is a TypeError (Sage: the constant).
