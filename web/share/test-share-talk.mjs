@@ -138,6 +138,8 @@ try {
   // (no cache: a cached file would never reach the tamper rows)
   await send("Network.enable");
   await send("Network.setCacheDisabled", { cacheDisabled: true });
+  // (nor through the service worker, which the editor's page starts: what this test gives in a file's place wouldn't be seen)
+  await send("Network.setBypassServiceWorker", { bypass: true });
   await send("Fetch.enable", { patterns: ["*/s/*", "*/api/share/*", "*/c/*", "*sagebrush-latex-share.js*"].map((urlPattern) => ({ urlPattern, requestStage: "Request" })) });
   route = normal;
 
