@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -54,7 +55,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map(), exceptions = [];
   cdp.onmessage = (e) => {
@@ -62,9 +63,9 @@ try {
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
   await send("Page.enable");
@@ -75,10 +76,10 @@ try {
     // (a page of the site that opens no database of its own, to write the chats from)
     await send("Page.navigate", { url: `${origin}/agents/connect/` });
     await until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+    await clearDatabases(send, origin);
     await ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
       sessionStorage.setItem("sagebrush-agents-current-v1", ${JSON.stringify(current)});
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
       await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"); for (const t of ${JSON.stringify(CHATS)}) tx.objectStore("threads").put({ id: t.id, rev: 1, at: 1, json: JSON.stringify(t) }); tx.oncomplete = r; tx.onerror = () => no(tx.error); });
       db.close();

@@ -558,8 +558,8 @@ export class IdbStore {
   }
   /** A store that loaded before the workspace was set up (a first visit whose workspace came late, or in another tab),
    * bound to it now, so that what is typed in it is saved: only if the record is still the very one this store last
-   * read, wrote or was told of, or it never had one and there is none.  (After a reset the records are gone: such a
-   * store stays refused.)  Resolves whether it was bound. */
+   * read, wrote or was told of, or it never had one and there is none.  (After a reset the records are gone: a store
+   * that had one stays refused; one that never had any brings only what is new.)  Resolves whether it was bound. */
   async bindLate() {
     if (this.fence !== null || this.journal) return false;
     const now = await new Promise((ok, no) => {
@@ -567,7 +567,7 @@ export class IdbStore {
       tx.oncomplete = () => ok({ doc: d.result, fence: f.result });
       tx.onerror = () => no(tx.error);
     }).catch(() => ({}));
-    if (!fenceOf(now.fence) || now.doc?.rev !== this.last?.rev || now.doc?.updated !== this.last?.updated) return false;
+    if (!fenceOf(now.fence) || !now.doc !== !this.last || now.doc?.rev !== this.last?.rev || now.doc?.updated !== this.last?.updated) return false;
     this.fence = fenceOf(now.fence);
     return true;
   }
