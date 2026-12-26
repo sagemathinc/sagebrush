@@ -291,7 +291,8 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
   /** To `url`. A page may load itself again in the moment this is sent (who is signed in changed): its own load then takes
    *  this one's place, and Chrome never answers this call. Then it is sent again, once that load is there. */
   P.open = async (url) => {
-    for (;;) {
+    for (const end = Date.now() + 60_000; ; ) {
+      if (Date.now() > end) throw new Error(`A14.open: the page went on loading itself for a minute, and never went to ${url}`);
       let hear = () => {}, answered = false;
       const own = new Promise((r) => { hear = (m) => { if (m.sessionId === sessionId && m.method === "Page.frameRequestedNavigation") r(P.loads); }; B.handlers.add(hear); });
       const asked = P.send("Page.navigate", { url }).then(() => { answered = true; });

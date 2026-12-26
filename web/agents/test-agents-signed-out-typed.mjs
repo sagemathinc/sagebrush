@@ -125,10 +125,10 @@ try {
   const T = await tab();
   await T.go("&home");
   const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => /^machine:/.test(r.dataset.place) && /(^|\\/)plan\\.txt$/.test(r.dataset.path ?? ""))`;
-  ok(await seen(T, `(() => { const r = ${row}; r?.click(); return !!r; })()`, 15_000), "(a file of the host's, opened in Home)", said);
+  ok(await seen(T, `(() => { const r = window.__row = ${row}; r?.click(); return !!r; })()`, 15_000), "(a file of the host's, opened in Home)", said);
   const EDIT = `[...document.querySelectorAll(".mode-toggle:not(.place-copy):not(.place-reload)")].find((b) => !b.hidden && b.offsetParent !== null)`;
-  // (a click on the row while Home is still being built can open nothing: with no file there after two seconds, once more)
-  if (!(await seen(T, `(() => { if (document.querySelector("textarea.lf-edit")) return true; const e = ${EDIT}, now = performance.now(); if (e) e.click(); else if (now - (window.__again ??= now) > 2000) { window.__again = now; ${row}?.click(); } return false; })()`, 15_000))) throw new Error(`the file's text can't be edited: ${said}`);
+  // (one click opens it. Only where the list was built anew since, and the row clicked is no longer in the page, once more)
+  if (!(await seen(T, `(() => { if (document.querySelector("textarea.lf-edit")) return true; const e = ${EDIT}, r = ${row}; if (e) e.click(); else if (r && !window.__row.isConnected) (window.__row = r).click(); return false; })()`, 15_000))) throw new Error(`the file's text can't be edited: ${said}`);
   await T.ev(`(() => { const t = document.querySelector("textarea.lf-edit"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await T.send("Input.insertText", { text: "mine" });
   writeFileSync(join(home, "plan.txt"), "theirs\n");
