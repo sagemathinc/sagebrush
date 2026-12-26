@@ -330,7 +330,10 @@ def slsqp(func, x0, args=(), jac=None, bounds=None, constraints=(), maxiter=100,
     more = 0  # calls for central differences
 
     def gradient(x):
-        nonlocal more
+        nonlocal more, central
+        # (a step that rounding in x changes by a hundredth and more, or swallows, as eps at 7e7: the gradient would be 0 there)
+        if forward and np.any(np.abs(x) * 2.0 ** -52 > 0.01 * np.abs(eps)):
+            central = True
         if central and not callable(jac):
             g, info = approx_derivative(sf._wrapped_fun, x, method="3-point", f0=sf.fun(x), bounds=box, full_output=True,
                                         workers=workers)
