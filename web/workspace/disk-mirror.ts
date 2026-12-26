@@ -485,28 +485,37 @@ export class DiskMirror {
    * knows (and whose contents aren't either), or that it doesn't know, brought in, a folder it hasn't made, and each
    * file it knows that is gone from disk dropped from the workspace (moved or deleted in another window: its new
    * place comes in as a new file).  A path one of this page's own tasks still waits to change is left to that task
-   * (which checks the disk as it always does), and so is a file whose writes from here go to a conflict's copy.  Never fails: what couldn't be read is said (on.pulled). */
+   * (which checks the disk as it always does), and so is a file whose writes from here go to a conflict's copy.  While
+   * a notebook's save whose path isn't known yet waits, any path may be its: all are left, and the disk read once more
+   * behind that save.  Never fails: what couldn't be read is said (on.pulled). */
   private async pullDisk() {
     const imported: string[] = [], gone: string[] = [], skipped: [string, string][] = [];
     let listed: DiskStat[];
     try { listed = await this.disk.list(); } catch (e: any) { this.on.pulled?.(imported, gone, [["/", e?.message ?? String(e)]]); return; }
     // (a conflict's copy, and the file it was the copy of, whose writes from here go to that copy: left as they are)
-    const redirected = new Set([...this.redirect.keys(), ...this.redirect.values()]), mine = (p: string) => this.q.slice(1).some((u) => touches(u, p));
+    const redirected = new Set([...this.redirect.keys(), ...this.redirect.values()]);
+    let again = false;
+    const mine = (p: string) => {
+      const after = this.q.slice(1), unknown = after.some((u) => u.k === "write" && !u.path);
+      again ||= unknown;
+      return unknown || after.some((u) => touches(u, p));
+    };
     let rev = reverse(this.alias);
     const on = new Set(listed.map((e) => e.path));
     for (const e of listed.sort((a, b) => a.path.length - b.path.length)) {
       if (within(e.path, DISK_TRASH) || redirected.has(e.path)) continue;
       try {
-        const w = workspacePathOf(e.path, this.alias, rev), p = w.path;
+        const w = workspacePathOf(e.path, this.alias, rev), p = w.path, k = this.known.get(e.path);
+        if (!e.dir && k && k.size === e.size && k.mtime === e.mtime) continue;
         if (mine(p)) continue;
         if (e.dir) {
           if (!(await this.ws.stat(p))) await this.quietly(p, () => this.ws.mkdir(p));
           continue;
         }
-        const k = this.known.get(e.path);
-        if (k && k.size === e.size && k.mtime === e.mtime) continue;
         const b = await this.disk.read(e.path), sha256 = await sha256Hex(b);
         if (k?.sha256 === sha256 && (await this.ws.stat(p))) { this.known.set(e.path, { ...e, sha256 }); continue; }
+        // (saved here while it was read)
+        if (mine(p)) continue;
         const kind = kindOf(p), content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
         let at = p;
         if (!w.alias && (await this.ws.stat(p))) await this.quietly(p, () => this.ws.write(p, content));
@@ -529,6 +538,7 @@ export class DiskMirror {
     }
     this.knew();
     this.on.pulled?.(imported, gone, skipped);
+    if (again) this.pull();
   }
 
   /** Resolves true once no task waits (tasks added meanwhile waited for too), false at `timeoutMs`. */

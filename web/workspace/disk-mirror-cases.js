@@ -882,6 +882,55 @@ async function cases() {
       check(text(disk, "/c.txt") === "first" && text(disk, "/a (from Sagebrush).txt") === "second" && told.map(String).join(";") === copy + ";" + copy, "a second copy at a name a copy had: told as well " + all(disk) + JSON.stringify(told));
       m.close();
     }
+    for (const when of ["before", "between", "after", "after a failed lookup, before", "deleted there, between", "no rename, before"]) {
+      // (a notebook saved here and in another window, whose changes are read (pull) while the save's path isn't known: its
+      // lookup answered late, a file renamed meanwhile, so looked up again; read before that second lookup, while it is
+      // held, or behind it)
+      const ws = await launch(), disk = memDisk(), told = [], pulls = [], gates = [gate(), gate(), gate()], failed = when.includes("failed"), del = when.includes("deleted");
+      const e = await ws.create("/a.ipynb", { content: NB("old") });
+      await ws.create("/x.txt", { content: enc("x") });
+      await ws.create("/y.txt", { content: enc("y") });
+      let looks = -99;
+      const m = mirror(over(ws, { pathOf: async (o, ...a) => { const n = looks++; await gates[n]?.[0]; if (failed && n === 1) throw Object.assign(new Error("not read"), { code: "storage" }); return o.pathOf(...a); } }), disk, new Map(), { conflict: (a, b) => told.push([a, b]), pulled: (i, g) => { pulls.push([i, g]); if (when.endsWith("between")) gates[1][1](); } });
+      m.docSaved(e.ref);
+      for (const p of ["/x.txt", "/y.txt"]) await ws.write(p, await W.fileBytes(ws, p));
+      await m.drain(5000);
+      if (del) await disk.remove("/a.ipynb", "any"); else await disk.external("/a.ipynb", JSON.stringify(NB("theirs")));
+      await disk.external("/y.txt", "theirs");
+      m.close();
+      await ws.write("/a.ipynb", NB("last"));
+      m.start();
+      looks = 0;
+      m.docSaved(e.ref);
+      if (when !== "after") m.pull();
+      if (!when.startsWith("no")) await ws.rename("/x.txt", "/z.txt");
+      if (!when.endsWith("between")) gates[1][1]();
+      gates[2][1]();
+      gates[0][1]();
+      if (when === "after") { await until(() => looks === 2); m.pull(); m.pull(); }
+      await m.drain(5000);
+      const x = when.startsWith("no") ? "/x.txt" : "/z.txt", ours = [...disk.files.keys()].filter((p) => p.endsWith(".ipynb") && nbSource(text(disk, p)) === "last");
+      check(ours.length === 1 && (del || nbSource(text(disk, "/a.ipynb")) === "theirs") && text(disk, x) === "x" && nbSource(dec(await W.fileBytes(ws, "/a.ipynb"))) === "last" && dec(await W.fileBytes(ws, "/y.txt")) === "theirs" && told.length === 1 && pulls.length <= 2 && pulls.filter((x) => x[0].join() === "/y.txt").length === 1 && m.pending === 0, `another window's changes read while a save's path isn't known (${when}): the save kept, theirs too, the rest read once ` + all(disk) + JSON.stringify([told, pulls]));
+      m.close();
+    }
+    {
+      // (a file saved here while another window's version of it is read)
+      const ws = await launch(), disk = memDisk(), told = [], [held, go] = gate();
+      await ws.create("/a.txt", { content: enc("old") });
+      let reading = false;
+      const read = disk.read, m = mirror(ws, disk, new Map(), { conflict: (a, b) => told.push([a, b]) });
+      await ws.write("/a.txt", enc("one"));
+      await m.drain(5000);
+      await disk.external("/a.txt", "theirs");
+      disk.read = async (p) => { const b = await read(p); reading = true; await held; return b; };
+      m.pull();
+      await until(() => reading);
+      await ws.write("/a.txt", enc("last"));
+      go();
+      await m.drain(5000);
+      check(all(disk) === '[["/a (from Sagebrush).txt","last"],["/a.txt","theirs"]]' && dec(await W.fileBytes(ws, "/a.txt")) === "last" && told.length === 1, "a file saved while another window's version is read: both kept " + all(disk) + JSON.stringify(told));
+      m.close();
+    }
     {
       // (the app's page: a page change refused with two writes waiting, one of them then left out: still two, then one)
       const ws = await launch(), [held, go] = gate(), [full, free] = gate();
