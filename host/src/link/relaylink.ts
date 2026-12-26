@@ -7,6 +7,7 @@ import { DEFAULTS } from "../defaults.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
 import { paced, READS } from "../relay/paced.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
+import { MAX_TEXT } from "./channel.mjs";
 import type { RawSock } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
 
@@ -33,6 +34,11 @@ export function dial(url: string): WebSocket {
 /** A line that has stopped doesn't finish a close either, so nothing here would hear that its pipe is over: it's cut off
  *  this long after one. */
 const CUT_MS = 2000;
+
+/** This much waiting for a pipe's line (a few of the largest messages): it takes too little, or nothing any more, and all
+ *  its page is told would add up here. The pipe is ended at once (a close would wait behind the rest): the page connects
+ *  again, and reads what it missed. */
+const WAITS_MAX = 4 * MAX_TEXT;
 
 export type RelayLinkOptions = {
   relay: string;
@@ -62,7 +68,7 @@ export function relayLink(o: RelayLinkOptions) {
     ws.binaryType = "arraybuffer";
     pipes.add(ws);
     // (what this host sends waits here while the other end is behind, not at the relay)
-    const line = paced((m) => { if (ws.readyState === WebSocket.OPEN) ws.send(m); }, () => raw.close(4413, "too much waiting for a reader"));
+    const line = paced((m) => { if (ws.readyState !== WebSocket.OPEN) return; ws.send(m); if (ws.bufferedAmount > WAITS_MAX) ws.terminate(); }, () => raw.close(4413, "too much waiting for a reader"));
     const raw: RawSock = {
       send: (b) => { if (ws.readyState === WebSocket.OPEN) line.send(b); },
       close: (code, reason) => {

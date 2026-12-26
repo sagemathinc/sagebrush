@@ -801,7 +801,14 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         throw new SyncError("invalid", "pull: upto is at least `after`");
       }
       this.admit(att.account, false);
-      this.notPlain(m.doc);
+      try { this.notPlain(m.doc); } catch (e) {
+        // (one synced in the clear: with what it had taken of each client, so that a device knows whether another has more.
+        // A document being upgraded says busy, and is asked again; any other fault leaves it unsaid, and the notebook goes on,
+        // "Synced" not said of it.  It decides only what a device says, never what it sends or keeps)
+        if (!(e instanceof SyncError) || e.detail?.reason !== "plain_doc") throw e;
+        const taken = await this.docStub(m.doc).takenOf().catch(() => null);
+        throw new SyncError(e.code, e.message, { ...e.detail, ...(taken ? unwrap(taken) : {}) });
+      }
       const att2 = ws.deserializeAttachment() as Attachment;
       const out = unwrap(await this.docStub(m.doc).pull({ account: att.account, epoch: m.epoch, after: m.after, ...(upto === undefined ? {} : { upto }), limit: m.limit as number | undefined, ...(ck && att2.conn ? { conn: att2.conn, device: dev, rev: this.revGen() } : {}), ...ps }));
       send(ws, { t: "batches", req, owner: this.get("account_hash"), doc: m.doc, ...out });

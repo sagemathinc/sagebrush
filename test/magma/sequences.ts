@@ -218,9 +218,11 @@ test("growing a finite field sequence with cat:= reads the live heap only logari
 
 test("a for loop takes its collection's value without copying it: a shared one in a small heap, and one past the copy limit", () => {
   const { spawnSync } = require("node:child_process");
-  // Each case runs in its own 96 MiB session, as master runs each: the values one case keeps would otherwise
-  // crowd the next one's heap.
-  const cases: [string[], string][] = [
+  // Each case runs in its own session: the values one case keeps would otherwise crowd the next one's heap. The
+  // three that share one value have room to spare at 96 MiB, where a copy doesn't fit. The four that hold 90000
+  // pairs need about 95 MiB themselves, most of it the CLI's, and a loop that records every pair only 10 more. So
+  // they get 128 MiB, and the next test counts what a loop records.
+  const cases: [string[], string, number?][] = [
     // 4096 references to one 4096-element sequence: a copy would be 16.7 million slots. The loop shares it.
     [["S := [i : i in [1..4096]];", "for x in [S : j in [1..4096]] do print #x; break; end for;"], "4096\n"],
     // 1000 references to one sequence of 1000 rows: a copy would be a million containers. The loop copies only
@@ -231,21 +233,54 @@ test("a for loop takes its collection's value without copying it: a shared one i
     // A pair can itself contain a writable sequence in either slot.
     [["S := [1]; for x in [* <S, 0>, <0, S> *] do S[1] := 9; print x; end for;"], "<[ 1 ], 0>\n<0, [ 1 ]>\n"],
     // 90000 distinct pairs in 300 rows: a loop that only reads them keeps no record of them.
-    [["n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;"], "90000\n"],
+    [["n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;"], "90000\n", 128],
     // Built by rows (assigning the whole value would hit the copy limit before the loop starts). Even after the
     // first write, the loop sees the original last row.
     [["R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for;",
-      "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];"], "<300, 1> <0, 0>\n"],
+      "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];"], "<300, 1> <0, 0>\n", 128],
     // A write to an unrelated accumulator, in a loop over 90000 distinct small sequences: the writable containers
     // are listed only within a bounded budget, so the first write costs no more than that.
-    [["n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];"], "90000\n"],
-    [["Y := [0]; n := 0; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n +:= #row; Y[1] := n; end for; print n;"], "90000\n"],
+    [["n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];"], "90000\n", 128],
+    [["Y := [0]; n := 0; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n +:= #row; Y[1] := n; end for; print n;"], "90000\n", 128],
   ];
-  for (const [lines, expected] of cases) {
-    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: lines.join("\n"), encoding: "utf8", timeout: WALL(120000) });
+  for (const [lines, expected, heap = 96] of cases) {
+    const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"], { input: lines.join("\n"), encoding: "utf8", timeout: WALL(120000) });
     assert.equal(r.status, 0, lines.join("\n") + "\n" + (r.error?.message ?? r.stdout + r.stderr));
     assert.equal(r.stdout, expected, lines.join("\n") + "\n" + r.stdout + r.stderr);
   }
+});
+
+test("a for loop records nothing of its collection until a write, and then its containers within the budget, never each pair", () => {
+  const { spawnSync } = require("node:child_process");
+  // For each loop: its result, the containers recorded (at most, for a loop running), and the parts looked at to
+  // find them. 90000 pairs, or 90000 small sequences, in 300 rows.
+  const cases: [string, string][] = [
+    // A loop that only reads.
+    ["n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;", "90000\n0 0"],
+    // A write to a row: the collection and its rows, none of the pairs.
+    ["R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for; for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];", "<300, 1> <0, 0>\n301 300"],
+    // A write elsewhere. The level of 90000 sequences doesn't fit the budget of 2^14: looked at up to there.
+    ["n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];", "90000\n301 16384"],
+  ];
+  const py = [
+    "import _magma as m",
+    "loop, parts = m._loop_iter, m._parts_to_look_at",
+    "def spied_loop(*a):",
+    "    global recorded",
+    "    for x in loop(*a):",
+    "        yield x",
+    "        recorded = max([recorded] + [len(e[1]) for e in m._ACTIVE if e[1] is not None])",
+    "def spied_parts(x):",
+    "    global looked",
+    "    for y in parts(x):",
+    "        looked += 1",
+    "        yield y",
+    "m._loop_iter, m._parts_to_look_at = spied_loop, spied_parts",
+    ...cases.map(([src]) => ["recorded = looked = 0", magmaToPython(src), "print(recorded, looked)"].join("\n")),
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, cases.map(([, out]) => out + "\n").join(""));
 });
 
 test("successive loops over large temporary sequences fit a 96 MiB heap", () => {
