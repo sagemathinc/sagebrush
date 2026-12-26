@@ -11,7 +11,7 @@ import operator
 import re
 
 from ...adapt import (NULL, NotSupported, RError, RList, RVector, eigen_pairs, force, has_class, is_df, is_factor,
-                      matmul, reserve, solve_qr, to_strings)
+                      left_out, matmul, reserve, solve_qr, to_strings)
 from .kernels import factor_lu
 from .symmetric import looks_symmetric
 
@@ -792,6 +792,7 @@ def solve(sess, call, args):
     if has_class(a, "qr"):
         return solve_qr(sess, call, [(name, got[name]) for name in ("a", "b") if name in got])
     a, n = _solve_a(a, call)
+    _defunct(got, call)
     rows_a, cols_a = _dim_names(a)
     if "b" not in got and len(_dims(a) or ()) < 2:
         rows_a = _name_of_one(a)
@@ -803,7 +804,6 @@ def solve(sess, call, args):
         names_b = None if vector else _dim_names(given)[1]
         complex_ = complex_ or getattr(given, "type", "") == "complex"      # X1
     tol = _tolerance(got["tol"], sess, call) if "tol" in got else EPS
-    _defunct(got, call)
     if rows_b != n:
         raise RError("'b' (%d x %d) must be compatible with 'a' (%d x %d)" % (rows_b, k, n, n), call)
     x = _solved_with_unknowns(a.data, b, n, k, lambda p, q:
@@ -1143,8 +1143,8 @@ def chol2inv(sess, call, args):
         raise RError(NOT_A_MATRIX, call)
     nrow, ncol = (len(x.data), 1) if flat else dims
     values = None if flat else _numbers(x, sess, None)                      # C6c, C6d
-    size = _size_argument(force(got["size"]), sess, call) if "size" in got else ncol
     _defunct(got, call)
+    size = _size_argument(force(got["size"]), sess, call) if "size" in got else ncol
     if size < 1:
         raise RError("'size' argument must be a positive integer", call)
     if flat:
@@ -1389,7 +1389,7 @@ def diag(sess, call, args):
         if "nrow" not in got:
             raise RError('argument "nrow" is missing, with no default', call)
         nrow = _extent(force(got["nrow"]), "nrow", sess, call)
-        ncol = _extent(force(got["ncol"]), "ncol", sess, call) if "ncol" in got else nrow    # G12
+        ncol = _extent(force(got["ncol"]), "ncol", sess, call) if "ncol" in got and not left_out(got["ncol"]) else nrow    # G12
         return _with_diagonal([1.0], "double", nrow, ncol)
     x = force(got["x"])
     dims = _dims(x)
@@ -1422,8 +1422,8 @@ def diag(sess, call, args):
             raise
         return _with_diagonal([1.0], "double", n, n)
     x = _diagonal_values(x, sess, call)                                     # G12
-    nrow = _extent(force(got["nrow"]), "nrow", sess, call) if "nrow" in got else len(x.data)
-    ncol = _extent(force(got["ncol"]), "ncol", sess, call) if "ncol" in got else nrow
+    nrow = _extent(force(got["nrow"]), "nrow", sess, call) if "nrow" in got and not left_out(got["nrow"]) else len(x.data)
+    ncol = _extent(force(got["ncol"]), "ncol", sess, call) if "ncol" in got and not left_out(got["ncol"]) else nrow
     if not x.data and min(nrow, ncol):                                      # G5
         raise RError("'x' must have positive length", call)
     return _with_diagonal(x.data, x.type, nrow, ncol)                       # G4a, G5a

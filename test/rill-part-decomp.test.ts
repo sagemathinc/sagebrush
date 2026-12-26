@@ -26,11 +26,12 @@ function run(cmd: string, args: string[]): Promise<{ status: number | null; out:
 
 test("the author's tests", { timeout: 400000, concurrency: true }, async (t) => {
   // (--few: the shorter loops; without it test_decomp.py runs them all)
-  const parts = [["cases", "pages", "choices", "round2", "round3", "round4"], ["round5", "round6", "round7", "attributes"], ["odd", "accuracy"]];
-  await Promise.all(parts.map((names) => t.test(names.join(" "), { timeout: 400000 }, async () => {
+  const parts: [number, ...string[]][] = [[14655, "cases", "pages", "choices", "round2", "round3", "round4"],
+    [16190, "round5", "round6", "round7", "attributes"], [409, "odd", "accuracy"]];
+  await Promise.all(parts.map(([checks, ...names]) => t.test(names.join(" "), { timeout: 400000 }, async () => {
     const r = await run(process.execPath, [CLI, join(DIR, "test_decomp.py"), ...names, "--few"]);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /\d+ checks passed, 0 failed/, r.out);
+    assert.ok(r.out.includes(`${checks} checks passed, 0 failed`), r.out);
   })));
 });
 

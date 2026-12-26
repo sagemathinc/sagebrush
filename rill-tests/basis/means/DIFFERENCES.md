@@ -76,7 +76,7 @@ These differences are more than last digits. TASK.md asks for the exact value in
 
 ## Recorded results not run here
 - 12, 20, 27 (first line), 21 and 22 (own methods): method choice is Rill's.
-- 14, 15, 31, 32, 33 in part, 40: when an argument is evaluated, or missing in the caller. test/rill-part-means.test.ts runs them on Rill.
+- 14, 15, 31, 32, 33 in part, 40: when an argument is evaluated, or missing in the caller. test/rill-part-means.test.ts and test/rill-part-arguments.test.ts run them on Rill.
 - 5 in part: with R's datasets; sapply and split are Rill's.
 - 43, 44, 60 (complex means): test/rill-part-means.test.ts and rill-tests/ run them. 72 (text, complex, NULL): refused, see above. 42, 52, 60: median, var, sd, cumsum, order and so on aren't ours.
 - 68 to 76: the values are checked against each printed number; layout, format(), rev() and assignment are Rill's. In case 74 R prints 1.0e-08 for the value

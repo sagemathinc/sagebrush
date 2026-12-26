@@ -14,7 +14,7 @@ import math
 from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
 from .eval import (NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _alias_frames,
-                   _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _in_call_order,
+                   _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _dot_index, _in_call_order,
                    _Literal, _named, _Promise, force_arg)
 from .mem import reserve
 from .statjoin import QUANTILE_BYTES, as_double, has_class, sort_strings
@@ -606,6 +606,11 @@ def _promised(sess, value):
     return inner if inner is MISSING else Promise(sess._promise(inner), sess)
 
 
+def late(sess, args):
+    """Arguments of one of Rill's own functions as a part's function takes them: a Promise for each LazyArg."""
+    return [(name, _promised(view(sess).rill, v) if isinstance(v, LazyArg) else v) for name, v in args]
+
+
 def _expression(value):
     """An argument's expression as it was written, through a forwarded `...`."""
     while isinstance(value, (LazyArg, _Promise)):
@@ -618,6 +623,29 @@ def _expression(value):
 def force(value):
     """The value of an argument, evaluated or not."""
     return value.value() if isinstance(value, Promise) else value
+
+
+def left_out(value):
+    """Whether an argument that isn't evaluated yet is one its caller left out and has no default for: missing() says
+    that it is missing here too, however many functions handed it on (observed, R 4.5.3)."""
+    p, seen = getattr(value, "inner", None), set()
+    while isinstance(p, _Promise) and isinstance(p.expr, Sym) and p.env is not None and p not in seen:
+        seen.add(p)
+        name, frame, at = p.expr.name, p.env, _dot_index(p.expr.name)
+        if at is None:
+            p = frame.bindings.get(name)
+            if p is not MISSING and name in frame.missing:
+                return False            # (its default)
+        else:
+            p = frame.dots[at - 1][1] if frame.dots and 0 < at <= len(frame.dots) else None
+    return p is MISSING
+
+
+def unless_left_out(function, *names):
+    """function without the arguments of these names that are left_out(): for those it can do without."""
+    def run(sess, call, args):
+        return function(sess, call, [(name, v) for name, v in args if name not in names or not left_out(v)])
+    return run
 
 
 def listed(value):

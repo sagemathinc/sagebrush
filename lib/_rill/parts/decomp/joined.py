@@ -1,6 +1,6 @@
 """decomp: qr() and its helpers, svd(), chol(), backsolve(), norm(), rcond() and kappa(), as Rill calls them.  A function
 evaluates its first argument, or none, before it runs, and the others when it reads them (BASIS.md, rows 139, 140)."""
-from ...adapt import DOTS, Closure, Function, on_lists
+from ...adapt import DOTS, Closure, Function, on_lists, unless_left_out
 
 
 def _late(*formals, required=("x",), first=1):
@@ -19,7 +19,7 @@ JOINED = {
     "qr.qy": _SIDE,
     "qr.qty": _SIDE,
     "qr.Q": _late("qr", "complete", "Dvec", required=("qr",)),
-    "qr.R": _late("qr", "complete", DOTS, required=("qr",)),
+    "qr.R": _late("qr", "complete", required=("qr",)),
     "qr.X": _late("qr", "complete", "ncol", required=("qr",)),
     "is.qr": _late("x"),
     "as.qr": _late("x"),
@@ -36,9 +36,13 @@ JOINED = {
 }
 
 
+# what a caller may have left out (BASIS.md, row 150)
+_OPTIONAL = {"qr.solve": ("b",), "solve.qr": ("b",), "svd": ("LINPACK",), "chol": ("LINPACK",), "qr.Q": ("Dvec",)}
+
+
 def load(name):
     from . import decomp
-    return on_lists(decomp.FUNCTIONS[name])
+    return unless_left_out(on_lists(decomp.FUNCTIONS[name]), *_OPTIONAL.get(name, ()))
 
 
 def helper(name):

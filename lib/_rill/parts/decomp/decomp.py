@@ -284,8 +284,20 @@ def need_finite(ask, a, k):
         ask.fail("'%s' holds NA, NaN or infinite values" % k)
 
 
+def of_fit(ask, k):
+    """An argument; for a fitted linear model the decomposition it keeps (row 121)."""
+    v = ask[k]
+    if isinstance(v, RList) and has_class(v, "lm"):
+        v = ask.given[k] = dict(zip(text_list(attr(v, "names")) or [], v.data)).get("qr", NULL)
+        if v is NULL:
+            ask.fail("the fit holds no QR decomposition")
+    return v
+
+
 @known("qr")
 def r_qr(ask):
+    if isinstance(ask["x"], RList) and has_class(ask["x"], "lm"):
+        return of_fit(ask, "x")
     if isinstance(ask["x"], RList) and has_class(ask["x"], "qr"):
         ask.fail("'x' is a QR decomposition already")
     lapack = ask.flag("LAPACK", False)
@@ -580,11 +592,11 @@ def r_qr_r(ask):
     whole = ask.flag("complete", False)
     if "complete" in ask and ask["complete"].type == "character":
         ask.fail("'complete' must be TRUE or FALSE, not text")
-    if q.m == 0:
+    if q.m == 0 and not whole:
         ask.fail("the QR decomposition has no rows")
     m = q.m if whole else max(1, min(q.m, q.p))    # row 66
     cols = [[c[i] if i <= j else 0.0 for i in range(m)] for j, c in enumerate(q.store)]
-    out = r_matrix(cols, m, None if q.rows is None else q.rows[:m], q.names, q.heads)
+    out = r_matrix(cols, m, None if q.rows is None or not m else q.rows[:m], q.names, q.heads)
     out.attrs.update(q.more if whole else {})   # row 143
     return out
 
@@ -637,7 +649,7 @@ def r_as_qr(ask):
 
 @known("qr.solve")
 def r_qr_solve(ask):
-    a = ask["a"]
+    a = of_fit(ask, "a")
     if not (isinstance(a, RList) and has_class(a, "qr")):
         ask.given["a"] = make_qr(ask, matrix_of(ask, a, "a"), tolerance(ask))
     return solution(ask)
@@ -861,6 +873,8 @@ def r_norm(ask):
     kind = "O" if word is None else norm_type(ask, word, "type")
     if kind == "2" and x is NULL:
         return dbl([0.0])
+    if kind == "2" and is_df(x):                # row 149
+        return dbl([spectral(ask, numbers_of_frame(ask, x))])
     if not isinstance(x, RVector) or is_factor(x) or x.type == "character":
         ask.fail("'x' must be a numeric matrix")
     if kind != "2" and not is_matrix(x):
@@ -870,6 +884,17 @@ def r_norm(ask):
         return dbl([spectral(ask, a)])
     m, n = map(int, x.attrs["dim"].data)
     return dbl([element_norm(split_columns(x.data, m, n), m, kind)])
+
+
+def numbers_of_frame(ask, x):
+    """A data frame as a matrix, for norm(): NaN counts as NA (row 149)."""
+    if any(isinstance(c, RVector) and attr(c, "class") is not None and not is_factor(c) for c in x.data):
+        raise NotSupported("norm() of a data frame with a column of a class")
+    a = matrix_of(ask, x, "x", text=False)
+    if a.n and not a.m:
+        ask.fail("'x' has no rows")
+    a.missing = True
+    return a
 
 
 def spectral(ask, a):
@@ -968,12 +993,7 @@ def reciprocal(ask, a, which):
 
 @known("kappa")
 def r_kappa(ask):
-    z = ask["z"]
-    if isinstance(z, RList) and has_class(z, "lm"):
-        names = text_list(attr(z, "names")) or []
-        z = ask.given["z"] = dict(zip(names, z.data)).get("qr", NULL)
-        if z is NULL:
-            ask.fail("the fit holds no QR decomposition")
+    z = of_fit(ask, "z")
     decomposed = isinstance(z, RList) and has_class(z, "qr")
     ask.read(*(("exact", "norm") if decomposed else ("norm", "exact")))
     exact = ask.flag("exact", False)

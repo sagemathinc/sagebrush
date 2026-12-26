@@ -1,6 +1,6 @@
 """means: mean(), weighted.mean(), fivenum(), and summary() of numbers and logical values, as Rill calls them.
 x is evaluated first, the others when they are read (BASIS.md, 55), `...` never (16, 32)."""
-from ...adapt import DOTS, Closure, Function, on_lists
+from ...adapt import DOTS, Closure, Function, late, on_lists, unless_left_out
 
 JOINED = {
     "mean": Function(Closure("x", "trim", "na.rm", DOTS, required=("x",)), late=("trim", "na.rm")),
@@ -11,20 +11,10 @@ JOINED = {
 
 def load(name):
     from . import rill_means
-    return on_lists({"mean": rill_means.r_mean, "weighted.mean": _weighted_mean, "fivenum": rill_means.r_fivenum}[name])
-
-
-def _weighted_mean(sess, call, args):
-    """A w that is an argument its caller left out counts as left out here too (cases 31 and 32)."""
-    from ...adapt import Name
-    from .rill_means import r_weighted_mean
-    frame = sess.frame
-    return r_weighted_mean(sess, call, [
-        (name, v) for name, v in args
-        if not (name == "w" and frame is not None and isinstance(v.expr, Name) and sess._is_missing(v.expr.name, frame))])
+    return on_lists({"mean": rill_means.r_mean, "weighted.mean": unless_left_out(rill_means.r_weighted_mean, "w"), "fivenum": rill_means.r_fivenum}[name])
 
 
 def summary_of_numbers(sess, call, args):
-    """summary() of a vector of numbers or logical values: stats.summary() hands these over."""
+    """summary() of a vector of numbers or logical values: stats.summary() hands these over, those after x unevaluated."""
     from .rill_means import r_summary
-    return on_lists(r_summary)(sess, call, args)
+    return unless_left_out(on_lists(r_summary), "digits")(sess, call, late(sess, args))

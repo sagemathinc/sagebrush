@@ -19,7 +19,7 @@ import fractions
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, force_arg
 from .statjoin import JOINED, quantile_values_bytes
 from .summary import _ld_mean
 from .values import MISSING, NULL, Lang, RList, RVector, sym
@@ -128,6 +128,9 @@ def summary(sess, call, args):
         # then the unnamed arguments in order; the others go on in the dots)
         args = _match_method(args, ["maxsum", "digits"] if _is_data_frame(obj) else ["maxsum"],
                              "summary.data.frame" if _is_data_frame(obj) else "summary.factor", call)
+    if not (isinstance(obj, RVector) and obj.type in ("logical", "integer", "double") and not _is_factor(obj)):
+        # (summary() of numbers reads the arguments after x itself)
+        args = [(n, force_arg(sess, v)) for n, v in args]
     digits = _arg(args, "digits")
     qtype = _arg(args, "quantile.type")
     maxsum = _arg(args, "maxsum")

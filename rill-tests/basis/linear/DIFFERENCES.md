@@ -17,12 +17,15 @@
 |---|---|---|
 | a missing number in 'a' makes the whole solution unknown | case 12, `solve(matrix(c(NA, 1, 2, 3), 2))`: R prints -1 and 1 in the second row | NA in all four places |
 | the same for `chol2inv()` | `chol2inv(matrix(c(1, 0, 0, NA), 2))` | NA in all four places |
+| a missing number makes the determinant unknown (D6c) | `det(matrix(c(2,3.5,3.5, NA,1,1, 7,7,7), 3))`: R prints 0, but NA for `det(matrix(c(1, NA, 0, 0), 2))` | NA in both |
+| the sign of an unknown determinant (D6c) | `determinant(matrix(c(1, NA, 3, 4, 5, 6, 7, 8, 10), 3))`: modulus NA and sign -1 in R; the same with NaN | modulus NA, sign 1 always |
 | an exactly singular matrix is an error at every `tol`; its determinant is 0 | `solve(matrix(1:16, 4), tol = 0)`; `determinant(matrix(1:16, 4))` | the error; -Inf, sign 1. R may show what rounding left |
 | the digits in the text of the error | case 9: 2.34967e-17 and 5.89149e-21 | 2.51268e-17 and 1.10522e-20 |
 | tenths may look singular and aren't, as doubles | `solve(I - P, tol = 0)`, P a matrix of transitions: R may find the pivot 0 | numbers near 1e16, or the refusal above |
 | the order of checks, the number of warnings | `diag(nrow = 2+1i)` | one warning; arguments in the order of the page |
 | whether a matrix counts as symmetric is decided with exact numbers | a matrix within a rounding of the tolerance, `eigen(matrix(c(5, 1, 1 + d, 3), 2))` with d next to 100 * 2^-52 | exactly the tolerance is symmetric, anything above isn't; R rounds on the way and may decide otherwise (Z2i) |
 | too small a determinant without logarithm | `determinant(diag(c(-1e-200, 1e-200)), FALSE)` | modulus 0, sign -1 |
+| arguments with an effect before an error | `solve(matrix(0, 0, 0), tol = {cat("tol "); 1e-9})` and a `b` without columns: R reads `tol` first | the same error, `tol` unread |
 
 ## Cases of CASES.md that aren't given
 9 (digits, above), 12 (above), 53 (`chol2inv()` of numbers that leave the range: the order of the sums decides, C9b), 103 (size 3).
