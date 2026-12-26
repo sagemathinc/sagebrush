@@ -56,11 +56,7 @@ _REAL_FLOATS = (("_sage_lang", ("RealNumber", "_RealLiteral")), ("_sage_rdf", ("
 
 
 def _is_polynomial(x):
-    """Whether x's class is Polynomial itself, by identity (type(x):
-    isinstance would read the instance's own __class__, a hook of an
-    untrusted value).  A subclass is declined, as any other unclassified
-    operand: its fields would be read through its own attribute hooks."""
-    return type(x) is Polynomial
+    return type(x) is Polynomial  # (a subclass is declined: its hooks could run)
 
 
 def _from_tokens(ring, r):
@@ -1821,6 +1817,8 @@ def _polynomial_slice_stop(f, s):
     if s.start is not None:
         raise IndexError("polynomial slicing with a start is not defined")
     stop = s.stop
+    if _parents._is_a(stop, _parents._NUMBER_FIELD) and stop._K._n > 2 and not stop._K._real_embedding():
+        return len(f._c)
     if stop is None or stop > len(f._c):
         stop = len(f._c)
     elif not isinstance(stop, int):
@@ -2417,25 +2415,19 @@ class Polynomial:
         return r ** p if p > 0 else r._ring.fraction_field()(r) ** p
 
     def _order(self, other, op):
-        """self op other: by degree, then by the coefficients from the leading one down.
-
-        EXAMPLES::
-
-            sage: R.<t> = ZZ[]; t < t + 1, t^2 > 5*t, R(-1) < 0, t < 100
-            (True, True, True, False)
-            sage: sorted([t^2, 2*t, t, R(3)]), max(t, t/2), factor(12) < factor(t)
-            ([3, t, 2*t, t^2], t, True)
-        """
-        if type(other) is Polynomial:
-            if other._ring._name != self._ring._name:
-                raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (_parents.SIGNS[op], self._ring, other._ring))
-        elif not _parents.is_exact_number(other):
-            # (a real, complex or number field element takes this to its field; the class of any other operand
-            # decides, or Python's TypeError)
-            L, other = (None, other) if type(other).__name__ == "Expression" else self._scalar_lift(other)
-            return NotImplemented if L is None else op(L, other)
-        o = self._coerce(other)
-        return NotImplemented if o is None else _parents.polynomial_order(self._c, o._c, op)
+        if type(self) is Polynomial and type(other) is Polynomial and self._ring is other._ring:
+            a, b = self._c, other._c
+            m, n = len(a), len(b)
+            if m != n:
+                if m > 1 or n > 1:
+                    return op(m, n)
+                # The empty list is the constant zero.
+                return op(a[0] if m else 0, b[0] if n else 0)
+            for i in range(m - 1, -1, -1):
+                if a[i] != b[i]:
+                    return op(a[i], b[i])
+            return op(0, 0)
+        return _parents.polynomial_order(self, other, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
@@ -2451,6 +2443,12 @@ class Polynomial:
             sage: 0.5 == R(1/2), t == 2.0, R(2) == 2.5, ZZ['t'](7) == GF(5)(2), R(7) == GF(5)(2)
             (True, False, False, True, False)
         """
+        if type(self) is Polynomial and type(other) is Polynomial and self._ring is other._ring:
+            return self._c == other._c
+        if type(other).__name__ == "_TowerPolynomial" and other.parent()._symbolic:
+            return self._order(other, _parents._op.eq)
+        if self._ring._base is ZZ and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
+            return self._order(other, _parents._op.eq)
         try:
             o = self._coerce(other)
         except TypeError:
@@ -2459,12 +2457,15 @@ class Polynomial:
         if o is None:
             if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
                 return self[0] == other
-            if self._ring._base is ZZ and len(self._c) < 2 and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
-                return self[0] == other
             return NotImplemented
         return self._c == o._c
 
     def __ne__(self, other):
+        if type(self) is Polynomial and type(other) is Polynomial and self._ring is other._ring:
+            return self._c != other._c
+        if (type(other).__name__ == "RealIntervalElement" or
+                type(other).__name__ == "_TowerPolynomial" and other.parent()._symbolic):
+            return self._order(other, _parents._op.ne)
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
@@ -3487,6 +3488,8 @@ class Polynomial:
             (x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + x + 1)
         """
         if not self._c:
+            if self._ring._base is ZZ:
+                raise ZeroDivisionError("division by zero")
             raise ArithmeticError("factorization of 0 is not defined")
         from _sagebrush_lib import poly
         sa = _sa()
@@ -3871,7 +3874,7 @@ def _latex_factorization(factors, unit=None, bare_unit=False):
     """
     parts = []
     for s, e in factors:
-        if " + " in s or " - " in s:
+        if " + " in s or " - " in s or not bare_unit and s.startswith("-"):
             s = "(%s)" % s
         parts.append(s if e == 1 else "%s^{%d}" % (s, e))
     if unit is not None:
@@ -3906,131 +3909,18 @@ def _latex_univariate(terms, name):
 
 
 class PolyFactorization(_parents.FactorizationOrder, list):
-    """[(factor, exponent)] with a unit, printed as Sage prints the
-    factorization of a polynomial.
+    """Factors ordered by degree, multiplicity and polynomial.
 
     EXAMPLES::
 
-        sage: R.<x> = ZZ[]
-        sage: F = (2*x^2 - 2).factor(); F
-        2 * (x - 1) * (x + 1)
-        sage: list(F), F.unit(), F[0][0].parent()
-        ([(2, 1), (x - 1, 1), (x + 1, 1)], 1, Univariate Polynomial Ring in x over Integer Ring)
-        sage: F = R(-12).factor(); F, list(F), latex(F)
-        (-1 * 2^2 * 3, [(2, 2), (3, 1)], -1 \\cdot 2^{2} \\cdot 3)
+        sage: x = ZZ['x'].gen(); factor(-12*x)
+        (-1) * 3 * 2^2 * x
+        sage: factor(ZZ['x'](-12))
+        -1 * 2^2 * 3
     """
-
-    def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False):
-        # Sage's order: degree, then exponent, then the factor (a square-free
-        # decomposition's, one factor for each exponent: by the exponent)
-        items = list(items)
-        polynomials = any(isinstance(f, Polynomial) for f, _ in items)
-
-        def key(it):
-            f, e = it
-            if by_exponent:
-                return e
-            if constant is not None:
-                # (an integer's prime factors, as its own factorization)
-                return f
-            if isinstance(f, Polynomial):
-                return (f.degree(), e, [_F(a) for a in reversed(f._c)])
-            return (0, e if polynomials else 0, [_F(f)])  # (a constant's: by the prime alone, as an integer's)
-        super().__init__(sorted(items, key=key))
-        self._unit = unit
-        self._field = field
-        self._constant = constant
-        self._cv = constant_value
-
-    def unit(self):
-        """The unit (constant) factor.
-
-        EXAMPLES::
-
-            sage: R.<x> = ZZ[]
-            sage: (-3*x^2 + 3).factor().unit()
-            -1
-        """
-        return self._unit
-
-    def prod(self):
-        """The product of the factorization: value() (as Sage's prod(F)).
-
-        EXAMPLES::
-
-            sage: R.<x> = ZZ[]
-            sage: f = -3*x^2 + 3; f.factor().prod(), prod(f.factor())
-            (-3*x^2 + 3, -3*x^2 + 3)
-        """
-        return self.value()
-
-    def value(self):
-        """The product of the factorization.
-
-        EXAMPLES::
-
-            sage: R.<x> = ZZ[]
-            sage: (-3*x^2 + 3).factor().value()
-            -3*x^2 + 3
-        """
-        if self._constant:
-            return self._unit * self._constant.value()  # (2^-1 is 1/2)
-        v = self._unit if self._cv is None else self._unit * self._cv
-        for f, e in self:
-            v = f ** e * v
-        return v
-
-    expand = value
-
-    def __repr__(self):
-        if self._constant is not None or (self._cv is not None and not self):
-            s = repr(self._constant) if self._constant else ""
-            if self._unit == -1:
-                return "-1 * " + s if s else "-1"
-            return s or "1"
-
-        # Sage's Factorization._repr_: parenthesize compound factors unless
-        # the factorization is a lone factor to the first power with unit 1.
-        paren = len(self) > 1 or self._unit != 1
-
-        def term(f, e):
-            s = repr(f)
-            # (a sign or a space only, as Sage's: 3/7*x * (x + 1)^2, (-3*x) * (x + 1)^2)
-            if (e != 1 or paren) and any(c in s for c in "+- "):
-                s = "(%s)" % s
-            return s if e == 1 else "%s^%d" % (s, e)
-
-        parts = [term(f, e) for f, e in self]
-        if self._field:
-            # (a lone unit prints bare, as Sage's: -5, not (-5))
-            if self._unit != 1 and parts:
-                parts.insert(0, "(%r)" % (self._unit,))
-        elif self._unit == -1:
-            parts.insert(0, "(-1)")
-        return " * ".join(parts) if parts else repr(self._unit)
-
-    __str__ = __repr__
-
-    def _latex_(self):
-        """LaTeX, as Sage writes it.
-
-        EXAMPLES::
-
-            sage: R.<x> = QQ[]; latex((-2*x^10*(x + 1)^15).factor())
-            \\left(-2\\right) \\cdot x^{10} \\cdot (x + 1)^{15}
-            sage: S.<s> = ZZ[]; latex((-s^2 + 1).factor()), latex((s + 1).factor())
-            (\\left(-1\\right) \\cdot (s - 1) \\cdot (s + 1), (s + 1))
-        """
-        from _sage_expr import latex
-        if self._constant is not None or (self._cv is not None and not self):
-            s = str(latex(self._constant)) if self._constant else ""
-            if self._unit == -1:
-                return "-1 \\cdot " + s if s else "-1"
-            return s or "1"
-        if not self:
-            return str(latex(self._unit))
-        return _latex_factorization([(str(latex(f)), e) for f, e in self],
-                                    None if self._unit == 1 else str(latex(self._unit)))
+    def __init__(self, items, unit, field=False, by_exponent=False, constant=None, constant_value=None):
+        scalar = constant_value is not None or constant is not None
+        self._set_powers(items, unit, scalar, sort=not by_exponent)
 
 
 class _FractionFactorization(PolyFactorization):
