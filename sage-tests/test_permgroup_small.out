@@ -1,0 +1,17 @@
+integer exponents: ((1,3,2), (1,3,2), (), (1,3,2), (1,2,3), (1,2,3))
+a residue as an exponent: ((1,3,2), (1,3,2))
+the rational 2 as an exponent: TypeError
+1/2 as an exponent: TypeError
+1.5 as an exponent: TypeError
+2.0 as an exponent: TypeError
+text as an exponent: TypeError
+a p-adic exponent: TypeError
+a symbolic exponent: TypeError
+a fixed point outside the domain: 2
+the same in a list of cycles: [(1,2)]
+a fixed point that is also moved: [(1,2)]
+a fixed point as text: ValueError
+a point moved outside the domain: ValueError
+a fixed point extends an implied domain: 3
+100000 points: 100000
+20000 generators: 3

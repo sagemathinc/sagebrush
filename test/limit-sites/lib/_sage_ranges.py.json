@@ -1,0 +1,67 @@
+{
+ "lib/_sage_ranges.py :: _lifted :: except NotImplementedError: # (AA(2).sqrt() stays as it is) #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _near :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _near :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #1": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _not_beside_infinity :: return NotImplementedError(\"a range to or from infinity with real numbers before symbolic or complex ones\") #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _part :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _parts :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _place_fraction :: except (ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _place_polynomial :: except (ZeroDivisionError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _place_polynomial :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _place_symbolic :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _real :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _symbols_to_infinity :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/_sage_ranges.py :: _together :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ }
+}
