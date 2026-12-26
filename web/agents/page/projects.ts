@@ -104,7 +104,7 @@ export function projectWindow(chat: string, to?: string, why?: string) {
       options(r.id); draw();
     }
     const id = pick.value;
-    if (!on) { const t = session.chat(chat) as Thread | undefined; if (t) { if (id) t.project = id; else delete t.project; save(); renderSidebar(); } return null; }
+    if (!on) { listIn(chat, id); return null; }
     const no = await hostAgents!.putIn(chat, { handle: name.value.trim(), tags: inside() });
     if (no === null) void coordinatorAfter(chat).then((x) => { if (x.said) toast(x.said, 6000); });
     return no;
@@ -143,7 +143,7 @@ export async function moveTo(chat: string, to: string) {
   if ((was ?? "") === to) return;
   const out = `${title} is out of ${was ? calledTag(was) : "its project"} now.`;
   if (!on) {
-    const put = (id?: string) => { const t = session.chat(chat) as Thread | undefined; if (t) { if (id) t.project = id; else delete t.project; save(); renderSidebar(); } };
+    const put = (id?: string) => listIn(chat, id);
     put(to || undefined);
     toast(to ? `${title} is listed in ${calledTag(to)} now. A chat in this browser gets no messages from agents.` : out, SAY, { label: "Undo", run: () => put(was) });
     return;
@@ -196,10 +196,17 @@ export function projectMenu(id: string, at: HTMLElement, empty: boolean) {
     else if (e.key === "Escape") { e.preventDefault(); menu.remove(); document.querySelector<HTMLElement>(`#threads .thost[data-key="project:${id}"] .thread-more`)?.focus(); }
   });
 }
+/** A chat of this browser's own listed in a project, or in none: in the list and in its header. */
+function listIn(chat: string, project?: string) {
+  const t = session.chat(chat) as Thread | undefined;
+  if (!t) return;
+  if (project) t.project = project; else delete t.project;
+  save(); renderSidebar(); drawPlace(current());
+}
 /** The new chat of this browser's own that is shown now, begun from a project's +: it's listed there. */
 export function startsIn(project: string) {
   const t = session.chat(state.current) as Thread | undefined;
-  if (t && !t.entries.length) { t.project = project; save(); renderSidebar(); }
+  if (t && !t.entries.length) listIn(t.id, project);
 }
 
 if (typeof window !== "undefined" && uiNext()) {

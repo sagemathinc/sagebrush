@@ -71,7 +71,7 @@ await rig("agents-project-coordinator", async (K) => {
   await P.until(`!!document.querySelector("#log .user")`);
   const mine = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`), PLACE = `document.querySelector("#in-project:not([hidden])")?.textContent`;
   d = await K.drag(K.row(mine)); await d.over(K.sec(S)); await d.drop();
-  ok(await seen(`${PLACE} === "Sagebrush 2"`), "PC-own: (a chat of this browser's own in it)", await K.said());
+  ok(await seen(`${PLACE} === "Sagebrush 2"`), "PC-own: (a chat of this browser's own in it)", [await P.ev(PLACE), await K.list()]);
   const NAMED = `/Sagebrush 2/.test(document.body.innerText)`, OUT = `document.querySelector("#signed-out")`;
   await K.signed(null);
   ok(await seen(`!!${OUT} && !!document.querySelector("#log .user") && !${NAMED} && document.readyState === "complete"`, 15_000) && await P.ev(`/Sagebrush 2/.test(localStorage.getItem("sb-projects-v1"))`), "PC-hidden: signed out elsewhere: no project's name is shown, and they're still kept here", await P.ev(`[${PLACE}, document.querySelector("#threads").innerText.slice(0, 300)]`));
