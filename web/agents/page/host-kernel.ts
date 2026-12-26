@@ -89,10 +89,13 @@ function keep(key: string, k: Kept) {
   for (const old of keys.slice(0, Math.max(0, keys.length - MAX_KEPT))) delete v[old];
   try { localStorage.setItem(HOST_KERNELS, JSON.stringify(v)); } catch {}
 }
-/** Kernel `id`'s record changed by `f`, and no other's; null: taken out. */
+/** Kernel `id`'s record changed by `f`, and no other's; null: taken out. (Under another name than `key` where another tab
+ *  has renamed the notebook since.) */
 function edit(key: string, id: string, f: (k: Kernel) => Kernel | null) {
-  const k = kept(key), l = kernelsOf(k);
-  if (l.some((x) => x.id === id)) keep(key, { ...k, kernels: l.flatMap((x) => { const y = x.id === id ? f(x) : x; return y ? [y] : []; }) });
+  const has = (x: string) => kernelsOf(kept(x)).some((k) => k.id === id), at = has(key) ? key : Object.keys(all()).find(has);
+  if (at === undefined) return;
+  const k = kept(at);
+  keep(at, { ...k, kernels: kernelsOf(k).flatMap((x) => { const y = x.id === id ? f(x) : x; return y ? [y] : []; }) });
 }
 /** A file or folder of the place was renamed or moved: its notebooks' kernels, and where they run, are theirs still. */
 export function movedKernels(place: string, from: string, to: string) {

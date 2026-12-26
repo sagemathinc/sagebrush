@@ -275,6 +275,20 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   ok(!!(await until(() => h.called("kernel.stop").length === 1 && ![...store.values()].some((v) => v.includes(id)), 3000)), "renamed to what isn't a notebook: its kernel ends, and no record stays", [...store.values()]);
 }
 
+// the notebook open in two tabs, each with a kernel, renamed in the first: the second's ends, and only its record goes
+{
+  const h = fakeHost(), first = worker(h); await started(h);
+  const second = worker(h); await until(() => h.called("kernel.start").length === 2);
+  const [one, two] = h.called("kernel.start").map((m) => m.id), all = () => [...store.values()].join(" ");
+  await until(() => all().includes(one) && all().includes(two));
+  movedKernels(h.place.id, "/proj/a.ipynb", "/proj/b.ipynb"); first.w.moved("/proj/b.ipynb");
+  second.w.setRan(new Map([["c2", "x y"]]));
+  const written = /"c2":"x y"/.test(all());
+  second.w.terminate();
+  ok(written && !!(await until(() => !all().includes(two), 2000)) && all().includes(one) && all().includes("/proj/b.ipynb"), "a notebook open in two tabs, renamed in one: the other's kernel ends, and the first's is the one kept", all());
+  first.w.terminate();
+}
+
 // with the notebook's kernel: questions never wait for ever, and never start a kernel
 {
   const h = fakeHost(); let made = 0;
