@@ -2171,6 +2171,7 @@ async function arrivingSays() {
   check(N.arrivingSay("a", on) === N.STILL_ARRIVING && J(asked) === J(["a"]), "a notebook still arriving, sync on here: said so, its pull asked for: " + J(asked));
   const stopped = { pull: (id) => asked.push(id), stoppedOf: (id) => (id === "b" ? { code: "too_large" } : null) };
   check(N.arrivingSay("b", stopped) === "This notebook can't sync here: too_large" && J(asked) === J(["a"]), "…stopped by this page's sync: why, and no pull asked");
+  check(N.arrivingSay("b", { ...stopped, stoppedOf: () => ({ code: "plain_doc" }) }) === N.NOT_SYNCED_SEALED, "…refused as synced before the account was encrypted: where its contents are, in plain words");
   for (const off of [{ pull: null, stoppedOf: null }, {}]) check(N.arrivingSay("c", off) === "Notebook sync isn't on in this page: reload it" && N.SYNC_NOT_ON === "Notebook sync isn't on in this page: reload it", "…with no pull to ask (notebook sync off in this page): \"isn't on in this page: reload it\": " + J(off));
   check(N.arrivingSay("d", { pull: () => { throw new Error("x"); }, stoppedOf: () => null }) === N.STILL_ARRIVING, "…a pull that throws: still \"still arriving\", nothing thrown");
   check(N.DOC_SYNC.pull === null && N.arrivingSay("e") === N.SYNC_NOT_ON, "…the page's own DOC_SYNC, its pull not set: \"isn't on\"");

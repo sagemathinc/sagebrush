@@ -448,9 +448,11 @@ try {
   // ---- a change made elsewhere while the person writes in the file: the next key goes where the last one did
   const FIELD = `[...document.querySelectorAll('#artifacts textarea.lf-edit, #artifacts .mb-edit textarea')].find((x) => x.offsetParent !== null)`;
   const fileText = (p) => ev(`window.__testLoc.files.get(${JSON.stringify(p)}).t`);
-  /** `p` opened beside the chat as `text`, ✎ Edit, the caret after `after` in it (in Markdown: a click on its block). */
+  /** `p` opened beside the chat as `text`, ✎ Edit, the caret after `after` in it (in Markdown: a click on its block, on a
+   *  touch screen, where it's the plain editor; the other: test-agents-file-views.mjs). */
   await register("-");
   const writeIn = async (p, text, after) => {
+    await send("Emulation.setTouchEmulationEnabled", { enabled: p.endsWith(".md") });
     await ev(`(window.__testLoc.files.set(${JSON.stringify(p)}, { t: ${JSON.stringify(text)}, v: 1 }), window.__testLoc.subs.forEach((f) => f()), true)`);
     const at = row(p.slice(1), "machine:test");
     await until(`!!${at}`, 10000);
@@ -459,8 +461,9 @@ try {
     await press(toggle);
     if (p.endsWith(".md")) {
       const block = `[...document.querySelectorAll('#artifacts .mb-block')].find((b) => b.offsetParent !== null && b.textContent.includes(${JSON.stringify(after.split("\n").at(-1))}))`;
-      await until(`!!${block}`, 5000);
-      await press(block);
+      // (Edit puts the caret in the first block: it may be the one)
+      await until(`!!${FIELD}`, 5000);
+      if (!(await ev(`${FIELD}.value.includes(${JSON.stringify(after.split("\n").at(-1))})`))) await press(block);
     }
     await until(`!!${FIELD}`, 5000);
     await ev(`(() => { const t = ${FIELD}, k = t.value.indexOf(${JSON.stringify(after)}) + ${after.length}; t.focus(); t.setSelectionRange(k, k); return true; })()`);
