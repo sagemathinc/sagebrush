@@ -7,6 +7,18 @@ import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:
 
 export type Emit = (event: Record<string, unknown>) => void;
 
+/** A program's thoughts come whole, one event each, and the page joins those with nothing between them: a blank line goes
+ *  before each that follows another. (Not taken off after a file: one the chat has already is put in its place there, with
+ *  nothing between the two; after a new one the page draws the thought without the empty lines above it.) */
+export function thoughtsApart(emit: Emit): Emit {
+  let thought = false;
+  return (e) => {
+    if (e.type === "thinking_delta") { emit(thought ? { ...e, text: `\n\n${e.text}` } : e); thought = true; return; }
+    if ((e.type === "message_revised" && e.revision === 1) || e.type === "tool_call_started") thought = false;
+    emit(e);
+  };
+}
+
 /** An agent's own record of a conversation, copied whole (never half of it under its name) and as old as it is: of two,
  *  the one written in last is the newer, not the one copied last. */
 export function copyRecord(from: string, to: string, mode?: number) {
@@ -24,6 +36,11 @@ export function copyRecord(from: string, to: string, mode?: number) {
  *  answered a request made with it in); until then the agent may be going on with what it was doing, and a turn ended
  *  before that never had it. */
 export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void): boolean; interrupt(): void; done: Promise<string> };
+
+/** Who ended a turn that didn't complete, and why, as its last event says (chats/endings.ts). */
+export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "disk" | "memory" | "signal" | "exit" };
+/** What a program's end was, by how it exited: a signal's number over 128 is one it caught (143: SIGTERM). */
+export const endOf = (p: { exitCode: number | null; signalCode?: string | null }): Ended => ({ by: "program", why: p.signalCode || [129, 130, 137, 143].includes(p.exitCode ?? 0) ? "signal" : "exit" });
 
 /** A subscription: its id, and its own config folder (CLAUDE_CONFIG_DIR, CODEX_HOME), or none for the program's
  *  default. */

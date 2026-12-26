@@ -85,7 +85,8 @@ const open = async (id, at = { dx: 40, dy: 14 }) => {
 
 try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
-  await send("Page.navigate", { url: `${base}board/` });
+  // (what a note is written in here is the plain box; the Markdown editor has a suite of its own, test-md-notes.mjs)
+  await send("Page.navigate", { url: `${base}board/?editor=plain` });
   // (the page's own board shown first: loaded before it, ours would be replaced by it, as on CI once)
   if (!(await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000))) throw new Error("the page's board was not shown");
   await ev("localStorage.clear()");

@@ -49,3 +49,46 @@ test("a matrix is in a sequence over another field when its entries go into that
     ["B := Matrix(2, 3, [GF(5)|1, 2, 3, 4, 5, 6]); B*Transpose(B); #{Matrix(1, 1, [GF(9)|1])};", "[4 2]\n[2 2]\n1"],
   ]);
 });
+
+test("a matrix over another ring is in a collection by the values of its entries (Magma 2.18)", () => {
+  const no = (op = "in") => `Runtime error in '${op}': No valid universe containing all elements`;
+  const M = (F: string, m: number, n: number, a: string) => `Matrix(${F}, ${m}, ${n}, [${a}])`;
+  const Z = "Integers()", Q = "Rationals()";
+  same([
+    // not square: what doesn't go over is an error
+    [`${M(Z, 1, 2, "7, -1")} in [${M("GF(9)", 1, 2, "1, 2")}]; ${M(Z, 1, 2, "2, 0")} in [${M("GF(3)", 1, 2, "1, 0")}, ${M("GF(3)", 1, 2, "2, 0")}];`, "true\ntrue"],
+    [`${M(Q, 1, 2, "1/2, 0")} in [${M("GF(9)", 1, 2, "2, 0")}]; ${M(Q, 1, 2, "1/2, 0")} in [${M("GF(9)", 1, 2, "GF(9).1, 0")}];`, "true\nfalse"],
+    [`${M(Q, 1, 2, "1/3, 0")} notin [${M("GF(3)", 1, 2, "1, 0")}];`, no("notin")],
+    [`${M(Z, 2, 1, "7, -1")} in [${M("GF(9)", 1, 2, "1, 2")}];`, no()],
+    [`${M("GF(3)", 1, 2, "2, 0")} in [${M(Z, 1, 2, "2, 0")}]; ${M("GF(3)", 1, 2, "2, 0")} in [${M(Z, 1, 2, "-1, 0")}]; ${M("GF(9)", 1, 2, "2, 0")} in [${M(Z, 1, 2, "2, 0")}];`, "true\nfalse\ntrue"],
+    [`${M("GF(9)", 1, 2, "GF(9).1, 0")} in [${M(Z, 1, 2, "1, 0")}];`, no()],
+    [`${M("GF(9)", 1, 2, "2, 0")} in [${M(Q, 1, 2, "2, 0")}];`, no()],
+    [`${M(Q, 2, 3, "1/2, 0, 0, 0, 0, 0")} in {${M(Z, 2, 3, "2, 0, 0, 0, 0, 0")}};`, no()],
+    [`${M(Q, 2, 3, "4/2, 0, 0, 0, 0, 0")} in {${M(Z, 2, 3, "2, 0, 0, 0, 0, 0")}};`, "true"],
+    [`${M("GF(3)", 2, 3, "1, 0, 0, 1, 1, 1")} in [${M("GF(5)", 2, 3, "1, 0, 0, 1, 1, 1")}];`, no()],
+    [`${M("GF(3)", 2, 3, "1, 0, 0, 1, 1, 1")} in [${M("GF(9)", 2, 3, "1, 0, 0, 1, 1, 1")}]; ${M("GF(27)", 1, 2, "1, 2")} in [${M("GF(9)", 1, 2, "1, 2")}];`, "true\nfalse"],
+    [`${M(Z, 1, 2, "1, 0")} in [${M(Q, 1, 2, "1, 0")}]; ${M(Z, 1, 2, "1, 0")} in [${M(Q, 1, 2, "1/2, 0")}]; ${M(Z, 2, 2, "1, 0, 0, 1")} in {${M(Q, 2, 2, "1, 0, 0, 1")}};`, "true\nfalse\ntrue"],
+    // square: false, but for a denominator that p divides
+    [`${M("GF(9)", 2, 2, "GF(9).1, 0, 0, 0")} in [${M(Z, 2, 2, "1, 0, 0, 1")}]; ${M("GF(9)", 2, 2, "2, 0, 0, 0")} in {${M(Z, 2, 2, "2, 0, 0, 0")}};`, "false\ntrue"],
+    [`${M(Q, 2, 2, "1/2, 0, 0, 0")} in {${M("GF(3)", 2, 2, "2, 0, 0, 0")}}; ${M(Q, 2, 2, "1/2, 0, 0, 0")} in {${M(Z, 2, 2, "2, 0, 0, 0")}};`, "true\nfalse"],
+    [`${M(Q, 2, 2, "1/3, 0, 0, 0")} in {${M("GF(3)", 2, 2, "2, 0, 0, 0")}};`, no()],
+    // 0 is the zero matrix of any shape, another number is in no collection of matrices that aren't square
+    [`0 in [${M("GF(3)", 1, 2, "0, 0")}]; 0 in {${M(Z, 1, 2, "0, 1")}}; 0 notin [${M(Q, 1, 2, "0, 1")}, ${M(Q, 1, 2, "0, 0")}];`, "true\nfalse\nfalse"],
+    [`1 in [${M(Z, 1, 2, "0, 0")}];`, no()],
+    [`Rationals()!0 in [${M(Z, 1, 2, "0, 0")}];`, no()],
+    [`X := ${M(Z, 1, 2, "0, 0")}; 0 in [Parent(X) | X]; 0 in [Parent(X) | ]; X in [X];`, "true\nfalse\ntrue"],
+    [`1 in [Parent(X) | X];`, no()],
+    // a set that grew
+    [`A := ${M("GF(3)", 1, 1, "1")}; T := {}; Include(~T, A); Include(~T, ${M("GF(3)", 1, 1, "2")}); A in T; ${M("GF(3)", 1, 1, "0")} in T;`, "true\nfalse"],
+    [`A := ${M(Z, 1, 2, "1, 0")}; T := {}; Include(~T, A); Include(~T, ${M(Z, 1, 2, "2, 0")}); A in T; ${M("GF(3)", 1, 2, "5, 0")} in T; ${M(Q, 1, 2, "3, 0")} in T;`, "true\ntrue\nfalse"],
+    // a field in a larger one, up and down; neither in the other
+    [`${M("GF(4)", 1, 2, "1, 0")} in [${M("GF(16)", 1, 2, "0, 0")}]; ${M("GF(4)", 1, 2, "1, 0")} in [${M("GF(16)", 1, 2, "1, 0")}]; ${M("GF(4)", 1, 1, "1")} in [${M("GF(16)", 1, 1, "1")}];`, "false\ntrue\ntrue"],
+    [`K := GF(16); k := GF(4); ${M("k", 1, 2, "k.1, 0")} in [${M("K", 1, 2, "K!k.1, 0")}]; ${M("K", 1, 2, "K!k.1, 0")} in [${M("k", 1, 2, "k.1, 0")}]; ${M("K", 1, 2, "K.1, 0")} in [${M("k", 1, 2, "k.1, 0")}];`, "true\ntrue\nfalse"],
+    [`${M("GF(8)", 1, 2, "1, 0")} in [${M("GF(16)", 1, 2, "1, 0")}]; ${M("GF(8)", 1, 2, "1, 0")} in [${M("GF(4)", 1, 2, "1, 0")}];`, "false\nfalse"],
+  ]);
+});
+
+test("a collection of matrices of two rings, which Magma doesn't make, holds its own elements", () => {
+  same(["[X, Y]", "[Y, X]", "{X, Y}", "{@ X, Y @}", "{* Y, X *}"].map((c) => [
+    `X := Matrix(Integers(), 1, 2, [0, 0]); Y := Matrix(Rationals(), 1, 2, [1/2, 0]); S := ${c}; X in S; Y in S;`, "true\ntrue"]));
+});

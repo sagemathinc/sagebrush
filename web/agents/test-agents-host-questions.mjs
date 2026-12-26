@@ -7,6 +7,7 @@
 // and goes once; one closed elsewhere keeps its words; Dismiss starts no turn; narrow, the drawer is between the log and
 // the message box; a sign-out leaves nothing of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-questions.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,7 +67,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -366,7 +368,9 @@ try {
   await until(`/old words/.test(localStorage.getItem(${JSON.stringify(KEY)}) ?? "")`, 3000);
   H.chats.dismiss(A, a);
   await until(`/answered or dismissed elsewhere/.test(${text(ask(a))})`, 5000);
-  await ev(`(() => { const t = document.querySelector(${JSON.stringify(ask(a) + " textarea")}); t.value = ""; t.dispatchEvent(new Event("input")); document.querySelector("#ask-drawer .ask-x").click(); return true; })()`);
+  // (looked at as it's hidden: the bar isn't drawn again until something happens in the chats)
+  const bar = await ev(`(() => { const t = document.querySelector(${JSON.stringify(ask(a) + " textarea")}); t.value = ""; t.dispatchEvent(new Event("input")); document.querySelector("#ask-drawer .ask-x").click(); return document.querySelector("#host-ask")?.innerText ?? null; })()`);
+  ok("HQ-erased-bar", bar === null, "a closed question's words taken out and hidden at once: no bar says that they weren't sent", bar);
   await sleep(600);
   ok("HQ-erased", await seen(`!(${drawer}) && !document.querySelector("#host-ask")`, 5000) && !/old words/.test((await ev(`localStorage.getItem(${JSON.stringify(KEY)})`)) ?? ""), "a closed question's words all taken out: they don't come back", await ev(`localStorage.getItem(${JSON.stringify(KEY)})`));
   await clear();

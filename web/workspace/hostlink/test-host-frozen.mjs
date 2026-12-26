@@ -11,6 +11,7 @@
 //   - all of it also when the page is loaded again at any moment, or another connection brings the message;
 //   - a host from before all this: nothing is sent to it again by itself; the same, but for what only a newer host can promise.
 //   bun web/workspace/hostlink/test-host-frozen.mjs
+import "../../own-home.mjs";
 import { createServer, connect as dialTcp } from "node:net";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

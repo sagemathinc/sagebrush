@@ -22,7 +22,7 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
  },
- "lib/_graphics.py :: Line.svg :: \"\".join(parts), _esc(color), _fmt_width(o.get(\"thickness\", 1.5)), o.get(\"cap\", \"round\"), #0": {
+ "lib/_graphics.py :: Line.svg :: \"\".join(parts), _esc(color), _fmt_width(o.get(\"stroke_width\", o.get(\"thickness\", 1.5))), o.get(\"cap\", \"round\"), #0": {
   "class": "none",
   "owner": "matplotlib",
   "reason": "the line cap style (butt or round) of a drawn line, not a cap"
@@ -270,10 +270,15 @@
   "owner": "Sage graphics",
   "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
  },
- "lib/_graphics.py :: mpl_ticks :: def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False): #0": {
+ "lib/_graphics.py :: mpl_ticks :: def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False, contour=False): #0": {
   "class": "none",
   "owner": "matplotlib graphics",
   "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
+ },
+ "lib/_graphics.py :: mpl_ticks :: if contour or sum(1 for t in ticks if _vmin <= t <= _vmax) >= 2: #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "Tick placement counts positions inside the data range. Contours also use levels outside that range."
  },
  "lib/_graphics.py :: mpl_ticks :: large = [i for i, s in enumerate(steps) if s >= raw and (not round_numbers or (_vmin // s) * s + s * nbins >= _vmax)] #0": {
   "class": "none",

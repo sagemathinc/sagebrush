@@ -9,6 +9,7 @@
 // back; paired again on another port, an open tab follows the new link; a Trash item is restored from the tree. In
 // the classic UI, no host node (checked with the host still paired); the next UI shows it with or without the preview.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
+import "../own-home.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,8 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { copyPath } from "../workspace/copy-name.ts";
 import { Place } from "../../host/src/files/place.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,10 +69,11 @@ try {
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  // (an error of the expression's own may be a page on its way; if it lasts, it's what is said)
+  const until = async (expr, ms = 20000) => { const t = Date.now(); let bad = null; while (Date.now() - t < ms) { if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; })) return true; await sleep(50); } throw new Error(`timeout: ${expr}${bad ? `: ${bad.message}` : ""}`); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -83,8 +87,10 @@ try {
   const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
   const says = (word) => `/${word}/.test(${place}?.textContent ?? "")`;
   const names = (loc = LOC) => ev(`[...document.querySelectorAll(${JSON.stringify(ROWS)})].filter((r) => r.dataset.place === ${JSON.stringify(loc)}).map((r) => r.dataset.path.split("/").pop())`);
-  // (once it's there: a row is drawn when its folder's listing comes)
-  const press = async (sel) => { await until(`!!(${sel})`, 10000); return ev(`(${sel}.click(), true)`); };
+  // (found and clicked in one go, once it's there: a row is drawn when its folder's listing comes, and drawn again as its
+  //  host connects)
+  const pressing = (sel) => `(() => { const x = ${sel}; x?.click(); return !!x; })()`;
+  const press = (sel) => until(pressing(sel), 10000);
 
   // ---- the next UI and the hosts preview on, then the host's link opened: paired
   // (set on another address of the page: the link's address differs in more than its fragment, so it loads afresh)
@@ -133,6 +139,41 @@ try {
   ok("HF-keep-mine", await savedOnHost("# Notes\n\nfirst plus mine again"), "Keep mine: the person's text written over it, by their choice", readFileSync(file, "utf8"));
   // (and the page has heard so: a host stopped before that leaves the text in doubt, which HF-offline-saved then meets)
   await until(`/^Saved/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 10000);
+
+  // ---- a Markdown file with many pictures: read a few at a time, a large one not past its first part, and none once it's closed
+  {
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC", "base64"), padded = (n) => Buffer.concat([PNG, Buffer.alloc(n - PNG.length)]);
+    const small = Array.from({ length: 20 }, (_, i) => `p${i}.png`), dir = join(home, "proj");
+    writeFileSync(join(dir, "large.png"), padded(9_000_000));
+    // (one of the small ones is more than one part)
+    small.forEach((n, i) => writeFileSync(join(dir, n), i === 3 ? padded(300_000) : PNG));
+    for (const f of ["many.md", "again.md"]) writeFileSync(join(dir, f), `# ${f}\n\n![](large.png)\n\n${small.map((n) => `![](${n})`).join("\n\n")}\n`);
+    const call0 = VerbTable.prototype.call, reads = [];
+    let on = 0, most = 0;
+    VerbTable.prototype.call = async function (name, raw, ctx) {
+      if (name !== "fs.read" || !/\.png$/.test(raw?.path ?? "")) return call0.call(this, name, raw, ctx);
+      reads.push([raw.path.split("/").pop(), raw.offset ?? 0, raw.length ?? null]);
+      most = Math.max(most, ++on);
+      try { await sleep(150); return await call0.call(this, name, raw, ctx); } finally { on--; }
+    };
+    try {
+      await until(`!!${row("many.md")}`);
+      await press(row("many.md"));
+      const drawn = `[...document.querySelectorAll('#artifacts .place-view img')].filter((i) => i.offsetParent && i.naturalWidth === 8).length`;
+      const all = await seen(`${drawn} === 20`, 15000), large = reads.filter(([n]) => n === "large.png");
+      ok("HF-pictures", all && reads.some(([n, at]) => n === "p3.png" && at > 0), "a document's pictures: every small one shown, one of more than one part too", [await ev(drawn), reads.length]);
+      ok("HF-pictures-large", large.length === 1 && large[0][2] <= 1 << 17, "…one that is too large: its first part read, never the rest", large);
+      ok("HF-pictures-few", most > 1 && most <= 4, "…and a few read at a time", most);
+      const before = reads.length;
+      await press(row("again.md"));
+      for (const t = Date.now(); reads.length < before + 2 && Date.now() - t < 8000; ) await sleep(10);
+      await press(`[...document.querySelectorAll('#artifacts [data-close]')].find((x) => /again\\.md$/.test(x.dataset.close) && x.offsetParent)`);
+      await sleep(100); const then = reads.length; await sleep(1500);
+      ok("HF-pictures-closed", then - before >= 2 && then - before < 12 && reads.length === then, "closed while they're read: no other is asked for", [before, then, reads.length]);
+    } finally { VerbTable.prototype.call = call0; }
+    await press(row("notes.txt"));
+    await until(`/first plus mine again/.test(document.querySelector('#artifacts')?.textContent ?? "") && !!${toggle}`);
+  }
 
   // ---- the host stopped: said; started again: shown again by itself
   const hostPort = H.transport.loopbackPort;
@@ -214,13 +255,14 @@ try {
     ok("HF-kept-none", !/sb-host-file-kept/.test(await keptHere()), "text that is saved isn't kept any more", await keptHere());
     const main = ev;
     const anotherTab = async (script = "") => {
-      const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
+      const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map(), downloads = [];
       await new Promise((r) => (w.onopen = r));
       let k = 0;
-      w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); if (m.method === "Page.javascriptDialogOpening") w.send(JSON.stringify({ id: ++k, method: "Page.handleJavaScriptDialog", params: { accept: true } })); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
+      w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result ?? { refused: m.error }); if (m.method === "Page.downloadWillBegin") downloads.push(m.params.suggestedFilename); if (m.method === "Page.javascriptDialogOpening") w.send(JSON.stringify({ id: ++k, method: "Page.handleJavaScriptDialog", params: { accept: true } })); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
       const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
-      const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true })).result?.value;
-      const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr)) return true; throw new Error("timeout in another tab: " + expr); };
+      const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }), bad = r?.exceptionDetails ?? r?.refused; if (bad) throw new Error(`in another tab: ${JSON.stringify(bad).slice(0, 300)}`); return r?.result?.value; };
+      const until = async (expr, ms = 15000) => { let bad = null; for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; })) return true; throw new Error(`timeout in another tab: ${expr}${bad ? `: ${bad.message}` : ""}`); };
+      const press = (sel) => until(pressing(sel));
       // (ended for good: a slow computer may take seconds over a crash, in which the tab still counts as open)
       const die = async () => {
         const its = (await ev(`navigator.locks?.request("whose", async () => { const l = (await navigator.locks.query()).held, me = l.find((x) => x.name === "whose").clientId; return l.filter((x) => x.clientId === me && x.name.startsWith("sb-file-kept-")).map((x) => x.name); })`)) ?? [];
@@ -233,15 +275,14 @@ try {
       if (script) await send("Page.addScriptToEvaluateOnNewDocument", { source: script });
       await send("Page.navigate", { url: `${origin}/agents/?speed=20&home` });
       await until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
-      return { send, ev, until, die };
+      return { send, ev, until, press, die, downloads };
     };
     const typedElsewhere = async (name, words, { alive = false, script = "" } = {}) => {
-      const { send, ev, until, die } = await anotherTab(script);
-      if (!(await until(`!!${row(name)}`, 4000).catch(() => false))) await ev(`(${row("proj/")}.click(), true)`);
-      await until(`!!${row(name)}`);
-      await ev(`(${row(name)}.click(), true)`);
+      const { send, ev, until, press, die } = await anotherTab(script);
+      if (!(await until(`!!${row(name)}`, 4000).catch(() => false))) await press(row("proj/"));
+      await press(row(name));
       const at = /ipynb$/.test(name) ? cell : box;
-      if (at === box) { await until(`!!${toggle}`); await ev(`(${toggle}.click(), true)`); }
+      if (at === box) await press(toggle);
       await until(`!!${at}`, 30000); await sleep(500);
       const p = H.transport.loopbackPort;
       H.stop();
@@ -251,7 +292,7 @@ try {
       await until(`/not connected/.test(${at === cell ? `document.querySelector(".pane-bar")?.textContent` : word})`);
       await sleep(900);
       if (!alive) await die();
-      return { ev, die, send, reload: async () => { await send("Page.reload"); await sleep(500); await until(`document.readyState === "complete" && !!document.querySelector("#editor .mb")`); }, again: () => { H = startHost({ ...hostOpts, port: p }); } };
+      return { ev, press, die, send, reload: async () => { await send("Page.reload"); await sleep(500); await until(`document.readyState === "complete" && !!document.querySelector("#editor .mb")`); }, again: () => { H = startHost({ ...hostOpts, port: p }); } };
     };
     const reopen = async (name, there = `/dead|alive|base/.test(${shown})`) => {
       await go(`${origin}/agents/?speed=20&home`);
@@ -370,7 +411,7 @@ try {
     const inp = `document.querySelector("#side-files-body input.ft-input")`;
     await inT(`!!${inp}`, 5000); await T.ev(`(${inp}.select(), true)`); await T.send("Input.insertText", { text: "base9b.txt" }); await key("Enter", 13);
     await inT(`!!${row("base9b.txt")}`, 10000); await sleep(500);
-    await T.ev(`(${row("base9b.txt")}.click(), true)`);
+    await T.press(row("base9b.txt"));
     const back9 = await inT(`/base just left/.test(${shown})`, 8000), its9 = await T.ev(`Object.keys(localStorage).filter((k) => /base9/.test(k)).map((k) => k + localStorage.getItem(k)).join(" ")`);
     ok("HF-nolocks-moved", back9 && /base9b/.test(its9) && !/"gone"/.test(its9), "…a closed page's text, its file renamed: put back at once when it's opened, and this page's then", { back9, its9, there: readdirSync(join(home, "proj")).filter((x) => /base9/.test(x)) });
     await T.die();
@@ -470,7 +511,7 @@ try {
       for (let i = 0; i < 2; i++) {
         const X = await anotherTab();
         if (!(await X.until(`!!${row("base10.csv", "browser")}`, 3000).catch(() => false))) await X.ev(`(${mine}.click(), true)`);
-        await X.until(`!!${row("base10.csv", "browser")}`); await X.ev(`(${row("base10.csv", "browser")}.click(), true)`);
+        await X.until(`!!${row("base10.csv", "browser")}`); await X.press(row("base10.csv", "browser"));
         await X.until(`/^base10/.test(${ask})`, 8000).catch(() => {});
         saw.push([(await X.ev(shown)).slice(0, 80), (await X.ev(ask)).slice(0, 80)]);
         if (i) { await X.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))?.click(), true)`); await sleep(2000); }
@@ -516,7 +557,7 @@ try {
       const inTab = async (name, then) => {
         const X = await anotherTab();
         if (!(await X.until(`!!${row(name, "browser")}`, 3000).catch(() => false))) await X.ev(`(${mine}.click(), true)`);
-        await X.until(`!!${row(name, "browser")}`); await X.ev(`(${row(name, "browser")}.click(), true)`);
+        await X.until(`!!${row(name, "browser")}`); await X.press(row(name, "browser"));
         await X.until(`/^base11/.test(${ask})`, 8000).catch(() => {});
         const saw = [(await X.ev(shown)).slice(0, 80), (await X.ev(ask)).slice(0, 80)];
         await then?.(X);
@@ -545,7 +586,7 @@ try {
         await openSix(); await Y.until(`/^base6/.test(${ask})`, 8000);
         await Y.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /theirs/i.test(b.textContent)).click(), true)`);
         await Y.until(`${ask} === "" && !/base closed draft/.test(${shown})`, 8000); await sleep(800);
-        if (!(await Y.ev(`!!${box}`))) { await Y.ev(`(${toggle}.click(), true)`); await Y.until(`!!${box}`); }
+        if (!(await Y.ev(`!!${box}`))) { await Y.press(toggle); await Y.until(`!!${box}`); }
         await Y.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`);
         await Y.send("Input.insertText", { text: "typed since " });
         // (and a third, where such a text waits that the view can't show, words of this browser's own saved beside it, and
@@ -556,7 +597,7 @@ try {
         const Z = await anotherTab(), waits = `/can't be shown in this view/.test(${ask})`, held = `[localStorage, sessionStorage].map((s) => Object.keys(s).map((k) => s.getItem(k)).filter((v) => /waiting notebook words/.test(v)).join()).join("|")`;
         await opened(Z, row("base17.csv", "browser"));
         const third = [await Z.until(waits, 8000).then(() => true, () => false)];
-        if (!(await Z.ev(`!!${box}`))) { await Z.ev(`(${toggle}.click(), true)`); await Z.until(`!!${box}`); }
+        if (!(await Z.ev(`!!${box}`))) { await Z.press(toggle); await Z.until(`!!${box}`); }
         await Z.ev(`(${box}.focus(), true)`); await Z.send("Input.insertText", { text: "own " }); await Z.until(`/^Saved/.test(${word})`, 8000).catch(() => {}); await sleep(800);
         await rename(Z, row("base17.csv", "browser"), "base17b.csv"); await Z.until(`!!${row("base17b.csv", "browser")}`, 8000); await sleep(2500);
         third.push(await Z.ev(held));
@@ -592,9 +633,9 @@ try {
         const to = `base13${"x".repeat(241)}.json`, draft = book("x = 1 # my draft");
         writeFileSync(at("base13.ipynb"), book("x = 1 # original"));
         await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base13.ipynb", "left13"]))}, JSON.stringify({ text: ${JSON.stringify(draft)}, base: null, as: "notebook", at: Date.now() - 60000 })), true)`);
-        const X = await anotherTab(); if (!(await X.until(`!!${row("base13.ipynb")}`, 4000).catch(() => false))) await X.ev(`(${row("proj/")}.click(), true)`);
+        const X = await anotherTab(); if (!(await X.until(`!!${row("base13.ipynb")}`, 4000).catch(() => false))) await X.press(row("proj/"));
         await X.until(`!!${row("base13.ipynb")}`); await rename(X, row("base13.ipynb"), to); await X.until(`!!${row(to)}`, 10000); await sleep(1500);
-        await X.ev(`(${row(to)}.click(), true)`); await X.until(`/original/.test(${shown})`, 15000); await sleep(1500);
+        await X.press(row(to)); await X.until(`/original/.test(${shown})`, 15000); await sleep(1500);
         const its = `Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base13")).map((k) => localStorage.getItem(k)).join()`;
         const said = await X.ev(ask), there = await X.ev(its), offered = await X.ev(`[...document.querySelectorAll(".pane-bar button")].some((b) => /Download a copy/.test(b.textContent))`);
         await X.die();
@@ -605,7 +646,7 @@ try {
       {
         writeFileSync(at("base14.ipynb"), book("x = 1 # original"));
         await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base14.ipynb", "left14"]))}, JSON.stringify({ text: ${JSON.stringify(book("x = 1 # put back"))}, base: null, as: "notebook", at: Date.now() - 60000 })), true)`);
-        const X = await anotherTab(); if (!(await X.until(`!!${row("base14.ipynb")}`, 4000).catch(() => false))) await X.ev(`(${row("proj/")}.click(), true)`);
+        const X = await anotherTab(); if (!(await X.until(`!!${row("base14.ipynb")}`, 4000).catch(() => false))) await X.press(row("proj/"));
         await X.until(`!!${row("base14.ipynb")}`);
         await X.ev(`(() => { window.none = 0; window.looks = 0; const has = () => [localStorage, sessionStorage].some((s) => Object.keys(s).some((k) => k.includes("base14") && /put back/.test(s.getItem(k)))); setInterval(() => { looks++; if (!has()) none++; }, 5); ${row("base14.ipynb")}.click(); return true; })()`);
         await X.until(`/^base14/.test(${ask})`, 15000); await sleep(1500);
@@ -615,7 +656,7 @@ try {
         await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base14")).forEach((k) => localStorage.removeItem(k)), true)`);
       }
 
-      const inProj = async (P, name) => { if (!(await P.until(`!!${row(name)}`, 4000).catch(() => false))) await P.ev(`(${row("proj/")}.click(), true)`); await P.until(`!!${row(name)}`, 15000); };
+      const inProj = async (P, name) => { if (!(await P.until(`!!${row(name)}`, 4000).catch(() => false))) await P.press(row("proj/")); await P.until(`!!${row(name)}`, 15000); };
       const forget = (name) => ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("${name}")).forEach((k) => localStorage.removeItem(k)), true)`);
       // (renamed to a kind whose view can't take the text, and back while a copy's name is still being looked for: every one
       //  is taken, each asked for on a slow line)
@@ -641,7 +682,7 @@ try {
         writeFileSync(at("base16.csv"), "base"); await left("base16.csv", "base sixteen draft");
         const X = await anotherTab(); await inProj(X, "base16.csv");
         await rename(X, row("base16.csv"), long); await X.until(`!!${row(long)}`, 10000); await sleep(1500); await X.die();
-        const Y = await anotherTab(); await inProj(Y, long); await Y.ev(`(${row(long)}.click(), true)`);
+        const Y = await anotherTab(); await inProj(Y, long); await Y.press(row(long));
         const offered = await Y.until(`/can't be shown in this view/.test(${ask}) && [...document.querySelectorAll(".pane-bar button")].some((b) => b.textContent === "Download a copy")`, 8000).catch(() => false);
         const said = await Y.ev(ask), kept = await Y.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base16")).map((k) => localStorage.getItem(k)).join()`);
         await Y.die();
@@ -657,16 +698,16 @@ try {
         const X = await anotherTab(); await inProj(X, "base18.ipynb");
         await rename(X, row("base18.ipynb"), to); await X.until(`!!${row(to)}`, 10000); await sleep(1500);
         const kept = () => X.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base18")).map((k) => localStorage.getItem(k)).join()`);
-        await X.ev(`(${row(to)}.click(), true)`); await X.until(`/original/.test(${shown})`, 15000); await X.until(`/can't be shown/.test(${ask})`, 8000).catch(() => {});
+        await X.press(row(to)); await X.until(`/original/.test(${shown})`, 15000); await X.until(`/can't be shown/.test(${ask})`, 8000).catch(() => {});
         chmodSync(at(""), 0o555);
         let saw;
         try {
-          await X.ev(`(${toggle}.click(), true)`); await X.until(`!!${box}`);
+          await X.press(toggle); await X.until(`!!${box}`);
           await X.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await X.send("Input.insertText", { text: "new edit " });
           await X.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {}); await sleep(800);
           const both = await kept();
           await X.send("Page.reload"); await sleep(500); await X.until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
-          await inProj(X, to); await X.ev(`(${row(to)}.click(), true)`);
+          await inProj(X, to); await X.press(row(to));
           const back = await X.until(`/new edit/.test(${shown})`, 10000).catch(() => false);
           saw = { back, both: [/new edit/, /eighteen draft/].map((r) => r.test(both)), after: await kept() };
         } finally { chmodSync(at(""), 0o755); }
@@ -686,18 +727,18 @@ try {
         writeFileSync(at("base20.json"), nb); await leftAs("base20.json", "left20", "unfinished JSON", 60000);
         const X = await anotherTab(); await inProj(X, "base20.json");
         await rename(X, row("base20.json"), "base20.ipynb"); await X.until(`!!${row("base20.ipynb")}`, 10000); await sleep(500);
-        const Y = await anotherTab(); await inProj(Y, "base20.ipynb"); await Y.ev(`(${row("base20.ipynb")}.click(), true)`);
+        const Y = await anotherTab(); await inProj(Y, "base20.ipynb"); await Y.press(row("base20.ipynb"));
         const saw = [await Y.until(OFFERS, 10000).catch(() => false)];
         // (…offered in every tab that has the file open, till it's downloaded in one)
-        await X.ev(`(${row("base20.ipynb")}.click(), true)`); saw.push(await X.until(OFFERS, 10000).catch(() => false));
+        await X.press(row("base20.ipynb")); saw.push(await X.until(OFFERS, 10000).catch(() => false));
         await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
-        await inProj(Y, "base20.ipynb"); await Y.ev(`(${row("base20.ipynb")}.click(), true)`); saw.push(await Y.until(OFFERS, 10000).catch(() => false)); await sleep(1500);
+        await inProj(Y, "base20.ipynb"); await Y.press(row("base20.ipynb")); saw.push(await Y.until(OFFERS, 10000).catch(() => false)); await sleep(1500);
         const file = read("base20.ipynb") === nb, kept = await rec(X, "base20");
-        await Y.ev(`([...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")?.click(), true)`);
+        await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
         const over = await X.until(`!(${OFFERS})`, 5000).catch(() => false), rest = await rec(X, "base20");
         await X.die(); await Y.die();
         ok("HF-moved-to-notebook", saw.every(Boolean) && file && kept === "/proj/base20.ipynb=unfinished JSON", "a file's text, the file named as a notebook since: offered in each tab that has it open, also after a reload, and never written into the notebook", { saw, file, kept });
-        ok("HF-moved-downloaded", over && rest === "", "…downloaded in one: the other offers it no more, and it isn't stored", { over, rest });
+        ok("HF-moved-downloaded", over && rest === "" && Y.downloads.length === 1, "…downloaded in one: the browser has it, the other offers it no more, and it isn't stored", { over, rest, downloads: Y.downloads });
       }
       // (two texts of one file, there and back; and a chain of renames close together, each text with its own file)
       {
@@ -710,8 +751,8 @@ try {
         await rename(X, row("base22slow.csv"), "base22slow.png"); await rename(X, row("base22cur.csv"), "base22old.csv"); await X.until(`!!${row("base22old.csv")}`, 10000);
         await rename(X, row("base22next.csv"), "base22cur.csv"); await X.until(`!!${row("base22cur.csv")}`, 10000); await sleep(500);
         const chain = await rec(X, "base22"), all = await rec(X, "base21");
-        await X.ev(`(${row("base22old.csv")}.click(), true)`); await sleep(1500); const old = [await X.ev(shown), read("base22old.csv")];
-        await X.ev(`(${row("base21c.csv")}.click(), true)`); const back = await X.until(`/newer draft/.test(${shown})`, 8000).catch(() => false);
+        await X.press(row("base22old.csv")); await sleep(1500); const old = [await X.ev(shown), read("base22old.csv")];
+        await X.press(row("base21c.csv")); const back = await X.until(`/newer draft/.test(${shown})`, 8000).catch(() => false);
         await X.until(`/^base21c/.test(${ask})`, 8000).catch(() => {}); await X.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))?.click(), true)`);
         for (let i = 0; i < 80 && read("base21c.csv") !== "newer draft"; i++) await sleep(100);
         await sleep(500); const rest = await rec(X, "base21"); await X.die();
@@ -725,13 +766,13 @@ try {
         await left("base23a.csv", "closed a draft");
         // (every name a copy could have is taken, and each message takes a while: the first move is long at work, if it asks)
         for (let i = 1; i <= 50; i++) writeFileSync(at(copyPath("base23a.png", i)), "taken");
-        const O = await anotherTab(); await inProj(O, "base23b.csv"); await O.ev(`(${row("base23b.csv")}.click(), true)`); await O.until(`/base b/.test(${shown})`, 10000);
+        const O = await anotherTab(); await inProj(O, "base23b.csv"); await O.press(row("base23b.csv")); await O.until(`/base b/.test(${shown})`, 10000);
         chmodSync(at("base23b.csv"), 0o444); chmodSync(at(""), 0o555);
         const X = await anotherTab(`(() => { window.__looks = 0; const q = LockManager.prototype.query; LockManager.prototype.query = function () { window.__looks++; return q.call(this); };
           for (const C of [WebSocket, RTCDataChannel]) { const send = C.prototype.send; C.prototype.send = function (m) { setTimeout(() => { try { send.call(this, m); } catch {} }, 40); }; } })()`);
         let saw;
         try {
-          if (!(await O.ev(`!!${box}`))) { await O.ev(`(${toggle}.click(), true)`); await O.until(`!!${box}`); }
+          if (!(await O.ev(`!!${box}`))) { await O.press(toggle); await O.until(`!!${box}`); }
           await O.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await O.send("Input.insertText", { text: "open b " });
           await O.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {}); await sleep(800);
         } finally { chmodSync(at(""), 0o755); }
@@ -739,7 +780,7 @@ try {
         await inProj(X, "base23a.csv");
         await rename(X, row("base23a.csv"), "base23a.png"); await rename(X, row("base23b.csv"), "base23bb.csv"); await X.until(`!!${row("base23bb.csv")}`, 10000); await sleep(6000);
         const n0 = await X.ev("window.__looks"); await sleep(1000); const looks = (await X.ev("window.__looks")) - n0;
-        await X.ev(`(${row("base23c.csv")}.click(), true)`); saw = await X.until(`/base c/.test(${shown})`, 5000).catch(() => false);
+        await X.press(row("base23c.csv")); saw = await X.until(`/base c/.test(${shown})`, 5000).catch(() => false);
         await X.die(); await O.die();
         ok("HF-moved-quiet", /open b/.test(had) && looks < 20 && saw, "two files renamed one after the other, the second with an open tab's text: the page is at rest after, and opens the next file", { had, looks, saw });
         await forget("base23");
@@ -756,7 +797,7 @@ try {
           await P.send("Page.bringToFront"); await P.ev(`(${row(name)}.focus(), true)`); await key("x", "KeyX", 88); await P.ev(`(${mine}.focus(), true)`); await key("v", "KeyV", 86);
           for (let i = 0; i < 100 && existsSync(at(name)); i++) await sleep(100);
         };
-        const openB = async (P, name) => { for (let i = 0; i < 8; i++) { if (await P.until(`!!${row(name, "browser")}`, 3000).then(() => true, () => false)) break; await P.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await P.ev(`(${row(name, "browser")}.click(), true)`); };
+        const openB = async (P, name) => { for (let i = 0; i < 8; i++) { if (await P.until(`!!${row(name, "browser")}`, 3000).then(() => true, () => false)) break; await P.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await P.press(row(name, "browser")); };
         const copyOf = (name) => copyPath(`/${name}`, 1), has = async (P, name, re) => { for (let i = 0; i < 60; i++) { if (re.test((await inB(P, "/base2[4-8]/"))[copyOf(name)] ?? "")) return true; await sleep(100); } return false; };
         const X = await anotherTab();
         // (a closed tab's text of each)
@@ -764,10 +805,10 @@ try {
         writeFileSync(at("base25.ipynb"), book("x = 1")); await leftAs("base25.ipynb", "left25", book("x = 1 # closed notebook draft"), 60000, { as: "notebook" });
         // (an open tab's, not saved: the file changed there since)
         writeFileSync(at("base26.py"), "base");
-        await inProj(X, "base26.py"); await X.ev(`(${row("base26.py")}.click(), true)`); await X.until(`/base/.test(${shown})`, 10000);
+        await inProj(X, "base26.py"); await X.press(row("base26.py")); await X.until(`/base/.test(${shown})`, 10000);
         chmodSync(at("base26.py"), 0o444); chmodSync(at(""), 0o555);
         try {
-          if (!(await X.ev(`!!${box}`))) { await X.ev(`(${toggle}.click(), true)`); await X.until(`!!${box}`); }
+          if (!(await X.ev(`!!${box}`))) { await X.press(toggle); await X.until(`!!${box}`); }
           await X.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await X.send("Input.insertText", { text: "open code draft " });
           await X.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {});
           chmodSync(at("base26.py"), 0o644); writeFileSync(at("base26.py"), "theirs");
@@ -793,9 +834,10 @@ try {
         const Y = await anotherTab(); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(() => false));
         await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(() => false));
         await openB(X, "base27.py"); await X.until(OFFERS, 10000).catch(() => {});
-        await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; [...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")?.click(); })(), true`);
+        await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; })(), true`);
+        await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
         const got = await Y.until(`window.__saved === "no copy draft"`, 5000).catch(() => false), over = [await X.until(`!(${OFFERS})`, 5000).catch(() => false), await Y.until(`!(${OFFERS})`, 5000).catch(() => false)], rest = await rec(X, "base27");
-        ok("HF-moved-own-offer", saw.every(Boolean) && got && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the code editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, over, rest });
+        ok("HF-moved-own-offer", saw.every(Boolean) && got && Y.downloads.length === 1 && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the code editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, downloads: Y.downloads, over, rest });
         await X.die(); await Y.die(); await forget("base28");
         for (const f of readdirSync(join(home, "proj"))) if (/^base2[4-8]/.test(f)) rmSync(at(f));
       }
@@ -899,7 +941,6 @@ try {
   ok("HF-restore-key", await restoredAs("old2 (restored).txt", "older") && readFileSync(join(home, "proj", "old2.txt"), "utf8") === "newer", "…Enter on another's Restore does too");
 
   // ---- the classic UI, with the host still paired: no host node; the next UI without the preview switch: the node
-  exceptions = [];
   await go(`${origin}/agents/?speed=20&ui=classic`);
   await sleep(1500);
   const stillPaired = `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.id === ${JSON.stringify(H.transport.keys.id)})`;

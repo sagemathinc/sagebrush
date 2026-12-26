@@ -4,8 +4,9 @@
 // list changes from elsewhere; a host from before these verbs; the terminal's part of the page there and not. The
 // host's answers about sign-ins are given here (`acc`), as host/test/test-accounts.mjs tests what the host does.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-accounts.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,12 +33,16 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const home = mkdtempSync(join(tmpdir(), "sb-agents-htacc-"));
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
+// (a turn whose message has these words in it goes on until they're others, or none: the page sees it however long that takes)
+process.env.STUB_HOLD = join(home, "hold");
+const hold = (words) => (words ? writeFileSync(process.env.STUB_HOLD, words) : rmSync(process.env.STUB_HOLD, { force: true }));
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 // (the host's calls: `at` one of them: held, or refused, before the host sees it)
 const at = {};
 const call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
 const H = startHost({ ...hostOpts, port: 0 });
+let H2;
 
 let code = 1;
 try {
@@ -154,6 +159,15 @@ try {
   await ev(`(window.__siDone(), true)`);
   ok("HA-signed-in", await seen(`/work · lab@example\\.com, team/.test(${list})`, 5000), "its terminal closed: shown signed in", await rows());
 
+  // ---- the program couldn't say (it was too slow, or failed): not told as signed out
+  acc.claude[1] = { ...acc.claude[1], signedIn: false, unknown: true, who: undefined }; H.transport.notify("accounts.changed", {});
+  ok("HA-unknown", await seen(`/work · couldn't be checked just now/.test(${list})`, 5000) && !/not signed in/.test(await ev(list)), "whether it's signed in couldn't be checked: said so, not that it's signed out", await rows());
+  await menuOf("claude/work");
+  ok("HA-unknown-menu", (await items()).join() === "Check again,Sign in…,Remove…", "…with a way to check again", await items());
+  delete acc.claude[1].unknown; Object.assign(acc.claude[1], { signedIn: true, who: "lab@example.com, team" });
+  await choose("Check again");
+  ok("HA-unknown-again", await seen(`/work · lab@example\\.com, team/.test(${list})`, 5000), "…which asks the host again", await rows());
+
   // ---- refused, signed out, removed
   const real = at["accounts.signout"];
   at["accounts.signout"] = () => ({ error: { code: -32003, message: '"work" is in use: a chat is working on it now' } });
@@ -176,6 +190,13 @@ try {
   ok("HA-menu-stays", (await items()).join() === "Sign out…,Remove…" && await ev(`document.querySelector('${page} .si-more[data-key="claude/work"]').getAttribute("aria-expanded") === "true"`), "something else changed: an open menu stays", await items());
   acc.claude[1] = { ...acc.claude[1], key: "k2" }; H.transport.notify("accounts.changed", {});
   ok("HA-menu-gone", await seen(`!document.querySelector("${page} .tmenu")`, 5000) && await ev(`document.activeElement.dataset.key === "claude/work"`), "another sign-in under its name: the menu closes, the keyboard on the new one's button");
+  // (whether it can be checked changes while its menu is open: what the menu offers isn't so any more, either way)
+  acc.claude[1].signedIn = false; H.transport.notify("accounts.changed", {}); await until(`/work · not signed in/.test(${list})`, 5000);
+  const flip = []; for (const unknown of [true, undefined]) {
+    await menuOf("claude/work"); acc.claude[1].unknown = unknown; H.transport.notify("accounts.changed", {});
+    flip.push(await seen(`!document.querySelector("${page} .tmenu")`, 5000)); await menuOf("claude/work"); flip.push((await items()).join()); await click(`${page} .si-more[data-key="claude/work"]`); await until(`!document.querySelector("${page} .tmenu")`, 3000);
+  }
+  ok("HA-menu-unknown", JSON.stringify(flip) === JSON.stringify([true, "Check again,Sign in…,Remove…", true, "Sign in…,Remove…"]), "a sign-in that can't be checked any more, or can again: its open menu closes, and has what goes with it when opened", flip);
   await menuOf("claude/work"); await choose("Remove…");
   ok("HA-key", await seen(`!/work/.test(${list})`, 5000) && changes().at(-1)[1].key === "k2", "removing says which one was chosen", changes().at(-1));
 
@@ -184,11 +205,13 @@ try {
     const inUse = `/in use now/.test(${list})`, c = H.chats.create("claude", "busy"), busyNow = () => { acc.claude[0].inUse = H.chats.isRunning(c.id); return answer(); };
     const plain = at["accounts.list"]; at["accounts.list"] = () => { asked.push(["list"]); return busyNow(); };
     const n = asked.length;
-    H.chats.send(c.id, { id: "m1", text: "slow work" });
-    ok("HA-use", await seen(inUse, 1400) && await seen(`!${inUse}`, 6000), "a chat begins work: its sign-in is shown in use; it ends: no longer");
+    hold("slow work"); H.chats.send(c.id, { id: "m1", text: "slow work" });
+    const on = await seen(inUse); hold();
+    ok("HA-use", on && await seen(`!${inUse}`), "a chat begins work: its sign-in is shown in use; it ends: no longer");
     ok("HA-use-asks", asked.length - n <= 4, "…the host asked only as that changes", asked.length - n);
-    await close(); H.chats.send(c.id, { id: "m2", text: "slow work" }); await sleep(200); await open();
-    ok("HA-use-open", await seen(inUse, 1200) && await seen(`!${inUse}`, 6000), "…and so with the page opened in the middle");
+    await close(); hold("slow work"); H.chats.send(c.id, { id: "m2", text: "slow work" }); await sleep(200); await open();
+    const midway = await seen(inUse); hold();
+    ok("HA-use-open", midway && await seen(`!${inUse}`), "…and so with the page opened in the middle");
     at["accounts.list"] = plain; acc.claude[0].inUse = false;
   }
 
@@ -197,9 +220,11 @@ try {
     const c = H.chats.create("claude", "two turns"), plain = at["accounts.list"], turns = () => H.chats.get(c.id).after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
     acc.claude.push({ id: "work", signedIn: true, who: "lab", removable: true, inUse: false, key: "k3" });
     at["accounts.list"] = () => { const on = H.chats.isRunning(c.id) ? turns() : 0; acc.claude[0].inUse = on === 1; acc.claude[1].inUse = on === 2; return answer(); };
-    H.chats.send(c.id, { id: "q1", text: "slow work" }); H.chats.send(c.id, { id: "q2", text: "slow work" });
-    ok("HA-queued-first", await seen(`/own · person@example\\.com, max · in use now/.test(${list}) && !/lab · in use/.test(${list})`, 3000), "a chat works on the computer's own, a message waiting behind it", await rows());
-    ok("HA-queued-next", await seen(`/lab · in use now/.test(${list}) && !/max · in use/.test(${list})`, 6000) && H.chats.isRunning(c.id), "…which runs on another sign-in: that one is in use now, and the first isn't", await rows());
+    hold("slow work one"); H.chats.send(c.id, { id: "q1", text: "slow work one" }); H.chats.send(c.id, { id: "q2", text: "slow work two" });
+    ok("HA-queued-first", await seen(`/own · person@example\\.com, max · in use now/.test(${list}) && !/lab · in use/.test(${list})`), "a chat works on the computer's own, a message waiting behind it", await rows());
+    hold("slow work two");
+    ok("HA-queued-next", await seen(`/lab · in use now/.test(${list}) && !/max · in use/.test(${list})`) && H.chats.isRunning(c.id), "…which runs on another sign-in: that one is in use now, and the first isn't", await rows());
+    hold();
     ok("HA-queued-end", await seen(`!/in use now/.test(${list})`, 6000), "…and then neither", await rows());
     at["accounts.list"] = plain; acc.claude.length = 1; acc.claude[0].inUse = false; H.transport.notify("accounts.changed", {}); await until(`!/lab/.test(${list})`, 5000);
   }
@@ -254,7 +279,8 @@ try {
   await key("Escape"); acc.claude = [acc.claude[1]];
   // (removed, its folder left behind)
   {
-    acc.claude.push({ id: "work", signedIn: false, removable: true }); H.transport.notify("accounts.changed", {}); await until(`/work/.test(${list})`, 5000);
+    // (another one was listed under that name until now, whose menu would go with it)
+    acc.claude.push({ id: "work", signedIn: false, removable: true }); H.transport.notify("accounts.changed", {}); await until(`/work · not signed in/.test(${list})`, 5000);
     const real = at["accounts.remove"]; at["accounts.remove"] = (p) => ({ result: { ...real(p).result, folderLeft: true } });
     await menuOf("claude/work"); await choose("Remove…");
     ok("HA-folder-left", await seen(`/Removed, but its folder on lab box couldn't be deleted/.test(${notes})`, 5000), "removed with its folder left on the host: said", await ev(notes));
@@ -277,10 +303,121 @@ try {
   ok("HA-not-installed", await seen(`/not installed yet: the first chat with it installs it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
   await close(); extra = {};
 
+  // ---- asked again before each answer comes: one of them is shown all the same
+  {
+    const plain = at["accounts.list"]; let n = 0, most = 0, on = true;
+    at["accounts.list"] = async () => { most = Math.max(most, ++n); await sleep(700); n--; return answer(); };
+    await sleep(300); // (the window closed above hears nothing more)
+    void (async () => { while (on) { H.transport.notify("accounts.changed", {}); await sleep(200); } })();
+    await open();
+    ok("HA-asked-again", await seen(`/ChatGPT/.test(${list})`, 4000), "something changes on the host faster than it answers: its sign-ins are shown, not Asking… for good", await ev(list));
+    acc.codex[0].who = "ChatGPT Pro";
+    ok("HA-asked-again-new", await seen(`/ChatGPT Pro/.test(${list})`, 4000), "…and what they are since", await rows());
+    ok("HA-asked-once", most === 1, "…asked for one after the other, not all at once", most);
+    on = false; acc.codex[0].who = "ChatGPT"; await seen(`/ChatGPT$/m.test(${list})`, 4000); await sleep(900);
+    // (signed out here while the list is on its way: what that one says is from before)
+    let go; const held = new Promise((r) => (go = r)), old = structuredClone(answer());
+    at["accounts.list"] = async () => { at["accounts.list"] = plain; await held; return old; };
+    H.transport.notify("accounts.changed", {}); await sleep(200);
+    await menuOf("codex/default"); await choose("Sign out…");
+    const out = await seen(`/own · not signed in/.test(${list})`, 5000);
+    await ev(`(() => { const l = document.querySelector("${page} .si"); window.__back = 0; new MutationObserver(() => { if (/ChatGPT/.test(l.innerText)) window.__back++; }).observe(l, { childList: true, characterData: true, subtree: true }); return true; })()`);
+    go(); await sleep(500);
+    ok("HA-asked-before", out && (await ev("window.__back")) === 0 && /own · not signed in/.test(await ev(list)), "an answer from before something was done here, come after: not shown", await rows());
+    Object.assign(acc.codex[0], { signedIn: true, who: "ChatGPT" }); at["accounts.list"] = plain;
+    await close();
+  }
+
+  // ---- no answer: said in the end, with a way to ask again; and asked again as the connection comes back
+  {
+    const plain = at["accounts.list"], never = () => new Promise(() => {}), again = `[...document.querySelectorAll("${page} .si-list button")].find((b) => b.textContent === "Try again")`;
+    // (its 20 seconds are half a one here)
+    await ev(`(() => { const f = window.setTimeout; window.setTimeout = (g, ms, ...a) => f(g, ms === 20000 ? 500 : ms, ...a); return true; })()`);
+    at["accounts.list"] = never; await open();
+    const first = await ev(list);
+    ok("HA-no-answer", /Asking…/.test(first) && await seen(`/lab box hasn't answered yet/.test(${list}) && !!${again}`, 4000), "no answer: said after a while, with Try again", [first, await ev(list)]);
+    H.transport.notify("accounts.changed", {}); await sleep(200);
+    ok("HA-no-answer-stays", /hasn't answered yet/.test(await ev(list)), "…which stays while it's asked again by itself", await ev(list));
+    await ev(`(${again}.focus(), ${again}.click(), true)`);
+    ok("HA-try-again", /Asking…/.test(await ev(list)) && await ev(`document.activeElement === ${again}`) && await seen(`/hasn't answered yet/.test(${list})`, 4000), "pressed: asked again, the keyboard still on it, and said again if nothing comes", await ev(list));
+    at["accounts.list"] = () => ({ error: { code: -32603, message: "the host couldn't do that" } });
+    await ev(`(${again}.click(), true)`);
+    ok("HA-try-failed", await seen(`/Couldn't be shown: the host couldn't do that/.test(${list}) && !!${again}`, 4000), "the host refuses: said, with Try again too", await ev(list));
+    at["accounts.list"] = plain; await ev(`(${again}.click(), true)`);
+    ok("HA-try-answered", await seen(`/ChatGPT/.test(${list}) && !${again}`, 4000), "…and then the list", await rows());
+    await close();
+  }
+
+  // ---- an answer with nothing to show in it: said, and it stays said while what changes on the host has it asked again
+  {
+    const plain = at["accounts.list"], again = `[...document.querySelectorAll("${page} .si-list button")].find((b) => b.textContent === "Try again")`;
+    const none = `/Couldn't be shown: lab box answered in a way this page doesn't know/.test(${list}) && !!${again}`;
+    for (const [id, says, reply, what] of [
+      ["empty", none, { result: { agents: [] } }, "a list with nothing in it"],
+      ["old", `/Update the host on lab box/.test(${list})`, { error: { code: -32601, message: "no such method" } }, "a host from before these verbs"],
+    ]) {
+      let on = true;
+      at["accounts.list"] = async () => { await sleep(400); return reply; };
+      void (async () => { while (on) { H.transport.notify("accounts.changed", {}); await sleep(150); } })();
+      await open();
+      const said = await seen(says, 4000);
+      await ev(`(() => { const l = document.querySelector("${page} .si-list"); window.__asking = 0; new MutationObserver(() => { if (/Asking…/.test(l.innerText)) window.__asking++; }).observe(l, { childList: true, characterData: true, subtree: true }); return true; })()`);
+      await sleep(1500);
+      ok(`HA-useless-${id}`, said && await ev(says) && (await ev("window.__asking")) === 0, `${what}, the host asked again and again: said all the same, and it stays`, [said, await ev(list), await ev("window.__asking")]);
+      on = false; await close(); await sleep(500);
+    }
+    // (a program, but no sign-in of it: a line for nothing)
+    at["accounts.list"] = () => ({ result: { agents: [{ agent: "claude", installed: true, managed: false }] } }); await open();
+    ok("HA-useless-row", await seen(none, 4000), "a list no line comes of: said too, with Try again", await ev(list));
+    at["accounts.list"] = plain; await ev(`(${again}.click(), true)`);
+    ok("HA-useless-then", await seen(`/ChatGPT/.test(${list}) && !${again}`, 4000), "…and then the list", await rows());
+    await close();
+  }
+
+  // ---- signed out, and no answer after it: said under the list, with a way to ask again
+  {
+    const plain = at["accounts.list"], again = `[...document.querySelectorAll("${page} .si button")].find((b) => b.textContent === "Try again")`; let calls = 0;
+    await open(); await seen(`/ChatGPT/.test(${list})`, 4000);
+    at["accounts.list"] = () => { calls++; return new Promise(() => {}); };
+    await menuOf("codex/default"); await choose("Sign out…");
+    ok("HA-old-list", await seen(`/may be out of date: lab box hasn't answered yet/.test(${notes}) && !!${again}`, 5000) && await ev(`/ChatGPT/.test(${list})`), "signed out, and the list not heard since: said after a while, with Try again", await ev(notes));
+    const was = calls;
+    await ev(`(${again}.focus(), ${again}.click(), ${again}.click(), true)`); await sleep(200);
+    ok("HA-old-again", calls === was + 1 && await ev(`document.activeElement === ${again}`) && await seen(`/hasn't answered yet/.test(${notes})`, 4000), "pressed twice: asked once more, and said again if nothing comes", [calls - was, await ev(notes)]);
+    at["accounts.list"] = plain; await ev(`(${again}.click(), true)`);
+    ok("HA-old-then", await seen(`/own · not signed in/.test(${list}) && !${again} && !/out of date|Asking/.test(${notes})`, 4000) && await ev(`document.querySelector("${page} .si").contains(document.activeElement)`), "…and then the list, the keyboard still in it", [await rows(), await ev(notes)]);
+    Object.assign(acc.codex[0], { signedIn: true, who: "ChatGPT" });
+    await close();
+  }
+
+  // ---- a chat made without a title, by something else than this page: named by what's written in it
+  {
+    const c = H.chats.create("claude"), row = `document.querySelector('#threads .thread[data-thread="${c.id}"]')?.innerText ?? ""`;
+    const before = await seen(`/New chat/.test(${row})`, 5000);
+    H.chats.send(c.id, { id: "u1", text: "\n hello from a script\nand more" });
+    ok("HA-untitled", before && await seen(`/hello from a script/.test(${row})`, 5000), "a chat without a title is called by its first words once there are any", await ev(row));
+    // (a host from before it named them)
+    for (let i = 0; i < 100 && H.chats.isRunning(c.id); i++) await sleep(100);
+    const list0 = H.chats.list; H.chats.list = function () { return list0.call(this).map((x) => (x.id === c.id ? { ...x, title: "" } : x)); };
+    H.transport.notify("chat.list", { chats: H.chats.list() }); const bare = await seen(`/New chat/.test(${row})`, 5000);
+    await ev(`(document.querySelector('#threads .thread[data-thread="${c.id}"]').click(), true)`);
+    ok("HA-untitled-old", bare && await seen(`/hello from a script/.test(${row})`, 8000), "…also where its host doesn't name it, once it's been opened here", await ev(row));
+    ok("HA-untitled-tab", await seen(`document.title === "hello from a script · Sagebrush"`, 3000), "…and the browser's tab with it", await ev("document.title"));
+    H.chats.list = list0;
+  }
+
   // ---- a host from before these verbs
   at["accounts.list"] = () => ({ error: { code: -32601, message: 'no method "accounts.list"' } });
   await open();
   ok("HA-old-host", await seen(`/Update the host on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} .hp-state").textContent) && !document.querySelector("${page} .si-new")`), "an older host: said to update it, the rest of its page as it was", await ev(list));
+  await close();
+
+  // ---- the host goes before it has answered, and comes back: asked again by itself
+  at["accounts.list"] = () => new Promise(() => {}); await open(); await seen(`/hasn't answered yet/.test(${list})`, 4000);
+  const atPort = H.transport.loopbackPort; H.stop();
+  ok("HA-gone", await seen(`/Shown when lab box is connected/.test(${list}) && !/Try again/.test(${list})`, 8000), "the host goes: its sign-ins are shown once it's connected", await ev(list));
+  at["accounts.list"] = () => answer(); H2 = startHost({ ...hostOpts, port: atPort });
+  ok("HA-back", await seen(`/ChatGPT/.test(${list})`, 20000), "…and so they are, unasked", await ev(list));
   await close();
   ok("HA-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

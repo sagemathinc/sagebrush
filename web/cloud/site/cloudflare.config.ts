@@ -100,6 +100,8 @@ export default defineConfig({
               REFRESH_KEYS: bindings.secret(),
               SESSION_KEY: bindings.secret(),
               DEV_AUTH_TOKEN: bindings.secret(),
+              // ("Sign out everywhere…" in the account's menu: offered on DEV only (it also needs SHARE_DEV "1" and WorkOS))
+              SIGN_OUT_EVERYWHERE: bindings.text("1"),
               // sync (web/cloud/design/sync-server.md §2, §3, §9, §11)
               SYNC_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncAccount" }),
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDoc" }),
@@ -133,13 +135,8 @@ export default defineConfig({
               // after each campaign, removed from here when it ends).  Each gets DEV's fixed plan (sync/test-plan.ts))
               SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"),
               SYNC_URL_KEY: bindings.secret(),
-              // agents (web/cloud/design/agent-endpoint.md, fs-sync step 1a; release n19): on, DEV only (agentOn also needs
-              // SHARE_DEV "1" and GRANT_TAG_KEY, so unset means off); failed authentications per IP, 10 a minute (as
-              // core's test-agent.mjs), a namespace of its own; the grant tag key a secret set by hand, never in the
-              // deploy's secrets file: cf deploy inherits it, and refuses to deploy while it's unset.  Production binds
-              // none of it (test-no-probe-in-prod.mjs)
-              SYNC_AGENT: bindings.text("1"),
-              SYNC_AGENT_FAIL: bindings.rateLimit({ namespace: "4107", simple: { limit: 10, period: 60 } }),
+              // (nothing reads it any more. DEV's Worker still holds it, set by hand, and the deploy's read-back wants the
+              // Worker's secrets to be exactly the declared ones: it goes from here and from the Worker together)
               GRANT_TAG_KEY: bindings.secret(),
               // remotes (web/remote, b4a): the relay and the account's objects, and the per-IP limit before any D1
               // work, 60 a minute.  Production binds its own (below); test-no-probe-in-prod.mjs checks that DEV's
@@ -158,14 +155,14 @@ export default defineConfig({
               // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): its objects, one per host; the WebSockets one
               // address may open (120 a minute) and the hosts it may register (30 a minute), each in a namespace of its
               // own; who may use it, reviewed here, never a secret: the remotes' two accounts above (the end-to-end
-              // check's, which smoke.mjs signs in as, and the owner's).  site/test-host-relay-accounts.mjs checks both sites'
+              // check's, which dev-session.mjs signs in as, and the owner's).  site/test-host-relay-accounts.mjs checks both sites'
               HOST_RELAY: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "HostRelay" }),
               HOST_RELAY_PREAUTH: bindings.rateLimit({ namespace: "4110", simple: { limit: 120, period: 60 } }),
               HOST_RELAY_REG: bindings.rateLimit({ namespace: "4111", simple: { limit: 30, period: 60 } }),
               HOST_RELAY_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
               // (who may see /admin (src/admin/server.ts isAdmin): this deployment's own list of Sagebrush account ids,
               // reviewed here, never a secret; no call to any other service.  The owner's account on DEV, as above.
-              // Production binds none yet, so its /admin admits nobody until its own list is added here)
+              // Production has its own list, below)
               ADMIN_ACCOUNTS: bindings.text("789c0bf5-f63c-4b9f-981b-5965921775ad"),
               // the network relay for Linux in a tab (relay-dev.sagebrush.cloud; src/relay-token.ts mints its tokens):
               // RELAY_HMAC, the relay's key, a secret set by hand from the relay's own copy (never in the deploy's
@@ -234,6 +231,8 @@ export default defineConfig({
               REMOTE_PREAUTH: bindings.rateLimit({ namespace: "4206", simple: { limit: 60, period: 60 } }),
               REMOTE_CHAL_KEY: bindings.secret(),
               REMOTE_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
+              // (who may see /admin, as DEV's: the owner's account on production, the one above, and nobody else)
+              ADMIN_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
               // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): production's own objects, and DEV's two per-IP
               // limits in namespaces of their own (42xx, never DEV's).  Who may use it: the one account below, the
               // owner's, as for connected computers.  Letting everyone in ("*") is a decision of its own, not made here

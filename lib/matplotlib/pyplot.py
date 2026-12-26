@@ -155,7 +155,7 @@ def _style_cycles(kw):
     """a histogram's keywords apart: those every dataset takes, and a function giving the k-th dataset's own, from the
     colors, widths, linestyles and hatches given as sequences, cycled.  Ported from Matplotlib 3.11.1's
     _style_helpers.style_generator (matplotlib License; NOTICE.md)"""
-    from matplotlib.patches import _dash_pattern
+    from matplotlib._dashes import _dash_pattern
     same, cycles = {}, {}
     for key, v in kw.items():
         if key not in ("facecolor", "edgecolor", "hatch", "linewidth", "linestyle"):
@@ -7662,6 +7662,8 @@ class Axes:
         for a in ("x", "y"):
             if o.get(a + "label") and not self._label_drawn(a):
                 o[a + "label"] = ""  # (visible=False or alpha=0: not drawn, nor given room)
+        if "_twin_host" in self.__dict__:
+            o["yaxis_side"] = "right"  # (a twin's: before its label is measured, which reaches out on that side)
         # matplotlib's text: sizes from rc as it was when the Axes was made
         # (10 pt ticks and labels, a 12 pt title), titles not bold
         for k, v in self._style["_sizes"].items():
@@ -7675,9 +7677,8 @@ class Axes:
             own["title"] = _titles.titles(self, o)
             if any(own.values()):
                 o["own_texts"] = own
-        if self._title_bold():
-            o["title_weight"] = "bold"
-        o.setdefault("title_weight", "normal")
+                _titles.add_room(own, o, self._draw_rect()[3] * self.figure._size[1] * 80)
+        o.setdefault("title_weight", "bold" if self._title_bold() else "normal")
         for a in ("x", "y"):
             if self._label_bold(a):
                 o[a + "label_weight"] = "bold"
@@ -7771,8 +7772,7 @@ class Axes:
         # (a twin (twinx): drawn in its host's plot area (Figure._panels), its y axis on the right, its label read
         # upwards, its x axis and patch not shown, as matplotlib's)
         if "_twin_host" in self.__dict__:
-            o["twin_host"] = True
-            o["yaxis_side"], o["ylabel_rotation"] = "right", 90
+            o["twin_host"], o["ylabel_rotation"] = True, 90
             for k in ("xlabel", "xminor", "xminor_seq"):
                 o.pop(k, None)
         return Panel(prims, **o)
