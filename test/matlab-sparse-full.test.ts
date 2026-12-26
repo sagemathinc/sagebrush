@@ -182,3 +182,63 @@ test("a function of a lazily loaded file takes a sparse matrix the same way on e
     ["x = shiftdim([1 2;3 4], sparse(1)); y = ipermute([1 2;3 4], sparse([2 1]));", "~issparse(x) && ~issparse(y) && isequal(x, [1 3;2 4]) && isequal(y, x)"],
   ]);
 });
+
+test("sparse matrices at the edges: complex and single values, nothing selected, empty shapes, more dimensions, arguments of any class", () => {
+  checks([
+    // (a complex storage without an imaginary part, whatever the number of nonzeros)
+    ["", "isreal(reshape(complex(sparse([1 2])), 2, 1)) && isreal(reshape(complex(sparse([1 0])), 2, 1))"],
+    ["S = complex(sparse([1 2])); F = complex([1 2]);", "isreal(S(:)) == isreal(F(:))"],
+    // (complex products and quotients of singles are rounded as the full ones are)
+    ["A = single(4097 + 4096i); B = single(4097 + 4098i); S = sparse(A); T = sparse(B);",
+      "isequal(full(bsxfun(@times, S, T)), A * B) && isequal(full(S .* T), A .* B) && isequal(full(S .* B), A .* B) && isequal(full(S / B), A / B) && isequal(full(S .* [B B]), A .* [B B]) && isequal(full(sparse([A 0]) .* sparse([B 1])), [A 0] .* [B 1]) && isequal(full(S .* double(B)), A .* double(B))"],
+    ["B = reshape(1:8, 2, 2, 2); x = bsxfun(@times, sparse(2), B); y = bsxfun(@plus, B, sparse([1 2]));", "isequal(x, 2 * B) && isequal(y, B + [1 2]) && ~issparse(x)"],
+    ["S = sparse(zeros(2^40, 0));", "isequal(size(S), [2^40 0]) && isequal(size(cos(S)), [2^40 0]) && isequal(size(hypot(S, S)), [2^40 0]) && isequal(size(diff(S, 1, 2)), [2^40 0])"],
+    ["x = shiftdim(sparse([1 2]), -1); y = shiftdim(sparse(7), -1); z = shiftdim(sparse([1 2]), sparse(-1));", "isequal(x, reshape([1 2], 1, 1, 2)) && isequal(z, x) && isequal(full(y), 7)"],
+    // (diff's order and dimension of any class, an empty order 1)
+    ["S = sparse(100000, 100000); S(3, 5) = 2;",
+      "nnz(diff(S, [], 2)) == 2 && nnz(diff(S, single(1))) == 2 && nnz(diff(S, 1, sparse(2))) == 2 && nnz(diff(S, int8(2), int8(1))) == 3 && nnz(diff(S, 0)) == 1 && isequal(size(diff(S, 100000)), [0 100000]) && isequal(size(diff(S, 100001, 2)), [100000 0])"],
+    ["F = [1 5 2]; S = sparse(F); L = S > 1;", "isequal(diff(S, [], 1), diff(F, [], 1)) && isequal(size(diff(S, 3)), size(diff(F, 3))) && isequal(size(diff(sparse(5))), size(diff(5))) && strcmp(class(diff(L, 3)), 'double') && islogical(diff(L, 0)) && strcmp(class(diff(single(S), 3)), 'single')"],
+    // (max(A, [], dim): a sparse [] is no operand)
+    ["F = [1 2];", "~issparse(max(F, sparse([]), 2)) && ~issparse(min(F, sparse([]), 2)) && issparse(max(sparse(F), [], 2)) && issparse(max(F, sparse([3 0])))"],
+    // ([] takes the class of what is assigned into it)
+    ["S = sparse([]); S(1, 1) = single(3); T = sparse([]); T(2) = true; U = sparse(0, 3); U(1, 1) = single(3); G = zeros(0, 3); G(1, 1) = single(3);",
+      "strcmp(class(S), 'single') && S == 3 && islogical(T) && isequal(T, [false true]) && issparse(S) && issparse(T) && strcmp(class(U), class(G))"],
+    // (nothing selected: only the size can change, as the full matrix's does)
+    ["S = sparse([]); S([], :) = zeros(3, 0); T = sparse(2^40, 1); T(1) = 3; T(:, :, []) = 5; T(:, []) = 7;", "isequal(size(S), [0 0]) && nnz(T) == 1 && isequal(size(T), [2^40 1])"],
+  ]);
+  // (each assignment that selects nothing, or into an empty matrix, against the full matrix)
+  const rows: [string, string][] = [];
+  for (const F of ["[]", "zeros(0, 3)", "zeros(3, 0)", "[1 2;0 4]", "1"]) for (const at of ["[], :", ":, []", "[]", "[], 1", "3, []", ":, 1", "1, :", ":, :", "1:0, 1:0", "2, 5", ":, :, []", ":"]) for (const v of ["5", "zeros(3, 0)", "zeros(0, 3)", "[7;8;9]", "single(3)", "true"]) {
+    // (the full one becomes 1-by-1-by-0, which no sparse matrix can be)
+    if (F === "[]" && at === ":, :, []" && !v.startsWith("zeros") && v !== "[7;8;9]") continue;
+    rows.push([`F = ${F}; S = sparse(F); try, F(${at}) = ${v}; f = 1; catch, f = 0; end, try, S(${at}) = ${v}; s = 1; catch, s = 0; end;`, "f == s && isequal(size(S), size(F)) && isequal(full(S), F) && (f == 0 || strcmp(class(S), class(F)))"]);
+  }
+  checks(rows);
+});
+
+test("subsref, subsasgn, bsxfun and the others of the files loaded late take a sparse matrix the same way on each call", () => {
+  // (each in a session of its own: the first call loads the file)
+  for (const [f, sparse] of [["subsref(S, struct('type', '()', 'subs', {{1}}))", 1], ["subsasgn(S, struct('type', '()', 'subs', {{1}}), 3)", 1], ["bsxfun(@plus, S, S)", 1], ["bsxfun(@times, S, 2)", 1],
+    ["sinpi(S)", 0], ["reallog(S + 1)", 0], ["realsqrt(S)", 0], ["getfield(struct('a', {values(containers.Map({'k'}, {S}))}), 'a', {1})", 0]] as [string, number][])
+    checks([[`S = sparse([1 2]); a = ${f}; b = ${f};`, `isequal(a, b) && issparse(a) == issparse(b)${sparse ? " && issparse(a)" : ""}`]]);
+});
+
+test("every file loaded late has its built-ins take sparse matrices as the start's do, whether it is loaded before the first sparse matrix or after", () => {
+  // (a file that says it is loaded before it has registered all of them leaves the rest out: datevec, weekday)
+  const names = (after: boolean) => {
+    const r = spawnSync(process.execPath, [cli, "-c", [
+      "import _matlab as m, _matlab_sparse as sp",
+      ...(after ? ["sp.activate()"] : []),
+      "for mod in m._LAZY_FAMILIES: __import__(mod)",
+      ...(after ? [] : ["sp.activate()"]),
+      "names = [n for mod in m._LAZY_FAMILIES for n in m._LAZY_FAMILIES[mod]]",
+      "print(len(names) > 200, sorted(n for n in names if getattr(m._B[n].f, '_lazy_family', False)))",
+      "print(sorted(n for n in names if not getattr(m._B[n].f, '_expanding', False) and n not in sp._NATIVE and n not in sp._PASS))",
+    ].join("\n")], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout.trim();
+  };
+  assert.equal(names(true), "True []\n[]");
+  assert.equal(names(false), "True []\n[]");
+  checks([["S = sparse([4 0 1;0 3 0;1 0 5]); F = full(S);", "isequal(datevec(S), datevec(F)) && isequal(weekday(S), weekday(F)) && isequal(datenum(S), datenum(F)) && isequal(datevec(S), datevec(F))"]]);
+});

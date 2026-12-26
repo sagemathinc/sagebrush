@@ -15233,26 +15233,21 @@ for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
     _B[_n] = _lazy_builtin("_matlab_krylov", _n)
 
 # (lib/_matlab_json.py: jsonencode and jsondecode, lazy too)
-for _n in ("jsonencode", "jsondecode"):
-    _B[_n] = _lazy_builtin("_matlab_json", _n)
+_lazy_family("_matlab_json", ("jsonencode", "jsondecode"))
 
 # (lib/_matlab_extra.py: fread and fwrite, containers.Map and its functions, and the elementary, text and file
 # functions after them; lazy too)
-for _n in ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
-           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"):
-    _B[_n] = _lazy_builtin("_matlab_extra", _n)
+_lazy_family("_matlab_extra", ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
+           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"))
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
-for _n in ("hamming", "hann", "freqz", "pwelch", "spectrogram"):
-    _B[_n] = _lazy_builtin("_matlab_signal", _n)
+_lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogram"))
 
 # (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox solvers fsolve, fminunc, lsqcurvefit and linprog)
-for _n in ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"):
-    _B[_n] = _lazy_builtin("_matlab_optim", _n)
+_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"))
 
 # (lib/_matlab_ode_stiff.py: the stiff ODE solvers)
-for _n in ("ode15s", "ode23s"):
-    _B[_n] = _lazy_builtin("_matlab_ode_stiff", _n)
+_lazy_family("_matlab_ode_stiff", ("ode15s", "ode23s"))
 
 
 def _keep_single(name, data=(0,), keep=()):

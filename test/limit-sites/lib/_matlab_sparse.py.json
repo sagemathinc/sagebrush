@@ -40,6 +40,11 @@
   "owner": "MATLAB front end",
   "reason": "matched text that refuses nothing: the names of max, min, cummax and cummin in lists of functions whose results are sparse"
  },
+ "lib/_matlab_sparse.py :: _keeps_sparse :: return _has_sparse(args[:1] if name in (\"max\", \"min\") and len(args) > 2 and _m._numel(args[1]) == 0 else args[:2]) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "matched text that refuses nothing: the names of max, min, cummax and cummin in lists of functions whose results are sparse"
+ },
  "lib/_matlab_sparse.py :: _legacy_full_arr :: if S.m * S.n > MAX_FULL: #0": {
   "class": "2+3",
   "disposition": {

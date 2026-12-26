@@ -905,3 +905,6 @@ def _pivot_loop(tab, basis, cost, ncols, it, maxit):
             return 2
         _pivot(tab, basis, row, enter)
         it[0] += 1
+
+
+_m._lazy_loaded(__name__)
