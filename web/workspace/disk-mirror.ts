@@ -294,6 +294,8 @@ const refused = (e: unknown) => e instanceof NameError || /not a workspace path|
 class CaptureError extends Error {
   constructor(readonly cause: unknown) { super((cause as any)?.message ?? String(cause)); }
 }
+/** pull's change of a file refused: a task of this page's own has it. */
+const LEFT = new Error("left to this page's own save");
 const notHere = (p: string) => Object.assign(new Error(`${p} isn't in this workspace`), { code: "missing" });
 /** a promise whose rejection is kept for its awaiter, not reported as unhandled meanwhile */
 const kept = <T>(p: Promise<T>) => { p.catch(() => {}); return p; };
@@ -377,8 +379,10 @@ export class DiskMirror {
   private redirect = new Map<string, string>();
   /** the workspace paths whose disk path isn't their escaping (diskPathOf): a name read as it is, a Trash name taken */
   private alias = new Map<string, string>();
-  /** the workspace paths pull is changing: their ops are the disk's, not this page's, so never written back */
-  private quiet = new Map<string, number>();
+  /** the changes pull just made (their ops' numbers): the disk's, not this page's, so never written back */
+  private own: number[] = [];
+  /** how many times in a row pull found a file changed here while it read the disk */
+  private reread = 0;
   /** the last failure: [file, error], while there is one */
   failing: [string, unknown] | null = null;
   /** the writes left out because their file wasn't in the workspace any more (on.gone), and why */
@@ -476,30 +480,29 @@ export class DiskMirror {
     if (this.q.some((t, i) => t.k === "pull" && !(i === 0 && this.running && this.started))) return;
     this.add({ k: "pull", path: "" });
   }
-  /** `f`, a change of the workspace at `p` made from the disk: its op left out (never written back). */
-  private async quietly<T>(p: string, f: () => Promise<T>): Promise<T> {
-    this.quiet.set(p, (this.quiet.get(p) ?? 0) + 1);
-    try { return await f(); } finally { const n = this.quiet.get(p)! - 1; if (n) this.quiet.set(p, n); else this.quiet.delete(p); }
-  }
   /** The disk read again, as reconcileDisk does a later page's: each file whose size or time isn't the one this page
    * knows (and whose contents aren't either), or that it doesn't know, brought in, a folder it hasn't made, and each
    * file it knows that is gone from disk dropped from the workspace (moved or deleted in another window: its new
    * place comes in as a new file).  A path one of this page's own tasks still waits to change is left to that task
    * (which checks the disk as it always does), and so is a file whose writes from here go to a conflict's copy.  While
    * a notebook's save whose path isn't known yet waits, any path may be its: all are left, and the disk read once more
-   * behind that save.  Never fails: what couldn't be read is said (on.pulled). */
+   * behind that save.  Each change is refused, with the workspace's lock held, if a save here came first; one made here
+   * right after it is this page's own.  Never fails: what couldn't be read is said (on.pulled). */
   private async pullDisk() {
     const imported: string[] = [], gone: string[] = [], skipped: [string, string][] = [];
     let listed: DiskStat[];
     try { listed = await this.disk.list(); } catch (e: any) { this.on.pulled?.(imported, gone, [["/", e?.message ?? String(e)]]); return; }
     // (a conflict's copy, and the file it was the copy of, whose writes from here go to that copy: left as they are)
     const redirected = new Set([...this.redirect.keys(), ...this.redirect.values()]);
-    let again = false;
+    let again = false, raced = false;
     const mine = (p: string) => {
       const after = this.q.slice(1), unknown = after.some((u) => u.k === "write" && !u.path);
       again ||= unknown;
       return unknown || after.some((u) => touches(u, p));
     };
+    // (for a change of `p`: `collect`, its ops' numbers; `admit`, asked with the lock held, when every save made before is
+    // known here)
+    const how = (p: string) => ({ collect: (this.own = []), admit: () => { if (mine(p)) throw LEFT; } });
     let rev = reverse(this.alias);
     const on = new Set(listed.map((e) => e.path));
     for (const e of listed.sort((a, b) => a.path.length - b.path.length)) {
@@ -509,21 +512,26 @@ export class DiskMirror {
         if (!e.dir && k && k.size === e.size && k.mtime === e.mtime) continue;
         if (mine(p)) continue;
         if (e.dir) {
-          if (!(await this.ws.stat(p))) await this.quietly(p, () => this.ws.mkdir(p));
+          if (!(await this.ws.stat(p))) await this.ws.mkdir(p, how(p));
           continue;
         }
+        // (its revision before the disk is read: a notebook's save is known here only a moment after it is made)
+        const there = !w.alias && (await this.ws.stat(p)), base = there ? await this.ws.read(p).then((x: any) => x.rev, () => undefined) : undefined;
         const b = await this.disk.read(e.path), sha256 = await sha256Hex(b);
         if (k?.sha256 === sha256 && (await this.ws.stat(p))) { this.known.set(e.path, { ...e, sha256 }); continue; }
-        // (saved here while it was read)
-        if (mine(p)) continue;
         const kind = kindOf(p), content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
         let at = p;
-        if (!w.alias && (await this.ws.stat(p))) await this.quietly(p, () => this.ws.write(p, content));
-        else { at = await freeIn(this.ws, p); await this.quietly(at, () => this.ws.create(at, { content })); }
+        if (there) await this.ws.write(p, content, { ...how(p), base });
+        else { if (w.alias) at = await freeIn(this.ws, p); await this.ws.create(at, { ...how(at), content }); }
         if (w.alias || at !== p) { this.alias.set(at, e.path); rev = reverse(this.alias); }
         this.known.set(e.path, { ...e, sha256 });
         imported.push(at);
-      } catch (err: any) { skipped.push([e.path, err?.message ?? String(err)]); }
+      } catch (err: any) {
+        if (err === LEFT) continue;
+        // (changed or made here meanwhile: read again behind that, a few times at most, then said)
+        if ((err?.code === "conflict" || err?.code === "exists") && this.reread < GONE_TRIES) raced = again = true;
+        else skipped.push([e.path, err?.message ?? String(err)]);
+      }
     }
     for (const d of [...this.known.keys()]) {
       if (on.has(d) || within(d, DISK_TRASH) || redirected.has(d)) continue;
@@ -533,11 +541,12 @@ export class DiskMirror {
         this.known.delete(d);
         if (this.alias.get(p) === d) this.alias.delete(p);
         if ((await this.ws.stat(p))?.kind === "folder") continue;
-        if (await this.ws.stat(p)) { await this.quietly(p, () => this.ws.forget(p)); gone.push(p); }
+        if (await this.ws.stat(p)) { const { collect } = how(p); if (await this.ws.forget(p, { collect, still: () => !mine(p) })) gone.push(p); }
       } catch (err: any) { skipped.push([d, err?.message ?? String(err)]); }
     }
     this.knew();
     this.on.pulled?.(imported, gone, skipped);
+    this.reread = raced ? this.reread + 1 : 0;
     if (again) this.pull();
   }
 
@@ -590,7 +599,7 @@ export class DiskMirror {
       if (op.op === "forget" && !within(op.path, TRASH)) this.dropped(op.ref, op.path);
       else { this.forgot.delete(op.ref); this.unplaced.delete(op.ref); }
     }
-    if (op.origin === "server" || this.quiet.has(op.path)) return;
+    if (op.origin === "server" || this.own.includes(op.seq)) return;
     const p: string = op.path, to: string | undefined = op.to;
     switch (op.op) {
       case "create":
@@ -809,7 +818,10 @@ export class DiskMirror {
       this.alias.delete(k);
       if (k !== p && within(v, from)) this.alias.set(q + k.slice(p.length), to + v.slice(from.length));
     }
+    // (a file in a moved folder whose writes go to a conflict's copy: they still do)
+    const copies = [...this.redirect].filter(([k, v]) => k !== d && within(k, d) && within(v, from));
     this.unredirect(p, d);
+    for (const [k, v] of copies) { this.redirect.set(to + k.slice(d.length), to + v.slice(from.length)); this.told.add(to + v.slice(from.length)); }
     if (to !== this.dkOrNull(q)) this.alias.set(q, to);
     this.knew();
     for (const [k, o] of [...this.owed]) if (within(k, from)) { this.owed.delete(k); this.tell(o.from, to + k.slice(from.length), q + o.path.slice(p.length)); }
@@ -823,7 +835,8 @@ export class DiskMirror {
       const bytes = await this.read(t.bytes);
       if (!bytes || !t.path) return;
       await this.writeAt(await this.place(t.path), bytes, t.path);
-      if (this.left.delete(t.path)) this.on.gone?.(this.left);
+      // (the line by the name this file ends at: another file's, left out by a name this one only has for now, stays)
+      if (this.left.delete(this.went(t.path) ?? "")) this.on.gone?.(this.left);
       return;
     }
     if (t.k === "move") {
@@ -890,11 +903,11 @@ export class DiskMirror {
         if (st?.dir) { this.unredirect(t.from); this.dropAliases(t.from); this.on.conflict?.(from, from); return; }
         // (renamed again meanwhile: written here all the same, for the rename waiting to take it on from here; deleted
         // meanwhile: nothing written, and nothing to tell if nothing is there)
-        const bytes = await this.read(this.contents(t.to, t)), at = bytes ? await this.put(to, bytes) : null;
+        const bytes = await this.read(this.contents(t.to, t)), never = !st && !this.known.has(from), at = bytes ? await this.put(to, bytes) : null;
         this.owed.delete(from);
         this.unredirect(t.from);
         this.dropAliases(t.from);
-        if (at) { if (at !== to) this.told.add(at); this.tell(from1 ?? from, at, t.to); }
+        if (at) { if (at !== to) this.told.add(at); if (!never || at !== to) this.tell(from1 ?? from, at, t.to); }
         else if (st || this.went(t.to) !== null) this.on.conflict?.(from1 ?? from, st ? from1 ?? from : to);
         return;
       }

@@ -3062,11 +3062,13 @@ export class Workspace {
 
   /** An entry dropped from the index, its contents already removed by the
    * page (a notebook deleted from the Open dialog, as before Trash is in
-   * the UI).  For the pages only: not offered to agents. */
-  async forget(p: string): Promise<void> {
-    const q = path(p);
+   * the UI).  For the pages only: not offered to agents.  `still`, asked holding the lock: false, and nothing is
+   * dropped, which it resolves to. */
+  async forget(p: string, opts: { still?: () => boolean } & Collect = {}): Promise<boolean> {
+    const q = path(p), collect = sinkOf(opts.collect);
     if (this.actor !== "person") throw new WorkspaceError("invalid", "only the page itself forgets entries");
     return this.locked(async () => {
+      if (opts.still && !opts.still()) return false;
       const ops: Op[] = [];
       await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
@@ -3077,7 +3079,8 @@ export class Workspace {
         await this.log(tx, ops, { op: "forget", path: q, kind: e.kind }, null, e);
       });
       this.tell({ ops });
-    });
+      return true;
+    }, undefined, { collect });
   }
 
   /** The grants the person gave paired agents (design/workspace-agent-protocol.md §2.2), by pairing id: kept in

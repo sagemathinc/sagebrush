@@ -931,6 +931,115 @@ async function cases() {
       check(all(disk) === '[["/a (from Sagebrush).txt","last"],["/a.txt","theirs"]]' && dec(await W.fileBytes(ws, "/a.txt")) === "last" && told.length === 1, "a file saved while another window's version is read: both kept " + all(disk) + JSON.stringify(told));
       m.close();
     }
+    for (const [name, what] of [["a.txt", "saved before"], ["a.txt", "saved after"], ["a.ipynb", "saved before"], ["a.ipynb", "saved before, said after"], ["a.txt", "made before"], ["a.txt", "deleted there, saved before"]]) {
+      // (a file saved here in the moment another window's change of it is made in the workspace: right before that
+      // change or right after it; `said after`, a notebook page's save, known here only by its docSaved)
+      const p = "/" + name, nb = name.endsWith("ipynb"), as = (t) => (nb ? NB(t) : enc(t)), says = async (w) => { if (!(await w.stat(p))) return "nothing"; const t = dec(await W.fileBytes(w, p)); return nb ? nbSource(t) : t; };
+      const ws = await launch(), disk = memDisk(), told = [], pulls = [], made = what.startsWith("made"), late = what.endsWith("said after");
+      let armed = false, silent = false;
+      const save = async (o) => { armed = false; silent = late; if (made) await o.create(p, { content: as("last") }); else await o.write(p, as("last")); silent = false; };
+      const race = (verb) => async (o, ...a) => {
+        if (!armed || a[0] !== p) return o[verb](...a);
+        if (what !== "saved after") await save(o);
+        const out = o[verb](...a);
+        if (what !== "saved after") return out;
+        await out;
+        await save(o);
+        return out;
+      };
+      const m = mirror(over(ws, { write: race("write"), create: race("create"), forget: race("forget"), watch: (o, f) => o.watch((c) => { if (!silent) f(c); }) }), disk, new Map(), { conflict: (a, b) => told.push([a, b]), pulled: (...x) => { pulls.push(x); if (late && pulls.length === 1) m.docSaved(e.ref); } });
+      const e = made ? null : await ws.create(p, { content: as("old") });
+      if (nb) m.docSaved(e.ref);
+      await m.drain(5000);
+      if (what.startsWith("deleted")) await disk.remove(p, "any"); else await disk.external(p, nb ? JSON.stringify(NB("theirs")) : "theirs");
+      await disk.external("/other.txt", "o");
+      armed = true;
+      m.pull();
+      await m.drain(5000);
+      const both = !what.startsWith("deleted") && what !== "saved after", copy = "/a (from Sagebrush)" + name.slice(1);
+      check(!armed && (await says(ws)) === "last" && all(disk) === JSON.stringify([...(both ? [[copy, "last"]] : []), [p, both ? "theirs" : "last"], ["/other.txt", "o"]]) && told.length === (both ? 1 : 0) && pulls.every((x) => !x[2].length && !x[1].length) && !!(await ws.stat("/other.txt")), `${name} ${what} another window's change of it is made here: the save kept ` + all(disk) + JSON.stringify([told, pulls]));
+      m.close();
+    }
+    {
+      // (a change that can't ever be made here, a file where another window has a folder: said, not tried without end)
+      const ws = await launch(), disk = memDisk(), pulls = [];
+      await ws.create("/d", { content: enc("a file") });
+      const m = mirror(ws, disk, new Map(), { pulled: (...x) => pulls.push(x) });
+      await disk.external("/d/x.txt", "x");
+      m.pull();
+      const done = await m.drain(5000);
+      check(done && pulls.length <= 5 && pulls.at(-1)[2][0]?.[0] === "/d/x.txt", "a file of another window's that can't be made here: said, the disk read a few times at most " + JSON.stringify(pulls));
+      m.close();
+    }
+    {
+      // (a conflict's copy in a folder then renamed: this window's version stays here, its writes go to the copy, told once)
+      const ws = await launch(), disk = memDisk(), told = [], m = mirror(ws, disk, new Map(), { conflict: (a, b) => told.push([a, b]) });
+      await ws.create("/F/a.txt", { content: enc("old") });
+      await m.drain(5000);
+      await disk.external("/F/a.txt", "theirs");
+      await ws.write("/F/a.txt", enc("ours"));
+      await m.drain(5000);
+      await ws.rename("/F", "/G");
+      await m.drain(5000);
+      await disk.external("/G/a.txt", "theirs again");
+      m.pull();
+      await m.drain(5000);
+      const here = dec(await W.fileBytes(ws, "/G/a.txt"));
+      await ws.write("/G/a.txt", enc("ours again"));
+      await m.drain(5000);
+      check(here === "ours" && all(disk) === '[["/G/a (from Sagebrush).txt","ours again"],["/G/a.txt","theirs again"]]' && told.length === 1 && !(await ws.stat("/G/a (from Sagebrush).txt")), "a conflict's copy in a folder renamed: still the copy, this window's version kept here " + here + all(disk) + JSON.stringify(told));
+      m.close();
+    }
+    {
+      // (a file left out by the name its folder's rename gives it, which another file only has for a while: that one's
+      // save doesn't clear the line)
+      const ws = await launch(), disk = memDisk(), release = disk.hold("/block.txt");
+      const m = mirror(over(ws, { read: async (o, p) => { if (p === "/D/x.txt") throw missing(); return o.read(p); } }), disk);
+      await ws.create("/block.txt", { content: enc("1") });
+      await ws.create("/D/x.txt", { content: enc("lost") });
+      await ws.create("/E/x.txt", { content: enc("other") });
+      await ws.rename("/E", "/H");
+      await ws.rename("/D", "/E");
+      await ws.forget("/E/x.txt");
+      release();
+      await m.drain(5000);
+      check([...m.left.keys()].join() === "/E/x.txt" && text(disk, "/H/x.txt") === "other", "a file left out by a name another one had: its line stays " + all(disk) + JSON.stringify([...m.left.keys()]));
+      m.close();
+    }
+    {
+      // (a file saved here, the save in the workspace but its word to this page only on its way when a refresh looks at it)
+      const ws = await launch(), disk = memDisk(), told = [], late = [];
+      await ws.create("/a.txt", { content: enc("old") });
+      let armed = false, hear;
+      const word = () => { armed = false; for (const c of late.splice(0)) hear(c); };
+      const m = mirror(over(ws, {
+        watch: (o, f) => { hear = f; return o.watch((c) => (armed ? late.push(c) : f(c))); },
+        read: async (o, p) => { if (armed && p === "/a.txt" && !late.length) await o.write(p, enc("last")); return o.read(p); },
+        write: async (o, p, c, opts) => (armed && opts ? o.write(p, c, { ...opts, admit: (x) => { word(); opts.admit?.(x); } }) : o.write(p, c, opts)),
+      }), disk, new Map(), { conflict: (a, b) => told.push([a, b]) });
+      await ws.write("/a.txt", enc("one"));
+      await m.drain(5000);
+      await disk.external("/a.txt", "theirs");
+      armed = true;
+      m.pull();
+      await m.drain(5000);
+      check(all(disk) === '[["/a (from Sagebrush).txt","last"],["/a.txt","theirs"]]' && dec(await W.fileBytes(ws, "/a.txt")) === "last" && told.length === 1, "a file saved here, its word on its way as a refresh looks: both kept " + all(disk) + JSON.stringify(told));
+      m.close();
+    }
+    {
+      // (a file moved out of a folder never on disk: no other program changed anything)
+      const long = "/" + "\u754c".repeat(100), ws = await launch(), disk = memDisk(), told = [];
+      await ws.mkdir(long);
+      await ws.create(long + "/a.txt", { content: enc("A") });
+      const m = mirror(ws, disk, new Map(), { conflict: (a, b) => told.push([a, b]) }), release = disk.hold("/block.txt");
+      await ws.create("/block.txt", { content: enc("1") });
+      await ws.rename(long, "/G");
+      await ws.rename("/G/a.txt", "/a.txt");
+      release();
+      await m.drain(5000);
+      check(text(disk, "/a.txt") === "A" && !told.length, "a file moved out of a folder never on disk: no conflict told " + all(disk) + JSON.stringify(told));
+      m.close();
+    }
     {
       // (the app's page: a page change refused with two writes waiting, one of them then left out: still two, then one)
       const ws = await launch(), [held, go] = gate(), [full, free] = gate();
