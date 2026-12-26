@@ -1,21 +1,42 @@
 {
- "engine/group/src/characters.rs :: elements :: let n = g.order().to_u64().unwrap_or(u64::MAX); #0": {
+ "engine/group/src/characters.rs :: characters :: total = total.saturating_add(m.to_u64().unwrap_or(u64::MAX)); #0": {
   "class": "2",
   "disposition": {
    "2": {
     "route": "engine-ledger-memory"
    }
   },
-  "owner": "Sage groups"
- },
- "engine/group/src/characters.rs :: splitting_field :: if p > u32::MAX as u64 { #0": {
-  "class": "coverage",
   "owner": "Sage groups",
-  "reason": "The prime must fit the low word for exact double-width modular multiply-add."
+  "reason": "The size that the memory reservation on the next line asks for; a number beyond 64 bits asks for more than there is."
  },
- "engine/group/src/characters.rs :: splitting_field :: return Err(\"splitting prime exceeds word arithmetic\".into()); #0": {
-  "class": "coverage",
+ "engine/group/src/characters.rs :: new :: if id[a] != usize::MAX { #0": {
+  "class": "none",
   "owner": "Sage groups",
-  "reason": "The prime must fit the low word for exact double-width modular multiply-add."
+  "reason": "The mark of a point whose cycle has not been found yet; no size is limited."
+ },
+ "engine/group/src/characters.rs :: new :: let mut id = vec![usize::MAX; x.degree()]; #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "The mark of a point whose cycle has not been found yet; no size is limited."
+ },
+ "engine/group/src/characters.rs :: orbit :: let size = self.sizes[self.locate(x)?].to_u64().unwrap_or(u64::MAX); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-ledger-memory"
+   }
+  },
+  "owner": "Sage groups",
+  "reason": "The size that the memory reservation on the next line asks for; a number beyond 64 bits asks for more than there is."
+ },
+ "engine/group/src/characters.rs :: partitions :: for r in 1..=max.min(left) { #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "The largest part a partition may still take, so that each comes once; no size is limited."
+ },
+ "engine/group/src/characters.rs :: partitions :: max: usize, #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "The largest part a partition may still take, so that each comes once; no size is limited."
  }
 }

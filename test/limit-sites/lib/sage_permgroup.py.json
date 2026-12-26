@@ -14,6 +14,11 @@
   "owner": "Sage permutation groups",
   "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
  },
+ "lib/sage_permgroup.py :: PermutationGroup._class_index :: raise NotImplementedError(\"Class indices require the same ordering of labelled points\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "An element of another group whose labelled points stand in another order isn't matched to the classes; no size is limited."
+ },
  "lib/sage_permgroup.py :: PermutationGroup.cayley_graph :: elts = [self._elt(g) for g in self._q(\"elements\", limit=int(self.order()))] #0": {
   "class": "none",
   "owner": "Sage groups",
@@ -23,6 +28,16 @@
   "class": "none",
   "owner": "Sage ranges",
   "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.conjugacy_class :: raise NotImplementedError(\"Conjugation requires the same ordering of labelled points\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "An element of another group whose labelled points stand in another order isn't matched to the classes; no size is limited."
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.conjugacy_class :: raise TypeError(\"unsupported operand type(s) for +: 'int' and 'sage.groups.perm_gps.permgroup_element.%s'\" % name) #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "The text of the error that Sage 10.10 prints for an element of another group; no size is limited."
  },
  "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: counts = self.cycle_type_counts(limit=order, samples=0) #0": {
   "class": "none",

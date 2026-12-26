@@ -1915,28 +1915,33 @@ fn perm_group(v: &Value) -> Result<Value, String> {
                 perm_json(&generators)
             }
             "classes" | "characters" | "class_index" | "class_members" => {
+                let exact_count = |x: &sagebrush_bigint::BigInt| {
+                    let text = x.to_string();
+                    text.parse::<u32>().map(Value::from).unwrap_or_else(|_| Value::String(text))
+                };
                 let c = sagebrush_group::characters::Classes::new(&g, v["natural"] == true)?;
                 match w.as_str() {
-                    // The enumeration and splitting guards expire before
-                    // serialization. Hold the JSON tree and growing reply
-                    // separately (96 bytes per array or numeric entry).
                     "classes" => {
                         let classes = c.summary();
                         hold_for_reply(op_reserve("class summary reply", classes.len() as u64 * (n as u64 + 3) * 96)?);
-                        json!(classes)
+                        Value::Array(classes.into_iter().map(|(images, size)| {
+                            json!([images, exact_count(size)])
+                        }).collect())
                     }
                     "characters" => {
                         let rows = c.characters()?;
                         let nodes: u64 = rows.iter().map(|row| 1 + row.iter().map(|s| 1 + s.len() as u64).sum::<u64>()).sum();
                         hold_for_reply(op_reserve("character spectra reply", nodes * 96)?);
-                        json!(rows)
+                        Value::Array(rows.iter().map(|row| Value::Array(row.iter().map(|s| {
+                            Value::Array(s.iter().map(exact_count).collect())
+                        }).collect())).collect())
                     }
                     _ => {
                         let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
                         if w == "class_members" {
                             let orbit = c.orbit(&x[0])?;
                             hold_for_reply(op_reserve("class members reply", orbit.len() as u64 * (n as u64 + 1) * 96)?);
-                            perm_json(orbit)
+                            perm_json(&orbit)
                         } else {
                             json!(c.locate(&x[0])?)
                         }

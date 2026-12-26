@@ -12,6 +12,7 @@ runs --check (see that script for what it verifies).
 NAMES = {
     'AA': '_sage_qqbar',
     'AbelianGroup': '_sage_groups',
+    'AdditiveAbelianGroup': '_sage_groups',
     'AffineSpace': '_sage_mpoly',
     'AlphabeticStrings': '_sage_coding',
     'AlternatingGroup': 'sage_permgroup',
@@ -116,6 +117,7 @@ NAMES = {
     'RealIntervalField': '_sage_real',
     'RealNumber': '_sage_lang',
     'RootSystem': '_sage_lie',
+    'SL': '_sage_groups',
     'SR': '_sage_expr',
     'Sandpile': '_sage_sandpile',
     'SandpileConfig': '_sage_sandpile',
@@ -364,7 +366,7 @@ NAMES = {
 
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
-    '_sage_characters': ('_sage_nf',),
+    '_sage_characters': ('_sage_nf', 'sage_permgroup'),
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
     '_sage_enumerated': ('_sage_combinat',),
@@ -411,6 +413,7 @@ ALIASES = {
 ALL = (
     'AA',
     'AbelianGroup',
+    'AdditiveAbelianGroup',
     'AffineSpace',
     'AlphabeticStrings',
     'AlternatingGroup',
@@ -529,6 +532,7 @@ ALL = (
     'RealNumber',
     'Reals',
     'RootSystem',
+    'SL',
     'SR',
     'Sandpile',
     'SandpileConfig',

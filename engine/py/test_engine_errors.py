@@ -149,7 +149,7 @@ def memory_refusals():
 def group_order_refusal():
     from sagebrush.sage import PermutationGroup
 
-    group = PermutationGroup([(1, 2)])
+    group = PermutationGroup([(1, 2, 3), (1, 2)])  # (the order of a symmetric group is n!, the engine isn't asked)
     real = _engine._native.call
     _engine._native.call = lambda req: json.dumps({"memory": MEMORY})
     try:
@@ -159,7 +159,7 @@ def group_order_refusal():
         assert e.need_bytes == MEMORY["need"]
     finally:
         _engine._native.call = real
-    assert group.order() == 2
+    assert group.order() == 6
 
 
 if __name__ == "__main__":
