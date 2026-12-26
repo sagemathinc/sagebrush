@@ -334,7 +334,7 @@ test("&+ and &* of matrices over a finite field, and 0 appended to them, as Magm
     ["&+[A, A]; &*[A, A, A]; &+[P, P]; &*[P, P];", "[2 4]\n[1 3]\n[2 4]\n[1 3]\n[3 4]\n[4 4]\n[0 2]\n[2 3]"],
     ["&*[D, J]; &+[A, B] eq A+B, &*[A, B] eq A*B;", "[1 0]\n[0 0]\ntrue true"],
     ["Type(&+[P, P]), Type(&*[P, P]), Type(&+[A, A]), Type(&+[P, A]), Type(&+[P]);", "ModMatFldElt ModMatFldElt AlgMatElt AlgMatElt ModMatFldElt"],
-    ["&+[A, 2], &*[A, 2]; &*[A, b] eq b*Matrix(K, 2, 2, [1, 2, 3, 4]);", "[3 2]\n[3 1]\n[2 4]\n[1 3]\ntrue"],
+    ["&+[A, 2], &*[A, 2]; &*[A, b] eq b*Matrix(K, 2, 2, [1, 2, 3, 4]);", "[3 2]\n[3 1]\n\n[2 4]\n[1 3]\ntrue"],
     // (sets: a sum in any order, a product of matrices that commute)
     ["&+{A, 2*A}; &*{A, A^2, A^3}; &+{* D, D, J *}; &*{* A, A, A *}; &+{@ A, 2*A @}; &*{@ D, J @}; &+{P, 2*P};",
       "[3 1]\n[4 2]\n[3 0]\n[0 3]\n[0 2]\n[1 0]\n[2 4]\n[1 3]\n[3 1]\n[4 2]\n[1 0]\n[0 0]\n[2 1]\n[1 1]"],
