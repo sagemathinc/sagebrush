@@ -14,12 +14,17 @@
   "owner": "symbolic linear algebra",
   "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
  },
+ "lib/_sage_symbolic_linalg.py :: adjugate :: raise NotImplementedError(\"the adjugate of a %d x %d matrix with floating-point numbers is not available in sagebrush yet\" % (n, n)) #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "with floats the general method loses entries by cancellation, and the cofactors by minors are 10^5 products from 7 x 7 on: a wrong answer is refused, no memory cap"
+ },
  "lib/_sage_symbolic_linalg.py :: inverse :: except NotImplementedError as doubt: #0": {
   "class": "none",
   "owner": "symbolic linear algebra",
   "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"
  },
- "lib/_sage_symbolic_linalg.py :: solve :: except NotImplementedError as doubt: #0": {
+ "lib/_sage_symbolic_linalg.py :: solutions :: except NotImplementedError as doubt: #0": {
   "class": "none",
   "owner": "symbolic linear algebra",
   "reason": "a pivot that can't be proved nonzero, or a zero test without an answer: refused or passed on, no cap; the size itself is refused by the context (_Entries.grew)"

@@ -42,3 +42,8 @@ SagebrushMemoryError shape 0
 SagebrushMemoryError other 17
 TypeError 2
 (4, 3) 50
+SagebrushMemoryError shape SagebrushMemoryError shape SagebrushMemoryError shape
+1 True
+[True, True, True, True] 6 NotImplementedError
+['NotImplementedError', 'NotImplementedError', '1', 'NotImplementedError', '1']
+[None, None, True, False, False, False, True]

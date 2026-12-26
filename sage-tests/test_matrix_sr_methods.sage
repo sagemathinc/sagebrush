@@ -96,3 +96,15 @@ VARIABLES = {"x": x, "(y, x)": (y, x), "vector": vector([x, y]), "[]": [], "(x, 
 for n, F in FUNCTIONS.items():
     for k, V in VARIABLES.items():
         show("%s by %s:" % (n, k), lambda: jacobian(F, V), False)
+# floating-point numbers that cancel are no pivots, though rounding leaves something at a point
+var('x y'); f = function('f')
+for e in [sin(1.0*x) - sin(x), (x + 1.0)^2 - x^2 - 2*x - 1, x^0.5 - sqrt(x), x^2.0 - x^2, cos(0.5*x) - cos(x/2), exp(2.0*x) - exp(x)^2, exp(1.0*I*x) - exp(I*x), abs(1.0*x) - abs(x), f(1.0*x) - f(x), erf(0.5*x) - erf(x/2)]:
+    A = matrix(SR, [[e]]); print(A.rank(), A.pivots(), A.right_kernel().dimension(), matrix(SR, [[e, 1], [0, x]]).rank())
+    try: A.inverse()
+    except ZeroDivisionError: print('singular')
+print([matrix(SR, [[e]]).rank() for e in [x - 0.1, 1e-20*x, sin(0.1*x)*cos(x), sqrt(x) - 1.5, erf(0.5*x), (x + 1.0)^2 - x^2, abs(x) + 0.5, sum(sqrt(SR.var('s%d' % i)) for i in range(12))]], matrix(SR, 4, 4, lambda i, j: 0.1*x^i + SR.var('s%d' % j)).rank())
+# a kernel with the pivot basis equals the one with the echelon basis
+for M in (matrix(SR, [[1, 2, 3]]), matrix(SR, [[x, y, 1]]), matrix(SR, [[1, x, 0, y], [0, 0, 1, x]]), matrix(SR, 2, 2, [x, 1, 1, x]), matrix(SR, 1, 3, [0, 0, 1])):
+    P, Q = M.right_kernel(basis='pivot'), M.right_kernel()
+    print(P == Q, Q == P, P != Q, hash(P) == hash(Q), P == M.transpose().left_kernel(), len({P, Q}), P.basis()); print(P)
+print(matrix(SR, [[1, 2, 3]]).right_kernel(basis='pivot') == matrix(SR, [[1, 2, 4]]).right_kernel())

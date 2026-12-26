@@ -136,3 +136,17 @@ FM._heap_limit = lambda: 4 * 134348800
 _E.diff = _diff
 _n[0] = 0
 print(jacobian(V4, X3).dimensions(), len(F1.gradient(reading([x]*50, [0]))))
+# Codex's review of the rewrite: a kernel's basis is admitted before it is built, a float adjugate has the cofactors, all signs are tried
+FM._heap_limit = lambda: 4 * 512
+R8 = matrix(SR, 1, 8, [1]*8)
+print(which(lambda: R8.right_kernel().dimension()), which(lambda: R8.right_kernel(basis='pivot').dimension()), which(lambda: R8.transpose().left_kernel().dimension()))
+FM._heap_limit = lambda: 4 * 134348800
+D = matrix(SR, [[10.0^20, 0], [0, 1]]); print(D.adjugate()[0, 0], bool((D*D.adjugate())[0, 0] == 10^20))
+def cofactors(M):
+    n = M.nrows(); rest = lambda i: [k for k in range(n) if k != i]
+    return bool(max(abs(SR(M.adjugate()[i, j] - (-1)^(i + j)*M.matrix_from_rows_and_columns(rest(j), rest(i)).det()).subs(x=1, y=2)) for i in range(n) for j in range(n)) == 0)
+print([cofactors(M) for M in (D, matrix(SR, 3, 3, [1e20, 1, 2, 3, 1, 5, 6, 7, 1]), matrix(SR, 3, 3, [x, 1e18, 2, 3.0, 1, 5, 6, y, 1]), matrix(SR, 4, 4, lambda i, j: 10.0^(5*i) if i == j else 1))], val(lambda: matrix(SR, 6, 6, lambda i, j: 1.5*x^i + j).adjugate().nrows()), val(lambda: matrix(SR, 7, 7, lambda i, j: 1.5*x^i + j).adjugate()))
+c, s = SR.var('c'), [SR.var('s%d' % i) for i in range(12)]
+print([val(lambda: matrix(SR, [[e]]).rank()) for e in (abs(a) + abs(b) + abs(c) + abs(x) + abs(y) + a + b - c - x - y, sum(abs(v) for v in s[:10]) - sum(s[:9]) + s[9], sum(sqrt(v) for v in s), abs(u(x)) + u(x), abs(u(x)) + 1)])
+# floats whose digits decide: neither a pivot nor zero
+print([zero(e) for e in [sin(0.1*x) - sin(x/10), exp(0.3*x) - exp(0.1*x)^3, sin(1.0*x) - sin(x), x*1.0000000000001 - x, x - 0.1, sqrt(x) - 1.5, abs(1.0*x) - abs(x)]])

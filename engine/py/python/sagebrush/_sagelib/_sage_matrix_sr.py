@@ -21,8 +21,11 @@ _SR_MAX = 16
 # the most characters of engine strings a workspace may hold after a row
 # operation (expression swell is not bounded by the number of operations)
 _SR_MAX_CHARS = 4 << 20
-# the tries of _Entries._by_decimals
+# the tries of _Entries._by_decimals, and those with other floats (_Entries._steady)
 _TRIES = 8
+_FLOAT_TRIES = 4
+# the choices of signs tried for the variables in functions with branches: all of them for up to 10 variables
+_SIGNS = 1024
 
 
 def _memory_error(what, need, limit):
@@ -144,11 +147,14 @@ class _Entries:
     """Entries in SR.  is_zero(e) is False when e has a nonzero value at a
     point, certified by an enclosure, so that e isn't zero identically; with
     roots, logarithms, absolute values and the like at points near 0 with
-    every choice of signs, as sqrt(x^2) - x is 0 on one side only (further
-    away e may still vanish, as abs(x - 5) - x + 5 does for x > 5).  An
+    every choice of signs of the variables in them, as sqrt(x^2) - x is 0 on
+    one side only (of more than 10 variables 1024 choices; further away e may
+    still vanish, as abs(x - 5) - x + 5 does for x > 5).  An
     undefined function u(x) stands for a number of its own.  A function
     without an enclosure (erf, zeta) is taken by its decimal value, where
-    rounding can't have decided it (_by_decimals).
+    rounding can't have decided it (_by_decimals).  Floating-point numbers are
+    the exact numbers they store, and e counts as nonzero only if small
+    changes of them change it little (_steady).
 
     EXAMPLES::
 
@@ -165,16 +171,22 @@ class _Entries:
     def __init__(self, entries):
         import _sage_expr
         self.x, self.zero, self.one = _sage_expr, _sr(0), _sr(1)
-        self.branches = self.calls = False
+        self.calls = any(self._undefined(e) for e in _nodes(entries))
+        self.branches = bool(self._branched(entries))
+
+    def _branched(self, entries):
+        """The names of the variables in roots, logarithms, absolute values
+        and other functions with branches."""
+        names = set()
         for e in _nodes(entries):
             kind = e._op()[0]
             if kind == "pow":
                 b, n = e.operands()
-                self.branches = self.branches or bool(b._names()) and not isinstance(_sr_rational(n), int)
-            elif self._undefined(e):
-                self.calls = True
-            elif kind.startswith("fun:") and e._names():
-                self.branches = self.branches or kind[4:] not in _MEROMORPHIC
+                if not isinstance(_sr_rational(n), int):
+                    names.update(b._names())
+            elif kind.startswith("fun:") and kind[4:] not in _MEROMORPHIC and not self._undefined(e):
+                names.update(e._names())
+        return names
 
     @staticmethod
     def _undefined(e):
@@ -218,11 +230,12 @@ class _Entries:
         if not e._names() and not self.calls:
             points = [(e, 128), (e, 1024)]
         elif self.branches:
-            n = len(e._names())
-            signs = [[1 - 2 * (k >> j & 1) for j in range(n)] for k in range(2 ** n if n <= 4 else 1)]
-            if n > 4:
-                signs += [[-1 if i in (j, n) else 1 for j in range(n)] for i in range(n)] + [[-1] * n]
-            if all(self._nonzero_at(e, s, 0, 256) for s in signs):
+            c = self._without_calls(e)
+            names = [] if c is None else sorted(self._branched([c]))
+            n = 2 ** len(names)
+            # (more than 10 variables: a part of the choices, the first and the last among them)
+            tries = range(n) if n <= _SIGNS else [0, n - 1] + [int(_math.sqrt(k) % 1 * 2 ** 40) * 0x9E3779B1 % n for k in range(2, _SIGNS)]
+            if c is not None and all(self._nonzero_at(c, {v: 1 - 2 * (k >> j & 1) for j, v in enumerate(names)}, 0, 256) for k in tries):
                 return False
             points = []
         else:
@@ -245,17 +258,65 @@ class _Entries:
                 e = self._without_calls(e)
                 if e is None:
                     return False
-            vs = e.variables()
-            if vs:
-                signs = signs or [1] * len(vs)
-                signs = signs + [1] * (len(vs) - len(signs))
-                e = e.subs({v: _sr(s) * _sr(_sa().QQ((_point(str(v), turn), 1013))) for v, s in zip(vs, signs)})
+            at = {v: _sr((signs or {}).get(str(v), 1)) * _sr(_sa().QQ((_point(str(v), turn), 1013))) for v in e.variables()}
+            if self.inexact(e):
+                return self._steady(e, at, bits)
+            if at:
+                e = e.subs(at)
             b = self.x._ball(e, bits)
             if b == "base":
                 return self._by_decimals(e)
             return b is not None and any(lo[0] > 0 or hi[0] < 0 for lo, hi in b)
         except (NotImplementedError, ValueError, ArithmeticError, TypeError):
             return False
+
+    def _steady(self, e, at, bits):
+        """Whether e, with floating-point numbers, has a nonzero value at the
+        point that changes little when they change in the 13th digit: so
+        sin(1.0*x) - sin(x) and sin(0.1*x) - sin(x/10) don't."""
+        first = None
+        for t in range(_FLOAT_TRIES + 1):
+            c = self._exact(e, t, [0])
+            if c is None:
+                return False
+            c = c.subs(at) if at else c
+            b = self.x._ball(c, bits)
+            if b == "base":
+                v = self._values(c, {}, 0)
+                if v is None:
+                    return False
+                v = _F(v[0].real), _F(v[0].imag)
+            elif b is None or any(abs(k) > 5000 for part in b for _, k in part):
+                return False
+            else:
+                v = tuple((_F(lo[0]) * _F(2) ** lo[1] + _F(hi[0]) * _F(2) ** hi[1]) / 2 for lo, hi in b)
+                if not any(lo[0] > 0 or hi[0] < 0 for lo, hi in b):
+                    return False
+            first = first or v
+            if v == (0, 0) or max(abs(v[0] - first[0]), abs(v[1] - first[1])) * 1000 > max(map(abs, first)):
+                return False
+        return True
+
+    def _exact(self, e, t, count):
+        """e with the exact numbers that its floats store, for t > 0 changed
+        by a factor near 1; None if there is none."""
+        if not self.inexact(e):
+            return e
+        v = self.value(e)
+        if v is not None:
+            if t:
+                for i in (0, 1):
+                    count[0] += 1
+                    v = v[:i] + (v[i] * (1 + _F(self._waves(count[0])[t]) / 10 ** 13),) + v[i + 1:]
+            QQ = _sa().QQ
+            return _sr(QQ(v[0])) + (_sr(QQ(v[1])) * _sa().I if v[1] else 0)
+        parts = [self._exact(p, t, count) for p in e.operands()]
+        if not parts or any(p is None for p in parts):
+            return None
+        op = e._op()[0]
+        if op == "add":
+            return sum(parts[1:], parts[0])
+        return _sr(_math.prod(parts[1:], start=parts[0]) if op == "mul" else parts[0] ** parts[1] if op == "pow" else e.operator()(*parts))
 
     def _without_calls(self, e):
         """e with a symbol for each outermost call of an undefined function;
@@ -451,6 +512,14 @@ def charpoly(a, var):
 
 
 def adjugate(a):
+    """The adjugate.  With floating-point entries by the minors, up to 6 x 6:
+    another way loses entries by cancellation.
+
+    EXAMPLES::
+
+        sage: matrix(SR, [[10.0^20, 0], [0, 1]]).adjugate()[0, 0]  # sagebrush only
+        1
+    """
     rows, ctx, P = _square_rows(a)
     if not rows:
         raise TypeError("the adjugate of a 0 x 0 matrix is not defined")
@@ -499,7 +568,7 @@ def solve_right(a, B, check=True):
     # (over the field of fractions where the polynomials of a and B meet)
     F = None if a._poly is None and _polynomials_ring(B) is None else _fractions(_loose_matrix(joined, n + k))
     rows, ctx = _symbolic_rows(joined) if F is None else _ring_rows(joined, F)
-    X = _la().solve([r[:n] for r in rows], m, n, [r[n:] for r in rows], k, ctx, check)
+    X = _la().solutions([r[:n] for r in rows], m, n, [r[n:] for r in rows], k, ctx, check)
     if X is None:
         raise ValueError("matrix equation has no solutions")
     X = _over(X, k, F)
@@ -531,7 +600,33 @@ def right_kernel(a, basis="echelon"):
     if m == 0:
         _shape(n, n)
     rows, ctx = _symbolic_rows(a._rows)
-    return FreeModule_(_sa().SR, n, [[_norm(x) for x in r] for r in _la().kernel(rows, m, n, ctx, basis)])
+    B = [[_norm(x) for x in r] for r in _la().kernel_basis(rows, m, n, ctx, basis, _shape)]
+    return (FreeModule_ if basis == "echelon" else _user_space())(_sa().SR, n, B)
+
+
+_UserSpace = None
+
+
+def _user_space():
+    """The class of a space over SR with another basis than the echelon one,
+    which it finds when it is compared."""
+    global _UserSpace
+    if _UserSpace is None:
+        from _sage_free_module import FreeModule_
+
+        class _UserSpace(FreeModule_):
+            _echelon = None
+
+            def __repr__(self):
+                return super().__repr__().replace("Basis matrix:", "User basis matrix:", 1)
+
+            def _echelon_basis(self):
+                if self._echelon is None:
+                    rows, ctx = _symbolic_rows(self._basis)
+                    self._echelon = [[_norm(x) for x in r] for r in _la().Elimination(rows, self._degree, ctx).run().M]
+                return self._echelon
+        _UserSpace.__name__ = _UserSpace.__qualname__ = "FreeModule_"
+    return _UserSpace
 
 
 def left_kernel(a, basis="echelon"):

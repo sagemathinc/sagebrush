@@ -365,6 +365,12 @@ def adjugate(A, n, ctx):
     characteristic polynomial without its last coefficient, at A."""
     if n == 0:
         return []
+    if any(ctx.inexact(e) for r in A for e in r):
+        # (no cancellation but that of the cofactors themselves)
+        if n * n * (n - 1) * 2 ** n > 4 * _MINOR_PRODUCTS:
+            raise NotImplementedError("the adjugate of a %d x %d matrix with floating-point numbers is not available in sagebrush yet" % (n, n))
+        return [[_signed(determinant([[e for l, e in enumerate(r) if l != i] for k, r in enumerate(A) if k != j], n - 1, ctx), i + j)
+                 for j in range(n)] for i in range(n)]
     c, work = _cleaned(_berkowitz(A, n, ctx)[:n], ctx), _Work(ctx)
     H, size = _unit(n, ctx), 0
     for k in range(1, n):
@@ -416,7 +422,7 @@ def inverse(A, n, ctx):
     return [r[n:] for r in E.M] if len(E.pivots) == n else None
 
 
-def solve(A, m, n, B, k, ctx, check=True):
+def solutions(A, m, n, B, k, ctx, check=True):
     """X with A*X = B, the free unknowns 0; None when there is none (noticed
     only with check)."""
     try:
@@ -440,12 +446,15 @@ def solve(A, m, n, B, k, ctx, check=True):
     return X
 
 
-def kernel(A, m, n, ctx, basis="echelon"):
+def kernel_basis(A, m, n, ctx, basis="echelon", admit=None):
     """A basis of the x with A*x = 0, as rows; basis "pivot": one vector for
-    each free unknown, as elimination gives them."""
+    each free unknown, as elimination gives them.  admit(rows, columns) is
+    called before the basis is built."""
     if m == 0:
         return _unit(n, ctx)
     E = Elimination(A, n, ctx).run()
+    if admit:
+        admit(n - len(E.pivots), n)
     notes, W, N = E.notes, [], []
     for f in range(n):
         if f in E.pivots:

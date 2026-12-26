@@ -382,14 +382,18 @@ class FreeModule_:
     def __eq__(self, other):
         if isinstance(other, (_BasedModule, _EigenSpace)):
             return other == self
-        return isinstance(other, FreeModule_) and (self._base, self._degree, self._basis) == (other._base, other._degree, other._basis)
+        return isinstance(other, FreeModule_) and (self is other or (self._base, self._degree, self.dimension()) == (
+            other._base, other._degree, other.dimension()) and self._echelon_basis() == other._echelon_basis())
+
+    def _echelon_basis(self):
+        return self._basis
 
     def __hash__(self):
         if self._base is _sa().QQ and len(self._basis) == self._degree:
             return hash(("QQ^n", self._degree))  # (equal to the ambient space)
         if self._base is _sa().ZZ and len(self._basis) == self._degree:
             return hash(("ZZ^n", self._degree))
-        return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._basis or ())))
+        return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._echelon_basis() or ())))
 
     def __contains__(self, v):
         if isinstance(v, dict):

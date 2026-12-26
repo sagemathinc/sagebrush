@@ -543,3 +543,63 @@ p^2*q by (p, q): [2*p*q   p^2] (1, 2)
 [vector] by []: [] (1, 0)
 [vector] by (x, x): TypeError 
 [vector] by (p, q): TypeError 
+0 () 1 1
+singular
+0 () 1 1
+singular
+0 () 1 1
+singular
+0 () 1 1
+singular
+0 () 1 1
+singular
+0 () 1 1
+singular
+0 () 1 1
+singular
+0 () 1 1
+singular
+0 () 1 1
+singular
+0 () 1 1
+singular
+[1, 1, 1, 1, 1, 1, 1, 1] 2
+True True False True True 1 [
+(-2, 1, 0),
+(-3, 0, 1)
+]
+Vector space of degree 3 and dimension 2 over Symbolic Ring
+User basis matrix:
+[-2  1  0]
+[-3  0  1]
+True True False True True 1 [
+(-y/x, 1, 0),
+(-1/x, 0, 1)
+]
+Vector space of degree 3 and dimension 2 over Symbolic Ring
+User basis matrix:
+[-y/x    1    0]
+[-1/x    0    1]
+True True False True True 1 [
+(-x, 1, 0, 0),
+(-y, 0, -x, 1)
+]
+Vector space of degree 4 and dimension 2 over Symbolic Ring
+User basis matrix:
+[-x  1  0  0]
+[-y  0 -x  1]
+True True False True True 1 [
+
+]
+Vector space of degree 2 and dimension 0 over Symbolic Ring
+User basis matrix:
+[]
+True True False True True 1 [
+(1, 0, 0),
+(0, 1, 0)
+]
+Vector space of degree 3 and dimension 2 over Symbolic Ring
+User basis matrix:
+[1 0 0]
+[0 1 0]
+False
