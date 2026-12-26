@@ -6,7 +6,7 @@ A base may be any number the field holds, also a negative one, and the method `l
 
 | Line | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
-| 31 | `log to 2, 10, 7: values that differ from the exact one rounded once: 147 of 900` | `log to 2, 10, 7: values that differ from the exact one rounded once: 0 of 900` |
+| 31 | `log to 2, 10, 7: values that differ from the exact one rounded once: 133 of 900` | `log to 2, 10, 7: values that differ from the exact one rounded once: 0 of 900` |
 | 32 | `log to a number of the field: values that differ from the exact one rounded once: 138 of 300` | `log to a number of the field: values that differ from the exact one rounded once: 0 of 300` |
 | 44 | `53 log_gamma(-inf): TypeError` | `53 log_gamma(-inf): NaN + NaN*I` |
 | 45 | `53 log(-inf) to -2: TypeError` | `53 log(-inf) to -2: +infinity - +infinity*I` |

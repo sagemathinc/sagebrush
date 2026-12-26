@@ -13,6 +13,7 @@ Each part of a value is the exact value rounded once (`design/sage-deviations.md
 | 14 | `srange(CC(0),CC(3,3),CC(0,1)) => TypeError: unable to convert 2.99999000000000 - 3.00000000000000*I to float; use abs() or real_part() as desired` | `TypeError: unable to convert 3.00000000000000 - 3.00000000000000*I to float; use abs() or real_part() as desired` |
 | 16 | `srange(CC(0),CC(0.7,2.1),CC(0.1,0.3)) => TypeError: unable to convert 6.99999000000000 + 4.44089209850063e-16*I to float; use abs() or real_part() as desired` | `TypeError: unable to convert 7.00000000000000 + 4.16333634234434e-16*I to float; use abs() or real_part() as desired` |
 | 17 | `srange(CDF(0),CDF(0.7,2.1),CDF(0.1,0.3)) => TypeError: unable to convert 6.999989999999999 + 3.5108334685767007e-16*I to float; use abs() or real_part() as desired` | `TypeError: unable to convert 6.999999999999998 + 3.5108334685767007e-16*I to float; use abs() or real_part() as desired` |
+| 32 | `CC(2^1200)^I => -0.734791877751236 + 0.678292633301301*I` | `CC(2^1200)^I => -0.734791877751261 + 0.678292633301274*I` |
 | 42 | `(CC(2,3)^1200).n() => -7.20907499941046e667 - 2.20809452955769e668*I` | `-7.20907499941043e667 - 2.20809452955768e668*I` |
 | 46 | `log(CC(125),5).real().exact_rational() => 6755399441055745/2251799813685248` | `3` |
 | 55 | `log(CC(1,2),-2) => (0.804718956217050 + 1.10714871779409*I)/(I*pi + log(2))` | `(0.804718956217050 + 1.10714871779409*I)/log(-2)` |

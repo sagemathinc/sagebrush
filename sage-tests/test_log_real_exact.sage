@@ -24,7 +24,7 @@ for p in [2, 24, 53, 100, 500]:
                 continue
             out.append(check("log", x.log(), R(H(x).log())))
             for q in (2, 10, 7):
-                out.append(check("log to 2, 10, 7", x.log(q), R(N(H(x).log() / H(R(q)).log()))))
+                out.append(check("log to 2, 10, 7", x.log(q), R(N(H(x).log() / H(10 if q == 10 else R(q)).log()))))  # (10 is exact)
             out.append(check("log to a number of the field", x.log(b), R(N(H(x).log() / H(b).log()))))
             if x not in ZZ or x > 2:
                 out.append(check("log_gamma", x.log_gamma(), R(H(x).log_gamma())))
