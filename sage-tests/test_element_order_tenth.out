@@ -1,0 +1,146 @@
+interval 0 F T T T F F | F T F F T T
+interval 1 F T T T F F | F T F F T T
+interval 2 F T F F T T | F T T T F F
+interval 3 F F F F F F | F F F F F F
+interval 4 F T F F T T | F T T T F F
+interval 5 F T F F T T | F T T T F F
+interval 6 F T T T F F | F T F F T T
+interval 7 F T F F T T | F T T T F F
+interval 8 F T T T F F | F T F F T T
+interval 9 F T F F T T | F T T T F F
+interval 10 F T T T F F | F T F F T T
+interval 11 F T F F T T | F T T T F F
+interval 12 F T F F T T | F T T T F F
+interval 13 F F F F F F | F F F F F F
+interval 14 F F F F F F | F F F F F F
+interval 15 T F F T F T | T F F T F T
+interval 16 F T F F T T | F T T T F F
+interval 17 F T T T F F | F T F F T T
+interval 18 F F F F F F | F F F F F F
+interval 19 TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+interval 20 F T T T F F | F T F F T T
+interval 21 F T F F T T | F T T T F F
+interval 22 F F F F F F | F F F F F F
+interval 23 F F F T F F | F F F F F T
+interval 24 F T T T F F | F T F F T T
+interval 25 F T F F T T | F T T T F F
+interval 26 F F F F F F | F F F F F F
+interval 27 F T T T F F | F T F F T T
+interval 28 F T T T F F | F T F F T T
+relation True (x,) x 2.? True
+relation True (x,) 2.? x True
+relation True () 2.? pi False
+rounded True False
+function 0 1/2
+function 1 1
+function 2 1/6*pi
+function 3 1/2
+function 4 1
+function 5 1/2*sqrt(3)
+function 6 1
+function 7 1/2*sqrt(2)
+function 8 1
+function 9 1
+function 10 120
+function 11 1/2
+function 12 -1
+function 13 0
+function 14 2/3*pi
+function 15 -1/4*pi
+function 16 0
+function 17 1
+function 18 1/2
+function 19 6
+function 20 1/2
+function 21 0
+function 22 0
+function 23 Algebraic Real Field
+function 24 cos(1.414213562373095?*pi)
+tower 0 F T T T F F | F T F F T T
+tower 1 F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+tower 2 F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+tower 3 F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+tower 4 T F F T F T | T F F T F T
+tower 5 F T F F T T | F T T T F F
+tower 6 F T F F T T | F T T T F F
+tower 7 F T T T F F | F T F F T T
+tower 8 F T F F T T | F T T T F F
+tower 9 F T T T F F | F T F F T T
+tower 10 T F F T F T | T F F T F T
+tower 11 T F F T F T | T F F T F T
+tower 12 F T F F T T | F T T T F F
+tower 13 F T F F T T | F T T T F F
+tower 14 F T T T F F | F T F F T T
+tower 15 F T T T F F | F T F F T T
+tower 16 F T T T F F | F T F F T T
+tower 17 T F F T F T | T F F T F T
+tower 18 T F F T F T | T F F T F T
+tower 19 T F F T F T | T F F T F T
+tower 20 F T F F T T | F T T T F F
+tower 21 F T T T F F | F T F F T T
+series 0 T F F T F T | T F F T F T
+series 1 F T T T F F | F T F F T T
+series 2 T F F T F T | T F F T F T
+series 3 F T T T F F | F T F F T T
+series 4 T F F T F T | T F F T F T
+series 5 F T F F T T | F T T T F F
+series 6 F T F F T T | F T T T F F
+series 7 F T F F T T | F T T T F F
+series 8 F T T T F F | F T F F T T
+series 9 T F F T F T | T F F T F T
+series 10 F T T T F F | F T F F T T
+series 11 F T F F T T | F T T T F F
+series 12 F T F F T T | F T T T F F
+series 13 F T T T F F | F T F F T T
+series 14 T F F T F T | T F F T F T
+series 15 F T F F T T | F T T T F F
+series 16 F T T T F F | F T F F T T
+series 17 T F F T F T | T F F T F T
+series 18 F T F F T T | F T T T F F
+series 19 F T T T F F | F T F F T T
+series 20 F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+series 21 F T F F T T | F T T T F F
+series 22 T F F T F T | T F F T F T
+series 23 T F F T F T | T F F T F T
+fraction 0 F T F F T T | F T T T F F
+fraction 1 F T F F T T | F T T T F F
+fraction 2 F T F F T T | F T T T F F
+fraction 3 F T F F T T | F T T T F F
+fraction 4 F T T T F F | F T F F T T
+fraction 5 F T F F T T | F T T T F F
+fraction 6 F T F F T T | F T T T F F
+fraction 7 F T T T F F | F T F F T T
+fraction 8 F T F F T T | F T T T F F
+fraction 9 F T F F T T | F T T T F F
+fraction 10 T F F T F T | T F F T F T
+fraction 11 F T T T F F | F T F F T T
+fraction 12 F T F F T T | F T T T F F
+fraction 13 F T F F T T | F T T T F F
+fraction 14 F T F F T T | F T T T F F
+fraction 15 F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+fraction 16 F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+fraction 17 F T F F T T | F T T T F F
+fraction 18 F T F F T T | F T T T F F
+fraction 19 F T T T F F | F T F F T T
+fraction 20 F T T T F F | F T F F T T
+fraction 21 T F F T F T | T F F T F T
+fraction 22 F T T T F F | F T F F T T
+fraction 23 F T F F T T | F T T T F F
+fraction 24 F T T T F F | F T F F T T
+fraction 25 F T TypeError TypeError TypeError TypeError | F T TypeError TypeError TypeError TypeError
+fraction 26 T F F T F T | T F F T F T
+algebraic 0 F T T T F F | F T F F T T
+algebraic 1 F T F F T T | F T T T F F
+algebraic 2 F T F F T T | F T T T F F
+algebraic 3 F T T T F F | F T F F T T
+algebraic 4 F T F F T T | F T T T F F
+algebraic 5 F T T T F F | F T F F T T
+algebraic 6 F T T T F F | F T F F T T
+algebraic 7 F T F F T T | F T T T F F
+algebraic 8 F T T T F F | F T F F T T
+algebraic 9 F T F F T T | F T T T F F
+algebraic 10 F T T T F F | F T F F T T
+algebraic 11 F T F F T T | F T T T F F
+algebraic 12 F T T T F F | F T F F T T
+algebraic 13 T F F T F T | T F F T F T
+algebraic 14 F T F F T T | F T T T F F
