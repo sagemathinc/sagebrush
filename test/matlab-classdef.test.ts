@@ -528,8 +528,11 @@ test("overloaded indexing: a built-in that is loaded late (repelem) refuses such
     assert.equal(r.err, "");
     assert.equal(r.out, lines(no, "     1     1     2     2"), first);
   }
-  // the module loaded before the class
-  const r = run(dir, lines("u = repelem([1 2], 2); s = sparse([1 0 2]);", "a = [R(1) R(2)];", "try, u = repelem(a, 2); disp('no refusal'), catch e, disp(e.message), end", "disp(repelem([1 2], 1, 2))"));
-  assert.equal(r.err, "");
-  assert.equal(r.out, lines(no, "     1     1     2     2"));
+  // (the modules loaded before the class, and handles made before it)
+  for (const first of ["u = repelem([1 2], 2); s = sparse([1 0 2]);", "s = sparse([1 0 2]);", "s = sparse([1 0 2]); g = height([1 2]);", "g = 1;"]) for (const then of ["g = 1;", "g = height([1 2]);", "s = sparse([1 0 2]);"]) {
+    const r = run(dir, lines(`f = @repelem; ${first}`, `a = [R(1) R(2)]; ${then}`, "try, u = repelem(a, 2); disp('no refusal'), catch e, disp(e.message), end", "try, u = f(a, 2); disp('no refusal'), catch e, disp(e.message), end",
+      "try, u = f(R(1), 2); disp('no refusal'), catch e, disp(e.message), end", "disp(repelem([1 2], 1, 2)), disp(f([1 2], 1, 2))"));
+    assert.equal(r.err, "");
+    assert.equal(r.out, lines(no, no, no, "     1     1     2     2", "     1     1     2     2"), `${first} ${then}`);
+  }
 });

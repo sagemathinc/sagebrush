@@ -130,8 +130,8 @@ def guard(cd, mname, ctx=None):
 
 
 # (built-ins that pick an object array's elements one by one; whether MATLAB's do it with the class's subsref isn't known,
-# so they are refused for such a class. reshape, permute, transposes and concatenation index nothing)
-_PICKING = ("repmat", "repelem", "flip", "fliplr", "flipud", "rot90", "circshift", "num2cell")
+# so they are refused for such a class; repelem too, by itself. reshape, permute, transposes and concatenation index nothing)
+_PICKING = ("repmat", "flip", "fliplr", "flipud", "rot90", "circshift", "num2cell")
 _WATCHED = set()
 
 
@@ -224,9 +224,6 @@ def load(name, path, body, function_file):
     _m._CD_GEN[0] += 1
     if "subsref" in cd.indexing:
         for n in _PICKING:
-            m = getattr(_m._B[n].f, "_lazy_module", None)
-            if m:       # a stub: its module puts the real built-in in its place, which is the one to watch
-                __import__(m)
             _watch(_m._B[n])
     return cd.ctor
 
