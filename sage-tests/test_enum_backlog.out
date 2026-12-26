@@ -1,0 +1,94 @@
+([1, 2, 2], 0)
+[2, 2, 1]
+([[2, 2, 1], [2, 1, 2], [1, 2, 2]], [[2, 2, 1], [2, 1, 2], [1, 2, 2]], [1, 2, 2], 'ValueError')
+(False, [10, 11, 7, 6, 9, 8, 2, 1, 0, 5, 4, 3])
+[[2, 2], [2, 1], [1, 2]]
+[(), (1,3,2), (1,2,3), (2,3), (1,3), (1,2)]
+[(), (1,3)(2,4), (1,4)(2,3), (1,2)(3,4), (2,3,4), (1,3,2), (1,4,3), (1,2,4), (2,4,3), (1,3,4), (1,4,2), (1,2,3), (3,4), (1,3,2,4), (1,4,2,3), (1,2), (2,3), (1,3,4,2), (1,4), (1,2,4,3), (2,4), (1,3), (1,4,3,2), (1,2,3,4)]
+[(True, 1, [()], ()), (True, 1, [()], ()), (True, 2, [(), (1,2)], (1,2)), (True, 120, [(), (1,5,4,3,2), (1,2), (1,4,2,5,3), (1,3,5,2,4), (2,5,4,3)], (1,3,4,2,5))]
+[(1,4,2,6,5,3), (1,3,6,4)(2,5), (3,4), (1,6,5,4,2), (1,2)(3,4)]
+[(), (1,2), (1,2,3), (1,2,3,4), (1,2,3,4,5)]
+[(), (), (), (1,2,3), (1,3)(2,4), (1,2,4,3,5), (1,2,3,5)(4,6), (1,2,3,4,6,5,7)]
+(4, [[3, 0], [2, 1], [1, 2], [0, 3]])
+[11, 12]
+([3, 1], [10, 2], 6)
+Finite family {10: 0, 11: 1}
+(Finite family {1: 1}, Finite family {1: 1, 9: 3})
+[False, True, True, True]
+(2, 1, (1, 6))
+EmptySetError
+5
+ValueError
+IndexError
+((1, 6), (0, 5), True)
+(False, True)
+((1, 2), [1, 2])
+NotImplementedError
+(True, False, False)
+IndexError
+EmptySetError
+AttributeError
+Family (6, 2)
+([(1,), (2,), (3,)], [(2,), (3,), (4,)])
+([3, 3, 1], [1, 3, 3])
+([4, 4, 1], [1, 4, 4])
+([5, 5, 1], ([1, 5, 5], 0))
+(([2, 2, 1], 0), ([1, 2, 2], 0), ([1, 2, 2], 0))
+([3, 3, 2], [2, 3, 3])
+TypeError
+ValueError
+TypeError
+ValueError
+ValueError
+ValueError
+ValueError
+UnboundLocalError
+UnboundLocalError
+(9,)
+EmptySetError
+AttributeError
+[0, 0, 1, 2, 3, 4]
+TypeError
+0
+[(1,4)(2,8,7,6,5), (1,3,2,7,5)(4,8,6), (2,4,5,6,8,3,7), (1,8,2,3,6,7), (1,2,4,5,6,8,3,7)]
+(False, 4, 5)
+IndexError
+IndexError
+IndexError
+(([[1, 6, 6], [6, 1, 6], [6, 6, 1]], [0, 1, 2], [6, 6, 1], [1, 6, 6], [6, 6, 1], [1, 6, 6], [6, 6, 1], ([6, 6, 1], 0), ([1, 6, 6], 0), ([6, 6, 1], 0), ([1, 6, 6], 0)), True, 'ValueError', [1, 6, 6], 0, [6, 6, 1], [1, 6, 6], ([1, 6, 6], 0), False)
+(([['a', 'b', 'b'], ['b', 'a', 'b'], ['b', 'b', 'a']], [0, 1, 2], ['b', 'b', 'a'], ['a', 'b', 'b'], ['b', 'b', 'a'], ['a', 'b', 'b'], ['b', 'b', 'a'], (['b', 'b', 'a'], 0), (['a', 'b', 'b'], 0), (['b', 'b', 'a'], 0), (['a', 'b', 'b'], 0)), True, 'ValueError', ['a', 'b', 'b'], 0, ['b', 'b', 'a'], ['a', 'b', 'b'], (['a', 'b', 'b'], 0), False)
+(([[1/2, 2, 2], [2, 1/2, 2], [2, 2, 1/2]], [0, 1, 2], [2, 2, 1/2], [1/2, 2, 2], [2, 2, 1/2], [1/2, 2, 2], [2, 2, 1/2], ([2, 2, 1/2], 0), ([1/2, 2, 2], 0), ([2, 2, 1/2], 0), ([1/2, 2, 2], 0)), True, 'ValueError', [1/2, 2, 2], 0, [2, 2, 1/2], [1/2, 2, 2], ([1/2, 2, 2], 0), False)
+ValueError
+[1, 6, 6]
+[6, 6, 1]
+TypeError
+TypeError
+TypeError
+TypeError
+ValueError
+TypeError
+(([1, 7, 7],), [1, 7, 7], ([1, 7, 7],))
+(None,)
+UnboundLocalError
+(True, Finite family {8: 0, 9: 1}, 7)
+([10, 20], 20)
+((2, (1,), (9,)), [(9,), (1,), (9,)], 3, (9,))
+([{}, {1}, {2}, {3}, {1, 2}, {1, 3}, {2, 3}, {1, 2, 3}], {1, 2, 3})
+IndexError
+ValueError
+IndexError
+[1, 2]
+AttributeError
+AttributeError
+True
+((True, True, True, 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'), (True, True, True), True, True, (True, True, True, 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'))
+(('TypeError', True, 'TypeError', 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'), (True, True, True), True, True, ('TypeError', True, 'TypeError', 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'))
+((True, True, True, 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'), (True, True, True), True, True, (True, True, True, 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'))
+((True, True, True, 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'), (True, True, True), True, True, (True, True, True, 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'))
+((True, True, True, 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'), (True, True, True), True, True, (True, True, True, 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'IndexError'))
+([2, 1, 0], [[1, 2, 2], [2, 1, 2], [2, 2, 1]], [1, 2, 2], [2, 2, 1], [2, 2, 1], [1, 2, 2], [1, 2, 2], [2, 2, 1], ([1, 2, 2], 0), ([2, 2, 1], 1), ([2, 2, 1], 0), ([1, 2, 2], 1), [4, 5, 2, 3, 0, 1])
+([0, 1, 2], [[2, 2], [2, 1], [1, 2]], [2, 2], [1, 2], [2, 2], [1, 2], [2, 2], [2, 2], ([2, 2], 0), ([1, 2], 1), ([2, 2], 0), ([1, 2], 1), [0, 1, 2, 3, 4, 5])
+([0, 1, 2], [[2, 2, 1], [2, 1, 2], [1, 2, 2]], [2, 2, 1], [1, 2, 2], [2, 2, 1], [1, 2, 2], [2, 2, 1], [2, 2, 1], ([2, 2, 1], 0), ([1, 2, 2], 1), ([2, 2, 1], 0), ([1, 2, 2], 1), [0, 1, 2, 3, 4, 5])
+[([], [], 'IndexError', [], 'ValueError', 'ValueError'), ([], 'ValueError', 'ValueError', [], 'ValueError', 'ValueError'), ((0, []), (1, []), 'IndexError', (0, []), 'IndexError', 'IndexError')]
+[('UnboundLocalError', 'IndexError', 'IndexError', 'UnboundLocalError', 'ValueError', 'UnboundLocalError'), ('UnboundLocalError', 'ValueError', 'ValueError', 'UnboundLocalError', 'ValueError', 'UnboundLocalError'), ('ZeroDivisionError', 'IndexError', 'IndexError', 'ZeroDivisionError', 'IndexError', 'ZeroDivisionError')]
+[([3, 3, 3], [3, 3, 3], 'IndexError', [3, 3, 3], 'ValueError', 'ValueError'), ([3, 3, 3], 'ValueError', 'ValueError', [3, 3, 3], 'ValueError', 'ValueError'), ((0, [3, 3, 3]), (1, [3, 3, 3]), 'IndexError', (0, [3, 3, 3]), 'IndexError', 'IndexError')]
