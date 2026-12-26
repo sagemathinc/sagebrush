@@ -885,6 +885,8 @@ class _TowerPolynomial:
         return self.quo_rem(other)[0]
 
     def __truediv__(self, other):
+        if _over_series(self, other):
+            return NotImplemented
         if _is_series(other):
             import _sage_series_poly
             if not _sage_series_poly.meets(self, other):

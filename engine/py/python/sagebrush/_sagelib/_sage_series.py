@@ -614,7 +614,17 @@ def _defers(s, o):
     if type(f).__name__ not in ("_TowerPolynomial", "_SeriesPolynomial") or f._ring._symbolic:
         return False
     B = s._R._base
+    if type(o).__name__ == "_TowerPolynomial" and (_series_base(B) or f._ring._field and f._ring._name == s._R._name
+                                                   or type(B).__name__ == "_TowerRing" and _levels(B) == _levels(f._ring)):
+        # (y of k[x][y] beside a series in y over k[[x]], y/x beside one in y over k[x] or one over k[x][y]: a ring of
+        # series holds both)
+        return False
     return f._ring is not B and not _same_ring(o.parent(), B)
+
+
+def _levels(T):
+    """The variables of the ring T of polynomials in two levels, the inner ones first."""
+    return [*map(str, T._inner.variable_names()), T._name]
 
 
 def _is_symbolic(o):
@@ -3130,7 +3140,7 @@ class Series:
         f = self._over_quotient(o)
         if f is not None:
             return f == f._R([o])
-        if type(o).__name__ in ("_TowerPolynomial", "_SeriesPolynomial"):
+        if _defers(self, o):
             return o.__eq__(self)
         try:
             T = self._residue_target(o)
@@ -4250,8 +4260,11 @@ def _beside_vector(name, f):
             return _series_multiple(o, self, name == "__mul__")
         if kind in ("Vector", "SeriesVector", "FFVector"):
             return NotImplemented
-        if name in ("__add__", "__sub__", "__mul__", "__truediv__") and t is not Series and _defers(self, o):
-            return NotImplemented
+        if (op == "==" or not reflected) and t is not Series and _defers(self, o):
+            if op != "==":
+                return NotImplemented
+            r = o.__eq__(self)
+            return r if r is NotImplemented or name == "__eq__" else not r
         # fractions of polynomials beside a series, or in its coefficients: the common ring decides
         import _sage_common_ring
         if name == "__truediv__" and (_polynomial(o) or kind == "_TowerPolynomial") and not _integral_domain(_numbers_under(o.parent())):

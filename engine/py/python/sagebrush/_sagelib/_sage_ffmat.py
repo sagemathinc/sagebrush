@@ -57,6 +57,14 @@ def _double_field(base):
     return not callable(prec) or int(prec()) <= 53
 
 
+def _mpfr_field(base):
+    """RealField(p) or ComplexField(p), RR and CC among them: _sage_realmat's."""
+    return getattr(base, "_numeric", False) and type(base).__name__ in ("_RealField", "RealField_", "ComplexField_")
+
+
+_EIGEN = frozenset(["eigenvalues", "eigenvectors_right", "eigenvectors_left", "right_eigenvectors", "left_eigenvectors"])
+
+
 def _mp_field(base):
     """A numerical field of more than 53 bits (RealField(p), ComplexField(p))."""
     return getattr(base, "_numeric", False) and not _double_field(base)
@@ -74,87 +82,6 @@ def _numpy_solve_field(base):
     numpy's quotients rounded to nearest, so RealField(53, rnd='RNDU')'s
     solution of 3 x = 1 was below 1/3."""
     return _double_field(base) and not _directed(base)
-
-
-def _mp_solve_field(base):
-    """Whether det, inverse and solve_right try the multiprecision core first."""
-    return _mp_field(base) or _directed(base)
-
-
-def _real_numeric(base):
-    import _sage_real
-    return isinstance(base, _sage_real.RealField_)
-
-
-# (a RealField(p) determinant is the multiprecision core's, correctly
-# rounded; one the core finds numerically singular is Sage's own arithmetic
-# up to this size, O(n^4) (Sage's at every size: 1.4 s at 24 x 24, 8.5 s at
-# 40 x 40 in the CLI), and past it the exact determinant of the entries,
-# rounded once to the field: the 13 x 13 cycle with corner 2^-100 over
-# RealField(64) is 2^-100 there, as in Sage, where the core's 0 was wrong)
-_DET_DF_MAX = 24
-
-
-def _det_exact_real(a, R):
-    """The determinant of the square rows a over RealField(p): that of their
-    exact values (each entry a dyadic rational), rounded once to R.  Sage's
-    division-free arithmetic gives the same where it is accurate; where it
-    is not (a large singular matrix), this is the exact value
-    (sage-tests/test_numeric_lu_solve.deviations.md)."""
-    sa = _sa()
-    return R(sa.matrix(sa.QQ, [[x.exact_rational() for x in r] for r in a]).det())
-
-
-def _det_sage_real(a, R):
-    """The determinant of the square rows a over RealField(p) as Sage's
-    arithmetic gives it, rounding for rounding: the cofactor formula to 3 x 3
-    (down the first column for 3 x 3), else (-1)^n times the constant term of
-    the division-free characteristic polynomial.  A singular integer matrix
-    is exactly 0 (-0 for some n), as in Sage: [[41, 41], [41, 41]] over
-    RealField(64) is 0, where an elimination left 41/2^58."""
-    n = len(a)
-    if n == 0:
-        return R.one()
-    if n == 1:
-        return a[0][0]
-    if n == 2:
-        return a[0][0] * a[1][1] - a[0][1] * a[1][0]
-    if n == 3:
-        return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
-                - a[1][0] * (a[0][1] * a[2][2] - a[0][2] * a[2][1])
-                + a[2][0] * (a[0][1] * a[1][2] - a[0][2] * a[1][1]))
-    zero = R.zero()
-    F = [zero] * n
-    v = [[zero] * n for _ in range(n)]
-    A = [zero] * n
-    F[0] = -a[0][0]
-    for t in range(1, n):
-        for i in range(t + 1):
-            v[0][i] = a[i][t]
-        A[0] = a[t][t]
-        for p in range(1, t):
-            for i in range(t + 1):
-                s = zero
-                for j in range(t + 1):
-                    s = s + a[i][j] * v[p - 1][j]
-                v[p][i] = s
-            A[p] = v[p][t]
-        s = zero
-        for j in range(t + 1):
-            s = s + a[t][j] * v[t - 1][j]
-        A[t] = s
-        for p in range(t + 1):
-            s = F[p]
-            for k in range(p):
-                s = s - A[k] * F[p - k - 1]
-            F[p] = s - A[p]
-    return -F[n - 1] if n % 2 else F[n - 1]
-
-
-def _mp(M, op, *a):
-    # (RealField(p), p > 53: the multiprecision core, _sage_mpmat; None where it doesn't answer)
-    import _sage_mpmat
-    return getattr(_sage_mpmat, op)(M, *a)
 
 
 def _field(base):
@@ -3747,6 +3674,11 @@ class FFMatrix:
             return True
         # numerical matrices (RDF, CDF, RR, CC): eigenvalues, SVD, ... by numpy
         base = object.__getattribute__(self, "_base")
+        if name in _EIGEN and _mpfr_field(base) and _load_more():
+            return getattr(self, name)
+        if name in ("eigenmatrix_right", "eigenmatrix_left") and _mpfr_field(base):
+            import _sage_eigen
+            return lambda other=None: _sage_eigen.eigenmatrix(self, name[12:], other)
         if getattr(base, "_numeric", False):
             import _sage_rdf
             f = _sage_rdf.NUMERIC.get(name)
@@ -3789,22 +3721,14 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 2], [3, 4]]).det()
             5
         """
+        if _mpfr_field(self._base):
+            import _sage_realmat
+            return _sage_realmat.determinant(self)
         if _numpy_solve_field(self._base):
             import _sage_rdf
             return _sage_rdf._det(self)
         if not self.is_square():
             raise ValueError("self must be a square matrix")
-        d = _mp(self, "det") if _mp_solve_field(self._base) else None
-        if d is not None:
-            if not d and _real_numeric(self._base):
-                # (numerically singular to the core: Sage's own arithmetic,
-                # which calls [[41, 41], [41, 41]] over RealField(64) 0 and
-                # [[2^-110, 1], [2^-80, 2^-80]] -2^-80; past _DET_DF_MAX the
-                # exact determinant, never the core's tolerance 0)
-                if self.nrows() <= _DET_DF_MAX:
-                    return _det_sage_real(self._rows, self._base)
-                return _det_exact_real(self._rows, self._base)
-            return d
         if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
             return _ff._elt(self._base, _det_mod(self._rows, self._base._n))
         res = _echelon_packed(self, False) if _packed_words(self) is not None else None
@@ -3843,16 +3767,16 @@ class FFMatrix:
             [5 1]
             [5 3]
         """
+        if _mpfr_field(self._base):
+            import _sage_realmat
+            return _sage_realmat.inverse(self)
         n = self.nrows()
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
         if _numpy_solve_field(self._base):
             import _sage_rdf
             return _sage_rdf._inverse(self)
-        _admit_size(self._base, n, n, 3)
-        x = _mp(self, "inverse") if _mp_solve_field(self._base) else None
-        if x is not None:
-            return x  # ([self | I] and its echelon form, n x 2n)
+        _admit_size(self._base, n, n, 3)  # ([self | I] and its echelon form, n x 2n)
         one, zero = self._base.one(), self._base.zero()
         base = self._base
         if isinstance(base, _ff.IntegerModRing_) and not _field(base):
@@ -4065,6 +3989,11 @@ class FFMatrix:
             sage: matrix(GF(5), [[1], [1]]).solve_right(vector(GF(5), [1, 2]), check=False)
             (1)
         """
+        if _mpfr_field(self._base):
+            import _sage_realmat
+            x = _sage_realmat.solve_right(self, b, check)
+            if x is not None:
+                return x
         from _sage_matrix import Matrix
         p = self._solve_meet(b)
         if p is not None:
@@ -4105,9 +4034,6 @@ class FFMatrix:
         if _numpy_solve_field(self._base) and self.is_square():
             import _sage_rdf
             return _sage_rdf._solve_right(self, b)
-        x = _mp(self, "solve_right", b) if _mp_solve_field(self._base) and self.is_square() else None
-        if x is not None:
-            return x
         if isinstance(b, FFMatrix):
             _admit_size(self._base, self._ncols, b.ncols())
             n, k = self._ncols, b.ncols()
