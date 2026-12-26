@@ -206,6 +206,11 @@
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
  },
+ "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes(_normalized(ax.position(), _m._text(ax.props[\"Units\"]).lower(), fig)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "an axes' position in the figure, not a resource limit"
+ },
  "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes(_tile_position(ax.parent, ax.grid)) #0": {
   "class": "none",
   "owner": "MATLAB front end",

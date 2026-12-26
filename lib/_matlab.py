@@ -4479,7 +4479,7 @@ def _asg(cur, path, i, v):
         else:
             inner = cur.mget(arg)
             nv = _asg(inner, path, i + 1, v)
-            if nv is not inner:
+            if nv is not inner or getattr(cur, "sets_parts", False):
                 cur.mset(arg, nv)
         return cur
     if kind == "f" and type(cur) is HandleArr:

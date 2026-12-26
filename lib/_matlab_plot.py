@@ -305,6 +305,8 @@ def _invalidate(o):
         _invalidate(c)
     if isinstance(o, Figure) and isinstance(o.__dict__.get("suptitle"), GObj):
         _invalidate(o.suptitle)
+    if isinstance(o, Figure) and o.__dict__.get("annotations"):
+        _invalidate(o.annotations)
     # (an axes' title, subtitle and labels are its own, not among its children: deleted with it, Codex final round on
     # #8833)
     for name in ("title", "subtitle", "xlabel", "ylabel", "zlabel"):
@@ -2113,6 +2115,8 @@ def clf_(nargout, args):
     f.current_axes = None
     if f.__dict__.get("suptitle") is not None:
         f.suptitle.delete()
+    if f.__dict__.get("annotations"):
+        f.annotations.delete()
     f.__dict__.pop("color_order", None)
     f.__dict__.pop("line_styles", None)
     if args:
@@ -4893,14 +4897,24 @@ def _mpl_marker(m):
     return _MARKERS.get(m, m if m not in ("none", "") else None)
 
 
+def _annotated(fig):
+    """whether the figure has annotations (lib/_matlab_fn/graphics_annotation.py)"""
+    pane = fig.__dict__.get("annotations")
+    return bool(pane and pane.children)
+
+
 def render(fig):
     """fig as a matplotlib (shim) Figure"""
     import matplotlib.pyplot as plt
     pos = _vec(fig.props["Position"])
     mfig = plt.Figure(figsize=(pos[2] / 100, pos[3] / 100))
     top = _top_title(fig)
+    # (annotations are placed by the axes' Position: the axes are drawn just there)
+    placed = _annotated(fig)
     for ax in fig.axes():
-        if ax.in_tiles() and not getattr(ax, "manual_pos", None) and not _is_loose(ax.parent):
+        if placed:
+            max_ = mfig.add_axes(_normalized(ax.position(), _m._text(ax.props["Units"]).lower(), fig))
+        elif ax.in_tiles() and not getattr(ax, "manual_pos", None) and not _is_loose(ax.parent):
             max_ = mfig.add_axes(_tile_position(ax.parent, ax.grid))
         elif ax.grid is not None and not getattr(ax, "manual_pos", None):
             m, n, ps = ax.grid
@@ -6079,7 +6093,18 @@ def figure_svg(fig, mfig=None):
     tag, style = svg[i:j], "color:%s;--sb-legend-bg:#ffffff" % _INK
     tag = tag.replace(' style="', ' style="%s;' % style, 1) if ' style="' in tag else tag + ' style="%s"' % style
     rect = '<rect width="100%%" height="100%%" fill="%s"/>' % _hex(bg) if bg is not None else ""
-    return svg[:i] + tag + ">" + rect + svg[j + 1:]
+    body = svg[j + 1:]
+    if _annotated(fig):
+        from _matlab_fn.graphics_annotation import overlay
+        k = body.rindex("</svg>")
+        if not fig.axes():
+            # (no axes: not the empty ones a figure without any is drawn with)
+            import re
+            said = "Plot: annotations (%d)" % len(fig.annotations.children)
+            tag = re.sub(r' aria-label="[^"]*"', ' aria-label="%s"' % said, tag)
+            body, k = "<title>%s</title></svg>" % said, len(said) + 15
+        body = body[:k] + '<g class="sb-annotations">' + overlay(fig) + "</g>" + body[k:]
+    return svg[:i] + tag + ">" + rect + body
 
 
 # a scene of more vertices than this is shown as its SVG only (the interactive
@@ -6341,7 +6366,7 @@ def figure_scene(fig):
     figure has other axes, or something the viewer does not show (patches,
     legends, ...): then only the SVG is shown."""
     axes = fig.axes()
-    if len(axes) != 1 or not axes[0].is3d() or _top_title(fig) is not None:
+    if len(axes) != 1 or not axes[0].is3d() or _top_title(fig) is not None or _annotated(fig):
         return None
     ax = axes[0]
     if getattr(ax, "legend", None) is not None and _m._text(ax.legend.props.get("Visible", _m.Char("on"))) == "on":
@@ -6526,7 +6551,7 @@ def flush(animated=True):
         last, f.dirty = f.dirty, False
         if _m._text(f.props["Visible"]) == "off":
             continue
-        if last is True and not any(a.children or _text_value(a.title.props["String"]) for a in f.axes()):
+        if last is True and not any(a.children or _text_value(a.title.props["String"]) for a in f.axes()) and not _annotated(f):
             continue
         if _m._latex[0]:
             # (a LaTeX run: the figure isn't drawn, and its item's output says so)
