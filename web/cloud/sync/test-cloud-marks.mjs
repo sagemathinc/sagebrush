@@ -47,7 +47,8 @@ const PLANTS = [
   ["…or once one is found to have landed", "await this.stamp(landed.sent, were);", "", 1],
   ["…or are changed again by a commit already told", " && was.mark.v !== sent.snapshot", "", 1],
   ["a mark goes on standing for what the volume has changed", "await this.outdated(marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop));", "", 1],
-  ["…or for one it took away, moved here since the sync looked", "marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks", "marks", 1],
+  // (either of the two is enough by itself)
+  ["…or for one it took away, moved here since the sync looked", "marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop)", "marks, agreed", 1],
   ["…or for what was deleted here as the volume let go of it", "if (back.size)", "if (false)", 1],
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
   ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
