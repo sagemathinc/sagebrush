@@ -833,9 +833,9 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
 {
   // (a Worker's socket doesn't say what waits, so there what's unproven is what's limited; the portable server's does)
   const says = "answer" in mf, MiB = 2 ** 20, READS = { reads: 1 }, isMark = (t) => typeof t === "string" && t.startsWith('{"t":"mark"');
-  const open = async (limits, client, host) => {
-    const s = newSigner(), h = await register(s, tokA.token), headers = { "x-test-limits": JSON.stringify({ pipeOpenBurst: 100, ...limits }) };
-    const pipe = async (cl = client, ho = host) => { const c = await connect(h.id, { cookie: ca, headers, more: cl }); return { c: c.leg, a: (await accept(s, h.id, (await h.L.json())?.pipe, { more: ho })).leg }; };
+  const open = async (limits, client, host, token = tokA.token, cookie = ca) => {
+    const s = newSigner(), h = await register(s, token), headers = { "x-test-limits": JSON.stringify({ pipeOpenBurst: 100, ...limits }) };
+    const pipe = async (cl = client, ho = host) => { const c = await connect(h.id, { cookie, headers, more: cl }); return { c: c.leg, a: (await accept(s, h.id, (await h.L.json())?.pipe, { more: ho })).leg }; };
     return { s, h, pipe, ...(await pipe()) };
   };
   /** what a leg gets: its bytes counted, its texts kept, its marks answered or not */
@@ -907,7 +907,7 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       const late = async (l) => { let n = 0; for (let m; (m = await l.next(8000)) !== null && m !== "end"; ) { if (typeof m !== "string") n += m.length; else if (isMark(m)) setTimeout(() => l.send(m), 400); } return n; };
       const run = async (x, i) => {
         const got = late(x.c); let sent = 0, read = 0, max = 0;
-        while (sent < 2 * MiB) { while (sent < 2 * MiB && sent - read < max) { x.a.send(new Uint8Array(60_000)); sent += 60_000; } if (sent < 2 * MiB) do { const m = await x.a.json(8000); if (m?.t !== "read") return [sent, m, x.a.closed]; read = m.n; max = m.max; if (i === 0) maxes.push(max); } while (x.a.got.length); }
+        while (sent < 2 * MiB) { while (sent < 2 * MiB && sent - read < max) { x.a.send(new Uint8Array(60_000)); sent += 60_000; } if (sent < 2 * MiB) do { const t = await x.a.next(8000); if (isMark(t)) { x.a.send(t); continue; } const m = t && JSON.parse(t); if (m?.t !== "read") return [sent, m, x.a.closed]; read = m.n; max = m.max; if (i === 0) maxes.push(max); } while (x.a.got.length); }
         x.a.send("end");
         const n = await got; return n === sent ? null : [sent, n, x.a.closed];
       };
@@ -940,26 +940,50 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
     says ? null : (async () => {
       // (what closed connections still hold: a peer that neither reads nor goes keeps it. Here all of them do read, but the
       // relay can't know)
-      const p = await open({ closedBytesPerId: MiB, quietMs: 60_000 }, READS, {}), q = await p.pipe({}, {}), u = await p.pipe();
+      // (the other account: nothing else here is metered to it meanwhile)
+      const p = await open({ closedBytesPerId: MiB, quietMs: 60_000 }, READS, {}, tokB.token, cb), q = await p.pipe({}, {}), u = await p.pipe();
       reader(p.c, false); reader(u.c, false);
-      const day = async () => (await db.prepare("SELECT SUM(bytes_down) AS n FROM relay_usage WHERE account_id = ?1").bind(A).first()).n ?? 0;
-      fill(u.a, MiB / 2); await sleep(200); u.a.close(); await u.c.closedWith();
+      const day = async () => (await db.prepare("SELECT SUM(bytes_down) AS n FROM relay_usage WHERE account_id = ?1").bind(B).first()).n ?? 0;
+      const before = await day(), n0 = fill(u.a, MiB / 2); await sleep(200); u.a.close(); await u.c.closedWith();
       await sleep(200);
       ok(p.h.L.closed === null && q.c.closed === null, "a pipe ends with a little unproven: nothing else happens");
       q.a.send(new Uint8Array(12_345)); await q.c.next();
-      const waiting = (await connect(p.h.id, { cookie: ca })).leg; await p.h.L.json(); waiting.send(new Uint8Array(9)); await sleep(100);
-      const before = await day();
-      fill(p.a, 1.5 * MiB); await sleep(300); p.a.close();
+      const waiting = (await connect(p.h.id, { cookie: cb })).leg; await p.h.L.json(); waiting.send(new Uint8Array(9)); await sleep(100);
+      const n = fill(p.a, 1.5 * MiB); await sleep(300); p.a.close();
       const ended = await Promise.all([p.h.L, q.a, q.c, waiting].map((l) => l.closedWith(5000)));
       ok(ended.every((x) => x !== null), "with too much: every connection of this host ends", ended);
-      ok((await day()) - before >= 1.5 * MiB + 12_345, "…its usage is written, that of the pipes still open too", (await day()) - before);
+      ok((await day()) - before === n0 + n + 12_345, "…its usage is written, that of the pipes still open too", [before, await day(), n0, n]);
       ok((await (await site(`/__held?host=${p.h.id}`)).text()) === "0", "…and what was held for a pipe not taken is gone");
-      const h2 = await register(p.s, tokA.token), soon = await connect(p.h.id, { cookie: ca });
+      const h2 = await register(p.s, tokB.token), soon = await connect(p.h.id, { cookie: cb });
       ok(h2.okMsg?.t === "ok" && (await soon.leg.closedWith()) === 4430, "the host is back at once; a pipe within a second of it is refused, 4430", [h2.okMsg, soon.leg.closed]);
       await sleep(1100);
-      const c3 = (await connect(p.h.id, { cookie: ca })).leg, a3 = (await accept(p.s, p.h.id, (await h2.L.json())?.pipe)).leg;
+      const c3 = (await connect(p.h.id, { cookie: cb })).leg, a3 = (await accept(p.s, p.h.id, (await h2.L.json())?.pipe)).leg;
       c3.send("hi"); ok((await a3.next()) === "hi", "…and after it, opened");
       h2.L.close();
+    })(),
+    (async () => {
+      // (two pipes have half the total between them; one that comes after gets the least until their senders have answered
+      // that they know their smaller windows: till then more may be on its way)
+      const total = 4 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total, windowBytes: total / 8, leastWindowBytes: 4096, quietMs: 200 }, READS, READS), q = await p.pipe();
+      const legs = [p.c, p.a, q.c, q.a], word = async (l) => { let m; do m = await l.next(); while (m !== null && !(typeof m === "string" && m.startsWith('{"t":"read"'))); return m && JSON.parse(m); };
+      const firsts = await Promise.all(legs.map(word)), r = await p.pipe(), f = await word(r.a);
+      ok(firsts.every((m) => m?.max === total / 8) && f?.max === 4096, "a pipe opens while the others may still send under their larger windows: it gets the least", [firsts, f]);
+      const marks = await Promise.all(legs.map(async (l) => { const w = await word(l); return [w?.max, await l.next()]; }));
+      ok(marks.every(([max, m]) => max === Math.floor(total / 12) && isMark(m)), "…each of them is told its share, then gets a mark", marks);
+      legs.forEach((l, i) => l.send(marks[i][1])); await sleep(200);
+      r.a.send(new Uint8Array(4096)); r.a.send(new Uint8Array(20_000)); reader(r.c, true);
+      const g = await word(r.a);
+      ok(g?.max === Math.floor(total / 12), "…and once they have answered, the new one gets its share too", g);
+      ok(legs.every((l) => l.closed === null) && (await p.c.next(200)) === null, "…their answers go to nobody else", legs.map((l) => l.closed));
+      p.h.L.close();
+    })(),
+    says ? null : (async () => {
+      // (the alarm has run once, and is set for a reader with much unanswered: the little one is asked about in its own time all the same)
+      const p = await open({ stalledMs: 12_000, quietMs: 300 }, READS, {}), q = await p.pipe();
+      fill(p.a, 1.2 * MiB); await sleep(700); q.a.send(new Uint8Array(20_000));
+      const t0 = Date.now(); await q.c.next(); const m = await q.c.next(8000);
+      ok(isMark(m) && Date.now() - t0 < 1800, "a little on one pipe while another's reader is being watched: asked about in quietMs, not when that one is looked at", [m, Date.now() - t0]);
+      p.h.L.close();
     })(),
     says ? null : (async () => {
       // (over it by one frame, far less than a mark's worth)

@@ -3,7 +3,7 @@
 // reader that answers isn't given up, one that doesn't answer is; and many pipes at once share what the relay holds.
 // ci: checks.1 order=94 runner=bun
 import { DEFAULTS } from "../src/defaults.ts";
-import { answered, ask, dueAt, share, told, windowOf } from "../src/relay/marks.ts";
+import { answered, ask, dueAt, settled, share, told, windowOf } from "../src/relay/marks.ts";
 import { startRelay } from "../src/relay/relay.ts";
 import { acceptText, idOf } from "../src/relay/wire.ts";
 import { check, until } from "./kit.mjs";
@@ -28,17 +28,51 @@ const D = DEFAULTS.relay, MiB = 2 ** 20, READS = { reads: 1 };
 }
 {
   // (a total of 1600: 800 to give out)
-  const L = { windowBytes: 200, leastWindowBytes: 10, markBytes: 100, stalledBytes: 200, stalledMs: 1000, slowestBytesPerS: 100 }, way = (max, sent = 0, read = 0) => ({ f: told({ read }, max, 0), sent }), W = (others, pipes) => windowOf(others, pipes, 1600, L, 0);
+  const L = { windowBytes: 200, leastWindowBytes: 10, markBytes: 100, stalledBytes: 200, stalledMs: 1000, slowestBytesPerS: 100 }, way = (max, sent = 0, read = 0) => ({ f: told({ read }, max).flow, sent }), W = (others, pipes) => windowOf(others, pipes, 1600, L);
   ok(W([], 1) === 200 && W([way(200)], 2) === 200 && share(4, 1600, L) === 100 && share(1000, 1600, L) === 10, "few pipes: the whole window; more: a share each; never less than the least");
   ok(W([way(200), way(200), way(200), way(150)], 2) === 50 && W([way(400), way(400)], 2) === 10, "no more than the others leave, whether they've used it or not");
   ok(W([{ f: { read: 100 }, sent: 850 }], 1) === 50, "a reader whose sender keeps to no window counts with what it hasn't read");
-  const at = (f, t) => windowOf([{ f, sent: 0 }], 1, 1600, { ...L, windowBytes: 1e9 }, t);
-  ok(at(told({ read: 0 }, 790, 0), 0) === 10 && at(told(told({ read: 0 }, 790, 0), 500, 1000), 5000) === 10 && at(told(told({ read: 0 }, 790, 0), 500, 1000), 11_001) === 300, "a smaller window: the larger one counts for a while still, as what was sent under it is on its way; then no more");
-  const small = told({ read: 1000 }, 60, 0);
+  const left = (f) => windowOf([{ f, sent: 0 }], 1, 1600, { ...L, windowBytes: 1e9 });
+  const big = told({ read: 0 }, 790), less = told(big.flow, 500), least = told(less.flow, 400), more = told(least.flow, 450);
+  ok(big.texts.length === 1 && less.texts.length === 2 && least.texts.length === 2 && more.texts.length === 1, "a mark follows each word that takes some back, and only those", [big, less, least, more].map((k) => k.texts));
+  ok([big, less, least, more].every((k) => left(k.flow) === 10), "a smaller window: the larger one counts still, however often it changes, as what was sent under it is on its way");
+  ok(settled(more.flow, less.texts[1]) === null && left(settled(more.flow, least.texts[1])) === 350, "…until its sender answers the newest of those marks");
+  ok(told(less.flow, 790).flow.was === undefined && settled(big.flow, less.texts[1]) === null, "as large as it was: nothing to wait for");
+  const small = told({ read: 1000 }, 60).flow;
   ok(ask(small, 1029, L, 0) === null && ask(small, 1030, L, 0)?.flow.may === 1060, "a small window: a mark at half of it, so a sender that waits always has one on its way");
   const k = ask(small, 1060, L, 0);
   ok(dueAt(k.flow, 1059, L) === null && dueAt(k.flow, 1060, L) === 1600, "a sender that waits: its reader is given up, however little is unproven");
   ok(ask({ read: 0 }, 16_384, { ...L, markBytes: 1e9 }, 0, true) && !ask({ read: 0 }, 16_383, { ...L, markBytes: 1e9 }, 0, true), "a quiet pipe is asked about less, but not about very little");
+}
+{
+  // (senders that keep to what they're told, on lines where anything may take any time, but keeps its order; readers that
+  // answer when they get to it; pipes that open whenever. Whatever happens, no more is unproven than the total)
+  const total = D.unprovenBytesPerId, seeds = 60; let most = 0, moved = 0, shrank = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    let x = seed * 2654435761 >>> 0; const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
+    const ways = [], lazy = rnd(4), others = (w) => ways.filter((v) => v !== w);
+    const tell = (w, max) => { const k = told(w.f, max); w.f = k.flow; w.down.push(...k.texts); shrank += k.texts.length - 1; };
+    const mark = (w) => { const k = ask(w.f, w.sent, D); if (k) { w.f = k.flow; w.out.push(k.text); } };
+    for (let step = 0; step < 6000; step++) {
+      if (ways.length < 2 * D.pipesPerId && rnd(60) === 0) {
+        const mine = [0, 1].map(() => ({ f: { read: 0 }, sent: 0, up: [], down: [], out: [], s: { sent: 0, to: 0 } }));
+        ways.push(...mine); const pipes = ways.length / 2, each = share(pipes, total, D);
+        for (const w of ways) if (!mine.includes(w) && w.f.may - w.f.read > each) { tell(w, each); mark(w); }
+        for (const w of mine) tell(w, windowOf(others(w), pipes, total, D));
+      }
+      if (!ways.length) continue;
+      const w = ways[rnd(ways.length)], what = rnd(lazy ? 8 : 4), n = 1 + rnd(12);
+      // (the sender: it gets a word or a mark, or sends)
+      if (what === 0) for (let i = 0; i < n && w.down.length; i++) { const m = JSON.parse(w.down[0]); if (m.t === "read") w.s.to = m.n + m.max; else w.up.push(w.down[0]); w.down.shift(); }
+      else if (what === 1 || what > 4) for (let i = 0; i < 3 * n && w.s.sent < w.s.to; i++) { const b = rnd(8) ? D.maxFrame : 1 + rnd(D.maxFrame); w.s.sent += b; w.up.push(b); }
+      // (the relay gets it)
+      else if (what === 2) for (let i = 0; i < 3 * n && w.up.length; i++) { const m = w.up.shift(); if (typeof m === "string") w.f = settled(w.f, m) ?? w.f; else { w.sent += m; moved += m; mark(w); } }
+      // (the reader's answer)
+      else if (w.out.length) { const f = answered(w.f, w.out.shift()); w.f = f; tell(w, windowOf(others(w), ways.length / 2, total, D)); mark(w); }
+      most = Math.max(most, ways.reduce((t, v) => t + v.sent - v.f.read, 0));
+    }
+  }
+  ok(most <= total && most > total / 4 && shrank > 1000 && moved > 100 * total, "whatever takes long, and however pipes open: senders that keep to their windows never pass the total", { most, total, shrank, moved });
 }
 ok((D.leastWindowBytes + D.maxFrame) * 2 * D.pipesPerId <= D.unprovenBytesPerId / 2 && D.unprovenBytesPerId <= D.bufferedBytesPerId, "half the total has room for the least window and a frame each way of all the pipes there may be");
 ok(D.markBytes < D.stalledBytes && D.markBytes + 65_535 < D.windowBytes, "a sender at its window always has a mark on its way");
@@ -61,7 +95,8 @@ async function paced(hs, bytes) {
   let sent = 0, read = 0, max = 0, most = 0;
   while (sent < bytes || read < bytes - D.markBytes) {
     while (max && sent < bytes && sent - read < max) { hs.send(new Uint8Array(60_000)); sent += 60_000; most = Math.max(most, sent - read); }
-    const m = await hs.json(20_000);
+    const text = await hs.next(20_000), m = typeof text === "string" ? JSON.parse(text) : null;
+    if (m?.t === "mark") { hs.send(text); continue; }
     if (m?.t !== "read") return { sent, read, most, got: m, close: hs.closeInfo };
     read = m.n; max = m.max;
   }
@@ -145,6 +180,22 @@ await Promise.all([
     ok(await until(() => p.c.gone, 15_000) && p.c.bytes === n && p.c.code === 4001, `the same with a very slow reader, ${side === "slow" ? "a client" : "a host"}`, [p.c.bytes, n, p.c.code]);
     H.h.c.close();
   }),
+  (async () => {
+    // (two pipes have half the total between them; one that comes after gets the least until their senders have answered
+    // that they know their smaller windows)
+    const total = 4 * MiB, H = await hostAt(relay({ bufferedBytesPerId: total, windowBytes: total / 8, leastWindowBytes: 4096 })), p = await H.pipe(READS, READS), q = await H.pipe(READS, READS);
+    const legs = [p.c, p.hs, q.c, q.hs], word = async (l) => { let m; do m = await l.next(); while (m && !(typeof m === "string" && m.startsWith('{"t":"read"'))); return m && JSON.parse(m); };
+    const firsts = await Promise.all(legs.map(word)), r = await H.pipe(READS, READS), f = await word(r.hs);
+    ok(firsts.every((m) => m?.max === total / 8) && f?.max === 4096, "a pipe opens while the others may still send under their larger windows: it gets the least", [firsts, f]);
+    const marks = await Promise.all(legs.map(async (l) => [(await word(l))?.max, await l.next()]));
+    ok(marks.every(([max, m]) => max === Math.floor(total / 12) && isMark(m)), "…each of them is told its share, then gets a mark", marks);
+    legs.forEach((l, i) => l.send(marks[i][1])); await sleep(200);
+    r.hs.send(new Uint8Array(4096)); r.hs.send(new Uint8Array(20_000));
+    let m; do m = await r.c.next(); while (m && !isMark(m)); r.c.send(m);
+    const g = await word(r.hs);
+    ok(g?.max === Math.floor(total / 12), "…and once they have answered, the new one gets its share too", g);
+    for (const x of [p, q, r]) x.c.close(); H.h.c.close();
+  })(),
   (async () => {
     // (twenty at once, each with 2 MiB for a reader that takes it slowly and answers: less may wait in all than twenty windows)
     const total = 16 * MiB, L = relay({ bufferedBytesPerId: total }), H = await hostAt(L), ps = [];
