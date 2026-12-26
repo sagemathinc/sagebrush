@@ -133,7 +133,7 @@ impl Factor<'_> {
 }
 
 fn canonical(d: &str, zero_ok: bool) -> bool {
-    !d.is_empty() && crate::zseries::hex_digits(d) && (!d.starts_with('0') || (zero_ok && d == "0"))
+    !d.is_empty() && crate::zseries::all_hex(d) && (!d.starts_with('0') || (zero_ok && d == "0"))
 }
 
 /// A token's parts: (negative, numerator digits, denominator digits).

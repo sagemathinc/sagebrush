@@ -183,7 +183,8 @@ pub fn scan<'a>(text: &'a str, max_tokens: usize, signed: bool) -> Result<Csv<'a
 
 /// Whether `d` has lowercase hex digits only.  Stop is checked after each
 /// 2^20 of them: one coefficient can be the whole request.
-pub(crate) fn hex_digits(d: &str) -> bool {
+pub(crate) fn all_hex(d: &str) -> bool {
+    let _p = sagebrush_interrupt::enter("coefficient digits");
     d.as_bytes().chunks(1 << 20).all(|c| {
         let ok = c.iter().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b));
         if c.len() == 1 << 20 {
@@ -220,7 +221,7 @@ pub fn scan_with<'a>(text: &'a str, max_tokens: usize, signed: bool, max_digits:
             None => tok,
         };
         let ok = !digits.is_empty()
-            && hex_digits(digits)
+            && all_hex(digits)
             && (digits == "0" || !digits.starts_with('0'))
             && !(digits == "0" && digits.len() != tok.len());
         if !ok {

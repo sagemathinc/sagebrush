@@ -141,6 +141,7 @@ fn fields<'a, const K: usize>(req: &'a str, keys: [&str; K], op: &str) -> Result
     };
     // a string's bytes (borrowed: no escapes, no control characters)
     let string = |i: &mut usize| -> Result<&'a str, String> {
+        let _p = sagebrush_interrupt::enter("request string");
         *i += 1;
         let start = *i;
         while *i < b.len() {
