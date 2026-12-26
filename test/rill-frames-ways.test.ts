@@ -306,7 +306,7 @@ mem.Reservation.__enter__ = noted
 first = "x <- numeric(300000);\\n"
 ran(first, 1 << 40, False)
 mem.Reservation.__enter__ = enter
-need = max(sizes) + mem.UNREAD_BYTES_PER_CHAR * len(rest)
+need = max(sizes) + 256 * len(rest)
 r = {}
 for cell in (False, True):
     r[str(cell)] = {"room": ran(first + rest, need, cell), "none": ran(first + rest, need - 1, cell),
