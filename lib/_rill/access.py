@@ -190,7 +190,9 @@ def index(sess, call, args):
         return _by_part(sess, call, given, "`[` of this kind of value")
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
-        if x.attrs and not _PLAIN.issuperset(x.attrs) and not any(has_class(x, name) for name in _WHOLE):
+        # (a step of an assignment, x[][1] <- v, has all of x too)
+        if x.attrs and not _PLAIN.issuperset(x.attrs) and not any(has_class(x, name) for name in _WHOLE) \
+                and not _assigning(call):
             return _by_part(sess, call, given, "`[` of a vector with attributes other than names")
         return x
     if has_class(x, "Date") or has_class(x, "difftime"):
