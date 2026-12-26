@@ -2168,7 +2168,7 @@ def _seq(items, universe=None, pos=None):
 
 
 def _is_matrix_algebra(u):
-    if not isinstance(u, (_smat.MatrixSpace_, _MFFMatSpace)):
+    if not isinstance(u, (_smat.MatrixSpace_, _MFFMatSpace)) or getattr(u, "mod", False):
         return False
     _, m, n = _matrix_space_data(u)
     return m == n
@@ -5965,6 +5965,10 @@ def _eq(a, b, pos=None, op="eq"):
     if isinstance(a, MRecFormat) or isinstance(b, MRecFormat):
         # Magma has no equality of record formats
         raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_type_of(a), _type_of(b)), "'%s'" % op, True, pos)
+    if _is_ff(a) and isinstance(b, _smat.Matrix) or _is_ff(b) and isinstance(a, _smat.Matrix):
+        r = _matalg().scalar_eq(*(a, b) if _is_ff(a) else (b, a))  # (K!1 eq IdentityMatrix(Integers(), 2) is true)
+        if r is not None:
+            return r
     if _ff_check(op, a, b, pos):
         return _ff_eq(a, b, op, pos)
     da, db = _desc(a), _desc(b)
@@ -6331,6 +6335,10 @@ def _in(x, s, pos=None, op="in"):
             x = _ff_into(U, x)
             if x is None:
                 return False
+    if isinstance(x, MRange) and isinstance(s, (MSeq, MSet)):
+        w = _universe(s)
+        if w and w[0] == "elt" and isinstance(w[1], MSeq) and _ff_lin_in(w[1]):
+            x = MSeq(_matalg().range_items(x, w[1]))
     if isinstance(x, (MSet, MSeq, MTuple)) and isinstance(s, (MSeq, MSet)):
         # (a collection of finite fields' elements in a collection of them:
         # its elements coerced, slot by slot, into the field of the same
@@ -17867,6 +17875,11 @@ def _ffmat_eq(a, b, op, pos):
             raise MagmaError("Arguments have incompatible degrees", "'%s'" % op, True, pos)
         return a.M._rows == b.M._rows
     x, y = (a, b) if isinstance(a, _MFFMat) else (b, a)
+    if isinstance(x, _MFFMat) and _is_ff(y):
+        r = _matalg().scalar_eq(y, x)
+        if r is None:
+            raise _bad_types(op, (a, b), pos)
+        return r
     if isinstance(x, _MFFMat):
         c = _ffm_scalar(x.F, y)
         if c is not None and not x.is_algebra():

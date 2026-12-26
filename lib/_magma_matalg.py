@@ -3,6 +3,7 @@ that mix integers (or rationals, or finite field elements) with square matrices.
 _magma imports this module when a collection first holds a matrix, so a session
 without one does not hold it."""
 
+import _sage_ffsub as _ffsub
 from _magma import (MRange, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
                     _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
                     _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ff_norm, _ff_unrelated, _ffm_like, _ffm_matrix, _ffm_scalar,
@@ -121,6 +122,9 @@ def _pairs(x, y):
             yield x, y
 
 
+_OTHER_KINDS = (MTuple, str, bool)
+
+
 def _stands(s):
     w = _universe(s)
     return w[1] if w is not None and w[0] == "elt" else None
@@ -131,7 +135,12 @@ def ff_compares(x, y):
     vectors over finite fields: where they have a common universe, or x's go in by value (1/2 is in the algebra over
     GF(5), and [ 1 2 ] in the matrices of its shape)."""
     for u, v in _pairs(x, y):
-        if not isinstance(u, _FFLIN) and not isinstance(v, _FFLIN) or ff_meet(u, v) is not None:
+        if not isinstance(u, _FFLIN) and not isinstance(v, _FFLIN):
+            # (tuples of two lengths, a tuple with a sequence: no universe has both)
+            if any(isinstance(u, t) != isinstance(v, t) for t in _OTHER_KINDS) or isinstance(u, MTuple) and len(u) != len(v):
+                return False
+            continue
+        if ff_meet(u, v) is not None:
             continue
         if not isinstance(v, _MFFMat):
             return False
@@ -155,15 +164,27 @@ def ff_made_like(y, x):
     if isinstance(y, MTuple):
         out = [ff_made_like(v, u) for v, u in zip(y, x)]
         return None if None in map(_absent, out) else MTuple(out)
-    if isinstance(y, _COLLECTIONS) and isinstance(x, (MSet, MSeq)):
+    if _is_ff(y) and (_int(x) or isinstance(x, _Fraction)):
+        return _ff_into(_ffwrap(y.parent()), x)
+    if isinstance(y, _COLLECTIONS) and isinstance(x, _COLLECTIONS):
         v = _stands(y)
-        if v is None:
+        if v is None or isinstance(x, MRange) and not isinstance(v, _MFFMat) and not _is_ff(v):
             return x
+        if isinstance(x, MRange):
+            x = range_items(x, y)
+            x = MSet(x, "set") if isinstance(y, MSet) else MSeq(x)
         out = [u if u is _UNDEF else ff_made_like(v, u) for u in (x if isinstance(x, MSeq) or x.kind == "multi" else x.items)]
         if None in map(_absent, out):
             return None
         return MSeq(out) if isinstance(x, MSeq) else MSet(out, x.kind)
     return x
+
+
+def range_items(x, y):
+    """The integers of the range x, which become matrices or a field's elements beside y's, admitted for that."""
+    v = _stands(y)
+    _admit_matrix_lifts(x.size(), *(v.nrows(), v.ncols()) if isinstance(v, _MFFMat) else (1, 1))
+    return list(x)
 
 
 def _absent(x):
@@ -394,6 +415,23 @@ def _by_value(x, U):
         return False if m == n else _NOINF
 
 
+def scalar_eq(c, A):
+    """c eq A, c an element of a finite field and A a square matrix of an algebra over one, or over the integers, as
+    Magma 2.18-5 compares them: the scalar matrix of c, over the least field with both.  None where they don't meet."""
+    if isinstance(A, _MFFMat):
+        if not A.is_algebra() or _apart(_ffwrap(c.parent()), A.F):
+            return None
+        if c.parent() is not A.F.K:
+            c, A = _ff_norm([c, A], "this operation", "'eq'", None, "Bad argument types") or (c, A)
+        rows, F = A.M._rows, A.F
+    else:
+        if isinstance(A, _MModMat) or A.base_ring() is not _sa.ZZ or not A.is_square():
+            return None
+        rows, F = A._rows, _ffwrap(c.parent())
+    c = _ffm_scalar(F, c)
+    return all((_ffm_scalar(F, v) if isinstance(v, int) else v) == (c if i == j else 0) for i, r in enumerate(rows) for j, v in enumerate(r))
+
+
 def contains(x, s, U, op="in", pos=None):
     """x in s, a sequence or set over the matrix space U: x a scalar or a
     matrix.  None where the elements are compared as they are."""
@@ -402,6 +440,15 @@ def contains(x, s, U, op="in", pos=None):
     if _int(x) or _is_ff(x):
         # Use the same scalar matrix as the collection constructor.
         base, m, n = _matrix_space_data(U)
+        if _is_ff(x) and m == n and x.parent() is not getattr(base, "K", None):
+            # (by value into the field, or the integers, of the matrices; one that doesn't go in is not there: GF(8)!1
+            # is in no collection over GF(4))
+            if base is _sa.ZZ:
+                x = _ffsub.prime_value(x)
+            elif isinstance(U, _MFFMatSpace) and not _apart(_ffwrap(x.parent()), base):
+                x = _ff_into(base, x)
+            if x is None:
+                return False
         if m == n and not getattr(U, "mod", False) and (_int(x) or isinstance(U, _MFFMatSpace) and _ffm_scalar(base, x) is not None):
             x = _matrix_coerce(U, x)
             return x in s if isinstance(s, MSet) else any(_cmpeq(x, y) for y in s)
