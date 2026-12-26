@@ -147,7 +147,7 @@ export class Hot {
       // (a check costs the interpreter's time and the compiled call's)
       // (not the first: it compiled, and may have loaded the compiler)
       if (this.checks > 0) {
-        if (this.timedMs > 0 && t < PAUSE && t >= muchLonger(this.timedMs) && --this.believe < 0 && make().pure) doubt = t;
+        if (this.timedMs > 0 && t < PAUSE && t >= muchLonger(this.timedMs) && --this.believe < 0 && this.repeats(args, make)) doubt = t;
         else this.count(t);
       }
       // (no time at all: the clock has not moved. Over many calls the times still add up)
@@ -219,6 +219,14 @@ export class Hot {
       if (this.ratio < 1 && tuning.check !== Infinity) this.on = false;
     }
     return { value };
+  }
+  /** Whether the call can be run again unseen. `make` copies the arrays it used, so one given an array isn't asked, and after a no the next ones wait. */
+  private repeats(args: any[], make: () => Held): boolean {
+    if (args.some(x => x instanceof NDArray)) return false;
+    if (make().pure) return true;
+    this.believed = Math.min(this.believed * 2, 1024);
+    this.believe = this.believed - 1;
+    return false;
   }
   private count(t: number) {
     this.calls++;

@@ -256,7 +256,8 @@ def in_turn(f, times, n):
 });
 
 test("a clock that moves in steps, as a browser's, does not end the compiling of a loop that gains", () => {
-  const r = spawnSync(process.execPath, ["-e", `
+  for (const step of ["0.02", "0.1"]) {
+    const r = spawnSync(process.execPath, ["-e", `
 const real = performance.now.bind(performance), step = Number(process.argv[1]);
 let reads = 0;
 performance.now = () => { reads++; return Math.floor(real() / step) * step; };
@@ -268,17 +269,22 @@ C.initParser().then(() => {
   m.run(100000);
   const h = m.longer.$hot;
   // (then the clock is asked a few times a call, not until it moves)
-  reads = 0;
-  const { checks } = h;
-  let calls = 0;
-  while (calls < 1000 && h.checks === checks) { m.run(1); calls++; }
-  console.log(h.on, h.checks, h.d.jit, reads / calls);
-});`, "0.02", join(__dirname, "..", "src")], { encoding: "utf8" });
-  const [on, checks, compiled, reads] = r.stdout.trim().split(" ");
-  assert.equal(on, "true", r.stdout + r.stderr);
-  // (not nearly every call, as when a time of 0 allowed a check)
-  assert.ok(Number(checks) > 0 && Number(checks) < 1000 && Number(compiled) > 80_000, r.stdout);
-  assert.ok(Number(reads) < 100, `the clock is read ${reads} times a call`);
+  // (called from here: the Python loop is compiled by now, with the calls in it. A call with a check waits for the clock)
+  let calls = 0, sum = 0;
+  for (let i = 0; i < 1000; i++) {
+    const { checks } = h;
+    reads = 0;
+    m.longer(400);
+    if (h.checks === checks) { calls++; sum += reads; }
+  }
+  console.log(h.on, h.checks, h.d.jit, sum / calls);
+});`, step, join(__dirname, "..", "src")], { encoding: "utf8" });
+    const [on, checks, compiled, reads] = r.stdout.trim().split(" ");
+    assert.equal(on, "true", r.stdout + r.stderr);
+    // (not nearly every call, as when a time of 0 allowed a check)
+    assert.ok(Number(checks) > 0 && Number(checks) < 1000 && Number(compiled) > 80_000, r.stdout);
+    assert.ok(Number(reads) < 100, `the clock is read ${reads} times a call`);
+  }
 });
 
 test("on a busy machine, calls that were interrupted are not taken for long ones, nor long ones for interrupted", () => {
@@ -322,6 +328,79 @@ def in_turn(times):
         mixed(0.5)
 `], { encoding: "utf8" });
   assert.match(r.stdout, /^false \d+, false \d+, true \d+\n$/, r.stdout + r.stderr);
+});
+
+test("a compiled call that is held up when a check compares it does not end the compiling of a loop that gains", () => {
+  // (a clock that jumps 1 ms at its second look of every call made from here: that is the compiled call's end)
+  const r = spawnSync(process.execPath, ["-e", `
+const real = performance.now.bind(performance);
+let looks = 0, late = 0;
+performance.now = () => { if (++looks === 2) late++; return real() + late; };
+const C = require(process.argv[1] + "/compile"), { auto } = require(process.argv[1] + "/jit/state");
+C.initParser().then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  // (one function of five that stays compiled will do: the interpreter's own call can be held up too)
+  for (let k = 0; k < 5; k++) {
+    const m = C.execModule("def gains(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\n", "<late>", "late" + k);
+    const h = m.gains.$hot;
+    for (let i = 0; i < 200_000 && h.on && h.checks < 12; i++) { looks = 0; m.gains(5); }
+    if (h.on && h.checks === 12) return console.log("stays");
+  }
+});`, join(__dirname, "..", "src")], { encoding: "utf8" });
+  assert.equal(r.stdout, "stays\n", r.stdout + r.stderr);
+});
+
+test("a long call that has an effect is not run again to time it, and the arrays of one are not copied to find out", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  const { slice } = Float64Array.prototype;
+  try {
+    const m = C.execModule(`
+import numpy as np
+def draws(n):
+    s = 0.0
+    for i in range(n):
+        if n > 100: s += np.random.random()
+    return s
+def scaled(n, a):
+    x = 0.5
+    for i in range(n): x = x * 0.5 + i
+    return x * a
+table = np.ones(1000000)
+def looks_up(n):
+    x = 0.5
+    for i in range(n): x = x * 0.5 + i
+    if n > 500: x += table[n]
+    return x
+big = np.ones(1000000)[:1000]
+def seed(): np.random.seed(5)
+def drawn(n):
+    now = np.random.random()
+    np.random.seed(5)
+    np.random.random(n)
+    return now == np.random.random()
+`, "<auto effects>", "auto_effects");
+    m.seed();
+    for (let k = 0; k < 200; k++) {
+      for (let i = 0; i < 200; i++) m.draws(3);
+      m.draws(4000);
+    }
+    assert.ok(m.draws.$hot.checks > 0 && m.draws.$hot.d.jit > 0);
+    assert.equal(m.drawn(200 * 4000), true);
+    let copies = 0;
+    Float64Array.prototype.slice = function (...args: any[]) { if (this.length === 1_000_000) copies++; return slice.apply(this, args as any); };
+    for (const [f, few] of [[(n: number, long: boolean) => m.scaled(n, long ? m.big : 0.5), m.scaled], [(n: number) => m.looks_up(n), m.looks_up]] as [(n: number, long: boolean) => any, any][]) {
+      for (let i = 0; i < 3000; i++) f(100, false);
+      const { checks } = few.$hot;
+      assert.ok(checks > 0, "no check yet");
+      copies = 0;
+      for (let i = 0; i < 200; i++) f(2000, true);
+      // (a check copies them too)
+      assert.ok(copies <= 9 + few.$hot.checks - checks, `${copies} copies in 200 calls, ${few.$hot.checks - checks} checks`);
+    }
+  } finally { auto.on = false; Float64Array.prototype.slice = slice; }
 });
 
 test("calls that a check makes to time them are not counted", async () => {
