@@ -5686,8 +5686,6 @@ def binomial(n, k):
     if n is None or k is None or isinstance(n, (bytes, list, tuple)) or isinstance(k, (list, tuple)) or (
             isinstance(k, bytes) and not isinstance(n, int)):
         raise TypeError("binomial requires numeric or symbolic arguments")
-    if isinstance(k, _Expr) and k._s in ("c+", "c-", "cu"):
-        raise TypeError("an infinite binomial order is not supported")
     if hasattr(n, "parent") and getattr(n.parent(), "characteristic", lambda: 0)():
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if _residue(n) or (_residue(k) and not isinstance(n, int)):
