@@ -4,6 +4,7 @@
 // no good at another; its sign-in token goes with the registration (the relay's admission), and only over TLS or to
 // this machine (tokenGoesSafely).
 import { DEFAULTS } from "../defaults.ts";
+import { theirLine } from "../memory/read.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
 import { paced, READS } from "../relay/paced.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
@@ -111,14 +112,14 @@ export function relayLink(o: RelayLinkOptions) {
       const c = await closed;
       if (control === ws) control = null;
       off = up ? null : { why: "can't be reached", down: true };
-      if (up) o.log(`the relay connection closed (${c.code}${c.reason ? " " + c.reason : ""}); reconnecting`);
+      if (up) o.log(`the relay connection closed (${c.code}${c.reason ? " " + theirLine(c.reason) : ""}); reconnecting`);
       up = false;
       if (stopped) break;
       // (another process registered this same host: it wins, and this one stops trying)
       if (c.code === 4409) { state = "replaced"; off = { why: "has this same host from another process, so it sends nobody to this one" }; o.log("another process registered this host at the relay: this one stopped using it"); return; }
       if (c.code === 4403) { state = "not admitted"; off = { why: o.token ? "doesn't take this host's relay token" : "refuses this host: it has no relay token", token: true }; o.log("the relay didn't admit this host: sign in (its token), then it tries again"); backoff = Math.max(backoff, 30_000); }
       // (said by the relay itself: too many hosts with this token)
-      else if (c.code === 4429) { state = "refused"; off = { why: `refuses this host: ${c.reason || "too many hosts"}` }; o.log(`the relay refused this host: ${c.reason || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
+      else if (c.code === 4429) { state = "refused"; off = { why: `refuses this host: ${theirLine(c.reason) || "too many hosts"}` }; o.log(`the relay refused this host: ${theirLine(c.reason) || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
       else if (c.code === 4401) { state = "refused"; off = { why: "refuses this host's signature: it may have another address of its own" }; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
       else state = "connecting";
       // (stop() clears the wait, so a stopped link leaves no timer behind and the process can exit)

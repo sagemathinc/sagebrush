@@ -9,6 +9,7 @@ import { everTheirs, linkedHosts } from "../src/global/hostword.ts";
 import { COPY_MAX, textOf, trustedKeys } from "../src/global/records.ts";
 import { HOST_DAY, HOST_HOUR, HOST_SHARE, openShares } from "../src/global/shares.ts";
 import { openCarry } from "../src/global/carry.ts";
+import { theirLine } from "../src/memory/read.ts";
 import { idOf, openGlobal } from "../src/global/store.ts";
 import { budget } from "../src/link/budget.ts";
 import { dialHost } from "../src/link/dialhost.ts";
@@ -95,6 +96,8 @@ let relay = openRelay();
 const names = new Set(), register = VerbTable.prototype.register;
 // (…and one of the test's own, which answers when it's told to)
 const slow = [];
+// (…and the pipes that are dialed)
+const pipes = []; globalThis.WebSocket = class extends WebSocket { constructor(at, ...o) { super(at, ...o); if (/\/v1\/connect\?/.test(at)) pipes.push(this); } };
 VerbTable.prototype.register = function (v) { names.add(v.name); register.call(this, v); if (v.name === "peer.list") register.call(this, { name: "peer.slow", peers: ["host"], params: () => ({}), handler: () => new Promise((r) => { slow.push(r); }) }); };
 const logs = [], conv = "a".repeat(16);
 const start = (name, o = {}) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (l) => logs.push(`${name}: ${l}`), peers: { awayMs: 4000, retryMs: 1000 }, ...o });
@@ -253,6 +256,23 @@ const hello = (c) => c.hello({ kind: "host" });
   slow[0]({ secret: true });
   const got = await was;
   ok(got.closed?.code === 4403 && !A.peers.list().hosts.some((h) => h.name === "fifth"), "a no while a call of that host's is under way: no answer, and the connection ends", got);
+}
+// ---- what another host says is one short line in the log
+{
+  const said = [], bad = `it failed\nand more\r\u2028\u202e\x1b[2K${"no \n".repeat(1_250_000)}`;
+  const C1 = openCarry({ digest: () => "", get: () => undefined, add: () => ({ refused: [] }), onChange: () => () => {} }, 60_000, (l) => said.push(l));
+  let asked = 0; await C1.met({ id: "loud", call: async () => { asked++; return { error: { code: -32000, message: bad } }; } });
+  for (let i = 0; i < 20; i++) { C1.news("loud"); await C1.settled(); }
+  ok(asked === 21 && said.length === 1 && said[0].length < 230 && /^global: loud: it failed and more /.test(said[0]) && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(said[0]), "an error of 5 MB, on many lines, 21 times: one short line", [asked, said.length, said[0]?.length]);
+  ok([undefined, null, 7, {}, { toString: 1 }].every((x) => theirLine(x) === "") && theirLine("a\nb") === "a b", "…and what isn't text is nothing");
+  C1.stop();
+  // (…nor a reason it closes with)
+  await until(() => connected(A) === "beta" && connected(B) === "alpha");
+  const n0 = logs.length, its = pipes.filter((w) => w.readyState === 1 && w.url.includes(B.transport.keys.id));
+  for (const w of its) w.onclose({ code: 4000, reason: `done\nand more\u2028${"x".repeat(5000)}` });
+  const closed = () => logs.slice(n0).filter((l) => /beta closed/.test(l));
+  ok(await until(() => closed().length) && closed().every((l) => l.length < 280 && /\(4000 done and more /.test(l) && !/[\p{Cc}\p{Zl}]/u.test(l)), "why a connection closed: one short line too", closed());
+  ok(await until(() => connected(A) === "beta" && connected(B) === "alpha"), "(connected again)");
 }
 // ---- the relay's token goes over TLS, or to this machine
 {

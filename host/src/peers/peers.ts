@@ -13,6 +13,7 @@ import type { Global } from "../global/store.ts";
 import { dialHost, type HostCall, type Reply } from "../link/dialhost.ts";
 import { budget, type Budget } from "../link/budget.ts";
 import type { HostKeys } from "../link/keys.ts";
+import { theirLine } from "../memory/read.ts";
 import { b64u } from "../relay/wire.ts";
 
 export type PeersOptions = {
@@ -113,7 +114,7 @@ export function openPeers(o: PeersOptions) {
       clearInterval(x.ping);
       x.call = undefined;
       if (outs.get(x.key) !== x) return;
-      o.log(`[hosts] the connection to ${x.host.name} closed (${c.code}${c.reason ? ` ${c.reason}` : ""})`);
+      o.log(`[hosts] the connection to ${x.host.name} closed (${c.code}${c.reason ? ` ${theirLine(c.reason)}` : ""})`);
       carry.left(x.host.id);
       if (performance.now() - from > 60_000) x.tries = 0;
       if (c.code === 4430) x.budget.empty();
