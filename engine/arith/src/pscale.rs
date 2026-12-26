@@ -1019,7 +1019,7 @@ pub fn reply_lent(kind: Kind, a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps
     let text = |f: DivFault, plan: &Plan| if is_lent && f == DivFault::Memory { REFUSED.to_string() } else { fault_text(f, plan) };
     match admit(kind, a, b, r, caps)? {
         Ok(plan) => {
-            let led = Words::lent(plan.limit, OVERHEAD_WORDS, lender);
+            let led = Words::lent(plan.limit, OVERHEAD_WORDS, &lender);
             let mut m = Meter::new(plan.work);
             reply_on(a, b, &plan, &led, &mut m).map_err(|f| text(led.end(f), &plan))
         }
@@ -1028,7 +1028,7 @@ pub fn reply_lent(kind: Kind, a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps
             let cap = caps.int.peak / 8;
             let limit = cap.checked_sub(fixed).ok_or_else(|| format!("the memory (bytes) = {} is more than {} ({})", fixed.saturating_mul(8), caps.int.peak, HOW))?;
             let work = caps.int.work.checked_sub(r).ok_or_else(|| format!("the request's bytes = {} leave no work within {} ({})", r, caps.int.work, HOW))?;
-            let led = Words::lent(limit, OVERHEAD_WORDS, lender);
+            let led = Words::lent(limit, OVERHEAD_WORDS, &lender);
             let mut m = Meter::new(work);
             let plan = Plan { kind, na: 0, nb: 0, k: 0, bound: 0, fixed, limit, work, pre: 0, div: 0 };
             short_on(short, a, b, &led, &mut m).map_err(|f| text(led.end(f), &plan))

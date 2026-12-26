@@ -452,14 +452,14 @@ pub fn reply_z_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: 
     let plan = match admit_z(a, b, r, caps)? {
         Ok(p) => p,
         Err(short) => {
-            let led = Words::lent(caps.int.peak / 8, 0, lender);
+            let led = Words::lent(caps.int.peak / 8, 0, &lender);
             return short_reply(&short, &led).map_err(|f| {
                 led.end(f);
                 format!("the memory (bytes) is more than {} ({})", caps.int.peak, HOW)
             });
         }
     };
-    let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), lender);
+    let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), &lender);
     let mut m = Meter::new(plan.work);
     led.open().and_then(|()| reply_z_on(a, b, &plan, &led, &mut m)).map_err(|f| lent_text(&led, f, &plan, is_lent))
 }
@@ -667,7 +667,7 @@ pub fn reply_q_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: 
         return Err(format!("the memory (bytes) = {} is more than {} ({})", fixed.saturating_mul(8), caps.int.peak, HOW));
     }
     let plan = Plan { n, m: mm, k: if n >= mm { n - mm + 1 } else { 0 }, fixed, limit: cap - fixed, work: pa.limit };
-    let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), lender);
+    let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), &lender);
     led.open().and_then(|()| reply_q_on(a, b, &plan, &pa, l, &led, &mut m)).map_err(|f| lent_text(&led, f, &plan, is_lent))
 }
 

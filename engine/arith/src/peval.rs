@@ -356,7 +356,7 @@ pub fn reply_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: Le
     let mut m = Meter::new(work);
     {
         let fixed = r.div_ceil(8).saturating_add(OVERHEAD_WORDS);
-        let led = Words::lent((caps.int.peak / 8).saturating_sub(fixed), OVERHEAD_WORDS, lender.clone());
+        let led = Words::lent((caps.int.peak / 8).saturating_sub(fixed), OVERHEAD_WORDS, &lender);
         match point_reduced(b, &led, &mut m) {
             Ok(true) => {}
             Ok(false) => return Err("b is not a canonical token in lowest terms (zero as 0, an integer without /1)".to_string()),
@@ -375,7 +375,7 @@ pub fn reply_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: Le
         Fault::Invariant => format!("{}: the lcm (Invariant)", INTERNAL_PREFIX),
     })?;
     let (bound, fixed, limit) = admit_b(a, b, &d, &plan, r, caps)?;
-    let led = Words::lent(limit, d.len() as u64 + OVERHEAD_WORDS, lender);
+    let led = Words::lent(limit, d.len() as u64 + OVERHEAD_WORDS, &lender);
     reply_on(a, b, &d, &plan, bound, &led, &mut m).map_err(|f| text(led.end(f), plan.work, fixed, limit))
 }
 

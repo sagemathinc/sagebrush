@@ -89,15 +89,15 @@ pub struct Words {
 
 impl Words {
     pub fn new(limit: u64) -> Words {
-        Words::lent(limit, 0, None)
+        Words::lent(limit, 0, &None)
     }
     /// A ledger whose words past [`UNASKED`] are asked of `lender` as they
     /// are needed, with `beside` words of fixed rows (the request's not among
     /// them): ask for those first ([`Words::open`]).
-    pub(crate) fn lent(limit: u64, beside: u64, lender: Lent) -> Words {
+    pub(crate) fn lent(limit: u64, beside: u64, lender: &Lent) -> Words {
         Words {
             lent: Cell::new(if lender.is_some() { UNASKED / 8 } else { u64::MAX }),
-            lender,
+            lender: lender.clone(),
             beside,
             live: Cell::new(0),
             limit: Cell::new(limit),
@@ -530,6 +530,62 @@ mod tests {
         }
         assert_eq!(token_end_polled("", 1), 0);
         assert_eq!(token_end_polled("ab", 1), 2);
+    }
+}
+
+#[cfg(test)]
+mod lender_tests {
+    use super::*;
+
+    /// Lends exactly what is asked, up to `most` bytes; what it was asked,
+    /// and what it was told of a failure.
+    #[derive(Default)]
+    struct Book {
+        most: u64,
+        asked: std::cell::RefCell<Vec<(u64, u64)>>,
+        failed: Cell<u64>,
+    }
+    impl Lender for Book {
+        fn lend(&self, need: u64, live: u64) -> Option<u64> {
+            self.asked.borrow_mut().push((need, live));
+            (need <= self.most).then_some(need)
+        }
+        fn failed(&self, bytes: u64) {
+            self.failed.set(bytes);
+        }
+    }
+
+    /// Nothing is asked up to UNASKED, the fixed rows included; past it every
+    /// word is lent before it is reserved, with the words live then; a
+    /// refusal reserves nothing; a freed fixed row's words are not asked for
+    /// again.
+    #[test]
+    fn words_past_the_unasked_are_lent_first() {
+        let free = UNASKED / 8;
+        let book = Rc::new(Book { most: UNASKED + 800, ..Book::default() });
+        let led = Words::lent(u64::MAX / 8, 10, &(Some(book.clone()) as Lent));
+        led.open().unwrap();
+        led.reserve(free - 10).unwrap();
+        assert!(book.asked.borrow().is_empty(), "a small call asks for nothing");
+        led.reserve(1).unwrap();
+        assert_eq!(*book.asked.borrow(), [(UNASKED + 8, UNASKED - 80)]);
+        led.release(1);
+        led.reserve(1).unwrap();
+        assert_eq!(book.asked.borrow().len(), 1, "what was lent stays lent");
+        led.credit(10).unwrap();
+        led.reserve(10).unwrap();
+        assert_eq!(book.asked.borrow().len(), 1, "the freed row's words are the ledger's");
+        led.reserve(99).unwrap();
+        let live = led.live();
+        assert_eq!(led.reserve(1), Err(DivFault::Memory));
+        assert_eq!(led.live(), live, "a refusal reserves nothing");
+        assert_eq!(led.end(DivFault::Work), DivFault::Work);
+        assert_eq!(book.failed.get(), 0);
+        led.end(DivFault::Memory);
+        assert_eq!(book.failed.get(), 8 * (live + 10));
+        // (fixed rows past it are asked for before anything is reserved)
+        let led = Words::lent(u64::MAX / 8, free + 101, &(Some(book.clone()) as Lent));
+        assert_eq!(led.open(), Err(DivFault::Memory));
     }
 }
 
