@@ -406,11 +406,14 @@ The host grants editing in the `board` message it posts with the port:
 - `{ sagebrush: "resync", version: 1 }`: the frame lost track of the
   revisions and asks for the whole board (`replace`).
 
-- `{ sagebrush: "writing", version: 1, on }`: whether the user is writing
-  something that isn't an edit yet (a note's words, a title), sent when
-  that changes, at most about three times a second. It starts as `false`.
-  The host uses it to ask before its page is left. It says nothing of what
-  is written, and nothing is answered.
+- `{ sagebrush: "writing", version: 1, on, kept? }`: `on` is whether the
+  user is writing something that isn't an edit yet (a note's words, a
+  title); `kept`, whether the frame keeps changes that couldn't be saved,
+  for the user to download (a refused edit's, or `keepUnsaved` below). Sent
+  when either changes, at most about three times a second. Both start as
+  `false`. The host uses it to ask before its page is left, and doesn't
+  load the frame again while `kept` is `true`: they would go with it. It
+  says nothing of what is written, and nothing is answered.
 - `{ sagebrush: "settled", version: 1, id, ok }`: the answer to the host's
   `settle` with that `id` (below).
 
@@ -478,7 +481,8 @@ host sent on this channel, which need not be an edit's own `base`.
     edit. The host may close the frame without losing anything.
   - `ok: false`: something is still being written or unanswered after about
     eight seconds (four to end what is written, four for the answers), or
-    editing had ended with edits not taken.
+    editing had ended with edits not taken, or the frame keeps changes
+    that couldn't be saved until the user discards them.
   - `id` is any string, new for each `settle`. Editing goes on after it: a
     host that keeps the frame open has nothing to undo.
   - The host still answers edits while it waits: `settle` can't end
