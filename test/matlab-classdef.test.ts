@@ -536,3 +536,15 @@ test("overloaded indexing: a built-in that is loaded late (repelem) refuses such
     assert.equal(r.out, lines(no, no, no, "     1     1     2     2", "     1     1     2     2"), `${first} ${then}`);
   }
 });
+
+test("a private property read by a computed name, obj.(name), in the class's own code: && and ||, conditions, arithmetic", () => {
+  const dir = tree({
+    "Guard.m": lines("classdef Guard", "  properties (Access = private)", "    flag = true", "    n = 3", "  end", "  methods",
+      "    function r = check(obj, name)", "      r = [obj.(name) && true, false || obj.(name), obj.flag && obj.(name)];", "      if ~obj.(name), r = 0; end", "    end",
+      "    function r = sums(obj, name)", "      r = [obj.(name) + 1, 2 * obj.(name), -obj.(name), obj.n + obj.(name)];", "    end", "  end", "end"),
+  });
+  const r = run(dir, lines("g = Guard(); disp(g.check('flag')), disp(g.sums('n'))",
+    "try, x = g.('flag') && true; catch e, disp(e.message), end", "try, x = g.('n') + 1; catch e, disp(e.message), end"));
+  assert.equal(r.err, "");
+  assert.equal(r.out, lines("   1   1   1", "     4     6    -3     6", "No public property 'flag' for class 'Guard'.", "No public property 'n' for class 'Guard'."));
+});
