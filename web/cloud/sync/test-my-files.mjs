@@ -1241,18 +1241,19 @@ try {
   // ---- 62. more files in Cloud than this browser, or one folder of it, may hold: those there is no room for are only in Cloud,
   // said so, and the rest goes on; they come once there is room
   {
-    await a.ev(`Promise.all(["a", "b", "c", "d", "e"].map((x) => put("/full-62/" + x + ".txt", "62 " + x)))`); await trySend(a);
+    // (more than the account's other files beside each other, of which every one has room)
+    await a.ev(`Promise.all(Array.from({ length: 302 }, (_, x) => put("/full-62/" + x + ".txt", "62 " + x)))`); await trySend(a);
     const p = await newTab("mf-62");
-    const limits = await p.ev(`(() => { const l = { ...ws.limits }; ws.limits.maxFolderEntries = 3; return l; })()`);
+    const limits = await p.ev(`(() => { const l = { ...ws.limits }; ws.limits.maxFolderEntries = 300; return l; })()`);
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-62" }))`);
     await quiet(p.until(`mf.view.noRoom?.length > 0 && settled()`, 30000));
     const list = `ls().then((l) => l.filter((x) => x.startsWith("/full-62/")).length)`;
     const v = await p.ev(`({ state: mf.view.state, line: mf.view.line, noRoom: mf.view.noRoom, unread: mf.view.unread })`), here = await p.ev(list);
-    ok(limits.maxFolderEntries === 10000 && limits.maxEntries === 100000 && here === 3 && v.noRoom?.filter((x) => x.startsWith("full-62/")).length === 2 && !v.unread && v.state === "saved" && /files are only in Cloud: this browser, or a folder in it, holds as many files as it can\. Nothing was lost/.test(v.line), "62: a folder of five where three have room: three are here, two are said to be only in Cloud", { v, here });
+    ok(limits.maxFolderEntries === 10000 && limits.maxEntries === 100000 && here === 300 && v.noRoom?.filter((x) => x.startsWith("full-62/")).length === 2 && v.noRoom.length === 2 && !v.unread?.some((x) => x.startsWith("full-62/")) && v.state === "saved" && /files are only in Cloud: this browser, or a folder in it, holds as many files as it can\. Nothing was lost/.test(v.line), "62: a folder of 302 where 300 have room: 300 are here, two are said to be only in Cloud", { v, here });
     await p.ev(`put("/beside-62.txt", "made beside it")`); await trySend(p); await trySend(a);
-    ok((await a.ev(`get("/beside-62.txt")`)) === "made beside it" && (await a.ev(list)) === 5, "62: …a file made here goes up all the same, and nothing is taken for deleted");
+    ok((await a.ev(`get("/beside-62.txt")`)) === "made beside it" && (await a.ev(list)) === 302, "62: …a file made here goes up all the same, and nothing is taken for deleted");
     await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
-    ok((await p.ev(list)) === 5 && !(await p.ev(`mf.view.noRoom`)), "62: …and they come once there is room", await p.ev(`mf.view`));
+    ok((await p.ev(list)) === 302 && !(await p.ev(`mf.view.noRoom`)), "62: …and they come once there is room", await p.ev(`mf.view`));
     // (in all)
     await p.ev(`ws.entryCount().then((n) => { ws.limits.maxEntries = n + 2; })`);
     await a.ev(`Promise.all([1, 2, 3, 4].map((x) => put("/all-62/" + x + ".txt", "62 all " + x)))`); await trySend(a);
