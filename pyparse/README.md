@@ -108,8 +108,8 @@ Where we differ from Sage, and why: `design/sage-syntax-differences.md`. Its tab
 
 | (2026-12-25, Node 24.22) | Python's parser | Sage's parser |
 |---|---|---|
-| Size of the generated parser, minified / gzipped | 154 KB / 17.2 KB | 16.2 KB / 2.6 KB more |
-| Size with everything it needs, without the Unicode names | | 23.8 KB / 5.4 KB more than Python alone |
+| Size of the generated parser, minified / gzipped | 154 KB / 17.2 KB | 17.3 KB / 2.7 KB more |
+| Size with everything it needs, without the Unicode names | | 26.4 KB / 6.2 KB more than Python alone |
 | `_pydecimal.py` (6,500 lines), warm | 40 ms | 44 ms, and 2 ms for the lowering |
 | `typing.py` (3,900 lines), warm | 25 ms | 28 ms, and 1 ms |
 | `inspect.py` (3,400 lines), warm | 25 ms | 28 ms, and 1 ms |
