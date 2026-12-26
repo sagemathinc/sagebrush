@@ -1350,8 +1350,9 @@ class _Ball:
         if a.c < 0 or not a.r < size - 1:
             return _Ball(math.nan)
         if (2 * n.c).is_integer() and abs(n.c) < 32 and a.r < size - 4 and abs(size * n.c) < 900:
-            # (as sqrt computes it: 2^(1/2 + s) - sqrt(2) is a multiple of s)
-            r = _BallMath.of(math.sqrt, "sqrt")(a) ** (2 * n.c)
+            # (as sqrt computes it: 2^(1/2 + s) - sqrt(2) is a multiple of s; without a root where there is none, since
+            # 2^(1 + s) - 2 is one of s only when the first 2 is exact)
+            r = a ** n.c if n.c == int(n.c) else _BallMath.of(math.sqrt, "sqrt")(a) ** (2 * n.c)
             if not n.d and n.r == -math.inf:
                 return r
             log = math.log(a.c)

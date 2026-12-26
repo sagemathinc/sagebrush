@@ -97,7 +97,11 @@ print(68, close(x*csch(x), 0, oo, pi^2/4))
 print(69, close(gamma(exp(-x)/x^20)*exp(-x)/x^20, 1, 603, 601.9921109415641))
 # a power whose exponent is 1 + t for a t below the digits of 1: 2*log(2), or refused, but never 0
 print(70, close((2^(1 + exp(-x^3)) - 2)/exp(-x^3), 2, 200, 274.48629598))
-print(71, not_wrong((2^(1 + exp(-sinh(x))) - 2)/exp(-sinh(x)), 2, 200, 396*log(2)))
+print(71, not_wrong((2^(1 + exp(-sinh(x))) - 2)/exp(-sinh(x)), 2, 200, 274.489081788293))
 print(72, close((3^(3 - 2^(-x^3)) - 27)/2^(-x^3), 10, 300, -8602.13422027))
 # a value that is only too small for a double is no lost difference
 print(73, close(arccot(exp(-x))*exp(-x), 1, oo, 0.5116452398079637))
+# a whole power of a constant is exact beside that power: only a multiple of the tiny part is left
+print(74, close((2^(1 + exp(-x^2)) - 2)*exp(x), 1, oo, 0.8046756029185096))
+print(75, close((3^(2 + exp(-exp(x))) - 9)*exp(x), 2, oo, 0.006111311058569995))
+print(76, close((10^(2 + exp(-exp(x))) - 100)*exp(x), 2, oo, 0.142345556483734))
