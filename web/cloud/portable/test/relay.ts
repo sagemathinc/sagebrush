@@ -271,8 +271,8 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
     const slowest = HOST_RELAY_LIMITS.slowestBytesPerS;
     HOST_RELAY_LIMITS.stalledMs = 400; HOST_RELAY_LIMITS.slowestBytesPerS = 100_000;
     // (`reader`: the side that reads slowly, the client or the host's)
-    const says = async (reader: "client" | "host", answers: boolean) => {
-      const opts = { rate: MiB / 4, host };
+    const says = async (K: ReturnType<typeof newHost>, H: Awaited<ReturnType<typeof register>>, reader: "client" | "host", answers: boolean) => {
+      const opts = { rate: 0, host };
       let c: Awaited<ReturnType<typeof slowLine>>, a: Sock;
       if (reader === "client") {
         c = await slowLine(port, `/relay/v1/connect?host=${idOf(K.pub)}`, JSON.stringify({ t: "connect", reads: 1 }), { ...opts, headers: { origin, cookie: annC } });
@@ -288,15 +288,25 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
     const run = async ({ answers, a, c }: Awaited<ReturnType<typeof says>>) => {
       let marks = 0;
       c.onText = (t: string) => { if (t.startsWith('{"t":"mark"')) { marks++; if (answers) c.say(t); } };
-      // (much more than this machine's own buffers take, 7 MB and more: with 1 MiB or less left here it's an ordinary close)
-      const n = send(a, 14 * MiB);
-      await Bun.sleep(300); a.ws.close(4001, "done"); const early = marks;
+      // (as much as may wait for one reader: a machine's own buffers take 7 MB of it, or 14 MB and more, and with 1 MiB or
+      // less left here it's an ordinary close)
+      const n = send(a, HOST_RELAY_LIMITS.bufferedBytes - MiB / 8);
+      // (it reads nothing before the sender is gone: how much a first read takes is up to the machine)
+      await Bun.sleep(300); a.ws.close(4001, "done"); await Bun.sleep(100); const early = marks; c.rate = MiB / 4;
       // (its first mark is due after 0.4 s, and 3 s for the 300 kB before it)
-      await Bun.sleep(7000); c.rate = 64 * MiB;
+      await Bun.sleep(6900); c.rate = 64 * MiB;
       await until(() => c.gone, 15_000);
       return { n, bytes: c.bytes, code: c.code, early, marks };
     };
-    const [yes, no, hostYes, hostNo] = await Promise.all([await says("client", true), await says("client", false), await says("host", true), await says("host", false)].map(run));
+    // (the two readers of a pair at one host, whose alarm then has both to look at; the pairs at a host each, as what may
+    // wait for one host is 64 MiB in all)
+    const pair = async (reader: "client" | "host") => {
+      const K = newHost(), H = await register(K, annT.token), both = [await says(K, H, reader, true), await says(K, H, reader, false)];
+      return { H, both };
+    };
+    const pairs = [await pair("client"), await pair("host")];
+    const [yes, no, hostYes, hostNo] = await Promise.all(pairs.flatMap((p) => p.both).map(run));
+    for (const { H } of pairs) H.c.ws.close();
     ok(yes.bytes === yes.n && yes.code === 4001, "a sender closes while much waits for a very slow reader that answers its marks: it gets the whole message, then the close", yes);
     ok(yes.early === 0 && yes.marks > 1, "…asked again about the rest after its first answer", yes);
     ok(no.bytes < no.n && no.code !== 4001, "…and one that doesn't answer them is given up", no);

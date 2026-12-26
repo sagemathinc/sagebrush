@@ -1489,6 +1489,11 @@ class Expression:
             h = _log_form(self, hashing=True)
             if isinstance(h, tuple):
                 h, value = h
+        # Both literal rationals and certified scalar reductions use
+        # Fraction internally. Their keys must hash like Sage rationals.
+        if isinstance(value, _Fraction) and value.denominator != 1:
+            from sage_all import Rational
+            h = hash(Rational(value))
         certified = h is not None
         if h is None and _FLOAT_TOKEN.search(s):
             # (x^2.0 is one key with x^2; x + 1.5 and x + 3/2 are two, equal
@@ -1521,9 +1526,17 @@ class Expression:
         # a new dictionary equality. Require each SR key's own reduction
         # (cached with its hash, including refusals) and compare the actual
         # hashes, also for non-SR numbers. A collision never proves equality.
+        # A rational that is not an integer hashes as Sage's rationals do,
+        # unlike the equal float: here it counts with the hash that equal
+        # numbers of every type share (log(2)/log(4) == CC(0.5)).
+        def key(v):
+            h = hash(v)
+            q = v._h[2] if isinstance(v, Expression) else v
+            return _Fraction.__hash__(q) if isinstance(q, _Fraction) else h
+
         left, right = getattr(self, "_sides", (a, b))
         try:
-            same = hash(left) == hash(right)
+            same = key(left) == key(right)
         except TypeError:
             return None
         if all(not isinstance(v, Expression) or v._h[1] for v in (left, right)):
@@ -9656,7 +9669,9 @@ def _assumed_real(x):
                 return True
         elif isinstance(r, Expression) and r._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and x in r._names():
             for side in (r.lhs(), r.rhs()):
-                c = side.diff(v)
+                # (the engine's derivative, not diff: that puts a variable for its conjugate where it is real, and
+                # asked here again, without end, for abs(x), #24668)
+                c = _one("diff", side._s, x, "1")
                 d = side - c * v
                 if x in d._names() or c.variables() or d.variables():
                     continue
@@ -12292,6 +12307,9 @@ def _repr_charged(v, path):
     keeps their repr) walked here piece by piece, each piece charged to the
     display's budget before it is added (LIMIT-SHOW87-2); a container
     inside itself is [...], {...} or (...), as repr writes it."""
+    if type(v) in (set, frozenset):
+        from sage_all import _pretty
+        return _charged(_pretty(v, len(path)))
     t = _plain_repr_base(v)
     if t is None:
         return _charged(repr(v))
