@@ -83,7 +83,7 @@ test("quotients, powers and Sage's names: every pair of boundary integers", asyn
     ["return floor(x/y), ceil(x/y)", `${x}, ${y}, 0`], ["return int(x/y)", `${x}, ${y}, 0`], ["return ZZ(x/y)", `${x}, ${y}, 0`],
     ["x /= y\nx *= 2\nreturn x", `${x}, ${y}, 0`]);
   for (const x of more) rows.push(["return x^2, x^3, x^0, x^5, x**1", `${x}, 0, 0`], ["return x^-1", `${x}, 0, 0`], ["return ZZ(x), Integer(x), QQ(x), floor(x), ceil(x)", `${x}, 0, 0`],
-    ["return x & 7, x | 1, ~x, x << 2, x >> 1", `${x}, 0, 0`], ["return x % 2, x % 16, x % 3, x // 2, x // 3, x % -2", `${x}, 0, 0`], ["return x / 2.0", `${x}, 0, 0`],
+    ["return x & 7, x | 1, ~x, x << 2, x >> 1", `${x}, 0, 0`], ["return x % 2, x % 16, x % 3, x // 2, x // 3, x % -2", `${x}, 0, 0`], ["return x / 2.0", `${x}, 0, 0`], ["return ~x", `${x}, 0, 0`, "refuse"], ["return pow(x, 2), pow(x, -1) if x else 0, pow(x, 3, 5)", `${x}, 0, 0`, "refuse"], ["return pow(x, 3), pow(2, -3), pow(1.5, 2)", `${x}, 0, 0`], ["return ~(x/7 if z else y), y", `${x}, 5, 0`, "refuse"],
     ["return x + z", `${x}, 0, float(1.5)`], ["return z / x", `${x}, 0, float(3)`]);
   for (const x of more) for (const y of ["0", "1", "2", "5", "64", "-1", "-2", "True", "4/2"]) rows.push(["return x^y", `${x}, ${y}, 0`]);
   // A Rational is its own type: a large one starts on the integers of any size, and what takes ints and floats does not take it.

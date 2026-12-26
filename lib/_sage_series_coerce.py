@@ -14,7 +14,8 @@ from math import gcd, isqrt, lcm
 import _parents
 import _sage_series as _s
 
-_POLY_RINGS = ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact")
+_POLY_RINGS = ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact", "PolynomialRing_padic_",
+               "_PolynomialRingOverRing")
 _REAL = ("_RealField", "RealField_", "RealDoubleField_")
 _INEXACT = _REAL + ("ComplexField_", "ComplexDoubleField_")
 
@@ -56,7 +57,7 @@ def _kind(B):
         return "nf"
     if _s._is_padic(B):
         return "padic"
-    if t in ("IntegerModRing_", "FiniteField_ext"):
+    if _s._finite(B):
         return "finite"
     return None
 
@@ -216,71 +217,73 @@ def convert(c, T):
 
 # ---- the common ring
 
-def common_ring(A, B, nested=False):
-    """The common ring of two coefficient rings: QQ and RR meet in RR, QQ
-    and ZZ['a'] in QQ['a'], QQ['a'] and QQ['b'] nowhere (None).  nested:
-    for the coefficients of polynomials, which convert by no embedding."""
+def common_ring(A, B):
+    """The ring where the coefficient rings A and B meet by coercion, or None when there is none.  Undecided
+    for the symbolic ring and kinds of rings not known here; a NotImplementedError where a
+    common ring may exist that this program can't name.
+
+    rewritten from public sources: Sage's reference manual (Coercion), printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: from _sage_series_coerce import common_ring  # sagebrush only
+        sage: common_ring(ZZ, GF(5)), common_ring(QQ, GF(5)), common_ring(QQ['a'], RR)  # sagebrush only
+        (Finite Field of size 5, None, Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+        sage: common_ring(Frac(QQ['a']), ZZ['a'])  # sagebrush only
+        Fraction Field of Univariate Polynomial Ring in a over Rational Field
+    """
     if _s._same_ring(A, B):
         return A
+    import _sage_common_ring as _r
+    if _r.involved(A) or _r.involved(B):
+        try:
+            return _r.common_parent(A, B)
+        except _r.NoCommonRing:
+            return None
     if _s._series_base(A) or _s._series_base(B):
         return _common_series_ring(A, B)
-    if _is_fraction_field(A) or _is_fraction_field(B):
-        for P, C in ((A, B),) if _is_fraction_field(A) else ((B, A),):
-            if C is _s._sa().QQ and P._R.base_ring() is _s._sa().ZZ:
-                return P
-            if set(_vars(P)) < set(_vars(C)):
-                raise _missing(A, B)  # (QQ(a)['b'] for the fractions in a and QQ['a,b'])
-        T = common_ring(*(P._R if _is_fraction_field(P) else P for P in (A, B)))
-        T = T if T is None else _s._frac(T)
-        if _is_poly_ring(T) or type(T).__name__ == "PolynomialRing_padic_":
-            raise NotImplementedError("the fraction field of %s is not available in sagebrush yet" % (T,))
-        return A if T == A else B if T == B else T
-    pa, pb = _is_poly_ring(A), _is_poly_ring(B)
-    if pa or pb:
-        if pa and pb:
-            na, nb = _s._names(A), _s._names(B)
-            if set(nb) <= set(na):
-                P = A
-            elif set(na) <= set(nb):
-                P = B
-            else:
+    if _r._poly(A) or _r._poly(B):
+        if "_TowerRing" in (type(A).__name__, type(B).__name__) or "padic" in (_bottom_kind(A), _bottom_kind(B)):
+            # (polynomials nested in one another: the order of the variables decides; beside K[x,y] nested
+            # polynomials in x and y are written as elements of K[x,y], whichever comes first)
+            try:
+                return _r.common_parent(*(A, B) if type(B).__name__ == "_TowerRing" else (B, A))
+            except _r.NoCommonRing:
                 return None
-            k = common_ring(A.base_ring(), B.base_ring(), True)
-        else:
-            P, C = (A, B) if pa else (B, A)
-            k = common_ring(P.base_ring(), C, True)
-        if k is None:
-            return None
-        return P if k is P.base_ring() or k == P.base_ring() else P.change_ring(k)
-    ka, kb = _kind(A), _kind(B)
-    if ka is None or kb is None:
+        from _sage_mpoly import _common_base
+        return _common_base(A, B)
+    a, b = _kind(A), _kind(B)
+    if a is None or b is None:
         raise Undecided
-    if ka != kb and {ka, kb} <= {"nf", "algebraic", "inexact"}:
-        T = _embedding_ring(A, B)
-        if nested and T is not None:
-            raise _missing(A, B)
-        return T
-    if ka == kb == "nf" and not nested:
+    if "padic" in (a, b):
+        return _padic_ring(A, B) if a == "padic" else _padic_ring(B, A)
+    if "finite" in (a, b):
+        T = _s._residue_ring(A, B)
+        return None if T is False else T
+    if a == b == "rational":
+        return _s._sa().QQ
+    if "rational" in (a, b):
+        return B if a == "rational" else A
+    if a == b == "nf":
         return _number_fields(A, B)
-    if "padic" in (ka, kb) and {ka, kb} & {"finite", "inexact", "algebraic"}:
-        return None
-    if type(A).__name__ == type(B).__name__ == "IntegerModRing_":
-        g = gcd(int(A.characteristic()), int(B.characteristic()))
-        fits = [R for R in (A, B) if g == R.characteristic()]
-        # (GF(7) before Z/7, its equal as a ring)
-        return None if g == 1 else next((R for R in fits if R._is_gf), fits[0]) if fits else _s._sa().Zmod(g)
-    for P, C in ((A, B), (B, A)):
-        if type(P).__name__ == "FiniteField_ext" and type(C).__name__ == "IntegerModRing_":
-            return P if int(C.characteristic()) % int(P.characteristic()) == 0 else None
-    for P, C in ((A, B), (B, A)):
-        if C is _s._sa().QQ and _s._is_padic(P):
-            return _s._frac(P)
-    # (the elements' own arithmetic has the rule)
-    try:
-        T = _s._sa().parent(A(1) + B(1))
-    except TypeError:
-        return None
-    return A if T == A else B if T == B else T
+    if a == b == "inexact":
+        return _s._sa().parent(A(1) + B(1))
+    if a == b:
+        return _s._sa().QQbar
+    return _embedding_ring(A, B)
+
+
+def _padic_ring(X, B):
+    """The common ring of the p-adic ring X with ZZ, QQ or another p-adic ring for the same p, else None."""
+    sa = _s._sa()
+    if B is sa.ZZ or B is sa.QQ and X._field:
+        return X
+    if B is sa.QQ:
+        return X.fraction_field()
+    if not _s._is_padic(B) or X.prime() != B.prime():
+        return None  # (Qp has no map to or from a number field, the real numbers or a finite field)
+    from _sage_padic import _series_pushout
+    return _series_pushout(X, B)
 
 
 def coerces(A, B):
@@ -340,93 +343,183 @@ def _common_series_ring(A, B):
 
 
 def _laurent_common_ring(L, W):
-    """The common ring for a Laurent series ring over L and a power series ring over W, as Sage's
-    coercion finds it: with polynomials in L or W only when it is L, or the two have the same
-    variables, or L's are the last of W's (QQ['b'] and QQ['a,b']), or both are series in one variable; else None."""
-    l, w = _vars(L), _vars(W)
-    if l == w or l and _is_poly_ring(W) and w[-len(l):] == l or _s._series_base(L) and _s._series_base(W) and L._name == W._name:
-        return common_ring(L, W)
+    """The common ring for a Laurent series ring over L and a power series ring (or polynomials in the series
+    variable) over W, as printed answers of Sage 10.10 have it: it must be L, or the outermost variables of L
+    and W are the same (QQ['b'] and QQ['a,b']), none in both included; else None."""
+    import _sage_common_ring as _r
+    outer = lambda R: str(_r._all_names(R)[-1]) if _r._poly(R) or _s._series_base(R) else None
     try:
         T = common_ring(L, W)
     except NotImplementedError:
+        if outer(L) == outer(W):
+            raise
         return None
-    return T if T is not None and _s._same_ring(T, L) else None
-
-
-def _series_and_others(R, N):
-    """Whether the polynomial ring N has the series variable of the power series ring R first, and
-    other variables, none of them R's: x in QQ[[x]] is the x of QQ['x,y'], in QQ[[x]]['y']."""
-    n = _s._names(N)
-    return not R._laurent and len(n) > 1 and n[0] == R._name and not set(n[1:]) & set(_vars(R._base))
+    return T if T is not None and (_s._same_ring(T, L) or outer(L) == outer(W)) else None
 
 
 def target(R, o):
-    """(base, laurent) of the common series ring of R and o's parent: o a
-    series over another ring, a polynomial or a fraction of polynomials, or
-    a number of a field.  A TypeError where there is none, Undecided where
-    this module has no rule."""
-    B, laurent = R._base, R._laurent
-    if isinstance(o, _s.Series):
-        P = o._R
-        T = (common_ring(B, P._base) if laurent == P._laurent else
-             _laurent_common_ring(B, P._base) if laurent else _laurent_common_ring(P._base, B))
-        laurent = laurent or P._laurent
-    else:
-        P = _s._inexact_parent(o) or _parents.parent_of(o)
-        N = P._R if _is_fraction_field(P) else P
-        if not _is_poly_ring(N) and type(N).__name__ != "PolynomialRing_padic_":
-            if _is_poly_ring(B):
-                k, K = _kind(P), B.base_ring()
-                if _kind(K) == "inexact" and k is not None and k != "rational":
-                    c = common_ring(K, P, k == "nf")  # (GF(5)(1) is no real number)
-                    if c is None:
-                        raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
-                    if c is K or c == K:
-                        raise Undecided
-                    return B.change_ring(c), laurent
-                if k in ("padic", "algebraic", "inexact") and common_ring(B.base_ring(), P, k == "inexact") is None:
-                    raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
-                if k in ("padic", "algebraic"):
-                    raise _missing(B, P)
-                raise Undecided  # (Series._poly_target)
-            T = common_ring(B, P)
-        elif _is_poly_ring(B) and _kind(B.base_ring()) != "inexact" and N is P and type(N).__name__ not in ("PolynomialRingInexact", "PolynomialRing_padic_"):
+    """(ring of coefficients, whether of Laurent series) of the common ring of the series ring R and the
+    operand o, None when there is none; Undecided where the caller has a rule of its own or converts, as for
+    p-adic numbers, for the residues that act on series over QQ, and for coefficients that are polynomials
+    beside a polynomial or a number.
+
+    rewritten from public sources: Sage's reference manual (Coercion, Power Series Rings), printed answers
+    of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: from _sage_series_coerce import target  # sagebrush only
+        sage: R = QQ[['t']]; target(R, LaurentSeriesRing(ZZ, 't').gen()), target(R, RR(2)), target(R, QQ['a'].gen())  # sagebrush only
+        ((Rational Field, True), (Real Field with 53 bits of precision, False), None)
+    """
+    import _sage_common_ring as _r
+    B, P = R._base, _r._parent(o)
+    if P is None:
+        raise Undecided
+    if _bottom(P) is _s._sa().SR and _bottom(B) is not _s._sa().SR:
+        return None  # (a symbolic expression, 3 too, is no element beside other coefficients, as Sage)
+    if beside_quotient(B, P):
+        return None
+    alone = _r.by_numbers(R, P)
+    if alone == "apart":
+        return None
+    if alone == "quotient":
+        T = _r.common_parent(R, P)
+        return (T._base, T._laurent) if _s._series_base(T) else None
+    if _s._symbolic_base(B) and not _s._series_base(P):
+        raise Undecided  # (every polynomial and fraction is a symbolic constant)
+    if _r.involved(R) or _r.involved(P):
+        T = common_ring(R, P)
+        return None if T is None else (T._base, T._laurent) if _s._series_base(T) else _no_series(R, P)
+    if _s._series_base(P):
+        if _kind(B) == "padic" and _kind(P._base) == "padic" and P._name == R._name:
+            if B.prime() != P._base.prime():
+                return None
+            raise Undecided  # (Series._target_base: of Zp and Qp with other precisions, the one that takes the other)
+        T = None if _vars(P)[0] != R._name else _common_series_ring(R, P)
+        return None if T is None else (T._base, T._laurent)
+    if type(P).__name__ == "_SymbolicRing" or _s._symbolic_base(B):
+        raise Undecided
+    if not _r._poly(P):
+        if _s._poly_base(B) and _kind(P) in ("rational", "finite", "nf"):
             raise Undecided  # (Series._poly_target)
-        elif (_polynomials(B) or _s._series_base(B)) and set(_s._names(N)) <= set(_vars(B)):
-            T = common_ring(B, P)  # (1/a times a series over QQ['a'] is over its fraction field)
-        elif _s._names(N) == (R._name,) and type(N).__name__ != "MPolynomialRing_":
-            if _s._is_padic(B) and _s._is_padic(N.base_ring()):
-                raise Undecided
-            exact = _kind(N.base_ring()) in ("rational", "nf")
-            if laurent and (N is not P and _is_poly_ring(B) or _polynomials(B) and not exact
-                            and N.base_ring() is not (B._R if _is_fraction_field(B) else B).base_ring()
-                            and not (_is_poly_ring(B) and _kind(B.base_ring()) == "inexact")):
-                # (a Laurent series over polynomials or their fractions meets no polynomial over a larger
-                # real, complex or algebraic field, in Sage, and one over polynomials no fraction)
-                raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
-            if N is P and N.base_ring() is _s._sa().AA and _is_poly_ring(B) and _kind(B.base_ring()) == "inexact":
-                return B, laurent  # (AA is in every real and complex field)
-            T = common_ring(B, N.base_ring())
-            if ((N is not P or _is_fraction_field(B)) and T is None and N.base_ring() is _s._sa().QQ and _polynomials(B)
-                    and _s._coef_pushout(_s._sa().QQ, (B._R if _is_fraction_field(B) else B).base_ring())):
-                T = B  # (GF(5)['a'] with QQ, as for a polynomial)
-            if N is not P and T is not None:
-                # (a fraction may have a pole at 0: a Laurent series over a field)
-                T = _s._frac(T)
-                if _is_poly_ring(T):
-                    raise NotImplementedError("the fraction field of %s is not available in sagebrush yet" % (T,))
-                laurent = True
-            elif laurent and _is_poly_ring(B) and T != B:
-                T = None
-        elif not _polynomials(B) and not _s._series_base(B) and _kind(B) is None:
-            raise Undecided
-        elif _series_and_others(R, N) and common_ring(B, N.base_ring()) is not None:
-            raise NotImplementedError("polynomials over %s are not available in sagebrush yet" % (R,))
+        if _kind(P) == "finite" and (_bottom(B) is _s._sa().QQ or _kind(B) == "rational") or _kind(P) in ("rational", "finite") and _kind(B) == "finite":
+            raise Undecided  # (Series._residue_target: QQ and GF(p) meet in products alone)
+        T = common_ring(B, P)
+        return None if T is None else (T, R._laurent)
+    names, k = [str(n) for n in _r._all_names(P)], P.base_ring()
+    inner = [str(n) for n in _r._all_names(B)] if _r._poly(B) or _s._series_base(B) else []
+    if _rational_and_finite(B, P) and _s._poly_base(B) and _s._poly_base(P):
+        raise Undecided  # (Series._poly_target: QQ and GF(p) meet in products alone)
+    if R._name in names and R._name not in inner:
+        if _s._names(P) == (R._name,):
+            # (a polynomial in t is a series in t, its coefficients polynomials in others or not)
+            T = _laurent_common_ring(B, k) if R._laurent else common_ring(B, k)
+            if type(T).__name__ == "ResidueField" and T is not B:
+                T = None  # (only another series brings its residue field in: Series._residue_target)
+        elif R._laurent and names[-1] in inner:
+            # (a Laurent series takes a polynomial whose outermost variable is one of its coefficients' for a
+            # coefficient, one in its own variable too)
+            T = common_ring(B, P)
+        elif _outer_variables(R, P):
+            T = common_ring(B, _bottom(P))
+            return None if T is None else _no_series(R, P)
         else:
-            T = None  # (another variable: x*y was x^2)
-    if T is None:
-        raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
-    return B if _s._same_ring(T, B) else T, laurent
+            T = None
+    elif not inner:
+        T = None  # (QQ[[t]] and QQ['a'])
+    elif set(names) <= set(inner):
+        if _s._poly_base(B) and _s._poly_base(P):
+            raise Undecided  # (Series._poly_target)
+        T = common_ring(B, P)
+    elif _s._series_base(B):
+        T = None
+    else:
+        # (new variables: where the rule for the order of the variables finds one place for them)
+        try:
+            T = _r.common_parent(R, P)._base
+        except _r.NoCommonRing:
+            T = None
+    return None if T is None else (T, R._laurent)
+
+
+def beside_quotient(B, P):
+    """Whether P is a quotient of a ring of polynomials, QQ['x']/(x^2 + 1), and the series over B have no common
+    ring with it: P is not the ring of numbers of B, and B has not the variable x (_sage_common_ring.by_quotient).
+    Then not even series over QQ or ZZ meet it, and a constant of P is no number of B.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); A = QQ['x'].quotient(x^2 + 1); t = QQ[['t']].gen(); t == A(1), A[['t']].gen() + A.gen()
+        (False, xbar + t)
+        sage: try: t + A(1)
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    if type(P).__name__ != "QuotientRing_" or _s._same_ring(_bottom(B), P):
+        return False
+    import _sage_common_ring as _r
+    if not _r.is_quotient(P) or _bottom(B) is _s._sa().SR:
+        return True
+    try:
+        _r.with_quotient(B, P)
+        return False
+    except _r.NoCommonRing:
+        return True
+
+
+def interval_base(B, P, op):
+    """The ring of coefficients where series over B meet the field P of real intervals: P for coefficients in ZZ
+    and QQ; for real and complex floating-point numbers, which have no map into P, P in the product or quotient
+    by one interval alone (op "*" or "/"); None when there is none, Undecided for other coefficients."""
+    if B is P or _kind(B) == "rational":
+        return P
+    if _kind(B) == "inexact":
+        if op not in ("*", "/"):
+            return None
+        if type(B).__name__ not in _REAL:
+            raise NotImplementedError("intervals of complex numbers are not available in sagebrush yet")
+        return P
+    if _kind(B) in ("finite", "padic"):
+        return None
+    raise Undecided
+
+
+def _outer_variables(R, P):
+    """Whether P is a ring of polynomials in the series variable of R and, outside it, others, over numbers: they
+    meet in a ring of polynomials over a ring of series (_no_series), as Sage's do.  Power series can have other
+    polynomials as coefficients, in none of P's variables (QQ['a'][['x']] and QQ['x,y']); Laurent series
+    meet nested polynomials alone, and over numbers."""
+    import _sage_common_ring as _r
+    B = R._base
+    if not _r._poly(P) or _bottom_kind(P) is None or _s._names(P) == (R._name,):
+        return False
+    if _kind(B) is None and (R._laurent or not _r._poly(B) or _bottom_kind(B) is None or set(_vars_under(B)) & set(_vars_under(P))):
+        return False
+    return str(_r._all_names(P)[0]) == R._name and not (R._laurent and _s._names(P)[0] == R._name)
+
+
+def _rational_and_finite(A, B):
+    """Whether one of the rings is over QQ and the other over a ring of residues: they meet in no sum, but
+    for some of them QQ acts on the other's elements."""
+    k = _bottom(A), _bottom(B)
+    return _s._sa().QQ in k and "finite" in map(_kind, k)
+
+
+def _bottom(B):
+    """The ring of numbers under B."""
+    while _s._series_base(B) or _polynomials(B) or type(B).__name__ == "_TowerRing":
+        B = B.ring() if _is_fraction_field(B) else B.base_ring()
+    return B
+
+
+def _bottom_kind(B):
+    """The kind of the ring of numbers under B."""
+    return _kind(_bottom(B))
+
+
+def _no_series(R, P):
+    raise NotImplementedError("%r and %r meet in a ring of polynomials over a ring of series; this is not available in sagebrush yet" % (R, P))
 
 
 def scalar_kind(o, B):
@@ -480,30 +573,59 @@ def _rational(c):
 
 
 def equal(f, o):
-    """f == o in the common parent, for o from another one: False when there is none, None when f's
-    own ring decides."""
-    if _s._is_padic(f._R._base) and isinstance(o, _s.Series) and _s._is_padic(o._R._base) and o._R._base.prime() != f._R._base.prime():
+    """f == o in the common ring, for a series f and an operand o of another ring: False when there is no
+    common ring, None where target() leaves the rule to the caller.  Where this program can't name the common
+    ring the coefficients are compared one by one, and what that leaves open is a NotImplementedError.
+
+    EXAMPLES::
+
+        sage: R.<t> = ZZ[[]]; t == RR['t'].gen(), t == QQ['t,y'].gen(0), t/1 == LaurentSeriesRing(GF(5), 't').gen()
+        (True, True, False)
+    """
+    P = _s._inexact_parent(o) or _parents.parent_of(o)
+    if _outer_variables(f._R, P):
+        try:
+            return _equal_polynomial(f, o)
+        except NotImplementedError:
+            r = _equal_residues(f, o, P)
+            if r is None:
+                raise
+            return r
+    if not isinstance(P, type) and (_rational_and_finite(f._R, P) or _coprime(f._R, P)):
         return False
     try:
-        if type(o).__name__ == "MPolynomial" and _series_and_others(f._R, o.parent()):
-            return _equal_polynomial(f, o)
-        lifted = f._lift_base(o, "+")
-        if lifted is not f:
-            return lifted == o
-        g = o if isinstance(o, _s.Series) else None
-        if (g is not None and _s._number_field(g._R._base) and embeds(f._R._base)
-                or type(o).__name__ == "NumberFieldElement" and o._K is not f._R._base and embeds(f._R._base)):
-            h = f._coerce(o)
-            return None if h is None else f == h
-    except TypeError:
-        return False
+        t = target(f._R, o)
+    except Undecided:
+        if _s._poly_base(f._R._base) and ("finite" in (_bottom_kind(f._R), _bottom_kind(P)) or _is_poly_ring(P)):
+            # (in the ring where they meet: 8 over ZZ['x'] is GF(5)(3), and 1 over ZZ['x,y'] is not y/2)
+            try:
+                T = f._poly_target(o, "==")
+            except TypeError:
+                return False
+            if not _s._same_ring(T, f._R._base):
+                return f._over(T) == o
+        return None
     except NotImplementedError:
-        # (no common ring here, or no value in it)
-        eq = _equal_without_ring(f, o)
-        if eq is None:
+        r = _equal_residues(f, o, P)
+        if r is None:
+            r = _equal_without_ring(f, o)
+        if r is None:
             raise
-        return eq
-    return None
+        return r
+    if t is None:
+        return False
+    try:
+        g = f._lift_base(o)
+        if g is not f:
+            return g == o
+        f._coerce(o)  # (whether the value of o in the ring is known)
+        return None
+    except NotImplementedError:
+        # (the common ring is known, but not the values in it: i in CC)
+        r = _equal_without_ring(f, o)
+        if r is None:
+            raise
+        return r
 
 
 def _descent(B, laurent):
@@ -623,26 +745,40 @@ def equal_interval(f, i):
 
 
 def _equal_polynomial(f, o):
-    """f == o for a polynomial o in the series variable and others, which f does not have."""
-    T = common_ring(f._R._base, o.parent().base_ring())
+    """f == o for a polynomial o in the series variable and others, which f does not have: by the terms of
+    o, numbers times powers of the variables."""
+    P = o.parent()
+    N = _bottom(P)
+    T = common_ring(f._R._base, N)
     if T is None:
         return False
-    up = converter(o.parent().base_ring(), T)
+    up = converter(N, T)
     d = {}
-    for e, c in o.dict().items():
+    for e, c in _number_terms(o, P):
         c = up(c)
         if _s._is_zero(c):
             continue
-        if any(e[1:]):
+        if set(e) - {f._R._name}:
             return False
-        d[int(e[0])] = c
+        d[e.get(f._R._name, 0)] = c
     if f._prec is not None:
         d = {e: c for e, c in d.items() if e < f._prec}
     g = f if T is f._R._base else f._over(T)
     top = g._v + len(g._c)
-    if any(e >= top for e in d):
+    if any(e >= top or e < g._v for e in d):
         return False
-    return g == _s.Series(g._R, 0, [d.get(e, g._R._zero()) for e in range(top)], None)
+    return g == _s.Series(g._R, 0, [d.get(e, g._R._zero()) for e in range(max(top, 0))], None)
+
+
+def _number_terms(x, P):
+    """The terms of the polynomial x of P: ({variable: exponent > 0}, number)."""
+    import _sage_common_ring as _r
+    names, K = [str(n) for n in _s._names(P)], P.base_ring()
+    out = []
+    for e, c in _r._terms(x, len(names)):
+        here = {n: k for n, k in zip(names, e) if k}
+        out += [({**d, **here}, a) for d, a in _number_terms(c, K)] if _r._poly(K) else [(here, c)]
+    return out
 
 
 def _coefficients(o, R):
@@ -659,7 +795,7 @@ def _coefficients(o, R):
             return None
         S = _s.LaurentSeriesRing(_s._frac(P._R.base_ring()), R._name, R._dp)
         return _coefficients(S(o.numerator()) / S(o.denominator()), R)
-    if _is_poly_ring(P) or type(P).__name__ == "PolynomialRing_padic_":
+    if _is_poly_ring(P):
         if R._name not in _s._names(P):
             return P, {} if _s._is_zero(o) else {0: o}, None  # (a coefficient)
         if len(_s._names(P)) != 1 or not hasattr(o, "list"):
@@ -668,28 +804,77 @@ def _coefficients(o, R):
     return P, {} if _s._is_zero(o) else {0: o}, None
 
 
+def _coprime(A, B):
+    """Whether the numbers under both rings are residues that no ring but the zero ring holds together."""
+    a, b = _bottom(A), _bottom(B)
+    return _kind(a) == _kind(b) == "finite" and _s._residue_ring(a, b) is None
+
+
+def _equal_residues(f, o, P):
+    """f == o when the numbers under the two rings meet in a ring of residues, by the terms of both with their
+    numbers taken there: the ring of polynomials over it need not have been built.  None for fractions, series
+    among the coefficients, and other numbers.
+
+    EXAMPLES::
+
+        sage: R = PowerSeriesRing(ZZ['x']['y'], 't'); x = ZZ['x'].gen(); t = R.gen()
+        sage: R(8) == Zmod(6)(2), R(8) == Zmod(4)(2), 6*x*t + 1 == Zmod(6)(1), x*t + 1 == Zmod(6)(1)
+        (True, False, True, False)
+    """
+    import _sage_common_ring as _r
+    T = _s._residue_ring(_bottom(f._R), _bottom(P))
+    if not T or f._R._name in _vars_under(f._R._base):
+        return None
+    sides, p = [], None
+    for x, Q in ((f, f._R), (o, P)):
+        series = isinstance(x, _s.Series)
+        if _r.involved(Q) or _r._nested(Q) or series and Q._name != f._R._name:
+            return None
+        if series:
+            p = _s._minp(p, x._prec)
+            terms = [({Q._name: e, **d} if e else d, a) for e, c in enumerate(x._c, x._v) for d, a in _terms_of(c, Q._base)]
+        else:
+            terms = _terms_of(x, Q)
+        sides.append([(d, T(a)) for d, a in terms])
+    a, b = ({frozenset(d.items()): c for d, c in s if not _s._is_zero(c) and (p is None or d.get(f._R._name, 0) < p)} for s in sides)
+    return a.keys() == b.keys() and all(a[k] == b[k] for k in a)
+
+
+def _vars_under(B):
+    import _sage_common_ring as _r
+    return [str(n) for n in _r._all_names(B)] if _r._poly(B) or _s._series_base(B) else []
+
+
+def _terms_of(x, R):
+    """_number_terms for an element of a ring of polynomials or a number."""
+    import _sage_common_ring as _r
+    return _number_terms(R(x), R) if _r._poly(R) else [({}, x)]
+
+
 def _equal_without_ring(f, o):
-    """f == o without the common ring or the embeddings into it, None when that does not decide.
-    Coercions of fields are injective: a coefficient that is zero on one side only decides it, and
-    rational ones compare in any ring (but two number fields may have no common one; and a real
-    number stands for all that round to it, sqrt(2) == RR(sqrt(2)): not taken as rational)."""
+    """f == o for coefficient rings whose common ring isn't known here, by what holds in any of them: a
+    coefficient that is 0 on one side only differs, two rational ones are compared, and others may be known
+    to differ (_differ).  None when that does not decide it."""
     a, b = _coefficients(f, f._R), _coefficients(o, f._R)
     if a is None or b is None:
         return None
-    (A, a, p), (B, b, q) = a, b
-    p = _s._minp(p, q)
-    if p is not None:
-        a, b = ({e: c for e, c in d.items() if e < p} for d in (a, b))
-    if a.keys() != b.keys():
-        return False
-    if _kind(A) == _kind(B) == "nf":
-        return None
-    for d, h, K in ((a, b, A), (b, a, B)):
-        K = K.base_ring() if _is_poly_ring(K) else K
-        q = {} if _kind(K) == "inexact" else {e: _rational(c) for e, c in d.items()}
-        if len(q) == len(d) and None not in q.values():
-            return all(bool(h[e] == c) for e, c in q.items())
-    return False if any(_differ(a[e], b[e]) for e in a) else None
+    p = _s._minp(a[2], b[2])
+    known = True
+    for e in set(a[1]) | set(b[1]):
+        if p is not None and e >= p:
+            continue
+        if e not in a[1] or e not in b[1]:
+            return False
+        x, y = a[1][e], b[1][e]
+        q, r = _rational(x), _rational(y)
+        if q is not None and r is not None:
+            if q != r:
+                return False
+        elif _differ(x, y):
+            return False
+        else:
+            known = False
+    return True if known else None
 
 
 def _constant(c):
@@ -702,7 +887,7 @@ def _constant(c):
             return None
         return (True, n[1] / d[1]) if n[0] and d[0] else (False, None)  # (in lowest terms)
     if not _is_poly_ring(P):
-        return None if type(P).__name__ == "PolynomialRing_padic_" else (True, c)
+        return True, c
     if _is_poly_ring(P.base_ring()):
         return None
     if c.degree() > 0:
