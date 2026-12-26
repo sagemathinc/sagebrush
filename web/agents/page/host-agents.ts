@@ -31,7 +31,7 @@ import { openHostPage, panels, type HostView } from "./host-page";
 import { updatesOf } from "./host-update";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { RELEASE } from "./host-install";
-import { lastOpen, mayEndThread, mayLeaveThread } from "./pane";
+import { chatMade, lastOpen, mayEndThread, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { forgetPlace, placeCame, toPlace } from "./read-place";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
@@ -903,6 +903,7 @@ async function first(d: Draft, text: string) {
     const typed = unsentIn(was);
     putDraft(was, "", true);
     became.set(was, made.id);
+    chatMade(was, made.id);
     drafts.delete(was);
     // (called by the message meanwhile, till its host says)
     const name = (title: string) => { const c = summaryOf(made.id); if (c) c.title = title; };

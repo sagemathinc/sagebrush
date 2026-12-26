@@ -11,7 +11,7 @@ import { addressOf } from "../workspace/address";
 import type { FileLocation } from "../workspace/locations";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
-import { notebookChrome, notebookModule } from "./notebook-chrome";
+import { historyOf, notebookChrome, notebookModule } from "./notebook-chrome";
 import { type DownloadFile, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
 import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopsThere, stopThere, takeBack, textMark, type HostPlace, type Run, type Taken } from "./page/host-kernel";
@@ -202,7 +202,7 @@ export function mountPlaceNotebook(o: {
       ? { label: "Run in this browser", title: `Its code runs here from now on, without ${host.label}'s files; its variables there are gone`, run: () => runOn(false) }
       : { label: `Run on ${host.label}`, title: `Its code runs on ${host.label} from now on, with that host's files; its variables here are gone`, run: () => runOn(true) }) : undefined,
     comp: () => comp, mod: () => mod, kernel: () => kernel, whole: async () => { if (!alive || !comp || !shownText) throw new Error("the notebook isn't loaded"); return whole(); }, flush: () => me.flush(),
-    address: o.address, history: `place:${loc.id}:${o.path}`, pyFiles: true, workspace: o.workspace, toast: o.toast,
+    address: o.address, history: historyOf(loc.id, o.path), pyFiles: true, workspace: o.workspace, toast: o.toast,
     saveCopy: o.loc.writable() ? async (n, bytes) => {
       const dir = o.path.replace(/\/[^/]*$/, "");
       const m = /^(.*?)(\.[^.]*)?$/.exec(n)!;
@@ -554,7 +554,7 @@ export function mountPlaceNotebook(o: {
       name = path.split("/").pop() || path;
       o.address = addressOf(loc, path);
       if (kernel.worker instanceof HostKernelWorker) kernel.worker.moved(path);
-      chrome.renamed(path, o.address ?? null, `place:${loc.id}:${path}`);
+      chrome.renamed(path, o.address ?? null, historyOf(loc.id, path));
       void doc.moved(path);
       return true;
     },

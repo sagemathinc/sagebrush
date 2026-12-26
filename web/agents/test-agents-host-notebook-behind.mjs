@@ -600,6 +600,20 @@ try {
     ok("NB-rename-runs", await seen(`${out("ticks")}.trim() === ${JSON.stringify(TICKS)} && ${idle("ticks")}`, 20000), "…the cell runs on, all its output there", await ev(`[${out("ticks")}, ${cell("ticks")}?.className]`));
     ok("NB-rename-saved", await onHost(() => saved("ticks", kept) === TICKS && /# mine$/.test(source("long", kept))) && !existsSync(file), "…saved to the file under its new name, with what was typed", [existsSync(kept) && [saved("ticks", kept), source("long", kept)], existsSync(file), await ev(`[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .file-bar")].map((e) => e.innerText)`)]);
     await shot("renamed");
+    // (its TimeTravel: how many versions, and the first one's cells)
+    const tt = `document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-tt:not([hidden])")`, ttInfo = `(${tt}?.querySelector(".hnb-ttinfo")?.textContent ?? "")`;
+    const versions = async () => {
+      await press(`document.querySelector('#artifacts .pane-host:not([hidden]) [data-nb="timetravel"]')`).catch(() => ev(`(document.querySelector('[data-nb="timetravel"]').click(), true)`));
+      await until(`/^Version \\d+ of \\d+/.test(${ttInfo})`, 10000);
+      const n = +(await ev(ttInfo)).match(/of (\d+)/)[1];
+      await ev(`(() => { const s = ${tt}.querySelector("input[type=range]"); s.value = "0"; s.oninput(); return true; })()`);
+      await until(`/^Version 1 of/.test(${ttInfo}) && ${tt}.querySelectorAll("textarea").length > 0`, 10000);
+      const first = await ev(`[...${tt}.querySelectorAll("textarea")].map((t) => t.value)`);
+      await press(`${tt}.querySelector('[aria-label="Close TimeTravel"]')`);
+      return { n, asItWas: first.includes(CODE.long) && !first.some((t) => /# mine/.test(t)) };
+    };
+    const v1 = await versions();
+    ok("NB-rename-versions", v1.n > 1 && v1.asItWas, "…TimeTravel has its versions from before it was renamed", v1);
     // (what's typed and not saved, kept in this browser for after the page is closed)
     const keptAs = `Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:")).map((k) => JSON.parse(k.slice(k.indexOf(":") + 1))[1].split("/").pop() + (/# mine too/.test(localStorage.getItem(k)) ? "" : " (without it)")).join()`;
     await ev(`(() => { const l = __loc, to = l.writeIfUnchanged; l.writeIfUnchanged = async (...a) => { await new Promise((f) => (window.__write = f)); l.writeIfUnchanged = to; return to.apply(l, a); }; const t = [...${nb}.querySelectorAll(".cell textarea")].find((x) => /# mine$/.test(x.value)); t.focus(); t.value += " too"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
@@ -640,6 +654,41 @@ try {
     await opened();
     await run("after");
     ok("NB-rename-unseen", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 15000) && only().length === 1 && only()[0].id === was, "one that no page shows, its folder renamed: opened again, its kernel and variables are there", [only(), was, await ev(out("after"))]);
+    const v2 = await versions();
+    ok("NB-rename-unseen-versions", v2.n >= v1.n && v2.asItWas, "…and its versions in TimeTravel", [v1, v2]);
+
+    // ---- behind another file of a host's new chat as that chat is made there: renamed after, it goes with its name
+    const book2 = join(home, "proj", "sent.ipynb"), book3 = join(home, "proj", "m1.ipynb");
+    writeFileSync(join(home, "proj", "beside.txt"), "beside it");
+    await until(`!!${row("beside.txt")}`, 15000);
+    await press(row("beside.txt"));
+    await until(`/beside it/.test(document.querySelector("#artifacts .pane-host:not([hidden])")?.innerText ?? "")`, 10000);
+    await press(`document.querySelector("#send")`);
+    const madeIt = await seen(`new URLSearchParams(location.search).get("chat") !== ${JSON.stringify(A)}`, 20000);
+    await rename(row("kept.ipynb"), "sent.ipynb");
+    await onHost(() => only()[0]?.path === book2);
+    await sleep(500);
+    await press(`[...document.querySelectorAll("#artifacts .tab")].find((t) => /sent\\.ipynb/.test(t.textContent))`);
+    await opened();
+    await run("after");
+    const free = await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")} && !${nb}.closest("[inert]")`, 15000);
+    await ev(`(() => { const t = ${cell("first")}.querySelector("textarea"); t.focus(); t.value += "  # sent"; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    ok("NB-rename-made", madeIt && free && await onHost(() => /# sent$/.test(source("first", book2))) && !existsSync(kept) && only().length === 1 && only()[0].id === was, "renamed behind another file, once its new chat was made on the host: the same notebook, and saved under its new name", [madeIt, free, only(), existsSync(book2) && source("first", book2)]);
+
+    // ---- renamed to the name of a file whose tab was closed in this chat, and that's gone since: it goes there
+    await press(row("m1.ipynb"));
+    await until(`!!${nb} && !!${cell("m1")}`, 20000);
+    await press(`document.querySelector("#artifacts .tab-wrap.on [data-close]")`);
+    await until(`![...document.querySelectorAll("#artifacts .tab")].some((t) => /m1\\.ipynb/.test(t.textContent))`, 10000);
+    rmSync(book3);
+    await until(`!${row("m1.ipynb")}`, 20000);
+    await press(`[...document.querySelectorAll("#artifacts .tab")].find((t) => /sent\\.ipynb/.test(t.textContent))`);
+    await until(`!!${nb} && !!${cell("after")}`, 10000);
+    await rename(row("sent.ipynb"), "m1.ipynb");
+    await onHost(() => only()[0]?.path === book3);
+    await seen(`/m1\\.ipynb/.test(${tab})`);
+    await run("ticks");
+    ok("NB-rename-closed-tab", await onHost(() => saved("ticks", book3) === TICKS, 20000) && !existsSync(book2) && await ev(`[...document.querySelectorAll("#artifacts .tab")].filter((t) => /m1\\.ipynb/.test(t.textContent)).length === 1 && !${nb}.closest("[inert]")`) && only().length === 1 && only()[0].id === was, "renamed to the name of a file whose tab was closed: its own tab goes on, and what it writes is in the file", [only(), existsSync(book3) && saved("ticks", book3), await ev(`document.querySelector("#artifacts")?.innerText.slice(0, 200)`)]);
   }
   ok("NB-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

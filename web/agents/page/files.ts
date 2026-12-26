@@ -12,9 +12,10 @@ import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
-import { FILES, paneOf, saveHome } from "./home";
-import { fileOf as fileOfHost, hostKey, renderArtifacts, type Host } from "./pane";
+import { FILES, homeRenamed, paneOf, saveHome } from "./home";
+import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
+import { historyOf, movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
@@ -553,10 +554,11 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       movedKept(from, to);
       if (from.place === to.place) movedKernels(from.place, from.path, to.path);
       for (const f of hooks.fileMoved) f(from, to);
+      const went = new Set<string>(); // (the histories of the notebooks that go on, which take them along)
       const follow = (t: Thread, shut?: true) => {
         let changed = false;
-        for (const art of t.artifacts) {
-          if (!art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
+        for (const art of [...t.artifacts]) {
+          if (!t.artifacts.includes(art) || !art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
           const now = to.path + art.path.slice(from.path.length), was = art.id;
           // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
           const next = placeArtifact(to.place, now);
@@ -565,15 +567,29 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
           const its = from.place === to.place && (art.location ? !art.id.startsWith("loc:") : art.id !== art.path);
           const id = its ? art.id : there ? there.id : art.location ? `loc:${art.location}:${now}` : now;
           const k = hostKey(t.id, was), h = shut ? undefined : hosts.get(k);
-          if (t.artifacts.some((x) => x.id === id && x !== art)) { if (h) { h.el.inert = false; h.stay?.(); } continue; }
+          // (a tab of an earlier file of that name)
+          const old = t.artifacts.find((x) => x.id === id && x !== art), shutTab = (x: string) => closedOf(t).has(x);
+          if (old) {
+            const o = shut ? undefined : hosts.get(hostKey(t.id, id));
+            // (something of the person's is in it: both stay as they are)
+            if (o && (o.unsaved?.() || goesOn(o))) { if (h) { h.el.inert = false; h.stay?.(); } continue; }
+            // (one tab for the file: the moved one, unless it's closed and the other isn't)
+            const out = shutTab(was) && !shutTab(id) && !h ? art : old;
+            t.artifacts = t.artifacts.filter((x) => x !== out);
+            if (t.closed) t.closed = [...closedOf(t)].filter((x) => x !== out.id);
+            changed = true;
+            if (out === art) continue;
+            if (o) { hosts.delete(o.key); o.el.remove(); void o.dispose?.(); }
+          }
           // (a notebook with a kernel goes on as it is, under its new name)
-          if (h && from.place === to.place && !there && h.moved?.(now)) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
+          if (h && from.place === to.place && !there && h.moved?.(now)) { went.add(historyOf(from.place, art.path)); hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
           else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
           if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
           else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
           art.id = id; art.path = now; art.title = now.split("/").pop() || now;
           if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
           if (!shut && openArtifact === was && paneOf() === t) setOpenArtifact(id);
+          if (t === FILES) homeRenamed(was, id);
           changed = true;
         }
         return changed;
@@ -581,6 +597,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       if (follow(FILES)) saveHome();
       if (state.threads.map((t) => follow(t)).some(Boolean)) save();
       hostAgents?.follow(from.path, follow);
+      if (from.place !== "browser" && to.place !== "browser") movedHistories(historyOf(from.place, from.path), historyOf(to.place, to.path), went);
       setHeadKey("");
       renderArtifacts();
     },

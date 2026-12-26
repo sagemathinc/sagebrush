@@ -119,6 +119,8 @@ let again = 0;
 const ownerOf = (k: string) => k.slice(0, k.indexOf("\u0000"));
 // (a chat made on its host since has another id there)
 const threadOf = (id: string): Thread | undefined => (id === FILES.id ? FILES : session.chat(id) ?? session.chat(hostAgents?.nowId(id) ?? id) ?? undefined);
+/** A chat was made on its host, and has another id there: the notebooks that go on beside it are that one's. */
+export function chatMade(was: string, now: string) { for (const [k, h] of [...hosts]) if (ownerOf(k) === was && goesOn(h)) moveHost(h, now, k.slice(was.length + 1)); }
 /** The file a host is of, as its chat has it now (a file renamed since has its new name). */
 export function fileOf(k: string): { place: string; path: string } | null {
   const a = threadOf(ownerOf(k))?.artifacts.find((x) => x.id === k.slice(k.indexOf("\u0000") + 1));
