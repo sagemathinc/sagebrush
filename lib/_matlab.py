@@ -7815,7 +7815,7 @@ def isfinite_(x):
 
 def _binary_fn(name, f):
     def g(nargout, a, b):
-        return _elementwise(a, b, f, name)
+        return _vo_op(name, a, b) if _own_op(a, b) else _elementwise(a, b, f, name)
     _B[name] = Builtin(g, name)
 
 
