@@ -70,5 +70,13 @@ export const DEFAULTS = {
     stalledMs: 60_000,
     /** bytes that may wait in all the pipes to one host id, both ways: past it, the pipe with the most waiting is closed */
     bufferedBytesPerId: 64 << 20,
+    /** (ends that say what they've read, relay/marks.ts) a mark goes out once this much is unproven… */
+    markBytes: 256 << 10,
+    /** …a sender keeps at most this much unproven: a larger message goes in parts */
+    windowBytes: 2 << 20,
+    /** …the hosted relay, whose sockets don't say what waits, counts what's unproven for one host id: at most this */
+    unprovenBytesPerId: 32 << 20,
+    /** …and a reader has, besides stalledMs, the time at this rate */
+    slowestBytesPerS: 25_000,
   },
 } as const;

@@ -42,7 +42,7 @@ H.emit(B.task, { type: "turn_started" });
 H.emit(B.task, { type: "message_revised", message: "m1", revision: 1 });
 H.emit(B.task, { type: "text_delta", message: "m1", revision: 1, text: "Plotting the first terms." });
 
-const Br = await browser();
+const Br = await browser({ plain: true });
 try {
   const P = await Br.tab();
   // (SHOTS=<dir>: a picture of the page at each step, for a person to look at)
@@ -52,7 +52,7 @@ try {
   const wantedKeys = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith('sb-delegate-wanted'))`);
 
   // ---- paired: the switch shown, off; nothing of the tasks
-  await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?ui=old&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   ok((await ui()).sw === null && !(await ui()).btn, "before the grant: no Tasks switch, no Task…");
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
@@ -1002,7 +1002,7 @@ try {
   // ---- a page loaded, and left open, with its agent out of reach: the updates go at the grant's own end (each in a
   //      fresh browser, on the test's clock: timers of a minute and more fire only as it moves)
   for (const name of ["not remembered", "remembered", "lost before the reload"]) {
-    const remember = name === "remembered", B3 = await browser(), H3 = delegateHost({ version: "0.8.13", session: "U".repeat(43) }), H4 = delegateHost();
+    const remember = name === "remembered", B3 = await browser({ plain: true }), H3 = delegateHost({ version: "0.8.13", session: "U".repeat(43) }), H4 = delegateHost();
     const toAllow = async (T) => {
       await T.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
       await T.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
@@ -1010,7 +1010,7 @@ try {
     };
     try {
       const T0 = 1_800_000_000_000, R = await B3.tab({ clock: true });
-      await R.navigate(`${site}/agents/`);
+      await R.navigate(`${site}/agents/?ui=old`);
       await R.ev(`localStorage.setItem('__sbclock', '${T0}')`);
       await R.navigate(`${site}/agents/?pair=123-456&port=${H3.port}`);
       await toAllow(R);
