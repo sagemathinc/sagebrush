@@ -34,9 +34,9 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const home = mkdtempSync(join(tmpdir(), "sb-agents-htuse-"));
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
-const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, programs: { which: (name) => join(STUBS, name), platform: "none-none" }, log: () => {} };
-mkdirSync(hostOpts.dir, { mode: 0o700 });
-writeState(join(hostOpts.dir, "accounts.json"), ACCOUNTS, { accounts: [{ agent: "codex", id: "default" }, { agent: "codex", id: "work", configDir: join(home, "work-account") }] });
+const hostDir = join(home, ".sagebrush-host"), hostOpts = { dir: hostDir, name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, programs: { which: (name) => join(STUBS, name), platform: "none-none" }, log: () => {} };
+mkdirSync(hostDir, { mode: 0o700 });
+writeState(join(hostDir, "accounts.json"), ACCOUNTS, { accounts: [{ agent: "codex", id: "default" }, { agent: "codex", id: "work", configDir: join(home, "work-account") }] });
 let H = startHost({ ...hostOpts, port: 0 });
 
 let code = 1;
