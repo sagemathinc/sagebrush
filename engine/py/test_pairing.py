@@ -1047,17 +1047,51 @@ def test_concurrent_first_calls_one_link():
     finally:
         PM.Pairing = real
 
+# Test files that run after this one, from its end, because CI's engine-cpython job runs a fixed list of test files.
+# The tests of the command and of the kernel on a host of the older fleet page (sagebrush/remote/): this is the
+# pairing's successor.  (A ci.yml line of their own is the cleanup: a review evidence folder.)
+REMOTE_TESTS = ("test_cli.py", "test_remote_es256.py", "test_remote_dpop.py", "test_remote_mangle.py", "test_remote_child.py",
+                "test_remote_gateway.py", "test_remote_fd.py")
+# Tests of other parts of the package, each in a process of its own: they load the Sage layer, and the two interrupt
+# tests end with sys.exit, which would end this file too.  (19 s together.)
+OTHER_TESTS = ("test_farey.py", "test_ffmat_packed_threads.py", "test_interrupt.py", "test_mp_interrupt.py", "test_sigma.py")
+# Test files that nothing runs, each with the reason ("test_x.py": "why").
+NOT_RUN = {}
+
+
+def test_every_test_file_is_run():
+    """Every engine/py/test_*.py is run by a workflow or named above, so that a new one can't be forgotten."""
+    flows = os.path.join(HERE, "..", "..", ".github", "workflows")
+    if not os.path.isdir(flows):
+        assert not os.environ.get("CI"), "no .github/workflows beside engine/"
+        print("SKIPPED: no .github/workflows here")
+        return
+    run = set(REMOTE_TESTS) | set(OTHER_TESTS)
+    for name in os.listdir(flows):
+        if name.endswith((".yml", ".yaml")):
+            with open(os.path.join(flows, name), encoding="utf-8") as f:
+                for line in f:
+                    # (a command of its own on the line; a comment that names a file doesn't run it)
+                    m = re.match(r"""\s*(?:-\s+)?(?:run:\s*)?["']?(?:\w+=\S+\s+)*python3? engine/py/(test_\w+\.py)\b""", line)
+                    if m:
+                        run.add(m[1])
+    files = {n for n in os.listdir(HERE) if n.startswith("test_") and n.endswith(".py")}
+    forgotten = sorted(files - run - set(NOT_RUN))
+    assert not forgotten, "no list runs %s: add each to OTHER_TESTS in engine/py/test_pairing.py" % ", ".join(forgotten)
+    stale = sorted(n for n in NOT_RUN if n in run or n not in files)
+    assert not stale, "NOT_RUN names %s, which is run or gone: take it out" % ", ".join(stale)
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):
             f()
             print("ok", name)
     print("all pairing tests passed")
-    # The tests of the command and of the kernel on a host of the older fleet page (sagebrush/remote/) run here too, because CI's
-    # engine-cpython job
-    # runs a fixed list of test files and this is the pairing's successor.  (A ci.yml line of their own is the
-    # cleanup: a review evidence folder.)
     import runpy
-    for remote_test in ("test_cli.py", "test_remote_es256.py", "test_remote_dpop.py", "test_remote_mangle.py", "test_remote_child.py",
-                        "test_remote_gateway.py", "test_remote_fd.py"):
+    for remote_test in REMOTE_TESTS:
         runpy.run_path(os.path.join(HERE, remote_test), run_name="__main__")
+    import subprocess
+    for other_test in OTHER_TESTS:
+        print("==", other_test, flush=True)
+        subprocess.run([sys.executable, os.path.join(HERE, other_test)], check=True, timeout=300)

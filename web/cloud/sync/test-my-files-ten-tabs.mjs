@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=51 chrome
+// ci: web-sync.12 order=144 chrome
 // Ten tabs of one browser, an agent at work in each, all on My files, and a second browser of the same account: nothing
 // an agent was told is saved may be lost. Real Chromes (cloud-devices.mjs) with the real workspace, My files, Web Lock,
 // BroadcastChannel and storage of the page, against the REAL /api/cloud/v1 in Miniflare (test-harness.mjs startCloud).

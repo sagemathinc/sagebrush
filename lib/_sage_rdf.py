@@ -368,7 +368,7 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
-        if type(o).__name__ == "MPolynomial":
+        if type(o).__name__ in ("MPolynomial", "PolynomialInexact"):
             # (the polynomials' quotient, 0: self / o is a fraction)
             return NotImplemented
         return self / o
@@ -1148,8 +1148,8 @@ class ComplexDoubleElement:
             return NotImplemented
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
-        if type(o).__name__ in ("Polynomial", "Polynomial_nf"):
-            return NotImplemented  # the polynomial compares its constant
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact"):
+            return NotImplemented  # the polynomial compares its constant: CDF(1) == R(1) as R(1) == CDF(1)
         if type(o).__name__ in ("MPolynomial", "MFraction"):
             from _sage_mpoly import _equals_double
             return _equals_double(o, self)
