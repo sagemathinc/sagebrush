@@ -48,12 +48,13 @@ import { protectHost } from "./share.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
+import type { DirectMode } from "./link/direct-offer.ts";
 import { startTransport } from "./transport.ts";
 import { loadKeys } from "./link/keys.ts";
 import { pairingUrl } from "./link/pair-link.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
 import { DEFAULT_CHANNEL, builtInKeys, type Channel } from "./release/key.ts";
-import { awayFrom, command, linkText, userName } from "./release/advice.ts";
+import { awayFrom, command, linkText, siteText, userName } from "./release/advice.ts";
 import { plain } from "./release/ask.ts";
 import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
 import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts";
@@ -68,6 +69,7 @@ import { oneLine, openMemory } from "./memory/store.ts";
 import { gardener as makeGardener } from "./memory/gardener.ts";
 import { openGlobal } from "./global/store.ts";
 import { bridgeMemory } from "./global/memory.ts";
+import { openFolder } from "./state-file.ts";
 import { bridgeBoard, SIGNED, withSigned } from "./global/board.ts";
 import { registerGlobalVerbs } from "./verbs/global.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
@@ -113,6 +115,10 @@ export type HostOptions = {
   port?: number;
   origins: string[];
   relay?: { url: string; token?: string };
+  /** direct connections with the paired browsers (link/direct.ts); none: not taken */
+  direct?: DirectMode;
+  /** (tests) a program in the place of the process that holds them */
+  directProgram?: string[];
   site: string;
   given?: Partial<Record<AgentKind, string>>;
   /** the MCP server's program (default: this runtime running tools/server.ts) */
@@ -190,7 +196,7 @@ export function startHost(o: HostOptions) {
   // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
   //  so a host working in the home folder gives open models a folder of their own in it)
   const omStrictWork = resolve(o.work) === resolve(o.home ?? homedir()) ? join(o.home ?? homedir(), "sagebrush-open-models") : o.work;
-  mkdirSync(omStrictWork, { recursive: true });
+  openFolder(omStrictWork, log);
   // (an open model's folder, and the host's tools it may get: those that reach nothing beyond the conversation, and
   //  those whose every reach the person turned on for this model; none of them on a host that refuses all reaches. Its
   //  tools and its conversation's watches (watches/reach.ts) both go by this)
@@ -230,20 +236,22 @@ export function startHost(o: HostOptions) {
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
+  let placed: ReturnType<typeof openGlobal>["place"] | undefined, shared: ((id: string) => boolean) | undefined;
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
   // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
   const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });
   const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], known: knownSecrets, log });
+  placed = global.place;
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
   //  groups'. An open model is given the person's posts, as it is their messages, and none of the agents' unasked)
-  mkdirSync(join(o.dir, "board"), { recursive: true, mode: 0o700 });
-  mkdirSync(join(o.dir, "state"), { recursive: true, mode: 0o700 });
+  openFolder(join(o.dir, "board"), log);
+  openFolder(join(o.dir, "state"), log);
   const hostKeys = loadKeys(o.dir, log);
   const person = withSigned(openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log }), global);
   const globalBoard = bridgeBoard({ global, board: () => board, me: globalMe, log });
-  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
   globalBoard.start();
   const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
@@ -346,7 +354,8 @@ export function startHost(o: HostOptions) {
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
-    registerMemoryVerbs(verbs, memory, globalNotes.signed);
+    shared = globalNotes.shared;
+    registerMemoryVerbs(verbs, memory, globalNotes.has, globalNotes.trouble);
     registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }) });
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
@@ -372,7 +381,7 @@ export function startHost(o: HostOptions) {
     // (watches (P7): what can wake an agent, read through the one checker; a file watch's path only under the agents'
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
-    mkdirSync(wdir, { recursive: true, mode: 0o700 });
+    openFolder(wdir, log);
     const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
       const abs = underWork(work, p, hidden);
@@ -442,7 +451,7 @@ export function startHost(o: HostOptions) {
     }
     // (each on its own: one that fails doesn't keep the other running)
     const removed = (key: string) => { for (const its of [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
-    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, onDeviceRemoved: removed });
+    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, direct: o.direct && { mode: o.direct, program: o.directProgram }, log, onDeviceRemoved: removed });
   } catch (e) {
     try { terms?.stop(); } catch {}
     try { drive?.close(); } catch {}
@@ -461,7 +470,7 @@ export function startHost(o: HostOptions) {
   const t = transport!, c = chats!;
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
-  const garden = makeGardener({ mem: memory, checker, log });
+  const garden = makeGardener({ mem: memory, checker, log, place: global.place });
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
@@ -510,13 +519,14 @@ export async function runHost(argv: string[]) {
     work: v.work,
     origins: v.origins,
     relay: v.relay ? { url: v.relay, ...(token ? { token } : {}) } : undefined,
+    direct: v.direct,
     openModels: { strict: v.strict || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site,
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
     release: { version: VERSION, updateUrl, keys: builtInKeys(), channel, service },
   };
   const other = siteNotAllowed(v);
-  if (other) console.error(`[loopback] ${other} (--site) isn't one of the pages that may connect over loopback (${v.origins.join(" ")}): over loopback its page is refused. To allow it, give --origin=${other} too`);
+  if (other) console.error(`[loopback] ${siteText(other, v.origins)}`);
 
   // (the port given, else the one kept, else, at the first start, one chosen now: link/port.ts. It's kept before any link
   //  names it: a host that couldn't would be on another port at its next start, unless --port says which)

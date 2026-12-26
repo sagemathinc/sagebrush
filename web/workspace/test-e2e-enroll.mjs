@@ -242,10 +242,11 @@ try {
   await e5;
   await PN3.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const pend = await PN3.ev(`code(async () => (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null)`);
-  ok(pend.code === "enroll_pending", "N: after phase 5 and before the append, a load says enroll_pending (its keys kept)", pend);
+  const begun = async () => (await PN3.ev(`code(async () => K.begunHere(await idOf("A")))`)).ok;
+  ok(pend.code === "enroll_pending" && (await begun()) === true, "N: after phase 5 and before the append, a load says enroll_pending (its keys kept), and that something begun here may still finish", pend);
   const e5c = await PE.ev(`code(() => ap5.complete(fast))`);
   const recon = await PN3.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); return { id: k?.device.id, epoch: !!(await k?.epochKeys(0)) }; })`);
-  ok(recon.ok?.id === e5c.ok?.device && recon.ok?.epoch === true, "N: a later load reconciles to its exact add and becomes the device", { recon, e5c });
+  ok(recon.ok?.id === e5c.ok?.device && recon.ok?.epoch === true && (await begun()) === false, "N: a later load reconciles to its exact add and becomes the device", { recon, e5c });
 
   // ---- a lost append answer on E: the stored bytes are found on the chain, done (no re-sign)
   const PN4 = await open(ON2);
@@ -560,6 +561,20 @@ try {
   // (on account C, whose mailbox has room: A's has had more than its 16 live setups in the last 10 minutes)
   const mkC = await PE.ev(`code(async () => { const r = await K.DeviceKeys.create("laptop", await idOf("C"), transport("C")); await r.confirm(); window.keysC = r.keys; return true; })`);
   ok(mkC.ok === true, "(E: encryption on for account C)", mkC);
+  // (its page reloaded while it waits: the next load gives that up, and nobody is asked about it any more; not while it's open)
+  {
+    const R = await open(ON2), s = await R.ev(`code(async () => (await K.DeviceKeys.enroll("reloaded", await idOf("C"), transport("C"))).session)`);
+    // (what takes the place of an answer, so nobody can give one: enroll-mailbox.ts giveUp)
+    const ended = async () => (await PE.ev(`code(async () => (await transport("C")("GET", "/api/sync/v1/e2e/enroll/" + ${J(s.ok)} + "/2")).json.msg ?? null)`)).ok;
+    const load = (P) => P.ev(`code(async () => (await K.DeviceKeys.load(await idOf("C"), transport("C"))) === null)`);
+    const other = await load(PN11), open1 = [await new Promise((r) => setTimeout(r, 300)).then(ended)], n = R.loads;
+    await R.send("Page.navigate", { url: ON2 + "/" });
+    for (const t = Date.now(); R.loads === n && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50));
+    await R.until(`window.ready === true`, 10000);
+    const again = await load(R);
+    for (const t = Date.now(); !(open1[1] = await ended()) && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 100));
+    ok(typeof s.ok === "string" && other.ok === true && again.ok === true && open1[0] === null && /ended/.test(open1[1] ?? ""), "N: its page reloaded while it waits: given up by the next load, and no browser is asked about it; another tab's load leaves it alone", { s, other, again, open1 });
+  }
   const s14 = await PN11.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("live", await idOf("C"), transport("C")); return req.session; })`);
   const e14 = PE.ev(`code(async () => { window.ap14 = await keysC.approveEnrollment(${J(s14.ok)}, fast); await ap14.code(fast); return true; })`);
   const n14 = await PN11.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);

@@ -27,6 +27,7 @@ import "./raster";
 import "./plot3d";
 import "./mpcore";
 import "./skltree";
+import "./algos";
 import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
@@ -510,11 +511,8 @@ export function dirModule(g: any): any[] {
   const more = lazyUnloaded(g);
   return more.length ? [...new Set([...ks, ...more])].sort() : ks;
 }
-// A lazy namespace's names not loaded yet (dir(), tab completion: src/interactive.ts); none for any other namespace
-export function lazyUnloaded(g: any): string[] {
-  const lazy = g[Obj.NS_GLOBALS] === undefined ? g[Obj.NS_LAZY] : undefined;
-  return lazy === undefined ? [] : (O.toArray(Obj.callObj(Obj.getattr(lazy, "_unloaded"), [])) as string[]);
-}
+// (tab completion: src/interactive.ts)
+export const lazyUnloaded = Ty.lazyUnloaded;
 export function sortedKeys(d: any): any[] {
   if (Obj.typeOf(d) === T.dict) return O.toArray(d).sort();
   const a = mappingKeys(d);

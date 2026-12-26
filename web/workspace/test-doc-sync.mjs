@@ -44,6 +44,7 @@ writeFileSync(join(src, "entry.js"), [
   `export * as ST from ${J(join(here, "../notebook/stores.js"))};`,
   `export * as E from ${J(join(here, "e2e/index.ts"))};`,
   `export * as DK from ${J(join(here, "doc-keys.ts"))};`,
+  `export * as MO from ${J(join(here, "my-files-other.ts"))};`,
 ].join("\n"));
 const b = await Bun.build({ entrypoints: [join(src, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
 rmSync(src, { recursive: true, force: true });
@@ -53,7 +54,7 @@ writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><t
 
 // ---- the server, and the front
 const CLOUD = process.env.SERVER === "cloud";
-// (DOC_SYNC_PART=1 runs cases R and 1 to 12g, DOC_SYNC_PART=2 cases 13, X, 14, E, K and C, each part with its own
+// (DOC_SYNC_PART=1 runs cases R and 1 to 12h, DOC_SYNC_PART=2 cases 13, X, 14, E, K and C, each part with its own
 // server, front, Chrome and devices, so CI runs the two at once; unset, every case runs, in order)
 const PART_RAW = process.env.DOC_SYNC_PART ?? "";
 if (!["", "1", "2"].includes(PART_RAW)) throw new Error(`DOC_SYNC_PART is 1 or 2 (or unset), not ${JSON.stringify(PART_RAW)}`);
@@ -87,7 +88,7 @@ if (CLOUD) {
 } else ref = new ReferenceServer();
 // (each device's session, as its Cookie header's name=value)
 const signIn = async () => (CLOUD ? await cloud.signIn(ACCOUNT) : `${SESSION_COOKIE}=${ref.signIn(ACCOUNT)}`);
-const sessions = { A: await signIn(), B: await signIn(), C: await signIn(), D: await signIn(), E: await signIn(), F: await signIn(), G: await signIn(), H: await signIn(), I: await signIn(), J: await signIn(), L: await signIn(), N: await signIn(), P: await signIn(), R2: await signIn(), Q: await signIn() };
+const sessions = { A: await signIn(), B: await signIn(), C: await signIn(), D: await signIn(), E: await signIn(), F: await signIn(), G: await signIn(), H: await signIn(), I: await signIn(), J: await signIn(), L: await signIn(), N: await signIn(), P: await signIn(), R2: await signIn(), Q: await signIn(), S: await signIn() };
 // (sync on for the account, as its first device's enable does: off, the server refuses every hello `readonly`)
 const enabled = await (CLOUD ? cloud.enable(sessions.A) : ref.fetch(new Request("http://ref/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions.A } }))).then((r) => r.json());
 if (enabled.state !== "active") { emit.enableFail(enabled); process.exit(1); }
@@ -387,7 +388,7 @@ try {
     await ev(`T.pageLabel = ${J(label)}`);
     return { targetId, ev, call: (f, ...args) => { progress(`${label}.${f}`); return ev(`T.${f}(${args.map((a) => J(a)).join(", ")})`); } };
   }
-  if (PART !== 2) { // (part 1: cases R and 1 to 12g; not re-indented, so the cases keep their lines)
+  if (PART !== 2) { // (part 1: cases R and 1 to 12h; not re-indented, so the cases keep their lines)
   progress("case R");
   // R. (case 14 under cloud) The relay control: the real server's status, through this front's two relays,
   // fetched by a real page in a context of its own with its tracing fetch, in three old/new pairs: /relay-old/
@@ -991,6 +992,36 @@ try {
     const after = await B.call("savesStarted"), [br, ar] = [await B.call("record", N), await A.call("record", N)];
     const want = J([["a", "a1"], ["b", "b1"]]);
     check(first === 1 && whileHeld === 1 && after >= 2 && br.codes === want && ar.codes === want, "12g: a page's second save waits for its first (held): one save started while held, then both kept everywhere: " + J({ first, whileHeld, after, recordB: br.codes, recordA: ar.codes }));
+  }
+
+  progress("case 12h");
+  // 12h. A pulled page about to be written as My files takes this sync's place in the browser (my-files-other.ts bindHere):
+  // a notebook's contents are in another database than what ends the sync, so that page is written whole after it; the
+  // notebook is held, can be read, and has no less than it had
+  {
+    const N = "cccccccc-8888-4222-8333-000000000001";
+    await A.call("open", N, [["a", "a0"], ["b", "b0"]]);
+    await A.call("kick", N);
+    await settle();
+    const Sd = await device("S");
+    await Sd.call("connect", "S", ACCOUNT);
+    await Sd.call("kick", N, true);
+    await Sd.call("idle");
+    await Sd.call("open", N);
+    await Sd.call("list", N);
+    const had = await Sd.call("record", N);
+    await Sd.call("holdTx");
+    await A.call("edit", N, [["a", "a1"], ["b", "b0"]]);
+    await A.call("idle");
+    await Sd.call("kick", N);
+    const under = await Sd.call("txHeld");
+    const bound = await Sd.call("myFiles", ACCOUNT, N);
+    const during = await Sd.call("record", N);
+    await Sd.call("txOn");
+    await Sd.call("idle");
+    const last = await Sd.call("record", N);
+    const was = J([["a", "a0"], ["b", "b0"]]), now = J([["a", "a1"], ["b", "b0"]]);
+    check(had?.codes === was && under && bound.held && bound.off && bound.why === "myfiles" && during?.codes === was && last.codes === now && last.hashOk, "12h: a page pulled for a notebook, held as My files takes this sync's place, written after: the notebook is held, and whole: " + J({ had: had?.codes, under, bound, during: during?.codes, last: last.codes, hashOk: last.hashOk }));
   }
 
   } // (part 1 ends)
