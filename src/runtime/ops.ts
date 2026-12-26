@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { raiseCtrlC } from "./ctrlc";
 import { glibcPow } from "./libm";
@@ -1597,9 +1597,8 @@ function defaultEq(t: any): boolean {
   return t.$eqDefault;
 }
 // Equality as a JS boolean, with Python's identity shortcut for containers: identity as `is` has it, so a NaN is
-// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). A float is a JS number
-// here, without an identity of its own, so every NaN is one object: two NaNs computed apart are equal inside a
-// container too, where CPython's are not (a documented deviation: design/python-deviations.md).
+// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). Unboxed NaNs
+// still share an identity (design/python-deviations.md).
 export function eqBool(a: any, b: any): boolean {
   if (a === b || (a !== a && b !== b && typeof a === "number" && typeof b === "number")) return true;
   return truth(eq(a, b));
@@ -1829,9 +1828,12 @@ export function lengthHint(x: any): void {
 
 const HASH_MOD = (1n << 61n) - 1n;
 
+// (for dict and set buckets: a double doesn't hold 64 bits, and hashes that follow each other would share a bucket)
+const bucketHash = (b: bigint): number => b >= -9007199254740991n && b <= 9007199254740991n ? Number(b) : Number(BigInt.asIntN(53, b ^ (b >> 53n)));
+
 function hashInt(x: number | bigint): number {
   if (typeof x === "number" && x >= -1073741824 && x < 1073741824) return x === -1 ? -2 : x;
-  return Number(hashIntExact(x));
+  return bucketHash(hashIntExact(x));
 }
 function hashIntExact(x: number | bigint): bigint {
   const b = big(x);
@@ -1890,7 +1892,7 @@ export function hashExact(x: any): any {
 function hashFloat(v: number): number {
   if (!Number.isFinite(v)) return Number.isNaN(v) ? 0 : v > 0 ? 314159 : -314159;
   if (isInt(v)) return hashInt(isSafe(v) ? v : BigInt(v));
-  return Number(hashFloatExact(v));
+  return bucketHash(hashFloatExact(v));
 }
 function hashFloatExact(v: number): bigint {
   let m = Math.abs(v);
@@ -1968,7 +1970,7 @@ export function hashAny(x: any): number {
     // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
     if (typeof r === "number" && isInt(r)) return r === -1 ? -2 : r;
     if (typeof r === "boolean") return +r;
-    if (typeof r === "bigint") return inHash64(r) ? (r === -1n ? -2 : Number(r)) : hashInt(r);
+    if (typeof r === "bigint") return inHash64(r) ? (r === -1n ? -2 : bucketHash(r)) : hashInt(r);
     raise(T.TypeError, "__hash__ method should return an integer");
   }
   return id(x) / 32;
@@ -1988,7 +1990,7 @@ export function hashTupleOf(a: any[]): any {
 }
 const inHash64 = (r: bigint) => r >= -(1n << 63n) && r < 1n << 63n;
 function hashTuple(a: any[]): number {
-  return Number(hashTupleExact(a));
+  return bucketHash(hashTupleExact(a));
 }
 // An element's hash as a 64-bit lane, exactly as CPython's: what tuples and frozensets mix
 const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
@@ -2893,7 +2895,7 @@ export function setMergeInto(into: PySet, from: PySet): void {
       tm.set(k, true);
       const o = fo?.get(k);
       if (o !== undefined) (td.$orig ??= new Map()).set(k, o);
-      if (typeof k === "number" || typeof k === "bigint") {
+      if (isNumericKey(k)) {
         td.$hasNum = true;
         td.$nidx = null;
       }
@@ -2964,7 +2966,7 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
     // still finds it)
     const add = (k: any, orig: Map<any, any> | null) => {
       rm.set(k, true);
-      if (typeof k === "number" || typeof k === "bigint") r.$d.$hasNum = true;
+      if (isNumericKey(k)) r.$d.$hasNum = true;
       const o = orig?.get(k);
       if (o !== undefined) (ro ??= new Map()).set(k, o);
     };
