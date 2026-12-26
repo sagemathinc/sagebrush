@@ -147,8 +147,8 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             _unsupported("degenerate shift transformation")
         if real and np.iscomplexobj(sigma):
             _unsupported("complex shift for real A")
-        if np.dtype(A.dtype).char in "fF" and not isinstance(A, LinearOperator):
-            # In double precision. A shift at an eigenvalue gives a product so
+        if hermitian and np.dtype(A.dtype).char in "fF" and not isinstance(A, LinearOperator):
+            # eigsh in double precision. A shift at an eigenvalue gives a product so
             # large that single precision loses the other eigenvalues in it.
             r = _eigen(A.astype(np.complex128 if A.dtype.kind == "c" else np.float64), k, M, sigma, which, v0,
                        ncv, maxiter, tol, vectors, Minv, OPinv, mode, rng, hermitian)
