@@ -175,6 +175,11 @@ async function pass(w, ns, serverNext, log, opts = {}) {
   await W.stageEchoes(w, ns, p, echoes);
   await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor`, over: true, end: (at) => W.emptiedEnd(log, at, w.device), onPage: (tx, _c, gen, _l, taken = [], outcomes = []) => W.goneSince(tx, gen, w.device, taken, outcomes) });
   await W.logDone(w, ns, (await W.passOf(w, ns)).gen);
+  if (opts.duringCapture) {
+    const page = W.REBUILD.page;
+    W.REBUILD.page = 1;
+    try { if (!(await W.captureStep(w, ns, p.gen))) await opts.duringCapture(await W.passOf(w, ns)); } finally { W.REBUILD.page = page; }
+  }
   while (!(await W.captureStep(w, ns, p.gen)));
   if (opts.beforeDone) await opts.beforeDone(await W.passOf(w, ns));
   let d = await W.rebuildDone(w, ns, p.gen);
@@ -1139,6 +1144,62 @@ async function backToAnEarlierText() {
     w.close();
   }
 }
+/** The same, the first of the two saved again only as the rebuild lists what is here, an unrelated folder's number the one
+ * that was taken: that text goes up last, made from the other. */
+async function savedAgainMeanwhile() {
+  for (const pages of ["one page", "two pages", "two answers"]) {
+    const t = await setup(), { w, ns, ob } = t, f = await w.create("/f.txt", { content: "X" }), what = `a text saved again while a rebuild lists what is here, ${pages}`;
+    await ob.scan();
+    const [c] = await ob.records(), e = t.echo(c);
+    await ob.confirmed([c.dseq]);
+    await t.apply([e]);
+    await w.mkdir("/unrelated");
+    await ob.scan();
+    for (const s of ["Y", "Z"]) { await w.write("/f.txt", s); await ob.scan(); }
+    const [dir, y, z] = await ob.records(), [ys, zs] = [await shaOf("Y"), await shaOf("Z")];
+    let during, listed;
+    t.echo({ dseq: dir.dseq, op: { op: "mkdir", path: "/z", kind: "folder", fid: hex(16), dseq: dir.dseq, t: 1, by: "person" } });
+    await obligateNow(w, ns);
+    const d = await pass(w, ns, y.dseq, t.log.slice(), { duringCapture: async (p) => { during = p.phase; await w.write("/f.txt", "Y"); }, beforeDone: async (p) => { listed = (await all(w.ws, "adoptJournal")).some((r) => r.ns === W.journalPrefix(ns, p.gen) && r.id === f.fid && r.sha256 === ys); } }), left = (await ob.records()).map((r) => r.dseq);
+    check(d === "committed" && J(left) === J([y.dseq, z.dseq]) && during === "capture" && listed, `${what}: (two saves wait, and the new one is listed): ${J([d, left, during, listed])}`);
+    const recs = (await ob.records()).map((r) => t.echo(r)), seqs = new Map(recs.map((o) => [o.dseq, o.seq]));
+    if (pages === "two answers") for (const o of recs) { await ob.confirmed([o.dseq], new Map(), seqs); await ob.drainJournal(); await t.apply([o]); }
+    else {
+      await ob.confirmed(recs.map((o) => o.dseq), new Map(), seqs);
+      if (pages === "two pages") for (const o of recs) { await t.apply([o]); await ob.drainJournal(); }
+      else await t.apply(recs);
+    }
+    for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
+    await ob.scan();
+    const here = await w.stat("/f.txt"), all2 = await ob.records(), ups = all2.filter((r) => r.op.kind === "file").map((r) => [r.op.op, r.op.sha256 === ys, r.op.base === zs]);
+    check(here?.sha256 === ys && !here.remote && J(ups) === J([["write", true, true]]) && all2.some((r) => r.op.path === "/unrelated") && !!(await w.stat("/unrelated")), `${what}: here still, and sent, made from the other: ${J([here?.sha256 === ys, here?.remote, ups, all2.map((r) => r.op.path)])}`);
+    w.close();
+  }
+}
+/** The queue's save did nothing on the server, though its echo is the very op: another device had saved, and the copy's name
+ * doesn't fit so deep.  Its text isn't the server's then: it stays here, and goes up from the journal, whatever comes next. */
+async function upButNotKept() {
+  const t = await setup(), { w, ns, ob } = t, sent = async () => { const rs = await ob.records(), ops = rs.map((r) => t.echo(r)); await ob.confirmed(rs.map((r) => r.dseq)); await t.apply(ops); };
+  let dir = "";
+  for (let i = 0; i < 5; i++) await w.mkdir((dir += "/" + String(i).repeat(200)));
+  const at = dir + "/file.txt", f = await w.create(at, { content: "X" });
+  await ob.scan();
+  await sent();
+  for (const s of ["Y", "Z"]) { await w.write(at, s); await ob.scan(); }
+  const [first, second] = await ob.records();
+  t.echo({ dseq: first.dseq, op: { op: "mkdir", path: "/z", kind: "folder", fid: hex(16), dseq: first.dseq, t: 1, by: "person" } });
+  t.op({ op: "write", path: at, kind: "file", fid: f.fid, base: f.sha256, sha256: await shaOf("T"), size: 1 });
+  await obligateNow(w, ns);
+  const d = await pass(w, ns, second.dseq, t.log.slice()), up = t.echo((await ob.records())[0]);
+  const next = t.op({ op: "write", path: at, kind: "file", fid: f.fid, base: await shaOf("T"), sha256: await shaOf("W"), size: 1 });
+  await ob.confirmed([up.dseq], new Map(), new Map([[up.dseq, up.seq]]));
+  await t.apply([up, next]);
+  for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
+  const z = await shaOf("Z"), here = await w.stat(at), files = (await w.list("/", { recursive: true })).filter((x) => x.kind === "file").length, ups = (await ob.records()).map((r) => [r.op.op, r.op.sha256 === z]);
+  check(d === "committed" && up.op === "write" && up.sha256 === z && files === 1, `a save that did nothing on the server: (its very op, and no copy of it): ${J([d, up.op, files])}`);
+  check(here?.sha256 === z && !here.remote && J(ups) === J([["write", true]]), `a save that did nothing on the server: its text here still, and sent again: ${J([here?.sha256 === z, here?.remote, ups])}`);
+  w.close();
+}
 /** Nothing of the log applied any more (a large move's halt): what waits for a page goes up without it. */
 async function noPageToWaitFor() {
   const t = await setup(), { w, ns, ob } = t, f = await w.create("/f.txt", { content: "X" });
@@ -1362,7 +1423,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, upByQueue, backToAnEarlierText, noPageToWaitFor, journalBringsBack, backTooLate, olderTextRenamed, lookedAtAgainOff, modelRuns, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, upByQueue, backToAnEarlierText, savedAgainMeanwhile, upButNotKept, noPageToWaitFor, journalBringsBack, backTooLate, olderTextRenamed, lookedAtAgainOff, modelRuns, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;
