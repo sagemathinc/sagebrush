@@ -75,6 +75,9 @@ const RECHECKS = new Map([
   // (the host relay's new token: read after its guarded insert wrote nothing, to tell a session that ended from an
   // account at its cap of tokens; the session the lookup resolved, by its hash and its account together)
   ["web/cloud/hostrelay/server.ts:tokens", 1],
+  // (the condition of a host's new place and its grant: written only while the session the lookup resolved is there, by its
+  // hash and its account together)
+  ["web/cloud/hostdrive/server.ts:grant", 1],
 ]);
 const PORTABLE_STORE = "web/cloud/portable/auth/store.ts";
 /** The portable server's own sign-in store (a separate deployment, AUTH_PROVIDER "local" only, so never a signer
