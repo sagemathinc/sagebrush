@@ -52,10 +52,11 @@ async function ask(ms: number, behind = false) {
   try {
     const at = asked, epoch = linkEpoch(), first = await readAccount(AbortSignal.timeout(10_000));
     const id = first.state === "in" ? first.id : null, who = id ? await accountHash(id) : "";
-    // (no answer; nothing new; or a sign-out is under way)
-    if (!(id || first.state === "out") || signedInHere() === who || signingOut()) return;
-    // (this very answer counts, though the next question may get none; one older than what is known here doesn't)
-    if (olderThanKnown(at)) return;
+    // (no answer, or a sign-out is under way; or it's older than what is known here)
+    if (!(id || first.state === "out") || signingOut() || olderThanKnown(at)) return;
+    // (nothing new: noted all the same, so that an older answer that comes after it, in any tab, counts for nothing)
+    if (signedInHere() === who) return void await setSignedInHere(id, at);
+    // (this very answer counts, though the next question may get none)
     // (somebody else: what this browser has of the last one's computers goes before anything of the new one is here)
     if (id && ownerNow() !== null && ownerNow() !== id && linkEpoch() === epoch) {
       closeAll();
@@ -63,7 +64,8 @@ async function ask(ms: number, behind = false) {
       await askOwner(async () => (n++ ? readAccount(AbortSignal.timeout(10_000)) : first));
     }
     await setSignedInHere(id, at);
-    reread();
+    // (hidden by it: follow reads the account again)
+    if (!hostsHidden()) reread();
   } finally { asking = false; }
 }
 /** What is open over the page, or said at its foot, may name a computer or a file of one: as the chats go all of it is
@@ -115,7 +117,7 @@ function draw() {
   main.prepend(n);
 }
 
-let hid = false;
+let hid = false, readAt = 0;
 /** Who is signed in here has changed, in this tab or another. */
 function follow() {
   // (a sign-out chosen here forgets the computers itself, and loads the page: a moment later it's known to be one)
@@ -128,7 +130,11 @@ function follow() {
     closeAll();
     const any = letGoOfHosts();
     draw();
-    if (any && !state.threads.some((t) => session.isRunning(t)) && !asks()) location.reload();
+    if (any && !state.threads.some((t) => session.isRunning(t)) && !asks()) { location.reload(); return; }
+    // (the account's place in the side says so too, whoever asked; not again and again where the answers go back and forth)
+    if (Date.now() - readAt < SOON_MS) return;
+    readAt = Date.now();
+    reread();
   }, 50);
 }
 

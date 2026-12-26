@@ -88,7 +88,8 @@ try {
   await P.type("half a thought");
   await sleep(700);
   await H.tools.call(chat, "ask_person", { questions: [{ question: "What should the new page be called?" }] });
-  await answer("Call it");
+  // (its first line indented, as code is)
+  await answer("    Call it");
   await sleep(700);
   await P.send("Input.insertText", { text: " Agents" });
   await P.type("");
@@ -98,10 +99,10 @@ try {
   await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
   ok(await seen(P, `${HID} && document.readyState === "complete"`, 6000), "(signed out: the chats are hidden)", said);
   await sleep(700);
-  ok(await P.ev(TYPED) === JSON.stringify(["half a thought and the rest", "Call it Agents"]), "the message and the answer that weren't sent are there to copy, whole", await P.ev(TYPED));
+  ok(await P.ev(TYPED) === JSON.stringify(["half a thought and the rest", "    Call it Agents"]), "the message and the answer that weren't sent are there to copy, whole", await P.ev(TYPED));
   ok(await P.ev(`/Copy what you typed/.test(${NOTICE}.innerText) && !/new page be called/.test(${ALL})`), "…the question itself isn't", await P.ev(ALL));
   await P.go(); await sleep(700);
-  ok(await P.ev(TYPED) === JSON.stringify(["half a thought and the rest", "Call it Agents"]), "…also after a reload", await P.ev(TYPED));
+  ok(await P.ev(TYPED) === JSON.stringify(["half a thought and the rest", "    Call it Agents"]), "…also after a reload", await P.ev(TYPED));
   const R = await tab();
   await R.go(); await seen(R, `!!${NOTICE}`); await sleep(500);
   ok(await R.ev(TYPED) === "[]", "…and in the tab they were typed in alone", await R.ev(TYPED));

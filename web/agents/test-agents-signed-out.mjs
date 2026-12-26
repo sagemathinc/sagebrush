@@ -18,13 +18,13 @@ import { browser } from "./a14-cases.mjs";
 
 const { ok, done } = check("agents-signed-out"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let dist, who = "acct-1", unanswered = 0;
-// (what the site answers next, once each, before `who`; one with `held` waits for it)
+// (what the site answers next to a tab, once each, before `who`; one with `held` waits for it)
 const next = [];
 const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
-  if (u.pathname === "/api/share/me") { const n = next.shift(); if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
+  if (u.pathname === "/api/share/me") { const at = next.findIndex((x) => x.tab === r.headers.get("x-tab")), n = at < 0 ? undefined : next.splice(at, 1)[0]; if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -42,8 +42,10 @@ const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); re
 const ALL = `(document.body.innerText + [...document.querySelectorAll("[title], [aria-label], textarea, input")].map((e) => e.title + e.getAttribute("aria-label") + (e.value ?? "")).join(" "))`;
 const NOTICE = `document.getElementById("signed-out")`, HID = `(!!${NOTICE} && !/lab box|first words/.test(${ALL}))`;
 const asks = []; // (each question the page asked: answered yes)
-const tab = async () => {
+const tab = async (name = "") => {
   const P = await B.tab();
+  // (its questions say which tab asks)
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch; window.fetch = (u, o) => f(u, String(u).startsWith("/api/share/me") ? { ...o, headers: { ...o?.headers, "x-tab": ${JSON.stringify(name)} } } : o); }` });
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: true }); } });
   P.go = (q = "") => P.load(() => P.send("Page.navigate", { url: `${origin}/agents/?ui=next&speed=20${q}` }));
   // (looked at again: the page asks the site, not more than once in five seconds)
@@ -66,7 +68,7 @@ const pair = async (P) => {
   return await seen(P, `/lab box/.test(${SIDE}) && !!document.querySelector("#threads .thost .conn.on")`, 15_000);
 };
 try {
-  const P = await tab();
+  const P = await tab("P");
   await P.go();
   await P.ev(`(localStorage.setItem("sb-ui", "next"), true)`);
   ok(await pair(P), "(signed in, a host paired)", said);
@@ -76,7 +78,7 @@ try {
   const chat = new URLSearchParams(await P.ev("location.search")).get("chat");
   await sleep(1500);
   await P.type("half a thought");
-  const Q = await tab();
+  const Q = await tab("Q");
   await Q.go("&home");
   ok(await seen(Q, `/first words/.test(${SIDE})`), "(and in another tab)", said);
 
@@ -99,7 +101,7 @@ try {
   await sleep(1500);
   ok(H.transport.connections() === 0 && await P.ev(`!document.querySelector(".conn.on")`), "…and no connection to the host is open");
 
-  const R = await tab();
+  const R = await tab("R");
   await R.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__shown = false; new MutationObserver(() => { if (document.body && /first words|lab box/.test(document.body.innerText)) window.__shown = true; }).observe(document, { childList: true, subtree: true, characterData: true });` });
   await R.go(`&chat=${chat}`);
   await sleep(2500);
@@ -126,21 +128,41 @@ try {
   await Q.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
   ok(await seen(Q, `/lab box/.test(document.querySelector("dialog[open].sb-hosts-dlg")?.innerText ?? "")`, 5000), "(the list of hosts open there)", said);
   await Q.ev(`((t) => { t.textContent = "plan.txt on lab box"; t.hidden = false; return true; })(document.querySelector("#toast"))`);
+  const hash = await Q.ev(`localStorage.getItem("sagebrush-signed-in")`);
   who = null;
   const n1 = Q.loads;
   await P.look();
   await sleep(500); await Q.send("Page.bringToFront");
   ok(await seen(Q, HID, 8000) && Q.loads === n1 && await Q.ev("window.__keep === true"), "a page that would lose something by loading again stays, without the chats", { said, all: (await Q.ev(ALL)).slice(0, 400) });
   ok(!(await Q.ev(`!!document.querySelector("dialog[open]") || /plan\\.txt/.test(document.body.innerText)`)), "…and what was open over them, or said at its foot, is closed", await Q.ev(`document.querySelector("dialog[open]")?.innerText`));
+  ok(await seen(Q, `!!document.querySelector(".sbacct-in")`, 5000), "…its place for the account says Sign in", said);
+  // (another tab has signed in: this page asks whose the hosts are, and that question alone is told that nobody is)
+  const S = await tab("S");
+  await S.send("Page.navigate", { url: `${origin}/agents/build.json` });
+  await seen(S, `location.pathname === "/agents/build.json" && document.readyState === "complete"`);
+  await Q.ev(`(window.__shown = false, new MutationObserver(() => { if (!document.body.matches(".hosts-ask, .hosts-out") && /first words/.test(${SIDE})) window.__shown = true; }).observe(document.body, { childList: true, subtree: true, attributes: true }), true)`);
+  who = "?"; next.push({ tab: "Q", who: null });
+  await S.ev(`(localStorage.setItem("sagebrush-signed-in", ${JSON.stringify(hash)}), true)`);
+  for (let i = 0; i < 50 && next.length; i++) await sleep(100);
+  await sleep(1500);
+  ok(!next.length && await Q.ev(HID) && !(await Q.ev("window.__shown")) && H.transport.connections() === 0, "asked only whose the hosts are, and told that nobody is signed in: hidden, and not connected", { left: next.length, open: H.transport.connections(), all: (await Q.ev(ALL)).slice(0, 300) });
   who = "acct-1";
   await P.go();
   ok(await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000) && Q.loads === n1, "…and has them back when signed in, without a load", said);
 
   // ---- answers one after another
   await P.go(`&chat=${chat}`); await seen(P, `/first words/.test(${LOG}) && !!document.querySelector("#threads .thost .conn.on")`, 15_000);
-  next.push({ who: null }); who = "?";
+  next.push({ tab: "P", who: null }); who = "?";
   await P.look();
   ok(await seen(P, `${HID} && document.readyState === "complete"`, 6000) && (await sleep(1500), H.transport.connections() === 0), "one answer that nobody is signed in, and none after it: hidden all the same, and disconnected", { said, open: H.transport.connections(), all: (await P.ev(ALL)).slice(0, 300) });
+  who = "acct-1";
+  await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
+  // (as a page starts: its first question has no answer, and the next one, some seconds later, has)
+  await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`);
+  next.push({ tab: "R", who: "?" }, { tab: "R", who: null }); who = "?";
+  await R.go(`&chat=${chat}`);
+  const start = await seen(R, HID, 20_000); await sleep(1500);
+  ok(start && !next.length && await R.ev(HID) && await Q.ev(HID) && H.transport.connections() === 0, "as a page starts, no answer and then one that nobody is signed in: hidden in every tab, and none connected", { said, left: next.length, open: H.transport.connections(), all: (await R.ev(ALL)).slice(0, 300) });
   who = "acct-1";
   await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
   // (asked while signed out, answered after another tab has signed in again)
@@ -148,7 +170,7 @@ try {
     let let1, asked1; const held = new Promise((r) => { let1 = r; }), asked = new Promise((r) => { asked1 = r; });
     const n2 = P.loads;
     await P.ev(`(window.__said = 0, new MutationObserver(() => { if (${NOTICE}) window.__said++; }).observe(document.body, { childList: true, subtree: true }), true)`);
-    await sleep(5100); next.push({ who: late, held, asked: asked1 });
+    await sleep(5100); next.push({ tab: "P", who: late, held, asked: asked1 });
     await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
     await Promise.race([asked, sleep(5000)]);
     ok(!next.length, "(the page has asked)");
@@ -157,12 +179,29 @@ try {
     ok(P.loads === n2 && !(await P.ev(`window.__said`)) && await P.ev(`/first words/.test(${SIDE})`) && !(await R.ev(`!!${NOTICE}`)) && (await kept(P)).hosts === 1 && (await kept(P)).lists, what, [await kept(P), (await P.ev(ALL)).slice(0, 300)]);
   }
 
+  // (the newer answer that this tab's own account is still signed in, as another tab is looked at: no page loads)
+  {
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    await P.type("still mine"); await sleep(700);
+    await sleep(5100); next.push({ tab: "R", who: "acct-2", held, asked: asked1 });
+    await R.send("Page.bringToFront"); await R.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await Promise.race([asked, sleep(5000)]);
+    const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
+    await sleep(300); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 5000);
+    go(); await sleep(1500);
+    const k = await kept(P), words = await P.ev(`/still mine/.test(JSON.stringify({ ...localStorage }))`);
+    ok(!next.length && k.hosts === 1 && k.lists && k.dbs === 2 && words, "…nor when the newer one only said that nothing has changed: the pairing, the chats and what was typed stay", { left: next.length, k, words });
+  }
+
   // ---- taken out of this browser
   await Q.go("&home"); await R.go("&home");
   await P.go(`&chat=${chat}`); await seen(P, `/first words/.test(${LOG})`);
   who = null;
   await P.look();
   await seen(P, `${HID} && document.readyState === "complete"`, 6000);
+  // (it loads again: the button of the page that stays)
+  await sleep(1500); await seen(P, `${HID} && document.readyState === "complete"`, 6000);
   asks.length = 0;
   await P.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
   ok(await seen(P, `!${NOTICE}`, 8000) && asks.length === 1 && /stay on your computers/.test(asks[0]) && /This goes too, not sent or saved yet: a message\./.test(asks[0]), "Remove these chats from this browser: asks first, and names what wasn't sent", { said, asks });
@@ -191,7 +230,7 @@ try {
   await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`);
   await P.ev(`(window.__same = true)`);
   // (one answer says so, and none comes after it)
-  next.push({ who: "acct-2" }); who = "?";
+  next.push({ tab: "P", who: "acct-2" }); who = "?";
   await P.look();
   const GONE = `!/lab box|first words|for Ada/.test(${ALL})`;
   const inP = await seen(P, GONE, 8000);
