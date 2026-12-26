@@ -1008,6 +1008,17 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
+ "lib/_magma.py :: _many :: if n > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility",
+  "reason": "Admit the sequence length before materializing a range as separate return values"
+ },
  "lib/_magma.py :: _matrix_admit :: raise MagmaError(\"%s exceeds the matrix work limit of %d entry products\" % (what, _MATRIX_WORK), where, True) #0": {
   "class": "3",
   "disposition": {

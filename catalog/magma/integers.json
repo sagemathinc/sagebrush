@@ -662,12 +662,16 @@
   {
     "name": "IsSquarefree",
     "kind": "function",
-    "signature": "(<RngIntElt> x) -> BoolElt",
-    "summary": "Whether no square of a prime divides x.",
-    "examples": [],
+    "signature": "(<RngElt> x) -> BoolElt",
+    "summary": "Whether no square of a prime divides an integer, or of an irreducible one a polynomial.",
+    "examples": [
+      {
+        "code": "IsSquarefree(30); IsSquarefree(12);",
+        "expected": "true\nfalse\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "forall{t : t in Factorization(x) | t[2] eq 1}; or is_squarefree(x) in Sage mode",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -758,12 +762,16 @@
   {
     "name": "StirlingSecond",
     "kind": "function",
-    "signature": "(<RngIntElt> m, <RngIntElt> n) -> RngIntElt",
-    "summary": "The Stirling number of the second kind S(m, n).",
-    "examples": [],
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> RngIntElt",
+    "summary": "The number of partitions of a set of n elements into k parts.",
+    "examples": [
+      {
+        "code": "StirlingSecond(6, 3);",
+        "expected": "90\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "the sum &+[(-1)^(n-k) * Binomial(n, k) * k^m : k in [0..n]] div Factorial(n)",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -1008,6 +1016,150 @@
       {
         "code": "Convergents([3, 7, 15]);",
         "expected": "[333  22]\n[106   7]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "BernoulliNumber",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> FldRatElt",
+    "summary": "The n-th Bernoulli number; that of 1 is -1/2.",
+    "examples": [
+      {
+        "code": "BernoulliNumber(12);",
+        "expected": "-691/2730\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Lucas",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The n-th Lucas number, 2, 1, 3, 4, 7, ...; also for a negative n.",
+    "examples": [
+      {
+        "code": "Lucas(10);",
+        "expected": "123\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Catalan",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The n-th Catalan number.",
+    "examples": [
+      {
+        "code": "Catalan(10);",
+        "expected": "16796\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Bell",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The number of partitions of a set of n elements.",
+    "examples": [
+      {
+        "code": "Bell(10);",
+        "expected": "115975\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "StirlingFirst",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> RngIntElt",
+    "summary": "The Stirling number of the first kind, with its sign.",
+    "examples": [
+      {
+        "code": "StirlingFirst(6, 3);",
+        "expected": "-225\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Facint",
+    "kind": "function",
+    "signature": "(<RngIntEltFact> F) -> RngIntElt",
+    "summary": "The integer with the factorization F, made by Factorization.",
+    "examples": [
+      {
+        "code": "Facint(Factorization(360));",
+        "expected": "360\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "FactorizationToInteger",
+    "kind": "function",
+    "signature": "(<RngIntEltFact> F) -> RngIntElt",
+    "summary": "The integer with the factorization F, as Facint.",
+    "examples": [
+      {
+        "code": "FactorizationToInteger(Factorization(360));",
+        "expected": "360\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "FactorisationToInteger",
+    "kind": "function",
+    "signature": "(<RngIntEltFact> F) -> RngIntElt",
+    "summary": "The integer with the factorization F, as Facint.",
+    "examples": [
+      {
+        "code": "FactorisationToInteger(Factorization(360));",
+        "expected": "360\n"
       }
     ],
     "differs": [],

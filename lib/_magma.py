@@ -2310,6 +2310,17 @@ def _iset(items, universe=None, derived=False, pos=None):
     return m
 
 
+def _many(x, n, pos):
+    """The copies of x that x^^n puts in a multiset."""
+    if not _int(n):
+        raise _bad_types("^^", (x, n), pos)
+    if n < 0:
+        raise MagmaError("Argument 2 is not non-negative", "'^^'", True, pos)
+    if n > _COLLECT_MAX:
+        raise _collect_refusal()
+    return _itertools.repeat(x, n)
+
+
 def _mset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
     if universe is None:
@@ -4651,6 +4662,9 @@ def Image(f):
         if targets and isinstance(targets[0], (_MFFMat, _MFFPoly)):
             return _MGraphImage(targets, universe=Parent(targets[0]))
         return _set(targets, derived=True)
+    if not isinstance(f, MMap):
+        import _magma_forms
+        return _magma_forms.row_space(f, "Image")
     raise MagmaError("Image of this map is not supported yet", "'Image'")
 
 
@@ -8828,8 +8842,8 @@ def _format_line(vals):
                 out += " " if len(out) - (out.rfind("\n") + 1) < WIDTH else ""
             else:
                 out += "\n"
-            if isinstance(vals[k - 1], (_smat.Matrix, _MFFMat)) and isinstance(v, _MSubspace):
-                out += "\n"  # IsConsistent separates the solution and its kernel
+            if isinstance(v, (_smat.Matrix, _MFFMat, _MSubspace)) and not _atomic(vals[k - 1]):
+                out += "\n"  # (a matrix or a subspace starts on a new line of its own: an empty one after a structure)
             if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]):
                 out += "\n"  # a group starts on its own line
         col = len(out) - (out.rfind("\n") + 1)
@@ -12645,6 +12659,7 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn "
     "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct "
+    "Image Order Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond "
     "CartesianPower CartesianProduct Component NumberOfComponents Prune Rep Representative AssociativeArray Keys IsEmpty Universe Remove Exclude IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries "
     "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
@@ -14482,6 +14497,9 @@ def Order(x):
         return x._magma_card()  # (an elliptic curve over GF(q): its order, #E)
     if isinstance(x, (MSeq, MRange, MSet, MTuple, MMap)):
         raise _bad_types("Order", (x,), _call_pos("Order"))
+    if isinstance(x, (_MFFMat, _smat.Matrix)):
+        import _magma_forms
+        return _magma_forms.order(x)
     raise MagmaError("Order of this argument is not supported yet", "'Order'")
 
 
@@ -17521,11 +17539,14 @@ def Prune(*args):
     return _cartesian().Prune(*args)
 
 
-def _everyday(name):
-    """The intrinsic `name` of lib/_magma_everyday.py, which is loaded at the first call of one of them."""
+def _everyday(name, forms=False):
+    """The intrinsic `name` of lib/_magma_everyday.py, or lib/_magma_forms.py, loaded at the first call of one of them."""
     def intrinsic(*args):
-        import _magma_everyday
-        return getattr(_magma_everyday, name)(*args)
+        if forms:
+            import _magma_forms as lib
+        else:
+            import _magma_everyday as lib
+        return getattr(lib, name)(*args)
     intrinsic.__name__ = intrinsic.__qualname__ = name
     return intrinsic
 
@@ -17551,6 +17572,10 @@ NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime R
 RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct
 IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries""".split():
     globals()[_name] = _everyday(_name)
+for _name in """Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation
+InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors
+PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond""".split():
+    globals()[_name] = _everyday(_name, True)
 del _name
 
 
@@ -18557,6 +18582,11 @@ for _n in ("Seqset", "SequenceToSet", "Set", "Setseq", "SetToSequence", "IsEmpty
     _FF_SIGS[_n] = lambda a: (_ff_collection(a) and all(map(_int, a[1:]))) or None
 for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Reverse", "Multiplicity"):
     _FF_SIGS[_n] = _ff_collection
+
+
+for _n in ("ElementToSequence HasFiniteOrder Image Interpolation InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm "
+           "MultisetToSet Multisets Order PrimaryInvariantFactors PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset").split():
+    _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_forms.py says what it doesn't take)
 
 
 # Intrinsics that take any values, whatever they hold, and those that only

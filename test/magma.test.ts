@@ -269,7 +269,7 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   const cases: [string, string][] = [
-    ["M := {* 1^^4, 2^^5 *};", "a^^n (a multiplicity in a multiset)"],
+    ["M := [ 1^^4, 2^^5 ];", "a^^n (a multiplicity in a multiset)"],
     ["x := 255; x: Hex;", "x: Hex (a printing level)"],
     ["y := x where x is 10;", "where x is ... (a definition after an expression)"],
     ["x := eval \"1+1\";", "eval"],
@@ -288,7 +288,7 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
     assert.doesNotMatch(out, /bad syntax/, src);
   }
   // the session goes on with the next line, as after a syntax error
-  const next = spawnSync(process.execPath, [cli, "--magma"], { input: "M := {* 1^^4, 2^^5 *};\n7;\n", encoding: "utf8" }).stdout;
+  const next = spawnSync(process.execPath, [cli, "--magma"], { input: "M := [ 1^^4, 2^^5 ];\n7;\n", encoding: "utf8" }).stdout;
   assert.match(next, /a\^\^n \(a multiplicity in a multiset\) is not supported yet\n7\n$/);
   // a cell (no recovery: the kernel's) says it too
   const { magmaToPython, MagmaSyntaxError } = require("../src/magma");
@@ -1254,13 +1254,13 @@ test("the intrinsics agents reached for refuse as Magma does, and a missing one 
   assert.match(out, /\nend\n$/);
   // Sagebrush's own refusals, in words
   const own = run("Integers(1);\nSolution(Matrix(Rationals(), 2, 2, [1, 2, 2, 4]), Vector(Rationals(), [1, 2]));\n" +
-    "G := Graph<3 | [ {1, 2} ]>;\nIsSquarefree(12);\n\"end\";\n");
+    "G := Graph<3 | [ {1, 2} ]>;\nModsqrt(2, 7);\n\"end\";\n");
   // (long messages wrap at 80 columns: compared unwrapped)
   assert.ok(own.replace(/\s+/g, " ").includes("Integers(1), the zero ring, is not supported yet"), own);
   assert.ok(own.replace(/\s+/g, " ").includes("Solution of a system with more than one solution is not supported yet"), own);
   // (a missing function's refusal names what to use instead: agents read refusals)
   assert.ok(own.replace(/\s+/g, " ").includes("Graph< ... > is not supported yet; instead: Sage mode's Graph"), own);
-  assert.ok(own.replace(/\s+/g, " ").includes("'IsSquarefree' is a Magma intrinsic not implemented in Sagebrush; instead: forall{t : t in Factorization(x) | t[2] eq 1}"), own);
+  assert.ok(own.replace(/\s+/g, " ").includes("'Modsqrt' is a Magma intrinsic not implemented in Sagebrush; instead: IsSquare(GF(p)!a)"), own);
   assert.match(own, /\nend\n$/);
 });
 

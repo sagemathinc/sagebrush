@@ -274,6 +274,7 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
 export const CALL_POS = new Set(("AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn " +
   "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct " +
+  "Image Order Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond " +
   "CartesianPower CartesianProduct Component NumberOfComponents Prune Rep Representative AssociativeArray Keys IsEmpty Universe Remove Exclude IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries " +
   "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
   "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random " +
@@ -2382,7 +2383,7 @@ class Parser {
     if (this.at("#")) {
       // (#x^n is (#x)^n: cardExpr)
       const c = this.cardExpr();
-      if (!this.at("^")) return c;
+      if (!this.at("^") || this.manyAhead()) return c;
       const t = this.next();
       return `_m._pow(${c}, ${this.unary()}, (${t.line}, ${t.col}))`;
     }
@@ -2416,7 +2417,7 @@ class Parser {
 
   power(): string {
     const b = this.postfix();
-    if (this.at("^")) {
+    if (this.at("^") && !this.manyAhead()) {
       const t = this.next();
       return `_m._pow(${b}, ${this.unary()}, (${t.line}, ${t.col}))`;
     }
@@ -3267,6 +3268,20 @@ class Parser {
     return `_m._list([${elems.join(", ")}])`;
   }
 
+  /** Whether ^^ comes next (x^^n in a multiset): two ^ written together. */
+  manyAhead(): boolean {
+    const a = this.peek(), b = this.toks[this.i + 1];
+    return a.v === "^" && b?.v === "^" && b.line === a.line && b.col === a.col + 1;
+  }
+
+  /** The n of an element x^^n of a multiset, n any expression (1^^2+1 is 1^^3), as `, n, (line, col)`; "" without. */
+  many(open: string): string {
+    if (open !== "{*" || !this.manyAhead()) return "";
+    const t = this.next();
+    this.next();
+    return `, ${this.expr()}, (${t.line}, ${t.col})`;
+  }
+
   /** [ ... ], { ... }: elements, a range a..b [by c], or a comprehension. */
   collection(open: string, close: string, ctor: string): string {
     const ot = this.peek();
@@ -3292,7 +3307,8 @@ class Parser {
       this.next();
       return `${ctor}([], universe=${first})`;
     }
-    if (this.eat("..")) {
+    const manyFirst = this.many(open);
+    if (!manyFirst && this.eat("..")) {
       const b = this.expr();
       const by = this.eat("by") ? this.expr() : "1";
       this.expect(close);
@@ -3303,6 +3319,11 @@ class Parser {
       // [ e : x in S, y in T | cond ]
       // (its elements through one bounded collector (HARD-FCC-1))
       const { loops, cond } = this.comprehension(h0, hw, close, true);
+      if (manyFirst) {
+        const t = this.fresh();
+        const items = `_m._collect((${t} ${loops}${cond ? ` if _m._bool(${cond})` : ""} for ${t} in _m._many(${first}${manyFirst})))`;
+        return `${ctor}(${items}, universe=${universe})`;
+      }
       if (universe !== "None") {
         const tail = `${loops}${cond ? ` if _m._bool(${cond})` : ""}`;
         return this.inUniverse(ctor, universe, `_m._collect((_m._in_ctx(${first}) ${tail}))`, `_m._collect((${first} ${tail}))`, open, ot, w0, depth, true);
@@ -3311,9 +3332,16 @@ class Parser {
     }
     // x -> y: an arrow pair, as in a map's graph [ 1 -> 30, 2 -> 20 ]
     const arrow = (e: string) => (this.eat("->") ? `_m.MTuple([${e}, ${this.expr()}])` : e);
-    const elems = [arrow(first)];
-    while (this.eat(",")) elems.push(arrow(this.expr()));
+    const elems = [arrow(first)], counts = [manyFirst];
+    while (this.eat(",")) {
+      elems.push(arrow(this.expr()));
+      counts.push(this.many(open));
+    }
     this.expect(close);
+    if (counts.some((c) => c)) {
+      const at = universe === "None" ? `, pos=(${ot.line}, ${ot.col})` : "";
+      return `${ctor}([${elems.map((e, k) => (counts[k] ? `*_m._many(${e}${counts[k]})` : e)).join(", ")}], universe=${universe}${at})`;
+    }
     if (universe !== "None")
       return this.inUniverse(ctor, universe, `[${elems.map((e, k) => `_m._in_ctx(${e}, ${k + 1})`).join(", ")}]`, `[${elems.join(", ")}]`, open, ot, w0, depth, false);
     const pos = open === "{" || elems.length > 1 ? `, pos=(${ot.line}, ${ot.col})` : "";

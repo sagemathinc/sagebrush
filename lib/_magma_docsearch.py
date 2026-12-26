@@ -353,6 +353,34 @@ TABLE = {
     "Rep": (["sequences and sets"], "An element of the set, sequence, product or finite field S, which is not empty."),
     "Representative": (["sequences and sets"], "An element of S, as Rep."),
     "Prune": (["sequences and sets"], "S without its last element; also of a list, a tuple or a string."),
+    "JordanForm": (["matrices"], "The Jordan form J of a square matrix over a field, T with T*A*T^-1 = J, and the pairs <p, k> of its blocks."),
+    "RationalForm": (["matrices"], "The rational form of a square matrix over a field, the transformation, and the invariant factors."),
+    "PrimaryRationalForm": (["matrices"], "The primary rational form of a square matrix over a field, the transformation, and the primary invariant factors."),
+    "InvariantFactors": (["matrices"], "The invariant factors of a square matrix over a field, each a divisor of the next."),
+    "PrimaryInvariantFactors": (["matrices"], "The pairs <p, k> of a square matrix over a field: a cyclic part with minimal polynomial p^k each."),
+    "JordanBlock": (["matrices"], "The block that <f, n> has in a Jordan form, for a monic f."),
+    "IsSimilar": (["matrices"], "Whether two square matrices over a field are similar, and T with T*A*T^-1 = B."),
+    "IsNilpotent": (["matrices"], "Whether a power of the square matrix A is 0, and the least such exponent."),
+    "IsUnipotent": (["matrices"], "Whether a power of A - 1 is 0, and the least such exponent."),
+    "HasFiniteOrder": (["matrices"], "Whether a power of the square matrix A is the identity."),
+    "RowSpace": (["matrices"], "The space that the rows of A span, as Image(A)."),
+    "Rowspace": (["matrices"], "The space that the rows of A span, as RowSpace."),
+    "ElementToSequence": (["matrices"], "The entries of a matrix or vector, the coefficients of a polynomial or field element, as Eltseq."),
+    "BernoulliNumber": (["integers"], "The n-th Bernoulli number; that of 1 is -1/2."),
+    "Lucas": (["integers"], "The n-th Lucas number, 2, 1, 3, 4, 7, ...; also for a negative n."),
+    "Catalan": (["integers"], "The n-th Catalan number."),
+    "Bell": (["integers"], "The number of partitions of a set of n elements."),
+    "StirlingFirst": (["integers"], "The Stirling number of the first kind, with its sign."),
+    "StirlingSecond": (["integers"], "The number of partitions of a set of n elements into k parts."),
+    "Facint": (["integers"], "The integer with the factorization F, made by Factorization."),
+    "FactorizationToInteger": (["integers"], "The integer with the factorization F, as Facint."),
+    "FactorisationToInteger": (["integers"], "The integer with the factorization F, as Facint."),
+    "IsSquarefree": (["integers"], "Whether no square of a prime divides an integer, or of an irreducible one a polynomial."),
+    "Interpolation": (["polynomials"], "The polynomial of degree less than #I with the value V[i] at I[i], over the rationals or a finite field."),
+    "Multisets": (["sequences and sets"], "The multisets of k elements of the set S."),
+    "MultisetToSet": (["sequences and sets"], "The set of the elements of a multiset."),
+    "SetToMultiset": (["sequences and sets"], "The multiset with each element of S once."),
+    "SequenceToMultiset": (["sequences and sets"], "The multiset of the elements of a sequence."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1668,6 +1696,105 @@ Cartesian Product<{ 1, 2 }, { 3, 4 }>""",
 > Prune([1, 2, 3]); Prune("abc");
 [ 1, 2 ]
 ab""",
+    "JordanForm": """\
+> JordanForm(Matrix(Rationals(), 2, 2, [1, 1, -1, 3]));
+[2 1]
+[0 2]""",
+    "RationalForm": """\
+> RationalForm(Matrix(Rationals(), 2, 2, [1, 2, 3, 4]));
+[0 1]
+[2 5]""",
+    "PrimaryRationalForm": """\
+> PrimaryRationalForm(Matrix(GF(5), 2, 2, [1, 1, 0, 2]));
+[2 0]
+[0 1]""",
+    "InvariantFactors": """\
+> P<x> := PolynomialRing(Rationals()); InvariantFactors(Matrix(Rationals(), 2, 2, [2, 0, 0, 2]));
+[
+    x - 2,
+    x - 2
+]""",
+    "PrimaryInvariantFactors": """\
+> P<x> := PolynomialRing(Rationals()); PrimaryInvariantFactors(Matrix(Rationals(), 2, 2, [2, 1, 0, 2]));
+[
+    <x - 2, 2>
+]""",
+    "JordanBlock": """\
+> P<x> := PolynomialRing(Rationals()); JordanBlock(x - 2, 2);
+[2 1]
+[0 2]""",
+    "IsSimilar": """\
+> IsSimilar(Matrix(GF(3), 2, 2, [1, 1, 0, 1]), Matrix(GF(3), 2, 2, [1, 0, 1, 1]));
+true""",
+    "IsNilpotent": """\
+> IsNilpotent(Matrix(2, 2, [0, 1, 0, 0]));
+true 2""",
+    "IsUnipotent": """\
+> IsUnipotent(Matrix(2, 2, [1, 1, 0, 1]));
+true 2""",
+    "HasFiniteOrder": """\
+> HasFiniteOrder(Matrix(2, 2, [1, 1, 0, 1]));
+false""",
+    "RowSpace": """\
+> RowSpace(Matrix(Rationals(), 2, 3, [1, 2, 3, 2, 4, 6]));
+Vector space of degree 3, dimension 1 over Rational Field
+Echelonized basis:
+(1 2 3)""",
+    "Rowspace": """\
+> Rowspace(Matrix(2, 2, [2, 4, 6, 8]));
+RSpace of degree 2, dimension 2 over Integer Ring
+Echelonized basis:
+(2 0)
+(0 4)""",
+    "ElementToSequence": """\
+> ElementToSequence(Matrix(2, 2, [1, 2, 3, 4]));
+[ 1, 2, 3, 4 ]""",
+    "BernoulliNumber": """\
+> BernoulliNumber(12);
+-691/2730""",
+    "Lucas": """\
+> Lucas(10);
+123""",
+    "Catalan": """\
+> Catalan(10);
+16796""",
+    "Bell": """\
+> Bell(10);
+115975""",
+    "StirlingFirst": """\
+> StirlingFirst(6, 3);
+-225""",
+    "StirlingSecond": """\
+> StirlingSecond(6, 3);
+90""",
+    "Facint": """\
+> Facint(Factorization(360));
+360""",
+    "FactorizationToInteger": """\
+> FactorizationToInteger(Factorization(360));
+360""",
+    "FactorisationToInteger": """\
+> FactorisationToInteger(Factorization(360));
+360""",
+    "IsSquarefree": """\
+> IsSquarefree(30); IsSquarefree(12);
+true
+false""",
+    "Interpolation": """\
+> P<x> := PolynomialRing(Rationals()); Interpolation([1/1, 2, 3], [1/1, 4, 9]);
+x^2""",
+    "Multisets": """\
+> #Multisets({1..5}, 3);
+35""",
+    "MultisetToSet": """\
+> MultisetToSet({* 1^^3, 2 *});
+{ 1, 2 }""",
+    "SetToMultiset": """\
+> SetToMultiset({1, 2});
+{* 1, 2 *}""",
+    "SequenceToMultiset": """\
+> SequenceToMultiset([1, 1, 2]);
+{* 1^^2, 2 *}""",
 }
 
 

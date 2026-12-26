@@ -506,5 +506,23 @@
     "tags": [
       "polynomials"
     ]
+  },
+  {
+    "name": "Interpolation",
+    "kind": "function",
+    "signature": "(<SeqEnum> I, <SeqEnum> V) -> RngUPolElt",
+    "summary": "The polynomial of degree less than #I with the value V[i] at I[i], over the rationals or a finite field.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Rationals()); Interpolation([1/1, 2, 3], [1/1, 4, 9]);",
+        "expected": "x^2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "polynomials"
+    ]
   }
 ]

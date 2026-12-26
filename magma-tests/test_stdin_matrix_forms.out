@@ -1,0 +1,664 @@
+[
+    <x - 3, 1>,
+    <x - 2, 2>
+]
+true
+[
+    x^3 - 7*x^2 + 16*x - 12
+]
+true
+[
+    <x - 3, 1>,
+    <x - 2, 2>
+]
+true
+[ 0  1  0  0]
+[-1  0  1  0]
+[ 0  0  0  1]
+[ 0  0 -1  0]
+[ 0  1  0  0]
+[ 0  0  1  0]
+[ 0  0  0  1]
+[-1  0 -2  0]
+[ 0  1  0  0]
+[ 0  0  1  0]
+[ 0  0  0  1]
+[-1  0 -2  0]
+[
+    x^4 + 2*x^2 + 1
+]
+[
+    <x^2 + 1, 2>
+]
+[1 0 0]
+[0 1 0]
+[0 0 1]
+[1 0 0]
+[0 1 0]
+[0 0 1]
+[
+    x - 1,
+    x - 1,
+    x - 1
+]
+[
+    <x - 1, 1>,
+    <x - 1, 1>,
+    <x - 1, 1>
+]
+[2 0 0]
+[0 2 0]
+[0 0 2]
+[  5   0   0   0   0]
+[  0   5   0   0   0]
+[  0   0 1/2   0   0]
+[  0   0   0   0   0]
+[  0   0   0   0  -1]
+[
+    <x - 5, 1>,
+    <x - 5, 1>,
+    <x - 1/2, 1>,
+    <x, 1>,
+    <x + 1, 1>
+]
+[
+    x - 5,
+    x^4 - 9/2*x^3 - 3*x^2 + 5/2*x
+]
+[   5    0    0    0    0]
+[   0    0    1    0    0]
+[   0    0    0    1    0]
+[   0    0    0    0    1]
+[   0    0 -5/2    3  9/2]
+
+>> JordanForm(Matrix(Z,2,2,[1,2,3,4]));
+             ^
+Runtime error in 'JordanForm': Coefficient ring of argument 1 is not an exact 
+field
+
+
+>> RationalForm(Matrix(Z,2,2,[1,2,3,4]));
+               ^
+Runtime error in 'RationalForm': Coefficient ring of argument 1 is not an exact 
+field
+
+
+>> InvariantFactors(Matrix(Z,2,2,[1,2,3,4]));
+                   ^
+Runtime error in 'InvariantFactors': Coefficient ring of argument 1 is not an 
+exact field
+
+
+>> PrimaryInvariantFactors(Matrix(Z,2,2,[1,2,3,4]));
+                          ^
+Runtime error in 'PrimaryInvariantFactors': Coefficient ring of argument 1 is 
+not an exact field
+
+[0 0 0]
+[0 4 1]
+[0 0 4]
+[0 1 0]
+[0 0 1]
+[0 4 3]
+[0 0 0]
+[0 0 1]
+[0 4 3]
+[
+    <$.1, 1>,
+    <$.1 + 1, 2>
+]
+[
+    $.1^3 + 2*$.1^2 + $.1
+]
+[0 1 0 0]
+[1 1 1 0]
+[0 0 0 1]
+[0 0 1 1]
+[
+    <$.1^2 + $.1 + 1, 2>
+]
+
+>> JordanForm(Matrix(Q,2,3,[1,2,3,4,5,6]));
+             ^
+Runtime error in 'JordanForm': Argument 1 is not square
+
+
+>> RationalForm(Matrix(Q,2,3,[1,2,3,4,5,6]));
+               ^
+Runtime error in 'RationalForm': Argument 1 is not square
+
+
+>> InvariantFactors(Matrix(Q,2,3,[1,2,3,4,5,6]));
+                   ^
+Runtime error in 'InvariantFactors': Argument 1 is not square
+
+
+>> JordanForm(5);
+             ^
+Runtime error in 'JordanForm': Bad argument types
+Argument types given: RngIntElt
+
+[0 0 0]
+[0 0 0]
+[0 0 0]
+[
+    x,
+    x,
+    x
+]
+SeqEnum
+SeqEnum
+Full Matrix Algebra of degree 3 over Rational Field
+true
+false
+false
+true 1
+true 3
+true 2
+true 2
+
+>> IsNilpotent(Matrix(Q,2,3,[0,1,0,0,0,0]));
+              ^
+Runtime error in 'IsNilpotent': Bad argument types
+Argument types given: ModMatFldElt[FldRat]
+
+true 1
+false
+true 2
+
+>> IsUnipotent(Matrix(Q,2,3,[0,1,0,0,0,0]));
+              ^
+Runtime error in 'IsUnipotent': Bad argument types
+Argument types given: ModMatFldElt[FldRat]
+
+Full Vector space of degree 3 over Rational Field
+Vector space of degree 3, dimension 1 over Rational Field
+Echelonized basis:
+(1 2 3)
+RSpace of degree 2, dimension 2 over Integer Ring
+Echelonized basis:
+(2 0)
+(0 4)
+Vector space of degree 2, dimension 1 over GF(5)
+Echelonized basis:
+(1 2)
+Vector space of degree 3, dimension 1 over Rational Field
+Echelonized basis:
+(1 2 3)
+Vector space of degree 3, dimension 1 over Rational Field
+Echelonized basis:
+(1 2 3)
+
+>> JordanBlock(2,3);
+              ^
+Runtime error in 'JordanBlock': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+[2 1 0]
+[0 2 1]
+[0 0 2]
+[ 0  1  0  0]
+[-1  0  1  0]
+[ 0  0  0  1]
+[ 0  0 -1  0]
+[2]
+
+>> ElementToSequence(<1,2>);
+                    ^
+Runtime error in 'ElementToSequence': Bad argument types
+Argument types given: Tup
+
+[ 1, 2 ]
+[ 1/2 ]
+[ 1, 0, 1 ]
+[ 1, 2 ]
+[  w   0]
+[  0 w^2]
+[
+    <$.1 + w, 1>,
+    <$.1 + w^2, 1>
+]
+[
+    $.1^2 + $.1 + 1
+]
+[  w   0]
+[  0 w^2]
+4
+
+>> Order(Matrix(GF(5),2,2,[2,0,0,0]));
+        ^
+Runtime error in 'Order': Argument 1 is not invertible
+
+5
+5
+4
+
+>> Order(Matrix(Z,2,2,[1,1,0,1]));
+        ^
+Runtime error in 'Order': Argument 1 has infinite order
+
+3
+
+>> Order(Matrix(Z,2,2,[2,1,0,1]));
+        ^
+Runtime error in 'Order': Argument 1 has infinite order
+
+
+>> Order(Matrix(GF(5),2,3,[2,0,0,1,1,1]));
+        ^
+Runtime error in 'Order': Argument 1 is not square
+
+
+>> Order(Matrix(Q,2,2,[0,1,0,0]));
+        ^
+Runtime error in 'Order': Argument 1 is not invertible
+
+true
+false
+[ 3, 1 ]
+(2 0 0 0 0 0)
+AlgMatElt
+
+>> IsSimilar(A, B);
+            ^
+Runtime error in 'IsSimilar': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+true
+true
+[7]
+Matrix with 0 rows and 0 columns
+
+>> Rowspace(5);
+           ^
+Runtime error in 'Rowspace': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Image(5);
+        ^
+Runtime error in 'Image': Bad argument types
+Argument types given: RngIntElt
+
+RSpace of degree 3, dimension 1 over Integer Ring
+Echelonized basis:
+(1 2 3)
+Vector space of degree 2, dimension 0 over Rational Field
+{ 1, 2 }
+[2]
+[0 1]
+[0 0]
+[0 1 0 0]
+[3 0 1 0]
+[0 0 0 1]
+[0 0 3 0]
+1
+3
+2
+5
+4
+48
+
+>> Order(Matrix(Q,2,2,[1/2,0,0,2]));
+        ^
+Runtime error in 'Order': Argument 1 has infinite order
+
+
+>> Order(Matrix(Z,2,2,[2,3,1,2]));
+        ^
+Runtime error in 'Order': Argument 1 has infinite order
+
+[1 1]
+[0 1]
+
+[1 0]
+[0 1]
+[
+    [1 1]
+    [0 1]
+]
+false
+[ 0  1]
+[-1  2]
+
+>> JordanForm("a");
+             ^
+Runtime error in 'JordanForm': Bad argument types
+Argument types given: MonStgElt
+
+
+>> RationalForm(x);
+               ^
+Runtime error in 'RationalForm': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> InvariantFactors([1,2]);
+                   ^
+Runtime error in 'InvariantFactors': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> IsSimilar(3,4);
+            ^
+Runtime error in 'IsSimilar': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+true
+
+>> IsSimilar(Matrix(Z,2,2,[1,1,0,1]),Matrix(Z,2,2,[1,1,0,1]));
+            ^
+Runtime error in 'IsSimilar': Coefficient ring of argument 1 is not an exact 
+field
+
+true
+
+>> IsSimilar(Matrix(Q,2,2,[1,1,0,1]),IdentityMatrix(Q,3));
+            ^
+Runtime error in 'IsSimilar': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[1 0 0]
+[0 0 1]
+[0 6 4]
+true
+false
+true 1
+[ 0  1  0  0  0]
+[ 1  0  0  0  0]
+[ 0  0  0  1  0]
+[ 0  0  0  0  1]
+[ 0  0  1  1 -1]
+[  0   1   0]
+[  0   0   1]
+[1/8   2   0]
+Vector space of degree 3, dimension 2 over Rational Field
+Echelonized basis:
+(1 0 0)
+(0 0 1)
+[1 0 0 0 0]
+[0 0 0 0 0]
+[0 0 0 1 0]
+[0 0 0 0 1]
+[0 0 0 0 0]
+true
+10
+[
+    <x - 1/2, 1>,
+    <x - 1/2, 1>
+]
+false
+true 1
+[
+    <x + 1, 1>
+]
+[  2   0   0]
+[  0   0   1]
+[  0   2   1]
+true
+[0 0 0 0 0 0]
+[0 3 0 0 0 0]
+[0 0 0 1 0 0]
+[0 0 0 0 1 0]
+[0 0 0 0 0 1]
+[0 0 3 3 2 5]
+5
+[-1  1]
+[ 0 -1]
+false
+true 1
+[
+    <$.1, 1>,
+    <$.1 + 1, 2>
+]
+
+>> Order(Matrix(GF(3),3,3,[2,2,2,2,1,2,1,2,1]));
+        ^
+Runtime error in 'Order': Argument 1 is not invertible
+
+[1]
+Vector space of degree 1, dimension 0 over GF(7)
+[5 0]
+[0 1]
+2
+[
+    <$.1 + 1, 1>,
+    <$.1 + 1, 1>,
+    <$.1 + 1, 1>
+]
+true 1
+true 1
+[
+    $.1,
+    $.1,
+    $.1^2
+]
+
+>> Order(Matrix(GF(2),4,4,[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]));
+        ^
+Runtime error in 'Order': Argument 1 is not invertible
+
+[
+    $.1 + w^2,
+    $.1 + w^2,
+    $.1^2 + w
+]
+[ 1  0  0  0  0  0]
+[ 0  1  0  0  0  0]
+[ 0  0  1  0  0  0]
+[ 0  0  0  0  1  0]
+[ 0  0  0  0  0  1]
+[ 0  0  0  1 -3  3]
+true
+5
+[0 1 0 0 0]
+[2 3 0 0 0]
+[0 0 0 1 0]
+[0 0 0 0 1]
+[0 0 2 3 5]
+false
+true 3
+[1/2]
+[  1   0   0]
+[  0   1   0]
+[  0   0 w^2]
+true
+[-1  0  0  0  0  0]
+[ 0  0  1  0  0  0]
+[ 0 -1 -2  0  0  0]
+[ 0  0  0  0  1  0]
+[ 0  0  0  0  0  1]
+[ 0  0  0 -1 -3 -3]
+6
+[0 1]
+[6 0]
+true 2
+true 1
+[
+    <x - 3, 2>,
+    <x - 1, 1>,
+    <x - 1, 1>
+]
+[
+    <$.1 + w, 1>
+]
+[
+    <$.1 + u^5, 2>,
+    <$.1 + u^5, 2>
+]
+4
+[
+    <$.1 + 3, 1>
+]
+true 1
+true 1
+[
+    <x + 1, 1>,
+    <x + 1, 1>,
+    <x + 1, 1>
+]
+[
+    <$.1 + w, 1>
+]
+[0 1 0 0 0 0]
+[0 0 1 0 0 0]
+[2 1 1 0 0 0]
+[0 0 0 0 1 0]
+[0 0 0 0 0 1]
+[0 0 0 2 1 1]
+true
+10
+[1 0 0]
+[0 1 0]
+[0 0 1]
+true 1
+true 3
+[w^2   0   0   0   0   0]
+[  0 w^2   0   0   0   0]
+[  0   0   0   1   0   0]
+[  0   0   w   0   0   0]
+[  0   0   0   0   0   1]
+[  0   0   0   0   w   0]
+6
+[0]
+true
+Full RSpace of degree 1 over Integer Ring
+[1 0 0]
+[0 0 1]
+[0 1 0]
+2
+[2 0 0 0]
+[0 1 0 0]
+[0 0 1 1]
+[0 0 0 1]
+true 3
+true 3
+[1/2]
+true
+[1]
+[  0   1   0]
+[  0   0   1]
+[  1 w^2   w]
+4
+[2 0 0 0 0 0]
+[0 0 1 0 0 0]
+[0 3 4 0 0 0]
+[0 0 0 0 1 0]
+[0 0 0 0 0 1]
+[0 0 0 1 4 3]
+true
+false
+true 3
+[
+    $.1 + 5
+]
+3
+[
+    $.1^5 + $.1^4 + w*$.1^3 + w*$.1^2
+]
+[
+    $.1 + w^2
+]
+2
+[1]
+true 1
+true 1
+[3 0 0 0]
+[0 3 0 0]
+[0 0 0 1]
+[0 0 1 5]
+6
+[0 1]
+[0 3]
+true
+Full Vector space of degree 2 over Rational Field
+[
+    $.1,
+    $.1,
+    $.1^4 + $.1^3 + w*$.1
+]
+10
+[
+    <x - 1/2, 1>
+]
+true 1
+true 1
+[
+    <x - 1, 1>,
+    <x, 1>
+]
+[  0   1   0]
+[  0   0   0]
+[  0   0 u^3]
+[
+    $.1^5 + $.1^3 + w^2*$.1
+]
+6
+[
+    <x - 3, 1>
+]
+true 1
+true 1
+[0 0 0 0 0 0]
+[0 5 0 0 0 0]
+[0 0 1 0 0 0]
+[0 0 0 0 1 0]
+[0 0 0 0 0 1]
+[0 0 0 5 6 1]
+[0]
+[0 1]
+[5 2]
+true
+4
+[
+    <$.1 + 1, 1>,
+    <$.1 + 1, 1>,
+    <$.1 + 1, 2>
+]
+false
+true 3
+[
+    $.1^3 + $.1^2 + $.1 + 1
+]
+4
+[
+    x - 1,
+    x^2 - 1
+]
+RSpace of degree 3, dimension 2 over Integer Ring
+Echelonized basis:
+(1 0 0)
+(0 1 0)
+[  w   0   0   0]
+[  0 w^2   0   0]
+[  0   0   0   1]
+[  0   0 w^2 w^2]
+6
+[
+    $.1^2 + $.1,
+    $.1^2 + $.1
+]
+false
+true 3
+[1 0 0 0]
+[0 1 0 0]
+[0 0 1 0]
+[0 0 0 1]
+true
+[
+    $.1^5 + u^5*$.1^4 + u^5*$.1^3 + u^6*$.1^2 + 2*$.1 + u^7
+]
+[  0   1   0]
+[  0   0   1]
+[  w   1   w]
+3
+[
+    x - 2
+]
+true 1
+true 1
+[  u]
+8
+[
+    x + 1
+]
