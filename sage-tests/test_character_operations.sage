@@ -97,3 +97,55 @@ for K in [SymmetricGroup(5), AlternatingGroup(5), DihedralGroup(5), DihedralGrou
         print(x.adams_operation(2).values(), x.adams_operation(3).values(), x.adams_operation(-1).values())
         print(x.symmetric_power(2).values(), x.symmetric_power(3).values(), x.exterior_power(2).values(), x.exterior_power(3).values())
         print(x.determinant_character().values(), x.tensor_product(x).values(), x.tensor_product(x).norm())
+
+# --- lengths of to_exp
+ks = [0, 1, 2, 3, 4, 7, -1, None, SR(4), SR(3), SR(2), SR(-1), SR(1/2), SR(4.0), SR(9/2), pi, var('x'), x + 1, -1/2, 1/2, 4/1, 3/1, 1/1, 3.0, 4.0, 1.0, -1.0, float(3), True, False, 'a', '4', [1], (4,), int(4), GF(7)(4), Mod(4, 7), RR(5), oo, -oo, I, sqrt(2), sqrt(4), Partition([4]), {}]
+for p in [[3, 1], [], [1], [3, 2, 1], [5]]:
+    print(p)
+    for k in ks:
+        show(lambda: Partition(p).to_exp(k))
+
+# --- sequences of values
+s = SymmetricGroup(3).character([2, 0, -1]); z = CyclotomicField(3).gen(); q = ClassFunction(SymmetricGroup(3), [1/2, 1, 0])
+from fractions import Fraction
+for v in [s.values(), [1, 2, 3], (1, 2, 3), [1, 2, 3, 4], [1, 2, 3, 'a'], [1, 2, 3, None], [1, 1/2, 0], [1, z, 2], [CyclotomicField(5).gen(), 0, CyclotomicField(4).gen()], [2^100, 1, 1], [int(1), int(2), int(3)], [1..3], vector([1, 2, 3]), vector(QQ, [1, 1/2, 3]), Partition([3, 2, 1]), Permutation([3, 1, 2]), Composition([1, 2, 3]), [AA(2), QQbar(1), 1], [sqrt(4), 1, 1], f.values(), chi.values()]:
+    show(lambda: s.tensor_product(v).values())
+    show(lambda: q.tensor_product(v).values())
+for v in [[1, 2], [], (), [[1, 2, 3]], [1, 2.0, 3], [1, 'a', 3], [1, None, 3], [True, 1, 1], [1, SR(2), 3], [1, sqrt(2), 3], [1, float(2), 3], [Fraction('1'), 1, 1], [AA(sqrt(2)), 1, 1], [GF(5)(1), 1, 1], [s], [2], '123', '', {1: 2}, range(3), iter([1, 2, 3]), {1, 2, 3}, b'abc', matrix([[1, 2, 3]]), 2, 1/2, 2.0, float(2), SR(2), z, Set([1, 2, 3])]:
+    show(lambda: s.tensor_product(v).values())
+print(s.tensor_product([1, 2, 3]), s.tensor_product(other=[1, 2, 3]) == s*SymmetricGroup(3).character([1, 2, 3]))
+print(chi.tensor_product([1, 2, 3, 4, 5]).values(), SymmetricGroup(1).trivial_character().tensor_product([3]).values())
+show(lambda: chi.tensor_product([1, 2, 3, 4]).values())
+
+# --- Python's fractions, symbolic and other numbers as k
+for k in [Fraction('0'), Fraction('1'), Fraction('2'), Fraction('-1'), Fraction('5/2'), Fraction('6/3'), SR(2), SR(2.0), SR(5/2), SR(2.5), True, 2.0, 2.5, float(2), int(2), QQ(2), RR(2), AA(2), GF(5)(2), Mod(2, 6), CC(2), ' 2 ', '2.0', pi, x]:
+    show(lambda: s.adams_operation(k).values())
+    show(lambda: s.symmetric_power(k).values())
+    show(lambda: s.exterior_power(k).values())
+print(s.adams_operation(Fraction('1000000000000000000000000000001')).values())
+
+# --- class functions on other points
+x1 = G.subgroup([G('(1,2,3)')]).trivial_character()
+for K in [PermutationGroup([('a','b','c')]), PermutationGroup([('a','b','c')], domain=['b','c','a']), PermutationGroup([(4,5,6)], domain=[4,5,6]), PermutationGroup([(4,5,6)]), PermutationGroup([(2,3,4)]), PermutationGroup([(1,2,4)]), G.subgroup([G('(1,2,4)')])]:
+    y = K.trivial_character()
+    show(lambda: (x1*y).values())
+    show(lambda: (y*x1).values())
+    show(lambda: x1.tensor_product(y).values())
+    show(lambda: x1.scalar_product(y))
+    show(lambda: y.scalar_product(x1))
+    print(x1 == y, y == x1, x1 != y)
+H = PermutationGroup([('a','b','c')]); y = H.trivial_character()
+print((x1 + y).values(), (y + x1).values(), (x1 - y).values(), (y - x1).values())
+u = SymmetricGroup(3).subgroup([(1,2)]).character([1, -1]); w = SymmetricGroup(['a','b']).character([1, -1])
+print((u + w).values(), (w + u).values(), u == w, w == u)
+for t in ['u*w', 'w*u', 'u.tensor_product(w)', 'w.tensor_product(u)', 'u.scalar_product(w)', 'w.scalar_product(u)']:
+    show(lambda: sage_eval(t, locals={'u': u, 'w': w}))
+
+# --- one row for each
+print(SymmetricGroup([2,3,4]).is_subgroup(AlternatingGroup(4)), PermutationGroup([(2,3,4)], domain=[2,3,4]).is_subgroup(AlternatingGroup(4)), SymmetricGroup([2,3,4]).is_subgroup(SymmetricGroup(4)))
+for v in ['a', '', '2', [1, 2], (1, 2), [], ['a'], [1, 2, 3, 4]]:
+    show(lambda: s*v)
+    show(lambda: v*s)
+show(lambda: Partition([3,2,1]).to_exp(3.0))
+show(lambda: Partition([3,2,1]).to_exp(SR(4)))
+show(lambda: SymmetricGroup(3).character([2,0,-1]).adams_operation(Fraction('2')).values())

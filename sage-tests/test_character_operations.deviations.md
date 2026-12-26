@@ -22,6 +22,31 @@ Proof. `(3,4)` moves only the points 3 and 4 of `M`, so `Q` is a subgroup of `M`
 permutation character on the 6/2 = 3 cosets: 3 at the identity, 1 at a transposition, 0 at a 3-cycle. A permutation of the
 letters a, b, c, d moves none of 1, 2, 3, 4, so `S4` and `L` have only the identity in common and neither contains the other.
 
+## Sums and products of class functions on other points
+
+A product, a tensor product and a scalar product need groups with the same permutations; otherwise they are a `GAPError`, as in
+Sage. If the groups hold the same permutations, their domains may differ: with
+`x = S4.subgroup([S4((1,2,3))]).trivial_character()` and `y` the trivial character of
+`PermutationGroup([(1,2,3)], domain=[3,1,2])`, `(x*y).values()` is `[1, 1, 1]` here and a `GAPError` in Sage.
+
+Sums and differences are also taken between groups that are `==`, which goes by the places of the points: with
+`y = PermutationGroup([('a','b','c')]).trivial_character()`, `(x + y).values()` is `[2, 2, 2]` in both systems. For groups that
+aren't `==` either way there is no such match of the classes. Sage adds the lists of values all the same, Sagebrush refuses:
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `(x + PermutationGroup([(4,5,6)]).trivial_character()).values()` | `[2, 2, 2]` | `GAPError` |
+| `(x - PermutationGroup([(1,2,4)]).trivial_character()).values()` | `[0, 0, 0]` | `GAPError` |
+
+`(f + g)(p) = f(p) + g(p)` needs both values at one permutation p, and (1,2,3) lies in neither <(4,5,6)> nor <(1,2,4)>.
+
+## A sequence of values that isn't exact numbers
+
+`s.tensor_product([1, oo, 1])` with `s = SymmetricGroup(3).character([2, 0, -1])` is `[2, 0, -1]` in Sage, which takes 0 times infinity for 0,
+`s.tensor_product([1, [2], 3])` is `[2, [0], -3]`, and a class function as an entry gives a list inside the values. None of these is a
+class function with numbers as values. Sagebrush raises `GAPError`. For a number of a quadratic field or `I` Sage raises
+`NotImplementedError`, Sagebrush `GAPError`.
+
 ## Equal groups with different class orders or ambient groups
 
 Let `G = SymmetricGroup(4)`, `H = PermutationGroup(['(1,2,3,4)', '(1,2)'])`,

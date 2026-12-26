@@ -1,5 +1,6 @@
 """Class functions of finite permutation groups, with exact cyclotomic values."""
 
+from fractions import Fraction as _Fraction
 from functools import lru_cache
 from math import factorial, gcd, lcm
 
@@ -276,6 +277,37 @@ def _placed(g, G):
     return g if g._parent is G else G._elt(G._images(g))
 
 
+def _foreign(x):
+    """Whether x is one of Python's or NumPy's objects that Sage doesn't pass on to GAP: an AttributeError there."""
+    module = type(x).__module__.split(".")[0]
+    return (type(x) is _Fraction or module == "numpy"
+            or module == "builtins" and not isinstance(x, (int, str, list, tuple, dict)))
+
+
+def _class_values(values, n):
+    """The first n of a sequence of values, as exact numbers."""
+    from _sage_poly import Polynomial, QQ
+    from _sage_qqbar import AlgebraicNumber
+    from sage_all import GAPError
+    for x in values:
+        if _foreign(x):
+            raise AttributeError("%r is not a character value" % (x,))
+    if len(values) < n:
+        raise GAPError("one value per conjugacy class is required")
+    result = []
+    for x in values[:n]:
+        if isinstance(x, (AlgebraicNumber, Polynomial)):
+            try:
+                x = QQ(x)
+            except (TypeError, ValueError):
+                raise GAPError("%s is not a character value" % (x,)) from None
+        elif isinstance(x, (bool, ClassFunction)) or not (isinstance(x, (int, _Fraction))
+                                         or hasattr(getattr(x, "_K", None), "_cyclotomic_order")):
+            raise GAPError("%s is not a character value" % (x,))
+        result.append(x)
+    return result
+
+
 class ClassFunction:
     """A function specified by its values in conjugacy class order."""
     def __init__(self, group, values):
@@ -342,14 +374,15 @@ class ClassFunction:
     def __eq__(self, other):
         if not isinstance(other, ClassFunction) or self._group != other._group:
             return False
-        return all(x == y for x, y in self._pairs(other))
+        return all(x == y for x, y in self._pairs(other, places=True))
 
     def __hash__(self):
         # Equal domains need not list their conjugacy classes in the
         # same order. Hash the multiset of values independently of it.
         return hash((self._group, tuple(sorted(map(hash, self._v)))))
 
-    def _pairs(self, other):
+    def _pairs(self, other, places=False):
+        """The values of both on self's classes. places: groups that are == are matched by the places of their points."""
         from sage_all import CyclotomicField
         a, b = self._v, other._v
         G, H = self._group, other._group
@@ -358,7 +391,7 @@ class ClassFunction:
             # == distinguishes those, and only on its left side.
             if G.order() == H.order() and _within(H, G):
                 place = _placed
-            elif G == H or H == G:
+            elif places and (G == H or H == G):
                 from sage_permgroup import _same_positions as place
             else:
                 from sage_all import GAPError
@@ -376,7 +409,7 @@ class ClassFunction:
     def __add__(self, other):
         if not isinstance(other, ClassFunction):
             raise NotImplementedError("addition requires a class function")
-        return ClassFunction(self._group, [x+y for x, y in self._pairs(other)])
+        return ClassFunction(self._group, [x+y for x, y in self._pairs(other, places=True)])
 
     def __neg__(self):
         return ClassFunction(self._group, [-x for x in self])
@@ -412,8 +445,8 @@ class ClassFunction:
     @staticmethod
     def _class_function(other):
         # The kinds of error Sage raises for other arguments.
-        if other is None:
-            raise AttributeError("expected a class function, not None")
+        if _foreign(other):
+            raise AttributeError("expected a class function, not %r" % (other,))
         if not isinstance(other, ClassFunction):
             from sage_all import GAPError
             raise GAPError("expected a class function on the same group")
@@ -468,12 +501,18 @@ class ClassFunction:
     def tensor_product(self, other):
         """The product of two class functions on the same group.
 
+        other can also be a sequence of values in the order of the classes; as in Sage, more values than classes are
+        passed over.
+
         EXAMPLES::
 
             sage: chi = SymmetricGroup(3).character([2, 0, -1])
-            sage: chi.tensor_product(chi).values()
-            [4, 0, 1]
+            sage: chi.tensor_product(chi).values(), chi.tensor_product([1, 2, 3]).values()
+            ([4, 0, 1], [2, 0, -3])
         """
+        from _sage_combinat import Composition, Partition, Permutation
+        if isinstance(other, (list, tuple, Partition, Composition, Permutation)):
+            other = ClassFunction(self._group, _class_values(list(other), len(self._v)))
         return self * self._class_function(other)
 
     def adams_operation(self, k):
@@ -485,9 +524,11 @@ class ClassFunction:
             [3, 3, 3, 0, -1]
         """
         from operator import index
-        if not isinstance(k, int) and hasattr(k, "denominator"):
+        if type(k) is _Fraction and k.denominator == 1:
+            k = k.numerator
+        elif isinstance(k, _Fraction):
             raise TypeError("an Adams operation needs an integer, not the rational number %s" % k)  # (2/1 too, as in Sage)
-        k = index(k)
+        k = int(k) if isinstance(k, int) else index(k)
         # (k can be far larger than the order of g)
         return ClassFunction(self._group, [self(g**(k % int(g.order()))) for g, _ in self._group._classes()])
 
@@ -530,12 +571,13 @@ class ClassFunction:
     def _power(self, k, exterior):
         # Newton identities for the complete and elementary symmetric
         # functions of the eigenvalues, with power sums chi(g^j).
-        from sage_all import GAPError, _int_value
-        if isinstance(k, (list, tuple)):
-            # (ZZ would read them as digits)
+        from sage_all import GAPError, _index_value
+        if (isinstance(k, (list, tuple)) or type(k) is _Fraction
+                or type(k).__module__.split(".")[0] == "numpy" and not isinstance(k, int) and type(k).__name__ != "float64"):
+            # (ZZ would read a list as digits; Sage reads 2/1 but not Python's Fraction(2) or a NumPy array of one number)
             raise TypeError("unable to convert %r to an integer" % (k,))
         # (2.0 and '2' are read as 2, as in Sage; None is 0)
-        k = _int_value(k)
+        k = _index_value(k)
         if k <= 0:
             raise GAPError("a character power requires a positive integer")
         admit("Character power", (k+1)*128*self._K._cyclotomic_order)

@@ -277,3 +277,455 @@ Symmetric group of order 6! as a permutation group
 [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
 [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] 1
+[3, 1]
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1, 0]
+[1, 0, 1, 0, 0, 0, 0]
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1, 0]
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1, 0]
+TypeError
+TypeError
+TypeError
+TypeError
+[1, 0, 1]
+[1, 0, 1]
+TypeError
+TypeError
+[1, 0, 1]
+TypeError
+TypeError
+[1, 0, 1]
+[1, 0, 1]
+TypeError
+[1, 0, 1]
+[1, 0, 1]
+TypeError
+TypeError
+TypeError
+TypeError
+[1, 0, 1, 0]
+[1, 0, 1, 0]
+[1, 0, 1, 0]
+TypeError
+TypeError
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1]
+[1, 0, 1]
+TypeError
+TypeError
+[]
+[]
+[0]
+[0, 0]
+[0, 0, 0]
+[0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0]
+[]
+TypeError
+[0, 0, 0, 0]
+[0, 0, 0]
+[0, 0]
+[]
+TypeError
+[0, 0, 0, 0]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[0]
+[]
+TypeError
+TypeError
+TypeError
+TypeError
+[0, 0, 0, 0]
+[0, 0, 0, 0]
+[0, 0, 0, 0]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[0, 0]
+TypeError
+TypeError
+[1]
+[1]
+[1]
+[1, 0]
+[1, 0, 0]
+[1, 0, 0, 0]
+[1, 0, 0, 0, 0, 0, 0]
+[1]
+[1]
+[1, 0, 0, 0]
+[1, 0, 0]
+[1, 0]
+[1]
+[1]
+[1, 0, 0, 0]
+TypeError
+TypeError
+TypeError
+TypeError
+[1]
+[1]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[1]
+TypeError
+[1]
+[1]
+TypeError
+TypeError
+TypeError
+TypeError
+[1, 0, 0, 0]
+[1, 0, 0, 0]
+[1, 0, 0, 0]
+TypeError
+TypeError
+[1]
+[1]
+TypeError
+[1, 0]
+TypeError
+TypeError
+[3, 2, 1]
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1, 0]
+[1, 1, 1, 0, 0, 0, 0]
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1, 0]
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1, 0]
+TypeError
+TypeError
+TypeError
+TypeError
+[1, 1, 1]
+[1, 1, 1]
+TypeError
+TypeError
+[1, 1, 1]
+TypeError
+TypeError
+[1, 1, 1]
+[1, 1, 1]
+TypeError
+[1, 1, 1]
+[1, 1, 1]
+TypeError
+TypeError
+TypeError
+TypeError
+[1, 1, 1, 0]
+[1, 1, 1, 0]
+[1, 1, 1, 0]
+TypeError
+TypeError
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1]
+[1, 1, 1]
+TypeError
+TypeError
+[5]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1, 0, 0]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+TypeError
+TypeError
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+TypeError
+TypeError
+TypeError
+TypeError
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+TypeError
+TypeError
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+[0, 0, 0, 0, 1]
+TypeError
+TypeError
+[4, 0, 1]
+[1, 0, 0]
+[2, 0, -3]
+[1/2, 2, 0]
+[2, 0, -3]
+[1/2, 2, 0]
+[2, 0, -3]
+[1/2, 2, 0]
+[2, 0, -3]
+[1/2, 2, 0]
+AttributeError
+AttributeError
+[2, 0, 0]
+[1/2, 1/2, 0]
+[2, 0, -2]
+[1/2, zeta3, 0]
+[2*zeta20^4, 0, -zeta20^5]
+[1/2*zeta5, 0, 0]
+[2535301200456458802993406410752, 0, -1]
+[633825300114114700748351602688, 1, 0]
+[2, 0, -3]
+[1/2, 2, 0]
+[2, 0, -3]
+[1/2, 2, 0]
+[2, 0, -3]
+[1/2, 2, 0]
+[2, 0, -3]
+[1/2, 1/2, 0]
+[6, 0, -1]
+[3/2, 2, 0]
+[6, 0, -2]
+[3/2, 1, 0]
+[2, 0, -3]
+[1/2, 2, 0]
+[4, 0, -1]
+[1, 1, 0]
+[4, 0, -1]
+[1, 1, 0]
+[1, 0, -1]
+[1/4, 0, 0]
+[6, 0, 1]
+[3/2, -1, 0]
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+AttributeError
+GAPError
+GAPError
+GAPError
+AttributeError
+AttributeError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+AttributeError
+AttributeError
+AttributeError
+AttributeError
+GAPError
+GAPError
+GAPError
+GAPError
+AttributeError
+GAPError
+GAPError
+GAPError
+Character of Symmetric group of order 3! as a permutation group True
+[3, -2, -3, 0, 5] [3]
+GAPError
+[2, 2, 2]
+TypeError
+TypeError
+[2, 0, -1]
+TypeError
+TypeError
+[2, 2, -1]
+TypeError
+TypeError
+[2, 0, -1]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[2, 2, -1]
+TypeError
+TypeError
+TypeError
+[3, 1, 0]
+[1, -1, 1]
+TypeError
+[3, 1, 0]
+[1, -1, 1]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[2, 0, -1]
+[2, 0, -1]
+[2, 0, -1]
+TypeError
+[3, 1, 0]
+[1, -1, 1]
+TypeError
+TypeError
+TypeError
+TypeError
+[3, 1, 0]
+[1, -1, 1]
+[2, 2, -1]
+[3, 1, 0]
+[1, -1, 1]
+TypeError
+[3, 1, 0]
+[1, -1, 1]
+TypeError
+[3, 1, 0]
+[1, -1, 1]
+TypeError
+[3, 1, 0]
+[1, -1, 1]
+[2, 2, -1]
+[3, 1, 0]
+[1, -1, 1]
+[2, 2, -1]
+[3, 1, 0]
+[1, -1, 1]
+TypeError
+TypeError
+TypeError
+TypeError
+[3, 1, 0]
+[1, -1, 1]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[2, 0, -1]
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+False True True
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+False True True
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+False True True
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+False False True
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+False False True
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+False False True
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+False False True
+[2, 2, 2] [2, 2, 2] [0, 0, 0] [0, 0, 0]
+[2, -2] [2, -2] False True
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+False True True
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+GAPError
+TypeError
+[1, 1, 1, 0]
+[2, 2, -1]
