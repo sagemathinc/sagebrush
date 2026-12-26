@@ -141,7 +141,7 @@ def enter(sess, name, written, e, f, konts):
     if name in ("$", "@") and how.evaluated and len(e.args) == 2:
         e = _with(e, [e.args[0], (None, _field(e.args[1][1]))])
     try:
-        plan = [None] * len(e.args) if sig is None else match(e, sig, name)
+        plan = [None] * len(e.args) if sig is None else match(e, sig, name, sess.options)
         if isinstance(sig, Closure) and not how.empty:
             # (an empty argument is a missing one, R Language Definition, 4.3.3; one for `...` is refused)
             if any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
@@ -156,6 +156,8 @@ def enter(sess, name, written, e, f, konts):
         if sig is not None:
             check_required(e, sig, plan)
     except RError as err:
+        if err.message.endswith(" is missing, with no default") and not err.frames:
+            err.frames = (name,)            # (R finds it inside the function: "Calls: h -> two")
         _as_method(e, err)
         _alias_frames(e, err)
         raise
@@ -459,7 +461,7 @@ def run_matched(joined, sess, call, args, generic=None):
     plan = [None] * len(args)
     if how.signature is not None:
         try:
-            plan = match(Lang(call.fn, args), how.signature, joined.name)
+            plan = match(Lang(call.fn, args), how.signature, joined.name, sess.options)
         except RError as err:
             err.call = call
             raise err if generic is None else _unmatched(sess, joined, generic, call, args)
@@ -491,11 +493,11 @@ def _named_by_r(joined, generic, call):
     for tag, v in getattr(call, "written", call).args:
         # (what `...` brought is written as `...`)
         if not isinstance(v, _Promise):
-            args.append((tag, spelled(_expression(v))))
+            args.append((tag, _expression(v)))
         elif not args or args[-1][1] is not sym(DOTS):
             args.append((None, sym(DOTS)))
     alone = generic == joined.name or generic in _GROUPED or generic.endswith("<-")
-    return Lang(sym(joined.name), args), (joined.name,) if alone else _aliased(call, (generic, joined.name))
+    return Lang(sym(joined.name), spelled(args)), (joined.name,) if alone else _aliased(call, (generic, joined.name))
 
 
 def _unmatched(sess, joined, generic, call, args):
@@ -503,10 +505,10 @@ def _unmatched(sess, joined, generic, call, args):
     what `...` or a function brought, and the name in x$name."""
     asked = [(tag, Lang(sym("alist"), []) if w is MISSING else
               w if isinstance(w, (Sym, Lang)) and generic not in ("$", "@") else
-              spelled(_expression(force_arg(sess, v))))
+              _expression(force_arg(sess, v)))
              for (tag, v), (_, w) in zip(args, call.args)]
     try:
-        match(Lang(call.fn, asked), spec(joined).signature, joined.name)
+        match(Lang(call.fn, asked), spec(joined).signature, joined.name, sess.options)
     except RError as err:
         err.call, frames = _named_by_r(joined, generic, call)
         err.frames = frames[:-1]
@@ -523,13 +525,14 @@ def _field(arg):
 
 # how many evaluations may stand inside one another where a part's function asks for a value outside the evaluator's loop
 # (Promise.value(), sess.apply(), a method it calls itself).  Each takes from the host's own stack, which
-# options(expressions) doesn't measure: the command line's engine held 250 to 270 of the plainest
-NESTED = 150
+# options(expressions) doesn't measure.  The command line's engine held 134 of the largest tried and 153 of the plainest
+# before it has compiled them (node --no-opt), as it may on a busy machine, and 300 to 680 after
+NESTED = 75
 
 
 def _evaluated(sess, expr, call=None):
     """The value of expr outside the evaluator's loop, under the part's functions that asked for it (_under); R's error
-    for an endless recursion past NESTED, never the host's (python3 has room for fewer)."""
+    for an endless recursion past NESTED, never the host's (python3's comes at a fixed depth)."""
     level, running, reserved = sess._eval_level, len(_RUNNING), mem._open[0]
     if level >= NESTED:
         raise RError(NESTED_TOO_DEEPLY)

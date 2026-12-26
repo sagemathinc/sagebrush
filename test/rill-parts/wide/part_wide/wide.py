@@ -201,7 +201,7 @@ FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_cl
              "total<-": lambda sess, call, args: args[-1][1], "loose": says("loose"), "order3": says("order3"), "exprs": exprs, "where": where,
              "$<-.money": set_field, "max.money": called("max"), "is.na.money": called("is.na"), "+.both": called("+"),
              "Ops.both": called("Ops"), "opens": opens, "opens.coin": says("opens"), "opens.money": says("opens"), "gen<-.coin": says("gen<-"),
-             "opens.both": prim, "gen.both": says("gen"), "mean.both": lazily, "hands": hands, "prim": prim, "callers": callers, "closes": closes, "lazily": lazily, "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,
+             "opens.both": prim, "gen.both": says("gen"), "mean.both": lazily, "hands": hands, "prim": prim, "callers": callers, "closes": closes, "lazily": lazily, "asked": lambda sess, call, args: args[0][1].value(), "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,
              "cash": of_class("cash"), "note": of_class("note"), "later": later, "turn<-": says("turn<-"),
              **{n: says(n) for n in "formal turned partly pick given checked early gen.cash opens.cash opens.note mean.cash gen<-.cash".split()},
              "quiet": quiet, "loud": loud, "asks": asks, "holes": says("holes")}

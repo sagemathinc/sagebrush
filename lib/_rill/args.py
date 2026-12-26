@@ -43,10 +43,10 @@ class Primitive:
         self.least = len(names) if least is None else least
 
 
-def match(call, sig, name):
+def match(call, sig, name, options=None):
     """For each actual argument of `call`, the formal it matches (None: `...`).
     Raises R's error for an argument that matches no formal, a formal matched
-    twice, or a partial name matching several formals."""
+    twice, or a partial name matching several formals, its numbers by options (the session's)."""
     if isinstance(sig, Primitive):
         return _match_primitive(call, sig, name)
     formals = sig.formals
@@ -94,8 +94,7 @@ def match(call, sig, name):
             unused.append(i)
     if unused:
         from .unused import unused_args
-        word = "argument" if len(unused) == 1 else "arguments"
-        raise RError("unused %s %s" % (word, unused_args([actuals[i] for i in unused])), call)
+        raise RError("unused " + unused_args([actuals[i] for i in unused], options), call)
     return plan
 
 
