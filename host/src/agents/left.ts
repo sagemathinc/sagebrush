@@ -76,30 +76,38 @@ function ending(find: (t: Table) => Set<number>) {
 
 /** The commands an agent's program runs: what's under it in a session of its own. Claude Code and Codex both give each
  *  command one, and neither ends it when its turn is stopped; their helpers have none. By process, when it started
- *  ("": it ran, and nothing more was told). */
+ *  ("": it ran, and nothing more was told); the program itself is in it too, as the one they're looked for under. */
 export type Commands = Map<number, string>;
 /** Those of the program `pid`, but for `but` and what's under those. */
 function commandsIn(t: Table, pid: number, but?: Commands): Commands {
   const out: Commands = new Map(), all = new Set([pid]);
   for (const p of all) for (const u of t.under.get(p) ?? []) {
-    const at = t.started.get(u)!;
-    if (but?.get(u) === at || but?.get(u) === "") continue;
+    const at = t.started.get(u)!, was = but?.get(u);
+    // (one that nothing was told about may be an earlier turn's command, or a later process with its number: it goes on.
+    //  A helper is no command, and what it began since is looked at)
+    if (was === at || (was === "" && t.leads.has(u))) continue;
     if (t.leads.has(u)) out.set(u, at); else all.add(u);
   }
   return out;
 }
+/** A program that was just started, and runs nothing yet. */
+export const programNow = (pid: number): Commands => new Map([[pid, startedAt(pid) ?? ""]]);
 /** What it runs as a turn begins: an earlier turn's, which it left running (a server, say). null: that can't be told now. */
 export const commandsNow = (pid: number): Commands | null => {
-  try { const t = table(), all = commandsIn(t, pid); for (const p of t.kept) all.set(p, ""); return all; } catch { return null; }
+  try {
+    const t = table(), all = commandsIn(t, pid);
+    // (and what's under one that nothing is told about: whose that is can't be told either)
+    for (const p of t.kept) { for (const [c, at] of commandsIn(t, p)) all.set(c, at); all.set(p, ""); }
+    return all.set(pid, t.started.get(pid) ?? "");
+  } catch { return null; }
 };
 /** The person stopped that turn: the commands it began are held at once, with what's under them, and ended by what this
  *  gives (called again, it ends what's new since). What `before` lists goes on, and all that runs when that isn't known;
  *  so does what was started to stay: in a session of its own below a command, or no longer under the program. */
 export function holdCommands(pid: number, before: Commands | null): () => void {
   if (!before) return () => {};
-  // (the program: as the first list that could be read has it)
-  let own: string | undefined;
-  const of = (t: Table) => ((own ??= t.started.get(pid) ?? "") && t.started.get(pid) === own ? [...commandsIn(t, pid, before).keys()] : []);
+  // (the program as it was then, or is now: never one that has its number later)
+  const own = before.get(pid) || startedAt(pid), of = (t: Table) => (own && t.started.get(pid) === own ? [...commandsIn(t, pid, before).keys()] : []);
   const them = ending((t) => new Set(of(t).flatMap((c) => [...family(t, c, true)])));
   // (whatever goes wrong here, the turn ends)
   const safely = (f: () => unknown) => { try { f(); } catch {} };
