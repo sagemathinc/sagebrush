@@ -11153,7 +11153,7 @@ def _held_sample(f, names, fast, notes):
         # (v differs from w by the rounding of its sums alone)
         return v if c == c and v and r < _m.log2(abs(v)) - 20 and abs(c - v) <= 2.0 ** r else w
 
-    seen = notes.setdefault("seen", []).append if watch is not None else lambda t: None
+    seen = notes.setdefault("seen", []).append
 
     def sample(t):
         nonlocal wide
@@ -11333,6 +11333,8 @@ def _wide_callable(f, names):
         if w != w and _m.isfinite(v.m) and v._top() < -1000:
             # (few digits are known, but it is tiny: Ei(-740))
             return _m.ldexp(v.m, max(v.e, -1100)), False
+        if not w and v.m:
+            return _m.copysign(5e-324, v.m), False  # (tiny, not a difference that was lost)
         return w, v.err > 2e-14 and w != 0
     return at
 

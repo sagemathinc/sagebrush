@@ -952,8 +952,12 @@ class _Wide:
         return self._inverse() * o
 
     def __pow__(self, n):
-        spread = _wide(n).err
-        n = float(n)
+        n = _wide(n)
+        if n.rest and self.m > 0 and math.isfinite(self.m):
+            # (2^(1 + t) = 2 + 2*log(2)*t for a tiny t)
+            r, log = self ** float(n), _wide_log(self)
+            return _uncertain(r, abs(float(n) * log) * n.err) if n.err else r._beside(n.rest * _Wide(r.m, r.e) * log)
+        spread, n = n.err, float(n)
         if n != n or math.isinf(n):
             return _Wide(math.nan)
         if spread and n and self.m > 0:
@@ -1491,7 +1495,7 @@ class _BallMath:
                 if name == "sinh":
                     return _Ball(math.copysign(math.inf, c), (abs(c) - 1) * 1.44, most=(abs(c) + 1) * 1.4427)
                 if name == "gamma" and c > 0:
-                    return _Ball(math.inf, 1020, most=_log2(c) * (c + 1))
+                    return _Ball(math.inf, 1020, most=_log2(c) * (c + 1) if c > 2 else 1 - _log2(c))
                 return _Ball(math.inf if name == "exp" and c > 0 or name == "cosh" else math.nan, low, most=(abs(c) + 1) * 1.4427)
             except (ValueError, ZeroDivisionError):
                 return _Ball(0.0 if name == "sqrt" and c == 0 and r == -math.inf else math.nan)

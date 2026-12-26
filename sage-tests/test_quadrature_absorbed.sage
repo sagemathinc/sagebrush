@@ -90,3 +90,14 @@ print(63, close(((pi + exp(-gamma(x)))^(1/3) - pi^(1/3))*x^5, 2, oo, 6.654915730
 print(64, close((-Ei(-x))^(1/10), 750, 751, 1.31458216943526e-33))
 print(65, close((sinh(1/3 - 2^(-x^3)) - sinh(1/3))*x^5, 1, oo, -0.607822355832993))
 print(66, close((8 - exp(-exp(x)))^(1/3) - 2, 2, 200, -6.21252978821251e-06))
+# sech has a sample whose exact value is 0
+print(67, close(sech(x), 0, oo, pi/2))
+print(68, close(x*csch(x), 0, oo, pi^2/4))
+# gamma(t) of a t below the smallest normal double is about 1/t, not tiny
+print(69, close(gamma(exp(-x)/x^20)*exp(-x)/x^20, 1, 603, 601.9921109415641))
+# a power whose exponent is 1 + t for a t below the digits of 1: 2*log(2), or refused, but never 0
+print(70, close((2^(1 + exp(-x^3)) - 2)/exp(-x^3), 2, 200, 274.48629598))
+print(71, not_wrong((2^(1 + exp(-sinh(x))) - 2)/exp(-sinh(x)), 2, 200, 396*log(2)))
+print(72, close((3^(3 - 2^(-x^3)) - 27)/2^(-x^3), 10, 300, -8602.13422027))
+# a value that is only too small for a double is no lost difference
+print(73, close(arccot(exp(-x))*exp(-x), 1, oo, 0.5116452398079637))
