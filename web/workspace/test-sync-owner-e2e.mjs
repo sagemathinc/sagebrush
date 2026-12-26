@@ -151,6 +151,18 @@ try {
       return { first, then: state() };
     })()`);
     ok(!t.first.client && t.first.retries === 0 && t.then.client && t.then.e2e?.keys !== undefined && t.then.waiting.length === 0, "this browser approved, or in with the recovery code, afterwards: a sealed client at once, with no other try", t);
+    // (…just between the two: the first look at the keys finds none, and what is said then is heard by nobody)
+    await load();
+    const u = await P.ev(`(async () => {
+      chain = { status: 200, body: { entries: ["genesis"] } };
+      const keys = { account: "a", device: { id: "d", sign: async () => new Uint8Array(64) }, recoveryUnconfirmed: false, chain: async () => ({}), epochKeys: async () => null };
+      let looks = 0;
+      Object.defineProperty(window, "chunkKeys", { get: () => (looks++ ? keys : null) });
+      const first = await owned();
+      for (let i = 0; i < 100 && !o.client; i++) await new Promise((r) => setTimeout(r, 20));
+      return { first, then: state() };
+    })()`);
+    ok(!u.first.client && u.then.client && u.then.e2e?.keys !== undefined && u.then.waiting.length === 0, "…approved just as it was looked for: found all the same", u);
   }
 
   // ---- a chain and a device, as shipped (file contents sealed): a sealed client, with the device's keys and the whole kit

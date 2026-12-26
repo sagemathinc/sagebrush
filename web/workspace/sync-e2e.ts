@@ -109,14 +109,19 @@ export async function e2eStart({
   if (body.account !== expect) return { kind: "blocked", reason: WRONG_ACCOUNT, retry: false };
   // (no chain, as the server says: to be set up, only for an account this browser has no keys for)
   if (body.entries.length === 0) return sealedHere ? { kind: "blocked", reason: DOWNGRADED, retry: false } : { kind: "setup" };
-  // (approved, or in with the recovery code, later: said once My files is done asking)
-  const noDevice = { kind: "blocked", reason: NO_DEVICE, retry: false, until: (f: () => void) => others.on(expect, (unsaid) => { if (!unsaid) f(); }) } as const;
   let m: E2EChunk;
   try {
     m = await chunk();
   } catch {
     return unreadable;
   }
+  // (approved, or in with the recovery code, later: said once My files is done asking; or since the keys were looked for, so
+  //  they are once more, now that it's heard)
+  const noDevice = { kind: "blocked", reason: NO_DEVICE, retry: false, until: (f: () => void) => {
+    const stop = others.on(expect, (unsaid) => { if (!unsaid) f(); });
+    m.DeviceKeys.load(expect).then((k) => { if (k) f(); }, () => {});
+    return stop;
+  } } as const;
   try {
     const keys = await m.DeviceKeys.load(expect);
     if (!keys) return noDevice;
