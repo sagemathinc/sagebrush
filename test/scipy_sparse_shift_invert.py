@@ -27,7 +27,10 @@ bad, done = [], []
 def check(name, f, A, sigma, near, k=3, v0=None, **kw):
     n = len(A)
     exact = np.linalg.eigvalsh(A.real.astype(float))
-    want = np.sort(exact[np.argsort(abs(exact - sigma))[:k]])
+    order = np.argsort(abs(exact - sigma))
+    want = np.sort(exact[order[:k]])
+    # (the values to a tenth of the distance to the eigenvalues that aren't wanted, however close those are)
+    gap = np.array([abs(exact[order[k:]] - x).min() for x in want])
     for kind in (np.asarray, csc_array):
         try:
             w, v = f(kind(A), k, sigma=sigma, v0=1 + np.arange(n) % 5 if v0 is None else v0, **kw)
@@ -36,7 +39,7 @@ def check(name, f, A, sigma, near, k=3, v0=None, **kw):
             continue
         done.append(name)
         size = abs(exact).max()
-        if (w.dtype.char.lower() != ("f" if A.dtype.char in "fF" else "d") or abs(np.sort(w.real) - want).max() > near * size
+        if (w.dtype.char.lower() != ("f" if A.dtype.char in "fF" else "d") or (abs(np.sort(w.real) - want) > np.minimum(near * size, gap / 10)).any()
                 or abs(A @ v - v * w).max() > near * size):
             bad.append((name, n, sigma, kind.__name__, np.sort(w.real).tolist(), want.tolist()))
 
@@ -65,13 +68,17 @@ print("tiny cayley", abs(p @ v - v * w).max() < 1e-12)
 # single precision away from an eigenvalue: as before, and a start orthogonal to the wanted vector
 chain = np.diag(np.ones(39), 1) + np.diag(np.ones(39), -1)
 check("chain32", eigsh, chain.astype(np.float32), .1, 1e-4, k=2, v0=np.ones(40), ncv=6, tol=1e-5)
-second = 2 * np.eye(40) + chain  # (the eigenvalues are those of the matrix with -1 beside its diagonal)
-for ncv in (6, 8, 10):
-    check("difference32", eigsh, (4 * np.eye(40) - second).astype(np.float32), 0, 1e-4, k=2, v0=np.ones(40), ncv=ncv)
-# a stiff chain: its small eigenvalues to more digits than the size of the matrix allows eigh
-s = 10.0 ** np.linspace(0, 12, 30)
-stiff = np.diag(s) + np.diag(np.r_[s[1:], 0]) - np.diag(s[1:], 1) - np.diag(s[1:], -1)
-print("stiff", abs(eigsh(csc_array(stiff), 3, sigma=0)[0] / [0.0212235419, 2.14698548, 6.92786595] - 1).max() < 1e-3)
+# second differences: the start has their symmetry, and their eigenvalues are as close as 1/n^2
+for n in (40, 150, 500):
+    difference = 2 * np.eye(n) - np.diag(np.ones(n - 1), 1) - np.diag(np.ones(n - 1), -1)
+    for ncv in (6, 10, None):
+        check("difference32", eigsh, difference.astype(np.float32), 0, 1e-4, k=2, v0=np.ones(n), ncv=ncv)
+    check("difference", eigsh, difference, 0, 1e-12, k=2, v0=np.ones(n))
+    check("difference eigs", eigs, difference, 0, 1e-12, k=2, v0=np.ones(n))
+# a bar of a soft and a very stiff half: its small eigenvalues to more digits than eigh has
+s = np.r_[np.ones(60), np.full(60, 1e9)]
+bar = np.diag(s) + np.diag(np.r_[s[1:], 0]) - np.diag(s[1:], 1) - np.diag(s[1:], -1)
+print("stiff", abs(eigsh(csc_array(bar), 3, sigma=0)[0] / [0.0002043547263833186, 0.0032547467519291667, 0.011494866517086035] - 1).max() < 1e-4)
 d = csc_array(np.diag(np.arange(1, 17, dtype=np.float32)))
 print(np.round(eigsh(d, 2, sigma=.1, which="SM", ncv=5, v0=1 + np.arange(16) % 5)[0]))
 try:

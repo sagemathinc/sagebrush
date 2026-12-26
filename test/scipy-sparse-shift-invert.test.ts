@@ -16,6 +16,6 @@ SM [1.4168 2.5752 3.1255]
 LR [1.4168 1.202  1.0804]
 SR [2.5752 3.1255 1.    ]
 buckling True
-wrong: 0 {'path': 6, 'eigsh': 32, 'eigs': 32, 'float32': 32, 'inside': 16, 'cayley': 16, 'twice': 2, 'twice eigs': 2, 'centered': 2, 'complex64': 2, 'chain32': 2, 'difference32': 6}
+wrong: 0 {'path': 6, 'eigsh': 32, 'eigs': 32, 'float32': 32, 'inside': 16, 'cayley': 16, 'twice': 2, 'twice eigs': 2, 'centered': 2, 'complex64': 2, 'chain32': 2, 'difference32': 18, 'difference': 6, 'difference eigs': 6}
 `);
 });
