@@ -316,6 +316,12 @@ def _placed(g, G):
     return g if g._parent is G else G._elt(G._images(g))
 
 
+def _same_places(g, G):
+    """The element of G that moves the same places of the domain as g. Equal groups can have different points."""
+    im = list(g._im[:G._n])
+    return G._elt(im + list(range(len(im), G._n)))
+
+
 def _foreign(x):
     """Whether x is one of Python's or NumPy's objects that Sage doesn't pass on to GAP: an AttributeError there."""
     module = type(x).__module__.split(".")[0]
@@ -422,8 +428,6 @@ class ClassFunction:
             return False
         if self._group is other._group:
             return self._entries == other._entries
-        if self._group._labels != other._group._labels:
-            return False
         return all(x == y for x, y in self._pairs(other, places=True))
 
     def __hash__(self):
@@ -442,7 +446,7 @@ class ClassFunction:
             if G.order() == H.order() and _within(H, G):
                 values = tuple(other(_placed(g, H)) for g, _ in G._classes())
             elif places and (G == H or H == G):
-                values = tuple(other(g) for g, _ in G._classes())
+                values = tuple(other(_same_places(g, H)) for g, _ in G._classes())
             else:
                 from sage_all import GAPError
                 raise GAPError("different character domains")
