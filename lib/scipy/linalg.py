@@ -164,10 +164,17 @@ def _dense_solve(a, b, rconds=None, general=False):
     if a.dtype.kind != "c":
         # (a triangle by substitution, so a zero on its diagonal isn't hidden behind a rounding error)
         m = np.ascontiguousarray(_work(a))
-        x = _work(b) if b.dtype.kind != "c" else np.concatenate([_work(b).real, _work(b).imag], axis=1)
-        x, code, _column, _structure, rc = _lu_or_triangle(m, np.ascontiguousarray(x))
+        parts = _work(b) if b.dtype.kind != "c" else np.concatenate([_work(b).real, _work(b).imag], axis=1)
+        x, code, _column, _structure, rc = _lu_or_triangle(m, np.ascontiguousarray(parts))
         if code == 2 or code == 3 and _triangle(m) is not None and (np.diag(m) == 0).any():
             raise _singular()
+        if rc < 1e-10 and _triangle(m) is None:
+            # (it multiplies by a pivot's reciprocal, and 107 * (1 / 107) isn't 1: a rounding error where a singular
+            # matrix has a 0. NumPy's solve divides, so near a singular matrix that one decides)
+            try:
+                x = np.linalg.solve(m, parts)
+            except LinAlgError:
+                raise _singular() from None
         if code == 3:
             # (an Inf or NaN in a or b)
             if b.dtype.kind == "c":

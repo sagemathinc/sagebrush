@@ -127,6 +127,19 @@ for n in (12, 16, 17, 18, 40):
         assert singular(lambda: L.solve(m, m[0], assume_a="gen")), n
         assert not ours or singular(lambda: L.solve(m, m[0])) and singular(lambda: L.solve(np.stack([np.eye(n), m]), m[0])), n
 
+# The same block of any number: v * (1 / v) isn't 1 for 49, 98, 103, 107, ..., so an elimination that multiplies by a
+# pivot's reciprocal leaves a rounding error in the 0's place (for 107 at 17 rows, a solution of 7e13)
+for n in (12, 16, 17, 18, 40):
+    a, b = np.eye(n), np.arange(float(n))
+    for v in range(1, 1001):
+        a[:2, :2] = v
+        assert singular(lambda: L.solve(a, b)), (n, v)
+        assert not ours or singular(lambda: L.inv(a)), (n, v)
+a = np.eye(17)
+a[:2, :2] = 49
+a[1, 1] += 2.0 ** -47
+assert abs(L.solve(a, np.arange(17.0))[0] * -2.0 ** -47 - 1) < 1e-9
+
 # a complex64 matrix with a float64 right-hand side is solved in double precision
 a = (near(1.0) + 1j * near(0.5)[::-1]).astype("c8")
 x = L.solve(a, [1.0, 2.0, 4.0])
