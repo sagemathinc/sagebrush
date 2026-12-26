@@ -1,5 +1,6 @@
 """Orientations of a graph with the least largest outdegree, or weight of a vertex's outgoing edges: read on the first use
 of Graph.minimum_outdegree_orientation."""
+import heapq
 import math
 
 from _sage_graph import _Clock, _ratio, _sa
@@ -267,8 +268,7 @@ def _least_outdegree(n, ends, tick=None):
 # bound? Two methods take turns, each with twice the steps of its last turn:
 #
 # _Prices bounds what all vertices together can take, and tries both ends of
-#   an edge where that doesn't decide. It is the faster one nearly always, but
-#   leaves out vertices with many edges.
+#   an edge where that doesn't decide. It is the faster one nearly always.
 # _Learner decides single edges and learns a clause from every contradiction
 #   (J. Marques-Silva and K. Sakallah, GRASP: a search algorithm for
 #   propositional satisfiability, IEEE Trans. Computers 48, 1999; the two
@@ -562,83 +562,93 @@ class _Prices:
     other, so an edge can often be settled at once. If that doesn't decide, the
     search tries both ends of an edge with a high price.
 
-    A vertex with more than widest edges is left out, as if it could take them
-    all; without is then true, and only the answer False counts.
+    For a vertex with many edges, whose sets take more than most steps to list,
+    a bound by its room alone takes their place (bound), until enough of its
+    edges are settled.
 
     EXAMPLES::
 
         sage: from _sage_graph import _Clock; from _sage_graph_orientation import _Prices
         sage: over = lambda x: x >= 0
-        sage: s = _Prices(3, [(0, 1), (1, 2), (0, 2)], [3, 2, 2], [4, 4, 4], over, _Clock(None)); s.run(1000), s.tails()
+        sage: s = _Prices(3, [(0, 1), (1, 2), (0, 2)], [3, 2, 2], [4, 4, 4], over, -1, _Clock(None)); s.run(1000), s.tails()
         (True, [0, 1, 2])
-        sage: s = _Prices(3, [(0, 1), (1, 2), (0, 2)], [3, 2, 2], [3, 3, 3], over, _Clock(None)); s.run(1000)
+        sage: s = _Prices(3, [(0, 1), (1, 2), (0, 2)], [3, 2, 2], [3, 3, 3], over, -1, _Clock(None)); s.run(1000)
         False
+
+    over is _Learner's; a set that fits below a cap weighs at most cap + near.
     """
 
-    widest = 14
+    most = 3000
 
-    def __init__(self, n, ends, weights, caps, over, clock):
-        self.clock, self.over = clock, over
+    def __init__(self, n, ends, weights, caps, over, near, clock):
+        self.clock, self.over, self.near, self.work = clock, over, near, 0
         self.tail = [v for pair in ends for v in pair]
-        many = [0] * n
-        for v in self.tail:
-            many[v] += 1
-        self.open = [many[a] <= self.widest and many[b] <= self.widest for a, b in ends]
-        self.without = not all(self.open)
-        self.at, self.bit = [[] for _ in range(n)], [0] * len(self.tail)  # the literals of a vertex, the heaviest edge first
+        self.w, self.at, self.bit = weights, [[] for _ in range(n)], [0] * len(self.tail)
         for e in sorted(range(len(ends)), key=lambda e: -weights[e]):
-            if self.open[e]:
-                for l in (2 * e, 2 * e + 1):
-                    row = self.at[self.tail[l]]
-                    self.bit[l] = 1 << len(row)
-                    row.append(l)
+            for l in (2 * e, 2 * e + 1):
+                self.at[self.tail[l]].append(l)
+        for row in self.at:  # (the literals of a vertex, the heaviest edge first)
+            for i, l in enumerate(row):
+                self.bit[l] = 1 << i
         bits = max(weights).bit_length()
-        self.price = [(w >> bits - 30 if bits > 30 else w << 30 - bits) + 1 if o else 0 for w, o in zip(weights, self.open)]
+        self.price = [max(0, w >> bits - 30 if bits > 30 else w << 30 - bits) + 1 for w in weights]
+        self.fine = bits + 30  # (so many more bits when prices are divided by weights)
+        self.open = [True] * len(ends)
         # gain: the sum of the open edges' prices less what the vertices can earn
         self.gain = self.total = sum(self.price)
-        self.usual = self.total // (sum(self.open) or 1)
+        self.usual = self.total // len(ends)
         self.value = [None] * len(self.tail)
-        # the sets of open edges that a vertex can take, only those to which none can be added,
-        # what each earns, the most of it, and which sets have an edge and which don't
+        # the sets of open edges that a vertex can take, only those to which none can be
+        # added, each with the room that it leaves, or if they are too many (room,); what they
+        # earn; the most of it; and which sets have an edge and which don't
         self.sets, self.earns, self.top = [None] * n, [None] * n, [0] * n
         self.having, self.lacking = [None] * len(self.tail), [None] * len(self.tail)
         self.trail, self.tried = [], []
         self.queue, self.queued, self.must, self.may = [], [False] * len(ends), [], []
-        for v, row in enumerate(self.at):
-            self.place(v, self.largest(v, [weights[l >> 1] for l in row], caps[v]))
+        for v in range(n):
+            sets = self.largest(v, caps[v])
+            self.place(v, (caps[v],) if sets is None else sets)
         for v in range(n):
             self.touch(v)
 
-    def largest(self, v, w, cap):
-        """The sets that leave v below cap and to which no edge can be added."""
-        over, found, k = self.over, [], len(w)
-        rest = [0] * (k + 1)
+    def largest(self, v, cap):
+        """The sets that leave v below cap and to which no edge can be added,
+        each with the room that is left; None if there are too many."""
+        row = [l for l in self.at[v] if self.open[l >> 1]]
+        w, over, found, k, steps = [self.w[l >> 1] for l in row], self.over, [], len(row), 0
+        rest, tail = [0] * (k + 1), [0] * (k + 1)
         for i in reversed(range(k)):
-            rest[i] = rest[i + 1] + w[i]
+            rest[i], tail[i] = rest[i + 1] + w[i], tail[i + 1] + self.bit[row[i]]
 
-        def go(i, room, chosen):
+        todo = [] if over(-cap) else [(0, cap, 0)]
+        while todo and steps < self.most:
+            steps += 1
+            i, room, chosen = todo.pop()
             if not over(rest[i] - room):
                 # nothing can be added: the edge left out last, the lightest
                 # one of those, was too much together with these
-                found.append(chosen | (1 << k) - (1 << i))
-                return
+                found.append((chosen + tail[i], room - rest[i]))
+                continue
+            todo.append((i + 1, room, chosen))
             if not over(w[i] - room):
-                go(i + 1, room - w[i], chosen | 1 << i)
-            go(i + 1, room, chosen)
-        if not over(-cap):
-            go(0, cap, 0)
-        self.clock(len(found) + 1)
-        return found
+                todo.append((i + 1, room - w[i], chosen + self.bit[row[i]]))
+        self.clock(steps)
+        self.work += steps
+        return None if todo else found
 
     def place(self, v, sets):
-        """Give v these sets. None at all: a contradiction."""
+        """Give v these sets (none at all: a contradiction), or, if they are
+        too many, only a room, (room,)."""
         self.sets[v], open, price = sets, self.open, self.price
+        if type(sets) is tuple:
+            self.bound(v)
+            return
         earns = [0] * len(sets)
         for l in self.at[v]:
             if open[l >> 1]:
                 b, x, k = self.bit[l], price[l >> 1], 0
                 having, lacking = self.having[l], self.lacking[l] = [], []
-                for q in sets:
+                for q, _ in sets:
                     if q & b:
                         having.append(k)
                         earns[k] += x
@@ -650,14 +660,50 @@ class _Prices:
         self.gain += self.top[v] - top
         self.top[v] = top
 
+    def bound(self, v):
+        """What v can earn at most, by its room alone: with a rent p/q for each
+        unit of weight, the rent of the whole room and what each edge is worth
+        beyond its own rent. The best rent is that of the first edge that has
+        no room left, if those with the best price for their weight go first
+        (G. Dantzig, Discrete-variable extremum problems, Oper. Res. 5, 1957);
+        any other is right too."""
+        w, price, most = self.w, self.price, self.sets[v][0] + self.near
+        row = [l >> 1 for l in self.at[v] if self.open[l >> 1]]
+        self.clock(len(row) + 1)
+        self.work += len(row)
+        room, p, q = most, 0, 1
+        for e in sorted(row, key=lambda e: -(price[e] << self.fine) // (max(w[e], 0) + 1)):
+            room -= w[e]
+            if room < 0:
+                p, q = price[e], w[e]
+                break
+        total = p * most
+        for e in row:
+            x = price[e] * q - p * w[e]
+            if x > 0:
+                total += x
+        self.earns[v] = p, q, total
+        top = total // q
+        self.gain += self.top[v] - top
+        self.top[v] = top
+
     def touch(self, v):
         """The edges of v are to be looked at (again). One that is in none of
         its sets has to leave the other end; one that is in all can as well
         leave v."""
+        sets = self.sets[v]
+        loose = type(sets) is tuple
+        if loose:
+            fits = not self.over(sum(self.w[l >> 1] for l in self.at[v] if self.open[l >> 1]) - sets[0])
         for l in self.at[v]:
             e = l >> 1
             if self.open[e]:
-                if not self.having[l]:
+                if loose:
+                    if fits:
+                        self.may.append(l)
+                    elif self.over(self.w[e] - sets[0]):
+                        self.must.append(l ^ 1)
+                elif not self.having[l]:
                     self.must.append(l ^ 1)
                 elif not self.lacking[l]:
                     self.may.append(l)
@@ -672,22 +718,34 @@ class _Prices:
         self.open[e], self.value[l], self.value[l ^ 1] = False, True, False
         self.gain -= self.price[e]
         self.total -= self.price[e]
-        bit, rest = self.bit[l], ~self.bit[l ^ 1]
-        self.place(a, [q ^ bit for q in self.sets[a] if q & bit])
-        sets = []
-        for q in sorted({q & rest for q in self.sets[b]}, key=int.bit_count, reverse=True):
-            for other in sets:
-                if q & other == q:
-                    break
-            else:
-                sets.append(q)
-        self.place(b, sets)
-        self.clock(len(sets))
-        if not self.sets[a] or not sets:
+        bit, sets = self.bit[l], self.sets[a]
+        if type(sets) is tuple:
+            self.place(a, [] if self.over(self.w[e] - sets[0]) else (sets[0] - self.w[e],))
+        else:
+            self.place(a, [(q ^ bit, room) for q, room in sets if q & bit])
+        self.place(b, self.without(b, l ^ 1))
+        if not self.sets[a] or not self.sets[b]:
             return False
         self.touch(a)
         self.touch(b)
         return True
+
+    def without(self, b, l):
+        """The sets of b when the edge of l leaves its other end."""
+        if type(self.sets[b]) is tuple:
+            return self.sets[b]
+        light = [(self.bit[f], self.w[f >> 1]) for f in reversed(self.at[b]) if self.open[f >> 1]]
+        sets, bit, x = [], self.bit[l], self.w[l >> 1]
+        for q, room in self.sets[b]:
+            if q & bit:
+                q ^= bit
+                room += x
+                # if an open edge can be added now, that is another one of the sets already
+                if any(not self.over(y - room) for other, y in light if not q & other):
+                    continue
+            sets.append((q, room))
+        self.clock(len(sets))
+        return sets
 
     def back(self, length):
         """Undo all but the first edges put. The prices stay as they are."""
@@ -709,6 +767,13 @@ class _Prices:
         found = []
         for l in (2 * e, 2 * e + 1):
             earns, one, none = self.earns[self.tail[l]], 0, 0
+            if type(earns) is tuple:
+                p, q, y = earns
+                x = self.price[e] * q - p * self.w[e]
+                if x > 0:
+                    y -= x
+                found += (y - p * self.w[e]) // q, y // q
+                continue
             for k in self.having[l]:
                 x = earns[k]
                 if x > one:
@@ -725,7 +790,7 @@ class _Prices:
         """Better prices, and all edges that they settle; whether there is a
         contradiction. After so many looks at an edge only what is new counts."""
         price, tail, open, earns, top = self.price, self.tail, self.open, self.earns, self.top
-        having, lacking, at = self.having, self.lacking, self.at
+        having, at = self.having, self.at
         queue, queued, must, may = self.queue, self.queued, self.must, self.may
         small, i, work = self.total // (100 * len(price)) + 1, 0, 0
         try:
@@ -756,32 +821,8 @@ class _Prices:
                     small = self.total
                 l = 2 * e
                 a, b, x = tail[l], tail[l + 1], price[e]
-                # as in four(e), which this is too often to call
-                first, second = earns[a], earns[b]
-                work += len(first) + len(second)
-                a1 = a0 = b1 = b0 = 0
-                for k in having[l]:
-                    y = first[k]
-                    if y > a1:
-                        a1 = y
-                for k in lacking[l]:
-                    y = first[k]
-                    if y > a0:
-                        a0 = y
-                for k in having[l + 1]:
-                    y = second[k]
-                    if y > b1:
-                        b1 = y
-                for k in lacking[l + 1]:
-                    y = second[k]
-                    if y > b0:
-                        b0 = y
-                a1 -= x
-                b1 -= x
-                if a1 > a0:
-                    a0 = a1
-                if b1 > b0:
-                    b0 = b1
+                work += len(earns[a]) + len(earns[b])
+                a1, a0, b1, b0 = self.four(e)
                 # what the gain is if e leaves its first or its second end
                 rest = self.gain - x + top[a] + top[b]
                 if rest - a1 - b0 > 0:
@@ -795,18 +836,16 @@ class _Prices:
                     x += more
                     price[e] = x
                     self.total += more
-                    for k in having[l]:
-                        first[k] += more
-                    for k in having[l + 1]:
-                        second[k] += more
-                    a1 += x
-                    b1 += x
-                    if a1 < a0:
-                        a1 = a0
-                    if b1 < b0:
-                        b1 = b0
-                    self.gain += more + top[a] - a1 + top[b] - b1
-                    top[a], top[b] = a1, b1
+                    self.gain += more
+                    for v, l, y in ((a, l, max(a0, a1 + x)), (b, l + 1, max(b0, b1 + x))):
+                        row = earns[v]
+                        if type(row) is tuple:
+                            self.bound(v)
+                        else:
+                            for k in having[l]:
+                                row[k] += more
+                            self.gain += top[v] - y
+                            top[v] = y
                     if not -small <= more <= small:
                         for v in (a, b):
                             for f in at[v]:
@@ -834,16 +873,28 @@ class _Prices:
                 self.back(length)
                 self.must.append(l ^ 1)
                 continue
+            # (what follows for a vertex that has a list of its sets now)
+            for v, sets in enumerate(self.sets):
+                if type(sets) is tuple:
+                    sets = self.largest(v, sets[0])
+                    if sets is not None:
+                        self.place(v, sets)
+                        self.touch(v)
+            if self.queue:
+                continue
             left = [e for e, o in enumerate(self.open) if o]
             if not left:
                 return True
             if 0 < self.total < self.usual * len(left) >> 3:  # (small prices would be too coarse)
                 more = self.usual * len(left) // self.total + 1
                 self.price = [x * more for x in self.price]
-                self.earns = [[x * more for x in row] for row in self.earns]
+                self.earns = [row if type(row) is tuple else [x * more for x in row] for row in self.earns]
                 self.top = [x * more for x in self.top]
                 self.gain *= more
                 self.total *= more
+                for v, sets in enumerate(self.sets):
+                    if type(sets) is tuple:
+                        self.bound(v)
             best = None
             for e in left:
                 a1, a0, b1, b0 = self.four(e)
@@ -858,7 +909,7 @@ class _Prices:
                 return None
 
     def tails(self):
-        """As _Learner's; not if some edges were left out."""
+        """As _Learner's."""
         return [self.tail[2 * e + (not x)] for e, x in enumerate(self.value[::2])]
 
 
@@ -936,6 +987,36 @@ class _Loads:
         self.learner.wish = [2 * e + (v == b) for e, ((_, b), v) in enumerate(zip(self.ends, tails))]
         return self.other(tails)
 
+    def densest(self):
+        """For whole numbers: a bound that the least load cannot be below. For
+        any set of vertices the edges between them weigh as much as leaves these
+        vertices, so one has the mean of it or more. The sets here are all that
+        are left as the vertex with the lightest edges goes, one after the other
+        (M. Charikar, Greedy approximation algorithms for finding dense
+        components in a graph, APPROX 2000)."""
+        load, at = list(self.base), self.learner.at
+        for e, (a, b) in enumerate(self.ends):
+            load[a] += self.size[e]
+            load[b] += self.size[e]
+        total, best = sum(self.base) + sum(self.size), None
+        heap, left = [(x, v) for v, x in enumerate(load)], self.n
+        heapq.heapify(heap)
+        while left:
+            x, v = heapq.heappop(heap)
+            if x != load[v]:
+                continue  # (an old entry, or v has gone)
+            self.clock(len(at[v]))
+            mean = -(-total // left)
+            if best is None or mean > best:
+                best = mean
+            total, left, load[v] = total - x, left - 1, None
+            for l in at[v]:
+                u = self.learner.tail[l ^ 1]
+                if load[u] is not None:
+                    load[u] -= self.size[l >> 1]
+                    heapq.heappush(heap, (load[u], u))
+        return best
+
     def walk(self, caps, steps):
         """Look for an orientation that keeps to the caps by turning single
         edges away from vertices that have too much, each time the one that
@@ -1011,7 +1092,8 @@ class _Loads:
                     number.setdefault(v, len(number))
             ends = [(number[a], number[b]) for a, b in (self.ends[e] for e in row)]
             parts.append((row, list(number), _Prices(
-                len(number), ends, [self.size[e] for e in row], [s.room[v] for v in number], s.over, self.clock)))
+                len(number), ends, [self.size[e] for e in row], [s.room[v] for v in number],
+                s.over, -1 if self.whole else s.near, self.clock)))
         return parts
 
     def below(self, bound, short=False):
@@ -1024,19 +1106,19 @@ class _Loads:
             parts, steps, tails = self.parts(), 25, s.tails()
         while answer is None:
             if self.whole:
-                found = self.walk([x - 1 for x in caps], 40 * steps)
+                # (many edges: more time for the walk, as there are often many solutions)
+                dense = len(self.ends) >= 4 * self.n and steps > 25
+                found = self.walk([x - 1 for x in caps], (400 if dense else 40) * steps)
                 if found:
                     return self.keep(found)
             left = []
             for part in parts:
                 row, vertices, prices = part
-                found = None if prices is None else prices.run(8000 * steps)
+                found = prices.run(8000 * steps)
                 if found is False:
                     return None
                 if not found:
                     left.append(part)
-                elif prices.without:  # (not a solution: only _Learner can tell)
-                    left.append((row, vertices, None))
                 else:
                     for e, v in zip(row, prices.tails()):
                         tails[e] = vertices[v]
@@ -1123,20 +1205,19 @@ def _least_load(n, ends, weights, tick=None):
         # another component needs
         least = [x for x in (needed, weight[0] if plain else None) if x is not None]
         if whole:
-            least = max(least + [-(-total // search.n)])
+            low, least = max(least + [-(-total // search.n)]), max(least + [search.densest()])
             # first the bounds that are settled at once, by halves
-            low = least
             for _ in range(20):
-                if value - low < 2:
+                if value - low < 2 or least >= value:
                     break
                 middle = (low + value) // 2
-                better = search.below(middle + 1, True)
+                better = search.below(middle + 1, True) if middle >= least else None
                 if better:
                     found, value = better, max(search.loads(better))
                 else:
                     low = middle + 1
                     if better is None:
-                        least = low
+                        least = max(least, low)
         while (least < value) if whole else less(total, value * search.n) and all(less(x, value) for x in least):
             better = search.below(value)
             if better is None:
