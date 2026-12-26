@@ -126,6 +126,9 @@ try {
   await a.until(`!document.querySelector("#side-files-body .ft-notice") && (${PLACE}).line === "saved"`, 30000);
   ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 2 files into My files"), "a: moved: the notice gone, said, the line back to saved");
 
+  // (the notebook opened before, still open: its own head says so too, not only that of a file opened since)
+  const open0 = await a.ev(`${headOf("early.ipynb")}?.querySelector(".place-where").textContent.trim() ?? null`);
+  ok(early === "· This browser · /" && open0 === "· My files · /", "a: a notebook that was open as My files came on says where it is now", { early, open0 });
   const w1 = await where(a, "before.txt");
   ok(w0 === "· This browser · /" && w1 === "· My files · /", "a: a file open beside the chat is where Files says it is: This browser, and My files once it's on", { w0, w1 });
 
