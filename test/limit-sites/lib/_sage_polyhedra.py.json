@@ -20,7 +20,7 @@
   "owner": "Sage mode",
   "reason": "The memory guard asks for a quarter of the heap before a list is made."
  },
- "lib/_sage_polyhedra.py :: _Polytopes.regular_polygon :: raise NotImplementedError(\"algebraic regular polygons require the field backend\") #0": {
+ "lib/_sage_polyhedra.py :: _Polytopes.regular_polygon :: raise NotImplementedError(\"regular polygons over AA require algebraic polyhedra\") #0": {
   "class": "coverage",
   "owner": "Sage mode",
   "reason": "A form that isn't written yet: it refuses a kind of input, no size."

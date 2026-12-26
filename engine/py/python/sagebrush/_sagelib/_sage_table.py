@@ -146,7 +146,7 @@ class table:
                 value = kwds[key]
                 if key.startswith("header_") and not isinstance(value, bool):
                     raise TypeError("%s should be either True or False." % key)
-                self._options[key] = value
+        self._options.update((key, kwds[key]) for key in _OPTIONS if key in kwds)
 
     def transpose(self):
         """The table with rows and columns exchanged (its options kept).

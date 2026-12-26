@@ -1636,7 +1636,12 @@ class _NewtonPolygon:
         return _NEWTON_PARENT
 
     def __eq__(self, other):
+        if isinstance(other, int) and other == 0:
+            return not self
         return isinstance(other, _NewtonPolygon) and self._points == other._points and self._tail == other._tail
+
+    def __bool__(self):
+        return bool(self._points)
 
     def vertices(self, copy=True):
         Q = _sa().QQ
@@ -1660,6 +1665,13 @@ class _NewtonPolygon:
         return result
 
     def __call__(self, x):
+        if getattr(x, "_s", None) in ("c+", "c-"):
+            if x._s == "c+" and self._tail is not None:
+                if not self._tail:
+                    return _sa().QQ(self._points[-1][1])
+                if self._tail < 0:
+                    return -_sa().infinity
+            return _sa().infinity
         x = _F(x)
         pts = self._points
         if not pts or x < pts[0][0]:
@@ -1675,14 +1687,20 @@ class _NewtonPolygon:
         return _sa().QQ(pts[-1][1])
 
     def __add__(self, other):
-        other = self.parent()(other)
+        if isinstance(other, int) and other == 0:
+            return self
+        if not isinstance(other, _NewtonPolygon):
+            raise TypeError("Newton polygon addition requires a polygon or integer zero")
         return _NewtonPolygon(self._points + other._points, self._common_tail(other))
 
     __radd__ = __add__
 
     def __mul__(self, other):
         from _sage_polyops import _hull_slopes
-        other = self.parent()(other)
+        if isinstance(other, int) and other == 0:
+            return self.parent().zero()
+        if not isinstance(other, _NewtonPolygon):
+            raise TypeError("Newton polygon multiplication requires a polygon or integer zero")
         a, b = self._points, other._points
         if not a or not b:
             return self.parent().zero()
@@ -1696,12 +1714,19 @@ class _NewtonPolygon:
     __rmul__ = __mul__
 
     def __pow__(self, n):
-        n = int(_sa().ZZ(n))
-        if n < 0:
-            raise ValueError("Newton polygon powers must be nonnegative")
-        if not n:
-            return self.parent().one()
-        return _NewtonPolygon(((n * x, n * y) for x, y in self._points), self._tail)
+        if (n is None or isinstance(n, (str, bytes, list, tuple))
+                or type(n).__module__ in ("_sage_padic", "_sage_padic_ext")):
+            raise TypeError("a Newton polygon exponent must be a rational number")
+        factor = _F(_sa().QQ(n))
+        if not factor:
+            return self.parent().one() if self else self
+        # Dilation preserves the breakpoints, including under reflection.
+        result = self.parent().zero()
+        points = self._points if factor > 0 else reversed(self._points)
+        result._points = tuple((factor * x, factor * y) for x, y in points)
+        if factor > 0:
+            result._tail = self._tail
+        return result
 
 
 class Polynomial_padic:

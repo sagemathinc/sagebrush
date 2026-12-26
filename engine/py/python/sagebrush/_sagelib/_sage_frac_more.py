@@ -90,6 +90,80 @@ def _pfd_zz(n, d, R):
     return q, parts, all(g.leading_coefficient() == 1 for g, _ in facs)
 
 
+def symbolic_denominators(coefficients):
+    """Common denominator and exact cofactors, keyed by denominator."""
+    sa = _sa()
+    ds = {}
+    for c in coefficients:
+        if c.is_numeric() and c._s.startswith(("f", "d", "m")):
+            value = c.pyobject()
+            if value != value:
+                raise ValueError("a NaN coefficient has no common denominator")
+        d = c.denominator()
+        ds[d._s] = d
+    one = sa.SR(1)
+    ds.pop(one._s, None)
+    if not ds:
+        return one, {}
+    # Treat nonpolynomial subexpressions as independent indeterminates.
+    from _sage_expr import _py_number
+    from _sage_mpoly import _exact_div
+    atoms = {}
+
+    def polynomial(t, ring=None):
+        op = t._op()
+        if op[0] == "rational":
+            return None if ring is None else ring(_py_number(t._s))
+        if op[0] in ("add", "mul"):
+            terms = iter(t.operands())
+            value = polynomial(next(terms), ring)
+            for term in terms:
+                v = polynomial(term, ring)
+                if ring is not None:
+                    value = value + v if op[0] == "add" else value * v
+            return value
+        if op[0] == "pow":
+            k = _py_number(op[2])
+            if isinstance(k, int) and k >= 0:
+                base = polynomial(t.operands()[0], ring)
+                return base ** k if ring is not None else None
+        if ring is None:
+            atoms[t._s] = t
+        else:
+            return generators[t._s]
+
+    for d in ds.values():
+        polynomial(d)
+    if not atoms:
+        import math
+        common = math.lcm(*(int(sa.ZZ(d)) for d in ds.values()))
+        return sa.SR(common), {k: sa.SR(common // int(sa.ZZ(d))) for k, d in ds.items()}
+
+    R = sa.PolynomialRing(sa.QQ, len(atoms), names="d")
+    generators = dict(zip(atoms, R.gens()))
+    factors = {key: polynomial(d, R) for key, d in ds.items()}
+
+    def restore(p):
+        return sa.SR(p(*atoms.values()))
+
+    common, value = R.change_ring(sa.ZZ).one(), one
+    for key, f in factors.items():
+        p = f.numerator()
+        if p._leading()[1] < 0:
+            p = -p
+        # Proportional sums use the last sum as the common denominator.
+        if len(p._d) > 1 and p * common._leading()[1] == common * p._leading()[1]:
+            common = p
+        else:
+            extra = _exact_div(p, common.gcd(p))
+            common *= extra
+            if common != p:
+                value *= restore(extra)
+                continue
+        value = restore(p) if f.denominator() != 1 else (ds[key] if p == f.numerator() else -ds[key])
+    return value, {key: restore(_exact_div(R(common), f)) for key, f in factors.items()}
+
+
 def mfraction_hash(self):
     from _sage_mpoly import MPolynomial, _sa
     n, d = self._num, self._den
@@ -99,7 +173,14 @@ def mfraction_hash(self):
     # equal fractions hash alike: x/(-y) and (-x)/y, 3/(6*y) and 1/(2*y)
     R = n._ring
     if R._base is _sa().SR:
-        raise TypeError("Cannot hash an unreduced symbolic fraction")
+        # An exact polynomial quotient must share the polynomial's hash.
+        # Other presentations may have arbitrary common factors.
+        from _sage_mpoly import _exact_div
+        if not R._order.is_global():
+            P = _sa().PolynomialRing(R._base, R._names, order="degrevlex")
+            n, d = P(n), P(d)
+        q = _exact_div(n, d)
+        return hash(q) if q is not None else 0
     dom = R._dom
     c = d._leading()[1]
     if R._base is _sa().ZZ:

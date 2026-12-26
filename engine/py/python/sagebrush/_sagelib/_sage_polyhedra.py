@@ -2480,7 +2480,7 @@ class _Polytopes:
 
         EXAMPLES::
 
-            sage: P = polytopes.regular_polygon(4); P.n_vertices(), P.volume()
+            sage: P = polytopes.regular_polygon(4, base_ring=ZZ); P.n_vertices(), P.volume()
             (4, 2)
             sage: polytopes.regular_polygon(5, base_ring=RDF).n_vertices()
             5
@@ -2495,26 +2495,30 @@ class _Polytopes:
             from _memguard import memory_guard
             raise memory_guard("Regular polygon", n * 1024, limit, "one polyhedron")
         if base_ring is None:
-            base_ring = sa.AA if exact else sa.RDF
+            base_ring = sa.RDF
         if base_ring is sa.ZZ or base_ring is sa.QQ:
             if n != 4:
                 raise ValueError("the regular polygon has irrational coordinates")
             return Polyhedron(vertices=[[0, 1], [1, 0], [0, -1], [-1, 0]],
                               base_ring=base_ring, backend=backend)
-        if base_ring is sa.RDF:
-            _backend_ring("RDF", backend)
-            vertices = [self._unit_double(j, n) for j in range(n)]
-            p = _make_V(vertices, [], [], 2, "RDF")
-            if p.n_vertices() != n:
-                raise ArithmeticError("the floating-point hull lost a polygon vertex")
-            return _set_class(p, backend)
-        if base_ring is not sa.AA:
+        if base_ring is sa.AA:
+            raise NotImplementedError("regular polygons over AA require algebraic polyhedra")
+        if base_ring is not sa.RDF:
             raise ValueError("no default backend for computations with %s" % base_ring)
-        if backend not in (None, "field"):
-            raise NotImplementedError("algebraic regular polygons require the field backend")
-        z = sa.QQbar.zeta(n)
-        roots = [z ** j for j in range(n)]
-        return self._Regular([(t.imag(), t.real()) for t in roots])
+        _backend_ring("RDF", backend)
+        vertices = [self._unit_double(j, n) for j in range(n)]
+        # Clockwise vertices. Round each supporting half-space out to
+        # include both endpoints under the same dot product as contains().
+        facets = []
+        for i, v in enumerate(vertices):
+            w = vertices[(i + 1) % n]
+            normal = _norm((w[1] - v[1], v[0] - w[0]))
+            if not any(normal):
+                raise ArithmeticError("the floating-point hull lost a polygon vertex")
+            bound = -min(_dot(normal, v), _dot(normal, w))
+            facets.append(normal + (bound,))
+        gens = [tuple(v) + (1.0,) for v in vertices]
+        return _set_class(Polyhedron_("RDF", 2, [], facets, [], gens), backend)
 
     @staticmethod
     def _unit_double(j, n):
@@ -2530,52 +2534,6 @@ class _Polytopes:
             if all(float(t - error) == float(t + error) for t in values):
                 return [float(t) for t in values]
             bits *= 2
-
-    class _Regular(Polyhedron_):
-        # Algebraic coordinates need no rational conversion.
-        class Vertex(_VRep):
-            def __iter__(self):
-                return iter(self._v)
-
-            def __getitem__(self, i):
-                return self._v[i]
-
-            def vector(self):
-                return _sa().vector(_sa().AA, list(self))
-
-            def __repr__(self):
-                return "A vertex at %s" % (self._v,)
-
-        class Facet(_HRep):
-            def A(self):
-                return _sa().vector(_sa().AA, self._a())
-
-            def b(self):
-                return self._b()
-
-            def vector(self):
-                return _sa().vector(_sa().AA, (self._b(),) + self._a())
-
-            def __repr__(self):
-                return "An inequality %s x + %s >= 0" % (self._a(), self._b())
-
-        def __init__(self, vertices):
-            super().__init__("AA", 2, [], [], [], [])
-            n = len(vertices)
-            self._V = [self.Vertex(self, v, "vertex", i) for i, v in enumerate(vertices)]
-            self._inc = [frozenset(((j - 1) % n, j)) for j in range(n)]
-            for i, (x, y) in enumerate(vertices):
-                u, v = vertices[(i + 1) % n]
-                self._H.append(self.Facet(self, (v - y, x - u, y * u - x * v), False, i))
-
-        def center(self):
-            return _sa().vector(_sa().AA, [0, 0])
-
-        def volume(self, measure="ambient", engine="auto"):
-            return sum(h._b() for h in self._H) / 2
-
-        def polar(self, in_affine_span=False):
-            return type(self)([tuple(-a / h._b() for a in h._a()) for h in self._H])
 
     def permutahedron(self, n, project=False, backend=None):
         """The permutahedron: the convex hull of the permutations of (1, ..., n).

@@ -553,7 +553,8 @@ def _finite_real(c, real_symbols=False):
     products, powers with a nonnegative integer exponent and functions
     finite on the reals (sin, cos, exp, sinh, cosh, tanh, arctan, arcsinh,
     sech, abs) of such.  Infinities, reciprocals (poles), log, tan and
-    unknown functions are not: False, as undecided."""
+    unknown functions are undecided. For relation arithmetic, also admit
+    positive bases with finite real exponents and logs of positive values."""
     op = c._op()
     k = op[0]
     if not c.variables():
@@ -572,7 +573,15 @@ def _finite_real(c, real_symbols=False):
     if k in ("add", "mul"):
         return all(_finite_real(Expression(t), real_symbols) for t in op[1:])
     if k == "pow":
-        return _re.match(r"^n[0-9]+/1;$", op[2]) is not None and _finite_real(Expression(op[1]), real_symbols)
+        base, exponent = Expression(op[1]), Expression(op[2])
+        if not _finite_real(base, real_symbols):
+            return False
+        if _re.match(r"^n[0-9]+/1;$", op[2]):
+            return True
+        return real_symbols and _is_positive(base) and _finite_real(exponent)
+    if real_symbols and k == "fun:log":
+        arg = Expression(op[1])
+        return _finite_real(arg) and _is_positive(arg)
     if k in _FINITE_REAL_FUNS and len(op) == 2:
         return _finite_real(Expression(op[1]), real_symbols)
     return False
@@ -1238,6 +1247,34 @@ def _interval_scalar(op, a, b, rev):
     return result
 
 
+def _finite_complex(c):
+    if c._s.startswith("z") or _finite_real(c):
+        return True
+    op = c._op()
+    if op[0] in ("mul", "add"):
+        return all(_finite_complex(Expression(t)) for t in op[1:])
+    return op[:2] == ["pow", "ce"] and _finite_complex(Expression(op[2]))
+
+
+def _nonzero_scale(c):
+    op = c._op()
+    if op[0] == "mul":
+        return all(_nonzero_scale(t) for t in c.operands())
+    if op[:2] == ["pow", "ce"]:
+        return _finite_complex(Expression(op[2]))
+    return not c.variables() and _nonzero_proved(c)
+
+
+def _rel_scale(c):
+    sign = _sign_const(c)
+    if sign is None and c.variables() and _finite_real(c, real_symbols=True):
+        if _is_positive(c):
+            return 1
+        if _is_positive(-c):
+            return -1
+    return sign
+
+
 def _rel_arith(op, a, b, rev):
     if rev:
         a, b = b, a
@@ -1260,11 +1297,14 @@ def _rel_arith(op, a, b, rev):
         if tag == "Ne":
             # Positive odd powers are injective on the reals.
             k = _py_number(_whole_floats(b)._s)
+            if _algebraic(k) and k._is_rational() and k._q().denominator == 1:
+                k = int(k._q())
             u, v = _rel_exact(u), _rel_exact(v)
             if not (isinstance(k, int) and k > 0 and k % 2 and
                     all(_finite_real(c, real_symbols=True) for c in (u, v))):
                 raise ValueError(_DIRECTION)
-            s = t = _expr(k)
+            if _atom(b._s) is None:
+                s = t = _expr(k)
         elif tag != "Eq":
             raise ValueError(_DIRECTION)
         if b._s in ("c+", "c-", "cu") or _is_directed(b._s):
@@ -1280,11 +1320,11 @@ def _rel_arith(op, a, b, rev):
         flip = op == "sub" and reverse
         if op == "div" and reverse:
             raise ValueError(_DIRECTION)
-        if tag == "Ne" and common[0]._s.startswith("z") and not _is_zero_expr(common[0]):
-            # A non-real Gaussian constant is finite and nonzero.
+        if tag == "Ne" and _finite_complex(common[0]) and (
+                op in ("add", "sub") or _nonzero_scale(common[0])):
             pass
         elif op in ("mul", "div"):
-            sign = next((sg for sg in map(_sign_const, common) if sg is not None), None)
+            sign = next((sg for sg in map(_rel_scale, common) if sg is not None), None)
             if op == "div" and sign == 0:
                 raise ZeroDivisionError("symbolic division by zero")
             if not sign:
@@ -1295,7 +1335,11 @@ def _rel_arith(op, a, b, rev):
                 raise ValueError(_DIRECTION)
         if flip and tag in _REL_FLIP:
             tag = _REL_FLIP[tag]
-    return _one("rel", _relop(tag), _side(op, u, s)._s, _side(op, v, t)._s)
+    result = _one("rel", _relop(tag), _side(op, u, s)._s, _side(op, v, t)._s)
+    if op == "pow" and _atom(s._s) is not None and isinstance(result._s, _AlgebraicWire):
+        # Display the original algebraic exponent on both sides.
+        result._repr = _atoms()._placed(_engine("str", result._s)[0], result._s, "str")
+    return result
 
 
 # ------------------------------------------------------------------ Expression
@@ -2513,6 +2557,13 @@ class Expression:
             result = Expression(_atoms()._signs_out(result._s))
         if "sage:" in result._s:
             result = _reduce_calls(result, "sage:", _BUILTIN_CALLS)
+        if "F8:binomial" in result._s:
+            from sage_all import binomial
+            def choose(args):
+                if all(t.is_numeric() for t in args):
+                    return binomial(*args)
+                return _one("fun", "binomial", *(t._s for t in args))
+            result = _reduce_calls(result, "F8:binomial", {"fun:binomial": choose})
         if "F4:@max" in result._s:
             result = _reduce_calls(result, "F4:@max", {"fun:max": _symbolic_max})
         return result
@@ -13191,8 +13242,8 @@ def latex_extra_preamble():
 
 
 class MathJaxExpr:
-    def __init__(self, text):
-        self._text = str(text)
+    def __init__(self, y):
+        self._text = str(y)
 
     def __repr__(self):
         return self._text

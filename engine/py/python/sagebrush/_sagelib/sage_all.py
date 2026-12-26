@@ -5681,7 +5681,13 @@ class QuadraticForm(metaclass=_LazyQuadraticFormType):
 
 
 def binomial(n, k):
-    if _poly_like(n) and n.parent().characteristic():
+    if hasattr(n, "nrows") or type(n).__module__ in ("_sage_padic", "_sage_padic_ext"):
+        raise TypeError("binomial requires a scalar that admits symbolic arithmetic")
+    if n is None or k is None or isinstance(n, (bytes, list, tuple)) or isinstance(k, (bytes, list, tuple)):
+        raise TypeError("binomial requires numeric or symbolic arguments")
+    if isinstance(k, _Expr) and k._s in ("c+", "c-", "cu"):
+        raise TypeError("an infinite binomial order is not supported")
+    if hasattr(n, "parent") and getattr(n.parent(), "characteristic", lambda: 0)():
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if _residue(n) or (_residue(k) and not isinstance(n, int)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
@@ -5694,6 +5700,11 @@ def binomial(n, k):
         raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring")
     if isinstance(k, bytearray):
         raise TypeError("cannot coerce arguments: no canonical coercion from <class 'bytearray'> to Symbolic Ring")
+    if type(k).__name__ == "FiniteFieldElement":
+        coeffs = k.list()
+        if any(coeffs[1:]):
+            raise TypeError("the binomial order must be in the prime subfield")
+        k = coeffs[0]
     return _binom_general(n, k)
 
 
@@ -5701,11 +5712,20 @@ def binomial(n, k):
 _CONSTANTS = ("Expression", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElement")
 
 
+def _order_scalar(value):
+    if _poly_like(value):
+        try:
+            return _own_constant(value)
+        except TypeError:
+            pass
+    return value
+
+
 def _binomial_order(n, k):
     from _sage_expr import _algebraic
     value = _any_number(k._s) if isinstance(k, _Expr) and k.is_numeric() else k
     try:
-        order = _int_value(value)
+        order = _int_value(_order_scalar(value))
     except (TypeError, ValueError, OverflowError, NotImplementedError):  # (the last: a real too close to 0 or too large)
         if _real_kind(value) in ("rr", "float") and value != value and _real_kind(n) != "rdf":
             return None
@@ -5732,11 +5752,12 @@ def _binomial_order(n, k):
                 return _int_value(a - value)
             a = _real_qq(a) if _real_kind(a) else a
             b = _real_qq(value) if _real_kind(value) else value
-            return _int_value(a - b)
+            return _int_value(_order_scalar(a - b))
         except (TypeError, ValueError, OverflowError) as err:
             if real_pair and isinstance(err, (ValueError, OverflowError)):
                 raise
-            if (_poly_like(n) or (isinstance(k, _Expr) and not k.is_numeric())
+            if (_poly_like(n) or (_poly_like(k) and _order_scalar(k) is k)
+                    or (isinstance(k, _Expr) and not k.is_numeric())
                     or (_real_kind(n) and n != n)
                     or (isinstance(n, _Expr) and not n.is_numeric())):
                 return None
@@ -5754,13 +5775,15 @@ def _int_kind(n, k=None):
     binomial(int(5), Integer(2)) is Integer(10) and binomial(int(5), 2.0r) is 10."""
     from _sage_lang import RealNumber
     from _sage_rdf import RealDoubleElement
-    own = type(k) in (int, bool) or isinstance(k, float) and not isinstance(k, (RealNumber, RealDoubleElement))
+    def python_int(x):
+        return isinstance(x, int) and (_Integer is None or not isinstance(x, _Integer))
+    own = python_int(k) or isinstance(k, float) and not isinstance(k, (RealNumber, RealDoubleElement))
     if not own and _real_kind(k):
         try:
             _int_value(k)
         except (TypeError, ValueError, OverflowError, NotImplementedError):
             return type(n)  # (the order was n - k, rounded: Sage gives n's own type)
-    return int if own and type(n) in (int, bool) else Integer
+    return int if own and python_int(n) else Integer
 
 
 def _symbolic(a):
@@ -5799,9 +5822,10 @@ def _binom_general(n, k):
             if _symbolic(k):
                 raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
             raise NotImplementedError("nonintegral binomial order at infinity is unavailable")
-        if _real_kind(k) and k != k:
+        val = _any_number(k._s) if isinstance(k, _Expr) else k
+        if _real_kind(val) and val != val:
             return _symbolic_fun("@binomial", RDF(n) if type(n) is float else n, k)
-        return _symbolic_fun("binomial", n, k)
+        return _symbolic_fun("binomial", SR(n) if _poly_like(n) else n, SR(k) if _poly_like(k) else k)
     if isinstance(n, int):
         return _int_kind(n, k)(_choose_integer(int(n), order))
     if isinstance(n, _Fraction):
@@ -5854,13 +5878,19 @@ def _binom_general(n, k):
             return _expr(field(int(order == 0)))
         value = _any_number(n._s)
         if n._s.startswith("z"):
-            return _binom_general(value, order)
+            result = _binom_general(value, order)
+            return result if n._gaussian else SR(result)
         if value is not None:
             return _expr(_binom_general(value, order))
     if order <= 1:
         return n if order == 1 else n.parent()(int(order == 0))
+    sums = None
     if _poly_like(n) and n.parent().base_ring() is ZZ:
-        n = _expr(n)
+        # In a falling product of sums, print translates in descending
+        # order, including the factor whose constant coefficient is zero.
+        if type(n).__name__ == "MPolynomial" and sum(any(e) for e in n._d) > 1:
+            sums = []
+        n = SR(n)
     if order > 10**4 and isinstance(n, _Expr):
         # (so long a product stays unexpanded: the same value, and a number put in for n is quick)
         return _symbolic_fun("binomial", n, order)
@@ -5868,10 +5898,18 @@ def _binom_general(n, k):
     def product(low, high):
         # (in halves: factor by factor the time would grow with the square of their number)
         if high - low == 1:
-            return n - low if low else n
+            term = n - low if low else n
+            if sums is not None:
+                sums.append("(%s)" % term)
+            return term
         middle = (low + high) // 2
         return product(low, middle) * product(middle, high)
-    return product(0, order) / _math.factorial(order)
+    numerator = product(0, order)
+    denominator = _math.factorial(order)
+    result = numerator / denominator
+    if sums is not None:
+        result._repr = "1/%s*" % denominator + "*".join(sums)
+    return result
 
 
 def _choose_room(bits):

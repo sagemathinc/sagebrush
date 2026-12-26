@@ -3565,6 +3565,20 @@ class MPolynomial:
             sage: R.<x,y> = QQ[]; f = (x/2 + y/3).numerator(); f, f.parent()
             (3*x + 2*y, Multivariate Polynomial Ring in x, y over Integer Ring)
         """
+        if self._ring._base is _sa().SR:
+            from _sage_frac_more import symbolic_denominators
+            d, cofactors = symbolic_denominators(self._d.values())
+            if not cofactors:
+                return self
+            def clear(c):
+                den = c.denominator()
+                value = c.numerator() * cofactors.get(den._s, d)
+                # Keep a quotient of sums visible, but evaluate the exact
+                # cofactor even at a removable singularity.
+                if not value.is_numeric() and d._s.startswith("A") and den._s.startswith("A") and d._s != den._s:
+                    value._repr = str(c * d)
+                return value
+            return self._new({e: clear(c) for e, c in self._d.items()})
         d = self.denominator()
         if self._ring._base is _sa().QQ:
             R = self._ring.change_ring(_sa().ZZ)
@@ -3596,20 +3610,8 @@ class MPolynomial:
                     d = d * k // math.gcd(d, k)
             return _sa().Integer(d)
         if R._base is _sa().SR:
-            sa = _sa()
-            ds = {d._s: d for d in (c.denominator() for c in self._d.values())}
-            ds.pop("n1/1;", None)
-            if len(ds) <= 1:
-                return next(iter(ds.values()), sa.SR(1))
-            ds = ds.values()
-            names = sorted({x for d in ds for x in d._names()})
-            if not names:
-                return sa.SR(math.lcm(*(int(sa.ZZ(d)) for d in ds)))
-            P = sa.PolynomialRing(sa.ZZ, len(names), names=names)
-            d = P.one()
-            for v in ds:
-                d = d.lcm(P(v))
-            return sa.SR(d)
+            from _sage_frac_more import symbolic_denominators
+            return symbolic_denominators(self._d.values())[0]
         if _is_poly_ring(R._base) and _root_ring(R._base) in (_sa().QQ, _sa().ZZ):
             return _flat_element(self, _flat_ring(R)).denominator()
         if type(R._base).__name__ == "_FractionField":
