@@ -371,7 +371,7 @@ export const GENERATED = {
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
 
       "scripts/build-cli.mjs":
-        "cb2d9d24b2db2187ea9fc0dcc409e5113db92a72ec0242677365e86822463917",
+        "5bd8a8cfeba8a593a5affc5d1960aebb3bf16f43c2d9199d34e8ae5be447a209",
 
       "scripts/build-id.mjs":
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
@@ -390,6 +390,9 @@ export const GENERATED = {
 
       "scripts/packages.mjs":
         "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",
+
+      "scripts/packs-notices.mjs":
+        "9e508a9692a6c7b25d7316bbb270315278f1edf4592d0b6d7540e1025b83a261",
 
       "scripts/plotly-notices.mjs":
         "afb201975ba8ee5c6105a311c5fdd04ceffea1914124c06db9aaf271a3f1e2c1",

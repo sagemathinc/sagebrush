@@ -1,0 +1,22 @@
+{
+ "engine/algo-text-difflib-check/src/lib.rs :: longest_by_automaton :: if p != usize::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib-check/src/lib.rs :: longest_by_automaton :: let mut st = vec![State { next: BTreeMap::new(), link: usize::MAX, len: 0, first_end: 0 }]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib-check/src/lib.rs :: longest_by_automaton :: while p != usize::MAX && !st[p].next.contains_key(&c) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib-check/src/lib.rs :: longest_by_automaton :: while p != usize::MAX && st[p].next.get(&c) == Some(&q) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ }
+}

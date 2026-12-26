@@ -1,0 +1,32 @@
+{
+ "engine/algo-text-difflib/tests/props.rs :: grouped :: assert_eq!((g(7).len(), g(8).len(), g(usize::MAX).len()), (2, 1, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/tests/props.rs :: popular_threshold :: assert_eq!(m.popular() == [1], count > limit, \"{n} {count}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/tests/props.rs :: popular_threshold :: for (n, limit) in [(199, usize::MAX), (200, 3), (201, 3), (299, 3), (300, 4)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/tests/props.rs :: ranges_limits_and_cancel :: assert_eq!(m.find_longest_match(usize::MAX, 3, 1, 2, &mut never), Ok(Match { a: usize::MAX, b: 1, size: 0 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/tests/props.rs :: ranges_limits_and_cancel :: fn ranges_limits_and_cancel() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/tests/props.rs :: ranges_limits_and_cancel :: let long = vec![0u32; MAX_LEN + 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ }
+}

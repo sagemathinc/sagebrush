@@ -2,16 +2,238 @@
 resolver = "2"
 members = [
     "interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree",
-    # the packs' kernels and their modules (engine/algo-host/areas.json), a line each, in order
-    "algo-diffevol",
-    "algo-diffevol-check",
+    # the packs' kernels and their modules, a block for each area (written by scripts/packs.mjs sync)
     "algo-host",
+    # approx
+    "algos-approx",
+    # arima
+    "algos-arima",
+    # audio
+    "algos-audio",
+    # bayes
+    "algos-bayes",
+    # bessel
+    "algos-bessel",
+    # biology
+    "algos-biology",
+    # boundary
+    "algos-boundary",
+    # causal
+    "algos-causal",
+    # charts
+    "algos-charts",
+    # chebyshev
+    "algos-chebyshev",
+    # chemistry
+    "algos-chemistry",
+    # choice
+    "algos-choice",
+    # classify
+    "algos-classify",
+    # cluster
+    "algos-cluster",
     "algo-kmeans",
     "algo-kmeans-check",
     "algo-linkage",
     "algo-linkage-check",
-    "algos-cluster",
+    # cones
+    "algos-cones",
+    # contour
+    "algos-contour",
+    # control
+    "algos-control",
+    # convex
+    "algos-convex",
+    # counts
+    "algos-counts",
+    # cubature
+    "algos-cubature",
+    # curves
+    "algos-curves",
+    # cylinder
+    "algos-cylinder",
+    # dates
+    "algos-dates",
+    # descent
+    "algos-descent",
+    # design
+    "algos-design",
+    # distributions
+    "algos-distributions",
+    # dynamics
+    "algos-dynamics",
+    # eigen
+    "algos-eigen",
+    # eigs
+    "algos-eigs",
+    # ensemble
+    "algos-ensemble",
+    # errors
+    "algos-errors",
+    # factors
+    "algos-factors",
+    # finance
+    "algos-finance",
+    # forecast
+    "algos-forecast",
+    # frames
+    "algos-frames",
+    # glm
+    "algos-glm",
+    # hazards
+    "algos-hazards",
+    # hulls
+    "algos-hulls",
+    # hypergeo
+    "algos-hypergeo",
+    # hypothesis
+    "algos-hypothesis",
+    # image
+    "algos-image",
+    # interpolate
+    "algos-interpolate",
+    # kernels
+    "algos-kernels",
+    # krylov
+    "algos-krylov",
+    # latent
+    "algos-latent",
+    # layout
+    "algos-layout",
+    # leastsq
+    "algos-leastsq",
+    # linear
+    "algos-linear",
+    # linmod
+    "algos-linmod",
+    # linprog
+    "algos-linprog",
+    # logits
+    "algos-logits",
+    # loops
+    "algos-loops",
+    # manifold
+    "algos-manifold",
+    # mateq
+    "algos-mateq",
+    # matfun
+    "algos-matfun",
+    # mesh
+    "algos-mesh",
+    # metrics
+    "algos-metrics",
+    # mip
+    "algos-mip",
+    # mixed
+    "algos-mixed",
+    # mixtures
+    "algos-mixtures",
+    # multiple
+    "algos-multiple",
+    # multivariate
+    "algos-multivariate",
+    # neural
+    "algos-neural",
+    # nonlinear
+    "algos-nonlinear",
+    # normals
+    "algos-normals",
+    # ode
+    "algos-ode",
+    # optimize
     "algos-optimize",
+    "algo-diffevol",
+    "algo-diffevol-check",
+    # orthogonal
+    "algos-orthogonal",
+    # panel
+    "algos-panel",
+    # pde
+    "algos-pde",
+    # penalised
+    "algos-penalised",
+    # physics
+    "algos-physics",
+    # plant
+    "algos-plant",
+    # polygons
+    "algos-polygons",
+    # power
+    "algos-power",
+    # quadprog
+    "algos-quadprog",
+    # quadrature
+    "algos-quadrature",
+    # quality
+    "algos-quality",
+    # records
+    "algos-records",
+    # register
+    "algos-register",
+    # regress
+    "algos-regress",
+    # repeated
+    "algos-repeated",
+    # resample
+    "algos-resample",
+    # resistant
+    "algos-resistant",
+    # risks
+    "algos-risks",
+    # sampler
+    "algos-sampler",
+    # scattered
+    "algos-scattered",
+    # season
+    "algos-season",
+    # segment
+    "algos-segment",
+    # sequence
+    "algos-sequence",
+    # shapes
+    "algos-shapes",
+    # signal
+    "algos-signal",
+    # smooth
+    "algos-smooth",
+    # solvers
+    "algos-solvers",
+    # sparse
+    "algos-sparse",
+    # spatial
+    "algos-spatial",
+    # special
+    "algos-special",
+    # spectra
+    "algos-spectra",
+    # spectrum
+    "algos-spectrum",
+    # statespace
+    "algos-statespace",
+    # survey
+    "algos-survey",
+    # survival
+    "algos-survival",
+    # tables
+    "algos-tables",
+    # text
+    "algos-text",
+    "algo-text-difflib",
+    "algo-text-difflib-check",
+    # transforms
+    "algos-transforms",
+    # triangles
+    "algos-triangles",
+    # vision
+    "algos-vision",
+    # volatility
+    "algos-volatility",
+    # wavelets
+    "algos-wavelets",
+    # waves
+    "algos-waves",
+    # zeta
+    "algos-zeta",
 ]
 
 # Unsafe code is the trusted boundary of the engine ledger's safe-Rust proof

@@ -9,7 +9,7 @@
 //! column partition and the tile shape. Kernels without FMA give the bits of the portable scalar kernel;
 //! kernels with a fused multiply-add give the bits of the scalar `mul_add` kernel ([`micro`]). So a result is
 //! bit-identical across thread counts on one backend and kernel.
-#![cfg_attr(target_arch = "wasm32", no_std)]
+#![cfg_attr(all(target_arch = "wasm32", not(feature = "library")), no_std)]
 
 pub mod boundary;
 pub mod chol;
@@ -22,5 +22,5 @@ mod reflect;
 mod scale;
 pub mod solve;
 pub mod trinv;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(feature = "library")))]
 pub mod wasm;

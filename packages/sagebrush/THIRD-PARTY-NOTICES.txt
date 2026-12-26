@@ -1115,6 +1115,239 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### The packs' kernels
+
+What each kernel in `engine/algo-*` adapts, by area. Its PROVENANCE.md names the functions; the licenses are in its folder
+and, for the projects named, in their sections here. (Written by `scripts/packs.mjs sync` from the packs' NOTICE.txt.)
+
+approx: nothing.
+
+arima: nothing.
+
+audio: nothing.
+
+bayes: nothing.
+
+bessel: nothing.
+
+biology: nothing.
+
+boundary: nothing.
+
+causal: nothing.
+
+charts: nothing.
+
+chebyshev: nothing.
+
+chemistry: nothing.
+
+choice: nothing.
+
+classify: nothing.
+
+cluster:
+- `engine/algo-kmeans`: scikit-learn's k-means: see the section scikit-learn.
+- `engine/algo-linkage`: SciPy's `scipy.cluster.hierarchy`, a function of scikit-learn and CPython's `heapq`: see the sections SciPy, scikit-learn and CPython.
+
+cones: nothing.
+
+contour: nothing.
+
+control: nothing.
+
+convex: nothing.
+
+counts: nothing.
+
+cubature: nothing.
+
+curves: nothing.
+
+cylinder: nothing.
+
+dates: nothing.
+
+descent: nothing.
+
+design: nothing.
+
+distributions: nothing.
+
+dynamics: nothing.
+
+eigen: nothing.
+
+eigs: nothing.
+
+ensemble: nothing.
+
+errors: nothing.
+
+factors: nothing.
+
+finance: nothing.
+
+forecast: nothing.
+
+frames: nothing.
+
+glm: nothing.
+
+hazards: nothing.
+
+hulls: nothing.
+
+hypergeo: nothing.
+
+hypothesis: nothing.
+
+image: nothing.
+
+interpolate: nothing.
+
+kernels: nothing.
+
+krylov: nothing.
+
+latent: nothing.
+
+layout: nothing.
+
+leastsq: nothing.
+
+linear: nothing.
+
+linmod: nothing.
+
+linprog: nothing.
+
+logits: nothing.
+
+loops: nothing.
+
+manifold: nothing.
+
+mateq: nothing.
+
+matfun: nothing.
+
+mesh: nothing.
+
+metrics: nothing.
+
+mip: nothing.
+
+mixed: nothing.
+
+mixtures: nothing.
+
+multiple: nothing.
+
+multivariate: nothing.
+
+neural: nothing.
+
+nonlinear: nothing.
+
+normals: nothing.
+
+ode: nothing.
+
+optimize:
+- `engine/algo-diffevol`: SciPy's `differential_evolution` and NumPy's pairwise sum: see the sections SciPy and NumPy.
+
+orthogonal: nothing.
+
+panel: nothing.
+
+pde: nothing.
+
+penalised: nothing.
+
+physics: nothing.
+
+plant: nothing.
+
+polygons: nothing.
+
+power: nothing.
+
+quadprog: nothing.
+
+quadrature: nothing.
+
+quality: nothing.
+
+records: nothing.
+
+register: nothing.
+
+regress: nothing.
+
+repeated: nothing.
+
+resample: nothing.
+
+resistant: nothing.
+
+risks: nothing.
+
+sampler: nothing.
+
+scattered: nothing.
+
+season: nothing.
+
+segment: nothing.
+
+sequence: nothing.
+
+shapes: nothing.
+
+signal: nothing.
+
+smooth: nothing.
+
+solvers: nothing.
+
+sparse: nothing.
+
+spatial: nothing.
+
+special: nothing.
+
+spectra: nothing.
+
+spectrum: nothing.
+
+statespace: nothing.
+
+survey: nothing.
+
+survival: nothing.
+
+tables: nothing.
+
+text:
+- `engine/algo-text-difflib`: `SequenceMatcher` and `get_close_matches` of CPython 3.14.10's `Lib/difflib.py`, rewritten in Rust
+  (the PSF License's clause 3 on derivative works); `engine/algo-text-difflib-check` has the extension rules of
+  `find_longest_match`.
+
+transforms: nothing.
+
+triangles: nothing.
+
+vision: nothing.
+
+volatility: nothing.
+
+wavelets: nothing.
+
+waves: nothing.
+
+zeta: nothing.
+
 ### matplotlib (matplotlib License, PSF-based)
 
 `lib/_graphics.py` follows matplotlib's code (3.11) so that the axes'

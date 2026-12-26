@@ -2093,6 +2093,9 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # (a pull request's merge commit and its first parent: the packs' step below diffs against it)
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
@@ -2145,6 +2148,18 @@ jobs:
           tar xzf "$d/$f" -C "$d" cargo-nextest
           "$d/cargo-nextest" nextest --version
           echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
+      # (the packs, engine/algo-*: several hundred crates that nothing else in the workspace uses. A run tests those the
+      # change touches; the long tier tests all, and so does a run that can't tell what changed)
+      - name: the packs this change doesn't touch
+        env:
+          LONG: ${{ needs.changes.outputs.long }}
+        run: |
+          : > "$RUNNER_TEMP/packs"
+          if [ "$LONG" != true ] && git rev-parse -q --verify HEAD^1 > /dev/null; then
+            git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+            node scripts/packs.mjs exclude "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/packs"
+          fi
+          echo "packs left out: $(grep -vc '^--exclude$' "$RUNNER_TEMP/packs" || true)"
       - working-directory: engine
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
@@ -2157,11 +2172,14 @@ jobs:
           node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
           # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
           skip=(); while IFS= read -r -d '' a; do skip+=("$a"); done < "$RUNNER_TEMP/quarantine"
-          "$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
+          packs=(); while IFS= read -r a; do [ -z "$a" ] || packs+=("$a"); done < "$RUNNER_TEMP/packs"
+          "$CARGO_NEXTEST" nextest run --workspace ${packs[@]+"${packs[@]}"} --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
       # (nextest doesn't run doctests; they build on the libraries above and take about a second)
       - name: doctests
         working-directory: engine
-        run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --doc
+        run: |
+          packs=(); while IFS= read -r a; do [ -z "$a" ] || packs+=("$a"); done < "$RUNNER_TEMP/packs"
+          cargo test --workspace ${packs[@]+"${packs[@]}"} --exclude sagebrush-flint --exclude sagebrush-oracle --doc
       # (the ledger's audit allocator is a test-only feature: its test files are cfg-gated on it,
       # so the workspace run above runs none of them; each is a binary of its own, the audit's
       # counters being process-wide)

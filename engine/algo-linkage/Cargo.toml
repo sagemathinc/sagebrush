@@ -5,5 +5,8 @@ edition = "2021"
 license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND Python-2.0"
 description = "Agglomerative clustering with SciPy's linkage matrix, cuts, cophenetic distances, optimal leaf order"
 
+[package.metadata.sagebrush]
+area = "cluster"
+
 [lints]
 workspace = true

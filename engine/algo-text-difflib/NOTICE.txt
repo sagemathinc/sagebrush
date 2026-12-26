@@ -1,0 +1,3 @@
+`SequenceMatcher` and `get_close_matches` of CPython 3.14.10's `Lib/difflib.py`, rewritten in Rust
+(the PSF License's clause 3 on derivative works); `engine/algo-text-difflib-check` has the extension rules of
+`find_longest_match`.
