@@ -12,7 +12,11 @@
 //              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
 //              "patchlate P" with one that grows while it waits,
 //              "usetool T" with a call of the MCP tool T, "perms" with a wider set of permissions
+//   "think twice"  two thoughts in a row, a command, and another
 //   "errnote"  an error notification, then the turn fails with no words of its own
+//   "as whom"  the reply names the sign-in it began with ($CODEX_HOME/stub-signin); with another one there by now, that
+//              one is refused, as Codex says it ("unauthorized"), on this process for good; "as whom, by note": said in an
+//              error notification alone
 //   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
 //              or "unknown" for a thread that doesn't have it (a resumed thread reads its rollout)
 //   otherwise  a reply quoting the text
@@ -52,6 +56,7 @@ const readAt = () => { try { return readFileSync(process.env.STUB_EAT_AT, "utf8"
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 const note = (method, params) => send({ method, params });
 let thread = null, turnN = 0;
+const signIn = () => { try { return readFileSync(join(process.env.CODEX_HOME, "stub-signin"), "utf8"); } catch { return ""; } }, signedInAs = signIn();
 // (what the thread remembers: "remember <word>" adds a word, kept in the rollout; "what fruit" answers from it, so a
 //  thread resumed from its rollout remembers, and a new one doesn't)
 let history = [];
@@ -121,6 +126,12 @@ async function runTurn(id, text) {
     if (t.interrupted) return;
     note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-w2`, text: `asked: ${r}` } });
   }
+  if (text === "think twice") {
+    const item = (x, k) => note("item/completed", { turnId: id, item: { id: `${id}-${k}`, ...x } });
+    ["one", "two"].forEach((s) => item({ type: "reasoning", summary: [`**Thought ${s}**`] }, s));
+    item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }, "c");
+    item({ type: "reasoning", summary: ["**Thought three**"] }, "three");
+  }
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
   // (one answer with a web search in it, then a command, then the next answer, which has what was steered meanwhile)
   if (text.startsWith("steps")) {
@@ -150,6 +161,12 @@ async function runTurn(id, text) {
     note("turn/completed", { turn: { id, status: "failed", error: { message: "Too many requests", codexErrorInfo: "rateLimitExceeded" } } });
     t.done = true; return;
   }
+  if (text.startsWith("as whom") && signedInAs !== signIn()) {
+    const error = { message: "Your access token could not be refreshed because you have since logged out or signed in to another account. Please sign in again.", codexErrorInfo: "unauthorized" };
+    if (text !== "as whom") note("error", { turnId: id, willRetry: false, error });
+    note("turn/completed", { turn: { id, status: "failed", error: text === "as whom" ? error : null } });
+    t.done = true; return;
+  }
   if (text === "errnote") {
     note("error", { turnId: id, willRetry: false, error: { message: "upstream broke" } });
     note("turn/completed", { turn: { id, status: "failed" } });
@@ -164,7 +181,7 @@ async function runTurn(id, text) {
   rollout();
   if (text.startsWith("fail")) { note("turn/completed", { turn: { id, status: "failed", error: { message: "stub failed" } } }); }
   else {
-    note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-m`, text: text === "what fruit" ? `codex reply to: what fruit: ${history.at(-1) ?? "unknown"}` : `codex reply to: ${text}` } });
+    note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-m`, text: text.startsWith("as whom") ? `as ${signedInAs}` : text === "what fruit" ? `codex reply to: what fruit: ${history.at(-1) ?? "unknown"}` : `codex reply to: ${text}` } });
     note("turn/completed", { turn: { id, status: "completed" } });
   }
   t.done = true;
