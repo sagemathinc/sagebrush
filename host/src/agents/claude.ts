@@ -16,7 +16,7 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
 import { heldFolder } from "./folder.ts";
-import { type Commands, commandsNow, endCommands } from "./left.ts";
+import { type Commands, commandsNow, holdCommands } from "./left.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
@@ -107,8 +107,8 @@ type Proc = {
   asks: Asks;
   /** it has said anything yet: before that, nothing of the turn has been done */
   said: boolean;
-  /** what earlier turns left running, as this one began */
-  before: Commands;
+  /** what earlier turns left running, as this one began (null: not known) */
+  before: Commands | null;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
   live: { id: string; buf: Map<number, string>; timer?: ReturnType<typeof setTimeout>; texts: number[]; replaced: number } | null;
@@ -561,7 +561,7 @@ export class ClaudeDriver {
       interrupt() {
         if (t.ended) return;
         const p = me;
-        if (p && p.owner === t) { p.owner = null; endCommands(p.p.pid, p.before); self.retire(chat, p); }
+        if (p && p.owner === t) { p.owner = null; holdCommands(p.p.pid, p.before)(); self.retire(chat, p); }
         t.end("interrupted");
       },
       done,

@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
-import { type Commands, commandsNow, endCommands } from "./left.ts";
+import { type Commands, commandsNow, holdCommands } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
@@ -25,6 +25,8 @@ export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 export const NO_THREAD_RE = /\b(thread|rollout|conversation|session)\b[^.\n]{0,40}\b(not found|does not exist|doesn't exist|missing)\b|\bno (such )?(thread|rollout)\b|\bunknown (thread|conversation)\b|\bno rollout found\b/i;
 /** How long an interrupted turn's process gets to answer turn/interrupt before it's ended (the next turn waits for it). */
 const INTERRUPT_MS = 5_000;
+/** …and how long the commands of that turn are only held meanwhile, not ended yet. */
+const HELD_MS = 1_000;
 /** Whether an error Codex reports is its subscription's limit: its structured kind first, then its words. */
 export function isLimitError(err: any): boolean {
   if (!err) return false;
@@ -44,8 +46,10 @@ type Proc = {
   claims: number;
   /** it has answered anything yet; it stopped before that, for want of room for its processes */
   said: boolean; noRoom: boolean;
-  /** what earlier turns left running, as this one began (their terminals stay with the thread) */
-  before: Commands;
+  /** what earlier turns left running, as this one began (their terminals stay with the thread; null: not known) */
+  before: Commands | null;
+  /** the turn stopped last, till Codex has answered that: ends its commands, which are held */
+  stopping?: () => void;
   /** its thread replaced one that was lost: the next turn's message is made again for it */
   anew?: boolean;
   /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
@@ -121,10 +125,11 @@ export class CodexDriver {
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
-  /** The process ends; a turn still on it ends too (never one left waiting on a process that's gone). */
+  /** The process ends, with the commands of a turn being stopped; a turn still on it ends too (never one left waiting on a process that's gone). */
   private kill(me: Proc) {
     me.dead = true; this.all.delete(me); me.asks.end();
     const h = me.turn; me.turn = null;
+    me.stopping?.();
     try { me.p.kill(9); } catch {}
     h?.end("error", "Codex stopped.");
   }
@@ -516,14 +521,15 @@ export class CodexDriver {
         const me = mine;
         if (me && me.turn === hooks) {
           me.turn = null;
-          const { before } = me, endCmds = () => { if (!me.dead) endCommands(me.p.pid, before); };
-          const endIt = () => { if (self.procs.get(chat) === me) self.procs.delete(chat); if (!me.dead) { endCmds(); self.kill(me); } };
+          const cmds = me.stopping = holdCommands(me.p.pid, me.before);
+          const endIt = () => { if (self.procs.get(chat) === me) self.procs.delete(chat); if (!me.dead) self.kill(me); };
           // (the next turn waits for Codex's answer: a refusal, or none in time, ends this process (it may still be
           //  running this turn); either way the next turn starts on its own, never beside this one. The commands it
-          //  began end once it has answered, so it takes none of them for one that failed, and goes on)
+          //  began are held till then, so it takes none of them for one that failed, and goes on; but not for long)
           if (codexTurn && !me.stale && !me.dead) {
+            const soon = setTimeout(cmds, HELD_MS);
             hold = Promise.race([me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }), Bun.sleep(INTERRUPT_MS).then(() => ({ error: { message: "no answer" } }))])
-              .then((r: Msg) => { if (r.error && !me.turn && !me.claims) endIt(); else endCmds(); });
+              .then((r: Msg) => { clearTimeout(soon); cmds(); me.stopping = undefined; if (r.error && !me.turn && !me.claims) endIt(); });
             me.asks.refuse();
           } else endIt();
         }
