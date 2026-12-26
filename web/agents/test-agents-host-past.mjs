@@ -46,6 +46,9 @@ synthChat(chatsDir, { id: OFF, title: "Third long one", turns: 1200, at: Date.no
 const FAR = chatId(6), sides = { 120: { agent: "a kakapo came by", steer: ["go on", " and went away"] }, 140: { agent: "nobody came by", steer: ["go on", " but an okapi did"] } };
 const drops = () => { const all = turnEvents(100, { agent: "" }), one = (text) => ["turn.event", { turn_id: "t100", agent: "claude", event: { type: "text_delta", message: "m100", revision: 1, text } }]; return [...all.slice(0, -1), ...Array.from({ length: 4600 }, (_, k) => one(k === 4500 ? " apricot" : k % 60 ? " so" : ".\n\nThen")), all.at(-1)]; };
 synthChat(chatsDir, { id: FAR, title: "Fourth long one", turns: 300, at: Date.now() - 5 * day, events: (i) => (i === 100 ? drops() : turnEvents(i, sides[i])) });
+// (one read here and there)
+const READ = chatId(7);
+synthChat(chatsDir, { id: READ, title: "Fifth long one", turns: 300, at: Date.now() - 6 * day, say: (i) => (i === 120 ? { agent: "a caracal came by" } : {}) });
 synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - day });
 synthChat(chatsDir, { id: OTHER, title: "Another", turns: 2, at: Date.now() - day });
 
@@ -244,8 +247,11 @@ try {
   delete at["chat.search"];
 
   // ---- a message sent while far back
+  const c6 = calls.length;
   await openHit("axolotl");
   await until(`window.__sbFind.past()?.chat === "${SEND}" && window.__sbFind.state().current?.entry === "t300"`, 10000);
+  await sleep(300);
+  ok("HP-left-part", !asked(OFF, c6).length, "a chat only looked at far back, left for another: nothing more of it is loaded", asked(OFF, c6));
   // (a click in the box, as a person's)
   if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
     const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
@@ -309,6 +315,26 @@ try {
   await pick(PLAIN);
   await pick(OFF);
   ok("HP-leave", (await past()) === null && (await seen(`/Answer 1200:/.test(${log})`, 20000)), "another chat shown, then this one: it opens at its end, as ever");
+
+  // ---- read somewhere in the live chat, then far back in it: each has its own place
+  {
+    // (the first answer in view, and how far down it is)
+    const first = () => ev(`(() => { const l = document.querySelector("#log").getBoundingClientRect(); for (const m of document.querySelectorAll("#log .msg")) { const r = m.getBoundingClientRect(), n = /^Answer (\\d+):/.exec(m.textContent)?.[1]; if (n && r.bottom > l.top + 1) return [Number(n), Math.round(r.top - l.top)]; } return null; })()`);
+    const near = (a, b) => !!a && !!b && a[0] === b[0] && Math.abs(a[1] - b[1]) <= 2, wheel = async (dy) => { const [x, y] = await ev(`(() => { const r = document.querySelector("#log").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: dy }); await sleep(500); };
+    await openHit("caracal");
+    await until(`window.__sbFind.past()?.chat === "${READ}" && window.__sbFind.state().current?.entry`, 10000);
+    await key("Escape", "Escape", 27); await sleep(500); await wheel(-300);
+    const a1 = await first(), n1 = await past();
+    await click("#brand"); await until(`!document.querySelector("#log").getClientRects().length`, 5000);
+    await sleep(300); await pick(READ); await sleep(600);
+    ok("HP-place-home", n1?.shown && !!(await past())?.shown && near(a1, await first()), "Home, and back to a part far back: it's shown where it was read", { a1, now: await first(), p: await past() });
+    await pick(PLAIN); await pick(READ);
+    ok("HP-place-end", (await past()) === null && (await seen(`/Answer 300:/.test(${log}) && ${atEnd}`, 20000)), "…which isn't taken for the chat's own place: another chat, and this one again: its live end", await first());
+    await wheel(-4000);
+    const b1 = await first();
+    await pick(PLAIN); await pick(READ); await sleep(600);
+    ok("HP-place-live", b1 && b1[0] < 299 && near(b1, await first()), "…and read further up there: that place, when it's shown again", { b1, now: await first() });
+  }
 
   // ---- a long answer that came in thousands of pieces, its match near the end
   await openHit("apricot");

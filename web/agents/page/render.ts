@@ -15,6 +15,7 @@ import { chatHeld } from "./first-paint";
 import { renderHeader } from "./header";
 import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
+import { atEnd, keepPlace, letGo, watchSize } from "./read-place";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -108,7 +109,12 @@ export function renderAll() {
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
 const rendered = new Map<string, { node: HTMLElement; key: string }>();
-let renderedThread = "";
+let renderedThread = "", renderedPart = false;
+/** The nodes of the chat drawn, by entry (its order is the chat's only by their place in the page), and which chat that is. */
+export const renderedEntries = (): Map<string, HTMLElement> => new Map([...rendered].map(([k, r]) => [k, r.node] as const).sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)));
+export const drawnChat = () => renderedThread;
+/** Whether what's drawn of it is a part of the chat, far back (page/host-past.ts), in place of its live end. */
+export const drawnPart = () => renderedPart;
 /** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
@@ -125,6 +131,10 @@ export function renderThread() {
   const thread = drawnThread(), instead = thread !== current();
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
+  // (another chat, or a part of this one in place of its live end, or that end again: each has its own place)
+  if (renderedThread !== thread.id || renderedPart !== instead) keepPlace();
+  if (renderedPart !== instead) letGo();
+  renderedPart = instead;
   if (renderedThread !== thread.id) {
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
@@ -172,7 +182,7 @@ export function renderThread() {
     //  turn) can't be relied on to be where the chat puts it)
     const after: Element = prev ?? $("#empty");
     if (after.nextElementSibling !== r.node) after.after(r.node);
-    if (made) typeset(r.node, thread);
+    if (made) { typeset(r.node, thread); watchSize(r.node); }
     prev = r.node;
   }
   let gone = false;
@@ -247,6 +257,7 @@ export function mountToEnd() {
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
+  if (force) atEnd();
 }
 
 /** What the person can do with a message of the chat shown that the page won't send by itself. */

@@ -220,7 +220,7 @@ try {
 
   // ---- this browser's files are the account's My files: asked about first, and closed once signed out, as with Sign out
   {
-    const bind = () => P.ev(`(localStorage.setItem("sagebrush-myfiles-bound", ${J(hashOf(PLAIN))}), window.__sbAccountHooks = { flush: async () => { T.flushed = (T.flushed ?? 0) + 1; }, unsent: async () => 2 }, true)`);
+    const bind = () => P.ev(`(localStorage.setItem("sagebrush-myfiles-bound", ${J(hashOf(PLAIN))}), window.__sbAccountHooks = { flush: async () => { T.flushed = (T.flushed ?? 0) + 1; }, unsent: async () => 2, signOut: async () => { T.cleared = true; return true; } }, true)`);
     const here = (p) => p.ev(`localStorage.getItem("sagebrush-signed-in")`);
     const s = await open(PLAIN);
     await bind();
@@ -236,6 +236,7 @@ try {
     await P.until(`T.stayed > 0 && idle()`, 15000);
     const asked = await P.ev(`[T.confirms, T.flushed]`);
     ok(asked[0].length === 1 && asked[0][0].startsWith("2 changes in My files haven't reached Cloud yet") && asked[1] === 1, "changes in My files that aren't in Cloud: sent if they can be, else asked about", asked);
+    ok(!(await P.ev(`T.cleared`)), "Sign out's own question, which deletes this browser's copies, isn't asked: nobody may be signed out yet");
     ok(J(await both(s)) === J([true, true]) && !log.length && (await here(P)) === hashOf(PLAIN), "answered no: nobody is signed out, and the page is told that it stays", log);
     // (closed while the edits are still being saved: stopped, and nothing is asked after)
     await P.ev(`(T.confirms = [], T.stayed = 0, T.answer = true, __sbAccountHooks.flush = () => new Promise((r) => { T.saveDone = r; }), click(${J(EVERY)}))`);
