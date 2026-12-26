@@ -90,7 +90,7 @@ function drawList() {
   const top = [
     !l.host.on ? `${l.host.name} isn't connected: this is what it last said.` : "",
     l.host.paused ? `All wake-ups are paused on ${l.host.name}.` : "",
-    w.held ? `${w.held.n === 1 ? "1 wake-up is" : `${w.held.n} wake-ups are`} held back: ${w.held.why}. ${w.held.n === 1 ? "It isn't" : "They aren't"} lost.` : "",
+    w.held ? `${w.held.n === 1 ? "1 wake-up is" : `${w.held.n} wake-ups are`} held back: ${w.held.why}.` : "",
   ].filter(Boolean), said = JSON.stringify([top, w.rows]);
   if (said === list.said) return;
   list.said = said;

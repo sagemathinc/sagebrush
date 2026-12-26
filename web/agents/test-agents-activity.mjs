@@ -488,7 +488,7 @@ try {
   await verb(c1, "sensor.pause", { paused: false });
   const kept = await seen(`/^11 wake-ups, 2 held back: /.test(document.querySelector("#chat-activity").title)`), look = await alarm();
   if (!(await ev(`!!document.querySelector("#wakes-list")`))) await mouse("#chat-activity");
-  ok("A-wakes-held", kept && look[3] && look[4] !== usual && (await text("#wakes-list .wl-note")) === `2 wake-ups are held back: ${WHY}. They aren't lost.`, "wake-ups held back, the budget used: another picture, said in its words, and in the list with why", [look, await text("#wakes-list")]);
+  ok("A-wakes-held", kept && look[3] && look[4] !== usual && (await text("#wakes-list .wl-note")) === `2 wake-ups are held back: ${WHY}.`, "wake-ups held back, the budget used: another picture, said in its words, and in the list with why", [look, await text("#wakes-list")]);
   await shot("wakes-held"); await wide();
   delete after["sensor.list"];
   for (const i of (await verb(c1, "sensor.list")).items.filter((i) => i.conversation === idle.id && !i.state.startsWith("ended"))) await verb(c1, "sensor.end", { id: i.id });
