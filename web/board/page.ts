@@ -58,6 +58,7 @@ import { canon, boardMerge3 } from "./merge";
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { mountBoard, type BoardHost, type BoardTimeTravel } from "./mount";
 import { DOC_INDEX, prepareIndex, type DocEntry } from "../docsearch";
+import { keepOffline } from "../keep-offline";
 import { answerChannel, type AnswerChannel } from "./channel";
 import { EditChannel, EDIT_BOUNDS, inlinePictures, utf8Length, type Kept } from "./edit-channel";
 import { PictureChannel, byReference } from "./edit-pictures";
@@ -1930,6 +1931,8 @@ if (ws && !inPane) {
   if (pref === "1") show(true);
 }
 
+// (the site's own page, also beside a chat; an exported file may be on any site, and a frame has no worker)
+if (!embedded() && /^\/board\/(index\.html)?$/.test(location.pathname)) keepOffline("/board/");
 (window as any).board = mounted.board;
 (window as any).boardBench = mounted.bench;
 (window as any).sagebrush = { ...(window as any).sagebrush, leaving: () => held, board: mounted.agent, ...(ws ? { workspace: ws.forAgent("agent:page"), saveLog: () => wsLog.slice(), wsFlush } : {}),
