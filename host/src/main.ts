@@ -53,7 +53,7 @@ import { loadKeys } from "./link/keys.ts";
 import { pairingUrl } from "./link/pair-link.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
 import { DEFAULT_CHANNEL, builtInKeys, type Channel } from "./release/key.ts";
-import { awayFrom, command, linkText, userName } from "./release/advice.ts";
+import { awayFrom, command, linkText, siteText, userName } from "./release/advice.ts";
 import { plain } from "./release/ask.ts";
 import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
 import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts";
@@ -502,7 +502,7 @@ export async function runHost(argv: string[]) {
     release: { version: VERSION, updateUrl, keys: builtInKeys(), channel, service },
   };
   const other = siteNotAllowed(v);
-  if (other) console.error(`[loopback] ${other} (--site) isn't one of the pages that may connect over loopback (${v.origins.join(" ")}): over loopback its page is refused. To allow it, give --origin=${other} too`);
+  if (other) console.error(`[loopback] ${siteText(other, v.origins)}`);
 
   // (the port given, else the one kept, else, at the first start, one chosen now: link/port.ts. It's kept before any link
   //  names it: a host that couldn't would be on another port at its next start)
