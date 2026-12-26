@@ -72,7 +72,7 @@
     "doc": "values is a struct array, an element for each match, with the full name and 1, 0 or NaN (not on this system) for each attribute. attribs are '+w', '-w', '+x' and '-x', separated by spaces; users are 'a', 'u', 'g' and 'o'; 's' takes in all that is in a folder.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nfileattrib('p.txt', '-w');\n[ok, v] = fileattrib('p.txt');\ndisp(v.UserWrite)",
+        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nfileattrib('p.txt', '-w');\n[ok, v] = fileattrib('p.txt');\ndisp(v.UserWrite), fileattrib('p.txt', '+w');",
         "expected": "     0\n"
       }
     ],
@@ -124,8 +124,8 @@
     "doc": "* fits any characters of a name, also in a folder's name, and ** all folders below. listing is an n-by-1 struct array with the fields name, folder, date, bytes, isdir and datenum. SortOrder is \"lexicographic\" (the default) or \"natural\", which puts file2 before file10.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nd = dir('*.txt');\ndisp(d.name), disp(d.bytes), disp(d.isdir)",
-        "expected": "p.txt\n     4\n   0\n"
+        "code": "f=fopen('p.fruit','w'); fprintf(f,'pear'); fclose(f);\nd = dir('*.fruit');\ndisp(d.name), disp(d.bytes), disp(d.isdir)",
+        "expected": "p.fruit\n     4\n   0\n"
       }
     ],
     "differs": [
@@ -151,8 +151,8 @@
     "doc": "list is one character vector with the names in columns.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nlist = ls('*.txt');\ndisp(strtrim(list))",
-        "expected": "p.txt\n"
+        "code": "f=fopen('p.veg','w'); fprintf(f,'pear'); fclose(f);\nlist = ls('*.veg');\ndisp(strtrim(list))",
+        "expected": "p.veg\n"
       }
     ],
     "differs": [

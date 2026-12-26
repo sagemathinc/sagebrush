@@ -943,5 +943,266 @@
    "H5.close",
    "H5.garbage_collect"
   ]
+ },
+ {
+  "name": "H5P.get",
+  "aliases": [
+   "H5P.get_alignment",
+   "H5P.get_attr_creation_order",
+   "H5P.get_attr_phase_change",
+   "H5P.get_btree_ratios",
+   "H5P.get_chunk_cache",
+   "H5P.get_chunk_opts",
+   "H5P.get_class_parent",
+   "H5P.get_copy_object",
+   "H5P.get_driver",
+   "H5P.get_edc_check",
+   "H5P.get_external",
+   "H5P.get_external_count",
+   "H5P.get_family_offset",
+   "H5P.get_fapl_core",
+   "H5P.get_fapl_family",
+   "H5P.get_fapl_multi",
+   "H5P.get_file_space_page_size",
+   "H5P.get_file_space_strategy",
+   "H5P.get_gc_references",
+   "H5P.get_hyper_vector_size"
+  ],
+  "kind": "function",
+  "signature": "H5P.get(...)",
+  "summary": "A property list's setting read: one that Sagebrush has no use for, or a list of a kind it doesn't have.",
+  "examples": [
+   {
+    "code": "H5P.get(1)",
+    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+   }
+  ],
+  "differs": [
+   "Always an error that says so."
+  ],
+  "status": "stub-error",
+  "alternative": "h5create, h5write, h5read, h5writeatt, h5readatt and h5info for whole datasets and attributes; H5F, H5D and H5S for parts of them.",
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "H5P.get_istore_k",
+  "aliases": [
+   "H5P.get_link_phase_change",
+   "H5P.get_mdc_config",
+   "H5P.get_meta_block_size",
+   "H5P.get_metadata_read_attempts",
+   "H5P.get_multi_type",
+   "H5P.get_nprops",
+   "H5P.get_page_buffer_size",
+   "H5P.get_sieve_buf_size",
+   "H5P.get_size",
+   "H5P.get_small_data_block_size",
+   "H5P.get_sym_k",
+   "H5P.get_version",
+   "H5P.get_virtual_count",
+   "H5P.get_virtual_dsetname",
+   "H5P.get_virtual_filename",
+   "H5P.get_virtual_printf_gap",
+   "H5P.get_virtual_srcspace",
+   "H5P.get_virtual_view",
+   "H5P.get_virtual_vspace"
+  ],
+  "kind": "function",
+  "signature": "H5P.get_istore_k(...)",
+  "summary": "A property list's setting read: one that Sagebrush has no use for, or a list of a kind it doesn't have.",
+  "examples": [
+   {
+    "code": "H5P.get_istore_k(1)",
+    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+   }
+  ],
+  "differs": [
+   "Always an error that says so."
+  ],
+  "status": "stub-error",
+  "alternative": "h5create, h5write, h5read, h5writeatt, h5readatt and h5info for whole datasets and attributes; H5F, H5D and H5S for parts of them.",
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "H5P.set",
+  "aliases": [
+   "H5P.set_alignment",
+   "H5P.set_attr_creation_order",
+   "H5P.set_attr_phase_change",
+   "H5P.set_btree_ratios",
+   "H5P.set_chunk_cache",
+   "H5P.set_chunk_opts",
+   "H5P.set_copy_object",
+   "H5P.set_edc_check",
+   "H5P.set_external",
+   "H5P.set_family_offset",
+   "H5P.set_fapl_core",
+   "H5P.set_fapl_family",
+   "H5P.set_fapl_log",
+   "H5P.set_fapl_multi",
+   "H5P.set_fapl_sec2",
+   "H5P.set_fapl_split",
+   "H5P.set_fapl_stdio",
+   "H5P.set_file_space_page_size",
+   "H5P.set_file_space_strategy",
+   "H5P.set_filter"
+  ],
+  "kind": "function",
+  "signature": "H5P.set(...)",
+  "summary": "A property list's setting made: one that Sagebrush has no use for, or a list of a kind it doesn't have.",
+  "examples": [
+   {
+    "code": "H5P.set(1)",
+    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+   }
+  ],
+  "differs": [
+   "Always an error that says so."
+  ],
+  "status": "stub-error",
+  "alternative": "h5create, h5write, h5read, h5writeatt, h5readatt and h5info for whole datasets and attributes; H5F, H5D and H5S for parts of them.",
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "H5P.set_gc_references",
+  "aliases": [
+   "H5P.set_hyper_vector_size",
+   "H5P.set_istore_k",
+   "H5P.set_link_phase_change",
+   "H5P.set_mdc_config",
+   "H5P.set_meta_block_size",
+   "H5P.set_metadata_read_attempts",
+   "H5P.set_multi_type",
+   "H5P.set_page_buffer_size",
+   "H5P.set_relax_file_integrity_checks",
+   "H5P.set_scaleoffset",
+   "H5P.set_sieve_buf_size",
+   "H5P.set_sizes",
+   "H5P.set_small_data_block_size",
+   "H5P.set_sym_k",
+   "H5P.set_szip",
+   "H5P.set_userblock",
+   "H5P.set_virtual",
+   "H5P.set_virtual_printf_gap",
+   "H5P.set_virtual_view"
+  ],
+  "kind": "function",
+  "signature": "H5P.set_gc_references(...)",
+  "summary": "A property list's setting made: one that Sagebrush has no use for, or a list of a kind it doesn't have.",
+  "examples": [
+   {
+    "code": "H5P.set_gc_references(1)",
+    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+   }
+  ],
+  "differs": [
+   "Always an error that says so."
+  ],
+  "status": "stub-error",
+  "alternative": "h5create, h5write, h5read, h5writeatt, h5readatt and h5info for whole datasets and attributes; H5F, H5D and H5S for parts of them.",
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "H5P.exist",
+  "aliases": [
+   "H5P.iterate",
+   "H5P.modify_filter"
+  ],
+  "kind": "function",
+  "signature": "H5P.exist(...)",
+  "summary": "Functions on property lists that Sagebrush doesn't have.",
+  "examples": [
+   {
+    "code": "H5P.exist(1)",
+    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+   }
+  ],
+  "differs": [
+   "Always an error that says so."
+  ],
+  "status": "stub-error",
+  "alternative": "h5create, h5write, h5read, h5writeatt, h5readatt and h5info for whole datasets and attributes; H5F, H5D and H5S for parts of them.",
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "H5F.get_freespace",
+  "aliases": [
+   "H5F.get_info",
+   "H5F.get_mdc_config",
+   "H5F.get_mdc_hit_rate",
+   "H5F.get_mdc_size",
+   "H5F.get_metadata_read_retry_info",
+   "H5F.get_obj_count",
+   "H5F.get_obj_ids",
+   "H5F.mount",
+   "H5F.set_mdc_config",
+   "H5F.start_swmr_write",
+   "H5F.unmount"
+  ],
+  "kind": "function",
+  "signature": "H5F.get_freespace(...)",
+  "summary": "Functions on open HDF5 files that Sagebrush doesn't have: mounted files, the library's caches and counts.",
+  "examples": [
+   {
+    "code": "H5F.get_freespace(1)",
+    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+   }
+  ],
+  "differs": [
+   "Always an error that says so."
+  ],
+  "status": "stub-error",
+  "alternative": "h5create, h5write, h5read, h5writeatt, h5readatt and h5info for whole datasets and attributes; H5F, H5D and H5S for parts of them.",
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "H5.get_libversion",
+  "aliases": [
+   "H5.set_free_list_limits",
+   "H5D.vlen_get_buf_size",
+   "H5DS.attach_scale",
+   "H5DS.detach_scale",
+   "H5DS.iterate_scales",
+   "H5ML.get_function_names",
+   "H5O.are_mdc_flushes_disabled",
+   "H5O.copy",
+   "H5O.disable_mdc_flushes",
+   "H5O.enable_mdc_flushes",
+   "H5O.get_info2",
+   "H5O.visit2",
+   "H5O.visit_by_name2",
+   "H5R.get_region",
+   "H5S.get_select_hyper_blocklist",
+   "H5T.get_create_plist"
+  ],
+  "kind": "function",
+  "signature": "H5.get_libversion(...)",
+  "summary": "Functions of the HDF5 library that Sagebrush doesn't have: dimension scales, copies of objects, cache flushes, versions.",
+  "examples": [
+   {
+    "code": "H5.get_libversion(1)",
+    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+   }
+  ],
+  "differs": [
+   "Always an error that says so."
+  ],
+  "status": "stub-error",
+  "alternative": "h5create, h5write, h5read, h5writeatt, h5readatt and h5info for whole datasets and attributes; H5F, H5D and H5S for parts of them.",
+  "tags": [
+   "files"
+  ]
  }
 ]
