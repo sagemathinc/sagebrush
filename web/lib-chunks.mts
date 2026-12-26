@@ -26,7 +26,8 @@
 // mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, apart from scipy's other submodules (scipy.interpolate with
 // _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, scipy.cluster mod-scipy-cluster, scipy._differentialevolution mod-scipy-diffevol, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._random_more is mod-numpy-random-more; numpy._geev_wasm is mod-numpy-geev-wasm;
 // matplotlib._colorbar is mod-matplotlib-colorbar;
-// fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
+// fredapi, yfinance and _sbdata_live together are mod-live-data; each of Rill's parts, _rill/parts/<part>/, is
+// rill-<part>, and what they share, _rill/adapt.py, rill-adapt).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
 // mode's start then; the manifest carries the packages' registry
@@ -53,6 +54,8 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
+  /** the groups of Rill's parts that are online only (web/build.ts, ONLINE_ONLY), if there are any */
+  onlineOnly?: string[];
   /** compiler code, only on a decorated call */
   jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
@@ -91,6 +94,15 @@ const PATHLIB_FAMILY = new Set(["pathlib", "glob", "fnmatch", "stat", "ntpath", 
 // it; xml.etree needs the parser always, so two groups would only add a fetch. Lazily embedded in the CLI too)
 const XML_FAMILY = new Set(["xml", "pyexpat"]);
 
+// (Rill's groups that aren't a part's: a part of one of these names would be merged into it)
+const RILL_GROUPS = new Set(["more", "dplyr", "data", "stats", "ggplot2", "adapt"]);
+
+/** the group of Rill's part in the folder `folder` (lib/_rill/parts/<folder>/) */
+export function partGroup(folder: string): string {
+  if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(folder) || RILL_GROUPS.has(folder)) throw new Error(`library chunks: lib/_rill/parts/${folder}/ can't be a part's folder: its group's name, rill-${folder}, is taken or has other characters than a-z, 0-9 and "_"`);
+  return "rill-" + folder.replace(/_/g, "-");
+}
+
 export function groupOf(path: string, sets: Record<string, Set<string>>): string {
   if (sets.py?.has(path) || (sets.sci?.has(path) && sets.sage?.has(path))) return "core";
   const top = path.split("/")[0].replace(/\.py$/, "");
@@ -103,9 +115,15 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/ggplot2\//.test(path)) return "rill-ggplot2";
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
+    // (a part of Rill's, _rill/parts/<part>/: a group of its own, rill-<part> with "-" for "_", fetched when one of its
+    // functions is first used.  The names every part gives R's start, parts/names/, are the start's own)
+    const part = /^_rill\/parts\/([^/]+)\//.exec(path)?.[1];
+    if (part !== undefined && part !== "names") return partGroup(part);
     // (var, sd, cov, cor and median, each imported at its first call: a group of their own, so rill-more's other users
     // don't fetch them)
     if (/^_rill\/(spread|median)\.py$/.test(path)) return "rill-stats";
+    // (what the parts share, imported at the first use of any part's name: a group of its own, for the same reason)
+    if (path === "_rill/adapt.py") return "rill-adapt";
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
@@ -238,6 +256,9 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
     tops.set(g, top);
     const bad = familyViolation(path, g);
     if (bad) throw new Error(bad);
+    // (a part of Rill's that R's start imports: every R session would fetch it, and its functions' group wouldn't have it)
+    const part = /^_rill\/parts\/([^/]+)\//.exec(path)?.[1];
+    if (part !== undefined && part !== "names" && g !== partGroup(part)) throw new Error(`library chunks: a mode's start imports ${path} (${g}): a part's modules are imported when one of its functions is first used, lib/_rill/parts/__init__.py`);
     files[path] = g;
     (src.get(g) ?? src.set(g, {}).get(g)!)[path] = lib[path];
   }
