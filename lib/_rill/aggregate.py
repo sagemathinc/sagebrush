@@ -452,7 +452,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
     if sig is not None:
         probe = Lang(sym(name), [(None, xi)] + [(n, v) for n, v in extra])
         try:
-            plan = match(probe, sig, name)
+            plan = match(probe, sig, name, sess.options)
         except RError as err:
             err.call = fun_call
             err.frames = path.frames("lapply", "FUN", "lapply")

@@ -491,7 +491,7 @@ def ifelse(sess, call):
     from .base import coerce_elt
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
-    plan = match(Lang(call.fn, args), sig, "ifelse")
+    plan = match(Lang(call.fn, args), sig, "ifelse", sess.options)
     vals = {formal: value for (_, value), formal in zip(args, plan)}
     if vals.get("test", MISSING) is MISSING:
         raise RError('argument "test" is missing, with no default', call)

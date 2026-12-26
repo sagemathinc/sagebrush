@@ -7,7 +7,7 @@ def load():
     return joined
 
 
-add("wide", load, "gen gen<- needs @ total total<- loose order3 exprs where lazily applied returns runs kept breaks tells quiet loud holes asks prim callers opens hands closes money coin both plain",
+add("wide", load, "gen gen<- needs @ total total<- loose order3 exprs where lazily asked applied returns runs kept breaks tells quiet loud holes asks prim callers opens hands closes money coin both plain",
     methods="gen.money gen<-.money $.money [.money [[.money [<-.money @.money mean.money Ops.money +.coin length.money "
             "abs.money summary.coin needs.money $<-.money max.money is.na.money +.both Ops.both opens.coin opens.money opens.both gen.both mean.both gen<-.coin",
     values="month.abb")

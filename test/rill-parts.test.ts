@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -188,6 +189,12 @@ test("a part's generators as methods and replacement functions, and every kind o
 // function without a name, which R calls as its caller's variable (f() for <Anonymous>); its warnings name no call.
 // First a break, a next or a return() in it: to the loop, or the function, it belongs to
 const JUMPS: [string, string][] = [
+  // (an evaluation that no part began is one no jump crosses, also after one that a part did; two levels; rep() isn't called)
+  ["with(list(z = 1), break)", "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval\n"],
+  ["lazily(1); with(list(z = 1), break)", "[1] \"x=1\"  \"True\"\nError in eval(substitute(expr), data, enclos = parent.frame()) : \n  no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval\n"],
+  ["for (i in 1:3) lazily(lazily(for (j in lazily(break)) 1))", "Error in lazily(break) : no loop for break/next, jumping to top level\nCalls: lazily -> lazily -> lazily\n"],
+  ["for (i in prim(rep(break))) 1", "Error: no loop for break/next, jumping to top level\n"],
+  ["for (i in asked(rep(break))) 1", "Error in asked(rep(break)) : no loop for break/next, jumping to top level\n"],
   ["for (i in 1:3) lazily(break); i", "[1] 1\n"],
   ["for (i in 1:3) lazily({ if (i == 2) next; cat(i, \"\\n\") })", "1 \n3 \n"],
   ["f <- function() { for (i in 1:3) lazily(if (i == 2) break); i }; f()", "[1] 2\n"],
@@ -230,6 +237,36 @@ const JUMPS: [string, string][] = [
 ];
 // the functions on the line "Calls:", and the call in an error and in a warning; a primitive's (prim()) isn't among them
 const NESTED: [string, string][] = [
+  // (an error or a warning in an argument handed on through the program's function, R 4.5.3 with asked <- function(v) v)
+  ["h <- function(z) asked(z); h(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(1 + nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(mean(nope))", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(c(1, nope))", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(nope$a)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h({ 5; nope })", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); for (i in 1:2) h(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); k <- function(...) h(...); k(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(h(nope))", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); u <- function(z) { a <- 1; h(z) }; u(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(stop(\"no\"))", "Error in asked(z) : no\nCalls: h -> asked\n"],
+  ["h <- function(z) asked(z); h(as.integer(\"a\"))", "[1] NA\nWarning message:\nIn asked(z) : NAs introduced by coercion\n"],
+  ["h <- function(z) asked(z); h(sqrt(\"a\"))", "Error in sqrt(\"a\") : non-numeric argument to mathematical function\nCalls: h -> asked\n"],
+  ["h <- function(z) asked(z); tryCatch(h(nope), error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  ["h <- function(z) loud(z); h(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) loud(z); k <- function(...) h(...); k(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) loud(z); h(stop(\"no\"))", "Error in loud(z) : no\nCalls: h -> loud\n"],
+  ["h <- function(z) loud(z); h(as.integer(\"a\"))", "[1] NA\nWarning message:\nIn loud(z) : NAs introduced by coercion\n"],
+  // (under the program's function, called with sess.apply())
+  ["h <- function(z) applied(function() z); h(nope)", "Error: object 'nope' not found\n"],
+  // (a missing argument is found inside the function)
+  ["h <- function(z) z; h(clamp())", "Error in clamp() : argument \"x\" is missing, with no default\nCalls: h -> clamp\n"],
+  ["h <- function(z) z; g <- clamp; h(g(lo = 1)); g()", "Error in g(lo = 1) : argument \"x\" is missing, with no default\nCalls: h -> g\n"],
+  // (options(scipen) in what "unused argument" shows, and in the call)
+  ["options(scipen = 100); f <- function(x) x; f(1, 1e10)", "Error in f(1, 10000000000) : unused argument (10000000000)\n"],
+  ["options(scipen = -5); f <- function(x) x; f(1, 1000)", "Error in f(1e+00, 1e+03) : unused argument (1e+03)\n"],
+  ["options(scipen = 100); clamp(1, 2, 3, 1e10)", "Error in clamp(1, 2, 3, 10000000000) : unused argument (10000000000)\n"],
+  ["options(scipen = 100); k <- function(...) mean(money(1), 1, ...); k(1e10)", "Error in mean.money(money(1), 1, ...) : unused argument (10000000000)\nCalls: k -> mean\n"],
+  ["h <- function(z) z; h(clamp(1, 2, 3, 4))", "Error in clamp(1, 2, 3, 4) : unused argument (4)\nCalls: h\n"],
   ["f <- function() asks(money(1), function() stop(\"no\")); f()", "Error in (function ()  : no\nCalls: f -> asks -> gen.money -> <Anonymous>\n"],
   ["f <- function(g) applied(g); f(function() stop(\"no\"))", "Error in (function ()  : no\nCalls: f -> applied -> <Anonymous>\n"],
   ["f <- function() lazily(as.integer(\"a\")); f()", "[1] \"x=None\" \"True\"  \nWarning message:\nIn lazily(as.integer(\"a\")) : NAs introduced by coercion\n"],
@@ -295,30 +332,66 @@ const MORE: [string, string][] = [
   ["x <- money(1); x$foo <- 3; plain(x)", "[1] \"set\"      \"name=foo\" \"value=3\" \n"],
   ["x <- 1; mark(x) <- \"a\"; suppressPackageStartupMessages(library(dplyr)); mark(x) <- \"b\"; x; summary(x)", "<a, b: 1>\n[1] \"a marked double of 1\"\n"],
   ["f <- function(n) if (n > 0) f(n - 1) else callers(); f(2); callers()", "[1] \"f(n - 1)\" \"f(n - 1)\" \"f(2)\"    \ncharacter(0)\n"],
-  ["f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; r <- f(120); f(200)", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
+  ["f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; r <- f(70); f(200)", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
   ["x <- money(1); f <- function() asks(x, f); f()", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
   ["f <- function() applied(f); tryCatch(f(), error = function(e) \"caught\")", "[1] \"caught\"\n"],
   ["do.call(nlevels, list(1, c(1L, 2L), 3))", "Error in nlevels(1, <vector>, 3) : unused arguments (1:2, 3)\nCalls: do.call\n"],
   ["sapply(1:2, nlevels, 1, k = 2)", "Error in FUN(X[[i]], ...) : unused arguments (1, k = 2)\nCalls: sapply -> lapply\n"],
   ["options(digits = 3); gen(money(1), 5)", "closed\nError: attempt to apply non-function\n"],
-  ["k <- function(...) mean(money(1), 1, ...); k(rep(\"a\", 300))", "Error in mean.money(money(1), 1, ...) : \n  unused argument (c(\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", ...))\nCalls: k -> mean\n"],
+  ["k <- function(...) mean(money(1), 1, ...); k(rep(\"a\", 300))", "Error in mean.money(money(1), 1, ...) : \n  unused argument (c(\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\"\n))\nCalls: k -> mean\n"],
   ["do.call(mean, list(money(1), 1, c(NA, 2), c(NA, 3L), NA_character_))", "Error in mean.money(1, 1, c(NA, 2), c(NA, 3L), NA_character_) : \n  unused arguments (c(NA, 2), c(NA, 3), NA)\nCalls: do.call -> <Anonymous>\n"],
 ];
+
+// (in this order and in one process: the engine has run some of what the last needs, and none of its regular expressions)
+const ENDLESS: [string, string][] = [
+  ["options(expressions = 60); f <- function() lazily(forces(f())); f()", ""],
+  ["f <- function() lazily(forces(f())); f()", ""],
+  ["f <- function() lazily(forces(f())); tryCatch(f(), error = function(e) 'caught')", "[1] \"caught\"\n"],
+  ["f <- function() applied(f); f()", ""],
+  ["f <- function() applied(function(x) sapply(1, function(q) f()), 1); f()", ""],
+  ["x <- money(1); f <- function() asks(x, f); f()", ""],
+];
+
+test("endless recursion through a part ends in R's error, one program after another", { timeout: 240000 }, () => {
+  beside((run) => {
+    assert.deepEqual(outputs(run, ENDLESS.map(([src]) => src)),
+      ENDLESS.map(([, want]) => want || "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"));
+  });
+});
+
+test("the most evaluations inside one another fit in the engine's stack before it has compiled anything", { timeout: 240000 }, () => {
+  beside((_, dir) => {
+    // (as on a busy machine, where the compiled code comes late.  At the bottom sort() needs a regular expression)
+    writeFileSync(join(dir, "program.py"), `import _rill
+rec = lambda body: "f <- function(n) if (n > 0) %s else length(sort(paste0('a', c(2, 1)))); r <- f(74); cat('holds\\\\n'); f(75)" % body
+for body in ("lazily(f(n - 1))", "lazily(forces(f(n - 1)))", "prim(f(n - 1))", "applied(function() f(n - 1))", "sort(c(1, prim(f(n - 1))))",
+             "length(sapply(1, function(i) lazily(f(n - 1))))", "Reduce(function(a, b) prim(f(n - 1)), 1:2)"):
+    out = []
+    _rill.reset()
+    s = _rill.session()
+    s.write_out, s.write_err = (lambda text: None if text.startswith(("x ", "None ")) else out.append(text)), out.append
+    _rill.run_cell(rec(body))
+    print("".join(out), end="")
+`);
+    const r = spawnSync(process.execPath, ["--no-opt", "--no-maglev", "--no-sparkplug", CLI, "program.py"], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.stdout, "holds\nError: evaluation nested too deeply: infinite recursion / options(expressions=)?\n".repeat(7));
+  });
+});
 
 test("a value asked for outside the evaluator's loop: its jumps, its line \"Calls:\", its warnings; what a method that takes its arguments unevaluated gets", { timeout: 240000 }, () => {
   beside((run) => {
     const rows = [...JUMPS, ...NESTED, ...WRITTEN, ...MORE];
     const got = outputs(run, rows.map(([src]) => src));
     for (const [i, [src, want]] of rows.entries()) assert.equal(got[i], want, src);
-    // (150 deep at most: adapt.NESTED.  python3 has room for fewer)
-    assert.deepEqual(outputs(run, ["length(f(149))", "length(f(150))"].map((x) => `f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; ${x}`)),
+    // (75 deep at most: adapt.NESTED)
+    assert.deepEqual(outputs(run, ["length(f(74))", "length(f(75))"].map((x) => `f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; ${x}`)),
       ["[1] 2\n", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"]);
   });
 });
 
 // a value -> how R 4.5.3 spells it in "unused argument (...)": where `...` brought it to a method, and where it is written in
-// an ordinary call.  (R writes a closure of its own, mean, with its code, and every element of a long vector: Rill the name,
-// and 200 elements with `...` after them.)
+// an ordinary call.  (R writes a closure of its own, mean, with its code: Rill the name.)
 const SPELLED: [string, string, string][] = [
   ["c(NA, 2)", "c(NA, 2)", "c(NA, 2)"],
   ["c(NA, \"a\")", "c(NA, \"a\")", "c(NA, \"a\")"],
@@ -401,7 +474,91 @@ const SPELLED: [string, string, string][] = [
   ["c(100000, 2.5)", "c(1e+05, 2.5)", "c(1e+05, 2.5)"],
   ["c(1e-300, 1)", "c(1e-300, 1)", "c(1e-300, 1)"],
   ["table(c(1, 1, 2))", "2:1", "table(c(1, 1, 2))"],
+  ["function(a = 5L, b) a + 2L", "function (a = 5, b) \na + 2", "function(a = 5, b) a + 2"],
+  ["1:100000", "1:100000", "1:1e+05"],
+  ["1:1000000", "1:1000000", "1:1e+06"],
+  ["100000:100003", "100000:100003", "1e+05:100003"],
+  ["300000:1", "300000:1", "3e+05:1"],
+  ["-100000:-99998", "-100000:-99998", "-1e+05:-99998"],
+  ["-3:100000", "-3:100000", "-3:1e+05"],
+  ["0:-100000", "0:-100000", "0:-1e+05"],
+  ["2147483646:2147483647", "2147483646:2147483647", "2147483646:2147483647"],
+  ["-2147483647:-2147483646", "-2147483647:-2147483646", "-2147483647:-2147483646"],
+  ["c(100000L, 100001L)", "100000:100001", "c(100000, 100001)"],
+  ["c(100000L, 5L)", "c(100000, 5)", "c(100000, 5)"],
+  ["100000L", "100000", "100000"],
+  ["-100000L", "-100000", "-100000"],
+  ["list(1:100000, 100000L)", "list(1:100000, 100000)", "list(1:1e+05, 100000)"],
+  ["2147483647L", "2147483647", "2147483647"],
 ];
+
+// `x` as this makes it -> R 4.5.3's message for f(1, x), as a value: its bytes, its lines, its SHA-256's first 16 digits.
+// (R keeps 8190 bytes of it: 8169 letters are the most that fit)
+const LONG: [string, number, number, string][] = [
+  ["x <- list(1); for (i in 1:100) x <- list(x)", 630, 2, "8f24dd16cc0a90dc"],
+  ["x <- list(1); for (i in 1:2000) x <- list(x)", 8190, 17, "8ac95d50169bcd1a"],
+  ["x <- NULL; for (i in 1:3500) x <- list(value = i, rest = x)", 8190, 17, "dce9d8bc3cb6bb5e"],
+  ["x <- NULL; for (i in 1:300) x <- list(rest = x, value = i)", 3268, 7, "62196a539d76e1a2"],
+  ["y <- 1:200 + 0.5; x <- lapply(1:60, function(i) lapply(1:5, function(j) y))", 8190, 17, "1957331fc3bc0f67"],
+  ["x <- 1:4000 + 0.5", 8190, 17, "84ca8d899a31d50c"],
+  ["x <- rep(c(\"a\", NA), 1500)", 8190, 17, "282a1899c095a1af"],
+  ["x <- rep(\"ééééééé\", 300)", 5429, 11, "a55ec367a0078e64"],
+  ["x <- as.list(rep(\"ab\", 900))", 5472, 11, "089e705da365b99b"],
+  ["x <- lapply(1:300, function(i) list(\"a\", \"b\"))", 4895, 10, "3bb70d91336aec3e"],
+  ["x <- lapply(1:300, function(i) 1:2 + 0.5)", 3929, 8, "a1e86ea35f60c3e9"],
+  ["x <- lapply(1:60, function(i) quote({ a; b + 1L; { d; e } }))", 3202, 421, "1457655e7577c915"],
+  ["x <- lapply(1:400, function(i) function(x, y = 2L) if (x > 1L) y else x)", 8190, 195, "f689854a27ccc449"],
+  ["x <- lapply(1:300, function(i) quote(aaaaaaa + g(bbbbbb, cccc) * dddd))", 8190, 17, "50ea80626f5d938a"],
+  ["x <- paste(rep(\"a\", 8169), collapse = \"\")", 8189, 1, "403af2d54905838c"],
+  ["x <- paste(rep(\"a\", 8170), collapse = \"\")", 8190, 1, "c7f203e1249d9355"],
+  ["x <- paste(rep(\"a\", 8171), collapse = \"\")", 8190, 1, "0b117bcf6a2b986e"],
+  ["x <- paste(rep(\"a\", 8172), collapse = \"\")", 8190, 1, "9cf1113ff74e63e0"],
+  ["x <- paste(rep(\"é\", 4100), collapse = \"\")", 8190, 1, "e54d821713b9fc0d"],
+  ["x <- paste(c(\"a\", rep(\"é\", 4100)), collapse = \"\")", 8189, 1, "e8197c1c605e660b"],
+  ["x <- c(paste(rep(\"a\", 8160), collapse = \"\"), \"bbb\")", 8190, 2, "d5dbb4602060c240"],
+  ["x <- c(paste(rep(\"a\", 8164), collapse = \"\"), \"bbb\")", 8190, 2, "b0755fa6ee7c883c"],
+  ["x <- 100000L + 0:2000 * 2L", 8190, 17, "763e9fb2667ce86b"],
+];
+
+test("the message about an argument nothing takes ends where R's does, however deep, broad or long the value is", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, LONG.map(([x]) => `f <- function(x) x; ${x}; cat(tryCatch(do.call(f, list(1, x)), error = function(e) conditionMessage(e)))`));
+    for (const [i, [x, bytes, lines, sha]] of LONG.entries()) {
+      assert.deepEqual([Buffer.byteLength(got[i]), got[i].split("\n").length, createHash("sha256").update(got[i]).digest("hex").slice(0, 16)], [bytes, lines, sha], x + "\n" + got[i].slice(0, 200));
+    }
+    // (what isn't needed isn't looked at: 50,000 levels; 4e9 numbers, one vector many times over; 1,600 levels with 8,000
+    // values beside each.  And what is built is reserved, and given back)
+    const [text, open, peak, seconds] = JSON.parse(run(`import json, time
+from _rill import mem, unused
+from _rill.values import RList, RVector, sym, Lang
+deep = RList([])
+for _ in range(50000):
+    deep = RList([deep])
+numbers = RVector("integer", list(range(1, 200001)))
+broad = RList([RList([numbers] * 200)] * 200)
+beside = RList([])
+for _ in range(1600):
+    beside = RList([beside] + [numbers] * 8000)
+calls = sym("a")
+for _ in range(20000):
+    calls = Lang(sym("+"), [(None, calls), (None, calls)])
+peak, enter = [0], mem.Reservation.__enter__
+def entered(self):
+    result = enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return result
+mem.Reservation.__enter__ = entered
+start = time.time()
+sizes = [len(unused.unused_args([(None, v)])) for v in (deep, broad, beside, calls)] + [len(unused.unused_args([(None, broad)] * 5000))]
+names = [len(unused.spelled([("x", v)] * 5000)) for v in (deep, broad, beside)]
+print(json.dumps([[sizes, names], mem.open_bytes(), peak[0], time.time() - start]))
+`));
+    assert.deepEqual(text, [[8183, 8183, 8183, 8183, 8183], [2, 2, 2]]);
+    assert.equal(open, 0);
+    assert.ok(peak > 20000 * 800 && peak < 100e6, String(peak));
+    assert.ok(seconds < 30, String(seconds));
+  });
+});
 
 test("an argument nothing takes is spelled as R spells it, for a method and for an ordinary call", { timeout: 240000 }, () => {
   beside((run) => {
