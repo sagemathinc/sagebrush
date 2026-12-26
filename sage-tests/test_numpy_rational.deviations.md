@@ -58,17 +58,12 @@ Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 
 | `np.log([1/2, b])` | [log(1/2), log(9223372036854775808)], object | [-0.6931471805599453, 43.66827237527655], float64 |
 | `np.log(-b)` | I*pi + log(9223372036854775808), symbolic | nan, float64 |
 
-**8. Not supported yet for whole numbers past int64: refused.** NotImplementedError, for `np.invert` a TypeError.
+**8. `np.invert` and `np.float_power` of whole numbers past int64.** For Sage `~b` is the inverse of `b`; NumPy's `invert` flips bits, which a Rational has none of. `np.float_power` refuses in both.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
-| `np.positive(b)`, `np.conjugate(b)` | 9223372036854775808 | refused |
-| `np.square(b)` | 85070591730234615865843651857942052864 | refused |
-| `np.invert(b)` | 1/9223372036854775808 | refused |
-| `np.sign(b)`, `np.sign(-b)` | 1, -1 | refused |
-| `np.floor_divide(b, QQ(4))` | 2305843009213693952 | refused |
-| `np.remainder(b, QQ(4))` | 0 | refused |
-| `np.float_power(b, QQ(4))` | TypeError | refused |
+| `np.invert(b)` | 1/9223372036854775808 | TypeError |
+| `np.float_power(b, QQ(4))` | TypeError | NotImplementedError |
 
 **9. Rounding whole numbers past int64 (by choice).** `np.floor` of a whole number is that number. Sage's answer for `factorial(25)/2` is another one, 35651584 too large. `np.trunc` is the same rule; Sage's Rational has no `__trunc__`.
 

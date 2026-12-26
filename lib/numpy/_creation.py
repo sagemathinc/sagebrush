@@ -175,7 +175,7 @@ def arange(start, stop, step, dtype, device=None, like=None):
     dt = None if dtype is None else dtype if isinstance(dtype, type) else np._array_dtype(dtype)
     if dt is not None:
         dt = _dtype(dt)
-    elif np._arange_object(start):
+    elif np._arange_object(start) or _np.object_int(start) or _np.object_int(stop) or _np.object_int(step):
         dt = _OBJECT
     if device is not None or like is not None:
         np._check_device(device)

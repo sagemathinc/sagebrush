@@ -279,11 +279,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: discover :: if (w.big !== undefined && w.dt === null && (w.big > U64MAX || w.big < I64MIN)) { #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
- },
  "src/runtime/numpy.ts :: ends :: const F32_MAX = 3.4028234663852886e38; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -519,11 +514,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
- "src/runtime/numpy.ts :: objBinary :: if (/^f?(max|min)/.test(op)) return objArith(x, y, (u, v) => (O.truth(/max/.test(op) ? O.ge(u, v) : O.le(u, v)) ? u : v)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: max and min are the names of the ufuncs maximum, minimum, fmax and fmin of objects"
- },
  "src/runtime/numpy.ts :: objBinary :: return /^(float_power|copysign|nextafter|logaddexp2?|ldexp|heaviside)$/.test(op) ? unsupportedInput(op) : objRefuse(); #0": {
   "class": "coverage",
   "owner": "python",
@@ -534,45 +524,15 @@
   "owner": "python",
   "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
  },
- "src/runtime/numpy.ts :: objRefuse :: return raise(T.NotImplementedError, \"this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, take, isin, concatenate and printing)\"); #0": {
+ "src/runtime/numpy.ts :: objRefuse :: return raise(T.NotImplementedError, \"this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, arithmetic, sums, products, maxima, matmul, sort, unique, where, take, isin, concatenate and printing)\"); #0": {
   "class": "coverage",
   "owner": "python",
-  "reason": "object arrays: operations not in sagebrush's numpy yet (arithmetic, ufuncs, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
+  "reason": "object arrays: operations not in sagebrush's numpy yet (.real, float_power, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
  },
  "src/runtime/numpy.ts :: objUnary :: if (/^(is|signbit|spacing)/.test(op)) unsupportedInput(op); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "not a cap: NumPy's own UFuncTypeError for a ufunc that has no loop for objects (divmod, isnan, copysign, heaviside of Fractions or Decimals), in its words"
- },
- "src/runtime/numpy.ts :: once :: if (isO(a) && isRational(o)) unsupportedInput(\"divmod\"); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "not a cap: NumPy's own UFuncTypeError, divmod having no loop for objects: an object array beside a Sage Rational, in NumPy's words"
- },
- "src/runtime/numpy.ts :: once :: if (isO(a) && isRational(o)) unsupportedInput(\"divmod\"); #1": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "not a cap: NumPy's own UFuncTypeError, divmod having no loop for objects: an object array beside a Sage Rational, in NumPy's words"
- },
- "src/runtime/numpy.ts :: once :: if ((isO(items) && !isO(o)) || pastInt64(items)) unsupportedInput(\"divmod\"); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "not a cap: NumPy's own UFuncTypeError for a ufunc that has no loop for objects (divmod, isnan, copysign, heaviside of Fractions or Decimals), in its words"
- },
- "src/runtime/numpy.ts :: once :: if ((isO(items) && !isO(o)) || pastInt64(items)) unsupportedInput(\"divmod\"); #1": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "not a cap: NumPy's own UFuncTypeError for a ufunc that has no loop for objects (divmod, isnan, copysign, heaviside of Fractions or Decimals), in its words"
- },
- "src/runtime/numpy.ts :: ost :: fn(\"amax\", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(loopArray(asarray(a)), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask))); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial=, the fmax tie flag, and the model/src/mask arguments of the into-out path (B74)"
- },
- "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
  },
  "src/runtime/numpy.ts :: prod :: const INTP_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",
@@ -595,11 +555,6 @@
   "row": "src-11"
  },
  "src/runtime/numpy.ts :: pyIntDtype :: return w.kind === \"i\" && w.dt === null && w.big !== undefined && w.big > I64MAX && w.big <= U64MAX ? D.uint64 : scalarDtype(w); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: I64MAX, U64MAX and I64MIN, the int64 and uint64 ranges, by which NumPy discovers a Python int's dtype (int64, uint64, or past both an object array); NumPy's semantics, not a Sagebrush limit"
- },
- "src/runtime/numpy.ts :: pyIntPastWide :: const pyIntPastWide = (w: Weak | null) => w !== null && w.kind === \"i\" && w.dt === null && w.big !== undefined && (w.big > U64MAX || w.big < I64MIN); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, U64MAX and I64MIN, the int64 and uint64 ranges, by which NumPy discovers a Python int's dtype (int64, uint64, or past both an object array); NumPy's semantics, not a Sagebrush limit"
@@ -1058,5 +1013,90 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "not a cap: NumPy's own UFuncTypeError: the bitwise operators and shifts have no loop for floats, a NumPy number beside a Sage Rational, in NumPy's words"
+ },
+ "src/runtime/numpy.ts :: kind :: const picks = /^(f?(max|min)|logical_(and|or)$)/.test(op), loop = BINOPS.some((b) => b[1] === op) || picks, arrays = x instanceof NDArray || y instanceof NDArray; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the maximum of NumPy's functions and ufuncs (maximum, fmax, amax, argmax), no limit"
+ },
+ "src/runtime/numpy.ts :: plain :: for (const v of [x, y]) if (loop && objectInt(v) && !Number.isFinite(Number(v)) && kind(v === x ? y : x) !== \"\") raise(T.OverflowError, \"int too large to convert to float\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: an integer past a double's range where a float is needed, Python's own OverflowError"
+ },
+ "src/runtime/numpy.ts :: notIndex :: if (typeof x === \"bigint\" && x > I64MAX) w!.dt = D.uint64; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "I64MAX, the largest int64: which Python ints are uint64 or objects to NumPy; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: objAccumulate :: const ax = axis === null ? 0 : normAxis(intNum(axis), a.ndim), out = objEmpty(a.shape), step = out.strides[ax], n = a.shape[ax]; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: objAccumulate :: if (axis !== null) normAxis(intNum(axis), Math.max(a.ndim, 1)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: objArgPick :: const ax = axis === null ? 0 : normAxis(intNum(axis), a.ndim), n = a.shape[ax]; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: objArgPick :: const objArgPick = (a: ObjArray, axis: any, max: boolean): any => { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the maximum of NumPy's functions and ufuncs (maximum, fmax, amax, argmax), no limit"
+ },
+ "src/runtime/numpy.ts :: objArgPick :: if (i === 0 || O.truth(max ? O.gt(x, best) : O.lt(x, best))) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the maximum of NumPy's functions and ufuncs (maximum, fmax, amax, argmax), no limit"
+ },
+ "src/runtime/numpy.ts :: objArgPick :: if (n === 0) raise(T.ValueError, `attempt to get ${max ? \"argmax\" : \"argmin\"} of an empty sequence`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's ValueError for argmax or argmin of an empty array"
+ },
+ "src/runtime/numpy.ts :: objBinary :: if (/^f?(max|min)/.test(op)) return objArith(x, y, objPick(/max/.test(op))); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the maximum of NumPy's functions and ufuncs (maximum, fmax, amax, argmax), no limit"
+ },
+ "src/runtime/numpy.ts :: objNumbers :: if (!Number.isFinite(w.v)) raise(T.OverflowError, \"int too large to convert to float\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: an integer past a double's range where a float is needed, Python's own OverflowError"
+ },
+ "src/runtime/numpy.ts :: objPick :: const objPick = (max: boolean) => (u: any, v: any): any => (O.truth(max ? O.ge(u, v) : O.le(u, v)) ? u : v); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the maximum of NumPy's functions and ufuncs (maximum, fmax, amax, argmax), no limit"
+ },
+ "src/runtime/numpy.ts :: objectInt :: const objectInt = (x: any): boolean => typeof x === \"bigint\" && (x < I64MIN || x > U64MAX || (x > I64MAX && sageInts())); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "I64MAX, the largest int64: which Python ints are uint64 or objects to NumPy; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: once :: if (isO(items) || isO(a) || pastInt64(items) || besideLarge(a, items)) unsupportedInput(\"divmod\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError, its divmod has no loop for objects"
+ },
+ "src/runtime/numpy.ts :: once :: if (isO(items) || isO(a) || pastInt64(items) || besideLarge(a, items)) unsupportedInput(\"divmod\"); #1": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError, its divmod has no loop for objects"
+ },
+ "src/runtime/numpy.ts :: ost :: fn(\"amax\", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => isO(a) ? objFold(a, opt(axis), !!keepdims, objPick(true), \"maximum\", undefined, opt(initial) ?? undefined, opt(mask) === null ? null : asarray(mask)) : minmax(loopArray(asarray(a)), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask))); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the maximum of NumPy's functions and ufuncs (maximum, fmax, amax, argmax), no limit"
+ },
+ "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => isO(a) ? objArgPick(a, opt(axis), true) : argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the maximum of NumPy's functions and ufuncs (maximum, fmax, amax, argmax), no limit"
  }
 }

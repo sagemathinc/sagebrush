@@ -3,43 +3,33 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { slowSkip } from "./slow-tests";
 
-// The object dtype (numpy-tests/test_object.py compares what it has with
-// NumPy): arithmetic and the other ufuncs on object arrays aren't in
-// Sagebrush's numpy yet, and each refuses in so many words, never computes
-// something else or fails obscurely.
+// The object dtype (numpy-tests/test_object.py and test_object_arithmetic.py compare what it has with NumPy): a function
+// without a loop for object arrays yet refuses in so many words, never computes something else or fails obscurely.
 const CLI = __dirname + "/../src/cli.js";
 const REFUSAL = "NotImplementedError: this operation on object arrays is not supported by sagebrush's numpy yet";
-test("object arrays: arithmetic and the other ufuncs refuse with NotImplementedError", () => {
-  const cases = [
-    "np.array([1, 2], dtype=object).sum()",
-    "np.array([1, 2], dtype=object) + 1",
-    "1 + np.array([1, 2], dtype=object)",
-    "np.arange(2) * np.array([1, 2], dtype=object)",
-    "np.abs(np.array([-1], dtype=object))",
-    "np.sqrt(np.array([4.0], dtype=object))",
-    "np.mean(np.array([1, 2], dtype=object))",
-    "np.add(np.array([1], dtype=object), 1)",
-    "np.zeros(2, dtype=object) @ np.zeros(2)",
-    "np.array([1, None]).max()",
+const results = (setup: string[], cases: string[]): string[] => execFileSync(process.execPath, [CLI, "-c", ["import numpy as np", ...setup]
+  .concat(cases.map((c) => `try:\n    print(repr(${c}).replace("\\n", ""))\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
+  .join("\n")], { encoding: "utf8" }).trim().split("\n");
+test("object arrays: arithmetic, ufuncs and reductions by the elements' own operators, as NumPy 2.5.1", () => {
+  const cases: [string, string][] = [
+    ["np.array([2**70, 2], dtype=object).sum()", "1180591620717411303426"],
+    ["np.array([1, 2], dtype=object) + 1", "array([2, 3], dtype=object)"],
+    ["1 - np.array([1, 2], dtype=object)", "array([0, -1], dtype=object)"],
+    ["np.arange(2) * np.array([1, 2**70], dtype=object)", "array([0, 1180591620717411303424], dtype=object)"],
+    ["np.abs(np.array([-1], dtype=object))", "array([1], dtype=object)"],
+    ["np.sqrt(np.array([4.0], dtype=object))", "TypeError: loop of ufunc does not support argument 0 of type float which has no callable sqrt method"],
+    ["np.mean(np.array([1, 2], dtype=object))", "np.float64(1.5)"],
+    ["np.add(np.array([1], dtype=object), 1)", "array([2], dtype=object)"],
+    ["np.zeros(2, dtype=object) @ np.zeros(2)", "0.0"],
+    ["np.array([1, None]).max()", "TypeError: '>=' not supported between instances of 'int' and 'NoneType'"],
+    ["np.isnan(np.array([1.0], dtype=object))", "TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"],
   ];
-  const code = ["import numpy as np"]
-    .concat(cases.map((c) => `try:\n    ${c}\n    print("computed")\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
-    .join("\n");
-  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
-  assert.equal(out.length, cases.length);
-  out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
+  assert.deepEqual(results([], cases.map((c) => c[0])), cases.map((c) => c[1]));
 });
 
 test("object arrays: a function that needs numbers refuses an object array, never converts it silently", () => {
-  // (np.diff isn't here: it subtracts object elements as Python does, as NumPy's object loop, numpy-tests/test_argminmax_out_diff.py;
-  // nor np.interp: NumPy's own TypeError, its safe cast from object refused, numpy-tests/test_interp_audit_b1902.py)
-  const cases = ["np.isnan(o)", "np.any(o)", "np.all(o)", "np.nonzero(o)", "np.dot(o, o)", "np.cumsum(o)", "np.round(o)", "np.clip(o, 0, 1)", "np.histogram(o)", "np.percentile(o, 50)", "np.argmax(o)"];
-  const code = ["import numpy as np", "o = np.array([1.0, 2.0], dtype=object)"]
-    .concat(cases.map((c) => `try:\n    ${c}\n    print("computed")\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
-    .join("\n");
-  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
-  assert.equal(out.length, cases.length);
-  out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
+  const cases = ["np.histogram(o)", "o.real", "o.imag", "np.float_power(o, 2)"];
+  results(["o = np.array([1.0, 2.0], dtype=object)"], cases).forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
 });
 
 test("object arrays: arrays cut off by shape discovery broadcast as in NumPy 2.5.1", () => {

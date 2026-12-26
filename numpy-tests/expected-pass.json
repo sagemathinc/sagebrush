@@ -118,6 +118,7 @@
   "test_nextafter_audit_b1410.py",
   "test_njit.py",
   "test_object.py",
+  "test_object_arithmetic.py",
   "test_object_assign.py",
   "test_out_casting_followups.py",
   "test_poly.py",

@@ -3875,7 +3875,7 @@
       }
     ],
     "differs": [
-      "Object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where and printing, as the recorded cases check against NumPy; arithmetic, reductions and the other ufuncs on them raise NotImplementedError.",
+      "Object arrays have creation, astype, shape and indexing, comparisons, arithmetic, sums, products, maxima, matmul, sort, unique, where and printing, as the recorded cases check against NumPy; .real, .imag, np.histogram, np.float_power and dtype=object given to a ufunc raise NotImplementedError.",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",
