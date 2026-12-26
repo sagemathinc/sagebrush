@@ -149,7 +149,7 @@ const stateIn = (b: Base | null, p: string): States => [b?.files[p] ?? b?.owed?.
 const size = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`);
 /** Why nothing more goes up, for the status line. */
 function fullWords({ what, max, again_ms }: Full): string {
-  if (what === "stored") return `the ${size(max)} this account has in Cloud are used up: what changes here stays here. Nothing was lost. Deleting files makes no room yet, for Cloud keeps their earlier versions`;
+  if (what === "stored") return `the ${size(max)} this account has in Cloud are used up: what changes here stays here. Nothing was lost. Deleting files still works, in Cloud too, but makes no room yet: Cloud keeps their earlier versions`;
   const hours = Math.max(1, Math.ceil((again_ms ?? 0) / 3600_000));
   return `this account has sent as much to Cloud as it may in a day (${what === "day" ? size(max) : `${max.toLocaleString("en-US")} times`}): the rest goes up in ${hours === 1 ? "an hour at most" : `${hours} hours`}. Nothing was lost`;
 }
