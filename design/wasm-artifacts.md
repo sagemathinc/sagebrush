@@ -9,7 +9,7 @@ fails a run, section 13 replaces it.
 nobody downloads it: inside is a module for each area (the crates engine/algos-<area>, named in
 `engine/algo-host/areas.json`), each in a custom section of its own (`scripts/algos-archive.mjs`). The web build writes each
 to `lib/algos/<sha256>.wasm`, which a page fetches at the first call of one of its kernels, so a module stays under about
-300 KB compressed; the command line has them, compressed, in `sagebrush-algos.bin` beside its bundle. A further kernel or
+300 KB compressed; the command line has them, each compressed with Brotli, in `sagebrush-algos.bin` beside its bundle. A further kernel or
 area changes nothing in the pins' module set, CI or the build scripts.
 
 **Since the browser cloud core (Dec 2026) there were six** (`sagebrush-cloud-core.wasm`, built by

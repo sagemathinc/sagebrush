@@ -365,13 +365,13 @@ export const GENERATED = {
         "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
 
       "scripts/algos-archive.mjs":
-        "a2a5ef6befd28e710b830053159d7ad46156e16c27dc80acf2ab54e21bea4b33",
+        "cd0b1e823dd7db81257f761fa355089b9dd18b9b00badfc9764019ff4ca16047",
 
       "scripts/ascii-source.mjs":
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
 
       "scripts/build-cli.mjs":
-        "5bd8a8cfeba8a593a5affc5d1960aebb3bf16f43c2d9199d34e8ae5be447a209",
+        "6e069dd68c8edb3f5a5a2689307db36f555323b51a77cdca36262c0c1b197542",
 
       "scripts/build-id.mjs":
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",

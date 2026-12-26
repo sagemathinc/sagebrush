@@ -127,7 +127,7 @@ writeFileSync(join(out, "engine.gen.js"), `globalThis.__SAGEBRUSH_ENGINE__ = ${J
 // The packs' modules (engine/algos-<area>), compressed, in a file beside the bundle, sagebrush-algos.bin, each read at the
 // first call of one of its kernels (src/runtime/algos-modules.ts); the bundle has only where each is and its SHA-256.  An
 // executable, which is one file, has that file's bytes in it (algosInline).
-const packs = algosSide(readFileSync(join(root, "wasm", "sagebrush-algos.wasm")));
+const packs = await algosSide(readFileSync(join(root, "wasm", "sagebrush-algos.wasm")));
 writeFileSync(join(out, packs.file), packs.blob);
 writeFileSync(join(out, "algos-side.gen.js"), `globalThis.__SAGEBRUSH_ALGOS_SIDE__ = ${JSON.stringify({ file: packs.file, areas: packs.areas })};\n`);
 const algosInline = `globalThis.__SAGEBRUSH_ALGOS_BIN__ = ${JSON.stringify(packs.blob.toString("base64"))};\n`;
