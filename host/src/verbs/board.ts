@@ -40,7 +40,7 @@ import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
 import type { Memory } from "../memory/store.ts";
-import { type Board, isPerson, line, nameOf, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
+import { type Board, isPerson, line, nameOf, PAGE_ONLY, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
 import { MASKED } from "../secrets.ts";
 import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { PAGE_BYTES } from "./memory.ts";
@@ -96,8 +96,10 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     return n;
   }
   const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
+  /** memory's notes, as they're shown (one is compared with a proposal's text, which is masked too) */
+  const noted = { get: (id: string) => { const n = w.memory.get(id); return n && w.memory.shown(n); }, all: () => w.memory.shownAll(w.memory.all()) };
   /** A proposal: with the text that would be kept, or with what its note in memory is now. */
-  const offered = (p: Post) => { const keeps = keepable(p.text), k = p.decided && keptNote(w.memory, p); return { ...p, keeps, ...(keeps.length > KEEP_MAX ? { long: true } : {}), ...(p.decided ? { decided: { ...p.decided, holds: !!k?.holds, ...(k?.holds && !w.memory.given(k.now) ? { noRoom: true } : {}), ...(k ? { now: k.now.id, words: k.words } : {}) } } : {}) }; };
+  const offered = (p: Post) => { const keeps = keepable(p.text), k = p.decided && keptNote(noted, p); return { ...p, keeps, ...(keeps.length > KEEP_MAX ? { long: true } : {}), ...(p.decided ? { decided: { ...p.decided, holds: !!k?.holds, ...(k?.holds && !w.memory.given(w.memory.get(k.now.id)!) ? { noRoom: true } : {}), ...(k ? { now: k.now.id, words: k.words } : {}) } } : {}) }; };
   const shown = (th: Thread, p: Post) => { if (p.kind === "proposal") return offered(p); if (!isPerson(p.by)) return p; const x = board.theirs(th, p); return x ? mine(x) : { ...p, doubt: true, holds: false }; };
   /** of the conversations one of the person's posts is for, how many were given it, as it is now */
   const seenBy = (id: string) => { const x = board.person!.get(id)!, gave = new Set(board.gaveTo(x)), of = w.reach(x).agents; return { n: of.filter((c) => gave.has(c)).length, of: of.length }; };
@@ -176,7 +178,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         return { agents: r.agents.length, wakes: board.person!.holds(x) ? r.wakes.filter((c) => !gave.has(c) && !w.woken(c, wakeKey(x, c))).length : 0 };
       }
       const x = p.thread === undefined ? undefined : board.get(p.thread) ?? refused("there's no such thread");
-      if (p.scope !== undefined && (x || !SCOPE_RE.test(p.scope))) refused(x ? "a reply has its thread's scope" : "scope is host, or group:<tag>");
+      if (p.scope !== undefined && (x || !SCOPE_RE.test(p.scope))) refused(x ? "a reply has its thread's scope" : "scope is host, global, or group:<tag>");
       const r = w.reach({ scope: x?.scope ?? p.scope ?? "host", to: p.to });
       return { agents: r.agents.length, wakes: r.wakes.length };
     },
@@ -211,7 +213,8 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     params: (raw) => { const o = only(raw, ["post", "keep", "text", "seen"]); if (typeof o.keep !== "boolean") refused("keep: true or false"); if (!o.keep && o.text !== undefined) refused("text goes with keep: true"); return { post: postId(o), keep: o.keep as boolean, text: o.text === undefined ? undefined : str(o, "text", { max: 100_000 }), seen: seen(o) }; },
     handler: (p, ctx) => {
       const by = deviceOf(ctx), { thread, post } = taken(board.proposal(p.post)), was = post.decided;
-      let k = keptNote(w.memory, post), note = k?.note;
+      if (thread.scope === "global") refused(PAGE_ONLY);
+      let k = keptNote(noted, post, thread.id), note = k?.note;
       // (kept before: what it was kept as comes back, so that is what they must have read. A note made just before a stop,
       //  its thread not yet saying so, is in force already: this only writes that down)
       if (p.keep) same(p.seen, note && (was || note.archived) ? k!.words : keepable(post.text));
@@ -219,7 +222,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         // (one the person replaced with a newer one since: those are their own words, never archived by this, only named)
         if (note && !k!.replaced && !note.archived) note = taken(w.memory.change(note.id, { archived: true }, { by: "person" })).note;
         const r = was?.how === "dropped" && was.note === note?.id ? { thread, post } : taken(board.decide(post.id, "dropped", by, note?.id));
-        return { thread: head(r.thread), post: offered(r.post), ...(note ? { note } : {}), ...(k?.replaced && k.holds ? { stands: k.now } : {}) };
+        return { thread: head(r.thread), post: offered(r.post), ...(note ? { note: w.memory.shown(note) } : {}), ...(k?.replaced && k.holds ? { stands: k.now } : {}) };
       }
       if (k?.replaced) refused(`you've replaced it in memory since, with ${k.now.id}${k.now.archived ? " (archived)" : ""}: change that one there`);
       if (note && p.text !== undefined) refused(`it's kept already, as ${note.id}: change it in memory`);
@@ -233,7 +236,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         if (!text) refused("a decision needs a text");
         if (p.text === undefined && text.length > KEEP_MAX) refused(`it has ${text.length.toLocaleString("en-US")} characters, and your decisions share the room there is in what every agent is given: keep it in your own words, in at most some ${KEEP_MAX.toLocaleString("en-US")}`);
         // (its line is the first words; all of it, and where it's from, are the note's text)
-        const first = headOf(text), made = w.memory.write({ kind: "decision", scope: thread.scope, description: first, body: `${first !== text ? `${text}\n\n` : ""}${FROM(post.id)} thread ${thread.id}, proposed by ${nameOf(post.by)}.)` }, { by: "person" });
+        const first = headOf(text), made = w.memory.write({ kind: "decision", scope: thread.scope, description: first, body: `${first !== text ? `${text}\n\n` : ""}${FROM(post.id, thread.id)} proposed by ${nameOf(post.by)}.)` }, { by: "person" });
         if (!made.ok) {
           // (a note with the same first words: whose it is decides what the person can do about it)
           const id = /^that's already kept as ([^\s;]+);/.exec(made.why)?.[1], n = id === undefined ? undefined : w.memory.get(id);
@@ -242,7 +245,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         note = made.note; warn = [warn, made.warn].filter(Boolean).join("; ") || undefined;
       }
       const r = was?.how === "kept" && was.note === note.id ? { thread, post } : taken(board.decide(post.id, "kept", by, note.id));
-      return { thread: head(r.thread), post: offered(r.post), note, ...(warn ? { warn } : {}) };
+      return { thread: head(r.thread), post: offered(r.post), note: w.memory.shown(note), ...(warn ? { warn } : {}) };
     },
   });
 }

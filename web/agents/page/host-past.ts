@@ -55,9 +55,17 @@ export interface PastGlue {
  *  has for the chat meanwhile, if it was never opened here. `latest`: on the way back to the live chat. */
 type View = { chat: string; events: LogEvent[]; from: number; to: number; last: number; thread: Thread; blank: Thread; latest: boolean; busy: { up?: true; down?: true }; failed: { at: number; why: string } | null };
 
+const of = (e: LogEvent) => (e.method === "turn.event" ? (e.params.event as Record<string, unknown> | undefined) : undefined);
+/** Whether the message an event is a part of is here from its beginning: the words after a steer are drawn only then, and
+ *  which side of it they're on is known. */
+function begun(events: LogEvent[], seq: number): boolean {
+  const i = events.findIndex((e) => e.seq === seq), m = i < 0 ? undefined : of(events[i]);
+  // (nor is it looked for above its turn's own beginning)
+  return m?.type !== "text_delta" || events.slice(0, i).some((e) => { const x = of(e); return (x?.type === "message_revised" && x.message === m.message) || (x?.type === "turn_started" && e.params.turn_id === events[i].params.turn_id); });
+}
 /** Whether what begins at an event is here to its end: a message's words, a tool call's result. */
 function ended(events: LogEvent[], seq: number): boolean {
-  const i = events.findIndex((e) => e.seq === seq), of = (e: LogEvent) => (e.method === "turn.event" ? (e.params.event as Record<string, unknown> | undefined) : undefined);
+  const i = events.findIndex((e) => e.seq === seq);
   if (i < 0) return false;
   const b = of(events[i]);
   if (b?.type === "tool_call_started") return events.slice(i + 1).some((e) => { const x = of(e); return (x?.type === "tool_call_finished" && x.call === b.call) || x?.type === "turn_finished"; });
@@ -101,9 +109,19 @@ export function hostPast(g: PastGlue) {
   };
   /** The events around one, with all of what begins there. */
   const around = async (chat: string, seq: number): Promise<View | string> => {
-    const after = Math.max(0, seq - 1 - BEFORE), r = await read(chat, after, seq - 1 - after + AFTER);
+    let after = Math.max(0, seq - 1 - BEFORE);
+    const r = await read(chat, after, seq - 1 - after + AFTER);
     if (typeof r === "string") return r;
-    for (let size = sizeOf(r.events); size < RESULT_MAX && after + r.events.length < r.last && !ended(r.events, seq); ) {
+    let size = sizeOf(r.events);
+    // (words after a steer: from their message's beginning, however far above)
+    while (size < RESULT_MAX && after > 0 && after + r.events.length >= seq && !begun(r.events, seq)) {
+      const n = Math.min(after, 4000, Math.max(MORE, r.events.length)), m = await read(chat, after - n, n);
+      if (typeof m === "string") return m;
+      if (m.events.length !== n) break;
+      r.events = [...m.events, ...r.events]; after -= n;
+      size += sizeOf(m.events);
+    }
+    for (; size < RESULT_MAX && after + r.events.length < r.last && !ended(r.events, seq); ) {
       // (more at a time the longer it is)
       const m = await read(chat, after + r.events.length, Math.min(4000, Math.max(MORE, r.events.length)));
       if (typeof m === "string") return m;
@@ -275,7 +293,7 @@ export function hostPast(g: PastGlue) {
         if (!now || now.chat !== v.chat) return false;
         // (the live chat came meanwhile, whole: it's there)
         if (g.whole(v.chat)) { view = null; renderThread(); return true; }
-        if (seq > now.from && seq <= now.to && (now.to >= now.last || ended(now.events, seq))) return true;
+        if (seq > now.from && seq <= now.to && begun(now.events, seq) && (now.to >= now.last || ended(now.events, seq))) return true;
         const n = await around(v.chat, seq);
         if (shown() !== now) return shown() === null && v.chat === state.current;
         if (typeof n === "string") { toast(`Couldn't go there: ${n}`, 4000); return false; }
@@ -301,7 +319,7 @@ export function hostPast(g: PastGlue) {
     async open(chat: string, seq: number): Promise<{ show(): void } | string> {
       const live = { show: () => { if (view?.chat === chat) view = null; } };
       const v = shown();
-      if (v?.chat === chat && seq > v.from && seq <= v.to && ended(v.events, seq)) return { show: () => { view = v; } };
+      if (v?.chat === chat && seq > v.from && seq <= v.to && begun(v.events, seq) && ended(v.events, seq)) return { show: () => { view = v; } };
       const have = await g.have(chat);
       if (have >= seq || g.whole(chat) || lastOf(chat) - have <= NEAR) return live;
       const n = await around(chat, seq);
