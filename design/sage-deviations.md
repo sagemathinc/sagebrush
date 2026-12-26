@@ -1281,6 +1281,45 @@ An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)`
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Matrices over RealField(p) and ComplexField(p) are computed for the stored numbers, and rounded once
+
+`det()`, `inverse()`, `solve_right()`, `eigenvalues()`, `eigenvectors_left()` and `eigenvectors_right()` give the exact
+answer for the entries as stored, each number rounded once to the field. Sage 10.10 eliminates in the field's own
+arithmetic, so its last digits differ, and for some singular matrices it returns rounding noise.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix(RR,4,4,[1/(i+j+1) for i in range(4) for j in range(4)]).det()` | `1.65343915337068e-7` | `1.65343915343937e-7` |
+| `matrix(RR,2,2,[0.1,0.3,0.2,0.6]).inverse()` | entries of size $10^{16}$ | `ZeroDivisionError`: the stored rows are proportional |
+| `matrix(RR,2,2,[NaN,1,1,1]).inverse()` | a matrix with NaN | `ValueError` |
+| `matrix(RR,3,3,[1,2,3,4,5,6,7,8,9]).eigenvalues()[1]` | `2.40933816107889874e-20` | `0.000000000000000000` |
+| `matrix(RealField(100),2,2,[3,1,0,3]).eigenvalues()` | in 64 bits, for every field | in the field's 100 bits |
+| `matrix(RR,2,0).solve_right(vector(RR,[1,0]))` | `()`, though the system says 1 = 0 | `ValueError`, as Sage over `QQ` |
+| `matrix(RR,2,2,[1,2,2,4]).solve_right(vector(RR,[1,3]))` | `(1.00000000000000, 0.000000000000000)`, no solution | `ValueError`; with `check=False` as Sage |
+
+An eigenvector has 2-norm 1 and a positive first nonzero entry; the vectors come in the order of `eigenvalues()`. A
+repeated eigenvalue is a `ValueError` for the eigenvectors. With `extend=False` real eigenvalues are kept, where Sage
+gives none. `eigenvalues()` rounds to nearest in every rounding mode, as Sage; a real eigenmatrix is rounded in the matrix's
+own field and mode.
+
+One exception to "rounded once": whether a part of an eigenvector is 0, or a tie of the rounding, is decided exactly only
+while the proof needs at most 8192 bits. That covers small matrices with entries of ordinary size, and parts down to
+$2^{-1000}$ in a 2 x 2 matrix. Past it a part is rounded from an approximation with a relative error below $2^{-(4p+64)}$.
+
+Ruling: December 25, 2026 (we round correctly; where Sage's last digit differs, that is a difference to list). All cases:
+`sage-tests/test_matrix_eigen.deviations.md`; pinned by `test_matrix_real`, `test_matrix_eigen` and
+`test_numeric_lu_solve` in `sage-tests/`.
+
+## Eigenvalues over number fields: which are given
+
+The order is Sage's. Two differences:
+
+- `eigenvectors_right()` of a matrix over `QuadraticField(2,'a')` with eigenvalues $\pm\sqrt[4]{2}$ gives these two in
+  Sagebrush. Sage also lists $\pm i\sqrt[4]{2}$, which are not eigenvalues; its own `eigenvalues()` has two.
+- Over a relative number field Sagebrush refuses eigenvalues for which it can't factor the characteristic polynomial.
+
+Pinned by `sage-tests/test_matrix_eigen.sage`.
+
 ## The order of the elements of an abelian permutation group in its group algebra
 
 `PermutationGroup([...]).algebra(R).basis()` lists an abelian group with the group of the earlier generators varying
