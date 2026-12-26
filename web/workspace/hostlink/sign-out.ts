@@ -36,7 +36,7 @@
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
-import { signedInHere } from "../signed-in";
+import { doubted, signedInHere } from "../signed-in";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -457,12 +457,15 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
 /** Whether this browser's hosts, and what's kept of their chats, are out of sight: they're an account's, and nobody is
- *  signed in here, as this browser last heard (../signed-in.ts; no answer isn't that). Read from the storage, so a page
- *  knows it as it starts, and every tab alike. */
-export const hostsHidden = (): boolean => signedInHere() === "" && ownerNow() !== null && !/^(\[\])?$/.test(hostsHere());
+ *  signed in here, as this browser last heard, or it isn't certain that it's still them (../signed-in.ts; no answer isn't
+ *  that). Read from the storage, so a page knows it as it starts, and every tab alike. */
+export const hostsHidden = (): boolean => copyHidden() && !/^(\[\])?$/.test(hostsHere());
 /** Whether this browser's copy of what all the person's agents share (GLOBAL_DB) is out of sight: it's an account's, and
  *  nobody is signed in here. Also with no host paired. */
-export const copyHidden = (): boolean => signedInHere() === "" && ownerNow() !== null;
+export const copyHidden = (): boolean => { const o = ownerNow(); return o !== null && (signedInHere() === "" || doubted(o)); };
+/** Whether it isn't certain who is signed in: the site has named another account once (../signed-in.ts), also where nobody
+ *  was signed in till then. */
+export const inDoubt = (): boolean => { const o = ownerNow(); return o !== null && doubted(o); };
 const hostsHere = (): string => { try { return localStorage.getItem(HOSTS_KEY) ?? ""; } catch { return ""; } };
 /** What an answer is good for: no sign-out heard, or known to be over, and the same owner and hosts here, since it was
  *  asked for. */

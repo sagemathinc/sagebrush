@@ -5,16 +5,18 @@
 // - Noticed as a computer's connection is refused for want of a sign-in, as the page is looked at again or the network is
 //   back, while the person uses it (asked every two minutes at most: never by itself, for a question is the account's
 //   activity), and at once when another tab of this browser has noticed.
+// - The site has named another account, and is asked once more whether that's so (account.ts askedTwice): the same, in every
+//   tab, till it answers again. The same account after all: all of it back. No answer: asked again by and by.
 // - The page then lets go of the computers' connections at once, so nothing typed goes to one, and loads again: a page
 //   loaded signed out never reads their chats. Where something here would be lost by that (the page would ask first), it
 //   stays, without the chats (host-agents.ts putAway).
 // - What was typed and not sent stays to be seen and copied, in the notice at the top. The notice has a way to sign in, and
 //   one to take the computers' chats out of this browser for good.
-import { readAccount } from "../../workspace/account";
+import { askedTwice, readAccount } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
-import { olderThanKnown, outdated, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
+import { DOUBT_EVENT, DOUBT_KEY, olderThanKnown, outdated, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
-import { askOwner, copyHidden, copyKept, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
+import { askOwner, copyHidden, copyKept, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, inDoubt, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
 import { hushToasts } from "./dom";
@@ -72,7 +74,7 @@ async function ask(ms: number, behind = false) {
     let at = 0, epoch = 0, id: string | null = null, first!: Awaited<ReturnType<typeof readAccount>>;
     // (an answer that is out of date and says something else than what is known here: asked once more)
     for (let i = 0; i < 2; i++) {
-      at = asked = Date.now(); epoch = linkEpoch(); first = await readAccount(AbortSignal.timeout(10_000));
+      asked = Date.now(); epoch = linkEpoch(); ({ a: first, asked: at } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), asked));
       id = first.state === "in" ? first.id : null;
       // (no answer, or a sign-out is under way)
       if (!(id || first.state === "out") || signingOut()) return;
@@ -87,11 +89,11 @@ async function ask(ms: number, behind = false) {
     if (id && ownerNow() !== null && ownerNow() !== id && linkEpoch() === epoch) {
       closeAll();
       let n = 0;
-      await askOwner(async () => (n++ ? readAccount(AbortSignal.timeout(10_000)) : first));
+      await askOwner(async () => (n++ ? (await askedTwice(await readAccount(AbortSignal.timeout(10_000)), Date.now())).a : first));
     }
     await setSignedInHere(id, at);
     // (hidden by it, or shown again: that's follow's)
-    if (hidden() === hid && was && !hid) reopenGlobal();
+    if (hidden() === hid && (was || shut) && !hid) { shut = false; reopenGlobal(); }
   } finally { asking = false; }
 }
 /** What is open over the page, or said at its foot, may name a computer or a file of one: as the chats go all of it is
@@ -141,7 +143,15 @@ function draw() {
   const was = document.getElementById("signed-out"), chats = paired();
   if (!copyHidden()) kept = looked = false;
   if (!chats && !(copyHidden() && kept)) { was?.remove(); if (copyHidden()) look(); return; }
-  if (was) return;
+  const why = hidden();
+  if (was && was.dataset.why === why) return;
+  was?.remove();
+  if (why === "asked") {
+    const n = el("div", { id: "signed-out" }, el("p", {}, el("b", { textContent: "Checking who is signed in here." }), ` Your ${chats ? "computers' chats" : "notes and board posts"} are hidden until the site answers.`));
+    n.dataset.why = why; n.setAttribute("role", "status");
+    main.prepend(n);
+    return;
+  }
   const words = text.get(), typed = words.join("\n\n"), kids: Node[] = words.length ? [el("p", { textContent: "What you typed wasn't sent:" })] : [];
   for (const w of words) {
     const box = el("textarea", { readOnly: true, value: w, rows: Math.min(6, w.split("\n").length + 1) });
@@ -155,30 +165,43 @@ function draw() {
     el("div", { className: "row" },
       el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search + location.hash)) }),
       ...(typed ? [el("button", { type: "button", textContent: "Copy what you typed", onclick: () => void copyText(() => typed, "Copied what you typed") })] : []), gone));
-  n.setAttribute("role", "status");
+  n.dataset.why = why; n.setAttribute("role", "status");
   main.prepend(n);
 }
 
-let hid = false;
+/** How it is hidden here: "asked" till it's certain who is signed in, "out" nobody is; "" it isn't. */
+type Hid = "" | "asked" | "out";
+let hid: Hid = "";
+/** What the last of it that went took with it, till it's back: whether the notes' and the board's places here are shut, and
+ *  whether this page had something of it (it's loaded again once nobody is signed in). */
+let shut = false, had = false;
+let againT: ReturnType<typeof setTimeout> | undefined, wait = SOON_MS;
+/** While that isn't certain the site is asked again, after five seconds, then ever later. */
+function again() {
+  clearTimeout(againT);
+  if (hid !== "asked") { wait = SOON_MS; return; }
+  againT = setTimeout(() => void ask(0).finally(again), wait);
+  wait = Math.min(2 * wait, EVERY_MS);
+}
 /** Something of an account's is out of sight here: the computers and their chats, or the notes and the board for all its
  *  agents, which this browser has with no computer paired too. */
-const hidden = () => hostsHidden() || copyHidden();
+const hidden = (): Hid => (!copyHidden() ? "" : inDoubt() ? "asked" : "out");
 /** Who is signed in here has changed, in this tab or another. */
 function follow() {
   // (a sign-out chosen here forgets the computers itself, and loads the page: a moment later it's known to be one)
   setTimeout(() => {
     const now = hidden();
     if (now === hid || signingOut()) return sideNow(true);
-    hid = now;
-    if (!now) { text.set([]); draw(); ourHosts(); reopenGlobal(); return sideNow(true); }
-    const had = hasGlobal();
+    const was = hid, opened = hasGlobal();
+    hid = now; again();
+    if (!now) { shut = had = false; text.set([]); draw(); ourHosts(); reopenGlobal(); return sideNow(true); }
     // (what was typed first: it goes with the chats. Also with nothing else here: a window may have words in it)
-    keepTyped();
-    closeAll(!had && !hostsHidden());
-    shutGlobal();
-    const any = letGoOfHosts() || had;
+    if (!was) keepTyped();
+    closeAll(!opened && !hostsHidden());
+    shutGlobal(); shut = true;
+    had = letGoOfHosts() || opened || (!!was && had);
     draw();
-    if (any && !state.threads.some((t) => session.isRunning(t)) && !asks()) { location.reload(); return; }
+    if (now === "out" && had && !state.threads.some((t) => session.isRunning(t)) && !asks()) { location.reload(); return; }
     sideNow(true);
   }, 50);
 }
@@ -189,10 +212,10 @@ export function watchSignedOut(place: typeof side) {
   side = place;
   hid = hidden();
   if (!hid) text.set([]);
-  draw();
-  addEventListener(SIGNED_IN_EVENT, follow);
-  addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === null) follow(); });
-  addEventListener(HOSTS_FORGOTTEN, () => { const was = hid; hid = hidden(); text.set([]); draw(); if (was && !hid && signedInHere()) sideNow(true); });
+  draw(); again();
+  addEventListener(SIGNED_IN_EVENT, follow); addEventListener(DOUBT_EVENT, follow);
+  addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === DOUBT_KEY || e.key === null) follow(); });
+  addEventListener(HOSTS_FORGOTTEN, () => { const was = hid; hid = hidden(); again(); text.set([]); draw(); if (was && !hid && signedInHere()) sideNow(true); });
   // (also in a tab in the background)
   onNotAdmitted.add(() => void ask(SOON_MS, true));
   addEventListener("focus", () => void ask(SOON_MS));
