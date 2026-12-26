@@ -672,13 +672,13 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 
 | Input | SciPy | Sagebrush |
 |---|---|---|
-| `minimize(lambda x: -(x[0] + x[1]), [1, 1], method="SLSQP", bounds=[(0, 1e8), (0, 3e8)])` | `success=True`, x = `1e8, 100000078.4` | `success=True`, x = `1e8, 3e8` |
+| `minimize(lambda x: -(x[0] + x[1]), [1, 1], method="SLSQP", bounds=[(0, 1e8), (0, 3e8)])` | `success=True`, x = `1e8, 104886525` | `success=True`, x = `1e8, 3e8` |
 
 SciPy's gradient comes from a step of `1.5e-8`, which rounding swallows beyond about `6.7e7`: the difference is 0, and the
 point passes for a minimum. Sagebrush takes central differences with a step in proportion to x where rounding would change
 the fixed step by a hundredth or more.
 
-The reference is SciPy 1.18.1.
+The reference is SciPy 1.18.1, whose digits here depend on the machine.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/packs/nonlinear_sqp_filter.py`.
