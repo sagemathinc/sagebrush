@@ -127,6 +127,24 @@
    "stdout": "[1] \"1e+00\"\n[1] \"1\"\n[1] \"1e+00\"\n[1] \"1e+05\"\n"
   },
   {
+   "id": "format-scientific-out-of-range",
+   "status": 0,
+   "stderr": "Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "[1] \"100000\"\n"
+  },
+  {
+   "id": "format-scientific-truncated-and-huge",
+   "status": 0,
+   "stderr": "Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "[1] \"100000\"\n[1] \"1e+05\"\n[1] \"1e+05\"\n"
+  },
+  {
+   "id": "format-scientific-factor-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'scientific' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "format-scientific-false-wide",
    "status": 0,
    "stderr": "",
@@ -145,10 +163,28 @@
    "stdout": "[1] \"  abc\"\n[1] \"  abc\"\n[1] \"  a\" \" bb\"\n"
   },
   {
+   "id": "format-width-invalid-errors",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-width-out-of-range-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "format-width-negative-and-fraction",
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"1\"\n[1] \" 1\"\n[1] \"   1\" \"  22\"\n"
+  },
+  {
+   "id": "format-nsmall-error-before-scientific",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'nsmall' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
   },
   {
    "id": "format-session-scipen-subnormal",
@@ -157,9 +193,21 @@
    "stdout": "[1] 6\n[1] \"0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\"\n[2] \"1.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"\n"
   },
   {
+   "id": "format-width-complex-coerced",
+   "status": 0,
+   "stderr": "Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  imaginary parts discarded in coercion\n",
+   "stdout": "[1] \"   1\"\n"
+  },
+  {
    "id": "format-character-width-error-header",
    "status": 1,
    "stderr": "Error in format.default(\"abc\", width = NA) : invalid 'width' argument\nCalls: format -> format.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-trim-error-first",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'trim' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -217,6 +265,18 @@
    "stdout": ""
   },
   {
+   "id": "format-width-complex-nan-imaginary-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-width-complex-infinite-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "formatC-empty-input-any-flag",
    "status": 0,
    "stderr": "",
@@ -239,6 +299,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "character(0)\n"
+  },
+  {
+   "id": "format-width-complex-fraction-in-range",
+   "status": 0,
+   "stderr": "Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  imaginary parts discarded in coercion\n",
+   "stdout": "[1] \"1\"\n"
   }
  ],
  "file": "rill-tests/str/test_14.R",

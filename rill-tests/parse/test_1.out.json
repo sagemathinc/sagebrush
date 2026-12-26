@@ -277,6 +277,12 @@
    "stdout": "[1] 3\n"
   },
   {
+   "id": "err-else-top",
+   "status": 1,
+   "stderr": "Error: unexpected 'else' in \"else\"\nExecution halted\n",
+   "stdout": "[1] 1\n"
+  },
+  {
    "id": "err-symbol",
    "status": 1,
    "stderr": "Error: unexpected symbol in \"x y\"\nExecution halted\n",
@@ -334,6 +340,12 @@
    "id": "err-assign-target",
    "status": 1,
    "stderr": "Error in 1 <- 2 : invalid (do_set) left-hand side to assignment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "err-equals-in-if",
+   "status": 1,
+   "stderr": "Error: unexpected '=' in \"if (x =\"\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -473,6 +485,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "if (a) b else c\n"
+  },
+  {
+   "id": "quote-assign-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x <- 1\n"
   }
  ],
  "file": "rill-tests/parse/test_1.R",

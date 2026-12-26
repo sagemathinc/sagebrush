@@ -21,6 +21,8 @@ options(scipen = 5); quote(f(1e10, 1e-10, 123456789012, 0.0001))
 quote(f(1e5, 1e15, 1e-5, 123456.7))
 #-- scipen-formula
 options(scipen = -5); y ~ x + 10
+#-- scipen-closure
+options(scipen = -5); f <- function(x = 10) x + 2.5; f
 #-- scipen-clamped-call
 options(scipen = -99)
 #-- scipen-on-exit-after-error

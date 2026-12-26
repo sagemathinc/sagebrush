@@ -325,6 +325,8 @@ x <- 8
 do.call(function(x) x, list(quote(x)), quote = TRUE)
 #-- do-call-invisible
 do.call(function() invisible(3), list())
+#-- do-call-invalid-list
+do.call(function(x) x, 1:2)
 #-- reduce-left
 Reduce(function(a, b) a - b, 1:4)
 #-- reduce-right
@@ -519,6 +521,8 @@ g <- function() {
     do.call(f, list(quote(x)), envir = root))
 }
 g()
+#-- do-call-null-arguments
+do.call(function() 1, NULL)
 #-- apply-scalar-uses-margin-names
 apply(matrix(1:4, 2, dimnames = list(NULL, c("a", "b"))), 2, function(x) c(z = sum(x)))
 #-- break-through-caller-promise

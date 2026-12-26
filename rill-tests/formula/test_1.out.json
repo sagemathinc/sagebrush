@@ -475,6 +475,12 @@
    "stdout": "[1] 2\n[1] 2\n"
   },
   {
+   "id": "terms-function-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f(function(x) x)\"\n"
+  },
+  {
    "id": "terms-multiline-variable",
    "status": 0,
    "stderr": "",

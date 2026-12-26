@@ -1,3 +1,7 @@
+#-- tok-left-assign
+x <- <- 1
+#-- tok-super-assign
+x <<- <<- 1
 #-- tok-right-assign
 1 -> -> x
 #-- tok-eq-assign
@@ -77,6 +81,8 @@ base :: :: sum
 #-- tok-bad-char
 1 # ok
 2 @@ 3
+#-- tok-input
+x <- 1 $$ 2
 #-- tok-unicode-ident
 café <- 2; café + 1
 #-- tok-dot-ident
@@ -85,6 +91,15 @@ café <- 2; café + 1
 _x <- 1
 #-- tok-digit-ident
 2x <- 1
+#-- tok-context-later-line
+x <- 1
+y <- 2 3
+#-- tok-context-indented
+{
+    a b
+}
+#-- tok-context-long
+aaaaaaaaaa <- bbbbbbbbbb + cccccccccc * dddddddddd - eeeeeeeeee / ffffffffff gggg
 #-- tok-context-multiline-expr
 f(1,
   2 3)
@@ -102,6 +117,8 @@ function(x)
 c(1e-2, 1E2, 0xFF, 0XAb, 1e+2, 100000, 1e5, 123456789012)
 #-- tok-int-forms
 c(1L, 0x7FL, 1e2L)
+#-- tok-string-in-formals
+f <- function("a") 1
 #-- tok-call-on-number
 1(2)
 #-- tok-empty-parens
@@ -120,6 +137,8 @@ c(NULL = 1)
 !TRUE & FALSE
 #-- tok-tilde-low
 quote(a ~ b || c)
+#-- tok-question-low
+quote(a <- b ? c)
 #-- tok-assign-in-arg
 f <- function(x) x; f(y <- 3); y
 #-- tok-eq-in-braces

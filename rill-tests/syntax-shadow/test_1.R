@@ -129,6 +129,8 @@ f <- function(`<<-`) { x <<- 9; x }; f(`<<-`)
 f <- function(`&&`) TRUE && FALSE; f(`&&`)
 #-- own-oror
 f <- function(`||`) TRUE || FALSE; f(`||`)
+#-- own-tilde
+f <- function(`~`) class(y ~ x); f(`~`)
 #-- own-quote-through-promise
 g <- function(q) f(q); f <- function(quote) quote(a); g(quote)
 #-- own-quote-named
@@ -163,8 +165,12 @@ f <- function(c) while(TRUE) c(1); f()
 f <- function(g) do.call("g", list(1)); f()
 #-- function-three-formals
 `function` <- function(a,b,c) missing(c); function(x) x
+#-- function-two-formals
+`function` <- function(a,b) 42; function(x) x
 #-- function-four-formals
 `function` <- function(a,b,c,d) c(missing(a), missing(b), missing(c), missing(d)); function(x) x
+#-- function-one-formal
+`function` <- function(a) 42; function(x) x
 #-- function-third-is-null
 `function` <- function(a,b,c) is.null(c); function(x) x
 #-- function-empty-formals-null
@@ -173,5 +179,7 @@ f <- function(g) do.call("g", list(1)); f()
 `function` <- function(a,b,c) b; function(x) 7
 #-- function-lambda
 `function` <- function(a,b,c) missing(c); \(x) x
+#-- function-local-two-formals
+f <- function() { `function` <- function(a, b) 'mine'; function(x) x }; f()
 #-- function-formals-length
 `function` <- function(a,b,c) length(a); function(x,y) x

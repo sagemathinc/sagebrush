@@ -184,12 +184,21 @@ aggregate(factor(c("a", "b", "a", "b")), list(c(1, 1, 2, 2)), mean)
 #-- agg-fun-alias
 g <- sum
 aggregate(c(1, 2, 3), list(c(1, 1, 2)), g)
+#-- agg-fun-string-binding
+mean <- sum
+aggregate(data.frame(y = 1:2), list(g = c(1, 1)), FUN = "mean")
+aggregate(1:2, list(g = c(1, 1)), FUN = "mean")
+aggregate(y ~ g, data.frame(y = 1:2, g = c(1, 1)), FUN = "mean")
 #-- agg-fun-string-closure-scope
 f <- function(mean) aggregate(data.frame(y = 1:2), list(g = c(1, 1)), "mean")
 f(sum)
 h <- function() { mean <- 3; aggregate(data.frame(y = 1:2), list(g = c(1, 1)), "mean") }
 mean <- sum
 h()
+#-- agg-fun-string-r-function-methods
+mean <- function(z) 99
+aggregate(1:2, list(g = c(1, 1)), FUN = "mean")
+aggregate(y ~ g, data.frame(y = 1:2, g = c(1, 1)), FUN = "mean")
 #-- agg-fun-symbol-masked
 mean <- 3
 aggregate(data.frame(y = 1:2), list(g = c(1, 1)), FUN = mean)
@@ -215,6 +224,18 @@ f(3)
 d <- data.frame(`value total` = c(1, 2, 3), `group code` = c("a", "a", "b"), check.names = FALSE)
 names(aggregate(`value total` ~ `group code`, d, sum))
 aggregate(`value total` ~ `group code`, d, sum)
+#-- agg-fun-namespace-user-first
+nclass.Sturges <- sum
+aggregate(c(1, 2, 3), list(g = c(1, 1, 1)), FUN = "nclass.Sturges")
+#-- agg-fun-namespace-default-path
+mean <- sum
+`-` <- sum
+`!` <- sum
+aggregate(c(1, 2, 3), list(g = c(1, 1, 2)), FUN = "mean")
+aggregate(1:2, list(g = 1:2), FUN = "-")
+aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "-")
+aggregate(c(TRUE, FALSE), list(g = 1:2), FUN = "!")
+aggregate(y ~ g, data.frame(y = c(TRUE, FALSE), g = 1:2), FUN = "!")
 #-- agg-formula-term-vs-column
 d <- data.frame(y = 1:2, g = c(1, 1), `log(g)` = 1:2, check.names = FALSE)
 aggregate(y ~ log(g) + `log(g)`, d, sum)
@@ -261,6 +282,14 @@ names(aggregate(y ~ log(g + TRUE) + log(g + TRUE), d, sum))
 names(aggregate(y ~ (g > FALSE) + (g > 0), d, sum))
 names(aggregate(y ~ (g == 1) + (g == 1L), d, sum))
 names(aggregate(y ~ is.na(paste(g, NA_character_)) + is.na(paste(g, "NA")), d, sum))
+#-- agg-formula-term-functions-deep
+d <- data.frame(y = 1:2, g = 1:2)
+aggregate(y ~ (if (TRUE) g else function(x) x) + (if (TRUE) g else function(x) x), d, sum)
+names(aggregate(y ~ (if (TRUE) g else function(x) x) + (if (TRUE) g else function(y) y), d, sum))
+names(aggregate(y ~ (if (TRUE) g else function(x = 1) x) + (if (TRUE) g else function(x = 2) x), d, sum))
+names(aggregate(y ~ (if (TRUE) g else function(x = 1) x) + (if (TRUE) g else function(x = 1L) x), d, sum))
+names(aggregate(y ~ (if (TRUE) g else function(x, y) x) + (if (TRUE) g else function(x) x), d, sum))
+aggregate(y ~ (if (TRUE) g else (0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0)), d, sum)$y
 #-- aggregate-data-frame-by-formula
 df <- data.frame(len = c(1, 2, 3, 4), supp = c("a", "a", "b", "b"))
 print(aggregate(df, len ~ ., FUN = mean)); print(aggregate(df, len ~ supp, mean)); print(aggregate(df, by = len ~ supp, FUN = mean))

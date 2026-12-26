@@ -103,9 +103,39 @@
    "stdout": ""
   },
   {
+   "id": "map-named",
+   "status": 1,
+   "stderr": "Error in (function (i)  : x\nCalls: f -> Map -> mapply -> <Anonymous>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-anonymous",
+   "status": 1,
+   "stderr": "Error in (function (a, b)  : x\nCalls: Map -> mapply -> <Anonymous>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-named",
+   "status": 1,
+   "stderr": "Error in (function (i)  : x\nCalls: f -> mapply -> <Anonymous>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-names",
+   "status": 1,
+   "stderr": "Error in (function (x)  : x\nCalls: mapply -> <Anonymous>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "do-call-string",
    "status": 1,
    "stderr": "Error in f() : x\nCalls: do.call -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-function",
+   "status": 1,
+   "stderr": "Error in (function ()  : x\nCalls: do.call -> <Anonymous>\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -160,6 +190,12 @@
    "id": "do-call-own-error",
    "status": 1,
    "stderr": "Error in do.call(\"g\", 1) : second argument must be a list\nCalls: f -> do.call\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-mapply",
+   "status": 1,
+   "stderr": "Error in (function (i)  : x\nCalls: do.call -> mapply -> <Anonymous>\nExecution halted\n",
    "stdout": ""
   },
   {

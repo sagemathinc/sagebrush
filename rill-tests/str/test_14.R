@@ -43,18 +43,34 @@ format(123456, digits = 2, scientific = TRUE); format(0.000123, digits = 1); for
 formatC(1, width = "2"); formatC(pi, width = "8", digits = 2, format = "f"); formatC(c(1, 22), width = "-4")
 #-- format-scientific-penalty-wraps
 format(1, scientific = 2147483647L); format(1, scientific = 2147483642L); format(1, scientific = 2147483643L); format(1e5, scientific = -2147483647L)
+#-- format-scientific-out-of-range
+options(scipen = 9); format(1e5, scientific = -Inf)
+#-- format-scientific-truncated-and-huge
+format(1e5, scientific = 2.9); format(1e5, scientific = -2.9); format(1e5, scientific = 1e10)
+#-- format-scientific-factor-error
+format(1e5, scientific = factor("2"))
 #-- format-scientific-false-wide
 nchar(format(1e300, scientific = FALSE)); nchar(format(1e-300, scientific = FALSE)); format(1e200, scientific = 100)
 #-- format-nsmall-width-first-element
 format(1, nsmall = c("2", "bogus")); format(1, width = c("3", "bogus")); format(1, nsmall = c(2, 3)); format(1, width = c(3, 9))
 #-- formatC-strings-width-digits-strings
 formatC("abc", width = "5"); formatC("abc", width = 5, digits = "2"); formatC(c("a", "bb"), width = "3", digits = 1)
+#-- format-width-invalid-errors
+format(1, width = NA)
+#-- format-width-out-of-range-error
+format(1, width = c(-2147483648, 2))
 #-- format-width-negative-and-fraction
 format(1, width = -5); format(1, width = 2.7); format(c(1, 22), width = c(4, 1))
+#-- format-nsmall-error-before-scientific
+format(1, nsmall = 21, scientific = -Inf)
 #-- format-session-scipen-subnormal
 options(scipen = 300); nchar(format(1e-310)); format(c(1e-300, 1), scientific = 400)
+#-- format-width-complex-coerced
+format(1, width = 4 + 1i)
 #-- format-character-width-error-header
 format("abc", width = NA)
+#-- format-trim-error-first
+format(1, trim = NA, width = Inf)
 #-- format-trim-coerced
 format(c(1, 10), trim = 2); format(c(1, 10), trim = "TRUE"); format(c(1, 10), trim = 0)
 #-- formatC-string-width-compared-as-string
@@ -73,6 +89,10 @@ formatC(numeric(), flag = c("a", "b"))
 formatC(1, flag = 1)
 #-- formatC-flag-na-error
 formatC(1, flag = NA_character_)
+#-- format-width-complex-nan-imaginary-error
+format(1, width = complex(real = 4, imaginary = NaN))
+#-- format-width-complex-infinite-error
+format(1, width = as.complex(Inf))
 #-- formatC-empty-input-any-flag
 formatC(numeric(), flag = "I"); formatC(character(), flag = factor("-"))
 #-- formatC-empty-input-bad-flag-error
@@ -81,3 +101,5 @@ formatC(numeric(), flag = "?")
 formatC(character(), flag = NA_character_)
 #-- formatC-empty-input-list-flag
 formatC(numeric(), flag = list("-"))
+#-- format-width-complex-fraction-in-range
+format(1, width = -2147483647.5 + 1i)
