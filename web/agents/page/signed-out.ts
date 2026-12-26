@@ -14,7 +14,7 @@ import { readAccount } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
 import { olderThanKnown, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
-import { askOwner, copyHidden, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
+import { askOwner, copyHidden, copyKept, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
 import { hushToasts } from "./dom";
@@ -90,20 +90,31 @@ async function remove(b: HTMLButtonElement) {
   b.disabled = true;
   const here = await onlyHere(), notes = here === false ? "" : here ? "\n\nSome notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your notes and board posts. Any that are only here are deleted too.";
   b.disabled = false;
-  if (!b.isConnected || !hostsHidden()) return;
-  if (!confirm(`Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
+  if (!b.isConnected || !hidden()) return;
+  const alone = !paired(), what = here === false ? "Each of them is on a computer of yours too, and stays there." : here ? "Some of them are only in this browser: none of your computers has them. They are deleted for good." : "This browser can't tell now whether your computers have all of them. Any that are only here are deleted for good.";
+  if (!confirm(alone ? `Remove your notes and board posts from this browser? ${what}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
   b.disabled = true; b.textContent = "Removing…";
   await forgetHosts();
   text.set([]);
   draw();
 }
 
-/** The notice at the page's top, while the chats are hidden. */
+/** Whether computers are paired here, whose chats are hidden. */
+const paired = () => hostsHidden() && hostRecords().length > 0;
+/** with none: whether this browser has notes or posts of the account's all the same (looked for once each time) */
+let kept = false, looked = false;
+function look() {
+  if (looked) return;
+  looked = true;
+  void copyKept().then((x) => { kept = !!x; if (kept) draw(); });
+}
+/** The notice at the page's top, while the chats, or with no computer paired the notes and the board, are hidden. */
 function draw() {
   const main = document.querySelector("main");
   if (!main) return;
-  const was = document.getElementById("signed-out"), on = hostsHidden() && hostRecords().length > 0;
-  if (!on) { was?.remove(); return; }
+  const was = document.getElementById("signed-out"), chats = paired();
+  if (!copyHidden()) kept = looked = false;
+  if (!chats && !(copyHidden() && kept)) { was?.remove(); if (copyHidden()) look(); return; }
   if (was) return;
   const words = text.get(), typed = words.join("\n\n"), kids: Node[] = words.length ? [el("p", { textContent: "What you typed wasn't sent:" })] : [];
   for (const w of words) {
@@ -111,10 +122,10 @@ function draw() {
     box.setAttribute("aria-label", "What you typed and haven't sent");
     kids.push(box);
   }
-  const gone = el("button", { type: "button", className: "so-remove", textContent: "Remove these chats from this browser" });
+  const gone = el("button", { type: "button", className: "so-remove", textContent: chats ? "Remove these chats from this browser" : "Remove them from this browser" });
   gone.onclick = () => void remove(gone);
   const n = el("div", { id: "signed-out" },
-    el("p", {}, el("b", { textContent: "You are signed out." }), " Your computers' chats are hidden here until you sign in again."), ...kids,
+    el("p", {}, el("b", { textContent: "You are signed out." }), chats ? " Your computers' chats are hidden here until you sign in again." : " Your notes and board posts are still in this browser, hidden until you sign in again."), ...kids,
     el("div", { className: "row" },
       el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search + location.hash)) }),
       ...(typed ? [el("button", { type: "button", textContent: "Copy what you typed", onclick: () => void copyText(() => typed, "Copied what you typed") })] : []), gone));
