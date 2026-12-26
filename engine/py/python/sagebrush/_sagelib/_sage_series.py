@@ -619,6 +619,11 @@ def _defers(s, o):
         # (y of k[x][y] beside a series in y over k[[x]], y/x beside one in y over k[x] or one over k[x][y]: a ring of
         # series holds both)
         return False
+    if type(f).__name__ == "_TowerPolynomial" and (
+            type(B).__name__ == "_FractionField"
+            or f is not o and type(B).__name__.startswith("PolynomialRing_") and str(B.variable_name()) in _levels(f._ring)):
+        # (y of k[x][y] beside a series over Frac(k[y]), x/y beside one over k[y]: the common ring decides)
+        return False
     return f._ring is not B and not _same_ring(o.parent(), B)
 
 

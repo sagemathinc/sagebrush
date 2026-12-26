@@ -621,6 +621,8 @@ class _TowerPolynomial:
             R = self._ring
             if R._symbolic:
                 return False
+            if type(other._R._base).__name__ == "_FractionField":
+                return other == self  # (the common ring decides, as on the other side: _sage_series._defers)
             if _sage_series_poly.meets(self, other):
                 try:
                     a, b = _sage_series_poly.pair(self, other, "==")
