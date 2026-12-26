@@ -365,13 +365,13 @@ export const GENERATED = {
         "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
 
       "scripts/build-cli.mjs":
-        "703f6f3f2a6804d0b3c3f54c1194405a208e7fb11e41d91d70ed71d126351c82",
+        "558a5d0a4d5822fe66d24a4e828f215ebc82234176ea71337e360ab6f5596891",
 
       "scripts/build-id.mjs":
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
 
       "scripts/check-no-server-imports.mjs":
-        "3713946dc1bc9cbe1b5c5c6c7b619523751a713283cd6b7f5004161eafab3a03",
+        "5195b9c9ea7cff3ef994ac435e8af0eaea66b32ac9c64966d41d10d56a8df60a",
 
       "scripts/cli-sidecar.mjs":
         "33b5c7e2260da1241f981514ea982b10171b346cabab208f48c5d5dd8f672ef4",

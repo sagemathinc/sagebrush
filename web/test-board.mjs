@@ -440,7 +440,10 @@ try {
     await mouse("mousePressed", empty.x, empty.y, { clickCount: 2 }); await mouse("mouseReleased", empty.x, empty.y, { clickCount: 2, buttons: 0 });
     await until("document.querySelector('.board-editing .be-title') === document.activeElement", 5000);
     await send("Input.insertText", { text: "A new note" });
-    await ev("document.querySelector('.board-editing .mb-block').click(), 1");
+    // (a click in its body, in whichever editor it's written)
+    const body = await ev("(() => { const r = document.querySelector('.board-editing :is(.mb-block, .me-c)').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + Math.min(10, r.height / 2) }; })()");
+    await mouse("mousePressed", body.x, body.y, { clickCount: 1 }); await mouse("mouseReleased", body.x, body.y, { clickCount: 1, buttons: 0 });
+    await until("!!document.activeElement?.closest('.board-editing') && !document.activeElement.matches('.be-title')", 5000);
     await send("Input.insertText", { text: "with $x^2$" });
     await ev("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))");
     await sleep(400);
