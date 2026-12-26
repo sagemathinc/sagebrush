@@ -399,5 +399,41 @@
     "tags": [
       "sequences and sets"
     ]
+  },
+  {
+    "name": "AssociativeArray",
+    "kind": "function",
+    "signature": "(<Str> U) -> Assoc",
+    "summary": "An empty associative array, whose indexes are in the structure or collection U; without U, in the structure of the first index.",
+    "examples": [
+      {
+        "code": "A := AssociativeArray(); A[\"x\"] := 5; A[\"x\"];",
+        "expected": "5\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Keys",
+    "kind": "function",
+    "signature": "(<Assoc> A) -> SetEnum",
+    "summary": "The set of the indexes at which A has a value.",
+    "examples": [
+      {
+        "code": "A := AssociativeArray(); A[1] := 5; A[4] := 6; Keys(A);",
+        "expected": "{ 1, 4 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
   }
 ]

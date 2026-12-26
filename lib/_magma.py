@@ -2587,13 +2587,19 @@ def _own_refusal():
     return e
 
 
+class _AssocBase:
+    """An associative array (lib/_magma_assoc.py), known here before that is loaded."""
+
+    __slots__ = ()
+
+
 def _is_copied(x):
     """Whether _own copies x part by part (records too: HARD-319-1)."""
-    return isinstance(x, (MSeq, MSet, MTuple, MRec, MList))
+    return isinstance(x, (MSeq, MSet, MTuple, MRec, MList, _AssocBase))
 
 
 def _copied_parts(v):
-    return v.items if isinstance(v, MSet) else v.vals.values() if isinstance(v, MRec) else v
+    return v.items if isinstance(v, MSet) else v.vals.values() if isinstance(v, (MRec, _AssocBase)) else v
 
 
 def _own_size(v, memo, depth=0):
@@ -2611,7 +2617,7 @@ def _own_size(v, memo, depth=0):
     # (a record, with its fields' dictionary, costs several times a small
     # sequence: it counts as _OWN_RECORD_WEIGHT, so that a refused copy
     # still fits a 96 MB heap)
-    n = _OWN_RECORD_WEIGHT if isinstance(v, MRec) else 1
+    n = _OWN_RECORD_WEIGHT if isinstance(v, (MRec, _AssocBase)) else 1
     for x in _copied_parts(v):
         if _is_copied(x):
             n += _own_size(x, memo, depth + 1)
@@ -2673,7 +2679,7 @@ def _own(v, name=None, depth=0, cat=False):
         return MTuple([_own(x, None, depth + 1) for x in v])
     if isinstance(v, MList):
         return MList([_own(x, None, depth + 1) for x in v])
-    if isinstance(v, MRec):
+    if isinstance(v, (MRec, _AssocBase)):
         return v._copy(depth)
     return v
 
@@ -2956,7 +2962,7 @@ def _cow(obj):
         _keep_inf(t, obj, obj[0] if len(obj) else _UNDEF)
         copy = getattr(type(obj), "_table_copy", None)
         return copy(obj, t) if copy is not None else t
-    if isinstance(obj, MRec):
+    if isinstance(obj, (MRec, _AssocBase)):
         return _own(obj)
     return obj
 
@@ -3005,7 +3011,7 @@ def _iter(s, line=None, col=None):
 
 
 # Infinite structures, which Magma doesn't iterate over
-_NO_ITERATION = frozenset("RngInt FldRat FldRe FldCom RngUPol RngMPol FldNum FldQuad FldCyc FldFunRat".split())
+_NO_ITERATION = frozenset("RngInt FldRat FldRe FldCom RngUPol RngMPol FldNum FldQuad FldCyc FldFunRat Assoc".split())
 
 
 def _to(a, b, c):
@@ -3476,6 +3482,8 @@ def _index(s, i, pos=None):
         if not _int_index(i):
             raise bad()
         return _MMatrix._magma_index(s if isinstance(s, _MMatrix) else _mmat(s), i)
+    if isinstance(s, _AssocBase):
+        return s._magma_index(i, pos)
     if hasattr(s, "_magma_index"):
         return s._magma_index(i)
     if isinstance(s, _sp.Polynomial):
@@ -3505,10 +3513,10 @@ def _index_multi(s, idx, pos=None):
         return _in_ring(s.base_ring(), _matrix_entry(s, idx, pos))
     if isinstance(s, _MFFMat):
         return _matrix_entry(s.M, idx, pos)
-    if not isinstance(s, (MSeq, MRange, MTuple, list, str, MSet)):
+    if not isinstance(s, (MSeq, MRange, MTuple, list, str, MSet, _AssocBase)):
         return _index(s, MTuple(idx), pos)
     for j in idx:
-        if not isinstance(s, (MSeq, MRange, MTuple, list, str)) and not (isinstance(s, MSet) and s.kind == "indexed"):
+        if not isinstance(s, (MSeq, MRange, MTuple, list, str, _AssocBase)) and not (isinstance(s, MSet) and s.kind == "indexed"):
             raise MagmaError("Bad argument types", "'[]'", True, pos)
         s = _index(s, j, pos)
     return s
@@ -3536,6 +3544,8 @@ def _assign_path(obj, path, val):
                 obj._set(i, _assign_path(obj._get(i, pos), path[1:], val), pos)
             return obj
         raise _no_attributes(i, pos)
+    if isinstance(obj, _AssocBase):
+        return obj._assign(i, path, val, pos)
     if isinstance(obj, MList):
         # (L[i] := v for i in 1 .. #L + 1, as Magma's; else its words)
         if isinstance(i, bool) or not isinstance(i, int):
@@ -5892,6 +5902,8 @@ def _ff_universe_clash(a, b, op, pos):
 
 def _eq(a, b, pos=None, op="eq"):
     a, b = _resolved(a), _resolved(b)
+    if isinstance(a, _AssocBase) or isinstance(b, _AssocBase):
+        raise _bad_types(op, (a, b), pos)
     if _MADE and (isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)) or isinstance(a, MSet) and isinstance(b, MSet)):
         a, b, _ = _made().common_operands(a, b, op, pos)
     if isinstance(a, _AbGroup) and isinstance(b, _AbGroup):
@@ -6291,6 +6303,8 @@ def _meets(x, s):
 
 
 def _in(x, s, pos=None, op="in"):
+    if isinstance(s, _AssocBase):
+        raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
     if isinstance(x, _sfrac.QuotientElement) and isinstance(s, _sp.PolynomialRing_):
         raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
     if isinstance(x, _sfrac.QuotientElement) and isinstance(s, (MSeq, MRange, MSet)):
@@ -9259,6 +9273,8 @@ def Parent(x):
         return x._ring
     if hasattr(x, "parent"):
         return x.parent()
+    if isinstance(x, str) and not isinstance(x, _Cat):
+        return Strings()
     raise MagmaError("Parent: unknown structure")
 
 
@@ -9275,7 +9291,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
                "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngOrdIdl RngOrdElt RngQuad Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
-               "GrpAb GrpAbElt GrpPC GrpFP GrpGPC RngCyc").split()
+               "GrpAb GrpAbElt GrpPC GrpFP GrpGPC RngCyc Assoc MonStg").split()
 for _c in _CATEGORIES:
     globals()[_c] = _Cat(_c)
 
@@ -9289,6 +9305,10 @@ def _type_name(x):
         return "Rec"
     if isinstance(x, MRecFormat):
         return "RecFrmt"
+    if isinstance(x, _AssocBase):
+        return "Assoc"
+    if type(x).__name__ == "_MStrings":
+        return "MonStg"
     if isinstance(x, (MMap, _ClassGroupMap)):
         return "Map"
     if isinstance(x, _AbGroup):
@@ -9655,7 +9675,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngCyc": "RngOrd Rng Str", "RngUPol": "Rng Str", "RngMPol": "Rng Str",
 }.items()}
 # (every type the table names: ISA of another is not known here)
-_ISA_KNOWN = frozenset(_ISA_UP) | frozenset().union(*_ISA_UP.values()) | {"Any", "GrpAb"}
+_ISA_KNOWN = frozenset(_ISA_UP) | frozenset().union(*_ISA_UP.values()) | {"Any", "GrpAb", "Assoc", "MonStg"}
 
 
 def _isa(t, s):
@@ -9666,6 +9686,8 @@ def ISA(t, s):
     """Whether the type t is also the type s (ISA(FldQuadElt, FldNumElt))."""
     if not isinstance(t, _Cat) or not isinstance(s, _Cat):
         raise _bad_types("ISA", [t, s])
+    if t == s:
+        return True
     if t not in _ISA_UP or s not in _ISA_KNOWN:
         raise MagmaError("ISA(%s, %s) is not supported yet" % (t, s), "'ISA'")
     return _isa(t, s)
@@ -12593,7 +12615,7 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn "
     "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct "
-    "IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries "
+    "AssociativeArray Keys IsEmpty Universe Remove Exclude IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries "
     "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
@@ -14699,6 +14721,9 @@ def Exclude(s, x):
 
 
 def Remove(s, i):
+    if isinstance(s, _AssocBase):
+        import _magma_assoc
+        return _magma_assoc.remove(s, i)
     if not isinstance(s, (MSeq, MRange)) or not _int(i):
         raise _bad_types("Remove", (s, i), _located("Remove"))
     if not 1 <= i <= (s.size() if isinstance(s, MRange) else len(s)):
@@ -14986,6 +15011,8 @@ def Eltseq(x):
 
 
 def Universe(s):
+    if isinstance(s, _AssocBase):
+        return s._universe()
     if not isinstance(s, (MSet, MSeq, MRange)):
         raise _bad_types("Universe", (s,))
     u = _fixed_universe(s)
@@ -14999,6 +15026,8 @@ def Universe(s):
         if u is not None:
             return u
     items = list(_iter(s))
+    if items and all(isinstance(x, str) and not isinstance(x, _Cat) for x in items):
+        return Strings()
     if not items:
         if isinstance(s, MRange):
             return _ZZ
@@ -15375,7 +15404,7 @@ class MList(list):
 
 
 # (the containers _assign_path writes into in place: _cow copies one a running loop holds)
-_WRITABLE = (MSeq, MList, MRec)
+_WRITABLE = (MSeq, MList, MRec, _AssocBase)
 
 
 def _list(items):
@@ -17426,6 +17455,21 @@ def _everyday(name):
     return intrinsic
 
 
+def AssociativeArray(*args):
+    import _magma_assoc
+    return _magma_assoc.AssociativeArray(*args)
+
+
+def Keys(*args):
+    import _magma_assoc
+    return _magma_assoc.Keys(*args)
+
+
+def Strings(*args):
+    import _magma_assoc
+    return _magma_assoc.Strings(*args)
+
+
 for _name in """AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence
 IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn MultiplyRow Multinomial
 NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate
@@ -18424,6 +18468,7 @@ for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup
 for _n in """AddColumn AddRow DiagonalJoin InnerProduct IsDiagonal IsIdentity IsInvertible IsLowerTriangular IsScalar IsSingular IsUpperTriangular
 KroneckerProduct MultiplyColumn MultiplyRow NumberOfNonZeroEntries RemoveColumn RemoveRow RowSequence Rows SwapColumns SwapRows TensorProduct""".split():
     _FF_SIGS[_n] = lambda a: any(isinstance(x, (_MFFMat, _MFFVec, MSeq, MTuple)) for x in a)
+_FF_SIGS["AssociativeArray"] = lambda a: len(a) == 1 and isinstance(a[0], _MFinField)
 _FF_SIGS["HorizontalJoin"] = _FF_SIGS["VerticalJoin"] = _FF_SIGS["Rows"]
 for _n in ("ExactQuotient", "IsPower"):
     _FF_SIGS[_n] = lambda a: any(isinstance(x, _MFFPoly) or _is_ff(x) for x in a)
@@ -19445,7 +19490,7 @@ _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
-             "Split": None, "Substring": {0}, "StringToCode": {0},
+             "Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": {1}, "Remove": {1},
              "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
@@ -19453,7 +19498,7 @@ _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA
 _INT_ARGS = {"Factorial": {0}, "Binomial": {0, 1}, "IsEven": {0}, "IsOdd": {0}, "Factorization": {0}, "Factorisation": {0},
              "Divisors": {0}, "PrimeDivisors": {0}, "NumberOfDivisors": {0}, "NextPrime": {0},
              "PreviousPrime": {0}, "IsProbablePrime": {0}, "Isqrt": {0}, "Fibonacci": {0}, "PrimesUpTo": {0}}
-_BOOL_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
+_BOOL_ARGS = {"IsDefined": {1}, "Remove": {1}, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
               "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2}, "Index": {1}, "Position": {1}}
 
 
@@ -19598,12 +19643,17 @@ def _takes(name, args):
     return known
 
 
+_ASSOC_TAKEN = frozenset("Keys IsDefined Remove Universe Type Parent Sprint Sprintf ExtendedType".split())
+
+
 def _guarded(name, f):
     strs, bools = _STR_ARGS.get(name, ()), _BOOL_ARGS.get(name, ())
     ints = _INT_ARGS.get(name, ())
     taken = set()  # (the classes of arguments found right before, of those in _ONE_TYPE)
 
     def intrinsic(*args, **kw):
+        if args and isinstance(args[0], _AssocBase) and name not in _ASSOC_TAKEN:
+            raise _bad_types(name, args)
         for a in args:
             if getattr(a, "_marked", False) is True and name not in _MARKED_TAKEN:
                 _groups().show_points(a)

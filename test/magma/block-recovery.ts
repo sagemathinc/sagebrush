@@ -141,9 +141,8 @@ test("a syntax error after a refused statement ends the block there, and the ses
   assert.deepEqual(sessions(rows.map(([rest]) => `x := 0;\nif false then\n${REFUSED}\n${rest}`)), rows.map(([, out]) => refusal + out));
   assert.equal(session(`x := 0;\nfunction f(a)\n${REFUSED}\nreturn a;\nend procedure;\nassigned f;`),
     refusal + "\n>> end procedure;\n       ^\nUser error: bad syntax\nfalse\n");
-  // (refused once the whole statement is read)
   assert.equal(session("x := 1; y := 2;\nif true then\ndelete x, y;\nx := 5;\nend if;\nx;"),
-    "\n>> delete x, y;\n          ^\nUser error: delete with several variables is not supported yet\n1\n");
+    "5\n");
   assert.equal(session(`x := 0;\nrepeat\n${REFUSED}\nend repeat;\nx;`), refusal + "\n>> end repeat;\n   ^\nUser error: bad syntax\n0\n");
 });
 

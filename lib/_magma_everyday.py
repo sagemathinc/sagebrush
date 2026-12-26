@@ -507,6 +507,9 @@ def Permutations(*args):
 
 
 def IsDefined(*args):
+    if len(args) == 2 and isinstance(args[0], _m._AssocBase):
+        import _magma_assoc
+        return _magma_assoc.defined(*args)
     _want("IsDefined", args, "Sn", "Ln")
     s, i = args
     _least("IsDefined", 2, i, 1)

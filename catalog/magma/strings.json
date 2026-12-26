@@ -136,5 +136,23 @@
     "tags": [
       "strings and printing"
     ]
+  },
+  {
+    "name": "Strings",
+    "kind": "function",
+    "signature": "() -> MonStg",
+    "summary": "The structure of the strings.",
+    "examples": [
+      {
+        "code": "Strings(); \"a\" in Strings();",
+        "expected": "String structure\ntrue\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "strings and printing"
+    ]
   }
 ]

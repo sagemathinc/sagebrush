@@ -343,6 +343,9 @@ TABLE = {
     "IsUpperTriangular": (["matrices"], "Whether every entry of A below the diagonal is 0."),
     "IsLowerTriangular": (["matrices"], "Whether every entry of A above the diagonal is 0."),
     "NumberOfNonZeroEntries": (["matrices"], "The number of entries of A that are not 0."),
+    "AssociativeArray": (["sequences and sets"], "An empty associative array, whose indexes are in the structure or collection U; without U, in the structure of the first index."),
+    "Keys": (["sequences and sets"], "The set of the indexes at which A has a value."),
+    "Strings": (["strings and printing"], "The structure of the strings."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1626,6 +1629,16 @@ false""",
     "NumberOfNonZeroEntries": """\
 > NumberOfNonZeroEntries(Matrix(2, 2, [1, 0, 0, 3]));
 2""",
+    "AssociativeArray": """\
+> A := AssociativeArray(); A["x"] := 5; A["x"];
+5""",
+    "Keys": """\
+> A := AssociativeArray(); A[1] := 5; A[4] := 6; Keys(A);
+{ 1, 4 }""",
+    "Strings": """\
+> Strings(); "a" in Strings();
+String structure
+true""",
 }
 
 
@@ -1789,6 +1802,8 @@ LANGUAGE = [
 
 # The parameters of the intrinsics whose Python functions take any (lib/_magma_everyday.py checks them itself).
 FORMS = {n: form for form, names in {
+    "([U])": "AssociativeArray",
+    "()": "Strings",
     "(n [, b, k])": "IntegerToSequence",
     "(s [, b])": "SequenceToInteger",
     "(n, s)": "Multinomial",
@@ -1812,7 +1827,7 @@ FORMS = {n: form for form, names in {
     "(S)": "StringToCode",
     "([t])": "Realtime Cputime",
     "(v, w)": "InnerProduct",
-    "(A)": "Rows RowSequence IsInvertible IsSingular IsDiagonal IsScalar IsIdentity IsUpperTriangular IsLowerTriangular NumberOfNonZeroEntries",
+    "(A)": "Keys Rows RowSequence IsInvertible IsSingular IsDiagonal IsScalar IsIdentity IsUpperTriangular IsLowerTriangular NumberOfNonZeroEntries",
     "(A, i, j)": "SwapRows SwapColumns",
     "(A, c, i, j)": "AddRow AddColumn",
     "(A, c, i)": "MultiplyRow MultiplyColumn",
