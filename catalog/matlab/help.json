@@ -1,0 +1,124 @@
+[
+  {
+    "name": "help",
+    "kind": "function",
+    "signature": "help name",
+    "summary": "Displays the help text of a function, class, method, property, namespace or folder, or of a variable's class.",
+    "doc": "For a function of Sagebrush's the text is its entry in Sagebrush's own reference. For a program's own file it is the file's comments: those right below the function or classdef line (or below the function's arguments blocks), or at the start of a script. `help C.m` gives the comments of a method, property, event or enumeration member m of the class C in a classdef file: a method's are right below its function line, the others' above the member, or else on its line.\n\nA variable of the name comes first, then a file on the search path, then a built-in function. `help folder/name` reaches a file that another one of its name hides. For a folder or a namespace, help shows the folder's Contents.m, or lists the program files with the first line of their help. An operator is given as text: `help('+')`.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d);\nf = fopen(fullfile(d, 'half_of.m'), 'w');\nfprintf(f, 'function y = half_of(x)\\n%% half_of  Half of each element.\\n%%   y = half_of(x)\\ny = x/2;\\n');\nfclose(f);\naddpath(d)\nhelp half_of",
+        "expected": " half_of  Half of each element.\n   y = half_of(x)\n\n"
+      }
+    ],
+    "differs": [
+      "The text about a built-in function is Sagebrush's own, not MathWorks'; some functions have only an example, or no text yet. In the notebook in a browser, only the functions' short descriptions are there: the search box has the full reference.",
+      "help without a name, and help with an output, are refused.",
+      "Inside a function, help does not see the function's variables.",
+      "The comments of functions defined in the program itself (local functions of a script) are not kept, and .mlx and .mlapp files are not read.",
+      "In a command, a name must start with a letter, a digit or a quote: write help('+') and help('../f')."
+    ],
+    "status": "partial",
+    "see_also": ["lookfor", "doc", "docsearch", "which"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "lookfor",
+    "kind": "function",
+    "signature": "lookfor keyword\nlookfor keyword -all",
+    "summary": "Lists the functions with a keyword in their name or in the first line of their help text; with -all, anywhere in it.",
+    "doc": "Searches Sagebrush's reference and the help comments of the program files in the current folder and on the search path. With `-all` it also searches the syntax, the description and the related functions, and shows the lines that have the keyword.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d);\nf = fopen(fullfile(d, 'half_of.m'), 'w');\nfprintf(f, 'function y = half_of(x)\\n%% half_of  Bisects each quuxity.\\ny = x/2;\\n');\nfclose(f);\naddpath(d)\nlookfor quuxity",
+        "expected": "half_of                        - Bisects each quuxity.\n"
+      }
+    ],
+    "differs": [
+      "The reference searched is Sagebrush's own, of the functions Sagebrush has.",
+      "Upper and lower case are the same, and the keyword is also found inside words: MATLAB's page leaves both open.",
+      "Files in namespace, class and private folders are not searched.",
+      "The first search in a session loads every function's file, which takes a few seconds."
+    ],
+    "status": "partial",
+    "see_also": ["help", "docsearch", "doc"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "doc",
+    "kind": "function",
+    "signature": "doc name",
+    "summary": "Displays a function's reference text, or the help comments of a program file, or what a search for the name finds.",
+    "doc": "A function of Sagebrush's comes first, then the help text in the file name.m on the search path; for any other name, doc lists the functions whose reference text mentions it.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d);\nf = fopen(fullfile(d, 'half_of.m'), 'w');\nfprintf(f, 'function y = half_of(x)\\n%% half_of  Half of each element.\\ny = x/2;\\n');\nfclose(f);\naddpath(d)\ndoc half_of",
+        "expected": " half_of  Half of each element.\n\n"
+      }
+    ],
+    "differs": [
+      "MATLAB opens a page of its documentation in a web browser and writes nothing; Sagebrush writes its own reference text where the program's output goes.",
+      "doc without a name is refused, and a product's name opens no product page."
+    ],
+    "status": "partial",
+    "see_also": ["help", "docsearch", "lookfor"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "docsearch",
+    "kind": "function",
+    "signature": "docsearch expression",
+    "summary": "Lists the functions whose reference text has given words or phrases, combined with AND, OR and NOT.",
+    "doc": "Words side by side must all be there. A phrase stands between double quotation marks: `docsearch('\"least squares\"')`. `NOT`, `OR` and `AND`, in capitals, bind in this order, NOT most tightly. `*` stands for any letters, except at the start of a word or in a phrase; the expression needs two characters besides it.",
+    "examples": [
+      {
+        "code": "docsearch quuxity OR quuxities",
+        "expected": "No reference text matches quuxity OR quuxities\n"
+      },
+      {
+        "code": "try, docsearch('*sort'), catch e, disp(e.message), end",
+        "expected": "docsearch: the wildcard * can't be used at the start of a word.\n"
+      }
+    ],
+    "differs": [
+      "MATLAB opens the pages it finds in a web browser; Sagebrush writes a list of functions, by name, from its own reference.",
+      "docsearch without an expression is refused.",
+      "Upper and lower case are the same: MATLAB's page leaves it open."
+    ],
+    "status": "partial",
+    "see_also": ["doc", "lookfor", "help"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "demo",
+    "kind": "function",
+    "signature": "demo\ndemo type name",
+    "summary": "Opens MathWorks' example programs in MATLAB; an error here, as Sagebrush does not have them.",
+    "examples": [
+      {
+        "code": "try, demo, catch e, disp(e.message), end",
+        "expected": "demo is not supported in Sagebrush: it opens MathWorks' own examples, which Sagebrush does not have. help NAME shows examples of a function.\n"
+      }
+    ],
+    "differs": ["Every call is refused."],
+    "status": "stub-error",
+    "see_also": ["help", "echodemo"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "echodemo",
+    "kind": "function",
+    "signature": "echodemo filename\nechodemo(filename, index)",
+    "summary": "Runs a script section by section in MATLAB, waiting for a click after each; an error here.",
+    "examples": [
+      {
+        "code": "try, echodemo('myscript', 2), catch e, disp(e.message), end",
+        "expected": "echodemo is not supported in Sagebrush: it waits for a click on a link after each section of a script. To run the whole script: run NAME\n"
+      }
+    ],
+    "differs": ["Every call is refused; `run` runs a whole script."],
+    "status": "stub-error",
+    "see_also": ["run", "demo"],
+    "tags": ["language-dynamic"]
+  }
+]
