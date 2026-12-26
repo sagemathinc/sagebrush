@@ -144,6 +144,10 @@ fn fields<'a, const K: usize>(req: &'a str, keys: [&str; K], op: &str) -> Result
         *i += 1;
         let start = *i;
         while *i < b.len() {
+            // (a string can be the whole request)
+            if *i & 0xf_ffff == 0 {
+                sagebrush_interrupt::check_coarse();
+            }
             match b[*i] {
                 b'"' => {
                     let s = &req[start..*i];

@@ -6,6 +6,7 @@
 //! One test (the ledger's total is the process's).
 
 use sagebrush_bigint::BigInt;
+use sagebrush_interrupt::hooks;
 use sagebrush_ledger::{Total, TotalStatus};
 use serde_json::Value;
 
@@ -64,6 +65,25 @@ fn products_past_the_old_caps() {
     stopper.join().unwrap();
     sagebrush_interrupt::clear();
     assert_eq!(call("poly_mul", "1,1", "-1,1")["ok"], "-1,0,1");
+
+    // and while a long coefficient is only read (times 0, so there is no
+    // product): the request's reader and the digits' check each poll once per
+    // 2^20 digits, and a Stop at any of those polls ends the call
+    let req = |op: &str| format!(r#"{{"fn":"{}","a":"0","b":"{}"}}"#, op, "f".repeat(digits));
+    for op in ["poly_mul", "qpoly_mul"] {
+        let req = req(op);
+        hooks::reset();
+        assert_eq!(sagebrush_web::call(&req), r#"{"ok":""}"#);
+        let polls = hooks::total();
+        assert!(polls >= 2 * (digits as u64 >> 20), "{}: {} polls", op, polls);
+        for k in (1..polls).step_by(6).chain([polls]) {
+            hooks::reset();
+            hooks::arm_at(k);
+            assert!(sagebrush_interrupt::catch(|| sagebrush_web::call(&req)).is_err(), "{}: a Stop at poll {} of {}", op, k, polls);
+            sagebrush_interrupt::clear();
+        }
+        hooks::reset();
+    }
 
     // the memory decides: with a small total, the ledger's typed refusal, before the product; a small one still works
     total(256 << 20);
