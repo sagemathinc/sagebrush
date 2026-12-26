@@ -567,8 +567,15 @@ def rank(a):
 
 
 def _square_rows(a):
-    """(the rows, their context, the ring of polynomials or None)."""
+    """(the rows, their context, the ring of polynomials or None).  The
+    entries of a matrix whose ring sagebrush doesn't record (elements of a
+    tower or of a field of rational functions, _sage_ffmat._loose) stay as
+    they are."""
     P = getattr(a, "_poly", None)
+    from _sage_ffmat import _loose
+    if P is None and _loose(a):
+        e = next(x for r in a._rows for x in r if not isinstance(x, (int, _F)))
+        return a._rows, _RingEntries(lambda n: e * 0 + n), None
     return (*(_symbolic_rows(a._rows) if P is None else _ring_rows(a._rows, P)), P)
 
 
@@ -584,7 +591,7 @@ def det(a):
     """
     rows, ctx, P = _square_rows(a)
     d = _la().determinant(rows, a.nrows(), ctx)
-    return _sr(d) if P is None else d
+    return _sr(d) if P is None and isinstance(ctx, _Entries) else d
 
 
 def charpoly(a, var):
