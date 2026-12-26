@@ -12,6 +12,7 @@
 //     for, or that isn't answered yet, has a way to ask again; the keyboard stays on that till it's known what came of it.
 import type { HostLink } from "./host-live";
 import { factsOf, text, type Program, type SignIn } from "./host-facts";
+import { hostAgents } from "./state";
 import { hooks } from "./hooks";
 
 /** (signing out runs the program there) */
@@ -141,7 +142,8 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
       if (!p.installed) { line([el("span", { className: "muted", textContent: p.asking ? "…" : "not installed: its first chat installs it" })], true); continue; }
       p.accounts.forEach((s, i) => {
         const used = s.inUse ? "In use now: a chat is working on it" : "", key = `${p.agent}/${s.id}`;
-        line([nameOf(s), el("small", { className: "muted", textContent: `${whoIs(s)}${s.inUse ? " · in use now" : ""}` })], !i, ...(p.managed && !s.asking ? [
+        const chats = s.chats?.map((id) => hostAgents?.about(id)).filter((c) => c?.host === record.id).map((c) => c!.title).join(", ");
+        line([nameOf(s), el("small", { className: "muted", textContent: `${whoIs(s)}${s.inUse ? chats ? ` · in use by ${chats}` : " · in use now" : ""}` })], !i, ...(p.managed && !s.asking ? [
           ...(s.unknown ? [press(`${key}/check`, "Check again", () => void facts.check())] : []),
           ...(s.removable ? [press(`${key}/remove`, "Remove…", () => remove(p, s), used)] : []),
           s.signedIn ? press(key, "Sign out…", () => signOut(p, s), used) : press(key, "Sign in…", () => signInTo(p, s.id)),

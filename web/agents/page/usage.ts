@@ -11,6 +11,7 @@ import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
 import { fileMode, showChat } from "./home";
 import { hooks } from "./hooks";
+import { text } from "./host-facts";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openPricesSoon } from "./open-models";
 import { drawAnew } from "./render";
@@ -73,7 +74,21 @@ if (typeof window !== "undefined" && uiNext()) {
   // (signed out, here or in another tab: nothing of it stays on the page)
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; view?.gone(); side.hidden = true; row(); });
   // (the box a click on a turn's tokens opens: a turn of before with no cost gets its estimate)
-  document.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.dataset?.k === "meta:tokens") priceOld([current()], drawAnew); }, true);
+  document.addEventListener("toggle", async (e) => {
+    const d = e.target as HTMLDetailsElement;
+    if (!d.open || !["meta:time", "meta:tokens"].includes(d.dataset?.k ?? "")) return;
+    if (d.dataset.k === "meta:tokens") priceOld([current()], drawAnew);
+    // Keep addresses out of the thread, exports and usage reports. A missing answer leaves just the recorded name.
+    const slot = d.querySelector<HTMLElement>("[data-identity]");
+    if (!slot || slot.textContent) return;
+    const host = hostAgents?.about(current().id)?.host, record = ourHosts()?.find((h) => h.id === host);
+    if (!record) return;
+    const link = linkOf(record), client = link.client;
+    if (!client) return;
+    const r = await client.call("accounts.who", { identity: slot.dataset.identity });
+    const who = text((r.result as { who?: unknown } | undefined)?.who, 120);
+    if (who && slot.isConnected && client === link.client) slot.textContent = ` · ${who}`;
+  }, true);
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.("[data-use-all]")) void show(); });
   boxesOver();
 }

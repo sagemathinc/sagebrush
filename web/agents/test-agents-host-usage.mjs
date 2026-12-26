@@ -5,11 +5,13 @@
 // message's tokens opens. PICS=<folder>: pictures of them too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-usage.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { ACCOUNTS } from "../../host/src/agents/accounts.ts";
+import { writeState } from "../../host/src/state-file.ts";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
 
@@ -32,7 +34,9 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const home = mkdtempSync(join(tmpdir(), "sb-agents-htuse-"));
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
-const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, programs: { which: (name) => join(STUBS, name), platform: "none-none" }, log: () => {} };
+mkdirSync(hostOpts.dir, { mode: 0o700 });
+writeState(join(hostOpts.dir, "accounts.json"), ACCOUNTS, { accounts: [{ agent: "codex", id: "default" }, { agent: "codex", id: "work", configDir: join(home, "work-account") }] });
 let H = startHost({ ...hostOpts, port: 0 });
 
 let code = 1;
@@ -118,6 +122,11 @@ try {
   const b = (await ev(`${useBox}?.innerText`)) ?? "";
   ok("HU-box", ["Model", "gpt-stub", "Thinking level", "medium", "New input", "5", "Read from cache", "4", "Written to cache", "1", "Output", "3 (2 thinking)", "Time"].every((x) => b.includes(x)) && await ev(`${useBox}.checkVisibility()`), "a click on the tokens: model, thinking level, tokens by kind, time", b);
   await shot("box-codex");
+  const sub = (q) => seen(`/Subscription.*lab box's own.*ChatGPT/s.test(${q}.innerText)`, 2000);
+  ok("HU-sub", await sub(useBox), "the token box names the subscription and who signed in");
+  const time = `document.querySelector("#log .turn details[data-k='meta:time']")`;
+  await ev(`(${time}.querySelector("summary").click(), true)`);
+  ok("HU-time-sub", await sub(time), "the time panel shows the same subscription");
   // (another model from here on)
   await open(); await set("Agent", "claude"); await done();
   await until(`/Claude Code/.test(${who})`, 8000);

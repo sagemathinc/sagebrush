@@ -5,6 +5,7 @@
 //   host.facts {}                     -> {agents: [as accounts.list, each and each sign-in with asking?, unknown?], devices, left: [as device.list], ends: true}
 //                                       all a host's own window shows, at once: the sign-ins as last heard (asking: not
 //                                       yet), asked again behind the answer. accounts.list waits for the programs
+//   accounts.who {identity}           -> {who?} (a past turn, even after sign-out)
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
 //   accounts.signout {agent, id, key} -> {signedOut: true}
 //   accounts.remove {agent, id, key}  -> {removed: true, folderLeft?: true}    (signed out, and its folder deleted; folderLeft: it
@@ -30,7 +31,7 @@ const agentOf = (o: Record<string, unknown>): AgentKind => {
 };
 const one = (raw: unknown) => { const o = only(raw, "agent", "id", "key"); return { agent: agentOf(o), id: str(o, "id", { max: 64 }), key: str(o, "key", { max: 64 }) }; };
 
-export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice, "list" | "now" | "add" | "signOut" | "remove">, log: (s: string) => void = () => {}, devices: (ctx: CallContext) => { devices: unknown[]; left?: unknown[] } = () => ({ devices: [] })) {
+export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice, "who" | "list" | "now" | "add" | "signOut" | "remove">, log: (s: string) => void = () => {}, devices: (ctx: CallContext) => { devices: unknown[]; left?: unknown[] } = () => ({ devices: [] })) {
   const told = async <T>(what: string, f: () => Promise<T>): Promise<T> => {
     try { return await f(); } catch (e) {
       if (e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message);
@@ -38,6 +39,7 @@ export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice,
       throw new VerbError(ERR.INTERNAL, "the host couldn't do that: its log says more");
     }
   };
+  t.register({ name: "accounts.who", params: (raw) => str(only(raw, "identity"), "identity", { max: 32 }), handler: (id) => ({ who: accounts.who(id) }) });
   t.register({ name: "accounts.list", params: (raw) => (only(raw), {}), handler: () => told("the list", async () => ({ agents: await accounts.list() })) });
   t.register({ name: "host.facts", params: (raw) => (only(raw), {}), handler: (_p, ctx) => told("the host's facts", async () => ({ agents: accounts.now(), ...devices(ctx), ends: true })) });
   t.register({
