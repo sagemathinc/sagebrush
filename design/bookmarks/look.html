@@ -76,11 +76,13 @@ const T = {
   off: { k: "file", w: "Backup plan: nightly to the second disk, weekly off site. Restore tested on the first of each month.", s: "<b>backups.md</b> · big-server:~/admin · big-server is off", p: "", off: "big-server is off. This is what the file said when you bookmarked it." },
   gone: { k: "message", w: "Use a queue with one writer. Two writers and a lock is what lost the messages last time.", s: "<b>Claude</b> in Relay rewrite · the chat was deleted", p: "Sagebrush", off: "That chat was deleted. Its words stay here until you remove the bookmark." },
   hw: { k: "chat", w: "Homework 7 solutions", s: "Chat with Codex · lite", p: "Teaching" }, rt: { k: "chat", w: "Relay tests", s: "Chat with Claude · big-server", p: "Sagebrush" },
+  trip: { k: "message", w: "The 9:12 train gets you there with an hour to spare; the next one doesn't.", s: "<b>Claude</b> in Getting to the workshop · lite", p: "" }, exam: { k: "file", w: "midterm-2.tex", s: "lite:~/teaching", p: "Teaching" }, old: { k: "board", w: "First sketch of the course", s: "course.board.json · lite:~/teaching", p: "Teaching" },
   syl: { k: "file", w: "syllabus.tex", s: "lite:~/teaching", p: "Teaching" }, stats: { k: "file", w: "stats.py", s: "lite:~/src", p: "" },
 };
 let marks = [["m2", 0], ["c2", 3], ["wb", 26], ["off", 50], ["gone", 200]];
-const recent = [["nb", 0, "4 min"], ["chat", 0, "11 min"], ["wb", 0, "1 h"], ["syl", 0, "2 h"], ["rt", 1, "yesterday"], ["stats", 1, "yesterday"], ["hw", 1, "yesterday"]];
-let view = "page", tab = "marks", q = "", kind = "", proj = "", kept = null; // (kept: the list as it was when shown, so one taken off can be put back)
+const recent = [["nb", 0, "4 min"], ["chat", 0, "11 min"], ["wb", 0, "1 h"], ["syl", 0, "2 h"], ["rt", 1, "yesterday"], ["stats", 1, "yesterday"], ["hw", 1, "yesterday"], ["trip", 2, "Dec 19"], ["m2", 2, "Dec 17"], ["gone", 3, "Nov 28"], ["exam", 3, "Nov 12"], ["old", 4, "Mar 3"]];
+const DAYS = ["Today", "Yesterday", "Earlier this month", "November", "March"], ON = { syl: "Phone", rt: "Office", trip: "Phone", exam: "Office" }; // (not said: this device)
+let view = "page", tab = "marks", q = "", kind = "", proj = "", dev = "", kept = null; // (kept: the list as it was when shown, so one taken off can be put back)
 const has = (id) => marks.some((m) => m[0] === id);
 const bm = (id) => `<button class="bm" data-mark="${id}" aria-pressed="${has(id)}" aria-label="Bookmark" title="${has(id) ? "Remove the bookmark" : "Bookmark"}">${ic("mark")}</button>`;
 const ago = (h) => (h < 1 ? "now" : h < 24 ? `${h} h` : h < 168 ? `${Math.round(h / 24)} d` : "Dec 18");
@@ -88,11 +90,11 @@ const words = (t) => `${t.w ?? ""} ${t.code ?? ""} ${t.s.replace(/<[^>]*>/g, "")
 const fits = (id) => { const t = T[id]; return (!kind || t.k === kind) && (!proj || t.p === proj) && q.toLowerCase().split(/\s+/).every((w) => words(t).includes(w)); };
 function entry(id, when, one) { const t = T[id]; return `<div class="e${t.off ? " off" : ""}${one ? " one" : ""}"><button class="go" data-open="${id}">${ic(t.i ?? t.k)}<span class="x">${t.code && !one ? `<pre class="w">${esc(t.code)}</pre>` : `<span class="w">${esc(t.w ?? t.code)}</span>`}<div class="s">${t.s}${t.p ? ` · ${t.p}` : ""} · ${when}</div></span>${t.th && !one ? t.th : ""}</button>${bm(id)}</div>`; }
 function list() {
-  const l = kept.filter(([id]) => fits(id)), r = recent.filter(([id]) => fits(id)), other = tab === "marks" ? r.length : l.length;
+  const l = kept.filter(([id]) => fits(id)), r = recent.filter(([id]) => fits(id) && (!dev || (ON[id] ?? "here") === dev)), other = tab === "marks" ? r.length : l.length;
   let out = "", day = -1;
-  if (tab === "marks") out = l.map(([id, h]) => entry(id, ago(h))).join(""); else for (const [id, d, w] of r) { if (d !== day) out += `<div class="day">${d ? "Yesterday" : "Today"}</div>`; day = d; out += entry(id, w, true); }
-  if (!out) out = `<div class="none">${q || kind || proj ? "Nothing here fits that." : "Nothing yet. The bookmark icon is on every message, chat, file, cell and whiteboard."}</div>`;
-  if (q && other) out += `<button class="more" data-tab="${tab === "marks" ? "recent" : "marks"}">${other} more in ${tab === "marks" ? "Recent" : "Bookmarks"}</button>`;
+  if (tab === "marks") out = l.map(([id, h]) => entry(id, ago(h))).join(""); else for (const [id, d, w] of r) { if (d !== day) out += `<div class="day">${DAYS[d]}</div>`; day = d; out += entry(id, ON[id] ? `${w} · on ${ON[id]}` : w, true); }
+  if (!out) out = `<div class="none">${q || kind || proj || dev ? "Nothing here fits that." : "Nothing yet. The bookmark icon is on every message, chat, file, cell and whiteboard."}</div>`;
+  if (q && other) out += `<button class="more" data-tab="${tab === "marks" ? "recent" : "marks"}">${other} more in ${tab === "marks" ? "History" : "Bookmarks"}</button>`;
   $("#list").innerHTML = out;
 }
 const opts = (all, l, v) => `<option value="">${all}</option>` + l.map(([k, w]) => `<option value="${k}"${k === v ? " selected" : ""}>${w}</option>`).join("");
@@ -107,8 +109,8 @@ function show(v = view) {
   view = v; document.body.classList.remove("open");
   for (const b of document.querySelectorAll("nav [data-go]")) b.classList.toggle("on", b.dataset.go === (v === "nb" || v === "wb" ? "chat" : v));
   if (v !== "page") { $("main").innerHTML = chat() + (v === "chat" ? "" : pane(v)); return; }
-  $("main").innerHTML = `<section class="page"><h1>Bookmarks</h1><div class="tabs" role="tablist"><button role="tab" data-tab="marks" aria-selected="${tab === "marks"}">Bookmarks</button><button role="tab" data-tab="recent" aria-selected="${tab === "recent"}">Recent</button></div>
-    <div class="find"><input type="search" placeholder="Search" aria-label="Search" value="${esc(q)}"><select aria-label="Kind" id="kind">${opts("Everything", Object.entries(KIND), kind)}</select><select aria-label="Project" id="proj">${opts("All projects", [["Sagebrush", "Sagebrush"], ["Teaching", "Teaching"]], proj)}</select></div><div id="list"></div></section>`;
+  $("main").innerHTML = `<section class="page"><h1>Bookmarks</h1><div class="tabs" role="tablist"><button role="tab" data-tab="marks" aria-selected="${tab === "marks"}">Bookmarks</button><button role="tab" data-tab="recent" aria-selected="${tab === "recent"}">History</button></div>
+    <div class="find"><input type="search" placeholder="Search" aria-label="Search" value="${esc(q)}"><select aria-label="Kind" id="kind">${opts("Everything", Object.entries(KIND), kind)}</select><select aria-label="Project" id="proj">${opts("All projects", [["Sagebrush", "Sagebrush"], ["Teaching", "Teaching"]], proj)}</select>${tab === "recent" ? `<select aria-label="Device" id="dev">${opts("All devices", [["here", "This device"], ["Phone", "Phone"], ["Office", "Office"]], dev)}</select>` : ""}</div><div id="list"></div></section>`;
   list();
 }
 let timer; const say = (t) => { $("#say").textContent = t; $("#say").hidden = false; clearTimeout(timer); timer = setTimeout(() => ($("#say").hidden = true), 4500); };
@@ -122,6 +124,6 @@ document.addEventListener("click", (e) => {
   if (go) return go === "no" ? say("Not part of this look.") : void show(go);
   if (open) { const t = T[open]; if (t.off) return say(t.off); if (!t.go) return say("Here it would open. This one isn't part of the look."); show(t.go); const at = document.getElementById(open); at?.scrollIntoView({ block: "center" }); at?.classList.add("here"); }
 });
-document.addEventListener("input", (e) => { if (e.target.type === "search") q = e.target.value; else if (e.target.id === "kind") kind = e.target.value; else if (e.target.id === "proj") proj = e.target.value; list(); });
+document.addEventListener("input", (e) => { if (e.target.type === "search") q = e.target.value; else if (e.target.id === "kind") kind = e.target.value; else if (e.target.id === "proj") proj = e.target.value; else if (e.target.id === "dev") dev = e.target.value; list(); });
 show();
 </script></html>

@@ -1,4 +1,4 @@
-# Bookmarks and Recent
+# Bookmarks and History
 
 Finding again what you were looking at: a message, a chat, a file, a notebook cell, a whiteboard. A first look to click: [bookmarks/look.html](bookmarks/look.html).
 
@@ -6,7 +6,7 @@ Finding again what you were looking at: a message, a chat, a file, a notebook ce
 
 **The page.** A row "Bookmarks" in the left panel below Memory, with no count. Newest first; search; narrowed by kind or project. An entry shows a few lines of the thing itself (a cell's code, a small picture of a plot or a board) and where it is. A click goes there and marks it for a moment. One you take off stays in view until you leave, so a slip is undone by a second click.
 
-**Recent.** The second tab: what you opened, by itself, one line each, by day. Something opened again moves up. Opened for less than about 5 seconds, or by an agent, doesn't count. The icon is on each line. A search in one tab says how many it finds in the other, for what you forgot to bookmark. It can be cleared, and turned off.
+**History.** The second tab: what you opened, by itself, one line each, by day, on all your devices, and back a year. Next to search, "All devices" can be set to this device only, or another one; the choice is kept in that browser. A line from another device names it. Something opened again that day moves up. Opened for less than about 5 seconds, or by an agent, doesn't count. The icon is on each line. A search in one tab says how many it finds in the other, for what you forgot to bookmark. A line can be removed, all of it cleared, and it can be turned off.
 
 | Thing | Its address | If it moves or goes |
 |---|---|---|
@@ -19,13 +19,16 @@ Whatever is gone, or on a computer that's off, still shows its lines and says so
 
 **Where it's kept.** With your notes: signed records, in this browser and on your computers (`host/src/global/records.ts`), carried between them end to end encrypted. Sagebrush's servers have no copy. Signed out, it's hidden as notes are.
 - A new kind, `mark`: one per thing, its id a hash of the address, so two browsers that bookmark one thing make one. Removing is a version of it, without the lines.
-- **Recent isn't a record per visit**: records are never changed and there's room for 50,000. Each browser keeps one record of its own, `seen`, its last 300 things, written anew at most every 10 minutes. The page merges them.
+- **History isn't a record per visit**: records never change and a copy holds 50,000. Each browser keeps one record a week, `seen`, of what was opened there, written anew at most every 10 minutes (a second one once it nears a record's 48 KB, about 300 lines). The page merges them. A year is some 50 to 150 records for a browser. The times are that browser's own clock's, for showing only.
+- **To add to the store:** copies clear out older versions of notes only. `mark` and `seen` need that too (the last version stays, and one no host has yet), in the page and in hosts, or each rewriting would stay for good. `seen` older than a year goes.
 - A host from before this refuses the new kinds. It must be updated to carry them.
 
 **Agents.** They're told nothing of either: no tool, nothing in what they start with, and `memory_search` doesn't look there. **That is not a lock.** On your computers these records are plain files, as your notes are, and an agent that runs commands as you could read them.
 
-**Not in the first version:** notes on a bookmark, folders, sharing, places inside a PDF or a text file, the classic page.
+**Not in the first version:** notes on a bookmark, sharing, places inside a PDF or a text file, the classic page.
 
-**Built in this order:** the record kinds; messages and chats, and the page; files and whiteboards; cells; Recent.
+**Built in this order:** the record kinds; messages and chats, and the page; files and whiteboards; cells; History.
 
-**For the person to decide:** (1) Recent from all your devices, or only the one you're on; (2) one list, or folders too; (3) whether an agent you ask may search your bookmarks.
+**Decided by the person** (Dec 26): history is of all their devices, with a setting to show only this one, "just like web browsers like chrome do. And recent shouldn't be too recent": taken to mean that it goes back far.
+
+**Still asked:** (1) one list, or folders too; (2) whether an agent you ask may search your bookmarks.
