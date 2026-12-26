@@ -118,7 +118,8 @@ export class Sessions {
     for (const d of this.f.devices) { this.devices.set(d.key, d); this.saved.set(d.key, d.lastUsed); }
     this.removed = new Set(this.f.removed);
     for (const d of this.f.left ?? []) this.left.set(d.key, d);
-    this.signed = this.f.signed ?? [];
+    // (a file from before that list was: those its devices have now, and had)
+    this.signed = [...new Set([...(this.f.signed ?? []), ...[...this.f.devices, ...(this.f.left ?? [])].flatMap((d) => [...(d.before ?? []), ...(d.signer ? [d.signer] : [])])])];
   }
 
   private now() { return this.o.now(); }

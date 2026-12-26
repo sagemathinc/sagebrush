@@ -4,13 +4,16 @@
 //   bun host/test/test-peers.mjs
 // ci: checks.1 order=62 runner=bun
 import { webcrypto } from "node:crypto";
+import { utimesSync } from "node:fs";
 import { join } from "node:path";
 import { everTheirs, linkedHosts } from "../src/global/hostword.ts";
-import { COPY_MAX, textOf, trustedKeys } from "../src/global/records.ts";
-import { HOST_DAY, HOST_HOUR, HOST_SHARE, openShares } from "../src/global/shares.ts";
+import { afterOf, boardOf, COPY_MAX, notesOf, textOf, trustedKeys } from "../src/global/records.ts";
+import { HOST_DAY, HOST_HOUR, HOST_SHARE, openShares, spent } from "../src/global/shares.ts";
 import { openCarry } from "../src/global/carry.ts";
 import { theirLine } from "../src/memory/read.ts";
+import { bridgeMemory } from "../src/global/memory.ts";
 import { idOf, openGlobal } from "../src/global/store.ts";
+import { openMemory } from "../src/memory/store.ts";
 import { budget } from "../src/link/budget.ts";
 import { dialHost } from "../src/link/dialhost.ts";
 import { loadKeys } from "../src/link/keys.ts";
@@ -70,6 +73,10 @@ const browser = async () => {
     ok(g5.add([await A.sign("host", K, data(true), [yes5])]).took.length === 1 && !of(g5, [A.key, B.key]), "…nor does a yes after that one, by who hasn't seen the no");
     const Z = await browser(), g6 = G([A.key, Z.key]), z = [Z.key]; g6.add([yes, no5, await Z.sign("host", K, data(true), [no5, yes])]);
     ok(of(g6, [A.key, Z.key], [], [A.key, B.key]) && !of(g6, [A.key], [], [A.key, B.key, ...z]), "a yes after the no, by a browser that's removed then: it counts for nothing, and the no holds");
+    // (what the page's next yes names: the no itself, though that browser's yes came after it)
+    const { after } = afterOf("host", { key: A.key }, g6.of(K).map((k) => ({ ...k, person: k.rec.by.key === A.key })));
+    g6.add([await A.sign("host", K, data(true), [...g6.all()].map((k) => k.rec).filter((x) => after.includes(idOf(x))))]);
+    ok(after.includes(idOf(no5)) && of(g6, [A.key], [], [A.key, B.key, ...z]), "…till the person says yes once more: that counts", after);
   }
   {
     // (a copy with no room for one more)
@@ -331,6 +338,62 @@ const hello = (c) => c.hello({ kind: "host" });
   G = open();
   const back = G.add(went, "hostD");
   ok(!back.took.length && back.refused.length === 10 && back.refused.every((x) => /make room/.test(x.why)) && G.count() === 192 + 1, "what went isn't taken again, also after a restart", [back, G.count()]);
+  // (two copies that get the same in another order, their clocks days apart)
+  const T2 = "t00000000d2", of1 = (i) => `p${(0xd200 + i).toString(16).padStart(10, "0")}`, same = Array.from({ length: 60 }, (_, i) => ({ ...rec("hostE", "post", T2, { post: of1(i), ...(i ? {} : { title: "x" }), kind: "note", text: `y${i}` }), n: i + 1 }));
+  const left = [same, [same[0], ...same.slice(1).reverse()]].map((l, i) => {
+    let t1 = t + i * 9 * 24 * HOUR;
+    const g = openGlobal({ dir: join(home, `order${i}`), macKey: new Uint8Array(32).fill(7), signers: () => [], now: () => (t1 += 1000), share: 60 });
+    g.add(l, "hostE"); g.make("done", T2, {}, { host: "here", name: "here", conversation: "y" }); g.add([rec("hostE")], "hostE");
+    return [same.map((r, k) => (g.get(idOf(r)) ? "" : k)).join(" ").trim(), Number(g.place(T2)?.[0].split(" ")[0]), g.get(idOf(same[59])) !== undefined];
+  });
+  ok(left[0].join() === left[1].join() && left[0].join() === "1 2 3,1,true", "the same goes in each copy, whenever and in whatever order it came there, and a thread stays where it stands", left);
+}
+// ---- a note put away, and a thread that has ended, go whole or stay
+{
+  const HOUR = 3_600_000, by = { host: "hostF", name: "F", conversation: "x" }, one = (kind, of, data, n, ...after) => ({ v: 2, kind, of, after: after.map(idOf), n, by, data }), hex = (i) => i.toString(16).padStart(8, "0");
+  const note = (i, more = {}) => ({ kind: "fact", description: `w${i}`, body: "", ...more });
+  const away = Array.from({ length: 50 }, (_, i) => { const a = one("note", `awayaway-${hex(i)}`, note(i), i + 1); return [a, one("note", a.of, note(i, { archived: true }), 500 + i, a)]; });
+  const over = Array.from({ length: 50 }, (_, i) => { const of = `t00000e${hex(i).slice(-4)}`, a = one("post", of, { post: `p00000e${hex(i).slice(-4)}`, title: `o${i}`, kind: "note", text: "x" }, i + 1); return [a, one("done", of, {}, 500 + i, a)]; });
+  const holds = Array.from({ length: 80 }, (_, i) => one("note", `holdhold-${hex(i)}`, note(i), 100 + i)), more = one("note", "moremore-00000001", note(0), 900);
+  const got = [away, over].map((pairs, i) => {
+    let t = Date.now();
+    const open = () => openGlobal({ dir: join(home, `whole${i}`), macKey: new Uint8Array(32).fill(7), signers: () => [], now: () => t, share: 180 });
+    const G = open(), first = G.add([...pairs.flat(), ...holds].sort((a, b) => (idOf(a) < idOf(b) ? -1 : 1)), "hostF").took.length;
+    t += 25 * HOUR;
+    const took = G.add([more], "hostF").took.length;
+    return [first, took, ...[G, open()].map((g) => [[...notesOf(g.all()).values()].filter((n) => !n.archived).length, [...boardOf(g.all(), t).values()].filter((x) => !x.done).length, pairs.filter((p) => p.some((r) => g.get(idOf(r)))).length, pairs.filter((p) => p.filter((r) => g.get(idOf(r))).length === 1).length].join(" "))].join();
+  });
+  ok(got.join(" | ") === "180,1,81 0 45 0,81 0 45 0 | 180,1,81 0 45 0,81 0 45 0", "a full share, of notes put away or of threads that have ended: those that go, go whole; what's left says what it said, also after a restart", got);
+
+  // (a host's memory has its own copy of each note)
+  let t = Date.now();
+  const start = () => { const dir = join(home, "wholemem"), macKey = new Uint8Array(32).fill(7), memory = openMemory({ dir: join(dir, "memory"), host: "here", macKey }), global = openGlobal({ dir: join(dir, "global"), macKey, signers: () => [], now: () => t, share: 40 }); bridgeMemory({ global, memory, me: () => ({ host: "hosthere", name: "here" }) }); return { memory, global, has: () => [global.count(), memory.all().length].join() }; };
+  const put = away.slice(0, 20).map(([a], i) => { const o = { ...a, n: 2 * i + 1 }; return [o, one("note", a.of, note(i, { archived: true }), 2 * i + 2, o)]; }), S = start(); S.global.add(put.flat(), "hostF"); t += 25 * HOUR; S.global.add([more], "hostF");
+  const was = S.has(), R = start();
+  ok(was === "39,20" && R.has() === was && [...R.global.all()].every((k) => k.from === "hostF"), "…and from its memory too: started again, the host makes none of it anew as its own", [was, R.has()]);
+  // (something is said here of one that went: the rest of it may come again)
+  const of = put.map((p) => p[0].of).find((x) => !R.global.of(x).length), l = put.find((p) => p[0].of === of), no = R.global.add(l, "hostF").took.length;
+  R.global.make("note", of, note(1), { host: "hosthere", name: "here" });
+  ok(no === 0 && R.global.add(l, "hostF").took.length === 2, "what went isn't taken again, till something is said here of the same note", no);
+  t += 25 * HOUR; R.global.add([{ ...more, of: "moremore-00000002" }], "hostF");
+  const next = put.find((p) => p !== l && !R.global.of(p[0].of).length), last = one("note", next[0].of, note(2), 950, next[1]), then = [R.global.add(next, "hostF"), R.global.add([last], "hostF"), R.global.add(next, "hostF")].map((x) => x.took.length);
+  ok(then[0] === 0 && then[1] === 1 && then[2] > 0, "…or that host says more of it itself", then);
+  const old = one("note", "oldnotea-00000001", note(3), 1), inst = one("note", "newnotea-00000001", note(4, { replaces: old.of }), 2), put1 = one("note", inst.of, note(4, { replaces: old.of, archived: true }), 3, inst), kept = (l) => l.map((rec) => ({ id: idOf(rec), rec, person: false, since: 0, from: "hostF" }));
+  ok(!spent(kept([old, inst, put1]), "hostF", t).length && !spent(kept([inst, put1]), "hostF", t).length, "a note put away that replaced another stays, or that one would count again");
+}
+// ---- the host's clock is put back: what came stays as old, for what more may come and for how much it takes
+{
+  let t = Date.now(), n = 0;
+  const HOUR = 3_600_000, big = (k) => Array.from({ length: k }, () => ({ v: 2, kind: "note", of: `bigbigaa-${(++n).toString(16).padStart(8, "0")}`, after: [], n: 1, by: { host: "hostD", name: "D", conversation: "x" }, data: { kind: "fact", description: `b${n}`, body: "x".repeat(15_000) } }));
+  const open = () => openGlobal({ dir: join(home, "putback"), macKey: new Uint8Array(32).fill(7), signers: () => [], now: () => t }), G = open();
+  const day = G.add(big(700), "hostD").took.length, more = (g, from = "hostD") => { const x = g.add(big(1).map((r) => ({ ...r, by: { ...r.by, host: from } })), from); return x.took.length ? "took" : x.refused[0].why; };
+  t += 20 * HOUR; G.rev(); t -= 10 * 24 * HOUR;
+  const l = [more(G), more(open())];
+  // (what comes after that has its file's time from the clock as it is now)
+  const E = G.add(big(700).map((r) => ({ ...r, by: { ...r.by, host: "hostE" } })), "hostE").took;
+  for (const id of E) utimesSync(join(home, "putback", "records", `${id}.json`), t / 1000, t / 1000);
+  t += HOUR; const g1 = open(); l.push(more(G), more(g1), more(g1, "hostE")); t += 4 * HOUR; const g = open(), age = Math.round(g.age([...g.all()].find((k) => k.from === "hostD")) / HOUR); l.push(more(G), more(g));
+  ok(day < 700 && day > 500 && E.length > 500 && age === 25 && l.slice(0, 5).every((x) => /in a day/.test(x)) && l.slice(5).join() === "took,took", "a clock put back by ten days, also over a restart: what a host gave that day counts for a day, not for ten more, nor for less", [day, E.length, age, l]);
 }
 // ---- a host that gives too much
 {
@@ -354,6 +417,25 @@ const hello = (c) => c.hello({ kind: "host" });
   ok((await Y2.met({ id: "evil", call })) && G2.count() === HOST_HOUR + 1 && G2.get(idOf(no)), "…and what the person says of hosts comes before all of that", G2.count());
   Y2.stop();
   Y.stop();
+}
+
+// ---- a limit keeps out some of what a host has: the rest comes all the same
+for (const last of [false, true]) {
+  const at = (i, place) => ({ v: 2, kind: "note", of: `mixedaaa-${i.toString(16).padStart(8, "0")}`, after: [], n: 1, by: { host: place, name: place, conversation: "x" }, data: { kind: "fact", description: `m${i}`, body: "" } });
+  const others = Array.from({ length: 2000 }, (_, i) => at(i, "hostO")), own = Array.from({ length: 60 }, (_, i) => at(5000 + i, "hostG")), all = new Map([...others, ...own].map((r) => [idOf(r), r])), ids = last ? [...all.keys()] : [...all.keys()].sort();
+  let asked = 0;
+  const G = openGlobal({ dir: join(home, `mixed${last}`), macKey: new Uint8Array(32).fill(7), signers: () => [], share: 200 }), Y = openCarry({ digest: G.digest, get: G.get, gone: G.gone, add: (l, from, ages) => G.addAll(l, from, ages), onChange: () => () => {} }, last ? 100 : 60_000, () => {});
+  const has = (l) => l.filter((r) => G.get(idOf(r))).length;
+  await Y.met({ id: "hostG", call: async (m, p) => { if (m === "global.take") asked++; return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids, more: false } : { records: p.ids.map((x) => all.get(x)), left: 0 } }; } });
+  const once = [has(own), has(others), asked <= 12];
+  if (last) { await until(() => has(own) === 60, 5000); ok(once[0] === 0 && has(own) === 60 && has(others) === 100, "…also where that comes after a thousand that can't: with the next tries", [once, has(own), has(others)]); }
+  else ok(once.join() === "60,100,true", "a host brings more of another's than it may: all it wrote itself is taken, in one go", [once, asked]);
+  Y.stop();
+}
+{
+  const F = openGlobal({ dir: join(home, "fullup"), macKey: new Uint8Array(32).fill(7), signers: () => [], most: 1 }), one = (i) => ({ v: 2, kind: "note", of: `fullupaa-0000000${i}`, after: [], n: 1, by: { host: "hostG", name: "G", conversation: "x" }, data: { kind: "fact", description: `u${i}`, body: "" } });
+  const r = F.add([one(1), one(2)], "hostG");
+  ok(r.took.length === 1 && r.refused[0]?.later, "a copy that is full says that it has no room now, not never", r);
 }
 
 // ================= a removal

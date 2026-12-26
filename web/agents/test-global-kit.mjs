@@ -21,15 +21,16 @@ export const signer = async () => {
 let ids = 0;
 const memDb = () => {
   const rows = new Map(), id = `page-${String(++ids).padStart(12, "0")}`;
-  let told;
-  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); } };
+  let told, gone, back = 0;
+  return { rows, gone: async () => structuredClone(gone), drop: async (l, next) => { for (const id of l) rows.delete(id); gone = structuredClone(next); }, setBack: async (ms) => { back = ms; }, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, back, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); } };
 };
 /** the page's clock: ms ahead of the real one */
 export const clock = { ahead: 0 };
-const now = () => Date.now() + clock.ahead;
-/** (db, key: those of another, for the same browser once more) */
+const now0 = () => Date.now() + clock.ahead;
+/** (db, key: those of another, for the same browser once more; now: a clock of its own; most, share, tell: copy.ts) */
 export const browser = async (o = {}) => {
-  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now, most: o.most }), notes = openNotes(copy, now);
+  const now = o.now ?? now0;
+  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now, most: o.most, share: o.share, tell: o.tell }), notes = openNotes(copy, now);
   const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
   return { db, key, copy, notes, board, carry, together: openTogether(copy), tools: openTools(notes, board), call: openServe(notes, board) };
 };

@@ -1,14 +1,14 @@
 // Notes uploaded from a file, in the page (host/src/memory/store.ts has a host's): many made at once, those that wait
 // confirmed at once, and an upload undone as one.
 import { fingerprintOf, IMPORT_MAX, lineKey, markedIn, type Note, OWN_WORD, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, wordsOf } from "../../../host/src/memory/read";
-import { currentOf, dataOf, isSigned, type Kept, type NoteData, type Said } from "../../../host/src/global/records";
+import { agentOf, currentOf, dataOf, isSigned, type NoteData, type Said } from "../../../host/src/global/records";
 import { hasCredential } from "../../../host/src/secrets";
 import { type Copy, hashOf } from "./copy";
 import { newId, NOTES_MAX, SECRET } from "./notes";
 
 type Uploaded = { id: string; at: number; action: "import"; by: "person"; summary: string; changes: { id: string; before: null; after: Note }[]; undone?: number };
-export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; noteAt: (id: unknown, version: unknown) => Note; authorOf: (l: Kept[]) => Said | undefined }, now: () => number) {
-  const { all, noteAt, authorOf } = notes, no = (why: string) => ({ ok: false as const, why });
+export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; noteAt: (id: unknown, version: unknown) => Note }, now: () => number) {
+  const { all, noteAt } = notes, no = (why: string) => ({ ok: false as const, why });
   /** Notes from a file, as a host's memory.import has them (host/src/memory/store.ts): nobody's word yet, but for those the
    *  file marks as the person's when they say, as they upload it, that its marks hold (`confirmed`: signed here, by that
    *  press); and undone (put away) as one. entry: an earlier part of the same upload had that one. */
@@ -50,7 +50,7 @@ export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; no
 
   /** Whether a note is one the person can confirm (a brief: approve), and hasn't. */
   const waitsFor = (n: Note) => !n.archived && !n.superseded_by && (n.kind === "brief" ? n.approved?.fingerprint !== hashOf(fingerprintOf(n)) : (OWN_WORD(n.kind) && n.provenance !== "confirmed") || !!n.claims);
-  const vouched = (n: Note) => ({ kind: "note" as const, of: n.id, data: dataOf({ ...n, claims: undefined, ...(n.kind === "brief" ? { approved: { fingerprint: hashOf(fingerprintOf(n)), at: now() } } : { provenance: "confirmed" as const }) }, true, now(), authorOf(copy.of(n.id))), by: "person" as const });
+  const vouched = (n: Note) => ({ kind: "note" as const, of: n.id, data: dataOf({ ...n, claims: undefined, ...(n.kind === "brief" ? { approved: { fingerprint: hashOf(fingerprintOf(n)), at: now() } } : { provenance: "confirmed" as const }) }, true, now(), agentOf(copy.of(n.id))), by: "person" as const });
   /** Whether a note was uploaded in this browser: what a record from elsewhere says of itself doesn't make it so, nor that
    *  the person put it away here and brought it back. */
   const uploadedHere = (id: string) => { const l = copy.of(id), c = currentOf(l); return !!c && !c.from && l.some((k) => !k.from && !isSigned(k.rec.by) && k.rec.data.imported === true); };
@@ -75,7 +75,7 @@ export function openUpload(copy: Copy, notes: { all: () => Map<string, Note>; no
     // (as it came: its one version, or none the person made since)
     const l = made.filter((n) => !n.archived && (copy.of(n.id).length === 1 || !currentOf(copy.of(n.id))!.person));
     if (!l.length) return no("every note of it was changed or put away since");
-    const r = await copy.makeAll(l.map((n) => ({ kind: "note", of: n.id, data: dataOf({ ...n, archived: true }, true, now(), authorOf(copy.of(n.id))), by: "person" })));
+    const r = await copy.makeAll(l.map((n) => ({ kind: "note", of: n.id, data: dataOf({ ...n, archived: true }, true, now(), agentOf(copy.of(n.id))), by: "person" })));
     const left = r.flatMap((x) => ("why" in x ? [x.why] : []));
     if (left.length) return no(left.length === l.length ? `it couldn't be kept: ${left[0]}` : `${l.length - left.length} of its notes are put away, the rest couldn't be: ${left[0]}. Undo it again to go on`);
     return { ok: true, entry: { id: entry } };

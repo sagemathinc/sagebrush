@@ -21,7 +21,7 @@ import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
 import { linkOf } from "./host-live";
-import { justPaired, sayTogether } from "./global";
+import { justPaired, sayApart } from "./global";
 import { versionLine } from "./host-update";
 import { chooseNext, uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
@@ -82,8 +82,9 @@ export const onForgot = new Set<(h: HostRecord) => void>();
 export async function forget(h: HostRecord): Promise<boolean> {
   const at = linkEpoch(), relays = await relaysFor(h.relay);
   if (linkEpoch() !== at) return false;
-  // (nor does it work with their other hosts any more: said while it's still known here)
-  const apart = hostRecords().length < 2 || !uiNext() || (await sayTogether(h, false));
+  // (nor does it work with their other hosts any more: said while it's still known here, also where this browser knows of
+  //  no other: another of theirs may)
+  const apart = !uiNext() || (await sayApart(h));
   if (linkEpoch() !== at) return false;
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token });
   // (what this browser kept of its chats too, whichever UI this is and whichever showed them)

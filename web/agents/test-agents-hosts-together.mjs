@@ -46,12 +46,12 @@ try {
   const P = await B.tab(), seen = async (expr, ms = 15_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") void P.send("Page.handleJavaScriptDialog", { accept: true }); });
   // (over the loopback port: this page's own policy lets it reach no other site's relay)
-  const pair = async (H) => {
+  const pair = async (H, p = P) => {
     const q = new URLSearchParams(String(H.transport.pairing().query)); q.delete("relay");
-    await P.navigate(`${origin}/agents/?speed=20&n=${Math.random()}#${q}`);
-    await P.until(`!!document.querySelector("dialog[open] .sb-yes")`);
-    await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
-    await P.until(`!!document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .conn.on')`, 20_000);
+    await p.navigate(`${origin}/agents/?speed=20&n=${Math.random()}#${q}`);
+    await p.until(`!!document.querySelector("dialog[open] .sb-yes")`);
+    await p.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
+    await p.until(`!!document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .conn.on')`, 20_000);
   };
   const D = `document.querySelector("dialog.host-page-dlg[open]")`, line = `(${D}?.querySelector(".hp-together small")?.textContent ?? "")`, box = `${D}.querySelector(".hp-together input")`;
   const open = async (H) => { await P.until(`!!document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .thost-name')`); await P.ev(`(document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .thost-name').click(), true)`); await P.until(`!!${D}`); await P.ev(`(${D}.querySelector(".hp-details").open = true)`); };
@@ -94,6 +94,7 @@ try {
   ok(await until(together, 15_000) && await seen(`${line} === "Connected to dev."`), "HT-on: on again", [H1.peers.list(), await P.ev(line)]);
 
   // ---- signed out, here where the only browser is; both start again
+  const nos = () => said(H1).filter((k) => !k.rec.data.linked).length, before = nos();
   await P.navigate(`${origin}/agents/?speed=20&n=out`);
   await P.until(`document.querySelectorAll("#threads .thost .conn.on").length === 2 && !!document.querySelector("#acctslot .sbacct-btn")`, 20_000);
   await P.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), true)`);
@@ -101,20 +102,40 @@ try {
   await P.ev(`([...document.querySelectorAll(".sbacct-menu button, #acctslot [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
   ok(await seen(`(localStorage.getItem("sb-hosts-v1") ?? "[]") === "[]"`) && who === "", "HT-out: signed out: this browser has no host any more");
   await P.send("Page.navigate", { url: "about:blank" });
-  ok(together() && said(H1).every((k) => k.rec.data.linked || k.rec.n < 4), "HT-out-together: the two work together still");
+  ok(together() && nos() === before, "HT-out-together: the two work together still");
   H1.stop(); H2.stop(); await until(() => relay.stats().hosts === 0);
   H1 = mk("lite"); H2 = mk("dev");
   write(H1, "Written after all that");
   ok(await until(() => together() && has(H2, "Written after all that"), 15_000), "HT-out-again: both started again, with no browser anywhere: together, and a note crosses", [H1.peers.list(), H2.peers.list()]);
 
-  // ---- a host forgotten
+  // ---- another browser of theirs, which knows only one of the two, forgets it
   who = "acct-1";
   await pair(H1); await pair(H2);
+  ok(await until(together, 15_000), "(both paired again, and together)", [H1.peers.list(), H2.peers.list()]);
+  const C = await browser();
+  try {
+    const P2 = await C.tab();
+    C.handlers.add((m) => { if (m.sessionId === P2.sessionId && m.method === "Page.javascriptDialogOpening") void P2.send("Page.handleJavaScriptDialog", { accept: true }); });
+    await P2.navigate(`${origin}/agents/?speed=20&setup=1`);
+    await P2.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+    await pair(H2, P2); await until(() => H2.global.words().some((id) => H1.global.get(id) === undefined), 1500);
+    await P2.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
+    await P2.until(`!!document.querySelector('dialog.sb-hosts-dlg [data-id="${H2.transport.keys.id}"] .sb-forget')`);
+    ok(together(), "(…and still, as a second browser is paired with one of them)");
+    await P2.ev(`(document.querySelector('dialog.sb-hosts-dlg [data-id="${H2.transport.keys.id}"] .sb-forget').click(), true)`);
+    ok(await until(apart, 15_000) && !H2.peers.list().on, "HT-forgot-only: forgotten in a browser that knows no other: it works with the others no more", [H1.peers.list(), H2.peers.list()]);
+    await sleep(3000);
+    ok(apart(), "HT-forgot-stays: …nor a moment later");
+  } finally { await C.close(); }
+  // (paired once more in the first, which was never told whose browser that was)
+  await pair(H2);
+  ok(await until(together, 15_000), "HT-pair-again: …and paired again in the first browser: together again", [H1.peers.list(), H2.peers.list()]);
+
+  // ---- a host forgotten
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
   await P.until(`!!document.querySelector('dialog.sb-hosts-dlg [data-id="${H2.transport.keys.id}"] .sb-forget')`);
-  ok(together(), "(both paired again, and together)");
   await P.ev(`(document.querySelector('dialog.sb-hosts-dlg [data-id="${H2.transport.keys.id}"] .sb-forget').click(), true)`);
-  ok(await until(apart, 15_000) && !H1.peers.list().hosts.length && H1.peers.list().on, "HT-forgot: one forgotten: the other works with it no more", [H1.peers.list(), H2.peers.list()]);
+  ok(await until(() => apart() && !H1.peers.list().hosts.length, 15_000) && H1.peers.list().on, "HT-forgot: one forgotten: the other works with it no more", [H1.peers.list(), H2.peers.list()]);
   ok(!P.errors.length, "HT-errors: no error on the page", P.errors);
 } catch (e) { ok(false, `it ran to its end: ${e.stack}`); }
 await B.close(); H1.stop(); H2.stop(); relay.stop(); site.stop(true); dist.kill();

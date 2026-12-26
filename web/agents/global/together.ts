@@ -12,11 +12,14 @@ export function openTogether(copy: Copy) {
   return {
     /** The person says whether that host works with their others. */
     say: (h: Host, linked: boolean) => copy.turn(() => make(h, linked)),
+    /** Whether another host than this one is known to work with others. */
+    others: (h: Host) => [...copy.all()].some((k) => k.rec.kind === "host" && k.rec.of !== h.key && sayOf(copy.of(k.rec.of))?.linked === true),
     /** This browser is connected to a host it's paired with, and has all that host has: its yes, where no browser known here
-     *  said one. Where anybody said no, only the person changes that: with the switch, or by pairing (`again`: just now). */
+     *  said one. Where anybody said no, only the person changes that: with the switch, or by pairing (`again`: just now). That
+     *  counts over a no by any browser, also one that isn't known here: whether it was theirs, a host may know. */
     met: (h: Host, again: boolean) => copy.turn(async () => {
-      const l = copy.of(h.key), on = sayOf(l.filter((k) => k.person))?.linked;
-      if (again ? on !== true : on === undefined && !l.some((k) => k.rec.data.linked === false)) await make(h, true);
+      const l = copy.of(h.key), its = l.filter((k) => k.person), on = sayOf(its)?.linked;
+      if (again ? on !== true || sayOf(l)?.linked !== true : on === undefined && !l.some((k) => k.rec.data.linked === false)) await make(h, true);
     }),
   };
 }

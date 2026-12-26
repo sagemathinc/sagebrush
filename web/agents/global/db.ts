@@ -25,11 +25,12 @@ export function browserDb(): Db & { get(ids: string[]): Promise<Row[]> } {
     load: () => use("readwrite", async (s) => {
       let id = (await req(s("meta").get("id"))) as string | undefined;
       if (!id) { id = `page-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`; await req(s("meta").put(id, "id")); }
-      return { id, rows: (await req(s("records").getAll())) as Row[] };
+      return { id, rows: (await req(s("records").getAll())) as Row[], back: (await req(s("meta").get("back"))) as number | undefined };
     }),
+    setBack: (ms) => use("readwrite", async (s) => { s("meta").put(ms, "back"); }),
     put: (rows) => use("readwrite", async (s) => { for (const r of rows) s("records").put(r); }),
     told: (next) => use(next === undefined ? "readonly" : "readwrite", async (s) => (next === undefined ? req(s("meta").get("told")) : req(s("meta").put(next, "told")))),
-    gone: () => use("readonly", async (s) => ((await req(s("meta").get("gone"))) as string[] | undefined) ?? []),
+    gone: () => use("readonly", async (s) => req(s("meta").get("gone"))),
     drop: (ids, gone) => use("readwrite", async (s) => { for (const id of ids) s("records").delete(id); s("meta").put(gone, "gone"); }),
     get: (ids) => use("readonly", async (s) => (await Promise.all(ids.map((id) => req(s("records").get(id))))).filter(Boolean) as Row[]),
   };

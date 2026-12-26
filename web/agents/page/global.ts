@@ -133,7 +133,19 @@ export function justPaired(h: HostRecord): void {
 }
 /** The person says whether a host works with their others. False: it couldn't be said (the copy here can't be opened, or not soon). */
 export async function sayTogether(h: HostRecord, on: boolean): Promise<boolean> {
-  try { const p = part ?? (await Promise.race([globalPart(), new Promise<null>((r) => setTimeout(r, 5000, null))])); await p!.together.say(h, on); return true; } catch { return false; }
+  try { await (await soon()).together.say(h, on); return true; } catch { return false; }
+}
+const within = <T>(p: Promise<T>) => Promise.race([p, new Promise<null>((r) => setTimeout(r, 5000, null))]);
+const soon = async () => part ?? (await within(globalPart()))!;
+/** The person forgets a host: it no longer works with their others, whoever said that it does. Told at once to every host
+ *  that's connected, that one too: it may be the only one this browser knows. False: others may still work with it. */
+export async function sayApart(h: HostRecord): Promise<boolean> {
+  try {
+    const p = await soon(), { rec } = await p.together.say(h, false);
+    const told = await within(Promise.all(p.carry.peers().map((x) => x.call("global.give", { records: [rec], ages: [0] }).then((a) => a.result?.took?.length > 0 || a.result?.had > 0, () => false))));
+    // (…or it goes to the others as they connect)
+    return !!told?.includes(true) || (ourHosts() ?? []).length > 1 || !p.together.others(h);
+  } catch { return false; }
 }
 /** Signed out, here or in another tab: nothing of it stays on the page (its database goes with the hosts'). */
 function forget(why = "signed out") {
