@@ -346,6 +346,13 @@ TABLE = {
     "AssociativeArray": (["sequences and sets"], "An empty associative array, whose indexes are in the structure or collection U; without U, in the structure of the first index."),
     "Keys": (["sequences and sets"], "The set of the indexes at which A has a value."),
     "Strings": (["strings and printing"], "The structure of the strings."),
+    "CartesianProduct": (["structures"], "The Cartesian product of A and B, as car< A, B >; also of the structures in a sequence or a tuple."),
+    "CartesianPower": (["structures"], "The Cartesian product of k copies of A."),
+    "NumberOfComponents": (["structures"], "The number of factors of a Cartesian product."),
+    "Component": (["structures"], "The i-th factor of a Cartesian product, as C[i]."),
+    "Rep": (["sets"], "An element of the set, sequence, product or finite field S, which is not empty."),
+    "Representative": (["sets"], "An element of S, as Rep."),
+    "Prune": (["sequences"], "S without its last element; also of a list, a tuple or a string."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1639,6 +1646,28 @@ false""",
 > Strings(); "a" in Strings();
 String structure
 true""",
+    "CartesianProduct": """\
+> CartesianProduct({1, 2}, {3, 4});
+Cartesian Product<{ 1, 2 }, { 3, 4 }>""",
+    "CartesianPower": """\
+> #CartesianPower({1, 2}, 3);
+8""",
+    "NumberOfComponents": """\
+> NumberOfComponents(CartesianPower(Integers(), 3));
+3""",
+    "Component": """\
+> Component(CartesianProduct({1, 2}, {3, 4}), 2);
+{ 3, 4 }""",
+    "Rep": """\
+> Rep({3, 1, 2});
+1""",
+    "Representative": """\
+> Representative({4..9});
+4""",
+    "Prune": """\
+> Prune([1, 2, 3]); Prune("abc");
+[ 1, 2 ]
+ab""",
 }
 
 
@@ -1824,7 +1853,11 @@ FORMS = {n: form for form, names in {
     "(S [, k])": "Permutations",
     "(S [, D])": "Split",
     "(S, n, k)": "Substring",
-    "(S)": "StringToCode",
+    "(S)": "StringToCode Rep Representative Prune",
+    "(A, B)": "KroneckerProduct TensorProduct DiagonalJoin CartesianProduct",
+    "(A, k)": "CartesianPower",
+    "(C)": "NumberOfComponents",
+    "(C, i)": "Component",
     "([t])": "Realtime Cputime",
     "(v, w)": "InnerProduct",
     "(A)": "Keys Rows RowSequence IsInvertible IsSingular IsDiagonal IsScalar IsIdentity IsUpperTriangular IsLowerTriangular NumberOfNonZeroEntries",
@@ -1833,7 +1866,6 @@ FORMS = {n: form for form, names in {
     "(A, c, i)": "MultiplyRow MultiplyColumn",
     "(A, i)": "RemoveRow",
     "(A, j)": "RemoveColumn",
-    "(A, B)": "KroneckerProduct TensorProduct DiagonalJoin",
 }.items() for n in names.split()}
 
 

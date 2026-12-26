@@ -614,5 +614,77 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "CartesianProduct",
+    "kind": "function",
+    "signature": "(<Str> A, <Str> B) -> SetCart",
+    "summary": "The Cartesian product of A and B, as car< A, B >; also of the structures in a sequence or a tuple.",
+    "examples": [
+      {
+        "code": "CartesianProduct({1, 2}, {3, 4});",
+        "expected": "Cartesian Product<{ 1, 2 }, { 3, 4 }>\n"
+      }
+    ],
+    "differs": [],
+    "status": "done",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "CartesianPower",
+    "kind": "function",
+    "signature": "(<Str> A, <RngIntElt> k) -> SetCart",
+    "summary": "The Cartesian product of k copies of A.",
+    "examples": [
+      {
+        "code": "#CartesianPower({1, 2}, 3);",
+        "expected": "8\n"
+      }
+    ],
+    "differs": [],
+    "status": "done",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "NumberOfComponents",
+    "kind": "function",
+    "signature": "(<SetCart> C) -> RngIntElt",
+    "summary": "The number of factors of a Cartesian product.",
+    "examples": [
+      {
+        "code": "NumberOfComponents(CartesianPower(Integers(), 3));",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [],
+    "status": "done",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Component",
+    "kind": "function",
+    "signature": "(<SetCart> C, <RngIntElt> i) -> Str",
+    "summary": "The i-th factor of a Cartesian product, as C[i].",
+    "examples": [
+      {
+        "code": "Component(CartesianProduct({1, 2}, {3, 4}), 2);",
+        "expected": "{ 3, 4 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "done",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
   }
 ]

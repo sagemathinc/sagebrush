@@ -78,5 +78,41 @@
     "tags": [
       "sequences and sets"
     ]
+  },
+  {
+    "name": "Rep",
+    "kind": "function",
+    "signature": "(<Any> S) -> Elt",
+    "summary": "An element of the set, sequence, product or finite field S, which is not empty.",
+    "examples": [
+      {
+        "code": "Rep({3, 1, 2});",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [],
+    "status": "done",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "Representative",
+    "kind": "function",
+    "signature": "(<Any> S) -> Elt",
+    "summary": "An element of S, as Rep.",
+    "examples": [
+      {
+        "code": "Representative({4..9});",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [],
+    "status": "done",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sets"
+    ]
   }
 ]

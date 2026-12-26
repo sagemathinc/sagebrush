@@ -435,5 +435,23 @@
     "tags": [
       "sequences and sets"
     ]
+  },
+  {
+    "name": "Prune",
+    "kind": "function",
+    "signature": "(<SeqEnum> S) -> SeqEnum",
+    "summary": "S without its last element; also of a list, a tuple or a string.",
+    "examples": [
+      {
+        "code": "Prune([1, 2, 3]); Prune(\"abc\");",
+        "expected": "[ 1, 2 ]\nab\n"
+      }
+    ],
+    "differs": [],
+    "status": "done",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences"
+    ]
   }
 ]

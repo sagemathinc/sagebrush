@@ -1,0 +1,428 @@
+true
+false
+
+>> <1,2,3> in C;
+           ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> 5 in C;
+     ^
+Runtime error in 'in': Bad argument types
+
+FldRatElt
+2
+<2, 2>
+
+>> x[1] := 1/2;
+    ^
+Runtime error in :=: New component not in cartesian product
+true
+false
+<1, 3>
+
+>> C!<3,1>;
+    ^
+Runtime error in '!': Illegal coercion
+false
+Cartesian Product<Integer Ring>
+<3>
+
+>> #C;
+   ^
+Runtime error in '#': Component 1 is not known to be finite
+
+
+>> #C;
+   ^
+Runtime error in '#': Component 1 is not known to be finite
+
+
+>> [x : x in C];
+        ^
+Runtime error in for: Iteration is not possible over this object
+Cartesian Product<>
+1
+Cartesian Product<Integer Ring, Rational Field>
+true
+false
+false
+Cartesian Product<{ 1, 2 }, { 3 }>
+2
+SetCart
+Cartesian Product<Integer Ring, Rational Field>
+
+>> C := CartesianProduct([* Integers(), GF(3) *]);
+                        ^
+Runtime error in 'CartesianProduct': Bad argument types
+Argument types given: List
+
+Cartesian Product<Integer Ring, Rational Field>
+8
+[ <0, 0, 0>, <0, 0, 1>, <0, 1, 0>, <0, 1, 1>, <1, 0, 0>, <1, 0, 1>, <1, 1, 0>, 
+<1, 1, 1> ]
+true
+
+>> C := CartesianPower({1,2},-1);
+                      ^
+Runtime error in 'CartesianPower': Argument 2 (-1) should be >= 0
+
+
+>> C := CartesianPower(5,2);
+                      ^
+Runtime error in 'CartesianPower': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> C := CartesianProduct(5,2);
+                        ^
+Runtime error in 'CartesianProduct': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+[ <1, 3>, <2, 4> ]
+{ <1, 3> }
+
+>> [ C | <5,3> ];
+   ^
+Runtime error in [ ... ]: Coerce failed for sequence element
+
+[ <1, 2> ]
+Cartesian Product<Integer Ring, Rational Field>
+true
+Cartesian Product<Integer Ring, Rational Field>
+FldRatElt
+false
+8
+1048576
+1000000000000000000000000000000
+6
+4
+
+>> f(<4,4>);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+<2, 3>
+Mapping from: SetCart: C to SetCart: C given by a rule [no inverse]
+true
+Cartesian Product<Cartesian Product<Integer Ring, Integer Ring>, Integer Ring>
+<<1, 2>, 3>
+Cartesian Product<Integer Ring, Integer Ring>
+Cartesian Product<Integer Ring, Integer Ring>
+Cartesian Product<Integer Ring, Rational Field, String structure>
+Tup
+2
+Cartesian Product<String structure, Integer Ring>
+<"a", 1>
+true
+
+>> <1,1> in C;
+         ^
+Runtime error in 'in': Arguments have no covering structure
+
+Cartesian Product<[ 1, 2 ], { 3 }>
+2
+[ <1, 3>, <2, 3> ]
+Cartesian Product<{@ 1, 2 @}, { 3 }>
+2
+[ <1, 3>, <2, 3> ]
+Cartesian Product<{ 1 .. 2 }, { 3 .. 4 }>
+[ <1, 1>, <1, 2>, <2, 1>, <2, 2> ]
+4
+Cartesian Product<{}, { 1 }>
+0
+
+>> IsEmpty(C);
+          ^
+Runtime error in 'IsEmpty': Bad argument types
+Argument types given: SetCart
+
+
+>> C subset C;
+     ^
+Runtime error in 'subset': Bad argument types
+Argument types given: SetCart, SetCart
+
+
+>> car<{1},{3}> subset C;
+                ^
+Runtime error in 'subset': Bad argument types
+Argument types given: SetCart, SetCart
+
+
+>> C meet C;
+     ^
+Runtime error in 'meet': Bad argument types
+Argument types given: SetCart, SetCart
+
+
+>> C!1;
+    ^
+Runtime error in '!': Illegal coercion
+LHS: SetCart
+RHS: RngIntElt
+
+>> C!<1/2,2>;
+    ^
+Runtime error in '!': Illegal coercion
+LHS: SetCart
+RHS: <>
+<1, 2, 3>
+<1, 2, 3>
+<1>
+
+>> Append(C,Integers());
+         ^
+Runtime error in 'Append': Bad argument types
+Argument types given: SetCart, RngInt
+
+
+>> {1,2} cat {3};
+         ^
+Runtime error in 'cat': Bad argument types
+Argument types given: SetEnum[RngIntElt], SetEnum[RngIntElt]
+
+5
+5
+1
+1
+1
+0
+
+>> Rep({});
+      ^
+Runtime error in 'Rep': Argument 1 is not non-empty
+
+
+>> Rep([Integers()|]);
+      ^
+Runtime error in 'Rep': Argument 1 is not non-empty
+
+
+>> Rep(5);
+      ^
+Runtime error in 'Rep': Bad argument types
+Argument types given: RngIntElt
+
+[ 1, 2 ]
+[]
+[ 1 .. 3 ]
+[]
+[ 1 ]
+[* 1 *]
+ab
+<1, 2>
+
+>> Prune([]);
+        ^
+Runtime error in 'Prune': Sequence argument 1 must be non-empty
+
+
+>> Prune(<>);
+        ^
+Runtime error in 'Prune': Length of argument 1 must be greater than 0
+
+
+
+>> Prune([**]);
+        ^
+Runtime error in 'Prune': Argument 1 is not non-empty
+
+
+>> Prune({1});
+        ^
+Runtime error in 'Prune': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+[ 1, 2, 7 ]
+[ 1 .. 2 ]
+[
+    [ 1 ],
+    [ 2 ]
+]
+[
+    [ 5 ]
+]
+Rational Field
+
+>> C!1;
+    ^
+Runtime error in '!': Illegal coercion
+LHS: SetCart
+RHS: RngIntElt
+
+>> C!<1,2,3>;
+    ^
+Runtime error in '!': Illegal coercion
+LHS: SetCart
+RHS: <>
+
+>> C!"a";
+    ^
+Runtime error in '!': Illegal coercion
+LHS: SetCart
+RHS: MonStgElt
+
+>> D!<1,3>;
+    ^
+Runtime error in '!': Illegal coercion
+
+>> D!<1,2,3>;
+    ^
+Runtime error in '!': Illegal coercion
+LHS: SetCart
+RHS: <>
+
+>> D!1;
+    ^
+Runtime error in '!': Illegal coercion
+LHS: SetCart
+RHS: RngIntElt
+
+>> IsEmpty(C);
+          ^
+Runtime error in 'IsEmpty': Bad argument types
+Argument types given: SetCart
+
+
+>> Append(C,Integers());
+         ^
+Runtime error in 'Append': Bad argument types
+Argument types given: SetCart, RngInt
+
+
+>> C[3];
+    ^
+Runtime error in '[]': Index 1 (3) should be in the range [1 .. 2]
+
+
+>> Component(C,0);
+            ^
+Runtime error in 'Component': Index 1 (0) should be in the range [1 .. 2]
+
+
+>> Component(C,5);
+            ^
+Runtime error in 'Component': Index 1 (5) should be in the range [1 .. 2]
+
+
+>> C[0];
+    ^
+Runtime error in '[]': Index 1 (0) should be in the range [1 .. 2]
+
+
+>> car<5,Integers()>;
+      ^
+Runtime error in car< ... >: Argument 1 is not a structure
+
+
+>> car<Integers(),"a">;
+      ^
+Runtime error in car< ... >: Argument 2 is not a structure
+
+Cartesian Product<Symmetric group acting on a set of cardinality 3
+Order = 6 = 2 * 3, Integer Ring>
+<(1, 2), 4>
+12
+Cartesian Product<Full Vector space of degree 2 over Rational Field, Integer 
+Ring>
+<(1 2), 3>
+Cartesian Product<Univariate Polynomial Ring in x over Rational Field, Integer 
+Ring>
+<x, 3>
+<1, 3>
+true
+true
+Cartesian Product<Finite field of size 2^2, Integer Ring>
+<1, 3>
+8
+Cartesian Product<Real field of precision 30, Integer Ring>
+<1.00000000000000000000000000000, 3>
+true
+<7, 3>
+<7, 3>
+<7, 3>
+[ <1, 1>, <1, 2>, <2, 1>, <2, 2> ]
+true
+true
+<1, 1>
+2
+true
+false
+[ <<1, 2>, 5>, <<3, 4>, 5> ]
+2
+true
+false
+[ 1, 2, 3 ]
+{ 2, 3, 4, 5, 6 }
+465
+true
+false
+false
+false
+
+>> C eq 5;
+     ^
+Runtime error in 'eq': Bad argument types
+Argument types given: SetCart, RngIntElt
+
+{ <1, 2> }
+[ <5, 5>, <2, 1/2> ]
+1/2
+
+>> Include(~T,<1/2,1>);
+          ^
+Runtime error in 'Include': Cannot lift element into sequence
+
+<1, 3> <1, 3>
+<1, 3> <2, 3>
+<2, 3> <1, 3>
+<2, 3> <2, 3>
+2
+4
+
+>> NumberOfComponents(<1,2>);
+                     ^
+Runtime error in 'NumberOfComponents': Bad argument types
+Argument types given: Tup
+
+
+>> CartesianProduct({1},{2},{3});
+                   ^
+Runtime error in 'CartesianProduct': Bad argument types
+Argument types given: SetEnum[RngIntElt], SetEnum[RngIntElt], SetEnum[RngIntElt]
+
+
+>> CartesianProduct([]);
+                   ^
+Runtime error in 'CartesianProduct': Sequence must contain structures only
+
+Cartesian Product<>
+Cartesian Product<[ 1, 2 ], [ 1, 2 ]>
+1
+0
+924
+1000000000000000
+true
+false
+<1, 1, 1>
+true
+<1, 1, 5>
+
+>> C![1,2];
+    ^
+Runtime error in '!': Illegal coercion
+LHS: SetCart
+RHS: [RngIntElt]
+
+>> <1,1> in C;
+         ^
+Runtime error in 'in': Arguments have no covering structure
+
+6
+[ <0, 0>, <0, 1>, <0, 2>, <1, 0>, <1, 1>, <1, 2> ]
+<1, 2>
+6
+6
+true
+6

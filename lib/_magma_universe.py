@@ -913,6 +913,14 @@ def in_product(x, P):
     inside, budget = True, [_m._ffsub.WORK]
     for R, v in zip(P.rings, x):
         one = _MPairUniverse((R,))
+        if isinstance(v, str) != (type(R).__name__ == "_MStrings") and not isinstance(R, (MSeq, MSet, MRange)):
+            raise apart
+        if isinstance(R, (MSeq, MSet, MRange, _MPairUniverse)):
+            try:
+                inside = _m._in(v, R) and inside
+            except MagmaError as e:
+                raise e if "not supported yet" in str(e) else apart
+            continue
         if isinstance(R, _m._MModSpace) and not isinstance(v, _smat.Matrix) or isinstance(v, _m._MModMat) and not isinstance(R, _m._MATRIX_SPACES):
             raise apart
         if ring_element(v) or isinstance(v, _MFFPoly):

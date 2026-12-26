@@ -958,9 +958,8 @@ def _product_ring(R, S, pos):
 
 
 class _MPairUniverse:
-    """A tuple's product of parents, including R x Z for roots and factors."""
-
-    _magma_nowrap = True
+    """A Cartesian product: a tuple's product of parents (R x Z for roots and factors too), or one of sets and
+    structures that car< > makes (lib/_magma_cartesian.py)."""
 
     def __init__(self, rings):
         self.rings = rings
@@ -991,8 +990,19 @@ class _MPairUniverse:
             budget = []
         out = []
         for R, v in zip(self.rings, x):
+            if isinstance(R, (MSet, MSeq, MRange, _MPairUniverse)):
+                y = R.coerce(v, budget) if isinstance(R, _MPairUniverse) else _member_of(R, v)
+                if y is _NOCOERCE:
+                    return y
+                out.append(y)
+                continue
             if isinstance(v, (MSeq, MRange, MSet, MTuple)):
                 return _NOCOERCE
+            if isinstance(v, str) or type(R).__name__ == "_MStrings":
+                if not isinstance(v, str) or type(R).__name__ != "_MStrings":
+                    return _NOCOERCE
+                out.append(v)
+                continue
             if isinstance(R, _MModSpace) or not _num(v) and (_is_poly(v) or isinstance(v, _MResElt)):
                 v = _more().part_into(R, v)
             y = v if v is _NOCOERCE else _ff_into(R, v, budget) if isinstance(R, _MFinField) else v if isinstance(R, _MModSpace) else _coerce_struct(v, R)
@@ -1006,9 +1016,17 @@ class _MPairUniverse:
     def _magma_contains(self, x):
         return _more().in_product(x, self)
 
+    def _magma_card(self):
+        return _cartesian().card(self)
+
+    def __iter__(self):
+        return _cartesian().elements(self)
+
     def _magma_coerce(self, x, budget=None):
         y = self.coerce(x, budget)
         if y is _NOCOERCE:
+            if budget is None:
+                raise _cartesian().refused(self, x)
             raise MagmaError("Illegal coercion", "'!'", True)
         return y
 
@@ -3004,6 +3022,10 @@ def _iter(s, line=None, col=None):
         # (an element (a number, a polynomial, a finite field's or a residue ring's), an infinite structure, a map or a
         # function: Magma's words, as Magma 2.18-5 says them)
         raise MagmaError("Iteration is not possible over this object", "for", line is None, None if line is None else (line, col))
+    if isinstance(s, _MPairUniverse):
+        for R in s.rings:
+            if not isinstance(R, (MSeq, MRange, MSet)):
+                _iter(R, line, col)  # (each part iterates, or the error is here)
     if hasattr(s, "__iter__"):
         return iter(s)
     # (a group and other structures Magma enumerates, in an order not modelled)
@@ -3402,6 +3424,10 @@ def _index(s, i, pos=None):
     for a sequence, a string or an indexed set; never a tuple (s[i, j] is
     _index_multi's)."""
     bad = lambda: MagmaError("Bad argument types", "'[]'", True, pos)
+    if isinstance(s, _MPairUniverse):
+        if not _int(i):
+            raise bad()
+        return _cartesian().part(s, i, "'[]'", pos)
     if isinstance(s, (MSeq, MRange, MTuple, list)):
         if isinstance(i, (MSeq, MRange)):
             # S[[i, j, ...]], S[a..b]: a sequence (not of a tuple); an
@@ -4171,7 +4197,7 @@ def _map_argument(x, space, role, where):
         y = _map_takes(x, space)
         if y is not _NOCOERCE:
             return y
-    raise MagmaError("Element is not in the %s of the map" % role, where)
+    raise MagmaError("Element is not in the %s of the map" % role, where, True, _CALLPOS[-1][0] if _CALLPOS else None)
 
 
 def _map_takes(x, space):
@@ -9275,6 +9301,8 @@ def Parent(x):
         return x.parent()
     if isinstance(x, str) and not isinstance(x, _Cat):
         return Strings()
+    if type(x) is MTuple:
+        return _MPairUniverse(tuple(Parent(v) for v in x))
     raise MagmaError("Parent: unknown structure")
 
 
@@ -9285,7 +9313,7 @@ class _Cat(str):
 
 # Categories bound as names (RngIntElt, SeqEnum, ...), for Type(x) eq
 # RngIntElt and record formats such as recformat< n : RngIntElt >.
-_CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntEltFact SetEnum SetIndx GSetIndx SetMulti Tup "
+_CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntEltFact SetEnum SetIndx GSetIndx SetMulti SetCart Tup "
                "List Rec RecFrmt RngUPolElt RngUPol RngMPolElt RngMPol RngInt FldRat Map FldFin FldFinElt "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
@@ -9297,6 +9325,8 @@ for _c in _CATEGORIES:
 
 
 def _type_name(x):
+    if isinstance(x, _MPairUniverse):
+        return "SetCart"
     if isinstance(x, MModSym):
         return "ModSym"
     if isinstance(x, _Cat):
@@ -9665,7 +9695,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "GrpPermElt": "", "GrpPerm": "Str",
     "CrvEll": "CrvPln Crv Sch Str", "CrvPln": "Crv Sch Str", "CrvHyp": "Crv Sch Str", "Crv": "Sch Str",
     "BoolElt": "", "MonStgElt": "", "Tup": "", "List": "", "Rec": "", "Cat": "", "RecFrmt": "",
-    "SeqEnum": "Str", "RngIntEltFact": "SeqEnum Str", "SetEnum": "Str", "SetIndx": "Str", "GSetIndx": "SetIndx Str", "SetMulti": "Str",
+    "SeqEnum": "Str", "RngIntEltFact": "SeqEnum Str", "SetEnum": "Str", "SetIndx": "Str", "GSetIndx": "SetIndx Str", "SetMulti": "Str", "SetCart": "Str",
     "Map": "Str",
     "RngInt": "Rng Str", "FldRat": "Fld Rng Str", "FldRe": "Fld Rng Str", "FldFin": "Fld Rng Str",
     "FldCyc": "FldAlg Fld Rng Str",
@@ -12615,7 +12645,7 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn "
     "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct "
-    "AssociativeArray Keys IsEmpty Universe Remove Exclude IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries "
+    "CartesianPower CartesianProduct Component NumberOfComponents Prune Rep Representative AssociativeArray Keys IsEmpty Universe Remove Exclude IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries "
     "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
@@ -14473,6 +14503,8 @@ def Append(s, x):
         t = _own(s)
         t.append(_own(x))
         return t
+    if isinstance(s, _MPairUniverse):
+        raise _bad_types("Append", (s, x))
     if type(s) is MTuple:
         # (a tuple stays a tuple, of the product with x's parent as one more factor: any value goes in, as Magma's)
         return MTuple(tuple(s) + (_own(x),))
@@ -14875,6 +14907,8 @@ def Position(s, x):
 
 
 def IsEmpty(s):
+    if isinstance(s, _MPairUniverse):
+        raise _bad_types("IsEmpty", (s,))
     return len(s) == 0
 
 
@@ -15072,6 +15106,9 @@ def _random_elt(s, random):
             return s.K(random.randrange(s.p))
         g = s.K.gen()
         return sum((s.K(random.randrange(s.p)) * g ** i for i in range(s.n)), s.K(0))
+    if isinstance(s, _MPairUniverse):
+        # (each part at random: the product is never listed)
+        return MTuple(_random_elt(R, random) for R in s.rings)
     if isinstance(s, MRange):
         n = s.size()
         if not n:
@@ -17446,6 +17483,44 @@ def DiagonalMatrix(R, Q=None):
     return _magma_matrix.DiagonalMatrix(R, Q)
 
 
+def _cartesian():
+    import _magma_cartesian
+    return _magma_cartesian
+
+
+def _car(parts, pos=None):
+    """car< A, B, ... >"""
+    return _cartesian().product(parts, "car< ... >", pos)
+
+
+def CartesianProduct(*args):
+    return _cartesian().CartesianProduct(*args)
+
+
+def CartesianPower(*args):
+    return _cartesian().CartesianPower(*args)
+
+
+def NumberOfComponents(*args):
+    return _cartesian().NumberOfComponents(*args)
+
+
+def Component(*args):
+    return _cartesian().Component(*args)
+
+
+def Rep(*args):
+    return _cartesian().Rep(*args)
+
+
+def Representative(*args):
+    return _cartesian().Rep(*args, name="Representative")
+
+
+def Prune(*args):
+    return _cartesian().Prune(*args)
+
+
 def _everyday(name):
     """The intrinsic `name` of lib/_magma_everyday.py, which is loaded at the first call of one of them."""
     def intrinsic(*args):
@@ -19490,7 +19565,7 @@ _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
-             "Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": {1}, "Remove": {1},
+             "Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": {1}, "Remove": {1}, "Prune": {0},
              "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
