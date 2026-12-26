@@ -143,7 +143,7 @@ processes go. A later `continue-on-error` step that relied on such a background 
 
 `build-all.sh` first isn't needed: each job builds what it needs, as in CI. The jobs, in the order they run, with
 their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.yml` now also has the Linux jobs
-`sprig`, `web-export`, `web-lookalike`, `web-sync-ops`, `web-runner-sync`, `web-hosts`, `web-artifacts`, `mpmath-suite`,
+`sprig`, `web-export`, `web-lookalike`, `web-sync-ops`, `web-runner-sync`, `web-hosts`, `web-artifacts`, `web-artifacts-hosts`, `mpmath-suite`,
 `engine-clippy`, `examples` and `examples-census`, which this table doesn't list yet):
 
 | job | what it runs | time |

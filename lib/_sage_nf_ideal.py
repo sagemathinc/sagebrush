@@ -1432,11 +1432,8 @@ class IdealFactorization(_FactorizationOrder, list):
         False
         sage: L.<b> = NumberField(polygen(QQ, 'x')^3 - 2); F, G = L.ideal(2).factor(), L.ideal(b).factor(); F == G
         False
-        sage: try:
-        ....:     F < G
-        ....: except NotImplementedError:
-        ....:     print("no answer")
-        no answer
+        sage: F < G, G < F
+        (False, True)
     """
     def value(self):
         """Multiply the prime ideal powers.

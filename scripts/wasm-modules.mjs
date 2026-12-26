@@ -16,13 +16,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"];
+export const MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-algos.wasm", "sagebrush-cloud-core.wasm"];
 export const BUILDERS = {
   "sagebrush-engine.wasm": "node scripts/build-engine.mjs",
   "sagebrush-raster.wasm": "node scripts/build-engine.mjs (or scripts/build-raster.mjs)",
   "sagebrush-mp.wasm": "node scripts/build-mp.mjs",
   "sagebrush-nd.wasm": "node scripts/build-engine.mjs (or scripts/build-nd.mjs)",
   "sagebrush-skltree.wasm": "node scripts/build-engine.mjs (or scripts/build-skltree.mjs)",
+  "sagebrush-algos.wasm": "node scripts/build-engine.mjs (or scripts/build-algos.mjs)",
   "sagebrush-cloud-core.wasm": "node scripts/build-engine.mjs (or scripts/build-cloud-core.mjs)",
 };
 const MAX_BYTES = 64 << 20; // no module comes near this; a pin above it is a mistake
@@ -49,6 +50,7 @@ export const SOURCE_PATHS = [
   "scripts/build-raster.mjs",
   "scripts/build-mp.mjs",
   "scripts/build-skltree.mjs",
+  "scripts/build-algos.mjs",
   "scripts/install-engine-wasm.mjs",
   "cloud-core", // the browser cloud core (sagebrush-cloud-core.wasm), with its rust-toolchain.toml
   "scripts/build-cloud-core.mjs",
