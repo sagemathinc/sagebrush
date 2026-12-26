@@ -4,7 +4,7 @@
 // (⋯) or the host can't; another place's runs in this browser (its own worker). Its file is read and written through
 // the place's LocationDoc (web/workspace/location-doc.ts): every save written on the version it started from; a change
 // made elsewhere meanwhile (an agent's write, another tab's) shown in place, cells matched by id so the others keep
-// their outputs, and merged by cell with what isn't saved here (notebook-merge.ts); where both changed one cell the
+// their outputs, and put together with what isn't saved here where that is plain (notebook-merge.ts); else the
 // pane's bar asks (Keep mine / Reload theirs), never a silent overwrite either way. On Close: saved, or what couldn't
 // be written kept as a copy beside it, or (neither) it stays, downloadable. Its outputs are another place's: drawn
 // isolated (the component's hostOutputs), never in this page's DOM.
@@ -62,6 +62,16 @@ export type PlaceNotebook = {
   download(): DownloadFile | null;
 };
 
+// (a save that was still on its way as this tab's page before went may land yet. It's noted by its mark as the page goes,
+//  for the next page alone: a file with just that text is no other's change)
+const LATE = "sb-nb-late";
+const late: string[] = (() => { try { const v = JSON.parse(sessionStorage.getItem(LATE) ?? "[]"); sessionStorage.removeItem(LATE); return Array.isArray(v) ? v : []; } catch { return []; } })();
+let leaving: Set<string> | null = null;
+function onItsWay(doc: LocationDoc) {
+  const x = leaving && doc.unanswered();
+  if (x) try { sessionStorage.setItem(LATE, JSON.stringify([...leaving!.add(textMark("", x.text))])); } catch {}
+}
+if (typeof addEventListener === "function") addEventListener("pageshow", () => { leaving = null; });
 /** How long its place is gone before a notebook takes no typing and says so. */
 const AWAY_MS = 4000;
 /** The notebook at `path` of `loc`, mounted into `box`. `state()`: the LocationDoc's state changed (the page paints its
@@ -232,6 +242,8 @@ export function mountPlaceNotebook(o: {
     } : undefined,
   });
   o.box.replaceChildren(chrome.top, art, chrome.warning);
+  const leave = () => { leaving ??= new Set(); onItsWay(doc); };
+  addEventListener("pagehide", leave);
   const watch = new MutationObserver(() => {
     const n = nbRoot.querySelectorAll(".cell.running, .cell.queued").length;
     const was = running;
@@ -245,6 +257,7 @@ export function mountPlaceNotebook(o: {
   const firstText = new Promise<string>((ok) => { first = ok; });
   const said = () => {
     const st = doc.state();
+    onItsWay(doc);
     // (not read yet: said, and opened when it can be (Try again, or the place back))
     if (first && (st.kind === "gone" || st.kind === "away")) { waiting = true; chrome.saved(""); chrome.warn(`Couldn't open it: ${st.why}`); o.state(); return; }
     if (st.kind === "conflict") chrome.saved("Not saved");
@@ -265,8 +278,8 @@ export function mountPlaceNotebook(o: {
     },
     state: said,
     typed,
-    // (changed there and here: merged by cell; asked only where both changed one)
-    merge: (base, mine, there) => (merged = comp && mod ? mergeNotebookText(mod, name, base, mine, there) : null),
+    // (changed there and here: put together where that is plain, else asked)
+    merge: (base, mine, there) => (merged = comp && mod ? mergeNotebookText(mod, name, base, mine, there, late.includes(textMark("", there))) : null),
   });
   if (o.kept) { void doc.restore(o.kept.text, o.kept.base, o.kept.sent ?? null); const f = first! as (t: string) => void; first = null; f(doc.text()); }
 
@@ -527,6 +540,7 @@ export function mountPlaceNotebook(o: {
     alive = false;
     ask?.close();
     watch.disconnect();
+    removeEventListener("pagehide", leave);
     chrome.dispose();
     doc.dispose();
     offWay(); clearTimeout(gone);
