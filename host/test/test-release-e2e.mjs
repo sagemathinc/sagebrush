@@ -123,6 +123,11 @@ if (process.platform === "linux") {
   const before = readFileSync(unit, "utf8");
   r = await exec(v1, ["install", "--no-start", "--dir", dirJ]);
   ok(r.code !== 0 && /is the host in/.test(r.out) && readFileSync(unit, "utf8") === before && !existsSync(dirJ), "install over another host's unit (the same name): refused, nothing changed", r.out);
+  // (which channel it follows is news only where a host was on another before)
+  const chan = (c) => exec(v1, ["install", "--no-start", "--dir", join(home, "instC"), "--name", "chan", "--update-url", `https://releases.example/${c}`, "--channel", c]);
+  r = await chan("stable");
+  const r2 = await chan("dev");
+  ok(r.code === 0 && /the stable channel/.test(r.out) && !/from now on/.test(r.out) && r2.code === 0 && /follows the dev channel from now on \(it was stable\)/.test(r2.out), "a first install from stable doesn't say it was on another channel; one for the other channel after it does", [r.out, r2.out]);
   // (a config.json that isn't one, or one a newer host wrote: refused, left as it is)
   const dirK = join(home, "inst3");
   mkdirSync(dirK, { recursive: true });
