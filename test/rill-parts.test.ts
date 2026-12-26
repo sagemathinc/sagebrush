@@ -203,6 +203,10 @@ const EMPTY: [string, string][] = [
   ["clamp(cat(\"no\"), lo = , 2, 3, 4, 5)", "Error in clamp(cat(\"no\"), lo = , 2, 3, 4, 5) : unused arguments (4, 5)\n"],
   // (a function that is given its empty arguments gets no second one for the same formal)
   ["holes(x = , 1 + 1, 2); holes(1, , 3); holes(x = )", "[1] \"holes\"           \"x=promise 1 + 1\" \"=promise 2\"     \n[1] \"holes\"       \"x=promise 1\" \"=empty\"      \"=promise 3\" \n[1] \"holes\"   \"x=empty\"\n"],
+  // (a formal that has a value gets no second one)
+  ["clamp(1:5, lo = 2, hi = , 3)", "[1] 2 2 3 3 3\n"],
+  // (one formal is empty once, however often it was written)
+  ["holes(, x = , 1)", "[1] \"holes\"      \"x=empty\"    \"=promise 1\"\n"],
 ];
 
 test("an empty argument with a name leaves its place to the next value without one", { timeout: 240000 }, () => {
@@ -262,6 +266,12 @@ const EXITS: [string, string][] = [
   ["g <- function(x) { on.exit(for (j in 1:3) { if (j == 2) break; cat(\"j\", j, \"\\n\") }); x }; for (i in 1:2) asked(g(next)); i", "j 1 \nj 1 \n[1] 2\n"],
   ["g <- function(k) { on.exit(cat(\"g\", k, \"\\n\")); if (k > 0) asked(return(g(k - 1))); \"deep\" }; g(2)", "g 0 \ng 1 \ng 2 \n[1] \"deep\"\n"],
   ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; for (i in 1:2) rep(g(next), 2); f <- function() { mean(g(return(3))); 4 }; f()", "g\ng\ng\n[1] 3\n"],
+  // (what one of its expressions does, an error or return(), doesn't keep the later ones from running)
+  ["g <- function(x) { on.exit(stop(\"late\")); on.exit(cat(\"second\\n\"), add = TRUE); x }; tryCatch(g(1), error = function(e) cat(\"caught\", conditionMessage(e), \"\\n\"))", "second\ncaught late \n"],
+  ["g <- function(x) { on.exit(return(\"R\")); on.exit(cat(\"second\\n\"), add = TRUE); x }; g(1)", "second\n[1] \"R\"\n"],
+  ["g <- function(x) { on.exit(return(\"R\")); on.exit(cat(\"second\\n\"), add = TRUE); x }; for (i in 1:2) print(asked(g(next))); i", "second\n[1] \"R\"\nsecond\n[1] \"R\"\n[1] 2\n"],
+  ["g <- function(x) { on.exit(stop(\"late\")); on.exit(cat(\"second\\n\"), add = TRUE); x }; f <- function() for (i in 1:2) asked(g(next)); tryCatch(f(), error = function(e) cat(\"caught\", conditionMessage(e), \"\\n\"))", "second\ncaught late \n"],
+  ["g <- function(x) { on.exit(return(\"R\")); on.exit(cat(\"second\\n\"), add = TRUE); on.exit(cat(\"third\\n\"), add = TRUE); x }; f <- function() { v <- asked(g(return(\"out\"))); print(v); 8 }; f()", "second\nthird\n[1] \"R\"\n[1] 8\n"],
 ];
 
 test("on.exit() runs when a jump leaves through an argument of a part", { timeout: 240000 }, () => {
@@ -291,6 +301,59 @@ test("an empty argument keeps its mark through `...` and to a method", { timeout
   beside((run) => {
     const got = outputs(run, EMPTIES.map(([src]) => src));
     for (const [i, [src, want]] of EMPTIES.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// The usual generic, (x, ...), whose methods have formals of their own: money (x), coin (x, beta, alpha, ...), both (x, i, j),
+// rest (x, need, ...).  lets() asks for the method itself, by promises; gives() is dispatched by the evaluator.  (R 4.5.3, the
+// same functions written in R)
+// What the method doesn't take is named as it arrived, one by one, also what came through one `...` or two
+const ARRIVED: [string, string][] = [
+  ["f <- function(...) lets(...); f(money(1), 3)", "Error in lets.money(...) : unused argument (3)\nCalls: f -> lets\n"],
+  ["f <- function(...) lets(...); tryCatch(f(money(1), 3), error = function(e) cat(conditionMessage(e), \"\\n\"))", "unused argument (3) \n"],
+  ["f <- function(...) lets(...); f(coin(1), b = 2, be = 3)", "Error in lets.coin(...) : \n  formal argument \"beta\" matched by multiple actual arguments\nCalls: f -> lets\n"],
+  ["f <- function(...) lets(..., 5); f(money(1), 3)", "Error in lets.money(..., 5) : unused arguments (3, 5)\nCalls: f -> lets\n"],
+  ["f <- function(x, ...) lets(x, ...); f(money(1), 3, 4)", "Error in lets.money(x, ...) : unused arguments (3, 4)\nCalls: f -> lets\n"],
+  ["f <- function(a, ...) lets(..., a, ...); f(5, money(1), 3)", "Error in lets.money(..., a, ...) : unused arguments (3, a, 1, 3)\nCalls: f -> lets\n"],
+  ["f <- function(a, ...) lets(a, ..., z = 6, ...); f(money(1), q = 3)", "Error in lets.money(a, ..., z = 6, ...) : \n  unused arguments (q = 3, z = 6, q = 3)\nCalls: f -> lets\n"],
+  ["g <- function(...) lets(...); f <- function(...) g(..., k = 2); f(zz = NA, x = both(1), 4, j = 5, 6, 7)", "Error in lets.both(...) : unused arguments (zz = NA, 6, 7, k = 2)\nCalls: f -> g -> lets\n"],
+  ["f <- function(...) lets(...); f(both(1), i = , 2, 3, 4)", "Error in lets.both(...) : unused argument (4)\nCalls: f -> lets\n"],
+  ["f <- function(...) gives(...); f(money(1), 3); f(money(1), 3, 4)", "Error in gives.money(...) : unused argument (3)\nCalls: f -> gives\n"],
+  ["f <- function(a, ...) gives(a, ..., z = 6, ...); f(money(1), q = 1 + 2)", "Error in gives.money(a, ..., z = 6, ...) : \n  unused arguments (q = 3, z = 6, q = 3)\nCalls: f -> gives\n"],
+  ["sends(money(1), 2, 3, 4, zz = 5); lets(coin(1), 2, 3, 4, zz = 1 + 4)", "[1] \"money\"   \"beta=1\"  \"x=2\"     \"alpha=3\" \"=4\"      \"zz=5\"   \n[1] \"coin\"    \"x=1\"     \"beta=2\"  \"alpha=3\" \"=4\"      \"zz=5\"   \n"],
+];
+// An empty argument for the generic's `...` is still empty where the method has a formal for it, and an error only when its
+// value is asked for: by a `...` that is evaluated, or a formal the method needs
+const HOLLOW: [string, string][] = [
+  ["lets(coin(1), , 3); gives(coin(1), , 3); lets(coin(1), ); gives(coin(1), ); lets(coin(1), beta = , 3); gives(coin(1), beta = , 3)", "[1] \"coin\"    \"x=1\"     \"alpha=3\"\n[1] \"coin\"    \"x=1\"     \"alpha=3\"\n[1] \"coin\" \"x=1\" \n[1] \"coin\" \"x=1\" \n[1] \"coin\"   \"x=1\"    \"beta=3\"\n[1] \"coin\"   \"x=1\"    \"beta=3\"\n"],
+  ["f <- function(...) lets(...); f(coin(1), , 3); f <- function(...) gives(...); f(coin(1), , 3)", "[1] \"coin\"    \"x=1\"     \"alpha=3\"\n[1] \"coin\"    \"x=1\"     \"alpha=3\"\n"],
+  ["lets(both(1), , TRUE); gives(both(1), , TRUE); lets(both(1), 2, ); gives(both(1), 2, ); lets(both(1), i = , 2); gives(both(1), j = 3, )", "[1] \"both\"              \"x=promise both(1)\" \"j=promise TRUE\"   \n[1] \"both\"              \"x=promise both(1)\" \"j=promise TRUE\"   \n[1] \"both\"              \"x=promise both(1)\" \"i=promise 2\"      \n[1] \"both\"              \"x=promise both(1)\" \"i=promise 2\"      \n[1] \"both\"              \"x=promise both(1)\" \"i=promise 2\"      \n[1] \"both\"              \"x=promise both(1)\" \"j=promise 3\"      \n"],
+  ["lets(alpha = 2, , x = coin(1)); gives(alpha = 2, , x = coin(1)); f <- function(x, ...) gives(x, , ...); f(coin(1), 3)", "[1] \"coin\"    \"x=1\"     \"alpha=2\"\n[1] \"coin\"    \"x=1\"     \"alpha=2\"\n[1] \"coin\"    \"x=1\"     \"alpha=3\"\n"],
+  ["lets(coin(1), 2, 3, , 5)", "Error in lets(coin(1), 2, 3, , 5) : argument is missing, with no default\nCalls: lets -> lets.coin -> lets\n"],
+  ["gives(coin(1), 2, 3, , 5)", "Error in gives(coin(1), 2, 3, , 5) : argument is missing, with no default\nCalls: gives -> gives.coin -> gives\n"],
+  ["opens(both(1), 2, , 3)", "Error in opens(both(1), 2, , 3) : argument is missing, with no default\nCalls: opens -> opens.both -> opens\n"],
+  ["gives(1, cat(\"a\\n\"), , cat(\"b\\n\"))", "a\nError in gives(1, cat(\"a\\n\"), , cat(\"b\\n\")) : \n  argument is missing, with no default\n"],
+  ["lets(1, cat(\"a\\n\"), , cat(\"b\\n\"))", "a\nError in lets(1, cat(\"a\\n\"), , cat(\"b\\n\")) : \n  argument is missing, with no default\nCalls: lets -> lets\n"],
+  ["tryCatch(gives(1, , 3), error = function(e) cat(conditionMessage(e), \"\\n\"))", "argument is missing, with no default \n"],
+  ["gives(rest(1), , 3)", "Error in gives.rest(rest(1), , 3) : \n  argument \"need\" is missing, with no default\nCalls: gives -> gives.rest\n"],
+  ["lets(rest(1), )", "Error in lets.rest(rest(1), ) : \n  argument \"need\" is missing, with no default\nCalls: lets -> lets.rest\n"],
+  ["needs(money(1), )", "Error in needs.money(money(1), ) : \n  argument \"a\" is missing, with no default\nCalls: needs -> needs.money\n"],
+];
+// (a method that hands on what it changed: what is still its own, by its value, goes back to its place under the caller's
+// name, another value to the free place of its name, and what is new stays behind what it stood behind; not R's NextMethod())
+const MOVED: [string, string][] = [
+  ["trio(moved(1), q = 1, q = 2, r = 3)", "[1] \"rest\"   \"=1\"     \"q=1\"    \"q=2\"    \"zeta=9\" \"r=10\"  \n"],
+  ["trio(moved(1), al = 4, q = 1, q = 2)", "[1] \"rest\"   \"=1\"     \"al=4\"   \"q=1\"    \"zeta=9\" \"q=10\"  \n"],
+  ["trio(q = 1, moved(1), q = 2, q = 3)", "[1] \"rest\"   \"q=1\"    \"=1\"     \"q=2\"    \"zeta=9\" \"q=10\"  \n"],
+  ["trio(q = 1, q = 2, 5, x = moved(1), 6)", "[1] \"rest\"   \"q=1\"    \"zeta=9\" \"q=10\"   \"=5\"     \"x=1\"    \"=6\"    \n"],
+  ["trio(5, x = moved(1), 6, 7, 8)", "[1] \"rest\"   \"=5\"     \"x=1\"    \"=6\"     \"=7\"     \"zeta=9\" \"=10\"   \n"],
+];
+
+test("the methods of a generic (x, ...) match the arguments as they arrive, empty ones too", { timeout: 240000 }, () => {
+  beside((run) => {
+    const rows = [...ARRIVED, ...HOLLOW, ...MOVED];
+    const got = outputs(run, rows.map(([src]) => src));
+    for (const [i, [src, want]] of rows.entries()) assert.equal(got[i], want, src);
   });
 });
 

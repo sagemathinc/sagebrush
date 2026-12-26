@@ -46,6 +46,16 @@ JOINED = {
     "trio.rest": Function(Closure(DOTS)),
     "trio<-.money": Function(Closure("x", "beta", "alpha", "value")),
     "trio<-.coin": Function(Closure("x", "beta", "alpha", "value"), evaluated=False),
+    # (hands on what it changed: the arguments from the last to the first, another value for one, and one more)
+    "trio.moved": Function(Closure("x", "beta", "alpha", DOTS), evaluated=False),
+    # (the usual generic, (x, ...), whose methods have formals of their own: lets() asks for the method itself, gives() is
+    # dispatched by the evaluator)
+    "lets": Function(Closure("x", DOTS), evaluated=False),
+    "gives": Function(Closure("x", DOTS)),
+    **{name + ".money": Function(Closure("x")) for name in ("lets", "gives")},
+    **{name + ".coin": Function(Closure("x", "beta", "alpha", DOTS)) for name in ("lets", "gives")},
+    **{name + ".both": Function(Closure("x", "i", "j"), evaluated=False) for name in ("lets", "gives")},
+    **{name + ".rest": Function(Closure("x", "need", DOTS, required=("need",))) for name in ("lets", "gives")},
     # (what each kind of signature and of argument gives)
     "needs": Function(Closure("x", "a", required=("x",))),
     "@": Function(Closure("object", "name", required=("object", "name"))),
@@ -76,6 +86,7 @@ JOINED = {
     "coin": Function(Closure("x")),
     "both": Function(Closure("x")),
     "rest": Function(Closure("x")),
+    "moved": Function(Closure("x")),
     "plain": Function(Closure("x")),
 }
 
