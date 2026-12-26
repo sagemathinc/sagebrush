@@ -11,6 +11,7 @@ import { boardWaits } from "./first-paint";
 import { heldHere, threadHere, withGlobal } from "./global";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
+import { keepPlace } from "./read-place";
 import { md, typeset } from "./render";
 import { state } from "./session";
 import { sayTitle } from "./sidebar";
@@ -60,6 +61,7 @@ function address(push: boolean) {
 async function show(thread = "", push = true) {
   const was = boardPlace.on;
   boardPlace.on = true; at = thread; under = openArtifact; placeMoves();
+  keepPlace();
   document.body.classList.add("board-on");
   document.body.classList.remove("nav-open");
   drawRow();
