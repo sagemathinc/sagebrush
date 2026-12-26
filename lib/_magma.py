@@ -215,6 +215,8 @@ def _opts_ok(f, names, pos, nargs):
     """f, about to be called directly (a program's function by its name) with `nargs` arguments and the parameters
     `names` (Python's), inside an expression: _kw_check's checks, at the call's "(", before anything of the call is
     evaluated.  (A direct call, not through _call: a recursion takes no more stack than before.)"""
+    if getattr(f, "_mproc", False):
+        raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
     _kw_check(f, nargs, dict.fromkeys(names), pos, False)
     return f
 
@@ -839,6 +841,9 @@ class _CellCall:
         return repr(self.cell)
 
 
+_UNRESOLVED = "Illegal call of unresolved forward declared user program"
+
+
 class _Cell:
     """forward f: the cell a function made before f's definition reads f
     from when it is called.  Each execution of the forward statement makes
@@ -852,21 +857,30 @@ class _Cell:
     def get(self):
         """The function, from inside a function's body."""
         if self.value is None:
-            raise MagmaError("Illegal call of unresolved forward declared user program")
+            raise MagmaError(_UNRESOLVED)
         return self.value
 
     def set(self, f):
         self.value = f
 
+    def fill(self, v, pos=None):
+        """The value v of an assignment to the name, in the forward's scope: a program resolves it, anything else is
+        Magma's error, and the name stays unresolved."""
+        if self.value is None:
+            if not _user_fn(v):
+                raise MagmaError("Forward declared variable must be resolved to a user program", ":=", False, pos)
+            self.value = v
+        return v
+
     def __call__(self, *args, **kw):
         # called through the name (also from a function made in a later
         # input, which captured the cell as the name's value)
         if self.value is None:
-            raise MagmaError("Illegal call of unresolved forward declared user program", "procedure call")
+            raise MagmaError(_UNRESOLVED, "procedure call")
         return self.value(*args, **kw)
 
     def __repr__(self):
-        return "Unresolved forward declared user program %s" % self.name
+        return "Unresolved user program"
 
 
 def _define_top(g, name, f):
@@ -876,6 +890,12 @@ def _define_top(g, name, f):
     c = g.get(name)
     if isinstance(c, _Cell) and c.value is None:
         c.value = f
+
+
+def _fill_top(g, name, v, pos=None):
+    """The value v of a top-level assignment to a name declared by forward (in this input or an earlier one)."""
+    c = g.get(name)
+    return c.fill(v, pos) if isinstance(c, _Cell) else v
 
 
 # ------------------------------------------------------------------ collections
@@ -8211,7 +8231,7 @@ def _container(v):
 
 
 def _atomic(v):
-    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v):
+    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v) or type(v) is _Cell:
         return True
     if isinstance(v, _MNFElt) and v.parent()._quadratic:
         # (a quadratic field's, as Magma prints them: [ 1, K.1 ]; another
@@ -12584,6 +12604,9 @@ _CALL_POS_NAMES = frozenset((
 _CALLPOS = []
 
 
+_BARE = [False]  # (_call_bare is about to call _call: a procedure may be called)
+
+
 def _call(*args, **kw):
     """f(*args, **kw), made at (line, col), the "(" of the call in the
     source (two arguments, not a tuple: the translation of nested calls
@@ -12602,6 +12625,11 @@ def _call(*args, **kw):
         f, kw = f.f, {**f.kw, **kw}
     if kw:
         _kw_check(f, len(args), kw, pos, False)
+    bare, _BARE[0] = _BARE[0], False
+    if not bare and getattr(_program_of(f) if type(f) in (_Cell, _CellCall) else f, "_mproc", False):
+        raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
+    if type(f) is _Cell and f.value is None:
+        raise MagmaError(_UNRESOLVED, None, True, pos)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
@@ -12645,13 +12673,14 @@ def _call_bare(*args, **kw):
     "Runtime error in procedure call: Attempting to call something that is
     not callable" (inside anything else, no name)."""
     pos = (args[0], args[1])
+    _BARE[0] = True
     try:
         return _call(*args, **kw)
     except MagmaError as e:
         if e.pos == pos and e.where is None:
             if str(e).startswith("Bad argument types"):
                 e.where = "'@'"
-            elif str(e) == "Attempting to call something that is not callable" or str(e).startswith(_PARAM_ERRORS):
+            elif str(e) in ("Attempting to call something that is not callable", _UNRESOLVED) or str(e).startswith(_PARAM_ERRORS):
                 # (with no empty line after it, as Magma's; a parameter's or the arguments' count, _kw_check, too)
                 e.where, e.blank = "procedure call", False
         raise
