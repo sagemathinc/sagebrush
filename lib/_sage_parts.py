@@ -118,6 +118,8 @@ def constant_part(e, k):
         sage: from _sage_parts import constant_part  # sagebrush only
         sage: constant_part(log(1 + I*sqrt(2)), 0), constant_part(gamma(1 + I), 0)  # sagebrush only
         (log(sqrt(3)), 0.498015668118356)
+        sage: constant_part(exp(I*10^20*Ei(SR(2))), 0)  # sagebrush only
+        cos(100000000000000000000*Ei(2))
     """
     from _sage_expr import _deeper, _expr
     if hasattr(e._s, "atoms"):
@@ -136,6 +138,13 @@ def constant_part(e, k):
         # (its double can be anything: after 100 steps of v = 2*v^2 - 1 no digit is right)
         raise NotImplementedError("the real and imaginary parts of a constant nested this deeply are not available "
                                   "in sagebrush yet")
+    if box is None and _turns_often(e):
+        # (a double doesn't tell where in the last turn the angle ends: the formula itself, or a refusal)
+        _work[0] = _MAX_WORK
+        try:
+            return _parts(e, k)[k]
+        except _NoForm:
+            raise NotImplementedError("a part of a constant with so large an angle is not available in sagebrush yet") from None
     if box is None:
         try:
             c = complex(e)
@@ -162,6 +171,25 @@ def constant_part(e, k):
         c = complex(e)   # (its error)
         about = c.imag if k else c.real
     return _expr(about)
+
+
+def _turns_often(e):
+    """Whether e^z with an imaginary part of z over 2^20 is somewhere in the constant e."""
+    todo = [e]
+    while todo:
+        t = todo.pop()
+        tag = t._op()[0]
+        if not (tag in ("add", "mul", "pow") or tag.startswith("fun:")):
+            continue
+        ops = t.operands()
+        if tag == "pow" and ops[0]._s == "ce":
+            try:
+                if abs(complex(ops[1]).imag) > 2 ** 20:
+                    return True
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                pass
+        todo += ops
+    return False
 
 
 def _box(e, k):
@@ -279,8 +307,11 @@ def _real(e):
     b = _ball(e, 128)
     if b != "base":
         return b is not None and not any(m for m, _ in b[1])
-    if e._op()[0] in ("fun:erf", "fun:erfc"):
+    if e._op()[0] in ("fun:erf", "fun:erfc", "fun:Ei"):
+        # (Ei by its principal value at a negative number: DLMF 6.2.5)
         return _real(e.operands()[0])
+    if e._op()[0] in ("add", "mul") and all(map(_real, e.operands())):
+        return True
     # (with a function that has no enclosure: zeta(3), log(zeta(3)))
     return _is_real(e)
 
