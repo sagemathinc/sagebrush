@@ -848,7 +848,8 @@ try {
     await q.ev(`(window.asks = [], window.confirm = (t) => { asks.push(t); return false; }, true)`);
     await menu(q, "Sign out");
     await q.until(`asks.length > 0`, 30000);
-    const asks = await q.ev(`asks`);
+    const asks = await q.ev(`asks`), hook = `window.__sbAccountHooks.begun()`;
+    ok((await q.ev(hook)) === true && (await a.ev(hook)) === false, "the page itself knows that something begun in q may still finish, and nothing in a");
     ok(asks.length === 1 && /begun here, may still finish/.test(asks[0]) && q.loads === at, "q: signed out while the other browser is adding it: said that this may still finish, and asked first", asks);
     for (const P of [e, g, n, q]) a.errors.push(...P.errors);
   }

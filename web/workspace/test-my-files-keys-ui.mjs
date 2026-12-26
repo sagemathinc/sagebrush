@@ -55,14 +55,14 @@ try {
   const gone = () => P.until(`!dlg()`, 10000);
   const press = (l) => P.ev(`(press(${J(l)}), true)`);
 
-  // ---- Remove, while this browser hasn't looked whether a removal is unfinished; and with none
-  for (const [seal, warns] of [[{ left: 1, why: "unseen" }, true], [{ left: 0 }, false]]) {
+  // ---- Remove, while this browser hasn't looked whether a removal is unfinished; when looking failed; and with none
+  for (const [seal, warns, when] of [[{ left: 1, why: "unseen" }, true, ""], [{ left: 1, why: "failed" }, true, " (also when looking failed)"], [{ left: 0 }, false]]) {
     const before = await P.ev(`(async () => { window.seal = { left: 0 }; await keys.finish(); window.seal = ${J(seal)}; void ui.browsers(); return keys.unfinished; })()`);
     await has("There");
     await press("Remove There");
     await has("It can't open your files any more");
     const said = await P.ev(`dlg().innerText`);
-    ok(before === null && /may be the one that has to finish removing another/.test(said) === warns, warns ? "Remove looks first whether that browser may be the one that has to finish another removal, and says so" : "…and with none unfinished it says nothing of it", { before, said });
+    ok(before === null && /may be the one that has to finish removing another/.test(said) === warns, warns ? "Remove looks first whether that browser may be the one that has to finish another removal, and says so" + when : "…and with none unfinished it says nothing of it", { before, said });
     await press("Keep it");
     await has("These can open your files");
     await press("Close");
