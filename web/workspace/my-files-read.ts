@@ -5,9 +5,11 @@
 // - A file a pull brought was read from the volume.
 // - Of what was sent, each is looked up in the volume's present snapshot, read afresh by a repository of its own: its list
 //   of chunks against the bytes here (cloud-core.ts holds), so nothing is downloaded again.
-// - Kept between page loads as the generation everything was checked at, and what wasn't in it.
+// - Kept between page loads as the generation it was all looked at for, and what wasn't read back of it: at the end of each
+//   sync too, and once its pull is done, so that a pull's files count however soon the page is closed after it, and
+//   whatever comes of what was still to be sent.
 import type { CloudClient } from "./cloud-client";
-import type { Bytes, Repo } from "./cloud-core";
+import type { Bytes, Fetch, Repo } from "./cloud-core";
 import { sha256, volumeFetch, type BaseStore, type VolumeSync } from "./cloud-volume";
 import type { Copy } from "./my-files-ws";
 
@@ -17,14 +19,24 @@ export class ReadBack {
   /** what was read back, by path, as its SHA-256 */
   private readonly seen = new Map<string, string>();
   private running: Promise<void> | null = null;
+  /** the generation it was last kept at; null: there is more to keep */
+  private keptAt: number | null = null;
 
   constructor(private readonly o: { sync: VolumeSync; files: Copy; client: CloudClient; store: BaseStore | null; open(): Promise<Repo> }) { this.known(); }
   /** What this browser has read back so far, whichever tab did, as it's kept. */
-  private known() {
+  known() {
     const base = this.o.sync.agreed(), kept = this.kept();
     if (base && kept?.generation === base.generation) {
       const not = new Set(kept.not);
       for (const [p, sha] of Object.entries(base.files)) if (!not.has(p)) this.seen.set(p, sha);
+    }
+  }
+  /** Once what another tab kept just before it let go is seen here too: a page sees another's storage a moment late. Not
+   *  waited for longer than a second, for that tab may have been closed before it kept anything. */
+  async caughtUp(): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      if (this.kept()?.generation === this.o.sync.agreed()?.generation) return;
     }
   }
   // (beside the sync's own record, whose generation it names: another workspace's copy of the volume read back other files)
@@ -37,7 +49,18 @@ export class ReadBack {
   }
 
   /** A pull wrote these bytes of the volume's at `path`. */
-  async pulled(path: string, bytes: Bytes) { this.seen.set(path, await sha256(bytes)); }
+  async pulled(path: string, bytes: Bytes) { this.seen.set(path, await sha256(bytes)); this.keptAt = null; }
+
+  /** Kept for the next page as it is now. */
+  keep() {
+    if (this.seen.size && this.o.sync.agreed()?.generation !== this.keptAt) this.save();
+  }
+  private save() {
+    const base = this.o.sync.agreed();
+    if (!base) return;
+    const kept: Kept = { generation: base.generation, not: Object.entries(base.files).filter(([p, sha]) => this.seen.get(p) !== sha).map(([p]) => p) };
+    try { this.o.store?.set(this.key(), JSON.stringify(kept)); this.keptAt = base.generation; } catch {} // (not kept: read back again by the next page)
+  }
 
   /** The files here that are in the volume: path -> SHA-256, as this browser and the volume agreed on. */
   files(): Map<string, string> {
@@ -57,7 +80,7 @@ export class ReadBack {
       const head = await client.head(sync.vid);
       if (!head.snapshot) return;
       const repo = await open(), read = volumeFetch(client, sync.vid), got = new Map<string, Bytes>();
-      const fetch = async (key: string) => { const b = got.get(key) ?? (await read(key)); got.set(key, b); return b.slice(); };
+      const fetch: Fetch = async (key, range) => { if (range) return read(key, range); const b = got.get(key) ?? (await read(key)); got.set(key, b); return b.slice(); };
       await repo.loadIndex(head.index, fetch);
       const snap = await repo.snapshot(head.snapshot, fetch);
       for (const [p, sha] of todo) {
@@ -68,12 +91,12 @@ export class ReadBack {
         if (there) this.seen.set(p, sha);
       }
     }
-    const kept: Kept = { generation: base.generation, not: Object.entries(base.files).filter(([p, sha]) => this.seen.get(p) !== sha).map(([p]) => p) };
-    try { this.o.store?.set(this.key(), JSON.stringify(kept)); } catch {} // (not kept: read back again by the next page)
+    this.save();
   }
 
   forget() {
     this.seen.clear();
+    this.keptAt = null;
     try { this.o.store?.set(this.key(), ""); } catch {}
   }
 }
