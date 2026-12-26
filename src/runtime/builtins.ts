@@ -7,7 +7,7 @@ import {
   raiseNameError, unexpectedKeyword,
 } from "./object";
 import * as O from "./ops";
-import { takeCtrlC } from "./interrupt";
+import { raiseCtrlC } from "./ctrlc";
 import { repr, reprValue, asciiValue, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 import { documentBuiltin } from "./builtin-docs";
@@ -391,7 +391,7 @@ function sum(it: any, start: any = 0): any {
       else for (let j = 0; j < c; j++, x += step) acc += BigInt(x);
       acc += BigInt(small);
       k -= c;
-      if (takeCtrlC()) raise(T.KeyboardInterrupt);
+      raiseCtrlC();
     }
     return O.normBig(acc);
   }

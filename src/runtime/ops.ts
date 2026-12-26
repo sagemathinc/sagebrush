@@ -7,8 +7,8 @@ import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
+import { raiseCtrlC } from "./ctrlc";
 import { glibcPow } from "./libm";
-import { takeCtrlC } from "./interrupt";
 
 const isInt = Number.isInteger;
 const isSafe = Number.isSafeInteger;
@@ -548,11 +548,15 @@ export function binaryDunder(a: any, b: any, op: string): any {
   if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
   raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
+// NumPy's bool and float32 classes, once it is loaded, and its check of what stands on the left of one of them in a
+// binary operator: it raises for an operation NumPy refuses, before any method of the left operand is asked
+export const NP_RIGHT: { bool: any; float32: any; check: (a: any, b: any, op: string) => void } = { bool: null, float32: null, check: () => {} };
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
 function binaryNumeric(a: any, b: any, op: string): any {
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
+  if (tb === NP_RIGHT.bool || tb === NP_RIGHT.float32) NP_RIGHT.check(a, b, op);
   const seqMul = op === "mul";
   // (a type whose + is CPython's sq_concat (string.templatelib.Template, $sqConcat) has no nb_add: binaryDunder's)
   const left = (x: any) => {
@@ -2736,7 +2740,7 @@ export function forEachIterated(x: any, f: (v: any) => void) {
 const ITER_DONE = {};
 
 export function pollInterrupt() {
-  if (takeCtrlC()) raise(T.KeyboardInterrupt);
+  raiseCtrlC();
 }
 
 export function toArray(x: any): any[] {
