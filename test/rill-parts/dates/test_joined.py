@@ -87,6 +87,13 @@ ok("after the last year", shows("x <- as.Date(c(0, 784351576777)); x; weekdays(x
 # J11: inside with() an error names its call
 ok("with()", shows('with(list(x = "q"), as.Date(x))').startswith("Error"), True)
 
+# J12: what R answers and Rill can't is refused, never answered with other numbers; and data.frame() doesn't recycle a difference
+for src in ('seq(as.difftime(1, units = "days"), as.difftime(48, units = "hours"), length.out = 2)', "factor(as.Date(c(1, Inf)))",
+            'library(dplyr, warn.conflicts = FALSE); tibble(a = as.difftime(1:2, units = "days"))',
+            'library(dplyr, warn.conflicts = FALSE); glimpse(tibble(a = as.difftime(c(1, NA), units = "days")))'):
+    ok(src, shows(src).startswith("REFUSED"), True)
+ok("a difference in data.frame()", shows('data.frame(g = c("a", "b"), x = as.difftime(3, units = "days"))'), "Error: arguments imply differing number of rows: 2, 1")
+
 # J9: rev() is Rill's own
 ok("rev", shows(D + 'x <- rev(c(a = d, b = NA)); x; rev(as.difftime(c(1, 3), units = "hours"))'), '           b            a \n          NA "2020-01-31" \nTime differences in hours\n[1] 3 1')
 

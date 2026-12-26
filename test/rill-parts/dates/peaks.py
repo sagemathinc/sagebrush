@@ -1,5 +1,5 @@
 """The measured peak of the dates part's functions beside what they reserve (design/rill.md §8.5), each on long vectors
-of its kinds: a line of JSON, [label, how, peak, reserved, one byte short, bytes still open].  Run on the host's python3
+of its kinds, and of the functions of Rill that hand on their elements or print a data frame of them: a line of JSON, [label, how, peak, reserved, one byte short, bytes still open].  Run on the host's python3
 by test/rill-part-dates.test.ts."""
 import gc
 import json
@@ -14,7 +14,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import _memguard
 from _rill import mem
 from _rill.eval import NotSupported, RError
-from _rill.values import NULL
+from _rill.base import print_value
+from _rill.parse import Parser
+from _rill.values import NULL, Lang, RList, sym
 from tools import SESSION, BUILTINS, chr_, dbl, factor, int_, lgl
 
 N, rnd = 6000, random.Random(20261226)
@@ -69,6 +71,28 @@ for by in ("day", "2 weeks", "month", "quarter", "year"):
 jobs += [("seq.Date", "0.5", [start, ("by", dbl([.5])), long]), ("seq.Date", "equal", [start, one, long]), ("seq.Date", "to", [start, date(dbl([-2.8e5]))]), ("seq.Date", "to by month", [start, date(dbl([3e5])), ("by", text("month"))]),
          ("cut.Date", "far apart", [date(dbl([0.0, 1e6])), text("2 days")]), ("cut.Date", "far apart months", [date(dbl([0.0, 5e6])), text("month")])]
 
+
+# lapply() and kin, whose results are the elements themselves, each with a class of its own; and a data frame's printing
+def program(src):
+    SESSION.evaluate(Parser(src).statement())
+
+
+def frame(col): return RList([col], {"names": chr_(["x"]), "class": chr_(["data.frame"]), "row.names": int_(range(1, len(col.data) + 1))})
+
+
+program("own <- function(v) v")
+program("last <- function(a, b) b")
+HANDED = {"lapply": lambda x: [(None, x), (None, sym("own"))], "Map": lambda x: [(None, sym("own")), (None, x)],
+          "mapply": lambda x: [(None, sym("own")), (None, x), ("SIMPLIFY", lgl([False]))],
+          "Reduce": lambda x: [(None, sym("last")), (None, x), ("accumulate", lgl([True]))]}
+for f, call in HANDED.items():
+    BUILTINS[f] = lambda sess, _, args, f=f, call=call: SESSION.evaluate(Lang(sym(f), call(args[0][1])))
+    jobs += [(f, name, [x]) for name, x in (*d.items(), *s.items())]
+BUILTINS["%in%"] = lambda sess, _, args: SESSION.evaluate(Lang(sym("%in%"), args))
+jobs += [("%in%", name + " " + kind, [x, y]) for name, x in (*d.items(), *s.items()) for kind, y in (("text", text("2020-01-01")), ("itself", x))]
+BUILTINS["print a data frame"] = lambda sess, _, args: print_value(SESSION, args[0][1])
+jobs += [("print a data frame", name, [frame(x)]) for name, x in (*d.items(), *s.items()) if "named" not in name]
+
 mem.SMALL_BYTES = mem.UNCOUNTED_BYTES = 0
 wide_open = lambda: (1 << 40, None)
 mem._allowance = wide_open
@@ -102,12 +126,18 @@ def measured(f, args):
     return how, peak, reserved[0]
 
 
+def cut_off(v):
+    if isinstance(v, RList):
+        return frame(cut_off(v.data[0]))
+    return type(v)(v.type, v.data[:5], {} if v.attrs is None else {a: w for a, w in v.attrs.items() if a != "names"}) if v is not NULL and len(v.data) > 9 else v
+
+
 # (one more of so many processes: "2/4" takes every fourth job, from the second)
 part, of = map(int, sys.argv[1].split("/")) if len(sys.argv) > 1 else (1, 1)
 out = []
 for f, kind, args in jobs[part - 1::of]:
     args = [a if isinstance(a, tuple) else (None, a) for a in args]
-    BUILTINS[f](SESSION, None, [(None if n is None else n, type(v)(v.type, v.data[:5], {} if v.attrs is None else {a: w for a, w in v.attrs.items() if a != "names"}) if v is not NULL and len(v.data) > 9 else v) for n, v in args if n != "length.out"]) if f not in ("seq.Date", "[<-.Date", "[<-.difftime", "[.Date", "[.difftime") and kind != "far apart" else None
+    BUILTINS[f](SESSION, None, [(None if n is None else n, cut_off(v)) for n, v in args if n != "length.out"]) if f not in ("seq.Date", "[<-.Date", "[<-.difftime", "[.Date", "[.difftime") and kind != "far apart" else None
     how, peak, need = measured(f, args)
     mem._allowance = lambda: (need - 1 - mem.open_bytes(), None)
     short = measured(f, args)[0]
