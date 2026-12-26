@@ -500,6 +500,21 @@ try {
   await key("F2", { vk: 113 });
   await typeName("readme.md", true);
   ok("FT-rename-kind", await until(`!!document.querySelector('#artifacts [data-tab="/readme.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Big title")`, 10000).catch(() => false), "readme.txt, open, renamed to readme.md: shown as Markdown, its heading a heading", await ev(`[[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab), document.querySelector('#artifacts').textContent.slice(0, 200)]`));
+  // (open in Home, renamed while a chat is shown: Home has it open still)
+  await make("/homely.md", "# Homely\n");
+  await ev(`(document.querySelector("#brand").click(), true)`);
+  await until(`document.querySelector("#side-files-body") && document.body.classList.contains("file-main")`, 10000);
+  await until(`!!${row("/homely.md")}`, 10000);
+  await click(row("/homely.md"));
+  await until(`!!document.querySelector('#artifacts [data-tab="/homely.md"]')`, 10000);
+  await ev(`([...document.querySelectorAll("#threads .thread")].find((b) => b.dataset.thread).click(), true)`);
+  await until(`!document.body.classList.contains("file-main")`, 10000);
+  await focusRow(row("/homely.md"));
+  await key("F2", { vk: 113 });
+  await typeName("homelier.md", true);
+  await until(`!!${row("/homelier.md")}`, 10000);
+  await ev(`(document.querySelector("#brand").click(), true)`);
+  ok("FT-rename-home", await until(`!!document.querySelector('#artifacts .tab-wrap.on [data-tab="/homelier.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Homely")`, 10000).catch(() => false), "open in Home and renamed while a chat is shown: Home shows it still", await ev(`[location.href, [...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)]`));
   ok("FT-back-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: its file browser, as before; no tree
