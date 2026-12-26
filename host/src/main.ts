@@ -80,7 +80,7 @@ import { registerXchatVerbs } from "./verbs/xchat.ts";
 import { contextNote, validateContext } from "./xchat/context-note.ts";
 import { Checker } from "./checks/checks.ts";
 import { WakeBudget } from "./watches/budget.ts";
-import { openWatches, type Watches } from "./watches/watches.ts";
+import { openWatches, type Watches, type WatchesOptions } from "./watches/watches.ts";
 import { watchReach } from "./watches/reach.ts";
 import { registerWatchTools, WATCH_USES } from "./tools/watch-tools.ts";
 import { registerSensorApprovalVerbs, registerSensorVerbs } from "./verbs/sensor.ts";
@@ -126,6 +126,8 @@ export type HostOptions = {
   kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
   drive?: Pick<DriveOptions, "times" | "saver">;
+  /** watches (watches/): for tests, shorter times */
+  watches?: Pick<WatchesOptions, "every">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -367,7 +369,7 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
-    watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
