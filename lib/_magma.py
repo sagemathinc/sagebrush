@@ -1431,6 +1431,10 @@ def _key(x):
         # (an integral one by its integer, which it equals and hashes as, so that most of a set over the rationals is
         # looked up without Python's fractions)
         return x._numerator if x._denominator == 1 else x
+    if isinstance(x, _Fraction):
+        # (one key for a rational number, whatever class it came in: a Rational and Python's fraction are equal and
+        # hash differently)
+        return x.numerator if x.denominator == 1 else _sa.Rational(x)
     if isinstance(x, (MSeq, MRange, list)):
         return ("seq",) + tuple(_key(y) for y in x)
     if isinstance(x, MTuple):
@@ -1479,7 +1483,7 @@ def _fun_key(x):
     """A rational function over Q or Z with denominator 1 keyed as the number or the polynomial it equals:
     {(x+1)/(x+1), 1} and {(x+1)/P!1, x+1} have one element, as Magma's (their universe the function field)."""
     v = None if x.F._char else _fun_whole(x)
-    return x if v is None else v
+    return x if v is None else _key(v)
 
 
 def _fun_whole(x):
@@ -1493,6 +1497,56 @@ def _fun_whole(x):
         return _m_num(_Fraction(n.list()[0]) if n else 0)
     d = x.F._parts(x.v)[1]
     return x.F._parts(x.v)[0] if d == 1 else None
+
+
+def _fun_places(x, w, op, pos):
+    """The tuple, sequence or set x to be looked up among those like w, each entry in the universe of its place: where w
+    has an element of a function field over GF(p), a number or an element of GF(p) becomes one too (6 is 1 there), and a
+    constant of such a field becomes the element of GF(p), or the integer, where w has that.  _NOCOERCE when one is not
+    in the universe of its place, Magma's error when the two have no common universe."""
+    if isinstance(w, MTuple):
+        if not isinstance(x, MTuple) or len(x) != len(w):
+            return x
+        out = [_fun_places(v, u, op, pos) for v, u in zip(x, w)]
+        if any(v is _NOCOERCE for v in out):
+            return _NOCOERCE
+        return x if all(a is b for a, b in zip(out, x)) else MTuple(out)
+    if isinstance(w, (MSeq, MRange, MSet)):
+        if not isinstance(x, MSet) if isinstance(w, MSet) else not isinstance(x, (MSeq, MRange)):
+            return x
+        if isinstance(x, MSet) and x.kind != w.kind:
+            return x
+        u = _witness_elt(w)
+        if u is None or not _fun_char_in(u) and not _fun_char_in(_witness_elt(x)):
+            return x
+        out = [_UNDEF if v is _UNDEF else _fun_places(v, u, op, pos) for v in (_ff_walk(x) if isinstance(x, MSet) else x)]
+        if any(v is _NOCOERCE for v in out):
+            return _NOCOERCE
+        return MSet(out, x.kind) if isinstance(x, MSet) else MSeq(out)
+    if isinstance(w, _MFunRatElt) and w.F._char:
+        if isinstance(x, _MFunRatElt):
+            return x
+        try:
+            return _MFunRatElt(w.F, w.F._coerce_value(x))
+        except (TypeError, ValueError, ArithmeticError, MagmaError):
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+    if isinstance(x, _MFunRatElt) and x.F._char and not isinstance(w, _MFunRatElt):
+        if isinstance(w, (bool, str, _Fraction)):
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+        v = _fun_constant(x)
+        if type(w) is int:
+            return _NOCOERCE if v is None else int(v)
+        return _NOCOERCE if v is None and _is_ff(w) else x if v is None else v
+    return x
+
+
+def _fun_char_in(w):
+    """Whether w is, or holds, an element of a function field over GF(p)."""
+    if isinstance(w, _MFunRatElt):
+        return bool(w.F._char)
+    if isinstance(w, MTuple):
+        return any(_fun_char_in(v) for v in w)
+    return isinstance(w, (MSeq, MRange, MSet)) and _fun_char_in(_witness_elt(w))
 
 
 def _fun_constant(x):
@@ -6372,12 +6426,17 @@ def _in(x, s, pos=None, op="in"):
         # (as in the sequence of its integers)
         v = _fun_constant(x) if x.F._char else _fun_whole(x)
         return v is not None and not isinstance(v, _sp.Polynomial) and (_is_ff(v) or type(v) is int) and _in_range(int(v), s)
-    if isinstance(x, MTuple) and isinstance(s, (MSeq, MSet)) and any(isinstance(v, _MFunRatElt) and v.F._char for v in x):
-        # (each into the universe of its place: 1 of GF(5)(g) is the integer or the element of GF(5) there)
-        w = _witness_elt(s)
-        if isinstance(w, MTuple) and len(w) == len(x):
-            x = MTuple(_fun_constant(v) if isinstance(v, _MFunRatElt) and v.F._char and not isinstance(u, _MFunRatElt) and _fun_constant(v) is not None
-                       else v for u, v in zip(w, x))
+    if isinstance(x, (MTuple, MSeq, MRange, MSet)) and isinstance(s, (MSeq, MSet)):
+        x = _fun_places(x, _witness_elt(s), op, pos)
+        if x is _NOCOERCE:
+            return False
+    if isinstance(x, _MFunRatElt) and x.F._char and isinstance(s, (MSeq, MSet)) and _fixed_universe(s) is _QQ:
+        raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+    if isinstance(x, _MFunRatElt) and x.F._char and isinstance(s, (MSeq, MSet)) and _fixed_universe(s) is _ZZ:
+        # (among integers a constant is the integer it lifts to, 0 to p - 1: 1 of GF(5)(g) is in [1], not in [6])
+        x = _fun_constant(x)
+        if x is None:
+            return False
     if isinstance(x, _MFunRatElt) and isinstance(s, (MSeq, MSet)) and len(s) and all(v is not _UNDEF and x.F._accepts(v) for v in s):
         return any(_fun_equal(x, v, pos) for v in s)
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing):
@@ -10067,7 +10126,7 @@ class _MFunRatElt:
         if not self.F._char:
             v = _fun_whole(self)
             if v is not None:
-                return hash(v)  # (the number or the polynomial it equals)
+                return hash(_key(v))  # (the number or the polynomial it equals)
         # (a fraction is in lowest terms, its denominator monic; the coefficients stay when the generator is renamed)
         return hash((tuple(self.v.numerator()._c), tuple(self.v.denominator()._c)))
 
@@ -14746,6 +14805,15 @@ def _index_of(name, s, x):
         if not isinstance(x, str):
             raise _bad_types(name, (s, x))
         return s.find(x) + 1
+    if isinstance(x, _MFunRatElt) and x.F._char and (isinstance(s, MRange) or _fixed_universe(s) is _ZZ):
+        x = _fun_constant(x)  # (among integers: the one it lifts to, 0 to p - 1)
+        if x is None:
+            raise MagmaError("Cannot coerce element into the universe", "'%s'" % name)
+        x = int(x)
+    elif isinstance(x, MTuple) and isinstance(s, (MSeq, MSet)):
+        x = _fun_places(x, _witness_elt(s), name, None)
+        if x is _NOCOERCE:
+            raise MagmaError("Cannot coerce element into the universe", "'%s'" % name)
     x = _lift(name, s, x, "Cannot coerce element into the universe")
     if isinstance(s, MRange):
         # (by arithmetic: a range is never walked)
