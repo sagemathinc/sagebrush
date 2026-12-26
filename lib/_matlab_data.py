@@ -432,9 +432,9 @@ def xcorr_(nargout, x, *args):
     cplx = X.dtype.kind == "c" or Y.dtype.kind == "c"
     M = min(L, N - 1)  # (past the longer length every product is with a padded zero)
     # (per lag: r, its scaled copy and the result; the lags and their copy; the counts of 'unbiased' and what comes of
-    # them. Per lag up to M: x with its zeros, the engine's copy and its sums)
+    # them)
     per = 3 + (2 if nargout >= 2 else 0) + (6 if scale == "unbiased" else 0)
-    _m._admit_bytes((16 if cplx else 8) * (per * (2 * L + 1) + 3 * (2 * M + 1) + _XCORR_ELEMENT * N), "xcorr at %d lags" % (2 * L + 1))
+    _m._admit_bytes((16 if cplx else 8) * (per * (2 * L + 1) + _XCORR_ELEMENT * N), "xcorr at %d lags" % (2 * L + 1))
     Xp = np.concatenate([X, np.zeros(N - X.size, dtype=X.dtype)])
     Yp = np.concatenate([Y, np.zeros(N - Y.size, dtype=Y.dtype)])
     if scale == "normalized":
@@ -447,11 +447,8 @@ def xcorr_(nargout, x, *args):
         Xp = Xp / sx
         Yp = Yp / sy
     out = np.zeros(2 * L + 1, dtype=np.complex128 if cplx else np.float64)
-    if np.all(np.isfinite(Xp)) and np.all(np.isfinite(Yp)):
-        out[L - M:L + M + 1] = np.correlate(np.concatenate([np.zeros(M), Xp, np.zeros(M)]), Yp, "valid")
-    else:  # (without the zeros at the ends: 0*Inf is NaN)
-        for m in range(-M, M + 1):
-            out[m + L] = np.sum(Xp[m:] * np.conj(Yp[:N - m])) if m >= 0 else np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
+    for m in range(-M, M + 1):  # (lag by lag: the work is the number of lags asked for times N)
+        out[m + L] = np.sum(Xp[m:] * np.conj(Yp[:N - m])) if m >= 0 else np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
     if scale == "biased":
         out = out / N
     elif scale == "unbiased":
