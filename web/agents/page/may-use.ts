@@ -55,6 +55,8 @@ if (typeof window !== "undefined") addEventListener("storage", (e) => { if (e.ke
 /** The default for new chats. */
 const forNew = () => parsePlaces(get(NEW));
 const kept = (chat: string) => parsePlaces(get(KEY + chat));
+/** Whether a choice was made for this chat. */
+export const hasPlaces = (chat: string): boolean => get(KEY + chat) !== null;
 /** What a chat has. */
 export const placesOf = (chat: string): Places | null => kept(chat) ?? forNew();
 /** The chat's own from here on, whatever the default becomes (its first turn). */

@@ -5,6 +5,7 @@
 import { Model } from "./model.ts";
 import { inline, type Block } from "./parse.ts";
 import { colours } from "./colour.ts";
+import { withEnds } from "../workspace/line-ends.ts";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform), ZW = "\u200b", FOLD = 20;
 const h = (tag: string, cls?: string, ...kids: any[]): any => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
@@ -42,16 +43,20 @@ export interface Options {
    *  though one types on meanwhile; null, or an error: nothing (the page says why). `width`: how wide a copied piece of
    *  the screen was there, if not as many pixels as it has. While it takes its time: `editor.adding` */
   addFile?(blob: Blob, about: { language?: string; width?: number; batch?: Batch }): string | null | Promise<string | null>;
+  /** `addFile` gave `md` once the editor was gone: it's in no text */
+  late?(md: string): void;
   /** files pasted or dropped, `n` at once, before anything of them is read: what `addFile` is given with each; null: not
    *  taken (the page says why) */
   batch?(n: number): Batch | null;
   /** whether a text may be put in a file now; without it, wherever there is `addFile` */
   asFile?(): boolean;
   file?(name: string): { url?: string | null; info?: string } | undefined;
+  /** shown in a page that is read: its source and back leave what is around it where it is */
+  still?: boolean;
   /** Pictures from other sites: true shows them at once; else each has a button that does, so its server doesn't learn that
    *  the text was opened. */
   remote?: boolean;
-  /** what to show for a picture with any other address, like "plots/a.png" (never another site's: it is fetched at once);
+  /** what to show for a picture with any other address, "data:…" or one like "plots/a.png" (never another site's: it is fetched at once);
    *  null: nothing is known of it */
   picture?(src: string): string | null;
   openFile?(name: string, at: HTMLElement, back: (text: string) => void): void;
@@ -84,8 +89,9 @@ export class Editor {
   stats: { last: number; max: number; n: number; drawn: number }; log: any[];
   focused = false;
   ta: HTMLTextAreaElement | null = null; hl: any = null; w: HTMLElement | null = null; // (the source view)
-  was: { v?: string; T?: string; crlf: boolean } | null = null;
-  comp: { a: number; f: number; pend: any } | null = null; // (an input method at work)
+  was: { v?: string; T?: string; all: string | null } | null = null; // (the text as it came, where its line ends aren't all \n; `all`: what each of them is, if they're alike)
+  out: { w: any; T: string; v: string } | null = null; // (…and as it is given back)
+  comp: { a: number; f: number; pend: any; data?: string; key?: string } | null = null; // (an input method at work: what it has so far, and the letter pressed since)
   down = false; leave = false; plainPaste = false;
   goal: number | null = null; // (where up and down aim)
   put: any[] | null = null;   // (the selection as last set or read)
@@ -122,9 +128,16 @@ export class Editor {
   }
 
   /* ---- the text, from outside ---- */
-  // (inside, a line ends with \n. A text that came with other ends is given back as it came until it is changed, and then
-  // with the end most of its lines had)
-  get value() { const T = this.bare(), w = this.was; return !w ? T : T === w.T ? w.v! : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
+  // (inside, a line ends with \n. A text that came with other ends is given back with them: each line that wasn't changed
+  // with its own, a new one with the end most of the others have)
+  get value() {
+    const T = this.bare(), w = this.was;
+    if (!w) return T;
+    if (T === w.T) return w.v!;
+    if (w.all) return T.replaceAll("\n", w.all);
+    if (this.out?.w !== w || this.out.T !== T) this.out = { w, T, v: withEnds(w.v!, T) };
+    return this.out.v;
+  }
   set value(v) {
     if (v === this.value) { this.later = null; this.held = []; } // (nothing changes: what is being composed goes on)
     else { this.stop(); this.whole("set", v); }
@@ -145,17 +158,22 @@ export class Editor {
     const at = (p) => (!stay ? T.length : p < s || (p === s && !(s === x && p === lo && lo < hi)) ? p : p >= x ? p + y - x : y);
     if (!stay) this.spots.clear();
     this.edit(kind, (m) => { m.T = T; m.a = at(m.a); m.f = at(m.f); m.pend = m.slot = m.born = m.rule = null; }, stay);
-    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1)!.was = [was, now].map((w) => w?.T !== undefined && w.v === w.T.replaceAll("\n", "\r\n") ? { crlf: true } : w); // (its line ends come back with it)
+    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1)!.was = [was, now].map((w) => w?.T !== undefined && w.all ? { all: w.all } : w); // (its line ends come back with it)
   }
   ends(v) {
     if (!v.includes("\r")) { this.was = null; return v; }
-    const T = v.replace(/\r\n?/g, "\n"), n = v.split("\r\n").length - 1;
-    this.was = { v, T, crlf: 2 * n > T.split("\n").length - 1 };
+    const T = v.replace(/\r\n?/g, "\n");
+    this.was = { v, T, all: ["\r\n", "\r"].find((e) => T.replaceAll("\n", e) === v) ?? null };
     return T;
   }
   load(v: string) { this.stop(); this.room = null; this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
-  /** Puts Markdown in place of the selection, as a paste does. */
-  insert(text: string) { if (this.ta) this.rawCut(this.m.lo, this.m.hi, text); else this.edit("paste", (m) => m.paste(text)); }
+  /** Puts Markdown in place of the selection, as a paste does; `own`: in a paragraph of its own (a picture, never in a
+   *  heading, nor after a backslash that would undo it). */
+  insert(text: string, own = false) {
+    if (!this.ta) return this.edit("paste", (m) => m.paste(text, own));
+    const { lo, hi, T } = this.m, s = T.slice(0, lo), e = T.slice(hi);
+    this.rawCut(lo, hi, own ? (!s || s.endsWith("\n\n") ? "" : s.endsWith("\n") ? "\n" : "\n\n") + text + (!e || e.startsWith("\n\n") ? "" : e.startsWith("\n") ? "\n" : "\n\n") : text);
+  }
   /** The whole text as it was changed elsewhere (an agent, the file on disk): one step, which can be undone here like any
    *  other. Never into an input method's work: when that is done. */
   setFromOutside(v: string) { if (this.comp) { this.later = v; this.held = []; } else if (v !== this.value) this.whole("outside", v, true); }
@@ -300,7 +318,7 @@ export class Editor {
   }
   moved(s, del, ins) { for (const o of this.spots) if (o.p > s) o.p = o.p >= s + del ? o.p + ins - del : s + ins; }
   time(ms) { const s = this.stats; s.last = ms; s.max = Math.max(s.max, ms); s.n++; }
-  back(from, to, undo) {
+  back(from, to, undo, quiet = false) { // (`quiet`: another change follows at once, and the page is told of the two as one)
     const u = from.pop();
     if (!u) return;
     const m = this.m, [x, y] = undo ? [u.ins, u.del] : [u.del, u.ins];
@@ -312,7 +330,9 @@ export class Editor {
     to.push(u);
     this.moved(u.s, x.length, y.length);
     this.pasteBar(null);
-    this.draw(); this.show();
+    this.draw();
+    if (quiet) return;
+    this.show();
     this.o.onChange?.(this.value); this.o.onSelect?.(this); this.menu();
   }
   /** Does what the menu's item or the key `k` says (Model.act), as one step; in the source too. */
@@ -420,7 +440,7 @@ export class Editor {
         else if (x.t === "nl") put(to, document.createTextNode(x.hard || this.o.breaks !== false ? "\n" : " "), x.s, x.e, "x");
         else if (x.t === "mark") {
           const t = h(TAG[x.tag] ?? "span", x.tag === "mention" ? "me-mention" : "");
-          if (x.tag === "a") { const u = safe(x.href); if (u !== null) { t.href = u; t.rel = "noopener noreferrer"; } t.title = `${x.href}\n${MAC ? "⌘" : "Ctrl+"}click opens it`; }
+          if (x.tag === "a") { const u = safe(x.href); if (u !== null) { t.href = u; t.rel = "noopener noreferrer"; } t.title = u === null ? x.href : `${x.href}\n${MAC ? "⌘" : "Ctrl+"}click opens it`; }
           if (x.color) { t.classList.add("me-clr"); t.style.setProperty("--c", x.color); }
           if (x.bg) t.style.backgroundColor = x.bg;
           if (x.tag === "code") t.spellcheck = false;
@@ -513,11 +533,13 @@ export class Editor {
     try { md = (await this.o.addFile(blob, about)) ?? null; } catch {}
     clearTimeout(slow);
     this.adding--;
-    if (this.gone.signal.aborted) return null;
+    if (this.gone.signal.aborted) { if (md) this.o.late?.(md); return null; }
     if (this.row) say();
     while (this.comp) await new Promise((r) => setTimeout(r, 50)); // (never into an input method's work)
     return md;
   }
+  /** Done once every file on its way is in the text (or isn't coming); null: none is. */
+  added(): Promise<void> | null { return this.spots.size ? (async () => { while (this.spots.size) await new Promise((r) => setTimeout(r, 30)); })() : null; }
   // where a file will go: in place of what is selected, if that is still so once the file is there
   spot() { const s = { p: this.m.lo, s: this.m.lo, e: this.m.hi, T: this.m.T }; this.spots.add(s); return s; }
   // Markdown at a place marked earlier; the caret stays where it is now, or goes after it if it is still there
@@ -571,9 +593,11 @@ export class Editor {
       };
     } else {
       el.classList.add("me-im");
-      const img = h("img"), to = clean(x.src), at = site(to), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : at !== null ? at && to : /^data:image\//i.test(to) ? to : this.o.picture?.(x.src) ?? null;
+      const img = h("img"), to = clean(x.src), at = site(to), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : at !== null ? at && to : /^data:image\//i.test(to) ? (this.o.picture ? this.o.picture(to) : to) : this.o.picture?.(x.src) ?? null;
       const held = at && !this.o.remote && !this.shown.has(x.src);
       img.alt = x.alt; img.draggable = false;
+      // (from a site: it isn't told which page this is; at an address the page gave, no cookies go along either)
+      if (/^https?:/i.test(src ?? "")) { img.referrerPolicy = "no-referrer"; if (at === null) img.crossOrigin = "anonymous"; }
       if (held) {
         el.classList.add("me-held");
         const show = btn(`Show the picture from ${at}`, x.src, () => { this.shown.add(x.src); img.src = src; el.classList.remove("me-held"); show.remove(); });
@@ -771,7 +795,7 @@ export class Editor {
     const on = (n, f) => c.addEventListener(n, (e) => { if (!own(e)) f(e); });
     this.el.addEventListener("scroll", () => this.preview(), { passive: true });
     c.addEventListener("focus", () => { this.focused = true; this.el.classList.add("me-on"); if (!this.down) { this.opens(); this.select(); } this.o.onFocus?.(this); });
-    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.menu(null); this.m.pend = this.m.slot = null; if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
+    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.over(); this.menu(null); this.m.pend = this.m.slot = null; if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
     const signal = (this.gone = new AbortController()).signal;
     document.addEventListener("selectionchange", () => this.read(), { signal });
     c.addEventListener("mousedown", (e) => { if ((e.target as Element).closest?.(".me-pv")) e.preventDefault(); });
@@ -803,6 +827,7 @@ export class Editor {
     on("beforeinput", (e) => this.before(e));
     // an input method: the browser shows it; then the text gets it, and the page is drawn again
     on("compositionstart", () => { this.read(); if (this.m.slot) this.edit("para", (m) => m.fill()); this.comp = { a: this.m.a, f: this.m.f, pend: this.m.pend }; });
+    on("compositionupdate", (e) => { if (this.comp) this.comp.data = e.data; });
     on("compositionend", (e) => {
       const k = this.comp;
       this.comp = null;
@@ -816,7 +841,7 @@ export class Editor {
       for (const x of held) this.beside(...x);
       if (e.data) this.edit("type", (m) => m.insert(e.data)); else { this.draw(); }
     });
-    on("input", (e) => { if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
+    on("input", (e) => { if (this.ended(e)) this.over(this.given(e)); else if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
     on("paste", (e) => { e.preventDefault(); this.pasted(e.clipboardData, this.plainPaste); this.plainPaste = false; });
     const copy = (e) => {
       if (this.m.a === this.m.f) return;
@@ -845,13 +870,24 @@ export class Editor {
   // (the page rebuilt from nothing: what an input method or an extension did to it is gone)
   fresh() { this.root.kids.forEach((k) => this.drop(k)); this.root.kids = []; this.c.replaceChildren(); this.last = null; this.put = null; this.sync(this.root, this.m.doc.kids); }
 
+  // An input method that is done, but nobody was told (Chrome, with one that starts a block of code): said for it, so that
+  // it's over for the page too. What it gave is what it had, or, with no key pressed since, the letters that come now.
+  ended(e) { return !!this.comp && !e.isComposing && !/Composition/.test(e.inputType); }
+  given(e) { return e.inputType === "insertText" && e.data !== this.comp.key ? e.data : null; }
+  over(data: string | null = null) { if (this.comp) (this.ta ?? this.c).dispatchEvent(new CompositionEvent("compositionend", { data: data ?? this.comp.data ?? "", bubbles: true })); }
+
   before(e) {
     const t = e.inputType;
     this.note(t, e.data);
+    if (this.ended(e)) {
+      const now = this.given(e);
+      this.over(now);
+      if (now !== null) return e.preventDefault();
+    }
     if (this.comp || e.isComposing || t === "insertCompositionText") return;
     e.preventDefault();
     this.read();
-    const range = () => { const r = e.getTargetRanges?.()[0]; return r ? [this.place(r.startContainer, r.startOffset), this.place(r.endContainer, r.endOffset)] : null; };
+    const range = () => { const r = e.getTargetRanges?.()[0]; return r?.startContainer.isConnected && r.endContainer.isConnected ? [this.place(r.startContainer, r.startOffset), this.place(r.endContainer, r.endOffset)] : null; };
     if (t === "insertText" || t === "insertReplacementText" || t === "insertFromYank") {
       const text = e.data ?? e.dataTransfer?.getData("text/plain") ?? "", r = range();
       this.edit(t === "insertText" ? "type" : "fix", (m) => { if (r && r[0] !== r[1] && (m.a === m.f || t !== "insertText")) { m.a = r[0]; m.f = r[1]; } m.insert(text); });
@@ -876,6 +912,9 @@ export class Editor {
 
   keydown(e) {
     if (e.keyCode === 229 && this.m.slot && !this.comp) this.edit("para", (m) => m.fill());
+    if (this.comp && !e.isComposing && e.keyCode !== 229 && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|Dead|Process|Unidentified)$/.test(e.key)) {
+      if (e.key.length === 1 && (e.altKey || (!e.ctrlKey && !e.metaKey))) this.comp.key = e.key; else this.over();
+    }
     if (e.isComposing || this.comp || e.keyCode === 229) return;
     this.read();
     const m = this.m, mod = MAC ? e.metaKey : e.ctrlKey, k = e.key, lk = k.toLowerCase(), L = m.leafAt(m.f);
@@ -932,7 +971,7 @@ export class Editor {
       const g = !e.shiftKey && m.f === (d > 0 ? m.ce(L) : m.cs(L)) && (L.type !== "cell" || m.leaves[L.leaf + d]?.type !== "cell") && m.slotAt(L, d);
       if (g) return this.toSlot(g);
       const p = m.step(m.f, d), at = p === m.f;
-      if (at && this.o.onEdge?.(d)) return;
+      if (at && !e.shiftKey && this.o.onEdge?.(d)) return;
       return e.shiftKey ? this.go(m.a, p) : this.go(p);
     }
     if ((k === "ArrowUp" || k === "ArrowDown") && !mod && !e.altKey && !e.ctrlKey) return this.vertical(e, k === "ArrowDown" ? 1 : -1);
@@ -1016,20 +1055,21 @@ export class Editor {
       const was = this.m.T, spot = this.spot();
       const md = await this.stored(new Blob([p.text], { type: "text/plain" }), { language: p.lang });
       if (redo) { // (what was pasted stays until the file is there, and if it was edited meanwhile)
-        if (md !== null && this.m.T === was && this.undos.at(-1) === p.step) { this.undo(); this.putIn(as, p, (m) => m.paste(md)); this.focus(); }
+        if (md !== null && this.m.T === was && this.undos.at(-1) === p.step) { this.back(this.undos, this.redos, true, true); this.putIn(as, p, (m) => m.paste(md), true); this.focus(); }
       } else if (md !== null) this.putAt(spot, md);
       else if (this.spots.has(spot)) this.putAt(spot, p.text); // (no file: the text itself, not nothing)
       this.spots.delete(spot);
       return;
     }
-    if (redo) { if (this.undos.at(-1) !== p.step) return this.pasteBar(null); this.undo(); }
-    this.putIn(as, p, (m) => (as === "code" ? m.pasteCode(p.text, p.lang) : m.paste(as === "rich" ? p.md : p.text)));
+    if (redo) { if (this.undos.at(-1) !== p.step) return this.pasteBar(null); this.back(this.undos, this.redos, true, true); }
+    this.putIn(as, p, (m) => (as === "code" ? m.pasteCode(p.text, p.lang) : m.paste(as === "rich" ? p.md : p.text)), redo);
     if (redo) this.focus();
   }
   // (with the step that takes it back: nothing else may be undone to put it in another way)
-  putIn(as, p, op) {
+  putIn(as, p, op, redo = false) {
     const last = this.undos.at(-1);
     this.edit("paste", op);
+    if (redo && this.undos.at(-1) === last) this.o.onChange?.(this.value); // (nothing put in: but what was there is gone)
     p.step = this.undos.at(-1);
     this.pasteBar(p.step !== last && (p.n > 1 || as === "rich" || as === "file" || p.text.length > 400) ? as : null, p);
   }
@@ -1084,6 +1124,54 @@ export class Editor {
   /* ---- the source itself ---- */
   setRaw(on) {
     if (on === !!this.ta) return;
+    if (!this.o.still || !this.el.isConnected) return this.turn(on);
+    // (the page around it stays where it is: as tall as the text was drawn, if its source is shorter; and with its start out
+    //  of sight, above what scrolls it, the caret's line, or the first one in sight, stays at its height)
+    let box: Element | null = this.el.parentElement;
+    while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+    box ??= document.scrollingElement!;
+    const edge = Math.max(0, box.getBoundingClientRect().top), was = this.el.getBoundingClientRect(), around = this.el.parentElement!, room = around.getBoundingClientRect().height, up = was.top < edge - 1, c = up && this.rect();
+    const caret = c && c.top >= edge && c.bottom <= innerHeight ? c.top : null, first = up && caret === null ? this.first(edge) : null;
+    this.turn(on);
+    // (a board may show it larger or smaller: `k`)
+    if (on) {
+      // (`less`: by how much, the margins at its ends too, which reach out of it)
+      const now = this.el.getBoundingClientRect().height, r = now / (this.el.offsetHeight || 1), k = Math.abs(r - 1) < 0.02 ? 1 : r;
+      const less = Math.max(was.height - now, room - around.getBoundingClientRect().height);
+      if (less > 0) this.w.style.minHeight = `${(this.w.getBoundingClientRect().height + less) / k}px`;
+    }
+    const y = caret !== null ? this.rect()?.top : first && (first[2] ? this.lineTop(first[0]) : this.top(first[0]));
+    if (y != null) box.scrollTop += y - (caret ?? first[1]);
+  }
+  /** Where a place of the text is on the page: the top of its block, or in the source, of its line. */
+  top(p): number | null {
+    if (this.ta) { const r = document.createRange(), t = this.hl.firstChild; r.setStart(t, p); r.setEnd(t, p + 1); return r.getClientRects()[0]?.top ?? null; }
+    const k = this.root.kids.findLast((k) => k.n.s <= p) ?? this.root.kids[0];
+    return k ? k.el.getBoundingClientRect().top : null;
+  }
+  /** …and the top of its own line, wherever in its block that is. */
+  lineTop(p): number | null {
+    if (this.ta) return this.top(p);
+    const [n, o] = this.point(p), r = document.createRange();
+    r.setStart(n, o); r.collapse(true);
+    return r.getClientRects()[0]?.top ?? null;
+  }
+  /** What begins first at `y` of the page or below it: its place in the text, where it is, and whether that is a line within
+   *  a long block, which begins above and ends far below. */
+  first(y): [number, number, boolean] | null {
+    const at = this.ta ? [...this.m.T.matchAll(/^/gm)].map((x) => x.index) : this.root.kids.map((k) => k.n.s);
+    let lo = 0, hi = at.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if ((this.top(at[mid]) ?? y) >= y) hi = mid; else lo = mid + 1; }
+    const t = at.length ? this.top(at[lo]) : null;
+    if (t === null || (t >= y && t < y + 60) || (t >= y && !lo)) return t === null ? null : [at[lo], t, false];
+    // (none near: the first of its lines from there on, if it has text there)
+    const k = t >= y ? lo - 1 : lo, end = at[k + 1] ?? this.m.T.length;
+    lo = at[k]; hi = end;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if ((this.lineTop(mid) ?? y) >= y) hi = mid; else lo = mid + 1; }
+    const line = lo < end ? this.lineTop(lo) : null;
+    return line !== null && line >= y ? [lo, line, true] : t >= y ? [end, t, false] : [end, this.lineTop(end) ?? t, true];
+  }
+  turn(on) {
     const m = this.m, had = this.focused || document.activeElement === this.ta;
     if (this.comp) { (this.ta ?? this.c).blur(); this.stop(); } // (what an input method has so far goes into the text first)
     m.slot = null; this.menu(null);
@@ -1092,10 +1180,11 @@ export class Editor {
       ta.spellcheck = false; ta.rows = 1; ta.setAttribute("aria-label", "Markdown source"); ta.placeholder = this.o.placeholder ?? "";
       const keep = () => this.readRaw();
       ta.onselect = ta.onkeyup = ta.onmouseup = keep;
-      ta.onfocus = () => { this.el.classList.add("me-on"); this.o.onFocus?.(this); }; ta.onblur = () => this.el.classList.remove("me-on");
+      ta.onfocus = () => { this.el.classList.add("me-on"); this.o.onFocus?.(this); }; ta.onblur = () => { this.over(); this.el.classList.remove("me-on"); };
       let a = m.a, f = m.f;
       ta.addEventListener("beforeinput", (e) => { keep(); a = m.a; f = m.f; if (e.inputType === "historyUndo") { e.preventDefault(); this.undo(); } if (e.inputType === "historyRedo") { e.preventDefault(); this.redo(); } });
-      ta.oninput = () => {
+      ta.oninput = (e) => {
+        if (this.ended(e)) return this.over();
         if (this.comp) return this.paintRaw(ta.value); // (shown; in the text when it is done)
         const v = ta.value, p = ta.selectionEnd;
         m.a = a; m.f = f;
@@ -1129,7 +1218,7 @@ export class Editor {
         else if (mod && e.shiftKey && k === "m") { e.preventDefault(); this.setRaw(false); }
         else if (this.o.onKey?.(e, this)) e.preventDefault();
         else if (e.key === "Escape" && this.bar) { e.preventDefault(); this.pasteBar(null); }
-        else { const to = command(e); if (to) { e.preventDefault(); this.act(to); } }
+        else { const to = command(e), d = to ? 0 : this.rawEdge(e); if (to) { e.preventDefault(); this.act(to); } else if (d && this.o.onEdge?.(d)) e.preventDefault(); }
       };
       const files = (e, d) => { if (d?.files.length && !d.getData("text/plain")) { e.preventDefault(); keep(); this.pasted(d); } };
       ta.onpaste = (e) => files(e, e.clipboardData);
@@ -1148,6 +1237,16 @@ export class Editor {
       if (had) this.focus();
     }
     this.o.onMode?.(on);
+  }
+  // (an arrow that has nowhere to go in the source: before its start, after its end, above its first line or below its last)
+  rawEdge(e): -1 | 0 | 1 {
+    const { ta, m } = this, d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key] as -1 | 1 | undefined, p = ta.selectionStart;
+    if (!d || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || p !== ta.selectionEnd) return 0;
+    const end = d > 0 ? m.T.length : 0;
+    if (p === end) return d;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || m.T.slice(Math.min(p, end), Math.max(p, end)).includes("\n")) return 0;
+    const at = (k) => { const r = document.createRange(); r.setStart(this.hl.firstChild, k); r.collapse(true); return r.getClientRects()[0]; }, x = at(p), y = at(end);
+    return x && y && Math.abs(x.top - y.top) < x.height / 2 ? d : 0;
   }
   readRaw() {
     const { ta, m } = this;
