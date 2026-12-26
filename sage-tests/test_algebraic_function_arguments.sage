@@ -58,3 +58,16 @@ print(bool(arctan(-v) + arctan(v)), bool(cos(r) - cos(-r)), bool(arccos(-h) + ar
 # two numbers with one text stay two, and equal ones are one, whatever was computed before
 near = r + 1/10^20; first = cos(SR(near)); zero = cos(SR(r)) - cos(SR(s))
 print(zero, zero.n(), bool(cos(SR(near)) == cos(SR(r))), (cos(SR(near)) - cos(SR(r))).is_zero(), cos(SR(near)) - cos(SR(r + 1/10^20)))
+# equal numbers of one field are one wherever expressions are looked up: keys made before the sum, after it, apart from it, and otherwise (sqrt(8)/2)
+def keys(k):
+    return cos(SR(k)), sin(SR(k)), exp(SR(k)*x)
+for make, other in [(lambda: AA(2).sqrt(), lambda: AA(2).sqrt()), (lambda: AA(2).sqrt(), lambda: AA(8).sqrt()/2), (lambda: QQbar(2).sqrt(), lambda: QQbar(8).sqrt()/2), (lambda: QQbar(-2).sqrt(), lambda: QQbar(I)*AA(2).sqrt()), (lambda: 1 + AA(3).sqrt(), lambda: (4 + 2*AA(3).sqrt()).sqrt())]:
+    u0, v0, w0 = keys(other()); u, v, w = keys(make()); two = u + v; three = u + v + w; u1, v1, w1 = keys(other())
+    for a, b, c in [(u, v, w), (u0, v0, w0), (u1, v1, w1), (u0, v1, w0)]:
+        print(two.subs({a: 1, b: 2}), three.subs({a: 1, b: 2, c: 3}), three.subs({a: 1, c: x}) == 1 + v + x, two.subs(a == 5) - v, three.subs({b: x}) - u - w)
+        print(bool(two == a + b), hash(two) == hash(b + a), len({u, a, u0, u1}), {two: 7}.get(a + b), a in [v, u], three - a - b - c, (u^2 + a + 1).subs(u1 == x), (x*u + y*a + x).coefficient(y) - u)
+    print((cos(make()) + sin(make())).subs({cos(other()): 1, sin(other()): 2}), bool((cos(x) + x).subs(x=make()) - u == SR(other())))
+# a number of degree 16 that isn't real: the sign of its real part is no exact computation (25 seconds)
+import time
+start = time.time(); h = AA(2).sqrt()/2; c = QQbar(1 + I).sqrt() + AA(3).sqrt()/2
+print(((x - SR(c))*(x + SR(h))*y).subs(x=2), cos(SR(c)) - cos(SR(QQbar(1 + I).sqrt() + AA(3).sqrt()/2)), time.time() - start < 12)

@@ -11,6 +11,8 @@ and gives the results Sage's methods and printing.
 import math as _m
 import re as _re
 import struct as _struct
+import weakref as _weakref
+from itertools import count as _count
 import types as _types
 from fractions import Fraction as _Fraction
 import sys as _sys
@@ -83,7 +85,7 @@ class _AlgebraicWire(str):
         return obj
 
     def __reduce__(self):
-        return _AlgebraicWire, (str(self), self.atoms)
+        return _named_again, (str(self), self.atoms)
 
     def image(self, partly=False):
         """With radicals for the coefficients; partly: a number that has none stays."""
@@ -100,28 +102,59 @@ class _AlgebraicWire(str):
         return _atoms()._with_atoms(s, kept) if kept else s
 
 
-def _descending(value):
-    """32 hexadecimal digits that put a larger real part first, then a larger imaginary part: the engine orders terms by
-    the names in them, and this is Sage's order of cos(a) + cos(b)."""
-    out = ""
-    for part in value._approx(20):
-        try:
-            d = float(part)
-        except OverflowError:
-            d = float("inf") if part > 0 else float("-inf")
+def _named_again(s, atoms):
+    """The wire s of another session, or a copy: its numbers under the names they have here."""
+    rules = [t for key, value in atoms.items() for t in (key, _atom_s(value))]
+    return _atoms()._combine("subs", _AlgebraicWire(s, atoms), *rules)
+
+
+class _AtomName:
+    """The private name of an algebraic number: equal numbers of one parent have the same, however they were made.
+
+    It begins with 32 hexadecimal digits, from the nearest doubles, that put a larger real part first, then a larger
+    imaginary part: the engine orders terms by the names in them, and this is Sage's order of cos(a) + cos(b)."""
+    __slots__ = ("key", "number", "__weakref__")
+
+    def __init__(self, place, value):
+        self.key = "@aa:%s%x:" % (place, next(_ATOM_COUNT))
+        self.key = "F%d:%s1{n1/1;}" % (len(self.key), self.key)
+        self.number = type(value)(value._gen, value._c, gauss=value._gauss)  # (not value, which holds its name)
+
+    def __reduce__(self):
+        return _atom_name, (self.number,)  # (the name it has in the session that reads it)
+
+
+_ATOM_COUNT = _count(1)
+_ATOM_NAMES = {}   # (type, 32 digits) -> weak references to the names of the numbers with these doubles
+
+
+def _atom_name(value):
+    place = ""
+    z = value._complex()
+    for d in (z.real, z.imag):
         bits = _struct.unpack(">Q", _struct.pack(">d", d or 0.0))[0]
-        out += "%016x" % (bits if bits >> 63 else (1 << 63) - 1 - bits)
-    return out
+        place += "%016x" % (bits if bits >> 63 else (1 << 63) - 1 - bits)
+    at = type(value), place
+    alive = [w for w in _ATOM_NAMES.get(at, ()) if w() is not None]
+    for w in alive:
+        name = w()
+        if name is not None and name.number._equal_value(value):
+            return name
+    name = _AtomName(place, value)
+    if at not in _ATOM_NAMES and len(_ATOM_NAMES) >= 1000 and not len(_ATOM_NAMES) & len(_ATOM_NAMES) - 1:
+        # (each time the table has doubled: without the names no expression has any more)
+        for k in [k for k, ws in _ATOM_NAMES.items() if all(w() is None for w in ws)]:
+            del _ATOM_NAMES[k]
+    _ATOM_NAMES[at] = alive + [_weakref.ref(name)]
+    return name
 
 
 def _atom_s(value):
     try:
-        order = value._place
+        name = value._sr_name
     except AttributeError:
-        order = value._place = _descending(value)
-    name = "@aa:%s%x:" % (order, id(value))
-    key = "F%d:%s1{n1/1;}" % (len(name), name)
-    return _AlgebraicWire(key, {key: value})
+        name = value._sr_name = _atom_name(value)
+    return _AlgebraicWire(name.key, {name.key: value})
 
 
 def _atom(s):

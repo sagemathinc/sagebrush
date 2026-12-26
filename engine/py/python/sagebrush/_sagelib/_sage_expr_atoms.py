@@ -348,6 +348,23 @@ _TURNED = {"cos": ("cosh", 0), "tan": ("tanh", 1), "cot": ("coth", 3), "sec": ("
            "csch": ("csc", 3)}
 
 
+def _part_sign(value, i):
+    """The sign of the real (i = 0) or imaginary (i = 1) part. (The exact part, that takes seconds at degree 16, only if an
+    approximation can't tell it from 0.)"""
+    if i and value._is_real():
+        return 0
+    for digits in (20, 60):
+        ball = value._ball(digits)
+        if abs(ball[i]) > ball[2]:
+            return 1 if ball[i] > 0 else -1
+    part = value.imag() if i else value.real()
+    return (part > 0) - (part < 0) if part else 0
+
+
+def _is_imaginary(value):
+    return not value._is_real() and not _part_sign(value, 0)
+
+
 def _positive_argument(name, value):
     """The function called name at value, written with -value."""
     r = Expression(_call("fun", name, _atom_s(-value))[0])
@@ -361,36 +378,22 @@ def _signs_out(s, every=False):
         return s
     rules = []
     for t, value in s.atoms.items():
-        x = value.real()
-        negative = x < 0 if x else value.imag() < 0
+        negative = None
         for name in _PARITY:
             f = "F%d:%s1{%s}" % (len(name), name, t)
             if f in s:
+                if negative is None:
+                    negative = (_part_sign(value, 0) or _part_sign(value, 1)) < 0
                 f = _with_atoms(f, s.atoms)
                 r = _positive_argument(name, value) if every and negative else _call("fun", name, _atom_s(value))[0]
                 if r != f:
                     rules.extend((f, r))
-    return _one_of_each(_combine("subs", s, *rules)) if rules else s
+    return _reduce_atoms(_combine("subs", s, *rules)) if rules else s
 
 
 def _held(name, args):
     """The call of a function with hold=True: the arguments as they are."""
     return _combine("fun", name, *[_function_argument(t) for t in args])
-
-
-def _one_of_each(s):
-    """s with one private name for numbers of one parent that are equal: cos(a) - cos(b) is 0 for equal a and b."""
-    if not isinstance(s, _AlgebraicWire) or len(s.atoms) < 2 or "{F" not in s:
-        return s
-    kept, rules = {}, []
-    for t, value in s.atoms.items():
-        alike = kept.setdefault((value.parent(), str(value)), [])
-        first = next((k for k, v in alike if v == value), None)
-        if first is None:
-            alike.append((t, value))
-        else:
-            rules.extend((t, _atom_s(s.atoms[first])))
-    return _reduce_atoms(_combine("subs", s, *rules)) if rules else s
 
 
 def _algebraic_call(op, args):
@@ -428,16 +431,16 @@ def _algebraic_call(op, args):
         c, body = _split_term(_call("operator", t)[1:] if t.startswith("M") else [t])
         value = _atom(c)
         if value is not None:
-            if not value.real() and value.imag():
+            if _is_imaginary(value):
                 return [(I * sinh(SR(value.parent()(value.imag())) * Expression(body)))._s]
-            if c == t and value._is_real() and value.real() < 0:
+            if c == t and value._is_real() and _part_sign(value, 0) < 0:
                 return [(-sin(SR(-value)))._s]
     if op == "fun" and args[0] in _PARITY and _atom(args[1]) is not None:
         value = _atom(args[1])
-        if args[0] in _TURNED and not value.real() and value.imag():
+        if args[0] in _TURNED and _is_imaginary(value):
             name, k = _TURNED[args[0]]
             return [(I**k * Expression(_call(op, name, _atom_s(value.parent()(value.imag())))[0]))._s]
-        if args[0] not in ("cot", "arccsc") and value._is_real() and value.real() < 0:
+        if args[0] not in ("cot", "arccsc") and value._is_real() and _part_sign(value, 0) < 0:
             return [_positive_argument(args[0], value)]
     if op == "enclose_ball":
         from _sage_real import _algebraic_box
@@ -469,7 +472,7 @@ def _algebraic_call(op, args):
     atoms = _atoms_in(args)
     result = [_with_atoms(t, atoms) for t in _engine(op, *args)]
     if op in ("add", "sub", "mul", "div", "pow", "neg", "subs", "expand", "diff", "coefficient"):
-        result[0] = _one_of_each(_reduce_atoms(result[0]))
+        result[0] = _reduce_atoms(result[0])
     return result
 
 
