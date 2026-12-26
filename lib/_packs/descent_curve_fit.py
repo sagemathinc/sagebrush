@@ -185,20 +185,24 @@ def _kernel(f, xdata, ydata, p0, sigma, transform, absolute, lb, ub, bounded, ja
     import _algos
     start = np.array(p0, dtype=np.float64)
     box = (np.array(lb, dtype=np.float64), np.array(ub, dtype=np.float64)) if bounded else (None, None)
-    try:
-        # (its long difference steps may overflow in the model where nothing is wrong with the fit)
-        with np.errstate(all="ignore"):
-            # arrays, numbers, functions and results: FIT in engine/algos-descent/src/curve_fit.rs
-            got = _algos.call("descent", "curve-fit", (np.ascontiguousarray(y), sy, start, *box),
-                              (callable(jac), bool(absolute), _LOSSES[loss], scale), (values, derivatives))
-    except _Leave:
-        return "limit" if calls > limit else None
-    if type(got) is int:
-        return None
-    popt, pcov, numbers = got
-    status, rank, free = numbers[:3].tolist()
-    # (status 1: as many rows as parameters; rank below free: some direction has no effect here, and this may be no minimum)
-    if status > 1 or rank != free or not np.all(np.isfinite(popt)):
+    # (a short first step: a long one can go past a pole of the model, k < 0 in v x / (k + x), and end in a worse minimum behind it)
+    for radius in (0.1, 0.01, 1.0):
+        try:
+            # (its long difference steps may overflow in the model where nothing is wrong with the fit)
+            with np.errstate(all="ignore"):
+                # arrays, numbers, functions and results: FIT in engine/algos-descent/src/curve_fit.rs
+                got = _algos.call("descent", "curve-fit", (np.ascontiguousarray(y), sy, start, *box),
+                                  (callable(jac), bool(absolute), _LOSSES[loss], scale, radius), (values, derivatives))
+        except _Leave:
+            return "limit" if calls > limit else None
+        if type(got) is int:
+            return None
+        popt, pcov, numbers = got
+        status, rank, free = numbers[:3].tolist()
+        # (status 1: as many rows as parameters; rank below free: some direction has no effect here, and this may be no minimum)
+        if status <= 1 and rank == free and np.all(np.isfinite(popt)):
+            break
+    else:
         return None
     # (with a loss, or a parameter at its bound, SciPy's covariance is another one)
     return popt, pcov if free == n and loss == "linear" and np.all(np.isfinite(pcov)) else None, numbers

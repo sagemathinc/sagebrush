@@ -103,6 +103,12 @@ if sagebrush:
     z[1] = 0.0
     s = rows(z, [0])
     assert s is not None and np.signbit(s[..., 1000 - 499:1000 + 499]).tolist() == np.signbit(np.sort(z)[501:1499]).tolist()
+    # so many places that sorting is sooner; and a place already known doesn't cost a walk over all the others
+    big = r.normal(size=200_000)
+    assert rows(big, range(1000)) is None and rows(big, range(400)) is not None
+    s = rows(big, range(400))
+    s._at = type("Counted", (dict,), {"__iter__": None, "keys": None})(s._at)
+    assert s[..., 7] == np.sort(big)[7]
     for k in range(150):
         a = np.floor(r.normal(size=(r.randint(1, 5), r.randint(1, 400))) * 10 ** r.randint(0, 4)) + 0.5
         a = a.astype(np.float32) if k % 2 else a

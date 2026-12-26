@@ -19,7 +19,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
-    "AbelianGroup", "GL", "MatrixGroup", "Sp",
+    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "Sp",
     "flatten", "Sequence", "add", "mul", "reduce", "compose", "exists", "basis", "charpoly",
     "gen", "objgen", "is_odd", "odd_part", "prime_to_m_part", "log2",
     # permutation groups (Sagebrush's engine)
@@ -402,6 +402,7 @@ __all__ = [
     "solve",
     "expand",
     "simplify",
+    "fast_callable",
     "find_root",
     "find_local_minimum",
     "find_local_maximum",
@@ -501,7 +502,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, log2, e, I, oo, 
                         derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
                         desolve_rk4, piecewise, taylor, limit,
                         lim, solve, expand, simplify,
-                        find_root, find_local_minimum, find_local_maximum, latex, _py_number)
+                        fast_callable, find_root, find_local_minimum, find_local_maximum, latex, _py_number)
 i = I
 
 
@@ -916,7 +917,8 @@ def parent(x):
     return T
 
 
-from _pyjs_docsearch import search_doc
+# (search_doc and the interact controls, _pyjs_docsearch and _interact: loaded at their first use, through the index
+# (__getattr__ below), so neither mode's start holds them)
 
 # `from sage.x.y import name` for code written for Sage (pyjs only: under
 # CPython a real Sage may be installed)
@@ -929,9 +931,6 @@ if _sys0.implementation.name == "pyjs":
 if "_sage_shim" in _sys0.modules and _sys0.modules["_sage_shim"]._INSTALLED:
     import sage
     __all__.append("sage")
-
-from _interact import (interact, slider, range_slider, selector, checkbox, input_box,
-                       color_selector, text_control)
 
 
 # ------------------------------------------------------------------ Rational
@@ -1003,10 +1002,16 @@ def _rational_cmp(name):
     # order is Sage's TypeError)
     cmp = getattr(_operator, name.strip("_"))
     negate = cmp is _operator.ne
+    equality = negate or cmp is _operator.eq
     fop = getattr(_Fraction, "__eq__" if negate else name)
 
     def f(a, b):
         t = type(b)
+        if equality and type(a) is Rational:
+            if t is int or t is bool:
+                return (a._denominator == 1 and a._numerator == b) != negate
+            if t is Rational:
+                return (a._numerator == b._numerator and a._denominator == b._denominator) != negate
         if t is Rational or t is int or t is bool:
             r = fop(a, b)
             return not r if negate else r
@@ -1026,8 +1031,8 @@ def _rational_cmp(name):
                 c = _sage_real._to_real(_sage_real._rr53(), b)._cmp_coerced(a)
                 return negate if c == "nan" else cmp(0, c)
         if issubclass(t, complex):
-            if t is not complex and cmp not in (_operator.eq, _operator.ne):
-                return NotImplemented  # (an element of CC has an order, by its parts; a Python complex has none)
+            if t is not complex and (cmp not in (_operator.eq, _operator.ne) or t.__name__ == "ComplexNumber"):
+                return NotImplemented  # CC can represent exponents beyond a double
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
@@ -3579,6 +3584,16 @@ def _scalar_rational_cmp(name, op):
     base = getattr(Rational, name)
 
     def f(self, b):
+        if type(self) is Rational:
+            if type(b) is Rational:
+                return op(self._numerator * b._denominator, self._denominator * b._numerator)
+            if type(b) is int or type(b) is bool:
+                return op(self._numerator, self._denominator * b)
+        if isinstance(b, _FactorizationOrder):
+            return NotImplemented
+        if (type(b).__name__.startswith("IntegerMod") or type(b).__name__ in ("FiniteFieldElement", "Polynomial_ff")) and _parents._characteristic(b):
+            from _sage_order import incompatible
+            return incompatible(self, b, op)
         c = _scalar_cmp_left(self, b)
         if c is not None:
             return op(c, 0)
@@ -3761,136 +3776,24 @@ def _is_real_number(p):
 
 
 class Factorization(_FactorizationOrder, list):
-    """A factorization: a list of (prime, exponent) pairs that prints like Sage.
+    """Prime powers in increasing prime order, with signed exponents.
 
     EXAMPLES::
 
-        sage: F = factor(360); F
-        2^3 * 3^2 * 5
-        sage: list(F)
-        [(2, 3), (3, 2), (5, 1)]
-        sage: F.value()
-        360
+        sage: factor(-9/10)
+        -1 * 2^-1 * 3^2 * 5^-1
+        sage: factor(-9/10).value()
+        -9/10
     """
-    def __init__(self, pairs, unit=1):
-        super().__init__(pairs)
-        self._unit = unit
+    def __init__(self, pairs, unit=1, sort=True):
+        pairs = list(pairs)
+        scalar = all(isinstance(p, (int, _Fraction)) for p, e in pairs)
+        self._set_powers(pairs, Integer(unit) if isinstance(unit, int) else unit, scalar, sort)
 
-    def unit(self):
-        """The unit: 1 or -1 for an integer or a rational number.
 
-        EXAMPLES::
-
-            sage: factor(-6).unit(), factor(6).unit(), factor(-3/4).unit()
-            (-1, 1, -1)
-            sage: Factorization([(3, 2)], unit=1/2).unit()
-            1/2
-        """
-        return Integer(self._unit) if isinstance(self._unit, int) else self._unit
-
-    def _parts(self, show, power):
-        """The printed unit and factors: show(p) is a factor's text, and
-        power(s, e) the text of the power s^e.
-
-        As Sage: among real numbers the unit and the factors stand bare;
-        among other factors the unit is in parentheses, and so is a factor
-        whose text has a sign or a space.  Where that text would mean another
-        value, the base of a power is in parentheses too: (-3)^2 and
-        (a*b)^2, which Sage prints as -3^2 and a*b^2.
-        """
-        real = all(_is_real_number(p) for p, _ in self)
-        parts = []
-        for p, e in self:
-            s = show(p)
-            if e != 1:
-                if any(c in s for c in "+-*/^\\ "):
-                    s = "(%s)" % s
-                s = power(s, e)
-            elif not real and any(c in s for c in "+- "):
-                s = "(%s)" % s
-            parts.append(s)
-        unit = None if bool(self._unit == 1) else show(self._unit)
-        return unit, parts, real and _is_real_number(self._unit)
-
-    def __repr__(self):
-        """The factorization, as Sage prints it.
-
-        EXAMPLES::
-
-            sage: R.<x> = ZZ[]
-            sage: Factorization([(-x, 2)]), Factorization([(-x, 1), (x + 1, 2)])
-            ((-x)^2, (-x) * (x + 1)^2)
-            sage: Factorization([(-x, 1)]), Factorization([(x, 2)], unit=1/2)
-            (-x, (1/2) * x^2)
-
-        A power is printed with its base in parentheses where it needs them
-        (Sage prints -3^2, which is -9)::
-
-            sage: Factorization([(-3, 2)]), Factorization([(1/2, 3)])
-            ((-3)^2, (1/2)^3)
-        """
-        if not self:
-            return str(self._unit)
-        if len(self) == 1 and self[0][1] == 1 and bool(self._unit == 1):
-            return str(self[0][0])
-        unit, parts, bare = self._parts(str, lambda s, e: "%s^%s" % (s, e))
-        if unit is not None:
-            parts.insert(0, unit if bare else "(%s)" % unit)
-        return " * ".join(parts)
-
-    __str__ = __repr__
-
-    def _latex_(self):
-        """LaTeX, as Sage writes it.
-
-        EXAMPLES::
-
-            sage: latex(factor(2^10*3^15*7)), latex(factor(-12)), latex(factor(-1))
-            (2^{10} \\cdot 3^{15} \\cdot 7, -1 \\cdot 2^{2} \\cdot 3, -1)
-            sage: R.<x> = ZZ[]
-            sage: latex(Factorization([(-x, 2)]))
-            (-x)^{2}
-        """
-        if not self:
-            return str(latex(self._unit))
-        unit, parts, bare = self._parts(lambda p: str(latex(p)), lambda s, e: "%s^{%s}" % (s, e))
-        if unit is not None:
-            parts.insert(0, unit if bare else "\\left(%s\\right)" % unit)
-        return " \\cdot ".join(parts)
-
-    def prod(self):
-        """The product of the factorization: value() (as Sage's prod(F)).
-
-        EXAMPLES::
-
-            sage: factor(-360).prod(), prod(factor(-360)), factor(-9/20).prod()
-            (-360, -360, -9/20)
-        """
-        return self.value()
-
-    def value(self):
-        """The product of the factorization.
-
-        EXAMPLES::
-
-            sage: factor(-360).value()
-            -360
-        """
-        # exact (rationally for negative exponents): never a float
-        v = self._unit
-        for p, e in self:
-            v *= (QQ(p) ** e) if e < 0 else p ** e
-        return v
-
-    def expand(self):
-        """The product of the factorization (as Sage's expand()).
-
-        EXAMPLES::
-
-            sage: factor(1001).expand()
-            1001
-        """
-        return self.value()
+class IntegerFactorization(Factorization):
+    """The integer case of Factorization, including the empty product."""
+    _factor_type = "factorization_integer.IntegerFactorization"
 
 
 def factor(n, proof=None, **kwds):
@@ -3982,7 +3885,7 @@ def factor(n, proof=None, **kwds):
     for p in out:
         if not is_prime(p, proof=proof):
             raise RuntimeError("factor: %d was reported prime but is composite" % p)
-    return Factorization(sorted(out.items()), unit)
+    return IntegerFactorization(sorted(out.items()), unit)
 
 
 def divisors(n):
@@ -6286,7 +6189,13 @@ def _held_factorial(n):
     """factorial(n), n an integer or a constant, left unevaluated."""
     from _sage_expr import Expression
     # (the engine would evaluate it: n is put into an expression it already made)
-    return Expression(_symbolic_fun("factorial", -1)._s.replace(SR(-1)._s, SR(n)._s))
+    n = SR(n)._s
+    s = _symbolic_fun("factorial", -1)._s
+    if type(n) is not str:             # (an algebraic number: as a rational one, or kept with its name)
+        from _sage_expr_atoms import _function_argument, _with_atoms
+        atoms, n = n.atoms, _function_argument(n)
+        return Expression(_with_atoms(s.replace(SR(-1)._s, n), atoms))
+    return Expression(s.replace(SR(-1)._s, n))
 
 
 def _factorial_rounded(x, p, out):

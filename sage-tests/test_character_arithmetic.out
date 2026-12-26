@@ -228,7 +228,7 @@ divisors(QuadraticField(2)(3/2)) => [1, 3]
 [v!=infinity for v in (a,QuadraticField(2)(2),a+1)].count(True) => 3
 sum(v!=infinity for v in (a,QuadraticField(2)(2),a+1)) => 3
 [a!=oo,a!=-oo,bool(a==oo),K3!=-infinity,int(a!=oo),{True:1}[a!=oo]] => [True, True, False, True, 1, 1]
-[c2!=oo,p2!=-oo,K5(2)!=oo,i4!=oo,QuadraticField(-5)(2)!=oo] => [-1 != +Infinity, I != -Infinity, 2 != +Infinity, I != +Infinity, 2 != +Infinity]
+[c2!=oo,p2!=-oo,K5(2)!=oo,i4!=oo,QuadraticField(-5)(2)!=oo] => [True, I != -Infinity, 2 != +Infinity, I != +Infinity, 2 != +Infinity]
 [c2!=(y==1),a!=(y==1),z5!=(y<2),i4!=(y!=1),a!=(pi<4),K3!=(y>=pi)] => [True, True, True, True, True, True]
 [c2!=(y==1),a!=(y<2)].count(True) => 2
 [bool(c2==(y==1)),bool(a==(y==1)),bool(z5==(y<2))] => [False, False, False]

@@ -27,6 +27,10 @@ enum Command {
     LoadIndex {
         ids: Vec<String>,
     },
+    // These index files as one.
+    MergeIndex {
+        ids: Vec<String>,
+    },
     Snapshot {
         id: String,
     },
@@ -58,7 +62,9 @@ enum Command {
 struct Edit {
     #[serde(flatten)]
     change: Change,
-    write: bool,
+    // Whether its bytes are the next argument. A row with a `from` has none, and leaves this out: a core from before
+    // `from` then refuses the whole edit, where it would have taken the row for a delete.
+    write: Option<bool>,
 }
 #[derive(Default)]
 struct State {
@@ -136,6 +142,10 @@ impl State {
                     .await?;
                 Value::Null
             }
+            Command::MergeIndex { ids } => {
+                output.push(repo()?.merge_index(&ids, &mut fetch).await?);
+                Value::Null
+            }
             Command::Snapshot { id } => repo()?.snapshot(&id, &mut fetch).await?,
             Command::List { id, dir } => Value::Array(repo()?.list(&id, &dir, &mut fetch).await?),
             Command::Read { id, path } => {
@@ -157,7 +167,10 @@ impl State {
                 let changes = changes
                     .into_iter()
                     .map(|Edit { mut change, write }| {
-                        if write {
+                        if write.is_some() == change.from.is_some() {
+                            return Err(Unsupported);
+                        }
+                        if write == Some(true) {
                             change.bytes = Some(next()?);
                         }
                         Ok(change)
