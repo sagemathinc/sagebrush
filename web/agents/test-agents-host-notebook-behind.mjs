@@ -452,6 +452,23 @@ try {
     { const j = walk(); j.cells.push({ cell_type: "code", id: "added", metadata: {}, source: ["added = 1"], execution_count: null, outputs: [] }); writeFileSync(join(home, "proj", "walk.ipynb"), JSON.stringify(j, null, 1)); }
     const texts = () => walk().cells.map((c) => [].concat(c.source).join(""));
     ok("NB-both", await onHost(() => texts().includes("added = 1") && texts().includes(`${CODE.after} # mine`), 10000) && await seen(`[...${nb}.querySelectorAll(".cell textarea")].map((t) => t.value).filter((t) => t === "added = 1" || / # mine$/.test(t)).length === 2 && !(${question})`, 5000), "a cell added in the file while something typed here isn't saved: both there, nothing asked", [texts(), await ev(question)]);
+    // (…or moves a cell and runs another: its order and its result stay, with what's typed here; the same cell changed there
+    //  too: asked, and the file is left as it is)
+    const type = (t) => ev(`(() => { const t = [...${nb}.querySelectorAll(".cell textarea")].find((x) => / # mine/.test(x.value)); t.focus(); t.value += ${JSON.stringify(t)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    const change = (f) => { const j = walk(); f(j.cells); const text = JSON.stringify(j, null, 1); writeFileSync(join(home, "proj", "walk.ipynb"), text); return text; };
+    const said = (k) => walk().cells.find((c) => [].concat(c.source).join("") === CODE[k])?.outputs.map((o) => [].concat(o.text).join("")).join("").trim();
+    await sleep(1500);
+    await type(" 2");
+    change((l) => { l.unshift(l.splice(l.findIndex((c) => c.id === "added"), 1)[0]); Object.assign(l.find((c) => c.id === "first"), { execution_count: 77, outputs: [{ output_type: "stream", name: "stdout", text: ["made x again\n"] }] }); });
+    ok("NB-both-moved", await onHost(() => texts().includes(`${CODE.after} # mine 2`), 10000) && texts()[0] === "added = 1" && said("first") === "made x again" && await seen(`${nb}.querySelector(".cell textarea").value === "added = 1" && ${out("first")}.trim() === "made x again" && !(${question})`, 5000), "a cell moved and another run in the file while something typed here isn't saved: the new order and result stay, with what's typed, nothing asked", [texts(), said("first"), await ev(`[${out("first")}, ${question}]`)]);
+    await sleep(1500);
+    await type(" 3");
+    const theirs = change((l) => Object.assign(l.find((c) => c.id === "after"), { execution_count: 78, outputs: [{ output_type: "stream", name: "stdout", text: ["x is theirs\n"] }] }));
+    const wasAsked = await seen(question, 10000);
+    await sleep(1500);
+    ok("NB-both-asks", wasAsked && readFileSync(join(home, "proj", "walk.ipynb"), "utf8") === theirs, "the cell typed in here run in the file meanwhile: asked, and the file is left as it is", [wasAsked, texts()]);
+    await click(`[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`);
+    await until(`!(${question}) && [...${nb}.querySelectorAll(".cell .out")].some((o) => /x is theirs/.test(o.innerText))`, 10000);
   }
   // ---- the file changed by another program while a Run waits, or goes on with no page
   {
