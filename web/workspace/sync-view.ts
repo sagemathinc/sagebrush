@@ -38,6 +38,18 @@ export async function noteListed(meta: IDBObjectStore, ns: string, listed: [stri
   const renamed = (was.renamed ?? 0) + listed.filter(([, why]) => why === "renamed").length;
   meta.put({ count: was.count + listed.length, renamed, paths: [...listed, ...was.paths].slice(0, LISTED_MAX) }, listedKey(ns));
 }
+/** What a view couldn't put at its place, or take away, by identity, till one can (sync-confirmed.ts placeAgain): 1, its
+ * folder isn't here yet; 2, a folder gone there that still holds something here. */
+export const unplacedKeys = (ns: string) => IDBKeyRange.bound(`sync:${ns}:unplaced:`, `sync:${ns}:unplaced;`, false, true);
+const unplacedKey = (ns: string, id: string) => `sync:${ns}:unplaced:${id}`;
+/** A folder deleted for good there, as it is looked at: it may still hold something here. */
+export const laterGone = (meta: IDBObjectStore, ns: string, id: string) => void meta.put(2, unplacedKey(ns, id));
+export const noFolderYet = (meta: IDBObjectStore, ns: string, id: string) => meta.put(1, unplacedKey(ns, id));
+/** What is left of them: 0, nothing; 1, one of the first, so this device hasn't all the account has; 2, only the second. */
+export async function unplaced(meta: IDBObjectStore, ns: string): Promise<0 | 1 | 2> {
+  const all = (await req(meta.getAll(unplacedKeys(ns)))) as number[];
+  return all.includes(1) ? 1 : all.length ? 2 : 0;
+}
 /** The Sync panel's list as kept in meta: `count` every one listed, `renamed` how many of those were renamed by the
  * server's index (said apart from those kept aside, sync-docs' N-AD-2). */
 export type Listed = { count: number; renamed?: number; paths: [string, ListedWhy][] };
@@ -53,8 +65,10 @@ const LISTED_MAX = 100;
 /** An adoption (or reissue) journal record (C3, D6): an identity's state by its parent's identity.  `bases` (#22836): the
  * versions a data file's bytes here were made from, oldest first; empty, they weren't edited here (only the server's
  * version counts); absent, not known (a first sync's, or an earlier build's), so bytes other than the server's are kept
- * beside them.  `echo`: the seq of this device's own op with those bytes, its record gone, that page not applied yet. */
-export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; echo?: number };
+ * beside them.  `echo`: the seq of this device's own op with those bytes, its record gone, that page not applied yet.
+ * `back`: the person here took it back from Trash, and the server hasn't had that.  `view`: (gone) what this device had read of
+ * the log as the person here deleted it. */
+export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; view?: number; sent?: true; from?: string; bases?: string[]; echo?: number; back?: true };
 /** Versions a journal record names, at most: the first and the newest (one left out only makes a copy). */
 const BASES_MAX = 64;
 /** `bases` with a further edit's base (undefined: that edit made the file, or its base isn't known). */
@@ -161,8 +175,14 @@ export type ViewContext = {
   coming?: SyncOp[];
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
-  /** a rebuild's view (D6 r4): nothing is deleted, an entry the view names gone is kept and listed too */
+  /** a rebuild's view (D6 r4), after its goneStep: nothing is deleted; what is still here though gone there is kept, and
+   * listed, but for what is to be made again */
   keepGone?: boolean;
+  /** each is put in its own folder, by identity, wherever that is here by now: another may have its path for a while, or for good
+   * (one that stays beside what sync can't move or take away) */
+  settle?: boolean;
+  /** what was listed already is looked at again (sync-confirmed.ts placeAgain): not listed once more */
+  relook?: boolean;
   /** the identities given are every one in [lo, hi] of the union (the rebuild's walk): read by range, `prefix` the
    * confirmed index's generation */
   range?: { lo: string; hi: string; prefix: string };
@@ -377,7 +397,7 @@ export type ViewOf = Awaited<ReturnType<Viewer["viewOf"]>>;
  * paths listed.
  */
 export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<{ ops: Op[]; gone: Entry[]; listed: [string, ListedWhy][]; renamed: SyncRenamed[] }> {
-  const { w, tx, ns, st, meta, ev, guard, breathe, now, ops, gone, listed, entryOf, folders, folderAt, viewOf } = await viewer(c);
+  const { w, tx, ns, st, meta, ev, guard, breathe, now, ops, gone, listed, store, entryOf, folders, folderAt, viewOf } = await viewer(c);
   // ---- the views, computed before anything changes
   type Item = { id: string; e?: Entry; v: View; intent: boolean; content: boolean; unsent?: string; stays?: boolean };
   const items = new Map<string, Item>();
@@ -434,7 +454,25 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     deferred.add(it.id);
     return true;
   };
-  for (const it of items.values()) if (it.e && it.v.kind === "entry" && it.v.e.path !== it.e.path && !(await large(it))) await lift(it, it.v.e.path);
+  // (the confirmed folder of an entry without a change of this device's own: its identity.  Undefined: the root's, or in Trash
+  // itself, or not known)
+  const inOf = new Map<string, Promise<string | undefined>>();
+  const homeOf = async (it: Item): Promise<string | undefined> => {
+    if (!c.settle || it.intent || it.v.kind !== "entry") return undefined;
+    const p = parentOf((await confirmedAt(it.id)) ?? "/");
+    if (p === "/" || p === TRASH) return undefined;
+    if (!inOf.has(p)) inOf.set(p, c.store.keys!([keyOf(p)]).then(([f]) => (f?.kind === "folder" ? f.id : undefined)));
+    return inOf.get(p)!;
+  };
+  const confirmedAt = async (id: string) => (await store.byId(id))?.path;
+  // (at its path already, but in another folder that has that path here: to its own, here or placed by this page)
+  const astray = async (it: Item) => {
+    const p = parentOf(it.e!.path);
+    if (p === "/" || p === TRASH) return false;
+    const home = await homeOf(it);
+    return home !== undefined && (await folderAt(p))?.ident !== home && (items.has(home) || (await ev.byIdent(home)) !== undefined);
+  };
+  for (const it of items.values()) if (it.e && it.v.kind === "entry" && (it.v.e.path !== it.e.path || (await astray(it))) && !(await large(it))) await lift(it, it.v.e.path);
   // (one that is at its place, but in a folder that moves on: at that place still, in the one that has the name now)
   const staying = (top?: string) => [...items.values()].filter((it) => it.e && it.v.kind === "entry" && it.v.e.path === it.e.path && moved.has(it.id) && lifted.has(it.e.path) && !tops.has(it.e.path) && (top === undefined || it.e.path.startsWith(top + "/")));
   for (const it of staying()) tops.set(it.e!.path, { item: it, to: it.e!.path });
@@ -460,15 +498,66 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
   const renamed: SyncRenamed[] = [];
   let total: number | undefined;
   const inFolder = new Map<string, number>();
+  const at = async (p: string) => (ev.active ? (await ev.lookalikes(p, 1))[0] : ((await req(st.index("byNfc").get(nkeyOf(p)))) as Entry | undefined));
   const freeIn = async (p: string) => {
     const folder = parentOf(p), [b, ext] = splitExt(nameOf(p));
     // (the folder's taken names, by their NFC form: a lookalike is taken too; at most its 10,000)
     const names = new Set((ev.active ? await ev.list(folder) : ((await req(st.index("byNfc").getAll(IDBKeyRange.bound(folder + "\u0000", folder + "\u0000\uffff")))) as Entry[])).map((x) => nkeyOf(x.path)));
     return freePath(folder, b, ext, (x) => names.has(nkeyOf(x)));
   };
-  // (the original, put back where it was: a move that can't be made leaves it there, listed)
-  const putBack = (old: string) => {
-    for (const [p, e] of lifted) if (p === old || p.startsWith(old + "/")) { st.put(e); lifted.delete(p); }
+  // (what was lifted from `old`, itself placed at `to`, and what was in it: at the new path; what is in it that moves on
+  // its own is placed by its own)
+  const placed = new Map<string, string>();
+  const carry = async (old: string, to: string) => {
+    lifted.delete(old);
+    placed.set(old, to);
+    for (const [p, d] of [...lifted]) {
+      if (!p.startsWith(old + "/")) continue;
+      // (its nearest top: this one, or one inside it moving on its own)
+      let owner = parentOf(p);
+      while (owner !== old && !tops.has(owner) && owner !== "/") owner = parentOf(owner);
+      if (owner !== old || tops.has(p)) continue;
+      const q = to + p.slice(old.length);
+      const at = { ...d, path: q, nkey: nkeyOf(q), ...(d.kind === "file" && d.ref !== null ? { ref: q } : {}) };
+      st.put(at);
+      if (d.kind === "folder") folders.set(q, at);
+      lifted.delete(p);
+      await breathe();
+    }
+  };
+  // (a move that can't be made: it stays where it was, and if its folder moves or has moved, in that one, as what is in it
+  // does; not into Trash, though, when its own place isn't in there: one with a change of this device's still to go up stays
+  // at its path, any other is beside the root's.  Never over what has the place by now: beside it then, and looked at again,
+  // as every one whose folder isn't here)
+  const putBack = async (old: string, item?: Item, to?: string) => {
+    const e = lifted.get(old);
+    if (!e) return;
+    tops.delete(old);
+    let home = old;
+    const kept = to !== undefined && !within(to, TRASH) && !within(old, TRASH);
+    let out = false;
+    for (let a = parentOf(old); a !== "/"; a = parentOf(a)) {
+      const goes = placed.get(a) ?? (lifted.has(a) ? tops.get(a)?.to : undefined);
+      if (kept && goes !== undefined && within(goes, TRASH)) { out = true; break; }
+      if (tops.has(a) && lifted.has(a)) return;
+      if (!placed.has(a)) continue;
+      home = placed.get(a)! + old.slice(a.length);
+      break;
+    }
+    const top = within(old, TRASH) ? TRASH : "/", up = parentOf(home);
+    if (!(out && item?.intent) && up !== "/" && up !== TRASH && !(await folderAt(up))) home = (top === "/" ? "" : top) + "/" + nameOf(old);
+    if (await at(home)) {
+      const [b, ext] = splitExt(nameOf(home)), dir = parentOf(home);
+      home = (await freeIn(home)) ?? `${dir === "/" ? "" : dir}/${b} (${e.ident})${ext}`;
+    }
+    const n: Entry = home === old ? e : { ...e, path: home, nkey: nkeyOf(home), ...(e.kind === "file" && e.ref !== null ? { ref: home } : {}) };
+    if (home !== old) guard(home);
+    st.put(n);
+    if (n.kind === "folder") folders.set(home, n);
+    await carry(old, home);
+    if (home === old) return;
+    if (e.ident) noFolderYet(meta, ns, e.ident);
+    await w.logServer(tx, ops, { op: "rename", path: old, to: home, kind: e.kind }, n);
   };
 
   for (let qi = 0; qi < queue.length; qi++) {
@@ -477,18 +566,25 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     const v = (item.v as { e: SyncEntry }).e;
     // (its folder must be there: the view's folders are placed first; one that isn't (it failed a local check)
     // leaves this one where it was, listed)
-    const folder = parentOf(to);
+    let folder = parentOf(to);
+    const home = folder === "/" || folder === TRASH ? undefined : await homeOf(item);
+    if (home !== undefined && (await folderAt(folder))?.ident !== home) {
+      // (its own folder, where that is now)
+      const f = await ev.byIdent(home);
+      if (f) { folder = f.path; to = join(folder, nameOf(to)); }
+    }
     if (folder !== "/" && folder !== TRASH && !(await folderAt(folder))) {
-      if (old) putBack(old);
-      list(old ?? to, "no-folder");
+      if (old) await putBack(old, item, to);
+      if (!c.relook && (await req(meta.getKey(unplacedKey(ns, item.id)))) === undefined) list(old ?? to, "no-folder");
+      noFolderYet(meta, ns, item.id);
       continue;
     }
     guard(to);
-    const occ = ev.active ? (await ev.lookalikes(to, 1))[0] : ((await req(st.index("byNfc").get(nkeyOf(to)))) as Entry | undefined);
+    const occ = await at(to);
     if (occ) {
       // (the entry in the way: recomputed (its view may move it on); one that stays makes this one a copy beside it)
       const oid = occ.ident;
-      let moved = false;
+      let moved = false, later = false;
       // (one recomputed in this page already: only if it has no place on the server, for the same)
       const known = oid ? items.get(oid) : undefined;
       if (oid && (!known || (known.v.kind !== "entry" && known.intent))) {
@@ -501,7 +597,14 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
         }
         if (it.v.kind === "entry" && keyOf(it.v.e.path) !== keyOf(occ.path)) {
           if (await large(it)) {
-            // (a large occupant moving on: a debt; it stays, so this one is placed beside it below)
+            // (a large occupant moving on: a debt; it stays, so this one is placed beside it below, till that is made)
+            if (c.settle) { later = true; noFolderYet(meta, ns, item.id); }
+          } else if (tops.has(occ.path) || lifted.has(occ.path)) {
+            // (another one was lifted from that very path in this page, and what was in it may still be: the two are never
+            // mixed.  It moves on when both are looked at again; this one is beside it till then)
+            later = true;
+            noFolderYet(meta, ns, oid);
+            noFolderYet(meta, ns, item.id);
           } else {
           await lift(it, it.v.e.path);
           const at = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(it.v.kind === "entry" ? it.v.e.path : "/"));
@@ -518,15 +621,20 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
           }
         }
       }
+      // (nor is one too large to move in this page, looked at in it already)
+      if (c.settle && !moved && oid && known?.v.kind === "entry" && deferred.has(oid)) { later = true; noFolderYet(meta, ns, item.id); }
+      // (the one in the way is gone there, a folder that still holds something here: this one is looked at again, till that goes)
+      const goes = !moved && !later && (known ?? items.get(oid ?? ""))?.v.kind === "gone" && !(known ?? items.get(oid ?? ""))!.intent;
+      if (goes) laterGone(meta, ns, item.id);
       if (!moved) {
         const free = await freeIn(to);
         if (!free) {
-          if (old) putBack(old);
+          if (old) await putBack(old, item, to);
           list(old ?? to, "conflict");
           continue;
         }
         to = free;
-        list(to, "conflict");
+        if (!later && !goes && to !== old) list(to, "conflict");
       }
     }
     if (!old) {
@@ -559,7 +667,16 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     const n: Entry = { ...e, path: to, nkey: nkeyOf(to), updated: now, ...(e.kind === "file" && e.ref !== null ? { ref: to } : {}) };
     if (v.trashed) n.trashed = { from: v.trashed.from, at: v.trashed.at };
     else delete n.trashed;
-    if (!item.content) contentOf(n, v);
+    const changed = !item.content && contentOf(n, v);
+    if (to === old) {
+      // (at its place already, as far as it can be: beside what has its path, or in its own folder, which is elsewhere here)
+      if (!changed) n.updated = e.updated;
+      st.put(n);
+      if (n.kind === "folder") folders.set(to, n);
+      await carry(old, to);
+      if (changed) await w.logServer(tx, ops, { op: "write", path: to, kind: n.kind }, n);
+      continue;
+    }
     // (this device's own, asked for at `old`, placed at another name in the same folder: renamed by the shared reducer
     // (another device has that name), said on the row and listed, P0 #1 (b1).  Known by this device's own adopt or
     // create in the page; or, when the move comes in a later page, by its shape: the same folder
@@ -576,25 +693,13 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     }
     st.put(n);
     if (n.kind === "folder") folders.set(to, n);
-    lifted.delete(old);
-    for (const [p, d] of [...lifted]) {
-      if (!p.startsWith(old + "/")) continue;
-      // (its nearest top: this one, or one inside it moving on its own)
-      let owner = parentOf(p);
-      while (owner !== old && !tops.has(owner) && owner !== "/") owner = parentOf(owner);
-      if (owner !== old || tops.has(p)) continue;
-      const q = to + p.slice(old.length);
-      const placed = { ...d, path: q, nkey: nkeyOf(q), ...(d.kind === "file" && d.ref !== null ? { ref: q } : {}) };
-      st.put(placed);
-      if (d.kind === "folder") folders.set(q, placed);
-      lifted.delete(p);
-      await breathe();
-    }
+    await carry(old, to);
     const op = v.trashed && !e.trashed ? "remove" : !v.trashed && e.trashed ? "restore" : "rename";
     await w.logServer(tx, ops, { op, path: old, to, kind: e.kind }, n);
   }
   // (anything still lifted (a move inside a move that couldn't be made): back where it was)
-  for (const [, e] of lifted) { st.put(e); await breathe(); }
+  tops.clear();
+  for (const old of [...lifted.keys()].sort((p, q) => depth(p) - depth(q))) await putBack(old);
 
   // ---- content only (no move), and what goes (deepest first), and what is kept
   const lease = await liveLease(meta);
@@ -621,11 +726,13 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
         st.put(n);
         await w.logServer(tx, ops, { op: "write", path: n.path, kind: n.kind }, n);
       }
-    } else if (it.v.kind === "gone" && c.keepGone) list(cur.path, "kept");
-    else if (it.v.kind === "gone") {
+    } else if (it.v.kind === "gone" && c.keepGone) {
+      if (!stateOf(await pendingOf(tx, it.id), ns).again && (await req(meta.getKey(unplacedKey(ns, it.id)))) === undefined) list(cur.path, "kept");
+    } else if (it.v.kind === "gone") {
       if (cur.kind === "folder" && ((await req(st.count(subtree(cur.path)))) as number) > 0) {
         if (c.notEmpty) { c.notEmpty(it.id); continue; }
-        list(cur.path, "not-empty");
+        if (!c.relook && (await req(meta.getKey(unplacedKey(ns, it.id)))) === undefined) list(cur.path, "not-empty");
+        meta.put(2, unplacedKey(ns, it.id));
         continue;
       }
       guard(cur.path);

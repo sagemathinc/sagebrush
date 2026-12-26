@@ -31,9 +31,11 @@
 //   - one tab at a time (a lock) goes from one owner to the next, and the new one is written only when the old key is
 //     really gone; a page closed before that, or a deletion that isn't confirmed, starts over;
 //   - a tab hears whose turn it is now: that person's own pairing there goes on, anybody else's is dropped.
+// - A tab's own storage says whose it is as well (TAB_KEY), for a tab that was elsewhere when the account changed.
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
+import { signedInHere } from "../signed-in";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -243,6 +245,7 @@ function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
   let anew = false;
   try { anew = localStorage.getItem(HOSTS_KEY) !== null; } catch {}
   forgetKept(undefined, anew);
+  setTabOf("");
 }
 
 /** Another tab forgot the hosts, and says why in `word` (forgetNow): a sign-out, or an account that is signed in now. */
@@ -311,19 +314,22 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
 /** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
  *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
  *  or can't read what it has; then the person is asked too. */
-export const onlyHere = (): Promise<boolean | null> => within(new Promise<boolean | null>((done) => {
+export const onlyHere = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { from?: unknown; there?: unknown }[]) => l.some((x) => !x.from && !x.there));
+/** Whether this browser has any of what all the person's agents share. Null: as above. */
+export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.count(), (n: number) => n > 0);
+const ofCopy = <R, T>(nothing: T, ask: (s: IDBObjectStore) => IDBRequest<any>, say: (r: R) => T): Promise<T | null> => within(new Promise<T | null>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);
     let none = false;
     // (there is none: not made for this)
     r.onupgradeneeded = () => { none = true; r.transaction!.abort(); };
-    r.onerror = () => done(none ? false : null);
+    r.onerror = () => done(none ? nothing : null);
     r.onsuccess = () => {
-      const db = r.result, over = (x: boolean | null) => { db.close(); done(x); };
-      try { const l = db.transaction("records").objectStore("records").getAll(); l.onsuccess = () => over(l.result.some((x) => !x.from && !x.there)); l.onerror = () => over(null); } catch { over(null); }
+      const db = r.result, over = (x: T | null) => { db.close(); done(x); };
+      try { const l = ask(db.transaction("records").objectStore("records")); l.onsuccess = () => over(say(l.result)); l.onerror = () => over(null); } catch { over(null); }
     };
     // (a browser with no storage at all: nothing was ever kept in it)
-  } catch { done(false); }
+  } catch { done(nothing); }
 }), 3000, null);
 
 /** Of the global records only what no host has stays in this browser: true when that's done. */
@@ -435,11 +441,34 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
 
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
+/** Whether this browser's hosts, and what's kept of their chats, are out of sight: they're an account's, and nobody is
+ *  signed in here, as this browser last heard (../signed-in.ts; no answer isn't that). Read from the storage, so a page
+ *  knows it as it starts, and every tab alike. */
+export const hostsHidden = (): boolean => signedInHere() === "" && ownerNow() !== null && !/^(\[\])?$/.test(hostsHere());
+/** Whether this browser's copy of what all the person's agents share (GLOBAL_DB) is out of sight: it's an account's, and
+ *  nobody is signed in here. Also with no host paired. */
+export const copyHidden = (): boolean => signedInHere() === "" && ownerNow() !== null;
 const hostsHere = (): string => { try { return localStorage.getItem(HOSTS_KEY) ?? ""; } catch { return ""; } };
 /** What an answer is good for: no sign-out heard, or known to be over, and the same owner and hosts here, since it was
  *  asked for. */
 const stamp = () => `${links.epoch}.${links.outs} ${ownerNow()} ${hostsHere()}`;
 links.loaded ??= stamp();
+
+/** Whose what this tab keeps for itself is (sessionStorage: new chats, notes, posts, terminals, files' text), "" nobody's
+ *  yet. A tab that shows another site or page meanwhile hears of no sign-out: all of it goes as the next page of this site
+ *  starts there, before anything reads it, unless the hosts are still that account's. */
+const TAB_KEY = "sb-tab-of";
+const tabOf = (): string | null => { try { return sessionStorage.getItem(TAB_KEY); } catch { return null; } };
+const setTabOf = (id: string) => { try { sessionStorage.setItem(TAB_KEY, id); } catch {} };
+/** What was nobody's is the account's that the hosts are of now. */
+const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
+// (a browser that keeps no storage for this page: even asking for sessionStorage throws, so only inside a try)
+if (typeof window !== "undefined") {
+  if (tabOf() && tabOf() !== ownerNow()) { forgetKept(undefined, true); setTabOf(""); }
+  tabNow();
+  window.addEventListener("storage", (e) => { if (e.key === OWNER_KEY) tabNow(); });
+  window.addEventListener("pagehide", tabNow);
+}
 
 /** One tab at a time changes the owner, where the browser has locks. False when its turn doesn't come. */
 async function inTurn<T>(run: () => Promise<T>): Promise<T | false> {
@@ -480,6 +509,7 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
   if (kept !== id && !(was === null && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
   if (of === id) try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
+  tabNow();
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
   links.kept = { id, at: Date.now() };
   return true;

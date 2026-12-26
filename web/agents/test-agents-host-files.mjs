@@ -713,9 +713,12 @@ try {
           saw = { back, both: [/new edit/, /eighteen draft/].map((r) => r.test(both)), after: await kept() };
         } finally { chmodSync(at(""), 0o755); }
         await X.ev(`([...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Try again")?.click(), true)`);
-        const offered = await X.until(`/can't be shown/.test(${ask})`, 10000).catch(notYet), saved = read(to).startsWith("new edit");
+        const offered = await X.until(`/can't be shown/.test(${ask})`, 10000).catch(notYet);
+        // (the bar goes as the write begins: the file has the text a moment later)
+        let saved = false;
+        for (const end = Date.now() + 10000; !(saved = read(to).startsWith("new edit")) && Date.now() < end; ) await sleep(100);
         await X.die();
-        ok("HF-moved-both", saw.back && saw.both.every(Boolean) && /new edit/.test(saw.after) && /eighteen draft/.test(saw.after) && offered && saved, "typed in a renamed file while an older text waits beside it, the host's disk refusing it: both stored, and there after a reload", { ...saw, after: saw.after.slice(0, 300), offered, saved, ask: "" });
+        ok("HF-moved-both", saw.back && saw.both.every(Boolean) && /new edit/.test(saw.after) && /eighteen draft/.test(saw.after) && offered && saved, "typed in a renamed file while an older text waits beside it, the host's disk refusing it: both stored, and there after a reload", { offered, saved, ...saw, after: saw.after.match(/new edit|eighteen draft/g) });
         await forget("base18");
       }
 
@@ -924,6 +927,50 @@ try {
   const made = () => H.chats.list().find((c) => /about this file/.test(c.title));
   ok("HF-first-made", await (async () => { for (let i = 0; i < 100 && !made(); i++) await sleep(100); return !!made(); })() && await seen(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(made()?.id ?? "")}`, 10000), "the first message makes the chat on the host", await ev("location.href"));
   ok("HF-first-file", await seen(`/second third/.test(${artText})`, 10000), "…the file open beside it still is", await ev(artText));
+
+  // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
+  //      opens again after a reload
+  // (the tree may be read again just now: its folder is pressed only if the row stays away, for a press on an open one shuts it)
+  for (let i = 0; i < 3 && !(await seen(`!!${row("notes.txt")}`, 4000)); i++) await press(row("proj/"));
+  await until(`!!${row("notes.txt")}`, 10000);
+  await ev(`(${row("notes.txt")}.focus(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+  await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+  await sleep(80);
+  await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); i.focus(); i.select(); return true; })()`);
+  await send("Input.insertText", { text: "plan.txt" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  const newFile = join(home, "proj", "plan.txt"), tabs = `[...document.querySelectorAll('#artifacts [role="tab"], #artifacts .art-tab, #artifacts .file-path')].map((t) => t.textContent).join(" | ")`;
+  ok("HF-rename-tab", await seen(`!!${row("plan.txt")} && /plan\\.txt/.test(${tabs}) && !/notes\\.txt/.test(${tabs})`, 10000), "renamed in the tree: the open file's tab has its new name", await ev(tabs));
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
+  if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
+  await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await send("Input.insertText", { text: " fourth" });
+  const newHas = async (re, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (re.test(readFileSync(newFile, "utf8"))) return true; } catch {} await sleep(100); } return false; };
+  ok("HF-rename-saved", await newHas(/second third fourth$/) && !existsSync(file), "…typed on: saved to it, and nothing made under the old name", { there: existsSync(file), said: await ev(savedWord) });
+  await sleep(500);
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-rename-reload", await seen(`/second third fourth/.test(${artText}) && /plan\\.txt/.test(${tabs})`, 20000), "…a reload: open still, by its new name", await ev(artText));
+
+  // (renamed once more, and the page loaded again at once, before its host is reached: what it shows first)
+  await until(`!!${row("plan.txt")}`, 15000);
+  await ev(`(${row("plan.txt")}.focus(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+  await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+  await sleep(80);
+  await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); i.focus(); i.select(); return true; })()`);
+  await send("Input.insertText", { text: "last.txt" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  await until(`/last\\.txt/.test(${tabs})`, 10000);
+  await sleep(150);
+  const keptTabs = await ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-host-chats-v1"); r.onsuccess = () => { const q = r.result.transaction("chats").objectStore("chats").getAll(); q.onsuccess = () => { r.result.close(); done(q.result.filter((x) => x.chat === ${JSON.stringify(made().id)}).flatMap((x) => JSON.parse(x.json).artifacts.map((a) => a.path)).join()); }; }; })`);
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-rename-at-once", /last\.txt/.test(keptTabs) && !/plan\.txt/.test(keptTabs) && await seen(`/second third fourth/.test(${artText}) && /last\\.txt/.test(${tabs})`, 20000), "renamed, and the page loaded again at once: open still, by its new name", [keptTabs, await ev(tabs)]);
 
   // ---- the host's Trash: an item restored from the tree (its Restore button, by the mouse or the keyboard), beside a newer
   //      file of the same name
