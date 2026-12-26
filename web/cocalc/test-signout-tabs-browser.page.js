@@ -20,8 +20,8 @@ const store = async (mode) => {
 };
 const get = async (path) => req((await store("readonly")).get(path));
 const versionOf = (f) => ({ size: f.bytes.length, mtime_ns: f.mtime, ino: 1 });
-// (`fail`: the code this tab's writes in the project end with; `slow`: ms each takes; `writes`, `reads`: the paths it has written, and read)
-const T = { fail: null, slow: 0, writes: [], reads: [], bar: null, beforeLook: null, beforeClear: null, signedOut: 0 };
+// (`fail`: the code this tab's writes in the project end with; `slow`: ms each takes; `lag`: ms before it is told what a folder has; `writes`, `reads`: the paths it has written, and read)
+const T = { fail: null, slow: 0, lag: 0, writes: [], reads: [], bar: null, beforeLook: null, beforeClear: null, signedOut: 0 };
 const put = async (path, bytes, allowed) => {
   if (T.fail === "HANG") await new Promise(() => {});
   if (T.slow) await new Promise((r) => setTimeout(r, T.slow));
@@ -37,6 +37,7 @@ const files = {
   async read(path) { T.reads.push(path); const f = await get(path); if (!f) throw fault("NOT_FOUND"); return { bytes: f.bytes, version: versionOf(f), sha256: await sha(f.bytes) }; },
   versions: (paths) => Promise.all(paths.map(async (path) => { const f = await get(path); return f ? { path, ...versionOf(f) } : { path, missing: true }; })),
   async list(dir) {
+    if (T.lag) await new Promise((r) => setTimeout(r, T.lag));
     const st = await store("readonly"), keys = await req(st.getAllKeys(IDBKeyRange.bound(dir + "/", dir + "/\uffff")));
     return Promise.all(keys.map(async (k) => ({ name: k.slice(dir.length + 1), size: (await get(k)).bytes.length, isDir: false, isSymlink: false })));
   },
