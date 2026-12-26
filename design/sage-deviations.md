@@ -1335,13 +1335,17 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | solver GLPK: an integer `x`, `p.set_max(x, 3 - 1/10^20)` | `3.0`, above the bound | `2.0` |
 | HiGHS and GLPK: maximize `x` with the row `0.1*x <= 0.3`, or `1/10*x <= 3/10` | `2.9999999999999996`, the quotient of the doubles | `3.0`: the optimum is 3 |
 | `q = copy(p); q.set_min(x, 1)` with a whole family `x` of `p` | changes the minimum in `p`, and not in `q` | changes it in `q`, and not in `p` |
+| a row multiplied by a small or large double, `3*s*x + 2*s*y + 2*s*z <= 4*s` with binary variables and `s = 1e-8` or `1e12` | GLPK: all three are 1, or all are 0; HiGHS refuses most small rows | the optimum of `s = 1`; HiGHS refuses the same rows |
+| `Graph([(0,1,3*w), (1,2,2*w), (0,2,2*w), (0,3,w)]).minimum_outdegree_orientation(by_weight=True)` with `w = 1e-70` | not optimal, or `MIPSolverException` | the least largest load, computed with the exact values of the doubles |
 
 `set_real(x)` sets the lower bound to 0, in Sage as here, although Sage's manual doesn't say so.
 
-A double in a program solved with HiGHS or GLPK stands for the simple number next to it: `0.1` is $1/10$, `RR(1/3)` is $1/3$.
+A double in a program stands for the simple number next to it (`0.1` is $1/10$, `RR(1/3)` is $1/3$), and for itself if there is none (`pi.n()`). A row or a bound with a double in it
+has a tolerance of at most $2^{-48}$ of the size of its terms, used only where no point satisfies the program exactly. Rows and bounds of integers and rationals have none. With PPL, which computes with the
+rationals that it converts doubles to, only inequalities have the tolerance.
 
-Pinned by `sage-tests/test_milp_kinds_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage` and
-`test_milp_numbers.sage`.
+Pinned by `sage-tests/test_milp_kinds_dev.sage`, `test_milp_scales_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`,
+`test_milp_numbers.sage` and `test_milp_doubles.sage`.
 
 ## Sums of quotient ring elements and other elements
 
