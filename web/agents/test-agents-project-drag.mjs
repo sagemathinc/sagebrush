@@ -2,7 +2,8 @@
 // An agent dragged into a project and out of it (page/sidebar.ts, page/projects.ts moveTo), with the mouse, in headless
 // Chrome with two hosts: anywhere in the project's part of the list, which is marked meanwhile; what it can do there is
 // said, with an Undo; a window only where its host refuses. Escape and the places that aren't one change nothing; the list
-// stays as it is under the pointer, and scrolls near its edges.
+// stays as it is under the pointer, and scrolls near its edges, over what is above and below it, and by the wheel, while
+// nothing else on the page scrolls. By touch, a finger that moves scrolls the list and one that stays opens the chat's menu.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-drag.mjs
 import { rig, sleep, until } from "./projects-kit.mjs";
 
@@ -42,7 +43,6 @@ await rig("agents-project-drag", async (K) => {
   // ---- given up
   d = await K.drag(K.row(relay));
   await d.over(K.sec(S)); await d.cancel();
-  await P.ev(`(document.querySelector('${K.row(relay)}').parentElement.dispatchEvent(new DragEvent("dragend", { bubbles: true })), true)`);
   await sleep(400);
   ok(of(relay) === free && !(await mark()) && !(await P.ev(`!!document.querySelector("#threads .dragging")`)), "PD-escape: Escape: nothing is changed, and no mark stays", [of(relay), await mark()]);
 
@@ -95,7 +95,53 @@ await rig("agents-project-drag", async (K) => {
   ok((await P.ev(Y)) === at, "PD-stops: …and stays, away from it", [at, await P.ev(Y)]);
   await d.over({ x: box.x, y: box.top + 6 });
   ok(await seen(`${Y} === 0`, 6000), "PD-back: …and back up", await P.ev(Y));
-  await d.cancel(); await P.ev(`(document.querySelector('${K.row(kernel)}').parentElement.dispatchEvent(new DragEvent("dragend", { bubbles: true })), true)`);
+  // (what else could scroll, as it is before: a tall box in the chat's own part, scrolled halfway)
+  await P.ev(`(() => { const b = document.createElement("div"); b.id = "tall"; b.style.cssText = "position:fixed;right:20px;top:120px;width:300px;height:300px;overflow:auto;z-index:50"; b.innerHTML = "<div style='height:3000px'></div>"; document.body.append(b); b.scrollTop = 500; return true; })()`);
+  const others = () => P.ev(`JSON.stringify([...document.querySelectorAll("*")].filter((e) => e.id !== "threads" && e.scrollTop).map((e) => [e.id || e.className || e.tagName, e.scrollTop]))`);
+  const had = await others(), set = (y) => P.ev(`(document.querySelector("#threads").scrollTop = ${y}, ${Y})`), mid = { x: box.x, y: Math.round((box.top + box.bottom) / 2) };
+  const goes = async (p, from, ms = 400) => { await d.over(mid); await set(from); await d.over(p); await sleep(ms); await d.over(mid); return (await P.ev(Y)) - from; };
+  const edge = Math.min(90, (box.bottom - box.top) / 4), slow = await goes({ x: box.x, y: Math.round(box.bottom - edge * 0.8) }, 200), fast = await goes({ x: box.x, y: box.bottom - 3 }, 200);
+  ok(slow > 5 && fast > slow * 2, "PD-faster: …faster the nearer the edge", { slow, fast });
+  const head = await K.at("#side-agents .sec-h"), files = await K.at("#side-files .sec-h");
+  const up1 = await goes(head, 600), down1 = await goes(files, 200);
+  ok(head.y < box.top && up1 < -100, "PD-above: over the heading above the list, it scrolls up", { head, box, up1 });
+  ok(files.y > box.bottom && down1 > 100, "PD-below: …and over the one below it, down", { files, box, down1 });
+  await d.over(mid); await set(100); await d.wheel(240); await sleep(300);
+  const wheeled = await P.ev(Y);
+  await d.wheel(-120); await sleep(300);
+  ok(wheeled === 340 && (await P.ev(Y)) === 220, "PD-wheel: the wheel scrolls it during the drag", [wheeled, await P.ev(Y)]);
+  await d.over(await K.at("#tall", "nearest")); await d.wheel(200); await sleep(300);
+  ok((await P.ev(Y)) === 420 && (await others()) === had, "PD-only: …also with the pointer elsewhere, and nothing else on the page has scrolled", [await P.ev(Y), had, await others()]);
+  await d.over({ x: box.x, y: box.bottom - 6 }); await sleep(150);
+  const tags = of(kernel);
+  await d.escape();
+  const stood = await P.ev(Y); await sleep(400);
+  ok((await P.ev(Y)) === stood && !(await mark()) && !(await P.ev(`!!document.querySelector("#threads .dragging, .row-dragged, html.row-drags")`)), "PD-escape-scroll: Escape while it scrolls: it stops, and nothing of the drag stays", [stood, await P.ev(Y)]);
+  await d.drop(); await sleep(300);
+  ok(of(kernel) === tags && !(await dlg()), "…and the button let go after it changes nothing", of(kernel));
+  await P.ev(`(document.querySelector("#tall").remove(), true)`);
+
+  // (the report: from the list's end to a project above what is in sight, in one drag)
+  const low = await P.ev(`(() => { const t = document.querySelector("#threads"), all = [...t.querySelectorAll(".thread")].filter((e) => /^Chat \\d+$/.test(e.querySelector(".tname").textContent)); const e = all.at(-1); e.scrollIntoView({ block: "center" }); return e.dataset.thread; })()`);
+  d = await K.drag(K.row(low));
+  const hidden = await P.ev(`document.querySelector('${K.sec(S)}').getBoundingClientRect().bottom < ${box.top}`);
+  await d.over({ x: box.x, y: box.top + 8 }); await sleep(250);
+  await d.shot("scrolls-up");
+  await seen(`${Y} === 0`, 8000);
+  const to = await P.ev(`(() => { const r = document.querySelector('${K.sec(S)}').getBoundingClientRect(); return { x: Math.round(r.left + 80), y: Math.round(r.top + r.height / 2) }; })()`);
+  await d.over(to); await d.shot("over-project"); await d.drop();
+  ok(hidden && await until(() => H1.messages.tagsOf(low).join() === S), "PD-far: from the list's end into a project that was out of sight above, in one drag", [hidden, H1.messages.tagsOf(low)]);
+
+  // ---- by touch, as it was
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await set(300);
+  const finger = (type, p) => P.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [p] : [] });
+  await finger("touchStart", mid); for (let k = 10; k <= 100; k += 10) { await finger("touchMove", { x: mid.x, y: mid.y - k }); await sleep(16); } await finger("touchEnd"); await sleep(400);
+  ok((await P.ev(Y)) > 340 && !(await P.ev(`!!document.querySelector("#threads .dragging, .row-dragged")`)), "PD-touch: a finger that moves scrolls the list, and drags nothing", await P.ev(Y));
+  await finger("touchStart", mid); await sleep(800);
+  ok(await P.ev(`!!document.querySelector(".tmenu") && !document.querySelector(".row-dragged")`), "PD-touch-hold: …and one that stays opens the chat's menu");
+  await finger("touchEnd"); await P.ev(`(document.querySelector(".tmenu")?.remove(), true)`);
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
   // ---- its computer can't be reached
   await K.stop(H2);

@@ -149,6 +149,7 @@ import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
 import { hasOverstrike, newLine, rewrite, take } from "./overstrike.js";
 import { frameOutputs, latexParts } from "./latex-parts.js";
+import { pointerDrag } from "./pointer-drag.js";
 import { armStop, disarmStop, stopIgnored, requestRemoteRun } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
@@ -3512,18 +3513,16 @@ export function createNotebook(root, opts = {}) {
 
   // Drag a cell by its prompt (or the ⠿ in its toolbar) to move it; by touch, held for a moment first.  Near the top or
   // bottom edge of what the notebook scrolls in (the page, or the pane beside a chat) it scrolls, faster the nearer the
-  // edge and beyond it.  By pointer events, not the browser's own drag and drop: under that one the wheel does nothing on
-  // some systems.
-  let dragCell = null, dragOff = null;
-  const EDGE = 90, SLOW = 90, FAST = 1500; // (px from the edge; px a second at its start and at the edge)
-  const HOLD_MS = 400, STARTS = 5; // (by touch; px moved, else)
+  // edge and beyond it (pointer-drag.js).
+  let dragCell = null, dragStop = null;
   function dropBefore(y) {
     for (const c of cells()) { const r = c.el.getBoundingClientRect(); if (y < r.top + r.height / 2) return c.el; }
     return null;
   }
   function endDrag() {
-    dragOff?.abort();
-    dragOff = null;
+    const stop = dragStop;
+    dragStop = null;
+    stop?.();
     dragCell?.el.classList.remove("dragging");
     dragCell = null;
     dropline.hidden = true;
@@ -3548,84 +3547,30 @@ export function createNotebook(root, opts = {}) {
     if (!cell || !e.isPrimary || e.button !== 0) return;
     endDrag();
     dragCell = cell;
-    const touch = e.pointerType === "touch", { signal } = (dragOff = new AbortController()), id = e.pointerId, x0 = e.clientX, y0 = e.clientY;
-    const listen = (on, type, f, more = {}) => on.addEventListener(type, f, { signal, ...more });
-    let x = x0, y = y0, view = null, frame = 0, was = 0, part = 0, ghost = null;
-    const inside = () => x >= view.left && x <= view.right;
-    // (the place it would land, as things are now, marked; at the edge, where that is just out of sight)
-    const mark = () => {
-      ghost.style.transform = `translate(${x + 12}px, ${y + 8}px)`;
-      dropline.hidden = !inside();
-      if (dropline.hidden) return;
-      const before = dropBefore(y), box = cellsEl.getBoundingClientRect();
-      const at = before ? before.getBoundingClientRect().top : cellsEl.lastElementChild.getBoundingClientRect().bottom;
-      Object.assign(dropline.style, { top: `${Math.min(Math.max(at, view.top + 2), view.bottom - 2) + scrollY - 2}px`, left: `${box.left + scrollX}px`, width: `${box.width}px` });
-    };
-    const speed = () => {
-      if (!inside()) return 0;
-      const edge = Math.min(EDGE, (view.bottom - view.top) / 4), up = view.top + edge - y, down = y - (view.bottom - edge), d = Math.max(up, down);
-      return d <= 0 ? 0 : (up > down ? -1 : 1) * (SLOW + (FAST - SLOW) * Math.min(1, d / edge) ** 2);
-    };
-    const step = (now) => {
-      if (!cell.el.isConnected) return endDrag();
-      view = dragView(); // (a bar may have come to stay at the top as it scrolled)
-      const v = speed();
-      part = v ? part + v * Math.min(50, now - was) / 1000 : 0;
-      was = now;
-      const by = Math.trunc(part);
-      part -= by;
-      if (by) view.scroller.scrollBy({ top: by, behavior: "instant" });
-      mark();
-      frame = requestAnimationFrame(step);
-    };
-    const begin = () => {
-      clearTimeout(timer);
-      view = dragView();
-      cell.el.classList.add("dragging");
-      ghost = document.body.appendChild(h("div", "sbnb-pop sbnb-dragged", { textContent: cell.ta.value.split("\n", 4).slice(0, 3).join("\n").slice(0, 300) || " " }));
-      document.documentElement.classList.add("sbnb-drags");
-      // (told of every move, wherever it goes; let go by the browser once its cell is gone)
-      try { grip.setPointerCapture(id); } catch {}
-      mark();
-      was = performance.now();
-      frame = requestAnimationFrame(step);
-    };
-    const timer = touch ? setTimeout(begin, HOLD_MS) : 0;
-    signal.addEventListener("abort", () => {
-      clearTimeout(timer); cancelAnimationFrame(frame); ghost?.remove();
-      document.documentElement.classList.remove("sbnb-drags");
-      try { grip.releasePointerCapture(id); } catch {}
+    dragStop = pointerDrag(e, {
+      grip, view: dragView, cls: "sbnb-drags", end: endDrag,
+      begin: () => cell.el.classList.add("dragging"),
+      ghost: () => h("div", "sbnb-pop sbnb-dragged", { textContent: cell.ta.value.split("\n", 4).slice(0, 3).join("\n").slice(0, 300) || " " }),
+      // (the place it would land, as things are now, marked; at the edge, where that is just out of sight)
+      move: (_x, y, inside, view) => {
+        dropline.hidden = !inside;
+        if (!inside) return;
+        const before = dropBefore(y), box = cellsEl.getBoundingClientRect();
+        const at = before ? before.getBoundingClientRect().top : cellsEl.lastElementChild.getBoundingClientRect().bottom;
+        Object.assign(dropline.style, { top: `${Math.min(Math.max(at, view.top + 2), view.bottom - 2) + scrollY - 2}px`, left: `${box.left + scrollX}px`, width: `${box.width}px` });
+      },
+      drop: (_x, y, inside) => {
+        const before = dropBefore(y);
+        if (!inside || locked() || before === cell.el || before === cell.el.nextElementSibling) return;
+        return () => {
+          if (before) before.before(cell.el); else cellsEl.appendChild(cell.el);
+          relabel();
+          reactiveSync();
+          select(cell);
+          announce(`Moved to position ${cell.position ?? index(cell) + 1}`);
+        };
+      },
     });
-    listen(window, "pointermove", (e) => {
-      if (e.pointerId !== id) return;
-      // (its button let go where nothing told of it)
-      if (!touch && !e.buttons) return endDrag();
-      x = e.clientX; y = e.clientY;
-      if (ghost) mark();
-      else if (Math.hypot(x - x0, y - y0) >= (touch ? 10 : STARTS)) { if (touch) endDrag(); else begin(); } // (a finger that moves at once scrolls)
-    });
-    listen(window, "pointerup", (e) => {
-      if (e.pointerId !== id) return;
-      if (!ghost) return endDrag();
-      x = e.clientX; y = e.clientY;
-      const lands = inside() && cell.el.isConnected && !locked(), before = dropBefore(y);
-      endDrag();
-      // (no click of it)
-      const no = (e) => { if (e.isTrusted) { e.stopPropagation(); e.preventDefault(); } };
-      addEventListener("click", no, { capture: true, once: true });
-      setTimeout(() => removeEventListener("click", no, { capture: true }));
-      if (!lands || before === cell.el || before === cell.el.nextElementSibling) return;
-      if (before) before.before(cell.el); else cellsEl.appendChild(cell.el);
-      relabel();
-      reactiveSync();
-      select(cell);
-      announce(`Moved to position ${cell.position ?? index(cell) + 1}`);
-    });
-    listen(window, "keydown", (e) => { if (!ghost) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.key === "Escape") endDrag(); }, { capture: true });
-    // (a drag begun: the finger doesn't scroll, nor open the browser's own menu)
-    listen(window, "contextmenu", (e) => { if (ghost) e.preventDefault(); }, { capture: true });
-    for (const type of ["pointercancel", "lostpointercapture"]) listen(window, type, (e) => { if (e.pointerId === id) endDrag(); });
-    listen(window, "blur", endDrag);
   });
 
   // ---------------------------------------------------------- Markdown cells
