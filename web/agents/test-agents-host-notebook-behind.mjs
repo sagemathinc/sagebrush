@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { ERR } from "../../host/src/protocol.ts";
-import { VerbError } from "../../host/src/verbs.ts";
+import { VerbError, VerbTable } from "../../host/src/verbs.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -338,13 +338,14 @@ try {
     // (anything asked, in the page or by the browser)
     let askedFor = 0;
     leaves.length = 0;
-    // (a cell's result that isn't in the file yet is asked about, as it should be: the next cell is run once it is there)
-    const inFile = () => until(`(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented; })()`);
+    // (a cell's result in the file, before the next one is run)
+    const fileOut = (k) => JSON.parse(readFileSync(join(home, "proj", "walk.ipynb"), "utf8")).cells.find((c) => [].concat(c.source).join("") === CODE[k]).outputs.map((o) => [].concat(o.text ?? o.ename ?? "").join("")).join("");
+    const inFile = async (k, re) => { if (!(await onHost(() => re.test(fileOut(k)), 20000))) throw new Error(`timeout: ${k}'s ${re} in the file, which has ${JSON.stringify(fileOut(k)).slice(0, 200)}`); };
     const free = async (at) => { if (await ev(asked)) askedFor++; sizes.push(`${at} ${await size()}`); };
     await click(`${cell("first")}.querySelector(".runb")`);
     await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000);
     await free("ran");
-    await inFile();
+    await inFile("first", /made x/);
     await click(`${cell("walk")}.querySelector(".runb")`);
     await until(`/w5;/.test(${out("walk")}) && ${runs}`, 20000);
     await free("runs");
@@ -367,7 +368,7 @@ try {
     await until(`!${runs}`, 5000);
     await free("done");
     // (what's typed meanwhile isn't: asked)
-    await inFile();
+    await inFile("after", /x is 41/);
     await click(`${cell("walk")}.querySelector(".runb")`);
     await until(`/w5;/.test(${out("walk")})`, 20000);
     const typedAsks = await ev(`(async () => {
@@ -388,6 +389,69 @@ try {
     await shot("walk-done");
     ok("NB-walk-asked", askedFor === 0 && !leaves.length, "…nothing asked on the way", { askedFor, leaves });
     ok("NB-walk-tab", sizes.length === 4 && sizes.every((s) => s.split(" ")[1] === first), "…and its tab has one size and place, its cell running or not", { first, sizes });
+    // (loaded again as a cell runs: what it wrote so far is saved as the page goes, and that lands only once the new page
+    //  has read the file, while the cell runs or after it. It's nobody else's change)
+    const question = `!![...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`;
+    const walk = () => JSON.parse(readFileSync(join(home, "proj", "walk.ipynb"), "utf8")), wrote = () => walk().cells.find((c) => [].concat(c.source).join("") === CODE.walk).outputs.map((o) => [].concat(o.text).join("")).join("").trim();
+    for (const after of [false, true]) {
+      // (what the file has of it first is another result: the one of a run stopped early)
+      await click(`${cell("walk")}.querySelector(".runb")`);
+      await until(`/w5;/.test(${out("walk")}) && ${runs}`, 20000);
+      await click(`${cell("walk")}.querySelector(".runb")`);
+      await until(`/KeyboardInterrupt/.test(${out("walk")}) && ${idle("walk")} && ${idle("after")}`, 20000);
+      await inFile("walk", /KeyboardInterrupt/);
+      const from = wrote(), call = VerbTable.prototype.call, held = [];
+      await click(`${cell("walk")}.querySelector(".runb")`);
+      await until(`/w20;/.test(${out("walk")}) && !/w90;|Interrupt/.test(${out("walk")}) && ${runs}`, 20000);
+      VerbTable.prototype.call = async function (name, ...a) { if (name === "fs.write") await new Promise((go) => held.push(go)); return call.call(this, name, ...a); };
+      await reload();
+      const own = await onHost(() => held.length > 0, 5000);
+      if (!(await seen(`!!${nb} && !!${cell("walk")}`, 5000))) await show("walk.ipynb");
+      await until(`${cell("walk")}.classList.contains("running") && ${runs}`, 10000);
+      const ended = () => seen(`${out("walk")}.trim() === ${JSON.stringify(all)} && ${idle("walk")}`, 30000);
+      if (after) await ended();
+      // (the page before's lands, then whatever this one has to write)
+      held.shift()?.();
+      const landed = await onHost(() => wrote() !== from, 5000) && wrote();
+      await sleep(300);
+      VerbTable.prototype.call = call;
+      for (const go of held.splice(0)) go();
+      const ends = await ended(), whole = await onHost(() => wrote() === all, 10000);
+      ok(after ? "NB-own-late" : "NB-own-write", own && landed && landed !== all && ends && whole && !(await ev(question)), after ? "…nor when it lands after the cell has ended" : "a page loaded again while its last save is on its way: that save isn't taken for another's change, nothing is asked, and the cell's whole output is in the file", { own, landed: landed && landed.length, ends, whole, asked: await ev(question), file: wrote().slice(-20), says: await ev(word("hnb-saved")) });
+      await run("after");
+      await until(`${idle("after")} && ${idle("walk")}`, 20000);
+    }
+    // (left as a cell has just ended, its result not in the file yet: nothing is asked for that, only for what's typed; and
+    //  the result is there once the page is back)
+    {
+      CODE.quiet = `print("quiet", 6 * 7)`;
+      writeFileSync(join(home, "proj", "quiet.ipynb"), JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, cells: [{ cell_type: "code", id: "quiet", metadata: {}, source: CODE.quiet, execution_count: null, outputs: [] }] }));
+      const has = () => /quiet 42/.test(readFileSync(join(home, "proj", "quiet.ipynb"), "utf8"));
+      await until(`!!${row("quiet.ipynb")}`, 15000);
+      await press(row("quiet.ipynb"));
+      await until(`!!${nb} && !!${cell("quiet")}`, 20000);
+      const call = VerbTable.prototype.call, held = [];
+      VerbTable.prototype.call = async function (name, ...a) { if (name === "fs.write") await new Promise((go) => held.push(go)); return call.call(this, name, ...a); };
+      leaves.length = 0;
+      await run("quiet");
+      await until(`/quiet 42/.test(${out("quiet")}) && ${idle("quiet")}`, 60000);
+      const asksNow = () => ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()`);
+      const typed = async (v) => { await ev(`(() => { const t = document.__quiet ??= ${cell("quiet")}.querySelector("textarea"); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event("input", { bubbles: true })); })()`); await sleep(50); return asksNow(); };
+      const result = await asksNow(), words = await typed(CODE.quiet + " # typed"), again = await typed(CODE.quiet);
+      ok("NB-quiet", !has() && !result && words && !again, "a result not in the file yet: leaving isn't asked about, only with something typed", { has: has(), result, words, again });
+      await reload();
+      VerbTable.prototype.call = call;
+      for (const go of held.splice(0)) go();
+      ok("NB-quiet-kept", !leaves.length && (await onHost(has, 10000)) && (await seen(`!!${nb} && /quiet 42/.test(${out("quiet")})`, 15000)), "…left like that: nothing asked, and the result is in the file and on the page that's back", { leaves, has: has(), out: await ev(out("quiet")).catch(String) });
+      await press(row("walk.ipynb"));
+      await opened();
+    }
+    // (another program adds a cell while what's typed here isn't saved: both are kept, nothing asked)
+    await inFile("after", /x is 41/);
+    await ev(`(() => { const t = ${cell("after")}.querySelector("textarea"); t.value += " # mine"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    { const j = walk(); j.cells.push({ cell_type: "code", id: "added", metadata: {}, source: ["added = 1"], execution_count: null, outputs: [] }); writeFileSync(join(home, "proj", "walk.ipynb"), JSON.stringify(j, null, 1)); }
+    const texts = () => walk().cells.map((c) => [].concat(c.source).join(""));
+    ok("NB-both", await onHost(() => texts().includes("added = 1") && texts().includes(`${CODE.after} # mine`), 10000) && await seen(`[...${nb}.querySelectorAll(".cell textarea")].map((t) => t.value).filter((t) => t === "added = 1" || / # mine$/.test(t)).length === 2 && !(${question})`, 5000), "a cell added in the file while something typed here isn't saved: both there, nothing asked", [texts(), await ev(question)]);
   }
   // ---- the file changed by another program while a Run waits, or goes on with no page
   {
