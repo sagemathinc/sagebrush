@@ -696,7 +696,8 @@ def _ordered(points):
         return [None] + _ordered(others)
     try:
         out = sorted(points)
-        if all(bool(x < y) for x, y in zip(out, out[1:])):
+        # (two unequal Sets are each less than the other, as in Sage)
+        if all(bool(x < y) and not bool(y < x) for x, y in zip(out, out[1:])):
             return out
     except TypeError:
         pass
@@ -1833,7 +1834,7 @@ class PermutationGroup:
         from math import factorial
         if not self._labels or not all(isinstance(e, Set_object_enumerated) and len(e) == 2 for e in self._labels):
             return None
-        edges = [e._s for e in self._labels]
+        edges = [frozenset(e) for e in self._labels]
         vertices = set().union(*edges)
         n = len(vertices)
         if n < 3 or n*(n-1)//2 != len(edges):
@@ -3023,6 +3024,10 @@ class SymmetricGroup(_Named):
     def _contains_images(self, im):
         return True
 
+    def rank(self):
+        """The Coxeter rank of this symmetric group."""
+        return _Int(max(0, self._n - 1))
+
     def gens(self):
         # The long cycle followed by the transposition, with duplicates
         # and identities omitted in small degrees.
@@ -3033,13 +3038,14 @@ class SymmetricGroup(_Named):
             return (cycle,)
         return (cycle, self._elt([1, 0] + list(range(2, self._n))))
 
+    def __iter__(self):
+        from _sage_combinat import _symmetric_elements
+        return _symmetric_elements(self)
+
     def list(self):
-        if self._n != 3:
-            return super().list()
-        # S3 enumerates the two cosets of A3, cycling backwards within each.
-        cycle, swap = self.gens()
-        return [rep * rotation for rep in (self.identity(), cycle * swap)
-                for rotation in (self.identity(), cycle.inverse(), cycle)]
+        from _sage_enumerated import _admit_list
+        _admit_list(int(self.order()), self._n)
+        return list(self)
 
     def an_element(self):
         result = self.identity()
@@ -3127,6 +3133,15 @@ class AlternatingGroup(_Named):
             return super().gens()[:1]
         return (self(tuple(range(1, n + n%2))), self((n-2, n-1, n)))
 
+    def an_element(self):
+        n = self._n
+        if n < 3:
+            return self.identity()
+        # The longest odd initial cycle, then the final three-cycle.
+        length = n if n % 2 else n - 1
+        g = self(tuple(range(1, length + 1)), check=False)
+        return g if n == 3 else g * self((n - 2, n - 1, n), check=False)
+
 
 class CyclicPermutationGroup(_Named):
     """The cyclic group of order n acting on n points.
@@ -3144,6 +3159,9 @@ class CyclicPermutationGroup(_Named):
 
     def __init__(self, n):
         pass
+
+    def an_element(self):
+        return self.gen()
 
 
 class DihedralGroup(_Named):

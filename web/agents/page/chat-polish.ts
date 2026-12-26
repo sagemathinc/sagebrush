@@ -18,6 +18,7 @@ import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
 import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
+import { chatMemory, setChatMemory } from "./global";
 import { copyPlaces } from "./may-use";
 import { LINUX_PROTO, editor, hostAgents, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
 import { DEMO, uiNext } from "./ui-flag";
@@ -159,6 +160,7 @@ function makeClone(t: Thread, o: CloneOpts): { id: string } {
   }
   if (session.marked(t)) session.mark(nt);
   copyPlaces(t.id, nt.id);
+  if (!chatMemory(t.id)) setChatMemory(nt.id, false);
   save();
   return { id: nt.id };
 }
