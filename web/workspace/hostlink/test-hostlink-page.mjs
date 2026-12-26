@@ -1001,7 +1001,8 @@ try {
     const { query, code } = H.pairing();
     const link = (relay) => { const q = new URLSearchParams(query); q.set("relay", relay); return `${site}/agents/#${q}`; };
     // (the tabs of before are closed: each asks who is signed in, too)
-    for (const t of (await B.send("Target.getTargets")).targetInfos) if (t.type === "page" && t.url.startsWith(site)) await B.send("Target.closeTarget", { targetId: t.targetId });
+    const closeAll = async () => { for (const t of (await B.send("Target.getTargets")).targetInfos) if (t.type === "page" && t.url.startsWith(site)) await B.send("Target.closeTarget", { targetId: t.targetId }); };
+    await closeAll();
     const own = `${site.replace("http:", "ws:")}/relay`;
     const says = (body) => async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
     // (the page's account menu asks the site once as the page opens: not counted. Pair takes the answer of a question
@@ -1088,7 +1089,10 @@ try {
     }
     // (Pair on such a link, and while the site is asked: a sign-out in another tab, or Cancel)
     for (const how of ["a sign-out in another tab", "Cancel"]) {
+      await closeAll();
       const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
+      // (what it asks after that, 1.5 s later, isn't counted here)
+      await new Promise((r) => setTimeout(r, 1700)); await A.until(`!h.asking()`, 5000);
       meAnswer = says({ relay: "self" });
       const T = await open(own);
       let go2, first = true; meAnswer = async () => { if (first) { first = false; return says({ relay: "self" })(); } await new Promise((r) => { go2 = r; }); return says({ relay: "self" })(); };
