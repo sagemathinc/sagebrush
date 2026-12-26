@@ -18,7 +18,7 @@
 // asks for it or pairs it again; nor one forgotten; nor so that the browser would ask the person something.
 import { HOSTS_CHANGED, hostRecords, keepPort, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
 import { knowOwner } from "../../workspace/account";
-import { HOSTS_FORGOTTEN, HOSTS_KEY, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { portOf, type HostClient, type Reply } from "../../workspace/hostlink/host-client";
 import { deploymentOf } from "../../workspace/hostlink/deployment";
 import type { HostConn } from "../../workspace/hostlink/host-location";
@@ -85,11 +85,16 @@ const each = <A extends unknown[]>(fs: Set<(...a: A) => void>, ...a: A) => { for
 //  shown, and none is dialed)
 /** Told once that is known. */
 export const onOurs = new Set<() => void>();
-let asking = false;
+let asking = false, anew = false;
 /** This browser's hosts; null while it isn't known whose they are (asked by this). With none, nobody is asked. */
 export function ourHosts(): HostRecord[] | null {
   const l = hostRecords();
-  if (!l.length || ownerSettled()) { waiting(false); return l; }
+  // (signed out: out of sight, as while it isn't known (page/signed-out.ts); signed in again, asked anew whose they are,
+  //  for that may be somebody else)
+  const hidden = hostsHidden();
+  document.body.classList.toggle("hosts-out", hidden);
+  if (hidden) { anew = true; waiting(true); return null; }
+  if (!l.length || (ownerSettled() && !anew)) { waiting(false); return l; }
   waiting(true);
   // (a moment later: the page's account control asks the same as it starts)
   if (!asking) { asking = true; setTimeout(() => void askOurs()); }
@@ -98,12 +103,25 @@ export function ourHosts(): HostRecord[] | null {
 async function askOurs() {
   let w = await knowOwner(true);
   while (ownerAsked()) w = await knowOwner();
-  asking = false;
+  asking = anew = false;
   if (ownerSettled()) { waiting(false); each(onOurs); }
   else setTimeout(ourHosts, w === "unsure" ? 15_000 : 0);
 }
 // (what the page has of the hosts' files meanwhile, their tabs, isn't shown either: index.html)
 const waiting = (on: boolean) => document.body.classList.toggle("hosts-ask", on);
+
+/** Signed out here: every host's connection is closed, and none is opened, nor anything of the hosts shown, till somebody is
+ *  signed in again. Whether this page had any of theirs. */
+export function letGoOfHosts(): boolean {
+  const any = links.size > 0;
+  ourHosts();
+  each(onOurs);
+  for (const id of [...links.keys()]) dropLink(id);
+  return any;
+}
+/** Told when a host's relay refuses this browser, or ends its connection, for want of a sign-in. */
+export const onNotAdmitted = new Set<() => void>();
+const admitted = (why: string) => { if (/^(signed out|not admitted: (sign in|the session ended))$/.test(why)) each(onNotAdmitted); };
 
 /** The host's link (not opened by this). */
 export function linkOf(record: HostRecord): HostLink {
@@ -171,7 +189,8 @@ function closed(L: HostLink, c: { code: number; reason: string }) {
 function over(L: HostLink, c: { code: number; reason: string }, why = L.away ?? (c.reason || `closed (${c.code})`)) {
   L.down = why;
   // (4403: this browser was let go there; or a relay's own, which says what it doesn't admit now, and may later)
-  L.refused = c.code === 4403 && !/^not admitted/.test(c.reason);
+  L.refused = c.code === 4403 && !/^(not admitted|signed out$)/.test(c.reason);
+  admitted(c.reason);
   again(L);
 }
 function leave(L: HostLink, c: HostClient) {
@@ -227,7 +246,7 @@ function quietly(L: HostLink, why: string) {
  *  way goes on to that way, if need be). */
 export async function openLink(record: HostRecord, link?: HostLink, quiet = false): Promise<boolean> {
   const L = link ?? linkOf(record);
-  if (L.dropped) return false;
+  if (L.dropped || hostsHidden()) return false;
   if (L.client) return true;
   const joined = !!L.opening;
   await open(L, quiet);
@@ -260,7 +279,7 @@ async function open(L: HostLink, quiet: boolean, both = false): Promise<void> {
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { if ("client" in h) { try { h.client.close(1000, "forgotten"); } catch {} } return; }
     L.skipped = "failed" in h && skipped;
-    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; again(L); return; }
+    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; admitted(h.failed); again(L); return; }
     // (closed as it was opened)
     if (!take(h.client, "port" in h.way ? "near" : "relay", h.hello)) over(L, h.client.ended!);
   })().finally(() => { L.opening = null; each(L.tried); });
