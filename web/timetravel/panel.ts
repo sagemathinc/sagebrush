@@ -10,7 +10,7 @@ const CSS = `
 .tt-panel[hidden] { display: none; }
 .tt-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 18px 0; font: 14px/1.4 system-ui, sans-serif; color: var(--ink, #222); background: var(--bg, #fff); }
 .tt-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.tt-bar input { flex: 1 1 140px; min-width: 100px; accent-color: #4a6b49; } 
+.tt-bar input { flex: 1 1 140px; min-width: 100px; accent-color: #4a6b49; }
 /* (its words on a line of their own: the slider and the buttons stay where they are from version to version) */
 .tt-info { flex: 1 0 100%; box-sizing: border-box; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted, #6b6458); font-size: 13px; font-variant-numeric: tabular-nums; }
 .tt-panel button { font: 13px system-ui, sans-serif; border: 1px solid var(--line, #d4d4cb); background: var(--card, #fff); color: inherit; border-radius: 8px; padding: 4px 10px; min-height: 30px; cursor: pointer; }

@@ -50,7 +50,7 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await travel();
   ok("TT-shown", /^Version 2 of 2 · /.test(await info()) && /Notes and a half/.test(await body()) && await ev(`${q(".file-body")}.hidden && !!${P(0, ".tt-body h1")}`), "⋯ ▸ TimeTravel: the last version, as it looks", [await info(), await body()]);
   await shot("md-looks");
-  await look("changes"); 
+  await look("changes");
   ok("TT-changes", await ev(`[...${P(0, ".tt-body")}.querySelectorAll(".del, .add")].map((x) => x.textContent).join("|")`) === "- # Notes|+ # Notes and a half", "Changes: what is new since the version before", await body());
   await shot("md-changes");
   await older();
