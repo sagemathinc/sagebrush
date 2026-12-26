@@ -87,6 +87,8 @@ export interface AccountHost {
   /** The page isn't left after all, though beforeNavigate let it be ("Sign out everywhere…" stopped, or refused by the
    * server): what was put away for leaving is shown again. */
   stayed?: () => void;
+  /** The page's own Settings, where it has them (the Agents page's) */
+  settings?: (returnTo: HTMLElement) => void;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
   storage?: () => void;
   /** The list of the account's browsers, where this one is among them: asked each time the menu opens */
@@ -386,6 +388,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       return b;
     };
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
+    if (host.settings) item("Settings…", () => host.settings!(btn));
     if (host.storage) item("Sync and storage…", host.storage);
     const browsers = host.browsers && item("Browsers and recovery…", () => host.browsers!()?.());
     if (browsers) browsers.className = "sbacct-browsers";

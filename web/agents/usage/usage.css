@@ -3,7 +3,7 @@
 .win .use-ranges button { border: 0; background: none; padding: 5px 11px; font-size: 13px; }
 .win .use-ranges button + button { border-left: 1px solid var(--line); }
 .win .use-ranges button:hover { background: var(--side); }
-.win .use-ranges button[aria-pressed="true"] { background: #e2ded2; font-weight: 600; }
+.win .use-ranges button[aria-pressed="true"] { background: light-dark(#e2ded2, #303431); font-weight: 600; }
 .win .use-ranges button:focus-visible { outline-offset: -2px; }
 .win .use-place { margin-left: auto; font: inherit; font-size: 13px; max-width: 220px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
 /* (two sums, side by side: two numbers, never one) */

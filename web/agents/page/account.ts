@@ -6,6 +6,7 @@ import { mountAccount } from "../../workspace/account";
 import { accountHash } from "../../sync-protocol/protocol";
 import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
 import { sideRead, watchSignedOut } from "./signed-out";
+import { openSettings } from "./settings";
 
 let mounted = false, signedInName: string | null = null;
 /** The account in the sidebar's foot (#acctslot), once. */
@@ -22,7 +23,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
-    const m = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers });
+    const m = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, settings: (b) => openSettings(() => b) });
     const off = onMyFiles(() => m.look(browsersLook()));
     const mine = (now = { destroy: () => { off(); m.destroy(); } });
     m.look(browsersLook());

@@ -547,7 +547,7 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
       frame = document.createElement("iframe");
       frame.className = "tex-frame";
       frame.title = path.split("/").pop()!;
-      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:var(--bg)";
       // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
       frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
       over = texOpeningOver(frame);

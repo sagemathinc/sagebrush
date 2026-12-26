@@ -96,6 +96,8 @@ import { startPageSync } from "../workspace/page-sync";
 import { workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { mountSettings } from "./page/settings";
+import { followTheme } from "../workspace/theme";
 import { followFiles } from "../workspace/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
@@ -440,6 +442,8 @@ if (uiNext()) {
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
+// (light or dark, as chosen; and Settings, where it is: page/settings.ts)
+if (uiNext()) { followTheme(); mountSettings(); }
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
