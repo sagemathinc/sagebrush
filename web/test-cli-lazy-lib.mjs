@@ -11,7 +11,8 @@
 //   - its files are exactly LAZY_LIB's;
 //   - each keyed family (LAZY_FAMILIES and LIB_FAMILIES, design/rill.md and design/sprig-mvp.md §6.3) is its own
 //     blob: a Python start decodes none, every other mode's start exactly the families named here, and the eager blob is empty, so that a
-//     new library file costs no start anything; a family's files are exactly its own, in no other blob.
+//     new library file costs no start anything; a family's files are exactly its own, in no other blob;
+//   - what each start unpacks is at most so many kB.
 //   node web/test-cli-lazy-lib.mjs [bundle]      (default build/cli/pyjs.cjs)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -34,12 +35,12 @@ writeFileSync(preload, `
 const zlib = require("zlib");
 const fs = require("fs");
 const orig = zlib.gunzipSync;
-const seen = { blobs: [], coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
+const seen = { blobs: [], bytes: 0, coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
 zlib.gunzipSync = function (...a) {
   const out = orig.apply(this, a);
   try {
     const t = Buffer.from(out).toString("utf8");
-    if (t.startsWith("{")) { const names = Object.keys(JSON.parse(t)); if (names.every((n) => n.endsWith(".py"))) seen.blobs.push(names); }
+    if (t.startsWith("{")) { const names = Object.keys(JSON.parse(t)); if (names.every((n) => n.endsWith(".py"))) { seen.blobs.push(names); if (names.length) seen.bytes += a[0].length; } }
     if (t.startsWith("{") && t.includes('"pathlib/__init__.py":') && !t.includes('"sage_all.py":')) { seen.lazy++; seen.lazyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_magma_coeffpoly.py":')) { seen.coeffpoly++; seen.coeffpolyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/__init__.py":')) { seen.rill++; seen.rillNames = Object.keys(JSON.parse(t)); }
@@ -67,18 +68,23 @@ check(!readFileSync(bundle).some((b) => b > 127), "the bundle is ASCII");
 try {
   writeFileSync(join(dir, "prog.py"), "print('file')\n");
   writeFileSync(join(dir, "modx.py"), "print('module')\n");
+  // (kB: at most this much of the library, gzipped, unpacked and read at every such start.  Bytes and not milliseconds:
+  // the same on every machine.  About a quarter above the 775, 999 and 801 of Dec 26 2026, when the Sage start's had grown by 29 % in
+  // a week.  Over it: move what the start doesn't read to the mode's "-more" family, scripts/lazy-lib.mjs, or raise the
+  // number here and say in the pull request what every start now pays for)
   const starts = [
-    ["-c", ["-c", "print('c')"], "c", ""],
-    ["a .py file", ["prog.py"], "file", ""],
-    ["-m", ["-m", "modx"], "module", ""],
-    ["the REPL", [], null, "", "1 + 1\n"],
-    ["--sage", ["--sage", "-c", "print(2^3)"], "8", "base sage"],
-    ["--magma", ["--magma", "-c", "print 2^3;"], "8", "base magma sage"],
-    ["--matlab", ["--matlab", "-c", "disp(2^3)"], "8", "base matlab numpy special"],
+    ["-c", ["-c", "print('c')"], "c", "", 0],
+    ["a .py file", ["prog.py"], "file", "", 0],
+    ["-m", ["-m", "modx"], "module", "", 0],
+    ["the REPL", [], null, "", 0, "1 + 1\n"],
+    ["--sage", ["--sage", "-c", "print(2^3)"], "8", "base sage", 960],
+    ["--magma", ["--magma", "-c", "print 2^3;"], "8", "base magma sage", 1240],
+    ["--matlab", ["--matlab", "-c", "disp(2^3)"], "8", "base matlab numpy special", 1000],
   ];
-  for (const [what, args, want, families, input] of starts) {
+  for (const [what, args, want, families, most, input] of starts) {
     const r = run(args, input);
     check(familiesOf(r.seen) === families, `${what}: decodes ${families || "no family"} (${familiesOf(r.seen)}): a family more here makes every such start slower, scripts/lazy-lib.mjs`);
+    check(r.seen.bytes <= most * 1024, `${what}: unpacks ${(r.seen.bytes / 1024).toFixed(1)} kB of the library (at most ${most})`);
     check(want === null || r.stdout.trim().split("\n").pop() === want, `${what}: runs (${JSON.stringify(r.stdout.trim().slice(-40))})`);
     check(r.seen.coeffpoly === 0, `${what}: magma-more decoded 0 times at startup (${r.seen.coeffpoly})`);
     check(r.seen.lazy === 0, `${what}: the lazy library decoded 0 times at startup (${r.seen.lazy})`);
