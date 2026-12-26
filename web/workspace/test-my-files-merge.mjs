@@ -46,6 +46,7 @@ const brief = (t) => t && fromFile("n.ipynb", t).cells.map((c) => `${c.id}:${c.c
     ok(r && J([...r]) === J([...enc.encode("\ufeff" + t.replace("2", "two") + "6\n")]), "text: a byte order mark stays", r && [...r]); }
   ok(both("a.bin", new Uint8Array([0, 1, 10, 2]), new Uint8Array([0, 9, 10, 2]), new Uint8Array([0, 1, 10, 3])) === null, "bytes that aren't text: two files");
   ok(both("a.bin", new Uint8Array([255, 10, 2]), new Uint8Array([254, 10, 2]), new Uint8Array([255, 10, 3])) === null, "…nor UTF-8: two files");
+  ok(both("a.txt", "x\0\n2\n3\n", "x\0\n2\n3!\n", "y\0\n2\n3\n") === null, "bytes that only look like lines: two files");
   const j = (o) => J(o, null, 1);
   for (const p of ["a.json", "a.geojson", "a.txt"]) ok(both(p, j({ a: 1, b: 2, c: 3 }), j({ a: 9, b: 2, c: 3 }), j({ a: 1, b: 2, c: 8 })) === null, "JSON, whatever its name: two files", p);
   ok(both("a.jsonl", '{"a":1}\n{"b":1}\n{"c":1}\n', '{"a":2}\n{"b":1}\n{"c":1}\n', '{"a":1}\n{"b":1}\n{"c":2}\n') === null, "JSON lines: two files");
@@ -68,6 +69,8 @@ const brief = (t) => t && fromFile("n.ipynb", t).cells.map((c) => `${c.id}:${c.c
   const meta = (more) => J({ ...JSON.parse(base), metadata: { ...JSON.parse(base).metadata, ...more } }), md = (x) => x && JSON.parse(x).metadata;
   { const ab = both("n.ipynb", base, meta({ title: "trial" }), meta({ tag: null })), ba = both("n.ipynb", base, meta({ tag: null }), meta({ title: "trial" }));
     ok(ab !== null && ab === ba && md(ab).title === "trial" && md(ab).tag === null && "tag" in md(ab), "a notebook: a field added on each side, one of them null: both, whichever side it is", [md(ab), md(ba)]); }
+  { const sb = JSON.parse(base).metadata.sagebrush ?? {}, one = meta({ sagebrush: { ...sb, seed: 11 } }), two = meta({ sagebrush: { ...sb, seed: 7 } }), r = both("n.ipynb", base, one, two);
+    ok(r !== null && r === both("n.ipynb", base, two, one), "…the seed of its random numbers, made on each side: one of them, whichever side it is", [md(r)]); }
   ok(both("n.ipynb", base, meta({ tag: 1 }), meta({ tag: 2 })) === null && both("n.ipynb", meta({ tag: 1 }), meta({ tag: null }), meta({ tag: 2 })) === null, "…one field changed on both sides: two files");
   const node = (id, text, x = 0) => ({ id, type: "text", text, x, y: 0, width: 100, height: 50 }), board = (...nodes) => canonical({ nodes, edges: [] });
   ok(both("b.board.json", board(node("a", "one"), node("b", "two")), board(node("a", "ONE"), node("b", "two")), board(node("a", "one"), node("b", "two", 40))) === null, "a board: two files");
@@ -80,7 +83,7 @@ function memClient() {
   const stale = () => new CloudError(409, "conflict", "HEAD moved", head);
   return {
     /** the data of a file that was `text` is no longer kept */
-    gone(text) { let n = 0; for (const [id, b] of objects) if (dec.decode(b) === "D" + text) { objects.delete(id); n++; } return n; },
+    gone(text, status) { let n = 0; for (const [id, b] of objects) if (dec.decode(b) === "D" + text) { objects.set(id, status); n++; } return n; },
     async createVolume(o) { config = bytes(o.config); key = bytes(o.key); return { vid: "a".repeat(26) }; },
     async keys() { return ["0".repeat(64)]; },
     async head() { return head; },
@@ -88,7 +91,7 @@ function memClient() {
     async renew() { return { lease_ms: 60000 }; },
     async putObject(_v, _p, name, b) { objects.set(name, b); },
     async commit(_v, c) { if (c.base_generation !== head.generation) throw stale(); head = { generation: head.generation + 1, snapshot: c.snapshot, index: c.index }; return { generation: head.generation }; },
-    async read(_v, kind, id) { if (kind === "config") return config; if (kind === "keys") return key; if (!objects.has(id)) throw new CloudError(404, "missing", id); return objects.get(id); },
+    async read(_v, kind, id) { if (kind === "config") return config; if (kind === "keys") return key; const o = objects.get(id) ?? 404; if (typeof o === "number") throw new CloudError(o, "missing", id); return o; },
   };
 }
 // ---- lines drawn from a few texts, a few changes on each side
@@ -150,6 +153,8 @@ function memClient() {
     if (each.size !== 1 || J(text(JSON.parse([...each][0]) ?? ["?"])) !== J(got)) return say("another way to see the changes gives " + [...each].join(" or "));
     // (what was really done, where it is one of those ways: a line taken out and typed again elsewhere can't be told)
     if (sides.every((s) => s.short)) { count.real++; const r = by(b, sides.map((s) => ({ x: s.x, way: s.real }))); if (!r || text(r) !== got) return say("by the places really changed: " + J(r)); }
+    // (looked at in the narrowest table first: nothing outside a row of it is read)
+    if ([0, 1, 2].some((first) => merge(text(b), text(sides[0].x), text(sides[1].x), first) !== got)) return say("not the same when less is looked at first");
     return got === merge(text(b), text(sides[1].x), text(sides[0].x)) ? null : say("not the same from the other side");
   };
   for (let seed = 1; seed <= 20000; seed++) { const w = lines(seed, mergeLines); if (w) wrong.push(w); }
@@ -166,6 +171,14 @@ function memClient() {
   ok(r === text(["first", ...long.slice(0, 40000), ...long.slice(40003)]), "50,000 lines", r?.length);
   console.log(`50,000 lines: ${Date.now() - t0} ms`);
   ok(mergeLines(text(long), text(long.map((l) => l + "!")), text(["first", ...long])) === null, "every line of them changed: two files, not a page that hangs");
+  // (as many lines more on one side as the table can tell, and more than that: right, or two files)
+  for (const n of [65533, 65534, 65535, 65536, 70000, 300000]) {
+    const more = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+    ok([["5", more], [more, "5"]].every((two) => mergeLines("price\n", ...two.map((x) => "price\n" + x)) === null), n + " lines added on one side, and one there on the other: two files");
+    const both = [mergeLines("a\nb\n", "A\nb\n", "a\nb\n" + more), mergeLines("a\nb\n", "a\nb\n" + more, "A\nb\n")];
+    ok(both.every((x) => x === (n <= 65534 ? "A\nb\n" + more : null)), n + " lines added on one side, another changed on the other: both, or two files", both.map((x) => x?.slice(0, 20)));
+    ok(mergeLines(more, more, "x\n") === null || mergeLines(more, more, "x\n") === "x\n", n + " lines gone: right, or two files");
+  }
   ok(mergeLines("", "", "a\n") === "a\n" && mergeLines("a", "a", "") === "" && mergeLines("a\nb\nc", "A\nb\nc", "a\nb\nC") === "A\nb\nC", "nothing on a side, and a last line without an end");
 }
 // ---- the page closed at each write to its storage and each change of a file: what the person does then is never undone
@@ -181,7 +194,7 @@ function memClient() {
   const DEAD = Symbol("closed"), never = () => new Promise(() => {});
   /** what `merge` says two sides are, or both */
   const right = (was, x, there) => (x === null ? [null] : x === there || x === was ? [there] : there === was ? [x] : [mergeLines(was, x, there) ?? null]);
-  const at = async (stop, act, { mine, there, again, meanwhile }) => {
+  const at = async (stop, act, { mine, there, again, meanwhile, away, still }) => {
     const typed = meanwhile;
     const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), dev = {};
     let left = Infinity, dead = false, close;
@@ -199,7 +212,7 @@ function memClient() {
       };
       const set = (k, v) => { if (gone()) return; if (live && step()) return; m.set(k, v); if (live) step(); };
       const client = Object.fromEntries(Object.entries(base).map(([k, f]) => [k, (...x) => (gone() ? never() : f(...x))]));
-      d.sync = new VolumeSync(local, { vid, client, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, store: { get: (k) => m.get(k) ?? null, set } });
+      d.sync = new VolumeSync(local, { vid, client, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, ...(still ? { now: () => 1e12 } : {}), store: { get: (k) => m.get(k) ?? null, set } });
       return d;
     };
     const a = await open_("a"), b = await open_("b"), put = (d, t) => (t === null ? d.files.delete("a.txt") : d.files.set("a.txt", enc.encode(t))), txt = (x) => (x ? dec.decode(x) : null);
@@ -220,11 +233,15 @@ function memClient() {
     // (its commit may have landed before it was closed: that is what both have then)
     const landed = (await base.head()).generation > sent;
     let head = landed ? x : there;
-    if (again) { put(a, again); const s = await a.sync.sync(); if (s.state !== "idle") return "a: " + J(s); head = txt(a.files.get("a.txt")); }
+    if (away || again) { if (away === "renamed") a.files.set("r.txt", a.files.get("a.txt")); put(a, away ? null : again); const s = await a.sync.sync(); if (s.state !== "idle") return "a: " + J(s); head = txt(a.files.get("a.txt")); }
     const b2 = await open_("b");
     for (let i = 0; i < 2; i++) for (const d of [b2, a]) { const s = await d.sync.sync(); if (s.state !== "idle") return "not at rest: " + J(s); }
+    // (renamed there: that one is there, as it was)
+    if (away === "renamed") for (const d of [b2, a]) { if (![T, x].includes(txt(d.files.get("r.txt")))) return "the renamed one is gone, or another"; d.files.delete("r.txt"); }
     const all = (d) => [...d.files].filter(([p]) => p !== "z.txt").map(([, t]) => txt(t)).sort(), have = all(b2);
     if (J(have) !== J(all(a))) return "not the same on both: " + J([have, all(a)]);
+    // (gone there: here as Cloud had it it's gone too; else it stays)
+    if (head === null) return y === null || [there, B].includes(y) || have.includes(y) || copied ? null : "changed here, and gone";
     if (copied) return y !== x || have.includes(head) ? null : "mine was put aside, and Cloud's is gone";
     // (what is there was written by the sync when it is neither what the person had)
     const from = landed ? x : x === mine || x === typed || x === B ? B : there, want = right(from, y, head);
@@ -234,11 +251,15 @@ function memClient() {
     if (y === B && mine === B && have[0] === head) return null;
     // (typed just as Cloud had it: that version, which Cloud's is made from)
     if (y === there && have[0] === head) return null;
+    // (nothing to put together, only brought; undone there since: what the person made of it stands, as without `merge`:
+    // "a change that failed, undone there" in test-cloud-volume.mjs)
+    if (mine === B && again === B && have[0] === y) return null;
     return want.includes(have[0]) ? null : `${J(x)} -> ${J(y)}, Cloud ${J(head)}: ${J(have)}, not ${J(want)}`;
   };
   const all = async () => {
     const wrong = []; let n = 0;
-    for (const [what, kind] of Object.entries({ "both changed": { mine: M, there: T }, "both changed, and Cloud's again": { mine: M, there: T, again: T2 }, "both changed, and here once more as it's written": { mine: M, there: T, meanwhile: T.replace("A", "C") }, "changed in Cloud": { mine: B, there: B.replace("0\n", "") }, "changed in Cloud twice": { mine: B, there: B.replace("0\n", ""), again: T.replace("0\n", "") } }))
+    for (const [what, kind] of Object.entries({ "both changed": { mine: M, there: T }, "both changed, and Cloud's again": { mine: M, there: T, again: T2 }, "both changed, and here once more as it's written": { mine: M, there: T, meanwhile: T.replace("A", "C") }, "both changed, and Cloud's undone": { mine: M, there: T, again: B }, "both changed, and Cloud's undone, its time too": { mine: M, there: T, again: B, still: true }, "changed in Cloud, and undone, its time too": { mine: B, there: B.replace("0\n", ""), again: B, still: true }, "both changed, a line gone in Cloud and there again": { mine: M, there: B.replace("1\n", ""), again: B },
+      "both changed, and gone in Cloud": { mine: M, there: T, away: "removed" }, "both changed, and renamed in Cloud": { mine: M, there: T, away: "renamed" }, "changed in Cloud, and undone": { mine: B, there: B.replace("0\n", ""), again: B }, "changed in Cloud": { mine: B, there: B.replace("0\n", "") }, "changed in Cloud twice": { mine: B, there: B.replace("0\n", ""), again: T.replace("0\n", "") } }))
       for (const [name, act] of Object.entries(acts)) for (let stop = 0; ; stop++) {
         const r = await at(stop, act, kind);
         if (r === "over") break;
@@ -299,8 +320,9 @@ const cutShort = async (then, { note = true } = {}) => {
   r = await cutShort(async (a) => { a.put("a.txt", "1\nA\n2\n3\n4\n5\n6\n"); await a.sync.sync(); });
   ok(r === "a.txt: 1 A 2 3 4 B 5 6; z.txt: zz", "…another line there: that too, once", r);
 }
-// ---- what both were made from is no longer in the volume: two files, and the sync comes to rest
-{
+// ---- what both were made from is no longer in the volume: two files, and the sync comes to rest. And what is kept of a file
+//      put together goes with the record of the volume (forget)
+for (const status of [404, 410]) {
   const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [];
   for (const name of ["a", "b"]) {
     const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null);
@@ -311,7 +333,7 @@ const cutShort = async (then, { note = true } = {}) => {
       async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
       async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
     };
-    two.push({ files, sync: new VolumeSync(own, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) } }) });
+    two.push({ files, m, sync: new VolumeSync(own, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) } }) });
   }
   const [a, b] = two, was = "1\n2\n3\n4\n5\n";
   a.files.set("a.txt", enc.encode(was));
@@ -319,8 +341,12 @@ const cutShort = async (then, { note = true } = {}) => {
   a.files.set("a.txt", enc.encode("1\nA\n2\n3\n4\n5\n"));
   await a.sync.sync();
   b.files.set("a.txt", enc.encode("1\n2\n3\n4\nB\n5\n"));
-  const n = base.gone(was), s = await b.sync.sync(), texts = [...b.files.values()].map((x) => dec.decode(x)).sort();
-  ok(n === 1 && s.state === "idle" && J(texts) === J(["1\n2\n3\n4\nB\n5\n", "1\nA\n2\n3\n4\n5\n"]), "the version both were made from is no longer kept: both files are there, and the sync is at rest", { n, s, texts });
+  const n = base.gone(was, status), s = await b.sync.sync(), texts = [...b.files.values()].map((x) => dec.decode(x)).sort();
+  ok(n === 1 && s.state === "idle" && J(texts) === J(["1\n2\n3\n4\nB\n5\n", "1\nA\n2\n3\n4\n5\n"]), "the version both were made from is no longer kept: both files are there, and the sync is at rest", { status, n, s, texts });
+  const key = [...a.m.keys()].find((k) => a.m.has(k + ":pull")) + ":joined";
+  a.m.set(key, "a note");
+  await a.sync.forget(new Map());
+  ok(a.m.get(key) === "", "forgotten with the volume's record: what a file here was put together with", a.m.get(key));
 }
 
 const BOOK = (p) => p.includes(".ipynb");

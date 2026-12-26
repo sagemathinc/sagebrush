@@ -1331,8 +1331,9 @@ export class VolumeSync {
       // (one the person deleted here isn't left out for its name: that stands, unless it was changed there)
       const leaves = (p: string) => !local.has(p) && !skipped.has(p) && ours.get(p) !== null && stuck(p);
       // (not changed there since: whatever changed here stands. Where it isn't sure what the sync itself left here, that is
-      // what the person surely changed)
-      const unchanged = (p: string, sha: string) => !redo.has(p) && !(p in owed) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p)));
+      // what the person surely changed. But where the sync was putting two versions together, theirs may be in what is here:
+      // undone there since, it differs from what stands here, and both are kept)
+      const unchanged = (p: string, sha: string) => !redo.has(p) && !(p in owed) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p) && !known(p).includes(UNKNOWN)));
       // (the next few files' bytes, checked, and what they're about to be here written down at once. One that can't be read
       // is an error only at its turn, those before it written)
       const ahead = new Map<string, { bytes: Bytes; sha: string }>(), ready = new Map<string, Bytes>();

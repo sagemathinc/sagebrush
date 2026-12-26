@@ -19,15 +19,17 @@ type Side = {
   put: Map<number, string[]>;
 };
 
-/** `x` against the common lines `b`; null: too much of it is different. */
-function side(b: string[], x: string[]): Side | null {
+/** `x` against the common lines `b`; null: too much of it is different. `first`: how far off the shortest way there can be it may lead, at the first try. */
+function side(b: string[], x: string[], first: number): Side | null {
   const n = b.length, m = x.length, ids = new Map<string, number>();
   const num = (l: string[]) => Int32Array.from(l, (s) => { let i = ids.get(s); if (i === undefined) ids.set(s, (i = ids.size)); return i; });
   const B = num(b), X = num(x);
   // (dist(i, j): the fewest lines out and in from the first i of b to the first j of x, for |j - i| up to `band`: right wherever
   //  it is no more than `band`, for a way that leaves the band has more)
-  for (let band = Math.abs(n - m) + 32; ; band *= 4) {
-    band = Math.min(band, n + m, FAR - 1);
+  const far = Math.min(n + m, FAR - 1); // (the longest way the table can tell)
+  if (Math.abs(n - m) > far) return null;
+  for (let band = Math.abs(n - m) + first; ; band = band * 4 + 1) {
+    band = Math.min(band, far); // (never less than |n - m|: the last cell is in it)
     const wide = 2 * band + 1;
     if ((n + 1) * wide > CELLS) return null;
     const to = new Uint16Array((n + 1) * wide).fill(FAR);
@@ -43,7 +45,7 @@ function side(b: string[], x: string[]): Side | null {
     }
     const all = to[n * wide + band - n + m];
     if (all > band) {
-      if (band >= Math.min(n + m, FAR - 1)) return null;
+      if (band >= far) return null;
       continue;
     }
     // (from the end back, a row at a time: a step is on a shortest way when what leads to it, itself and what is left add up)
@@ -78,8 +80,9 @@ function side(b: string[], x: string[]): Side | null {
 
 const linesOf = (t: string) => t.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
-export function mergeLines(base: string, mine: string, theirs: string): string | null {
-  const b = linesOf(base), m = side(b, linesOf(mine)), t = m && side(b, linesOf(theirs));
+/** (`first`, for tests: the same is found whatever it is) */
+export function mergeLines(base: string, mine: string, theirs: string, first = 32): string | null {
+  const b = linesOf(base), m = side(b, linesOf(mine), first), t = m && side(b, linesOf(theirs), first);
   if (!m || !t) return null;
   for (let i = 0; i <= b.length; i++) if (m.at[i] && t.at[i]) return null;
   const r: string[] = [];
