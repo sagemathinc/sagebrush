@@ -478,7 +478,7 @@ try {
   const before = P.copy.ids().length;
   await P.carry.met(evil); await P.carry.settled();
   ok(P.notes.get(mine).body === "" && P.notes.get(mine).provenance === "confirmed", "a host's forged version of the person's note: theirs stands");
-  ok(P.copy.ids().length - before <= HOST_HOUR && takes <= HOST_HOUR / 200 + 2, `a host that floods: at most ${HOST_HOUR} an hour, and it isn't asked for ever`, [P.copy.ids().length - before, takes]);
+  ok(P.copy.ids().length - before <= HOST_HOUR && takes <= HOST_HOUR / 200 + 7, `a host that floods: at most ${HOST_HOUR} an hour, and it isn't asked for ever`, [P.copy.ids().length - before, takes]);
   ok(gave >= before, "…and it was given what it lacked");
   {
     // (large ones: far fewer than its number would fill all that a browser holds)

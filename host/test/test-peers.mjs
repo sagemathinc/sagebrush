@@ -8,7 +8,7 @@ import { utimesSync } from "node:fs";
 import { join } from "node:path";
 import { everTheirs, linkedHosts } from "../src/global/hostword.ts";
 import { afterOf, boardOf, COPY_MAX, notesOf, textOf, trustedKeys } from "../src/global/records.ts";
-import { HOST_DAY, HOST_HOUR, HOST_SHARE, openShares, spent } from "../src/global/shares.ts";
+import { HOST_DAY, HOST_DAY_BYTES, HOST_HOUR, HOST_SHARE, openShares, spent } from "../src/global/shares.ts";
 import { openCarry } from "../src/global/carry.ts";
 import { theirLine } from "../src/memory/read.ts";
 import { bridgeMemory } from "../src/global/memory.ts";
@@ -384,16 +384,16 @@ const hello = (c) => c.hello({ kind: "host" });
 // ---- the host's clock is put back: what came stays as old, for what more may come and for how much it takes
 {
   let t = Date.now(), n = 0;
-  const HOUR = 3_600_000, big = (k) => Array.from({ length: k }, () => ({ v: 2, kind: "note", of: `bigbigaa-${(++n).toString(16).padStart(8, "0")}`, after: [], n: 1, by: { host: "hostD", name: "D", conversation: "x" }, data: { kind: "fact", description: `b${n}`, body: "x".repeat(15_000) } }));
+  const HOUR = 3_600_000, MANY = Math.round(HOST_DAY_BYTES * 1.25 / 15_000), big = (k) => Array.from({ length: k }, () => ({ v: 2, kind: "note", of: `bigbigaa-${(++n).toString(16).padStart(8, "0")}`, after: [], n: 1, by: { host: "hostD", name: "D", conversation: "x" }, data: { kind: "fact", description: `b${n}`, body: "x".repeat(15_000) } }));
   const open = () => openGlobal({ dir: join(home, "putback"), macKey: new Uint8Array(32).fill(7), signers: () => [], now: () => t }), G = open();
-  const day = G.add(big(700), "hostD").took.length, more = (g, from = "hostD") => { const x = g.add(big(1).map((r) => ({ ...r, by: { ...r.by, host: from } })), from); return x.took.length ? "took" : x.refused[0].why; };
+  const day = G.add(big(MANY), "hostD").took.length, more = (g, from = "hostD") => { const x = g.add(big(1).map((r) => ({ ...r, by: { ...r.by, host: from } })), from); return x.took.length ? "took" : x.refused[0].why; };
   t += 20 * HOUR; G.rev(); t -= 10 * 24 * HOUR;
   const l = [more(G), more(open())];
   // (what comes after that has its file's time from the clock as it is now)
-  const E = G.add(big(700).map((r) => ({ ...r, by: { ...r.by, host: "hostE" } })), "hostE").took;
+  const E = G.add(big(MANY).map((r) => ({ ...r, by: { ...r.by, host: "hostE" } })), "hostE").took;
   for (const id of E) utimesSync(join(home, "putback", "records", `${id}.json`), t / 1000, t / 1000);
   t += HOUR; const g1 = open(); l.push(more(G), more(g1), more(g1, "hostE")); t += 4 * HOUR; const g = open(), age = Math.round(g.age([...g.all()].find((k) => k.from === "hostD")) / HOUR); l.push(more(G), more(g));
-  ok(day < 700 && day > 500 && E.length > 500 && age === 25 && l.slice(0, 5).every((x) => /in a day/.test(x)) && l.slice(5).join() === "took,took", "a clock put back by ten days, also over a restart: what a host gave that day counts for a day, not for ten more, nor for less", [day, E.length, age, l]);
+  ok(day < MANY && day > MANY * 0.7 && E.length > MANY * 0.7 && age === 25 && l.slice(0, 5).every((x) => /in a day/.test(x)) && l.slice(5).join() === "took,took", "a clock put back by ten days, also over a restart: what a host gave that day counts for a day, not for ten more, nor for less", [day, E.length, age, l]);
 }
 // ---- a host that gives too much
 {
@@ -404,7 +404,7 @@ const hello = (c) => c.hello({ kind: "host" });
   const call = async (m, p) => { asked++; return { result: m === "global.hello" ? { digest: "x", words } : m === "global.have" ? { ids: ids.filter((x) => x > (p.after ?? "")), more: false } : { records: p.ids.map((x) => all.get(x)).filter(Boolean), left: 0 } }; };
   const Y = openCarry({ digest: G.digest, get: G.get, add: (l, from, ages) => G.addAll(l, from, ages), onChange: () => () => {} }, 60_000, () => {});
   await Y.met({ id: "evil", call });
-  ok(G.count() === HOST_HOUR && asked < 12, `a host with ${all.size} records of its own making: ${HOST_HOUR} in an hour, and it's asked no more`, [G.count(), asked]);
+  ok(G.count() === HOST_HOUR && asked <= HOST_HOUR / 200 + 7, `a host with ${all.size} records of its own making: ${HOST_HOUR} in an hour, and it's asked no more`, [G.count(), asked]);
   const word = await P.sign("note", "wordaaaa-00000001", { kind: "decision", description: "Mine", body: "", confirmed: true });
   all.set(idOf(word), word); Y.news("evil", [idOf(word)]); await Y.settled();
   ok(G.get(idOf(word))?.person, "…the person's word comes through all the same");

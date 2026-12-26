@@ -10,7 +10,9 @@ import { openBoard } from "../src/board/store.ts";
 import { bridgeBoard, withSigned } from "../src/global/board.ts";
 import { openPerson } from "../src/board/person.ts";
 import { startHost } from "../src/main.ts";
-import { openGlobal } from "../src/global/store.ts";
+import { openCarry } from "../src/global/carry.ts";
+import { idOf, openGlobal } from "../src/global/store.ts";
+import { registerGlobalVerbs } from "../src/verbs/global.ts";
 import { afterOf, boardOf, COPY_MAX, ENDS_MAX, goesNow, Gone, inThread, notesOf, QUIET_KEEP_MS, textOf } from "../src/global/records.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -69,6 +71,34 @@ const pass = (t, n, ...copies) => { for (let i = 0; i < n; i++) { t.now += DAY; 
   ok(till === "4,6,8,11,13" && has(G) === "4,6,8,13", "a question that was answered: two months after that", [till, has(G)]);
   // (words on browsers never go)
   await signed(G, p, "browser", q.key, { mine: true }); pass(t, 400, G); ok(G.of(q.key).length === 1 && has(G) === "4,6,8,13", "what the person said of a browser stays for good");
+}
+// ---- hosts that work together take from each other what they lack (carry.ts), each with a list of its own of what went
+{
+  const p = await browser(), t = { now: T0 }, now = () => t.now, a = agent("hostA"), A = open("l-1", [p.key], now), B = open("l-2", [p.key], now), verbs = new Map(), peer = { peer: { kind: "host", id: "k" }, conn: { paired: true, key: "k" } };
+  registerGlobalVerbs({ register: (v) => verbs.set(v.name, v) }, { global: A, sessions: () => ({}), host: () => ({ id: "hostA", name: "A" }) });
+  let asked = 0;
+  const Y = openCarry({ digest: B.digest, get: B.get, gone: B.gone, add: (l, id, ages) => B.addAll(l, id, ages), onChange: () => () => {} }, 60_000, () => {}), met = () => Y.met({ id: "hostA", call: async (m, x) => { asked += Number(m === "global.take"); return { result: await verbs.get(m).handler(verbs.get(m).params(x), peer) }; } });
+  let n = 500;
+  const say = (i, title) => A.make("post", of(i), { post: post(++n), kind: "note", text: `x${n}`, ...(title ? { title } : {}) }, a), host = "h".repeat(43);
+  // (many answers, so that what comes with the new one isn't in one part with the rest: addAll)
+  for (const i of [1, 2]) { say(i, `T ${i}`); for (let k = 0; k < 25; k++) say(i); A.make("done", of(i), {}, a); }
+  await signed(A, p, "host", host, { id: "h".repeat(26), name: "big", linked: true });
+  await met(); const all = B.count();
+  pass(t, 15, B); const left = B.count(); asked = 0; await met();
+  ok(all === A.count() && left === 3 && B.count() === 3 && !asked && !is(B, 1), "a thread went from one of two linked hosts: it doesn't come back from the other, and isn't asked for", [all, A.count(), left, B.count(), asked]);
+  // (told of the new one alone, as a host tells another)
+  Y.news("hostA", [say(1).id]); await Y.settled(); await Y.settled();
+  ok(is(B, 1) && B.of(of(1)).length === A.of(of(1)).length && !is(B, 2), "something new in it there: all of it comes, its start too, and nothing of the other", [B.of(of(1)).length, A.of(of(1)).length]);
+  pass(t, 100, A, B); await met();
+  ok(!is(A, 1) && !is(B, 1) && [A, B].every((g) => g.of(host).length === 1 && !g.over(host)), "what the person said of a host is no thread: it stays for good", [A.of(host).length, B.of(host).length]);
+  Y.stop();
+}
+{
+  // (a share full of the ends of threads that went: what is new still has room, and nothing of those comes back)
+  const t = { now: T0 }, by = agent("hostA"), G = openGlobal({ dir: join(home, "l-3"), macKey: new Uint8Array(32).fill(7), signers: () => [], now: () => t.now, share: 100 }), rec = (kind, of, data, after = []) => ({ v: 2, kind, of, after: after.map(idOf), n: 1 + after.length, by, data });
+  const l = Array.from({ length: 50 }, (_, i) => { const s = rec("post", of(600 + i), bare(post(600 + i), "x", `T ${i}`)); return [s, rec("done", of(600 + i), {}, [s])]; }), notes = Array.from({ length: 52 }, (_, i) => rec("note", `fullends-${i.toString(16).padStart(8, "0")}`, { kind: "fact", description: `f${i}`, body: "" }));
+  const first = G.add(l.flat(), "hostA").took.length; pass(t, 15, G); const ends = G.count(), took = G.add(notes, "hostA").took.length, back = G.add(l.flat(), "hostA");
+  ok(first === 100 && ends === 50 && took === 52 && !back.took.length && ![...G.all()].some((k) => k.rec.kind === "post"), "the ends of threads that went leave a host room for what is new, and none of those threads comes back", [first, ends, took, back.took.length]);
 }
 // ---- a clock that is wrong
 {
