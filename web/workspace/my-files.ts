@@ -52,6 +52,9 @@ export const MY_FILES = {
   settleMs: 800,
   /** a notebook's save counted and synced this long after the first of a run of them (they are saved as they are typed) */
   docMs: 2000,
+  /** …and while more of them come, sent at most this often: each time the whole notebook goes up again, as a version of its
+   *  own. What isn't up yet is counted as waiting meanwhile */
+  docsMs: 10_000,
   /** the pending count read again at most this often */
   countMs: 250,
   /** one request to Cloud at most (its body read included): a connection that hangs fails the sync, which is tried
@@ -832,9 +835,19 @@ export class MyFiles {
       const id = (ev.data as { id?: unknown } | null)?.id;
       if (typeof id !== "string") return;
       this.sync?.files.saved?.(id);
-      this.docs ??= setTimeout(() => { this.docs = null; this.recount(); if (this.view.holder) this.kick(0); }, MY_FILES.docMs);
+      this.docs ??= setTimeout(() => {
+        this.docs = null;
+        this.recount();
+        due ??= setTimeout(send, Math.max(0, sentAt + MY_FILES.docsMs - performance.now()));
+      }, MY_FILES.docMs);
     };
-    return () => { ch.close(); if (this.docs) clearTimeout(this.docs); this.docs = null; };
+    let due: ReturnType<typeof setTimeout> | null = null, sentAt = -Infinity;
+    const none = () => { for (const t of [this.docs, due]) if (t) clearTimeout(t); this.docs = due = null; };
+    const send = () => { none(); sentAt = performance.now(); this.recount(); if (this.view.holder) this.kick(0); };
+    // (the page is left, or out of sight: at once, for it may not be back. The tab that syncs may be another)
+    const away = () => { if ((!this.docs && !due) || document.visibilityState !== "hidden") return; send(); if (!this.view.holder) this.post({ t: "changed" }); };
+    document.addEventListener("visibilitychange", away);
+    return () => { ch.close(); document.removeEventListener("visibilitychange", away); none(); };
   }
 
   private async becomeHolder() {

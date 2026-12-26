@@ -56,7 +56,7 @@ const PAGE = `<!doctype html><title>my files feed</title><script type="module">
 import * as m from "/m.js";
 const q = new URLSearchParams(location.search), OFF = 2 ** 30;
 const core = m.coreModule.wasmCore ?? m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
-Object.assign(m.MY_FILES, { pullMs: Number(q.get("pull") ?? OFF), pullUpMs: Number(q.get("up") ?? OFF), settleMs: 150, docMs: 150, countMs: 50, retryMs: 300 });
+Object.assign(m.MY_FILES, { pullMs: Number(q.get("pull") ?? OFF), pullUpMs: Number(q.get("up") ?? OFF), settleMs: 150, docMs: 150, docsMs: Number(q.get("docs") ?? 150), countMs: 50, retryMs: 300 });
 Object.assign(m.FEED, { firstMs: 400, maxMs: 1500, blockedMs: 1500, checkMs: 1000 });
 window.clock = Date.now.bind(Date); // (the real one, whatever a case does to the page's)
 window.heads = 0; window.tokens = 0; window.fails = false;
@@ -280,6 +280,29 @@ try {
       return { new: (await one) !== before, same: two === (await one) };
     })()`);
     ok(J(reads) === J({ new: true, same: true }) && (await until("33")), "7: …saved while it's being read for the count: the sync sends what was saved", reads);
+    // (saved again and again, as it is typed: the first goes up at once, then one in a while with all that came since, and
+    //  what isn't up is said to wait)
+    await load(a, 0, "&docs=4000");
+    await a.until(`saved() && up()`);
+    const run = await a.ev(`(async () => {
+      const f = mf.sync.sync.bind(mf.sync), at = [], t0 = performance.now(), wrong = [];
+      mf.sync.sync = (...x) => { at.push(Math.round(performance.now() - t0)); return f(...x); };
+      for (let i = 0; i < 20; i++) { await nbSave("/page.ipynb", "t" + i); await sleep(300); if (i > 3 && i < 12 && mf.view.state === "saved" && (await mf.sync.pending()).count) wrong.push(i); }
+      const during = at.length; while (!saved()) await sleep(20);
+      return { during, wrong, last: Math.round(performance.now() - t0) };
+    })()`);
+    ok(run.during >= 1 && run.during <= 3 && !run.wrong.length && (await until("t19")), "7: …saved twenty times in six seconds: sent two or three times, the last of it too, and never said to be saved while it waits", run);
+    // (…and at once as its page goes out of sight)
+    const left = await a.ev(`(async () => {
+      await nbSave("/page.ipynb", "u1"); while (!saved()) await sleep(20);
+      await nbSave("/page.ipynb", "u2"); await sleep(400);
+      const waits = mf.view.state, t0 = performance.now();
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange"));
+      await sleep(100); while (!saved()) await sleep(20);
+      const ms = Math.round(performance.now() - t0); delete document.visibilityState;
+      return { waits, ms };
+    })()`);
+    ok(left.waits === "waiting" && left.ms < 2500 && (await until("u2")), "7: …its page left: what waited goes at once", left);
     // (that channel not there: found by the timed look, the feed up)
     await load(a, 0, "&pull=500&deaf");
     await a.until(`saved() && up()`);
