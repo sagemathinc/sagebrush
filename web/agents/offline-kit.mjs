@@ -38,17 +38,18 @@ export const build = (n, changed = {}) => {
 const TYPES = part("TYPES");
 export const PAGE_HEADERS = Object.fromEntries(Object.entries(part("DIGESTS")).filter(([, d]) => d.headers).map(([p, d]) => ["/" + p.replace(/^\.\//, ""), d.headers]));
 /** web/dist with its pages' headers: `other`, files given in place of its own; `failing`, answered 503; `slow`, answered
- * once the promise is; `aged`, what the browser's own cache may give again without asking; `asked`, what was asked for. */
+ * once the promise is; `moved`, redirected to another name; `aged`, what the browser's own cache may give again without asking; `asked`, what was asked for. */
 export function site() {
   let server, port = 0;
   const S = {
-    other: new Map(), failing: new Set(), slow: new Map(), aged: new Set(), asked: [],
+    other: new Map(), failing: new Set(), slow: new Map(), moved: new Map(), aged: new Set(), asked: [],
     start() {
       server = Bun.serve({ port, hostname: "127.0.0.1", idleTimeout: 60, async fetch(req) {
         const path = decodeURIComponent(new URL(req.url).pathname), p = path.slice(1) + (path.endsWith("/") ? "index.html" : "");
         if (path.startsWith("/api/")) return Response.json({ error: "not here" }, { status: path === "/api/share/me" ? 401 : 404 });
         S.asked.push(p);
         await S.slow.get(p);
+        if (S.moved.has(p)) return new Response(null, { status: 302, headers: { Location: "/" + S.moved.get(p), "Cache-Control": "no-store" } });
         if (S.failing.has(p)) return new Response("busy", { status: 503 });
         const f = join(DIST, p), body = S.other.get(p) ?? (existsSync(f) && statSync(f).isFile() ? readFileSync(f) : null);
         if (!body) return new Response("not found", { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -78,6 +79,8 @@ export function driven(P, S) {
   };
   // (looked for and pressed in one go: Home may be drawn again meanwhile)
   const home = async (what) => { await go("?ui=next&home"); return seen(`(() => { const e = document.querySelector('#home [data-home="${what}"]'); e?.click(); return !!e; })()`); };
+  /** Every file that's open is closed, by its tab's ×. */
+  const shut = () => seen(`(() => { for (const b of document.querySelectorAll("[data-close]")) if (b.getClientRects().length) { b.click(); return false; } return !document.querySelector("iframe"); })()`);
   const notebook = async () => { await home("notebook"); return seen(`!!${cell}`); };
   const kept = (p) => P.ev(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-") && await (await caches.open(k)).match(${JSON.stringify("/" + p)})) return k.slice(10); return ""; })()`);
   // (in that build's own store: the one before may have the same file a moment longer)
@@ -88,5 +91,5 @@ export function driven(P, S) {
   // (another build asked for, and what came of it over: it's there, or given up)
   const over = `navigator.serviceWorker.getRegistration().then((r) => !r.installing && !r.waiting && r.active?.state === "activated")`;
   const update = async () => { await P.ev(`navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => true, (e) => e.message)`); await seen(over, 60_000); };
-  return { seen, go, run, home, notebook, kept, keptIn, keptBy, made, cells, update };
+  return { seen, go, run, home, shut, notebook, kept, keptIn, keptBy, made, cells, update };
 }

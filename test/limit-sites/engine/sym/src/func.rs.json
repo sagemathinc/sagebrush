@@ -3,5 +3,15 @@
   "class": "none",
   "owner": "symbolic engine",
   "reason": "the name of the symbolic limit function, in the list of the built-in names a formal function is marked for; refuses nothing"
+ },
+ "engine/sym/src/func.rs :: gamma_plus :: let at = |j: i64| z.add(&Ball::from_i64(j), u64::MAX); #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "u64::MAX is the precision of an exact ball addition (no rounding); the arguments are doubles, so the sum has at most about 1,100 bits: nothing is refused"
+ },
+ "engine/sym/src/func.rs :: gamma_plus :: let z = Ball::from_f64_exact(x)?.add(&Ball::from_i64(s), u64::MAX); #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "u64::MAX is the precision of an exact ball addition (no rounding); the arguments are doubles, so the sum has at most about 1,100 bits: nothing is refused"
  }
 }
