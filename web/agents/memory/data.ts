@@ -4,7 +4,7 @@
 import { asker, askers, type Computers, NO_METHOD } from "../window/computers";
 import type { HostLink } from "../page/host-live";
 import type { Check } from "../../../host/src/checks/checks";
-import { byAge } from "../../../host/src/memory/read";
+import { forEvery, inTurn } from "../../../host/src/memory/read";
 
 export type Note = {
   id: string; kind: string; scope: string; description: string; body: string; created: number; updated: number; version: number;
@@ -16,9 +16,13 @@ export type Note = {
   checks?: Check[];
   /** (this page's own look at it, not the computer's word) a brief approved in the words it has now */
   asApproved?: boolean;
+  /** a note for every host that the person changed in two browsers at once: what the other one says */
+  beside?: { description: string; body: string; triggers?: string[]; at: number; archived?: true }[];
+  /** …where it stands among those, as their records say (host/src/global/records.ts, placesOf) */
+  place?: string;
 };
 export type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; undone?: number; undoes?: string; by?: "person" | "gardener" };
-export type Host = { id: string; name: string; on: boolean; /** whether that computer has a memory to show; undefined until it was asked */ has?: boolean; failed?: string; /** its notes are being asked for: those here may be older */ reading?: boolean; notes: Map<string, Note>; /** the changes to notes, newest first, once they're asked for */ log?: Entry[]; /** there are older ones than these */ older?: boolean; logFailed?: string };
+export type Host = { id: string; name: string; on: boolean; /** whether that computer has a memory to show; undefined until it was asked */ has?: boolean; failed?: string; /** what it says is wrong with its memory */ trouble?: string; /** its notes are being asked for: those here may be older */ reading?: boolean; notes: Map<string, Note>; /** the changes to notes, newest first, once they're asked for */ log?: Entry[]; /** there are older ones than these */ older?: boolean; logFailed?: string };
 /** the memory for every agent on every host: the page's own (page/global.ts) */
 export const EVERY = "global";
 const PAGE = 500, BAD_PARAMS = -32602, SLACK = 600_000;
@@ -37,7 +41,7 @@ export const approvedNow = (n: Note) => !!n.approved && !n.untrusted && !!n.asAp
  *  the approved ones the newest). */
 export function replaced(h: Host, n: Note): boolean {
   if (n.kind !== "brief" || !n.name) return !!n.superseded_by;
-  const now = [...h.notes.values()].filter((x) => x.kind === "brief" && x.name === n.name && x.scope === n.scope && !x.archived && approvedNow(x)).reduce<Note | undefined>((a, x) => (a && byAge(a, x) >= 0 ? a : x), undefined);
+  const now = inTurn([...h.notes.values()].filter((x) => x.kind === "brief" && x.name === n.name && x.scope === n.scope && !x.archived && approvedNow(x)), (id) => { const p = h.notes.get(id)?.place; return p === undefined ? undefined : [p, p]; }).at(-1);
   return now !== n && (!!n.superseded_by || (!!now && approvedNow(n)));
 }
 /** What its computer looks up for a note: its task's pull request first (unless one of its own checks is that), then its
@@ -48,10 +52,13 @@ export function checksOf(n: Note): Check[] {
 }
 /** Kept, and not replaced or put away. */
 export const current = (h: Host, n: Note) => !n.archived && !replaced(h, n);
+/** A note for every host that's shown under one host, as this browser doesn't have it (yet): only the page's own is the
+ *  person's to change, and waits for them. */
+export const inPage = (h: Host, n: Pick<Note, "scope" | "kind">) => h.id !== EVERY && forEvery(n);
 /** What an agent wrote that holds only once the person says so: a decision or a word about them that it passed on, a new
  *  version of a note that isn't its own, a brief. */
 export function waits(h: Host, n: Note): "confirm" | "approve" | null {
-  if (!current(h, n)) return null;
+  if (inPage(h, n) || !current(h, n)) return null;
   if (n.kind === "brief") return approvedNow(n) ? null : "approve";
   if (n.untrusted || n.author.by === "person") return null;
   const old = n.replaces ? h.notes.get(n.replaces) : undefined;
@@ -96,6 +103,7 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
       const had = new Map([...m.hid, ...m.h.notes]), from = since && m.read && id !== EVERY ? Math.max(1, [...had.values()].reduce((x, n) => Math.max(x, n.updated), 0) - SLACK) : 0;
       m.part = from > 0; m.read = false;
       const notes = new Map<string, Note>(m.part ? had : []);
+      let ill: string | undefined;
       for (let after: string | undefined; ; ) {
         const a = await c.call("memory.list", { archived: true, max: PAGE, ...(m.part ? { since: from } : {}), ...(after ? { after } : {}) });
         if (all.get(id) !== m) return;
@@ -103,8 +111,9 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
         if (m.part && a.error?.code === BAD_PARAMS) { m.part = false; notes.clear(); after = undefined; continue; }
         if (a.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined }); return; }
         if (!a.result) { m.h.failed = a.error?.message ?? "no answer"; return; }
-        const r = a.result as { notes: Note[]; more: boolean; count?: number; versions?: number };
+        const r = a.result as { notes: Note[]; more: boolean; count?: number; versions?: number; trouble?: string };
         for (const n of r.notes) notes.set(n.id, n);
+        ill = r.trouble;
         after = r.notes.at(-1)?.id;
         if (r.more && after) continue;
         // (its clock was put back by more than that, or a note's file is gone: then these aren't all of its notes as they
@@ -117,7 +126,7 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
       if (all.get(id) !== m) return;
       for (const [k, n] of m.late) if ((notes.get(k)?.version ?? 0) < n.version) notes.set(k, n);
       m.read = true; m.hid.clear();
-      Object.assign(m.h, { has: true, failed: undefined, notes });
+      Object.assign(m.h, { has: true, failed: undefined, trouble: ill, notes });
     })().finally(() => { m.asking = undefined; m.h.reading = false; if (all.get(id) !== m) return; o.changed(); /* (the page's own changed as it was read) */ if (id === EVERY && m.link.client && m.link.gen !== gen) void load(id); }));
   }
   /** A note as a computer's answer gave it: here at once, not only when its own word of it comes. */
