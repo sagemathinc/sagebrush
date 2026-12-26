@@ -113,17 +113,17 @@ def show(name, P, *more): print(name, P.dim(), P.f_vector(), sound(P), *more)
 
 test("equal polyhedra over different rings have one hash, and unequal ones are told apart", () => {
   assert.equal(run(`S = [[(0, 0), (0, 1), (1, 0)], [(0, 0), (0, 1), (1, 0), (1, 1)], [(0, 0), (2, 0)], [(1, 1)]]
-for V in S:
-    A = [Polyhedron(vertices=V, base_ring=R) for R in (ZZ, QQ, RDF)]
-    print(all(P == Q and hash(P) == hash(Q) and Q in {P} for P in A for Q in A), len(set(A)))
+for V, W in [(V, []) for V in S] + [([(0, 0), (0, 1)], [(1, 0)]), ([], []), ([(1,), (4,)], [])]:
+    A = [Polyhedron(vertices=V, rays=W, base_ring=R, ambient_dim=len(V[0]) if V else 2) for R in (ZZ, QQ, RDF)]
+    print(all(P == Q and hash(P) == hash(Q) and Q in {P} and {P: 7}.get(Q) == 7 for P in A for Q in A), len(set(A)))
 print([[Polyhedron(vertices=V) == Polyhedron(vertices=W, base_ring=QQ) for W in S] == [V == W for W in S] for V in S])
 # (another vertex on an edge, moved by rounding: equal, with another number of vertices)
-T = Polyhedron(vertices=[(0, 0), (1, 0), (1/2, 1)], base_ring=QQ); U = Polyhedron(vertices=[(0, 0), (1, 0), (1/2, 1), (1/2, -1e-10)], base_ring=RDF)
+T = Polyhedron(vertices=[(0, 0), (1, 0), (1/2, 1)]); U = Polyhedron(vertices=[(0, 0), (1, 0), (1/2, 1), (1/2, -1e-10)], base_ring=RDF)
 print(T != U or hash(T) == hash(U))
 A = Polyhedron(vertices=[(0, 0)], rays=[(1, 0)], lines=[(0, 1)]); B = Polyhedron(vertices=[(0, 5)], rays=[(2, 3)], lines=[(0, -2)])
 C = Polyhedron(vertices=[(0, 0)], rays=[(1, 0), (0, 1)]); D = Polyhedron(vertices=[(0, 0)], rays=[(2, 0), (1, 1)])
 print(A == B, len({A, B}), C == D, C == Polyhedron(vertices=[(0, 0)], rays=[(0, 3), (2, 0)]))
-`), "True 1\n".repeat(4) + "[True, True, True, True]\nTrue\nTrue 1 False True\n");
+`), "True 1\n".repeat(7) + "[True, True, True, True]\nTrue\nTrue 1 False True\n");
 });
 
 test("RDF: rows, faces, volume and membership are of one body", () => {
@@ -157,13 +157,34 @@ test("RDF: equations that contradict the inequalities give the empty polyhedron"
   assert.equal(run(BODY + `T = R(vertices=[(0, 0), (1, 0), (0, 1)])
 P = [R(vertices=[(2.0, 2.0)]).intersection(T), R(vertices=[(0, 0), (1, 1)]).intersection(R(vertices=[(2, 3), (3, 2)])),
      R(eqns=[(-1.5, 1, 0), (-2, 0, 1)], ieqs=[(1, -1, 0), (1, 0, -1)]), R(eqns=[(-1.0, 1.0)], ieqs=[(0.5, -1.0)]),
-     R(eqns=[(-2, 1)], ieqs=[(1, -1)]), R(eqns=[(-3, 1, 1), (0, 1, -1)], ieqs=[(1, -1, 0)])]
+     R(eqns=[(-2, 1)], ieqs=[(1, -1)]), R(eqns=[(-3, 1, 1), (0, 1, -1)], ieqs=[(1, -1, 0)]),
+     R(eqns=[(-3.123456789012, 1.23456789012, 1), (0.111222333444, 1.23456789012, 1)])]
 print([X.is_empty() for X in P], [X.dim() for X in P])
 show('meets', R(vertices=[(0.25, 0.25)]).intersection(T)); show('touches', R(vertices=[(1, 1), (0, 0)]).intersection(T))
-`), `[True, True, True, True, True, True] [-1, -1, -1, -1, -1, -1]
+`), `[True, True, True, True, True, True, True] [-1, -1, -1, -1, -1, -1, -1]
 meets 0 (1, 1) True
 touches 1 (1, 2, 1) True
 `);
+});
+
+test("RDF: bodies that share a face meet in it", () => {
+  assert.equal(run(BODY + `def turned(a, b, h):
+    A = [[cos(a), -sin(a), 0], [sin(a), cos(a), 0], [0, 0, 1]]; B = [[1, 0, 0], [0, cos(b), -sin(b)], [0, sin(b), cos(b)]]
+    M = [[RDF(sum(A[i][k] * B[k][j] for k in range(3))) for j in range(3)] for i in range(3)]
+    return lambda v: [sum(M[i][j] * v[j] for j in range(3)) + h for i in range(3)]
+C = list(product((0, 1), repeat=3)); count = {}
+for a in (0.2, 0.7, 1.1):
+    for b in (0.0, 0.4, 1.3):
+        for h in (0.0, 1.0, 10.0):
+            m = turned(a, b, h); P = R(vertices=[m(v) for v in C])
+            for k in range(3):
+                e = [int(i == k) for i in range(3)]
+                Q = R(vertices=[m([x + y for x, y in zip(v, e)]) for v in C]); F = R(vertices=[m(v) for v in C if v[k]])
+                far = R(vertices=[m([x + 1.001 * y for x, y in zip(v, e)]) for v in C])
+                for name, X in (('neighbour', P.intersection(Q)), ('face', P.intersection(F)), ('apart', P.intersection(far))):
+                    f = (name, tuple(X.f_vector())); count[f] = count.get(f, 0) + 1
+print(sorted(count.items()))
+`), "[(('apart', (1,)), 81), (('face', (1, 4, 4, 1)), 81), (('neighbour', (1, 4, 4, 1)), 81)]\n");
 });
 
 test("RDF: each coordinate has its own unit", () => {

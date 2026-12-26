@@ -1413,6 +1413,9 @@ typed count as exact.
 A polyhedron made again from its own rounded inequalities is equal to the first, but can have more vertices that lie close
 together.
 
+A float beside an exact polyhedron is allowed its rounding too: `Polyhedron(vertices=[(0, 0), (1/10, 0), (0, 3/10), (1/10,
+3/10)]).contains((0.1, 0.1 + 0.2))` is True here and False in Sage 10.10, where only the double itself counts.
+
 Pinned by `test/sage-polyhedra-order.test.ts`.
 
 ## The order of the elements of a number field without an embedding

@@ -50,7 +50,11 @@ Floats, what is decided and how.
    in that column. Dimension, equations, lines and emptiness depend on that alone: an
    inequality counts as an equation, or as contradicting others, only if a positive
    combination of such inequalities is 0 up to these errors (_only_noise), or if the
-   exact work on the doubles says so. An entry becomes 0 only if no typed row notices
+   exact work on the doubles says so. Rows computed for two bodies with a common facet
+   differ by more than the last place, so of such inequalities only as many become
+   equations as the generators leave room for (dimension + 1 - rank); the others say
+   nothing more. Neither does a row that the equations have made smaller than its own
+   error everywhere on the body. An entry becomes 0 only if no typed row notices
    more of it than its own error (_tidy).
 3. Which generators lie on which inequality is decided once, in the conversion, in units
    of half the width of the polyhedron (its vertices modulo lines, each coordinate for
@@ -646,7 +650,7 @@ def _tolerant(rows, first, n, limits):
             if len(good) < len(rays):
                 sets = [z for z in one if z in good]
                 rays = [one[z] for z in sets]
-        if len(rays) > _most(len(bit_of), n - 1):
+        if n > 1 and len(rays) > _most(len(bit_of), n - 1):
             return None
     zero = []
     close = False
@@ -1152,9 +1156,10 @@ def _with_rays(reach, width, rays, before):
 
 
 def _cone(rows, n, is_row, at_infinity, scout, known):
-    """One conversion in given units: yields (lines, rays, zero, implicit) for finer
-    and finer tolerances; implicit are the rows that are 0 everywhere. The caller takes
-    the first that suits him, the last one is exact and has to. scout: only the units
+    """One conversion in given units: yields (lines, rays, zero, implicit, tolerance) for
+    finer and finer tolerances; implicit are the rows that are 0 everywhere, zero is then
+    the choice of them that are to be equations, with lines and rays None. The caller
+    takes the first that suits him, the last one is exact and has to. scout: only the units
     are wanted, so the first result is given without the check, and no exact one.
     known: a dict for _attempts, the same for the same rows only.
 
@@ -1204,7 +1209,13 @@ def _cone(rows, n, is_row, at_infinity, scout, known):
             if all([abs(sum(map(mul, small[k], y))) <= 2 * noise[k] * RAY
                     for k in implicit for y in rays]) and \
                     _only_noise([small[k] for k in implicit], [noise[k] for k in implicit], size):
-                yield None, None, None, [order[k] for k in implicit], tol
+                # As many equations as the rays leave room for. The other rows are 0 on
+                # all rays but for noise; what is left of them must not cut the body.
+                rank = len(_basis([[x / RAY for x in y] + [0.0] for y in rays],
+                                  range(len(rays)), size + 1, 1e-7))
+                needed = _basis([[x / (max(map(abs, r)) or 1) for x in r] for r in small],
+                                implicit, size, 1e-15)[:size - rank]
+                yield None, None, [order[k] for k in needed], [order[k] for k in implicit], tol
             continue
         kinds = maximal(zero)
         facets = sorted(kinds)
@@ -1374,10 +1385,11 @@ def _convert_float(typed, two_typed, dim, is_row):
             both = _whole(typed[i] + top)
             pairs[i] = (both[:dim + 1], both[dim + 1:] + [both[dim]])
     extra = []
+    noise = []
     while True:
         again = False
         both = two + extra
-        others = [i for i in range(len(typed)) if i not in extra]
+        others = [i for i in range(len(typed)) if i not in extra and i not in noise]
         basis, picked, rows, solvable = _eliminate([pairs[i] for i in both],
                                                    [pairs[i] for i in others], dim)
         if not solvable:
@@ -1386,10 +1398,9 @@ def _convert_float(typed, two_typed, dim, is_row):
         free = [j for j in range(dim) if j not in gone] + [dim]
         n = len(free)
         rows = [([r[j] for j in free], [s[j] for j in free]) for r, s in rows]
-        alive = [k for k, (r, s) in enumerate(rows) if any(r)]
-        if is_row:
-            if any([r[-1] < 0 and not any(r[:-1]) for r, s in rows]):
-                return None
+        # 0 >= a constant: contradictory, if that is more than noise where the body is.
+        below = [(r, s) for r, s in rows if is_row and r[-1] < 0 and not any(r[:-1])]
+        alive = [k for k, (r, s) in enumerate(rows) if any(r[:-1]) or r[-1] > 0]
         numbers = [others[k] for k in alive]
         rows = [rows[k] for k in alive]
         at_infinity = {k for k, (r, s) in enumerate(rows) if not r[-1]}
@@ -1404,18 +1415,27 @@ def _convert_float(typed, two_typed, dim, is_row):
         alone = True
         while True:
             turn += 1
-            if (centre, width) != used:
-                used = centre, width
-                known = {}
             frame = _Frame(centre, width)
             change = frame.row if is_row else frame.point
             here = [_integers(*change(r, s)) for r, s in rows]
+            empty = []
+            if is_row:
+                # Below its own error in the whole box a row says nothing there.
+                empty = [k for k, (r, s) in enumerate(here)
+                         if k and sum(map(abs, r)) << BITS <= (64 if scout else 4) * sum(s)]
+                for k in empty:
+                    here[k] = [0] * (n - 1) + [1], [0] * n
+            if (centre, width, empty) != used:
+                used = centre, width, empty
+                known = {}
             for got in _cone(here, n, is_row, at_infinity, scout, known):
                 lines, rays, zero, implicit, tol = got
                 if implicit:
                     if is_row and (0 in implicit or not (lines is None or rays)):
                         return None
-                    extra = extra + [numbers[k] for k in implicit]
+                    chosen = implicit if zero is None or tol is None else zero
+                    extra = extra + [numbers[k] for k in chosen]
+                    noise = noise + [numbers[k] for k in implicit if k not in chosen]
                     again = True
                     break
                 if not rays:
@@ -1477,10 +1497,17 @@ def _convert_float(typed, two_typed, dim, is_row):
                         fits = False
                         turn = 9
                     break
+                if below and any([all([-r[-1] << BITS > 2 * (s[-1] + sum(map(mul, s, p)))
+                                       for p in [[abs(Fraction(x)) for x in p] for p in seen]])
+                                  for r, s in below]):
+                    return None
                 result = _back(rays, zero, lines, here, frame, free, basis, dim, is_row)
                 every = [(1 << len(rays)) - 1] * len(typed)
                 for k, z in zip(numbers, zero):
                     every[k] = z
+                if is_row:
+                    for k in empty:
+                        every[numbers[k]] = (1 << len(rays)) - 1
                 needed = [both[i] for i in picked]
                 answer = _finish(typed, two_typed, needed, result[0], result[1], every,
                                  dim, is_row, False)
