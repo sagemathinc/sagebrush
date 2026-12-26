@@ -96,14 +96,14 @@ try {
   ok(sw.h > st.h && sw.bar[0] === 0 && Math.abs(sw.tt - sw.bar[1]) <= 1, "...the toolbar wrapped, taller: still right under it: " + JSON.stringify([st, sw]));
   await a.send("Emulation.clearDeviceMetricsOverride");
   await sleep(500);
-  // (the window's other width may have moved it: the cell in the middle again, as TimeTravel has it when it is closed)
-  await a.ev("(() => { const c = [...document.querySelectorAll('#ttview .cell')][3]; scrollTo(0, scrollY + c.getBoundingClientRect().top - innerHeight / 2 + 20); })()");
+  // (the window's other width may have moved it: the cell near the middle again, but not where it was as TimeTravel was opened)
+  await a.ev("(() => { const c = [...document.querySelectorAll('#ttview .cell')][3]; scrollTo(0, scrollY + c.getBoundingClientRect().top - innerHeight / 2 + 60); })()");
   await sleep(200);
   const t3 = await a.ev(topOf("#ttview"));
   await a.ev("document.querySelector('#ttclose').click()");
   await sleep(1000);
   const t4 = await a.ev(topOf("#cells"));
-  ok(t3 > 100 && Math.abs(t4 - t3) <= 2, `...and coming back, the notebook is where TimeTravel was: ${t3}, then ${t4}`);
+  ok(Math.abs(t3 - t0) > 20 && Math.abs(t4 - t3) <= 2, `...and coming back, the notebook is where TimeTravel was: ${t3}, then ${t4} (${t0} before it)`);
   ok(await a.ev("[...document.querySelectorAll('#cells .cell:not(.rendered) textarea')].every((t) => Math.abs(t.offsetHeight - t.scrollHeight) <= 1)"), "the editors have their full heights after TimeTravel");
 
   await a.send("Page.navigate", { url: base });
