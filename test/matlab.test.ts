@@ -2018,6 +2018,9 @@ test("asind, acosd, atand, asecd, acscd, acotd, secd, cscd and cotd: the radian 
     "ref = [4031832051015931.8601 1007958012753982.965 572947570131.58048318 57.289961630759424687 5.671281819617709531];",
     "disp(mat2str(abs(r - ref) ./ abs(ref) < 4e-16))",
     "fprintf('%.17g ', [tand(60) tand(-45) tand(0)]); fprintf('\\n')",
+    // (exact where the value is: halves at 30 and 60 degrees, 1 at 45)
+    "disp(isequal(sind([30 150 -30 210 390 -330]), [.5 .5 -.5 -.5 .5 .5]) && isequal(cosd([60 120 -60 240 300 420]), [.5 -.5 .5 -.5 .5 .5]))",
+    "disp(isequal(tand([45 -45 135 225 -135 405]), [1 -1 -1 1 1 1]) && isequal(cotd([45 -45 135 225]), [1 -1 -1 1]) && isequal(secd([60 120]), [2 -2]) && isequal(cscd([30 -30]), [2 -2]) && sind(45) == cosd(45))",
   ].join("\n")), [
     "30.0000 60.0000 45.0000 60.0000 30.0000 45.0000 2.0000 2.0000 1.0000",
     "[90 180 90 90 Inf Inf 0 Inf]",
@@ -2028,7 +2031,9 @@ test("asind, acosd, atand, asecd, acscd, acotd, secd, cscd and cotd: the radian 
     "5.7588 -1.0154 -0.1763 -0.9848 0.5000 0.5000",
     "[0.5 0.5 1 0 0 -Inf]",
     "[true true true true true]",
-    "1.7320508075688767 -0.99999999999999989 0",
+    "1.7320508075688767 -1 0",
+    "   1",
+    "   1",
   ]);
 });
 
