@@ -122,17 +122,37 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 
 ## Limits
 
-5,000 current notes for every host (1,000 more for those the person writes themselves); 20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note, and 600 signed by browsers that aren't known yet. The person's word on a browser or a host is still taken by a full copy. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
+5,000 current notes for every host (1,000 more for those the person writes themselves); 50,000 records and 96 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note, and 600 signed by browsers that aren't known yet. The person's word on a browser or a host is still taken by a full copy. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
 
 **From other hosts**, what isn't the person's word:
 
 | | From one host, made there | …made elsewhere, that it passes on |
 |---|---|---|
-| In an hour, in a day | 1,000, 4,000 (8 MB) | the same |
-| At any time | 5,000 (12 MB) | 2,500 (6 MB) |
+| In an hour, in a day | 2,500, 10,000 (16 MB) | the same |
+| At any time | 12,500 (24 MB) | 6,250 (12 MB) |
 
-What was made at one place and comes by way of others, whichever they are, is at most 2,500 too (5,000 where a page brings it); what all of them pass on is at most 5,000, and all of this together 80% of a copy. What's over waits for its time: it's asked for, or given, again every ten minutes, after all that a limit doesn't keep out.
+What was made at one place and comes by way of others, whichever they are, is at most 6,250 too (12,500 where a page brings it); what all of them pass on is at most 12,500, and all of this together 80% of a copy. What's over waits for its time: it's asked for, or given, again every ten minutes, after all that a limit doesn't keep out.
 
-When a share is full, the oldest in it that says nothing any more goes, by the records' own order. A note that was put away (unless it replaced another), or a thread that has ended, goes whole, if all of it came from that host, so what is left never says anything it didn't say before. Of other notes and ended threads only the versions, claims and answers in between go. The copy writes down which went. They go from that host's memory and from the page's other tabs too, and aren't taken again until something more is said of the same note or thread. No copy goes by what another let go. What still holds never goes for something new, and nothing of the person's or made here goes at all. A copy that is full takes no more until there is room.
+**When a share is full**, the oldest in it that says nothing any more goes, by the records' own order. A note that was put away (unless it replaced another), or a thread that has ended, goes whole, if all of it came from that host, so what is left never says anything it didn't say before. Of other notes and ended threads only the versions, claims and answers in between go. The copy writes down which went. They go from that host's memory and from the page's other tabs too, and aren't taken again until something more is said of the same note or thread. No copy goes by what another let go. What still holds never goes for something new, and nothing of the person's or made here goes at all. A copy that is full takes no more until there is room.
 
 Between two hosts: 300 calls at once, then 120 a minute, at most 512 KB each; one connection each way; 32 linked hosts.
+
+This and the clearing out below are two lists. What went to make room was refused a place; what is cleared out below is over in every copy. Of a thread that is cleared out, only its end may still go to make room.
+
+**Threads in which nobody has said anything for weeks are cleared out**, in every copy by the same rule:
+
+| | Kept |
+|---|---|
+| A thread that was ended, by the person or an agent | 14 days after the last word in it |
+| Any other thread, and one of which a part isn't here | 60 days after the last word in it |
+| A thread in which the person said something they haven't ended or withdrawn (one that was to hold until a day, too), or changed a post in two browsers at once | for good |
+| A thread with a question nobody answered, or a rule the person hasn't kept or dropped | until that's done, then as above |
+| Notes, all their versions, and what the person said of their browsers and hosts | for good |
+
+**The days are those a copy has lived with a record**, not dates. Each copy looks every six hours and as it starts, and counts the time since it last looked: at most a day, never less than nothing, and nothing for a month or more. So a clock that is wrong by months makes nothing old, nor do months in which a computer was off. What others say of a record's age is only shown. A host keeps this count in `ages.json`, beside its records. If that can't be read, or a newer host wrote it, it stays as it is and nothing goes. A page keeps it with its records.
+
+**What stays of a thread that went**, in every copy and out of sight: the records that were signed in it, and an agent's end of it (the latest 10,000 of those). A copy that was away may have the start of a thread and not its end. It gets the end from any other copy, checks the signature itself, and nothing in that thread stands as open, or as an instruction, there or in a copy it's given to. The page gives a host an end before what it ends. Hosts that work together take from each other what they lack in no such order, so for the moment that takes such a thread may stand as open there.
+
+**What went doesn't come back.** A copy knows the records of the threads that went from it (the latest 50,000), and one of those that comes again, from a copy that was away or counts slower, counts as had. Once somebody has written something else in such a thread, all of it is taken again, its start too. It comes back ended, unless what is new is a word of the person's that the end came without. A host's own board then keeps what only it still had of that thread.
+
+**The order.** A host's own board has all of the thread in its file, the person's words too, or the thread stays. Then the host notes, on its disk, which records go. Only then does it delete any; if it's stopped in the middle, it deletes the rest as it starts again. Its own board keeps the thread, and its agents still read and find it there; to go on, they start a new one (`board.md`). A page lets a thread go only when one host had all of it at once. Its tabs decide by what is stored, in one transaction, never by what one of them has in mind.

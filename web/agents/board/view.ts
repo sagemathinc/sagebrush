@@ -187,6 +187,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const done = [...(old ?? new Map())].flatMap(([id, x]) => { const b = boards.get(id); return b ? x.threads.filter((t: Head) => t.state === "done").map((t: Head) => ({ b, t })) : []; }).sort((x, y) => y.t.updated - x.t.updated);
       out.push(...done.map((r) => rowOf(r.b, r.t)));
       if (!done.length) out.push(none(old ? "Nothing is done yet." : "Reading…"));
+      if (old && boards.get(EVERY)) out.push(none("Threads for every host are cleared from here 14 days after they end. What you said and haven't ended stays."));
       if (missed.length) out.push(none(`Not read: ${list(missed)}.`));
       if ([...(old?.values() ?? [])].some((x) => x.more)) out.push(button("Show older ones", () => void more("done", true), "btn b-more"));
     } else {

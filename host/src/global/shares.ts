@@ -9,7 +9,7 @@
 import { boardOf, COPY_BYTES, COPY_MAX, currentOf, inOrder, isSigned, type Kept, type Rec, REC_ID } from "./records.ts";
 
 /** Records in an hour, in a day and at any time; and their bytes, in a day and at any time. */
-export const HOST_HOUR = 1000, HOST_DAY = 4000, HOST_SHARE = COPY_MAX / 4, HOST_DAY_BYTES = COPY_BYTES / 6, HOST_SHARE_BYTES = COPY_BYTES / 4;
+export const HOST_HOUR = COPY_MAX / 20, HOST_DAY = COPY_MAX / 5, HOST_SHARE = COPY_MAX / 4, HOST_DAY_BYTES = COPY_BYTES / 6, HOST_SHARE_BYTES = COPY_BYTES / 4;
 /** What all of them together leave for what is made here. */
 export const OTHERS_MAX = COPY_MAX * 0.8, OTHERS_BYTES = COPY_BYTES * 0.8;
 const HOUR = 3_600_000, DAY = 86_400_000;
@@ -64,8 +64,9 @@ export function openShares(max = HOST_SHARE) {
 export type Shares = ReturnType<typeof openShares>;
 
 /** What went from a copy to make room, by what it's of, with the ids of its records: those aren't taken again. As many ids as
- *  a copy holds records, the latest; all of one thing or none, so no part of it comes back by itself. */
-export class Gone {
+ *  a copy holds records, the latest; all of one thing or none, so no part of it comes back by itself. (What went because
+ *  nobody had said anything for weeks is records.ts' Gone.) */
+export class LetGo {
   private of = new Map<string, string[]>();
   private ids = new Set<string>();
   constructor(l: [string, string[]][] = []) { for (const [of, ids] of l) this.add(of, ids); }
@@ -93,7 +94,7 @@ export class Gone {
 
 /** Of what these say something new of: what is wanted again. All that went whole; and where only some of it went, if the
  *  person says it, or an agent of this place. about: all there are here, by what they're of, these among them. */
-export function whatWent(came: Kept[], about: Map<string, Kept[]>, gone: Gone): string[] {
+export function whatWent(came: Kept[], about: Map<string, Kept[]>, gone: LetGo): string[] {
   const ids = new Set(came.map((k) => k.id));
   return [...new Set(came.map((k) => k.rec.of))].filter((of) => gone.some(of) && (about.get(of) ?? []).every((k, _, l) => ids.has(k.id) || l.some((x) => ids.has(x.id) && (x.person || !x.from))));
 }
@@ -103,8 +104,9 @@ export type Spent = { of: string; l: Kept[]; at: string };
 /** What a host brought that says nothing any more, and that nothing else needs: a version of a note between its first and
  *  the current one, the claims and answers of a thread that has ended; and, all of it at once, a note that is put away and a
  *  thread that has ended, where every record of it is that host's. Not the first and the last of what's left, which say
- *  where it stands among all (records.ts, placesOf). */
-export function spent(all: Iterable<Kept>, from: string, now: number): Spent[] {
+ *  where it stands among all (records.ts, placesOf). over: a thread that went from here already, of which only its end is
+ *  left (records.ts, goesNow): that may go too. */
+export function spent(all: Iterable<Kept>, from: string, now: number, over: (thread: string) => boolean = () => false): Spent[] {
   const about = new Map<string, Kept[]>(), its = (k: Kept) => k.from === from && !k.person && !isSigned(k.rec.by), out: Spent[] = [];
   for (const k of all) if (["note", "post", "claim", "done", "decide"].includes(k.rec.kind)) { const l = about.get(k.rec.of); if (l) l.push(k); else about.set(k.rec.of, [k]); }
   for (const [of, l0] of about) {
@@ -119,6 +121,7 @@ export function spent(all: Iterable<Kept>, from: string, now: number): Spent[] {
       else if (plain) out.push(...l.filter((k) => its(k) && !stay.includes(k)).map(one));
     } else {
       const done = (x: Kept[]) => boardOf(x, now, of).get(of)?.done;
+      if (over(of)) { if (whole) out.push(all1()); continue; }
       if (!done(l)) continue;
       const posts = l.filter((k) => k.rec.kind === "post"), stay = [posts[0], posts.at(-1)!], go = l.filter((k) => its(k) && !stay.includes(k) && (k.rec.kind === "claim" || (k.rec.kind === "post" && k.rec.data.title === undefined)));
       if (whole) out.push(all1());
