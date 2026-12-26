@@ -927,7 +927,8 @@ try {
 
   // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
   //      opens again after a reload
-  if (!(await ev(`!!${row("notes.txt")}`))) await press(row("proj/"));
+  // (the tree may be read again just now: its folder is pressed only if the row stays away, for a press on an open one shuts it)
+  for (let i = 0; i < 3 && !(await seen(`!!${row("notes.txt")}`, 4000)); i++) await press(row("proj/"));
   await until(`!!${row("notes.txt")}`, 10000);
   await ev(`(${row("notes.txt")}.focus(), true)`);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
