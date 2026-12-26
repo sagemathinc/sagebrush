@@ -5,7 +5,7 @@ components, printed as Sage prints them."""
 import cmath
 import itertools
 import math
-from fractions import Fraction
+from fractions import Fraction as _Frac
 
 
 def _sa():
@@ -382,7 +382,7 @@ def _inverse_root(d, clock):
     b, y = _square_part(d.denominator, clock)
     if d < 0:
         x = -x
-    return Fraction(a, b) / d, Fraction(x, y)
+    return _Frac(a, b) / d, _Frac(x, y)
 
 
 def _normalized_entries(diagonal, entries, bits=None, lowest=None, tick=None):
@@ -402,7 +402,7 @@ def _normalized_entries(diagonal, entries, bits=None, lowest=None, tick=None):
     (-1074 for doubles).
     """
     clock = _Clock(tick)
-    diagonal = [Fraction(*_ratio(d)) for d in diagonal]
+    diagonal = [_Frac(*_ratio(d)) for d in diagonal]
     result = {}
     if bits is not None:
         for d in diagonal:
@@ -411,7 +411,7 @@ def _normalized_entries(diagonal, entries, bits=None, lowest=None, tick=None):
                 raise ValueError("a negative degree needs complex numbers")
         for (i, j), m in entries.items():
             clock()
-            m = Fraction(*_ratio(m))
+            m = _Frac(*_ratio(m))
             x, y = diagonal[i] or 1, diagonal[j] or 1
             value = _round_root(m * m / (x * y), bits, lowest)
             result[i, j] = -value if m < 0 else value
@@ -422,14 +422,14 @@ def _normalized_entries(diagonal, entries, bits=None, lowest=None, tick=None):
     for d in diagonal:
         clock()
         if d not in roots:
-            roots[d] = _inverse_root(d, clock) if d else (Fraction(1),) * 2
+            roots[d] = _inverse_root(d, clock) if d else (_Frac(1),) * 2
             rational = rational and roots[d][1] == 1
     for (i, j), m in entries.items():
         clock()
         (a, p), (b, q) = roots[diagonal[i]], roots[diagonal[j]]
-        c = a * b * Fraction(*_ratio(m))
+        c = a * b * _Frac(*_ratio(m))
         if p == q:
-            c, p, q = c * p, Fraction(1), Fraction(1)
+            c, p, q = c * p, _Frac(1), _Frac(1)
         elif p == 1 or (q != 1 and p < q):
             p, q = q, p
         result[i, j] = (c, p, q)
@@ -440,7 +440,7 @@ def _round_root(square, bits, lowest):
     """sqrt(square) >= 0 rounded once to ``bits`` binary digits."""
     a, b = square.numerator, square.denominator
     if a == 0:
-        return Fraction(0)
+        return _Frac(0)
     # r = floor(2^s sqrt(a/b)) gets at least bits + 2 digits
     s = bits + 3 - (a.bit_length() - b.bit_length()) // 2
     if s >= 0:
@@ -458,7 +458,7 @@ def _round_root(square, bits, lowest):
     if rest > half or (rest == half and (not exact or k & 1)):
         k += 1
     e = drop - s
-    return Fraction(k << e) if e >= 0 else Fraction(k, 1 << -e)
+    return _Frac(k << e) if e >= 0 else _Frac(k, 1 << -e)
 
 
 def _normalized_parts(diagonal, entries, bits, lowest=None, tick=None):
@@ -469,17 +469,17 @@ def _normalized_parts(diagonal, entries, bits, lowest=None, tick=None):
     values rounded once.
     """
     clock = _Clock(tick)
-    one = (Fraction(1), Fraction(0))
+    one = (_Frac(1), _Frac(0))
     pairs, result = [], {}
     for x, y in diagonal:
         clock()
-        pairs.append((Fraction(x), Fraction(y)) if x or y else one)
+        pairs.append((_Frac(x), _Frac(y)) if x or y else one)
     for (i, j), (x, y) in entries.items():
         clock()
         if (j, i) in result and entries[j, i] == (x, y):
             result[i, j] = result[j, i]
             continue
-        m, a, b = (Fraction(x), Fraction(y)), pairs[i], pairs[j]
+        m, a, b = (_Frac(x), _Frac(y)), pairs[i], pairs[j]
         if a == b:
             result[i, j] = tuple(_round(x, bits, lowest) for x in _over(m, a))
             continue
@@ -500,7 +500,7 @@ def _times(a, b):
 
 def _over(a, b):
     x, y = _times(a, (b[0], -b[1]))
-    size = Fraction(b[0] * b[0] + b[1] * b[1])
+    size = _Frac(b[0] * b[0] + b[1] * b[1])
     return x / size, y / size
 
 
@@ -529,14 +529,14 @@ def _principal_root(z, bits, lowest):
     a, b = (x * x + y * y).as_integer_ratio()
     p, q = math.isqrt(a), math.isqrt(b)
     if p * p == a and q * q == b:
-        h = Fraction(p, q)
+        h = _Frac(p, q)
         u, v = _round_root((h + x) / 2, bits, lowest), _round_root((h - x) / 2, bits, lowest)
     else:
         more = 2 * bits + 64
         while True:
             # low <= h < low + step, step being h / 2^more or less
             s = max(more - (a.bit_length() - b.bit_length()) // 2 + 1, 0)
-            low, step = Fraction(math.isqrt((a << 2 * s) // b), 1 << s), Fraction(1, 1 << s)
+            low, step = _Frac(math.isqrt((a << 2 * s) // b), 1 << s), _Frac(1, 1 << s)
             bounds = [[_round_root(max((h + t) / 2, 0), bits, lowest) for h in (low, low + step)] for t in (x, -x)]
             if all(low == high for low, high in bounds):
                 (u, _), (v, _) = bounds
@@ -758,13 +758,13 @@ def _exact(x):
     if isinstance(x, (int, type(sa.Integer(0)))):
         return int(x)
     if sa.parent(x) is sa.QQ:
-        return Fraction(int(x.numerator()), int(x.denominator()))
+        return _Frac(int(x.numerator()), int(x.denominator()))
     exact = getattr(x, "exact_rational", None)
     if exact is not None and not hasattr(x, "as_integer_ratio"):
         if x.is_NaN() or x.is_infinity():
             raise ValueError("a weight must be finite, got %r" % (x,))
         return _exact(exact())
-    return Fraction(*_ratio(x))
+    return _Frac(*_ratio(x))
 
 
 def _rational(x):
@@ -774,7 +774,7 @@ def _rational(x):
 
 def _into_real(R, x, bits):
     """An int or Fraction rounded once into R, whose _real_bits are given."""
-    size = _round_root(Fraction(x) ** 2, *bits)
+    size = _round_root(_Frac(x) ** 2, *bits)
     if R is _sa().RDF:
         try:
             size = float(size)
@@ -964,8 +964,8 @@ def _number_root(field, d):
             less = float(r) < 0
         return -r if less else r
     # t = s - h, where s^2 = e and h is rational; d = u + v s
-    h = Fraction(_exact(f[1])) / (2 * _exact(f[2]))
-    e = h * h - Fraction(_exact(f[0])) / _exact(f[2])
+    h = _Frac(_exact(f[1])) / (2 * _exact(f[2]))
+    e = h * h - _Frac(_exact(f[0])) / _exact(f[2])
     u, v = values[0] - h * values[1], values[1]
     sign = -1 if e > 0 and place is not None and place < -h else 1
     # (a + b s)^2 = u + v s: a^2 + e b^2 = u and 2 a b = v, so a^2 is (u + n) / 2 or (u - n) / 2, n^2 = u^2 - e v^2
@@ -974,13 +974,13 @@ def _number_root(field, d):
         b = _rational_root(u / e)
     else:
         n = _rational_root(u * u - e * v * v)
-        a = None if n is None else _rational_root(Fraction(u + n) / 2) or _rational_root(Fraction(u - n) / 2)
-        b = Fraction(v) / (2 * a) if a else None
+        a = None if n is None else _rational_root(_Frac(u + n) / 2) or _rational_root(_Frac(u - n) / 2)
+        b = _Frac(v) / (2 * a) if a else None
     if b is None:
         return None
     if sign * b < 0 and (not a or e > 0 and e * b * b > a * a):
         a, b = -a, -b
-    return field(_rational(Fraction(a + b * h))) + field(_rational(b)) * t
+    return field(_rational(_Frac(a + b * h))) + field(_rational(b)) * t
 
 
 def _rational_root(x):
@@ -988,7 +988,7 @@ def _rational_root(x):
     if x < 0:
         return None
     a, b = math.isqrt(x.numerator), math.isqrt(x.denominator)
-    return Fraction(a, b) if a * a == x.numerator and b * b == x.denominator else None
+    return _Frac(a, b) if a * a == x.numerator and b * b == x.denominator else None
 
 
 def _polynomial_root(ring, d):
@@ -1047,7 +1047,7 @@ def _ring_root(ring, d):
         return None if r is None else ring(r) / ring(b)
     bits = _real_bits(ring)
     if bits is not None:
-        return None if d < 0 else _into_real(ring, _round_root(Fraction(_exact(d)), *bits), bits)
+        return None if d < 0 else _into_real(ring, _round_root(_Frac(_exact(d)), *bits), bits)
     if ring is getattr(sa, "AA", None) and d < 0:
         return None
     if ring in (sa.SR, getattr(sa, "AA", None), getattr(sa, "QQbar", None)) or _complex_bits(ring):
@@ -1073,11 +1073,11 @@ def _constant(x):
         return None if x.degree() > 0 else _constant(x.constant_coefficient())
     if kind == "NumberFieldElement":
         return None if any(x.list()[1:]) else _exact(x.list()[0])
-    if isinstance(x, (int, Fraction, type(_sa().Integer(0)))) or _sa().parent(x) is _sa().QQ:
-        return x if isinstance(x, Fraction) else _exact(x)
+    if isinstance(x, (int, _Frac, type(_sa().Integer(0)))) or _sa().parent(x) is _sa().QQ:
+        return x if isinstance(x, _Frac) else _exact(x)
     if _is_fraction(x):
         a, b = _constant(x.numerator()), _constant(x.denominator())
-        return None if a is None or b is None else Fraction(a) / b
+        return None if a is None or b is None else _Frac(a) / b
     return None
 
 
@@ -1162,7 +1162,7 @@ def _determinant(ring, n, entries, size):
     for (i, j), x in entries.items():
         x = (_exact(x), 0) if parts is None else x if isinstance(x, tuple) else _parts(x)
         rows[i][j] = x
-        common[i] = math.lcm(common[i], *(Fraction(t).denominator for t in x))
+        common[i] = math.lcm(common[i], *(_Frac(t).denominator for t in x))
     divisor = math.prod(common)
     if divisor.bit_length() > 10 ** 7:
         raise NotImplementedError("the weights' denominators are too large")
@@ -1173,10 +1173,10 @@ def _determinant(ring, n, entries, size):
         double = [[x for x, _ in row] + [-y for _, y in row] for row in rows] + [[y for _, y in row] + [x for x, _ in row] for row in rows]
         square = int(sa.matrix(sa.ZZ, double).determinant()) if n else 1
         R = sa.RDF if ring is sa.CDF else sa.RealField(parts[0])
-        return _into_real(R, _round_root(Fraction(square, divisor ** 2), *parts), parts)
+        return _into_real(R, _round_root(_Frac(square, divisor ** 2), *parts), parts)
     if parts is not None:
-        return _into_complex(ring, [Fraction(x, divisor) for x in _complex_determinant(rows)], parts)
-    total = Fraction(int(sa.matrix(sa.ZZ, [[x for x, _ in row] for row in rows]).determinant()) if n else 1, divisor)
+        return _into_complex(ring, [_Frac(x, divisor) for x in _complex_determinant(rows)], parts)
+    total = _Frac(int(sa.matrix(sa.ZZ, [[x for x, _ in row] for row in rows]).determinant()) if n else 1, divisor)
     total = abs(total) if size else total
     if bits is not None:
         return _into_real(ring, total, bits)
@@ -2789,7 +2789,7 @@ class GenericGraph:
                 size, entries, _, divisor = found
                 if divisor.bit_length() > 10 ** 7:
                     raise NotImplementedError("the weights' denominators are too large")
-                total = Fraction(int(_filled(sa.ZZ, size, entries).determinant()) if size else 1, divisor)
+                total = _Frac(int(_filled(sa.ZZ, size, entries).determinant()) if size else 1, divisor)
             if self._directed:
                 total = abs(total)
             if bits is not None:
