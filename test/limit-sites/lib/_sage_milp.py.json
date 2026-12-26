@@ -109,6 +109,11 @@
   "owner": "Sage kernel",
   "reason": "The solver name selects integrality checks. The existing search node limit is unchanged."
  },
+ "lib/_sage_milp.py :: _presolve :: continue # (too large for this tolerance: _lp_doubles decides) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Leaves two values of a fixed variable to the exact comparison of _lp_doubles; refuses nothing."
+ },
  "lib/_sage_milp.py :: _simple :: for s in (_F(\"%.9g\" % f), q.limit_denominator(max(1, largest))): #0": {
   "class": "none",
   "owner": "Sage kernel",

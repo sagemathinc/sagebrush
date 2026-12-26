@@ -1340,12 +1340,13 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 
 `set_real(x)` sets the lower bound to 0, in Sage as here, although Sage's manual doesn't say so.
 
-A double in a program stands for the simple number next to it (`0.1` is $1/10$, `RR(1/3)` is $1/3$), and for itself if there is none (`pi.n()`). A row or a bound with a double in it
-has a tolerance of at most $2^{-48}$ of the size of its terms, used only where no point satisfies the program exactly. Rows and bounds of integers and rationals have none. With PPL, which computes with the
-rationals that it converts doubles to, only inequalities have the tolerance.
+A double in a program solved with HiGHS or GLPK stands for the simple number next to it (`0.1` is $1/10$, `RR(1/3)` is $1/3$), and for itself if there is none (`pi.n()`). A row or a bound
+with a double in it has a tolerance of $2^{-48}$ of the size of its numbers. It is used where no point satisfies the rows exactly, in the whole program or in a branch of an integer program, and where
+the rows that fix the answer repeat one another but for the last bits, as an equation and three times that equation do. Rows and bounds of integers and rationals have none. PPL solves the rational rows
+that `constraints()` shows, without any tolerance, as in Sage.
 
 Pinned by `sage-tests/test_milp_kinds_dev.sage`, `test_milp_scales_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`,
-`test_milp_numbers.sage` and `test_milp_doubles.sage`.
+`test_milp_numbers.sage`, `test_milp_doubles.sage` and `test_milp_repeated.sage`.
 
 ## Sums of quotient ring elements and other elements
 
