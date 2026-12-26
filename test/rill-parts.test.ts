@@ -821,6 +821,22 @@ test("whatever takes a function takes a part's, by name and by value", { timeout
   });
 });
 
+// (functions of a part that yield, given to the callers of Rill's own; the last isn't a function that yields)
+const CALLED: [string, string][] = [
+  ["outer(1:2, 3:4, \"prim\")", "     [,1] [,2]\n[1,]    3    4\n[2,]    3    4\n"],
+  ["aggregate(1:2, list(1:2), loud)", "  Group.1 x\n1       1 1\n2       2 2\n"],
+  ["sapply(1:3, \"loud\"); lapply(1:2, quiet); vapply(1:2, \"prim\", 1); Map(\"prim\", 1:2, 3:4)", "[1] 1 2 3\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[1] 1 2\n[[1]]\n[1] 3\n\n[[2]]\n[1] 4\n\n"],
+  ["mapply(\"prim\", 1:2, 3:4); Reduce(\"prim\", 1:3); Filter(\"loud\", c(TRUE, FALSE)); do.call(\"prim\", list(1, 2)); apply(matrix(1:4, 2), 1, \"loud\")", "[1] 3 4\n[1] 3\n[1] TRUE\n[1] 2\n     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n"],
+  ["outer(1:2, 1:2, \"nope1\")", "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nope1' of mode 'function' was not found\nCalls: outer -> match.fun -> get\n"],
+];
+
+test("a part's function that asks for its arguments as it goes works wherever a function is called", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, CALLED.map(([src]) => src));
+    for (const [i, [src, want]] of CALLED.entries()) assert.equal(got[i], want, src);
+  });
+});
+
 test("R's start imports no part, nor does a call of another function; a part comes with the first use of a name of its", { timeout: 240000 }, () => {
   beside((run) => {
     const out = run(`import sys

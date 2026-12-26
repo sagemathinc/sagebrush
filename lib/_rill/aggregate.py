@@ -481,7 +481,7 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
             actual = _named([(None, part)] + extra, plan)
             seen = len(sess.warnings)
             try:
-                r = sess._apply(f, as_call, actual)
+                r = sess.called(f, as_call, actual)
             except RError as err:
                 if err.call is as_call or err.call is None:
                     err.call = fun_call

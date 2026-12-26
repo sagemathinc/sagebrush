@@ -1529,6 +1529,14 @@ class Session:
         self.depth -= 1
         return "return", None, v
 
+    def called(self, f, e, args):
+        """_apply()'s value for a builtin that calls f itself (outer(), aggregate()), a part's generator's run to its end."""
+        v = self._apply(f, e, args)
+        if isinstance(v, Callback):
+            from .adapt import settled
+            return settled(self, v, e, True)
+        return v
+
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None

@@ -560,9 +560,12 @@ def _evaluated(sess, expr, call=None):
         sess.asked.discard(level + 1)
 
 
-def settled(sess, callback, call=None):
-    """The value of a Callback outside the evaluator's loop; any other value as it is.  call: a method's."""
-    return _evaluated(sess, callback, call) if isinstance(callback, Callback) else callback
+def settled(sess, callback, call=None, own=False):
+    """The value of a Callback outside the evaluator's loop; any other value as it is.  call: a method's.  own: only
+    that of a part's generator."""
+    if isinstance(callback, Callback) and (not own or isinstance(callback.steps, _driven)):
+        return _evaluated(sess, callback, call)
+    return callback
 
 
 def _given(sess, result):
