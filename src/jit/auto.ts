@@ -27,6 +27,8 @@ const ASSUMED = 5;
 const LEAST = 0.5;
 /** A check of a call shorter than this (ms), both ways, times several in a row each way: so many, or more by a coarse clock. */
 const SHORT = 0.02, TIMES = 8, MOST = 4096;
+/** ... also where the compiled call alone took longer, up to this (ms): the machine may have done something else in between. */
+const PAUSE = 20;
 /** The interpreter runs so long (ms) before some checks, so that its time can decide. */
 const WARM = 2;
 /** They take at least so many steps of the clock. */
@@ -50,6 +52,8 @@ function clockStep(): number {
   }
   return step;
 }
+/** From here on (ms) a call is much longer than one of `ms`, and longer than one step of the clock. */
+const muchLonger = (ms: number) => Math.max(LONGER * ms, 1.5 * clockStep());
 /** The time of one call of `run`, the shorter of two rounds, and that of all of them. null where the clock is too coarse to tell. */
 function timed(run: () => void): { one: number; all: number } | null {
   const enough = STEPS * clockStep();
@@ -88,6 +92,9 @@ export class Hot {
   private spent = 0;
   /** That time by the length of a call: at b, the calls of 2^b to 2^(b + 1) ns. */
   private lengths: Float64Array | null = null;
+  /** The arguments of the last call that was timed in a check, and its compiled time. */
+  private timedArgs: any[] | null = null;
+  private timedMs = 0;
   /** A check runs compiled calls to time them. */
   private timing = false;
   /** The check before which the interpreter runs a while. */
@@ -128,7 +135,7 @@ export class Hot {
       const t = performance.now() - t0;
       // (a check costs the interpreter's time and the compiled call's)
       // (not the first: it compiled, and may have loaded the compiler)
-      if (this.checks > 0) {
+      if (this.checks > 0 && !this.interrupted(args, t)) {
         this.calls++;
         this.spent += t;
         (this.lengths ??= new Float64Array(32))[31 - Math.clz32(Math.min(t * 1e6, 2 ** 31) | 1)] += t;
@@ -184,8 +191,9 @@ export class Hot {
       const average = this.spent / (this.calls || 1);
       this.saved = 0;
       // (one step of a coarse clock can be a very short call)
-      if (held.pure && tuning.check !== Infinity && Math.max(t, held.ms) < Math.max(SHORT, 2 * clockStep())) {
+      if (held.pure && tuning.check !== Infinity && t < Math.max(SHORT, 2 * clockStep()) && held.ms < PAUSE) {
         const both = this.bothTimes(args);
+        if (both) { this.timedArgs = args; this.timedMs = both.compiled; }
         // (small calls are checked first, and large ones may be what the function is for)
         if (both && both.compiled >= average * TYPICAL && this.longer(both.compiled) <= this.spent * SHARE) {
           const measured = both.python / both.compiled;
@@ -201,9 +209,17 @@ export class Hot {
     }
     return { value };
   }
-  /** The compiled time in calls that took LONGER times `ms` or more, and more than one step of the clock. */
+  /**
+   * A call with the same numbers as the one timed last that took much longer: a busy machine did something else in
+   * between, which can be most of the time. It is no long call. (an array's elements may have changed)
+   */
+  private interrupted(args: any[], t: number): boolean {
+    const a = this.timedArgs;
+    return a !== null && t >= muchLonger(this.timedMs) && a.length === args.length && args.every((x, i) => x === a[i] && typeof x !== "object");
+  }
+  /** The compiled time in calls that were much longer than one of `ms`. */
   private longer(ms: number): number {
-    const least = Math.max(LONGER * ms, 1.5 * clockStep()) * 1e6;
+    const least = muchLonger(ms) * 1e6;
     let sum = 0;
     for (let b = 0; this.lengths && b < 32; b++) if (2 ** b >= least) sum += this.lengths[b];
     return sum;
