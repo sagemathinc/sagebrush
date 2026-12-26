@@ -105,3 +105,35 @@ r = 1 + 1/128; C = {[0 0 -r; 1 0 -(1+2*r); 0 1 -(2+r)], [-1-24i 24; 24-2i 1+24i]
 warning('off', 'all');
 for k = 1:3, A = C{k}; P = {A^0.5, sqrtm(A), logm(A)}; show([norm(P{1}^2 - A) norm(P{2}^2 - A) norm(expm(P{3}) - A)] < 1e-9 * norm(A)); show(round(1e4 * [imag(trace(P{1})) imag(trace(P{2})) imag(trace(P{3}))])); end
 warning('on', 'all');
+% a pair -1+-1e-7i of its own beside a double -1, and eigenvalues near the cut in matrices of very large and very small
+% entries: the traces of the root, the power and the logarithm (its real part has the scale)
+C = {blkdiag([-1 1; 0 -1], [-1 1e-7; -1e-7 -1]), 1e200*[-1 .05; -.05 -1], 1e-200*[-1-24i 24; 24-2i 1+24i], 1e-200*[2 4; -9 -10]}; s = [1 1e100 1e-100 1e-100];
+warning('off', 'all');
+for k = 1:4, A = C{k}; t = [trace(sqrtm(A))/s(k) trace(A^0.5)/s(k)]; show(round(1e4 * [real(t) imag(t) imag(trace(logm(A)))]) + 0); end
+warning('on', 'all');
+% blocks of A that are independent of each other, in any order, don't disturb each other: a pair -1+-1e-7i or -1+-2^-26i beside
+% a double -1, by the entries of the root, the logarithm and the power and by their traces; and entries of very different sizes
+q = [3 2 4 1]; B = blkdiag([2 1; -9 -4], [-1 1e-7; -1e-7 -1]); C = {blkdiag([1 1; -4 -3], [-1 1e-7; -1e-7 -1]), B(q, q)};
+warning('off', 'all');
+for k = 1:2, A = C{k}; X = sqrtm(A); L = logm(A); P = A^0.5; show(round(1e4 * [real(trace(X)) imag(trace(X)) imag(trace(P)) imag(trace(L))]) + 0); show([norm(X*X - A) norm(P*P - A) norm(expm(L) - A)] < 1e-12); end
+show(abs([X(1,4) L(1,4) P(1,4)]) < 1e-12);
+B = blkdiag([-1 1; 0 -1], [-1 2^-26; -2^-26 -1]); A = B(q, q); X = sqrtm(A); L = logm(A); P = A^0.5; show(abs([X(4,2) + 0.5i, P(4,2) + 0.5i, L(4,2) + 1]) < 1e-9);
+for e = [520 660], A = [-1 2^e; -2^-e -1]; show(round(1e10 * [trace(sqrtm(A)) trace(logm(A)) trace(A^0.5)])); end
+A = blkdiag([2 0 1i; 0 1 0; -1i 0 2], 2^1000); X = sqrtm(A); L = logm(A); show(abs([X(1,1) - (1 + sqrt(3))/2, L(1,1) - log(3)/2, X(4,4)/2^500 - 1]) < 1e-14);
+% a pair coupled to the double -1 beside it: a root and a logarithm that give A back
+A = blkdiag([1 1; -4 -3], [-1 1e-7; -1e-7 -1]); A(1,3) = 0.5; A(2,4) = -0.25; X = sqrtm(A); L = logm(A); show([norm(X*X - A) norm(expm(L) - A)] < 1e-12);
+warning('on', 'all');
+% large entries whose Schur form overflows: small blocks beside them, and matrices of size 3 and 4
+B = [3 1; -1 1]; R = [5 1; -1 3] / sqrt(8); G = [log(2)+0.5 0.5; -0.5 log(2)-0.5];
+for e = [530 1000], A = blkdiag(2^e*B, B); X = sqrtm(A); L = logm(A); show(max(max(abs([X(3:4,3:4)-R, L(3:4,3:4)-G, X(1:2,1:2)/2^(e/2)-R, X(1:2,3:4), X(3:4,1:2)]))) < 1e-14); end
+A = [2^660*B [1 2; 3 4]; zeros(2) B]; X = sqrtm(A); Y = X*X; show([norm(X(3:4,3:4) - R) norm(Y(3:4,3:4) - B)] < 1e-14);
+C = {2^664*[3 1 0; -1 1 0; 2 0 5], 2^515*[0 1 0; 0 0 1; -1 -3 -3], 2^800*[4 1 0 2; -1 2 1 0; 0 0 3 1; 1 0 -1 5]}; s = [664 515 800];
+warning('off', 'all');
+for k = [1 3], A = C{k}; X = sqrtm(A) / 2^(s(k)/2); show(norm(X*X - A/2^s(k)) < 1e-13); end
+for k = 1:3, A = C{k}; show(norm(expm(logm(A) - s(k)*log(2)*eye(size(A,1))) - A/2^s(k)) < 1e-9); end
+warning('on', 'all');
+A = [1+1i 2 3; 4 5-2i 6; 7 8 10]; for e = [510 520 664 1000], X = sqrtm(2^e*A) / 2^(e/2); show(norm(X*X - A) < 1e-13); end
+% the flag of logm where only the second of two independent blocks has a negative eigenvalue
+warning('off', 'all');
+[L, flag] = logm(blkdiag([2 1; 0 3], [-1 1; 0 -1])); show([flag, round(1e4 * imag(trace(L)))]);
+warning('on', 'all');

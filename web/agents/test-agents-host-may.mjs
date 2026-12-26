@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
@@ -55,7 +56,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -65,10 +66,10 @@ try {
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
-  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
   await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -160,7 +161,7 @@ try {
   writeFileSync(join(home, "work", "report.md"), "the old report\n");
   const pane = `(document.querySelector("#artifacts")?.innerText ?? "")`;
   for (const nth of ["", " again"]) {
-    say(A, "tool report.md"); await until(`/written by the stub: report\\.md/.test(${pane})`, 10000).catch(() => {}); await idle(A); await sleep(300);
+    say(A, "tool report.md"); await until(`/written by the stub: report\\.md/.test(${pane})`, 10000).catch(notYet); await idle(A); await sleep(300);
     ok(`HM-folder-file${nth ? "-again" : ""}`, await ev(`/written by the stub: report\\.md/.test(${pane}) && !/the old report/.test(${pane})`), `a file written in the chosen folder${nth}: that one is shown`, await ev(pane));
   }
   await sheet();
@@ -367,7 +368,7 @@ try {
     free(); delete at["chat.list"];
     let shown = null;
     if (after) { await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await until(`!!document.querySelector('#threads .thread[data-thread="${A}"]')`, 10000); await sleep(500); shown = await menu(); await press("#attach-add"); await sendBox(); }
-    const id = await onHost(); await until(`/late ${when}/.test(${text("#thread")})`, 8000).catch(() => {}); await idle(id);
+    const id = await onHost(); await until(`/late ${when}/.test(${text("#thread")})`, 8000).catch(notYet); await idle(id);
     ok(`HM-new-late-${when}`, /Codex/.test(early) && waited && modeOf(id) === "workspace-write/on-request" && ran() === "workspace-write/on-request" && (!after || shown?.[1] === "What it may do… | Workspace write, approvals on request"), `an open model, then Codex chosen before the host has said what it offers, sent ${when} it: its first turn asks${after ? ", and + says so" : ""}`, [early, waited, modeOf(id), ran(), shown]);
   }
   // (each answer on the way lost in turn, and the message sent again: it goes once all of it is in place)
