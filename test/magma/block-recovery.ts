@@ -253,3 +253,14 @@ test("the prompt's completeness check never throws: a failure that isn't a recov
     assert.doesNotThrow(() => magmaIsIncomplete(src), JSON.stringify(src.slice(0, 20)));
   }
 });
+
+test("for x, y in S inside S's own functions: a few levels are translated, more refused in words, never an exponential translation", () => {
+  const nested = (n: number) => {
+    let set = "[1]";
+    for (let k = 1; k <= n; k++) set = `(function() for a${k}, b${k} in ${set} do ; end for; return [1]; end function)()`;
+    return `print ${set};`;
+  };
+  assert.equal(session(nested(4)), "[ 1 ]\n");
+  assert.ok(magmaToPython(nested(4)).length < 40000);
+  assert.throws(() => magmaToPython(nested(40)), /so many loops for x, y in S inside one another's sets are not supported yet/);
+});

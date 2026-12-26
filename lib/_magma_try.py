@@ -84,13 +84,24 @@ _OWN_WORDS = _re.compile(
     r"|more than \d|limit of|not (?:yet|made|known|computed|decided) |can't|bytes|budget|^[a-z]|^\w+: |of a boolean")
 
 
+# (Magma's own errors that hold such words: numbers past its bounds, and a program's string said back)
+_MAGMAS = _re.compile(r"(?:Integer is|Limits are|Argument \d+ \(-?\d+\) is) too large|String \".*\" does not represent an? .*", _re.S)
+# (what a message quotes is the program's: a name, a string)
+_QUOTED = _re.compile(r"\"[^\"]*\"|(?<![A-Za-z])'[^'\n]*'")
+
+
+def _own(text):
+    """Whether text is a refusal in Sagebrush's words, not an error of Magma's."""
+    return _MAGMAS.fullmatch(text) is None and _OWN_WORDS.search(_QUOTED.sub("''", text)) is not None
+
+
 def _words(e):
     """The text of a caught error with the word "Runtime error" (as the report says it), or None for one that catch
     doesn't take."""
     if isinstance(e, UnboundLocalError):
         m = _re.search(r"local variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e))
         return None if m is None else "Runtime error: Variable '%s' has not been initialized\n" % _m._spelled(m.group(1))
-    if type(e) is not _m.MagmaError or getattr(e, "_memory_refusal", False) or _OWN_WORDS.search(str(e)):
+    if type(e) is not _m.MagmaError or getattr(e, "_memory_refusal", False) or _own(str(e)):
         return None
     return "Runtime error%s: %s%s" % (" in " + e.where if e.where else "", e, "\n" if e.blank else "")
 
