@@ -6255,7 +6255,9 @@ def lsq_linear(A, b, bounds=(-np.inf, np.inf), method='trf', tol=1e-10, lsq_solv
     nothing and nit counts the variables set free.  Returns an OptimizeResult
     with x, cost, fun (A x - b), optimality, active_mask (-1 at the lower
     bound, 1 at the upper), nit, status, message, success and unbounded_sol,
-    which is None for a sparse A and with lsq_solver='lsmr'."""
+    which is None for a sparse A and with lsq_solver='lsmr'.  Where columns of
+    A are dependent and the bounds don't matter, SciPy can return a point far
+    from any minimum; this returns the shortest x of least cost."""
     from _packs import bounded_nnls_bvls as _bounded
     return _bounded.lsq_linear(A, b, bounds, method, tol, lsq_solver, lsmr_tol, max_iter, verbose, lsmr_maxiter)
 
