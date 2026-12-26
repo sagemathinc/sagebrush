@@ -469,6 +469,10 @@ def put_made(sess, call, args):
     return place
 
 
+def first_on(sess, call, args):
+    return sess.path[0]
+
+
 def first_off(sess, call, args):
     return sess.path.pop(0)
 

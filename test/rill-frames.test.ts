@@ -301,6 +301,12 @@ test("the enclosure of an environment on the path is the next entry, however it 
     [e + "put_on(list(b = 1, filter = 'mine'), 'B', 3); search()[2:3]; " + all("e") + "exists('b', envir = e); get('filter', envir = e)", '[1] "A" "B"\n' + both("B") + T + '[1] "mine"\n'],
     ["library(dplyr, warn.conflicts = FALSE); " + e + all("e") + "exists('mutate', envir = e); g <- put_made('B'); take_off('package:dplyr'); " + all("e") + "exists('mutate', envir = e)", both("package:dplyr") + T + both("package:stats") + F],
     ["e <- put_made('A'); library(dplyr, warn.conflicts = FALSE); " + all("e") + "exists('mutate', envir = e)", both("package:stats") + F],
+    ["e <- put_made('A'); library(dplyr, warn.conflicts = FALSE); d <- first_on(); environmentName(d); " + all("d"), '[1] "package:dplyr"\n' + both("A")],
+    // (what R's own packages have too: from before them it isn't taken from what stands in front, from behind them it can't be told)
+    ["e <- put_made('A'); put_on(list(pi = 3), 'B'); pi; get('pi', envir = e)", "[1] 3\n[1] 3.141593\n"],
+    ["e <- put_made('A'); put_on(list(zz = 1), 'B', 4); b <- parent.env(parent.env(e)); environmentName(b); exists('zz', envir = b); exists('nowhere_97', envir = b); exists('sd', envir = b)",
+      '[1] "B"\n' + T + F + refused("exists() through the environment of package:graphics")],
+    ["e <- put_made('A'); p <- parent.env(e); exists('nowhere_97', envir = p); exists('nowhere_97', envir = p, inherits = FALSE)", F + refused("exists() through base's environment")],
     // (each entry's own enclosure, to the end)
     ["e <- put_made('A'); for (i in 1:9) { e <- parent.env(e); cat(environmentName(e), '') }", [...PLACES, "base", "R_EmptyEnv"].join(" ") + " "],
     // (taken off: base's, whichever kind it is)

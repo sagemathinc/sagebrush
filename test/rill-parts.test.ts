@@ -264,17 +264,23 @@ test("a method's check of its arguments sees a call through `...` as if they wer
     for (const [i, [through, written]] of THROUGH.entries()) assert.equal(told(got[2 * i]), told(got[2 * i + 1]), through + " and " + written);
     assert.match(got[0], /'n' without its name\n/);
     assert.equal(got[2], '[1] "opens.note"  "x=1"         "n=promise 2"\n');
-    // (the arguments themselves, as the check has them)
+    // (the arguments themselves, as the check has them: of a method's call, and of a function's)
     assert.equal(run(`from _rill.parts.wide import joined
-seen, was = [], joined.JOINED["opens.note"].order
-def order(call, plan):
-    seen.append([(tag, type(v).__name__) for tag, v in call.args])
-    return was(call, plan)
-joined.JOINED["opens.note"].order = order
-for src in ("f <- function(...) opens(...); f(note(1), n = 2, a = 'b')", "opens(note(1), n = 2, a = 'b')"):
-    assert _rill.run(src, lambda t: None, lambda t: None) == 0
-print(seen[0] == seen[1], seen[0])
-`), "True [(None, 'Lang'), ('n', 'RVector'), ('a', 'RVector')]\n");
+seen = []
+def noting(name):
+    was = joined.JOINED[name].order
+    def order(call, plan):
+        seen.append([(tag, type(v).__name__) for tag, v in call.args])
+        return was(call, plan)
+    joined.JOINED[name].order = order
+noting("opens.note")
+noting("checked")
+for through, written in (("opens(...)", "opens(note(1), n = 2, a = 'b')"), ("checked(...)", "checked(u + 1, n = 2)"), ("opens(...)", "opens(note(1), a = , n = 2)")):
+    for src in ("f <- function(...) %s; f%s" % (through, written[written.index("("):]), written):
+        assert _rill.run("u <- 1; " + src, lambda t: None, lambda t: None) == 0
+    print(seen[0] == seen[1], seen[0])
+    seen.clear()
+`), "True [(None, 'Lang'), ('n', 'RVector'), ('a', 'RVector')]\nTrue [(None, 'Lang'), ('n', 'RVector')]\nTrue [(None, 'Lang'), ('n', 'RVector')]\n");
   });
 });
 
