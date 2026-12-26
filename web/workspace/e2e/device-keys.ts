@@ -24,7 +24,7 @@ import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
 import { CliJoinChannel, CLI_ACCOUNT, CLI_SITES, newCliCode, readCliCode } from "./cli-join.mjs";
 import { cloudTokenMessage } from "./cloud-token.mjs";
-import { acquire, giveUp, held, EnrollError, post as mailPost, wait as mailWait, type Envelope, type WaitOpts } from "./enroll-mailbox.ts";
+import { acquire, giveUp, held, left, EnrollError, post as mailPost, wait as mailWait, type Envelope, type WaitOpts } from "./enroll-mailbox.ts";
 import { CODE_KEY, RecoveryCode, type CodeRecord, type CodeTaker } from "./recovery-code.ts";
 import { seenAny } from "./volume-seen.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
@@ -1028,10 +1028,11 @@ export async function forgetKeys(account: string, removed?: string): Promise<voi
   await done(tx);
 }
 
-/** Whether something begun here (setting up, or a recovery) got no answer yet: if the server stores it after all, this browser
- * is one of the account's, whatever was forgotten here meanwhile. */
+/** Whether something begun here (setting up, or a recovery) got no answer yet, or another browser may still add this one: if
+ * the server stores it after all, this browser is one of the account's, whatever was forgotten here meanwhile. */
 export async function begunHere(account: string): Promise<boolean> {
-  return (await req((await open()).transaction("pending").objectStore("pending").count(rKeys(account)))) > 0;
+  const s = (await open()).transaction("pending").objectStore("pending"), tries = req(s.count(rKeys(account))), added = req(s.get(nKey(account)));
+  return (await tries) > 0 || !!((await added) as PendingN | undefined)?.commit;
 }
 
 /** "Reset this device": its keys and pin for the account deleted, the fork mark with them (it then enrolls again; and
@@ -1295,8 +1296,11 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   const p = await pendingGet<PendingN>(nKey(account));
   if (!p) return { state: "none" };
   if (!p.commit) {
-    // (before phase 5: a stale session is simply cleared, H2's pre-phase-5 rule)
-    if (Date.now() - p.created > SESSION_MS) await pendingDeleteSession(nKey(account), p.session);
+    // (before phase 5: a stale session is simply cleared, H2's pre-phase-5 rule; so is one whose page was reloaded or closed,
+    //  and the account's browsers aren't asked about it any more)
+    const over = await left(p.session);
+    if (over && p.phase === 1) giveUp(t, p.session);
+    if (over || Date.now() - p.created > SESSION_MS) await pendingDeleteSession(nKey(account), p.session);
     return { state: "none" };
   }
   const E = e2eCore();

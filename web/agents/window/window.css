@@ -1,5 +1,7 @@
 .win { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(680px, 95vw); max-height: min(86vh, 860px); background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .win[open] { display: flex; flex-direction: column; }
+/* (its top stays where it is as what's in it comes, longer or shorter: only its lower edge follows) */
+@media (min-width: 601px) { .win[open] { margin-top: 12dvh; min-height: min(360px, 60dvh); max-height: min(calc(88dvh - 12px), 860px); } }
 .win *, .win *::before { box-sizing: border-box; }
 .win button { font: inherit; color: inherit; cursor: pointer; }
 .win button:disabled { opacity: .5; cursor: default; }
