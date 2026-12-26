@@ -6,6 +6,7 @@
 // edits, then My files' changes; and what it counts as not in Cloud yet.
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
+import { confirmedIndex } from "../../workspace/sync-confirmed";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { letFilesGo } from "./pane";
 import { hosts, workspace } from "./state";
@@ -84,8 +85,8 @@ function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
-    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo }));
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo }));
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });
     ui.onChange(tell);

@@ -18,7 +18,6 @@ import { inTx, req } from "./db";
 import { MY_FILES_KEY, myFilesIn, type MyFilesBinding } from "./my-files-bind";
 import { identOf } from "./my-files-ws";
 import { isElsewhere, type ContentHere } from "./row-meta";
-import { confirmedIndex } from "./sync-confirmed";
 import { detectOldSync, PROTO, PROTO_KEY, PROTO_UNSEALED } from "./sync-old";
 import { syncEnded, syncOffIn, type Ended } from "./sync-pins";
 import { showing } from "./sync-rebuild";
@@ -88,16 +87,20 @@ async function halfIn(tx: IDBTransaction): Promise<OtherSync["half"]> {
   if (await movesNow(tx)) return goesOn && !(await replayStopped(meta, ns)) ? "moving" : "stuck";
   return goesOn && (await showing(meta, ns)) ? "moving" : undefined;
 }
+/** That sync's reading of the server's entries, given none of them: what it does first is to finish a move begun here. */
+export type FinishRead = (r: { ns: string; ops: [] }) => Promise<unknown>;
 /** A large folder's move that such a sync, now off, had begun in the files here: brought to its end first, as no page goes on
- *  with it (like sync-owner.ts applyRead). One that can't be: otherSync says so. */
-export async function finishMove(w: Workspace): Promise<void> {
-  const finish = async () => {
+ *  with it (like sync-owner.ts applyRead). One that can't be: otherSync says so. `finish` (sync-confirmed.ts) is handed in by
+ *  the page, whose bundle has that sync: imported here, all of it would be in the Cloud chunk a second time. */
+export async function finishMove(w: Workspace, finish: FinishRead | undefined): Promise<void> {
+  if (!finish) return;
+  const run = async () => {
     const cur = (await inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current")))) as { ns?: unknown; off?: unknown } | undefined;
     if (cur?.off !== true || typeof cur.ns !== "string" || !(await moveUnderWay(w))) return;
-    try { await confirmedIndex(w)({ ns: cur.ns, ops: [] }); } catch (e) { console.warn("my files: a folder's move left by another sync:", e); }
+    try { await finish({ ns: cur.ns, ops: [] }); } catch (e) { console.warn("my files: a folder's move left by another sync:", e); }
   };
   const locks = globalThis.navigator?.locks;
-  await (locks ? locks.request("sagebrush-sync-reset:" + w.ws.name, finish) : finish());
+  await (locks ? locks.request("sagebrush-sync-reset:" + w.ws.name, run) : run());
 }
 
 /** How many are listed here without their contents: on their way, and the others. */

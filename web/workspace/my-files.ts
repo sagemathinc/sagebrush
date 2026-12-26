@@ -39,7 +39,7 @@ import { WS_DB } from "./db";
 import { TRASH } from "./paths";
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
-import { bindHere, contentHere, finishMove, otherSync, sayInstead, type OtherSync, type Shown, type Was } from "./my-files-other";
+import { bindHere, contentHere, finishMove, otherSync, sayInstead, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
@@ -175,6 +175,9 @@ export type MyFilesHost = {
   client?: CloudClient;
   /** the workspace sync's owners told to look again (this page's, and every tab's through its channel) */
   nudgeWorkspaceSync?(): void;
+  /** the workspace sync's own reading (`confirmedIndex(ws)`), to finish a folder's move it left half done here; without it
+   *  My files says that one is in the way */
+  finishRead?: FinishRead;
   /** where the sync's base, aliases and conflicts are kept (localStorage) */
   store?: BaseStore;
   /** this browser found itself removed from the account's: its copies of what is in Cloud are gone, `kept` files are left,
@@ -398,7 +401,7 @@ export class MyFiles {
       // (the notebook page's sync is on here, or an earlier version left one: nothing of these files changes, and nothing is
       //  asked about keys in a browser that has none, until the person says that My files takes its place here, and what that
       //  one is bringing is here)
-      await finishMove(ws);
+      await finishMove(ws, this.h.finishRead);
       const was = await otherSync(ws, me);
       if (was.other && !was.yes) {
         if (stranger) try { if ((await this.h.keys.need()) === "removed") { await this.h.keys.forget(true); this.client.forget(); } } catch (e) { console.warn("my files: keys", e); }

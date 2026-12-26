@@ -183,7 +183,7 @@ window.signAs = async (account) => { await m.signedIn.setSignedInHere(account); 
 window.boot = async (o = {}) => {
   await open_();
   await signAs(o.account ?? ${J(A)});
-  window.mf = new m.MyFiles({ ws, account: o.account ?? ${J(A)}, core, device: o.device ?? "dev", ...(o.since === undefined ? {} : { since: o.since }),
+  window.mf = new m.MyFiles({ ws, account: o.account ?? ${J(A)}, core, finishRead: m.confirmedIndex(ws), device: o.device ?? "dev", ...(o.since === undefined ? {} : { since: o.since }),
     keys: testKeys(o.account ?? ${J(A)}, core), nudgeWorkspaceSync: () => m.SyncOwner.of(ws).nudge("off"), // (as the Agents page gives it: an owner it never started)
     hooks: { beforeCommit: async (staged) => { window.commits++; if (!gate) return; window.staged = staged; window.atGate = true; await gate; } } });
   window.views = [];
