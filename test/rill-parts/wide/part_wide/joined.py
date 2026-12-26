@@ -93,6 +93,10 @@ JOINED = {
     **{name + ".coin": Function(Closure("x", "beta", "alpha", DOTS)) for name in ("lets", "gives")},
     **{name + ".both": Function(Closure("x", "i", "j"), evaluated=False) for name in ("lets", "gives")},
     **{name + ".rest": Function(Closure("x", "need", DOTS, required=("need",))) for name in ("lets", "gives")},
+    # (gives() with an order of its own: its formals', and `...` before x)
+    "gives1": Function(Closure("x", DOTS), order=True),
+    "gives2": Function(Closure("x", DOTS), order=in_order("... x")),
+    **{name + ".coin": Function(Closure("x", "beta", "alpha", DOTS)) for name in ("gives1", "gives2")},
     # (what each kind of signature and of argument gives)
     "needs": Function(Closure("x", "a", required=("x",))),
     "@": Function(Closure("object", "name", required=("object", "name"))),

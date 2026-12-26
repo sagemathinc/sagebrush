@@ -349,6 +349,58 @@ const MOVED: [string, string][] = [
   ["trio(5, x = moved(1), 6, 7, 8)", "[1] \"rest\"   \"=5\"     \"x=1\"    \"=6\"     \"=7\"     \"zeta=9\" \"=10\"   \n"],
 ];
 
+// An empty argument with the generic's first name has left its place to the next value, which the method is found by.  (Not so
+// in R 4.5.3, which prints "own" for such functions written in R: rill-tests/basis/common/DIFFERENCES.md)
+const EMPTY_FIRST: [string, string][] = [
+  ["gives(x=, coin(1), 3); gives(coin(1), 3); lets(x=, coin(1), 3)", "[1] \"coin\"   \"x=1\"    \"beta=3\"\n".repeat(3)],
+  ["gives(coin(1), x = , 3); f <- function(...) gives(...); f(x = , coin(1), 3); f <- function(...) gives(x = , ...); f(coin(1), 3)", "[1] \"coin\"   \"x=1\"    \"beta=3\"\n".repeat(3)],
+  ["gives(x = , beta = , coin(1), 3); lets(x = , beta = , coin(1), 3)", "[1] \"coin\"   \"x=1\"    \"beta=3\"\n".repeat(2)],
+  ["gives(x = , alpha = 2, coin(1), , 3)", "[1] \"coin\"    \"x=1\"     \"alpha=2\" \"=3\"     \n"],
+  ["gives(x = , 1, 3); gives(beta = coin(1), x = )", "[1] \"gives own\" \"x=1\"       \"=3\"       \n[1] \"gives own\" \"beta=1\"   \n"],
+];
+// The same where the generic has an order of its own, x before `...` (gives1) or after it (gives2)
+const TURNS: [string, string][] = [
+  ["gives1(coin(1), , 3); gives2(coin(1), , 3); gives1(coin(1), ); gives2(coin(1), beta = , 3)", "[1] \"coin\"    \"x=1\"     \"alpha=3\"\n[1] \"coin\"    \"x=1\"     \"alpha=3\"\n[1] \"coin\" \"x=1\" \n[1] \"coin\"   \"x=1\"    \"beta=3\"\n"],
+  ["gives1(x = , coin(1), 3); gives2(x = , beta = , coin(1), 3)", "[1] \"coin\"   \"x=1\"    \"beta=3\"\n".repeat(2)],
+  ["gives1(alpha = 2, , x = coin(1)); gives2(alpha = 2, , x = coin(1))", "[1] \"coin\"    \"x=1\"     \"alpha=2\"\n".repeat(2)],
+  ["gives1(1, cat(\"a\\n\"), , cat(\"b\\n\"))", "a\nError in gives1(1, cat(\"a\\n\"), , cat(\"b\\n\")) : \n  argument is missing, with no default\n"],
+  ["gives1(coin(1), 2, 3, , 5)", "Error in gives1(coin(1), 2, 3, , 5) : \n  argument is missing, with no default\nCalls: gives1 -> gives1.coin -> gives1\n"],
+  ["f <- function(...) gives1(...); f(1, , 3)", "Error in gives1(...) : argument is missing, with no default\nCalls: f -> gives1\n"],
+  ["f <- function(...) gives2(...); f(1, , 3)", "Error in gives2(...) : argument is missing, with no default\nCalls: f -> gives2\n"],
+  ["for (i in 1:3) gives1(coin(1), , if (i < 3) next else i)", ""],
+  ["f <- function() { gives2(coin(1), , return(7)); 8 }; f()", "[1] 7\n"],
+];
+// The name after `$` and `@` is taken as it is written, `...` too, wherever the call stands
+const DOLLAR: [string, string][] = [
+  ["v <- data.frame(a = 1); v$... <- 42; v; v$...", "  a ...\n1 1  42\n[1] 42\n"],
+  ["v <- data.frame(a = 1); f <- function(...) { v$... <- 42; v$... }; f(); f(1); f(1, 2)", "[1] 42\n[1] 42\n[1] 42\n"],
+  ["v <- list(a = 1, ... = 7); v$...; v$`...`; v$\"...\"; f <- function(...) v$...; f(); f(\"a\")", "[1] 7\n".repeat(5)],
+  ["v <- list(a = 1); v$...", "NULL\n"],
+  ["e <- new.env(); e$... <- 5; ls(e, all.names = TRUE); e$...; f <- function(...) { e$... <- 6; e$... }; f(1)", "[1] \"...\"\n[1] 5\n[1] 6\n"],
+  ["l <- list(list(... = 1), list(... = 2)); sapply(l, function(x) x$...); sapply(l, function(x, ...) x$..., 5)", "[1] 1 2\n[1] 1 2\n"],
+  ["v <- c(a = 1); f <- function(...) v$...; tryCatch(f(1), error = function(e) cat(conditionMessage(e), \"\\n\"))", "$ operator is invalid for atomic vectors \n"],
+  // (methods of a part, for reading and assigning)
+  ["v <- money(1); v$...; f <- function(...) v$...; f(2); v@...", "[1] \"$\"        \"x=1\"      \"name=...\"\n[1] \"$\"        \"x=1\"      \"name=...\"\n[1] \"@\"        \"object=1\" \"name=...\"\n"],
+  ["v <- money(1); v$... <- 3; v$...; f <- function(...) { v <- money(1); v$... <- 3; v$abc }; f(2)", "[1] \"$\"                      \"x=set name=... value=3\" \"name=...\"              \n[1] \"$\"                      \"x=set name=... value=3\" \"name=abc\"              \n"],
+  // (what stands before it, and every other subscript, is still `...`)
+  ["f <- function(...) { v <- 1:3; v[...] <- 9L; v[...] }; f(2); f <- function(...) list(a = 4)[[...]]; f(\"a\")", "[1] 9\n[1] 4\n"],
+];
+
+test("a method is found by the value that takes an empty argument's name, whatever the order", { timeout: 240000 }, () => {
+  beside((run) => {
+    const rows = [...EMPTY_FIRST, ...TURNS];
+    const got = outputs(run, rows.map(([src]) => src));
+    for (const [i, [src, want]] of rows.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+test("the name after $ is taken as it is written, ... among them", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, DOLLAR.map(([src]) => src));
+    for (const [i, [src, want]] of DOLLAR.entries()) assert.equal(got[i], want, src);
+  });
+});
+
 test("the methods of a generic (x, ...) match the arguments as they arrive, empty ones too", { timeout: 240000 }, () => {
   beside((run) => {
     const rows = [...ARRIVED, ...HOLLOW, ...MOVED];

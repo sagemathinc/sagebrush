@@ -248,7 +248,7 @@ def of_class(name):
 
 
 FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "rest": of_class("rest"), "moved": of_class("moved"), "trio.moved": trio_moved,
-             "lets": lets, "gives": says("gives own"), **{f + "." + k: says(k) for f in ("lets", "gives") for k in ("money", "coin", "both", "rest")}, "trio": trio, "sends": sends, "pair": says("pair own"),
+             "lets": lets, "gives": says("gives own"), "gives1": says("gives own"), "gives2": says("gives own"), "gives1.coin": says("coin"), "gives2.coin": says("coin"), **{f + "." + k: says(k) for f in ("lets", "gives") for k in ("money", "coin", "both", "rest")}, "trio": trio, "sends": sends, "pair": says("pair own"),
              "trio<-": says("trio<- own"), "trio.money": says("money"), "trio.coin": says("coin"), "trio.both": trio_both, "trio.rest": says("rest"),
              "pair.money": says("money"), "pair.coin": says("coin"), "trio<-.money": says("money"), "trio<-.coin": says("coin"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
              "$.money": called("$"), "[.money": called("["), "[[.money": called("[["), "@.money": called("@"),

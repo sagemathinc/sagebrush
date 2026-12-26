@@ -254,7 +254,7 @@ def enter(sess, name, written, e, f, konts):
     done = []
     if some and name in sess.s3_generics and isinstance(sig, Closure):
         # (a method may have a formal for it, if there is one: once the first formal has its value, that has a class)
-        first = next((k for k, j in enumerate(order) if plan[j] == sig.formals[0]), 0)
+        first = next((k for k, j in enumerate(order) if plan[j] == sig.formals[0] and e.args[j][1] is not MISSING), 0)
         for _, v in e.args:
             if isinstance(v, _Lacking):
                 v.waits = lambda: len(done) <= first or _any_class(done)

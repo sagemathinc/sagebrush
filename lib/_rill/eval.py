@@ -908,11 +908,16 @@ class Session:
             raise RError("the ... list contains fewer than %d elements" % index)
         return dots[index - 1][1]
 
-    def _expand_dots(self, args, builtin=False):
+    def _expand_dots(self, args, builtin=False, name=None):
+        """A call's arguments with those of `...` in its place.  name: base's function that is called."""
         from .mem import reserve
         occurrences = sum(isinstance(arg, Sym) and arg.name == "..." for _, arg in args)
         if not occurrences:
             return args
+        if name in ("$", "@") and len(args) == 2:
+            # (the name after `$` is taken as it is written: v$... is the element "...")
+            first = self._expand_dots(args[:1], builtin)
+            return args if first == args[:1] else first + args[1:]
         dots = self._dots(self.frame)
         if dots is None:
             raise RError("'...' used in an incorrect context")
@@ -1297,7 +1302,7 @@ class Session:
             while isinstance(t, Lang):
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
-                a = self._expand_dots(t.args)
+                a = self._expand_dots(t.args, name=t.fn.name)
                 levels.append(t if a is t.args else Lang(t.fn, a))
                 t = t.args[0][1]
             if isinstance(t, Sym):
@@ -1531,7 +1536,7 @@ class Session:
         if name == "with" and self.frame is not None:
             raise NotSupported("with() called inside a user closure")
         written = e
-        args = self._expand_dots(e.args, builtin=name != "[")
+        args = self._expand_dots(e.args, name != "[", name)
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
             e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
