@@ -30,8 +30,31 @@ test("a session starts with sage_all's base only; one use of a name loads its do
   // (the use alone: what a call then does may import more, at call time, as Sage's modules do)
   const after: string[] = sage(`G = Graph\n${out(LOADED)}`);
   assert.deepEqual(after.filter((m) => !BASE.includes(m)), ["_sage_graph", "_sage_graph_search"]);
+  // (the graphs with names, and the orientations of least outdegree, are files of their own)
+  const named: string[] = sage(`g = graphs\n${out(LOADED)}`);
+  assert.deepEqual(named.filter((m) => !BASE.includes(m)), ["_sage_graph", "_sage_graph_generators", "_sage_graph_search"]);
+  const plain: string[] = sage(`Graph([(0, 1), (1, 2)]).edges()\n${out(LOADED)}`);
+  assert.ok(!plain.includes("_sage_graph_generators") && !plain.includes("_sage_graph_orientation"), plain.join(" "));
   const lie: string[] = sage(`C = crystals\n${out(LOADED)}`);
   assert.deepEqual(lie.filter((m) => !BASE.includes(m)), ["_sage_crystals", "_sage_lie"], "and the modules its DEPS name");
+});
+
+test("a graph with a name is there in a new program's first line, by every way in", () => {
+  for (const [first, use] of [
+    ["", "graphs.PetersenGraph()"],
+    ["from sage.graphs.graph_generators import graphs", "graphs.PetersenGraph()"],
+    ["from sage.all import graphs", "graphs.PetersenGraph()"],
+    ["from sage_all import graphs", "graphs.PetersenGraph()"],
+    ["from sage.graphs.graph_generators import *", "graphs.PetersenGraph()"],
+    ["import sage.all", "sage.all.graphs.PetersenGraph()"],
+    ["import sage.graphs.graph_generators as g", "g.graphs.PetersenGraph()"],
+  ]) assert.equal(sage(`${first}\n_g = ${use}\n${out("[str(_g), _g.size()]")}`).join(), "Petersen graph,15", first);
+  for (const [first, use] of [
+    ["", "digraphs.DeBruijn(2, 3)"],
+    ["from sage.graphs.digraph_generators import digraphs", "digraphs.DeBruijn(2, 3)"],
+    ["from sage.all import digraphs", "digraphs.DeBruijn(2, 3)"],
+  ]) assert.equal(sage(`${first}\n_g = ${use}\n${out("[_g.order(), _g.size()]")}`).join(), "8,16", first);
+  assert.deepEqual(sage(out("Graph([(0, 1, 5), (1, 2, 1), (0, 2, 1)]).minimum_outdegree_orientation(by_weight=True).size()")), 3);
 });
 
 test("free modules load on first use, after ordinary matrix and vector construction", () => {

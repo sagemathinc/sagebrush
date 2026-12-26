@@ -1,0 +1,2347 @@
+0 Gr 'Graph on 0 vertices' V=[] E=[]
+1 Di 'Digraph on 0 vertices' V=[] E=[]
+2 Gr 'Graph on 0 vertices' V=[] E=[]
+3 Di 'Digraph on 0 vertices' V=[] E=[]
+4 Gr 'Graph on 0 vertices' V=[] E=[]
+5 Di 'Digraph on 0 vertices' V=[] E=[]
+6 Gr 'Graph on 1 vertex' V=[0] E=[]
+7 Di 'Digraph on 1 vertex' V=[0] E=[]
+8 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+9 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+10 ValueError
+11 ValueError
+12 ValueError
+13 ValueError
+14 ValueError
+15 ValueError
+16 ValueError
+17 ValueError
+18 Gr 'Graph on 1 vertex' V=[0] E=[]
+19 Di 'Digraph on 1 vertex' V=[0] E=[]
+20 IndexError
+21 IndexError
+22 Gr 'Graph on 0 vertices' V=[] E=[]
+23 Di 'Digraph on 0 vertices' V=[] E=[]
+24 Gr 'Graph on 0 vertices' V=[] E=[]
+25 Di 'Digraph on 0 vertices' V=[] E=[]
+26 ValueError
+27 ValueError
+28 ValueError
+29 ValueError
+30 Gr 'Graph on 0 vertices' V=[] E=[]
+31 Di 'Digraph on 0 vertices' V=[] E=[]
+32 Gr 'Graph on 0 vertices' V=[] E=[]
+33 Di 'Digraph on 0 vertices' V=[] E=[]
+34 ValueError
+35 Di 'Digraph on 0 vertices' V=[] E=[]
+36 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+37 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+38 Gr 'Graph on 1 vertex' V=[0] E=[]
+39 Di 'Digraph on 1 vertex' V=[0] E=[]
+40 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+41 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+42 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None)]
+43 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None)]
+44 Gr loops 'Looped graph on 0 vertices' V=[] E=[]
+45 Di loops 'Looped digraph on 0 vertices' V=[] E=[]
+46 Gr 'Graph on 0 vertices' V=[] E=[]
+47 Di 'Digraph on 0 vertices' V=[] E=[]
+48 Gr multi 'Multi-graph on 0 vertices' V=[] E=[]
+49 Di multi 'Multi-digraph on 0 vertices' V=[] E=[]
+50 Gr weighted 'Graph on 0 vertices' V=[] E=[]
+51 Di weighted 'Digraph on 0 vertices' V=[] E=[]
+52 Gr 'Graph on 0 vertices' V=[] E=[]
+53 Di 'Digraph on 0 vertices' V=[] E=[]
+54 Gr loops multi weighted 'Looped multi-graph on 0 vertices' V=[] E=[]
+55 Di loops multi weighted 'Looped multi-digraph on 0 vertices' V=[] E=[]
+56 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[]
+57 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[]
+58 Gr weighted 'Graph on 0 vertices' V=[] E=[]
+59 Di weighted 'Digraph on 0 vertices' V=[] E=[]
+60 Gr immutable 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+61 Di immutable 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+62 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+63 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+64 TypeError
+65 TypeError
+66 TypeError
+67 TypeError
+68 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+69 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+70 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[]
+71 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+72 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[]
+73 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+74 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+75 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+76 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[]
+77 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[]
+78 ValueError
+79 ValueError
+80 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+81 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+82 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+83 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+84 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+85 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+86 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+87 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+88 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+89 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+90 ValueError
+91 ValueError
+92 ValueError
+93 ValueError
+94 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+95 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+96 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+97 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+98 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[]
+99 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[]
+100 Gr 'Graph on 2 vertices' V=['a', 'b'] E=[('a', 'b', None)]
+101 Di 'Digraph on 2 vertices' V=['a', 'b'] E=[('a', 'b', None)]
+102 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+103 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+104 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+105 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+106 Gr 'Graph on 2 vertices' V=[5, 7] E=[(5, 7, None)]
+107 Di 'Digraph on 2 vertices' V=[5, 7] E=[(5, 7, None)]
+108 Gr 'hi' V=[0, 1] E=[]
+109 Di 'hi' V=[0, 1] E=[]
+110 Gr '5' V=[0, 1] E=[]
+111 Di '5' V=[0, 1] E=[]
+112 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+113 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+114 Gr "['a']" V=[0, 1] E=[]
+115 Di "['a']" V=[0, 1] E=[]
+116 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+117 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+118 TypeError
+119 TypeError
+120 '5'
+121 ''
+122 ''
+123 "['a']"
+124 'hi'
+125 {0: (0, 0), 1: (1, 1)}
+126 None
+127 {0: (0, 0), 1: (1, 1)}
+128 {0: (0, 0), 1: (1, 1)}
+129 {0: [0, 0], 1: [1, 1]}
+130 None
+131 {}
+132 None
+133 TypeError
+134 TypeError
+135 TypeError
+136 TypeError
+137 TypeError
+138 ValueError
+139 ValueError
+140 ValueError
+141 ValueError
+142 ValueError
+143 ValueError
+144 ValueError
+145 ValueError
+146 ValueError
+147 ValueError
+148 ValueError
+149 ValueError
+150 ValueError
+151 ValueError
+152 ValueError
+153 ValueError
+154 ValueError
+155 ValueError
+156 ValueError
+157 ValueError
+158 ValueError
+159 ValueError
+160 ValueError
+161 ValueError
+162 ValueError
+163 ValueError
+164 ValueError
+165 ValueError
+166 ValueError
+167 ValueError
+168 ValueError
+169 ValueError
+170 ValueError
+171 ValueError
+172 ValueError
+173 ValueError
+174 ValueError
+175 ValueError
+176 ValueError
+177 ValueError
+178 ValueError
+179 ValueError
+180 TypeError
+181 TypeError
+182 TypeError
+183 TypeError
+184 TypeError
+185 TypeError
+186 TypeError
+187 TypeError
+188 TypeError
+189 TypeError
+190 AssertionError
+191 AssertionError
+192 AssertionError
+193 AssertionError
+194 AssertionError
+195 AssertionError
+196 AssertionError
+197 ValueError
+198 ValueError
+199 ValueError
+200 ValueError
+201 ValueError
+202 ValueError
+203 TypeError
+204 TypeError
+205 AssertionError
+206 AssertionError
+207 ValueError
+208 ValueError
+209 ValueError
+210 ValueError
+211 Gr 'Graph on 0 vertices' V=[] E=[]
+212 Di 'Digraph on 0 vertices' V=[] E=[]
+213 Gr 'Graph on 0 vertices' V=[] E=[]
+214 Di 'Digraph on 0 vertices' V=[] E=[]
+215 ValueError
+216 ValueError
+217 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+218 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+219 AssertionError
+220 AssertionError
+221 AssertionError
+222 AssertionError
+223 TypeError
+224 TypeError
+225 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+226 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+227 Gr loops multi 'Looped multi-graph on 32 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] E=[]
+228 ValueError
+229 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+230 ValueError
+231 RuntimeError
+232 ValueError
+233 ValueError
+234 ValueError
+235 ValueError
+236 {0: (5, 5), 1: (6, 6)}
+237 TypeError
+238 {0: (5, 5), 1: (6, 6)}
+239 RuntimeError
+240 IndexError
+241 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (3, 4, None)]
+242 IndexError
+243 IndexError
+244 RuntimeError
+245 RuntimeError
+246 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+247 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+248 Gr immutable 'Graph on 1 vertex' V=[0] E=[]
+249 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+250 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+251 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+252 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+253 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+254 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+255 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+256 ValueError
+257 [0 0 0]
+[0 0 0]
+[0 0 0]
+258 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+259 True
+260 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+261 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+262 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+263 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 2, 'a')]
+264 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, []), (0, 2, 'a')]
+265 ValueError
+266 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+267 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, ['b'])]
+268 Gr loops multi weighted 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, 2)]
+269 [0, 1, 2]
+270 [0, 2]
+271 [0, 1, 2]
+272 [0, 2]
+273 [0, 2]
+274 [0, 2]
+275 [0, 1, 2]
+276 [0, 1, 2]
+277 [0, 1, 2]
+278 ValueError
+279 ValueError
+280 ValueError
+281 [0, 2]
+282 [0, 2]
+283 ValueError
+284 ValueError
+285 ValueError
+286 ValueError
+287 ValueError
+288 ValueError
+289 ValueError
+290 [0, 1, 2]
+291 ValueError
+292 [0, 2]
+293 [0, 1, 2]
+294 ValueError
+295 [0, 1, 2]
+296 ValueError
+297 ValueError
+298 ValueError
+299 ValueError
+300 ValueError
+301 ValueError
+302 ValueError
+303 ValueError
+304 ValueError
+305 ValueError
+306 ValueError
+307 [0, 2]
+308 [0, 1, 2]
+309 ValueError
+310 ValueError
+311 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 1, None), (0, 2, None), (0, 3, None), (2, 4, None)]
+312 Di 'Digraph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 1, None), (0, 2, None), (0, 3, None), (2, 4, None)]
+313 Gr 'Graph on 1 vertex' V=[0] E=[]
+314 Di 'Digraph on 1 vertex' V=[0] E=[]
+315 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+316 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+317 ValueError
+318 ValueError
+319 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+320 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+321 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+322 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+323 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+324 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+325 ValueError
+326 ValueError
+327 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+328 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+329 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+330 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+331 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+332 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+333 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+334 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+335 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+336 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None)]
+337 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+338 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+339 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+340 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 0, None)]
+341 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+342 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None)]
+343 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None)]
+344 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None)]
+345 ValueError
+346 ValueError
+347 ValueError
+348 ValueError
+349 ValueError
+350 ValueError
+351 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+352 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+353 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+354 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+355 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+356 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+357 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None)]
+358 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None)]
+359 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None)]
+360 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None)]
+361 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+362 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+363 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+364 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+365 ValueError
+366 ValueError
+367 TypeError
+368 TypeError
+369 ValueError
+370 TypeError
+371 ValueError
+372 TypeError
+373 ValueError
+374 TypeError
+375 TypeError
+376 TypeError
+377 TypeError
+378 TypeError
+379 ValueError
+380 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None)]
+381 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 1, None), (1, 2, None)]
+382 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 1, None), (1, 2, None)]
+383 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 2, None)]
+384 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 2, None)]
+385 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(1, 2, None)]
+386 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(2, 1, None)]
+387 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(1, 2, None)]
+388 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(1, 2, None)]
+389 Gr multi 'Multi-graph on 4 vertices' V=[0, 1, 2, 3] E=[(0, 2, None), (0, 3, None)]
+390 Di multi 'Multi-digraph on 4 vertices' V=[0, 1, 2, 3] E=[(0, 2, None), (0, 3, None)]
+391 Gr 'Graph on 1 vertex' V=[0] E=[]
+392 Di 'Digraph on 1 vertex' V=[0] E=[]
+393 TypeError
+394 TypeError
+395 Gr 'Graph on 2 vertices' V=[(1, 2), 0] E=[((1, 2), 0, None)]
+396 Di 'Digraph on 2 vertices' V=[(1, 2), 0] E=[(0, (1, 2), None)]
+397 Gr 'Graph on 3 vertices' V=['a', 'b', 'c'] E=[('a', 'b', None), ('a', 'c', None), ('b', 'c', None)]
+398 Di 'Digraph on 3 vertices' V=['a', 'b', 'c'] E=[('a', 'b', None), ('a', 'c', None), ('b', 'c', None)]
+399 Gr 'Graph on 3 vertices' V=['a', 2.50000000000000, 1] E=[(1, 'a', None), (2.50000000000000, 'a', None)]
+400 Di 'Digraph on 3 vertices' V=['a', 2.50000000000000, 1] E=[('a', 2.50000000000000, None), (1, 'a', None)]
+401 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+402 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+403 Gr 'Graph on 4 vertices' V=[1, 3, 5, 9] E=[(1, 9, None), (3, 5, None)]
+404 Di 'Digraph on 4 vertices' V=[1, 3, 5, 9] E=[(3, 5, None), (5, 3, None), (9, 1, None)]
+405 Gr 'Graph on 3 vertices' V=[99, 98, 97] E=[]
+406 Di 'Digraph on 3 vertices' V=[99, 98, 97] E=[]
+407 Gr 'Graph on 3 vertices' V=[20, 1, 3] E=[(3, 20, None), (1, 3, None)]
+408 Di 'Digraph on 3 vertices' V=[20, 1, 3] E=[(20, 3, None), (3, 1, None)]
+409 Gr 'Graph on 3 vertices' V=['b', 'a', 'c'] E=[('a', 'b', None), ('b', 'c', None), ('a', 'c', None)]
+410 Di 'Digraph on 3 vertices' V=['b', 'a', 'c'] E=[('b', 'a', None), ('a', 'c', None), ('c', 'b', None)]
+411 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+412 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+413 Gr loops immutable 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+414 Di loops immutable 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+415 Gr immutable 'Graph on 3 vertices' V=[1, 2, 3] E=[(1, 2, None), (1, 3, None)]
+416 Di immutable 'Digraph on 3 vertices' V=[1, 2, 3] E=[(1, 2, None), (3, 1, None)]
+417 Gr immutable 'Graph on 2 vertices' V=['a', 'b'] E=[('a', 'b', None)]
+418 Di immutable 'Digraph on 2 vertices' V=['a', 'b'] E=[('b', 'a', None)]
+419 Gr immutable 'Graph on 2 vertices' V=['b', 3] E=[('b', 3, None)]
+420 Di immutable 'Digraph on 2 vertices' V=['b', 3] E=[('b', 3, None)]
+421 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None)]
+422 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None)]
+423 Gr 'Graph on 4 vertices' V=[0, 1, 2, 5] E=[(0, 1, 'x'), (0, 2, 'z'), (2, 5, 'out')]
+424 Di 'Digraph on 4 vertices' V=[0, 1, 2, 5] E=[(0, 1, 'x'), (0, 2, 'z'), (2, 5, 'out')]
+425 Gr 'Graph on 1 vertex' V=[0] E=[]
+426 Di 'Digraph on 1 vertex' V=[0] E=[]
+427 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+428 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+429 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, {})]
+430 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, {})]
+431 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+432 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+433 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, {})]
+434 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, {})]
+435 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, {'a': 1})]
+436 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, {'a': 1})]
+437 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 0)]
+438 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 0)]
+439 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, '')]
+440 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, '')]
+441 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+442 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+443 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[]
+444 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[]
+445 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, [])]
+446 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, [])]
+447 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+448 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+449 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+450 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+451 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, ['a', 'b'])]
+452 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, ['a', 'b'])]
+453 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+454 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+455 ValueError
+456 ValueError
+457 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, ['a', 'b']), (0, 2, 'c')]
+458 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, ['a', 'b']), (0, 2, 'c')]
+459 ValueError
+460 ValueError
+461 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, ['a', 'b']), (0, 2, None)]
+462 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, ['a', 'b']), (0, 2, None)]
+463 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 'b'), (0, 1, 'a'), (0, 2, 'c')]
+464 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 'b'), (0, 1, 'a'), (0, 2, 'c')]
+465 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (0, 1, 'a')]
+466 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (0, 1, 'a')]
+467 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+468 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+469 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, ('a', 'b'))]
+470 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, ('a', 'b'))]
+471 ValueError
+472 ValueError
+473 ValueError
+474 ValueError
+475 ValueError
+476 ValueError
+477 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+478 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+479 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+480 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+481 ValueError
+482 ValueError
+483 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+484 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (1, 0, 'a')]
+485 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+486 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (1, 0, 'b')]
+487 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+488 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (1, 0, 'b')]
+489 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+490 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (1, 0, None)]
+491 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+492 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, 'a')]
+493 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+494 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a'), (1, 0, 'b'), (1, 0, 'a')]
+495 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+496 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a'), (1, 0, 'a'), (1, 0, 'b')]
+497 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+498 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a'), (1, 0, 'c')]
+499 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+500 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (1, 0, 'a')]
+501 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+502 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (1, 0, 'a')]
+503 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+504 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a'), (1, 0, 'b'), (1, 0, 'a')]
+505 ValueError
+506 ValueError
+507 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+508 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+509 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, 'a')]
+510 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, 'a')]
+511 ValueError
+512 ValueError
+513 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, 'b'), (0, 0, 'a')]
+514 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, 'b'), (0, 0, 'a')]
+515 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, 'b'), (0, 0, 'a')]
+516 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, 'b'), (0, 0, 'a')]
+517 ValueError
+518 ValueError
+519 ValueError
+520 ValueError
+521 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+522 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+523 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+524 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+525 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+526 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+527 Gr 'Graph on 3 vertices' V=['b', 'a', 'c'] E=[('a', 'b', 1), ('a', 'c', 2)]
+528 Di 'Digraph on 3 vertices' V=['b', 'a', 'c'] E=[('b', 'a', 1), ('a', 'c', 2)]
+529 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 2, 1)]
+530 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 2, 1)]
+531 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 2, 1)]
+532 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(2, 0, 1)]
+533 ValueError
+534 ValueError
+535 ValueError
+536 ValueError
+537 ValueError
+538 ValueError
+539 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+540 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (1, 0, 'b')]
+541 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'a')]
+542 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'a'), (1, 0, 'b')]
+543 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+544 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+545 TypeError
+546 TypeError
+547 Gr 'Graph on 3 vertices' V=[1, 2, 3] E=[(1, 2, 'y'), (1, 3, 'x')]
+548 Di 'Digraph on 3 vertices' V=[1, 2, 3] E=[(1, 2, 'y'), (3, 1, 'x')]
+549 2
+550 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, 'd'), (0, 1, 'c'), (0, 1, 'b'), (0, 1, 'a')]
+551 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, 'd'), (0, 1, 'c'), (0, 1, 'b'), (0, 1, 'a')]
+552 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, 'd'), (0, 1, 'c'), (0, 1, 'b'), (0, 1, 'a')]
+553 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(1, 0, None), (1, 0, None), (1, 0, 'd'), (1, 0, 'c'), (1, 0, 'b'), (1, 0, 'a')]
+554 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, 'c'), (0, 1, 'b'), (0, 1, 'a')]
+555 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, 'b'), (0, 1, 'a'), (1, 0, 'c')]
+556 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, 'c'), (0, 1, 'b'), (0, 1, 'a')]
+557 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, 'b'), (0, 1, 'a'), (1, 0, 'c')]
+558 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+559 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+560 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+561 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+562 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+563 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+564 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+565 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+566 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+567 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+568 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+569 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+570 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+571 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+572 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+573 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+574 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+575 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+576 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+577 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+578 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+579 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+580 ValueError
+581 ValueError
+582 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+583 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+584 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+585 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+586 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+587 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+588 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+589 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+590 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+591 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+592 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+593 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+594 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+595 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+596 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+597 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+598 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+599 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+600 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+601 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+602 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+603 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+604 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+605 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+606 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+607 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+608 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+609 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+610 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+611 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+612 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+613 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+614 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+615 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+616 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+617 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+618 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+619 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+620 ValueError
+621 ValueError
+622 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+623 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+624 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+625 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+626 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+627 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+628 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+629 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+630 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+631 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+632 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+633 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+634 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+635 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+636 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+637 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+638 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+639 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+640 ValueError
+641 ValueError
+642 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+643 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+644 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+645 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+646 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+647 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+648 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1)]
+649 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1), (1, 0, 1)]
+650 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+651 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+652 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+653 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+654 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1)]
+655 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1), (1, 0, 1)]
+656 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1)]
+657 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1), (1, 0, 1)]
+658 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+659 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+660 ValueError
+661 ValueError
+662 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1)]
+663 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1), (1, 0, 1)]
+664 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1)]
+665 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1), (1, 0, 1)]
+666 ValueError
+667 ValueError
+668 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+669 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+670 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+671 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+672 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1)]
+673 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1), (1, 0, 1)]
+674 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+675 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+676 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+677 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+678 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None)]
+679 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None), (1, 0, None)]
+680 ValueError
+681 ValueError
+682 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None)]
+683 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None), (1, 0, None)]
+684 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+685 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+686 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None)]
+687 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None), (1, 0, None)]
+688 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1)]
+689 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1), (1, 0, 1)]
+690 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None)]
+691 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None), (1, 0, None)]
+692 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None)]
+693 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None), (1, 0, None)]
+694 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1)]
+695 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1), (1, 0, 1)]
+696 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1)]
+697 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1), (1, 0, 1)]
+698 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None)]
+699 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None), (1, 0, None)]
+700 ValueError
+701 ValueError
+702 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1)]
+703 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1), (1, 0, 1)]
+704 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1)]
+705 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1), (1, 0, 1)]
+706 ValueError
+707 ValueError
+708 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+709 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+710 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None)]
+711 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None), (1, 0, None)]
+712 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1)]
+713 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, 2), (0, 1, 1), (1, 0, 1)]
+714 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+715 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+716 Gr loops multi immutable 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None)]
+717 Di loops multi immutable 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 1, None), (1, 0, None)]
+718 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+719 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+720 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+721 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+722 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+723 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+724 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+725 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+726 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+727 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+728 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+729 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+730 ValueError
+731 ValueError
+732 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+733 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+734 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+735 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+736 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+737 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+738 ValueError
+739 ValueError
+740 ValueError
+741 ValueError
+742 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+743 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+744 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+745 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+746 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+747 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+748 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+749 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+750 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+751 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+752 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+753 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+754 ValueError
+755 ValueError
+756 Gr weighted immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1)]
+757 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, -1)]
+758 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+759 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+760 ValueError
+761 ValueError
+762 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+763 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+764 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+765 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+766 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+767 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+768 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+769 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+770 ValueError
+771 ValueError
+772 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+773 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+774 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+775 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+776 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+777 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+778 ValueError
+779 ValueError
+780 ValueError
+781 ValueError
+782 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+783 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+784 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+785 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+786 ValueError
+787 ValueError
+788 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+789 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+790 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+791 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+792 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+793 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+794 ValueError
+795 ValueError
+796 Gr loops weighted immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1)]
+797 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, -1), (0, 1, 1), (1, 0, 1)]
+798 ValueError
+799 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+800 ValueError
+801 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+802 ValueError
+803 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+804 ValueError
+805 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+806 ValueError
+807 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+808 ValueError
+809 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+810 ValueError
+811 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+812 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+813 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+814 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+815 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+816 ValueError
+817 ValueError
+818 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+819 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+820 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+821 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+822 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+823 ValueError
+824 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+825 ValueError
+826 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+827 ValueError
+828 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+829 ValueError
+830 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+831 ValueError
+832 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+833 ValueError
+834 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+835 ValueError
+836 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+837 ValueError
+838 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+839 ValueError
+840 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 2)]
+841 ValueError
+842 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+843 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+844 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 2)]
+845 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 2)]
+846 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+847 ValueError
+848 ValueError
+849 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 2)]
+850 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 2)]
+851 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 2)]
+852 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+853 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+854 ValueError
+855 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 2)]
+856 ValueError
+857 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+858 ValueError
+859 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 0, None)]
+860 ValueError
+861 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+862 ValueError
+863 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+864 ValueError
+865 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+866 ValueError
+867 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+868 ValueError
+869 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+870 ValueError
+871 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+872 ValueError
+873 ValueError
+874 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+875 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+876 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+877 ValueError
+878 ValueError
+879 ValueError
+880 ValueError
+881 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+882 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+883 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+884 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+885 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+886 ValueError
+887 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+888 ValueError
+889 ValueError
+890 ValueError
+891 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1), (1, 0, 1)]
+892 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 2, None)]
+893 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 0, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None), (2, 1, None), (2, 1, None), (2, 1, None), (2, 2, None)]
+894 ValueError
+895 ValueError
+896 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 2, None)]
+897 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 0, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None), (2, 1, None), (2, 1, None), (2, 1, None), (2, 2, None)]
+898 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None), (2, 2, None)]
+899 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 0, None), (1, 2, None), (2, 0, None), (2, 1, None), (2, 2, None)]
+900 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 2, None)]
+901 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 0, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None), (2, 1, None), (2, 1, None), (2, 1, None), (2, 2, None)]
+902 Gr loops weighted 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 2, 3), (2, 2, 1)]
+903 Di loops weighted 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 0, 1), (1, 2, 3), (2, 0, 2), (2, 1, 3), (2, 2, 1)]
+904 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 2, None)]
+905 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 0, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None), (2, 1, None), (2, 1, None), (2, 1, None), (2, 2, None)]
+906 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 2, None)]
+907 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 0, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None), (2, 1, None), (2, 1, None), (2, 1, None), (2, 2, None)]
+908 Gr loops weighted 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 2, 3), (2, 2, 1)]
+909 Di loops weighted 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 0, 1), (1, 2, 3), (2, 0, 2), (2, 1, 3), (2, 2, 1)]
+910 Gr loops weighted 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 2, 3), (2, 2, 1)]
+911 Di loops weighted 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 0, 1), (1, 2, 3), (2, 0, 2), (2, 1, 3), (2, 2, 1)]
+912 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 2, None)]
+913 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 0, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None), (2, 1, None), (2, 1, None), (2, 1, None), (2, 2, None)]
+914 ValueError
+915 ValueError
+916 Gr loops weighted 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 2, 3), (2, 2, 1)]
+917 Di loops weighted 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 0, 1), (1, 2, 3), (2, 0, 2), (2, 1, 3), (2, 2, 1)]
+918 Gr loops multi weighted 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 2, 3), (2, 2, 1)]
+919 Di loops multi weighted 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 0, 1), (1, 2, 3), (2, 0, 2), (2, 1, 3), (2, 2, 1)]
+920 ValueError
+921 ValueError
+922 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None), (2, 2, None)]
+923 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 0, None), (1, 2, None), (2, 0, None), (2, 1, None), (2, 2, None)]
+924 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 2, None)]
+925 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 0, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None), (2, 1, None), (2, 1, None), (2, 1, None), (2, 2, None)]
+926 Gr loops multi weighted 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 2, 3), (2, 2, 1)]
+927 Di loops multi weighted 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 2), (1, 0, 1), (1, 2, 3), (2, 0, 2), (2, 1, 3), (2, 2, 1)]
+928 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None), (2, 2, None)]
+929 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 0, None), (1, 2, None), (2, 0, None), (2, 1, None), (2, 2, None)]
+930 Gr loops multi immutable 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 2, None)]
+931 Di loops multi immutable 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (0, 2, None), (1, 0, None), (1, 2, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None), (2, 1, None), (2, 1, None), (2, 1, None), (2, 2, None)]
+932 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+933 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+934 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+935 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+936 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+937 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+938 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+939 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+940 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+941 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+942 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+943 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+944 ValueError
+945 ValueError
+946 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+947 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+948 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+949 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+950 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+951 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+952 ValueError
+953 ValueError
+954 ValueError
+955 ValueError
+956 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+957 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+958 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+959 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+960 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+961 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+962 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+963 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+964 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+965 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+966 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+967 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+968 ValueError
+969 ValueError
+970 Gr weighted immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+971 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+972 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+973 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+974 ValueError
+975 ValueError
+976 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+977 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+978 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+979 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+980 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+981 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+982 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+983 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+984 ValueError
+985 ValueError
+986 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+987 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+988 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+989 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+990 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+991 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+992 ValueError
+993 ValueError
+994 ValueError
+995 ValueError
+996 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+997 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+998 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+999 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+1000 ValueError
+1001 ValueError
+1002 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+1003 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+1004 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+1005 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+1006 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+1007 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+1008 ValueError
+1009 ValueError
+1010 Gr loops weighted immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 1, 1/3)]
+1011 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3/2), (1, 0, 3/2), (1, 1, 1/3)]
+1012 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1013 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1014 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1015 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1016 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1017 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1018 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1019 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1020 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1021 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1022 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1023 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1024 ValueError
+1025 ValueError
+1026 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1027 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1028 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1029 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1030 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1031 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1032 ValueError
+1033 ValueError
+1034 ValueError
+1035 ValueError
+1036 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1037 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1038 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1039 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1040 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1041 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1042 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1043 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1044 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1045 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1046 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1047 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1048 ValueError
+1049 ValueError
+1050 Gr weighted immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2)]
+1051 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1/2), (1, 0, -1/2)]
+1052 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1053 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1054 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1055 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1056 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[]
+1057 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+1058 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1059 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1060 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[]
+1061 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[]
+1062 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[]
+1063 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[]
+1064 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1065 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1066 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1067 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1068 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[]
+1069 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[]
+1070 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[]
+1071 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[]
+1072 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1073 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1074 ValueError
+1075 ValueError
+1076 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[]
+1077 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[]
+1078 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[]
+1079 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[]
+1080 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[]
+1081 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[]
+1082 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1083 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1084 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[]
+1085 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[]
+1086 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[]
+1087 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[]
+1088 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1089 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1090 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[]
+1091 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[]
+1092 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1093 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1094 ValueError
+1095 ValueError
+1096 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1097 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1098 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1099 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1100 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1101 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1102 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1103 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1104 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1105 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1106 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1107 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1108 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1109 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1110 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1111 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1112 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1113 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1114 ValueError
+1115 ValueError
+1116 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1117 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1118 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1119 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1120 ValueError
+1121 ValueError
+1122 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1123 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1124 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1125 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1126 Gr loops multi weighted 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1127 Di loops multi weighted 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (1, 1, 1)]
+1128 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1129 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1130 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1131 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (1, 1, None)]
+1132 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1133 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1134 ValueError
+1135 ValueError
+1136 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1137 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1138 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+1139 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+1140 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1141 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1142 Gr loops weighted 'Looped graph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1143 Di loops weighted 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1144 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1145 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1146 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1147 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1148 Gr loops weighted 'Looped graph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1149 Di loops weighted 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1150 Gr loops weighted 'Looped graph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1151 Di loops weighted 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1152 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1153 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1154 ValueError
+1155 ValueError
+1156 Gr loops weighted 'Looped graph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1157 Di loops weighted 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1158 Gr loops multi weighted 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1159 Di loops multi weighted 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1160 ValueError
+1161 ValueError
+1162 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+1163 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+1164 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1165 Di loops multi 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1166 Gr loops multi weighted 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1167 Di loops multi weighted 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, 3)]
+1168 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+1169 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+1170 Gr loops multi immutable 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1171 Di loops multi immutable 'Looped multi-digraph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1172 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1173 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1174 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1175 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1176 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+1177 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+1178 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1179 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1180 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1181 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1182 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+1183 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+1184 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1185 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1186 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1187 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1188 ValueError
+1189 ValueError
+1190 ValueError
+1191 ValueError
+1192 ValueError
+1193 ValueError
+1194 ValueError
+1195 ValueError
+1196 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+1197 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+1198 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+1199 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+1200 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2)]
+1201 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/2)]
+1202 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1203 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1204 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1205 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1206 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+1207 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+1208 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1209 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1210 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1211 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1212 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0)]
+1213 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0), (1, 0, 1.0)]
+1214 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1215 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1216 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1217 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1218 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2.0)]
+1219 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2.0), (1, 0, 2.0)]
+1220 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.5)]
+1221 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.5), (1, 0, 1.5)]
+1222 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.5)]
+1223 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.5), (1, 0, 1.5)]
+1224 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.5)]
+1225 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.5), (1, 0, 1.5)]
+1226 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1227 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1228 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1229 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1230 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.00000000000000)]
+1231 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.00000000000000), (1, 0, 1.00000000000000)]
+1232 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1233 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1234 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1235 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1236 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2.00000000000000)]
+1237 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2.00000000000000), (1, 0, 2.00000000000000)]
+1238 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0)]
+1239 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0), (1, 0, 1.0)]
+1240 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0)]
+1241 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0), (1, 0, 1.0)]
+1242 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0)]
+1243 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0), (1, 0, 1.0)]
+1244 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0*I)]
+1245 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0*I), (1, 0, 1.0*I)]
+1246 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0*I)]
+1247 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0*I), (1, 0, 1.0*I)]
+1248 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0*I)]
+1249 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.0*I), (1, 0, 1.0*I)]
+1250 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1.0*I)]
+1251 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1.0*I), (1, 0, -1.0*I)]
+1252 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1.0*I)]
+1253 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1.0*I), (1, 0, -1.0*I)]
+1254 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -1.0*I)]
+1255 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -1.0*I), (1, 0, -1.0*I)]
+1256 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.00000000000000)]
+1257 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.00000000000000), (1, 0, 1.00000000000000)]
+1258 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.00000000000000)]
+1259 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.00000000000000), (1, 0, 1.00000000000000)]
+1260 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.00000000000000)]
+1261 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.00000000000000), (1, 0, 1.00000000000000)]
+1262 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1263 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1264 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1265 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1266 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+1267 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+1268 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+1269 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+1270 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+1271 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None)]
+1272 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1)]
+1273 Di loops weighted 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, 1), (0, 1, 1), (1, 0, 1)]
+1274 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None)]
+1275 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 0, None)]
+1276 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None)]
+1277 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 0, None)]
+1278 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 3)]
+1279 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3), (1, 0, 3)]
+1280 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None)]
+1281 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 0, None)]
+1282 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None)]
+1283 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 0, None)]
+1284 ValueError
+1285 ValueError
+1286 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1287 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1288 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1289 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1290 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+1291 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+1292 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None)]
+1293 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 0, None)]
+1294 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None)]
+1295 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 0, None)]
+1296 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 3)]
+1297 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 3), (1, 0, 3)]
+1298 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, x)]
+1299 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, x), (1, 0, x)]
+1300 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, x)]
+1301 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, x), (1, 0, x)]
+1302 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, x)]
+1303 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, x), (1, 0, x)]
+1304 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1305 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1306 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1307 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1308 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+1309 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+1310 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -x)]
+1311 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -x), (1, 0, -x)]
+1312 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -x)]
+1313 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -x), (1, 0, -x)]
+1314 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, -x)]
+1315 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, -x), (1, 0, -x)]
+1316 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, sqrt(2))]
+1317 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, sqrt(2)), (1, 0, sqrt(2))]
+1318 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, sqrt(2))]
+1319 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, sqrt(2)), (1, 0, sqrt(2))]
+1320 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, sqrt(2))]
+1321 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, sqrt(2)), (1, 0, sqrt(2))]
+1322 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1.414213562373095?)]
+1323 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1.414213562373095?), (1, 0, 1.414213562373095?)]
+1324 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1325 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1326 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1327 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1328 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+1329 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+1330 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1331 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1332 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1333 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1334 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 1)]
+1335 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, 1)]
+1336 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1337 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1338 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1339 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)]
+1340 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+1341 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 2)]
+1342 ValueError
+1343 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 0.5), (1, 0, 2.0)]
+1344 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 0.5), (1, 0, 2.0)]
+1345 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 0.5), (1, 0, 2.0)]
+1346 ValueError
+1347 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, NaN)]
+1348 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, NaN), (1, 0, NaN)]
+1349 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, +infinity)]
+1350 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, +infinity), (1, 0, +infinity)]
+1351 False
+1352 False
+1353 False
+1354 False
+1355 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1356 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 0, None), (1, 2, None)]
+1357 Gr weighted 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 1), (1, 2, 1)]
+1358 Di weighted 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (0, 2, 1), (1, 0, 1), (1, 2, 1)]
+1359 ValueError
+1360 ValueError
+1361 ValueError
+1362 ValueError
+1363 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 1, None)]
+1364 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 0, None), (1, 1, None), (2, 1, None)]
+1365 Gr loops weighted 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (1, 1, 1)]
+1366 Di loops weighted 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (1, 0, 1), (1, 1, 1), (2, 1, 1)]
+1367 ValueError
+1368 ValueError
+1369 ValueError
+1370 ValueError
+1371 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1372 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1373 Di weighted 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (1, 2, 1)]
+1374 Di multi weighted 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, 1), (1, 2, 1)]
+1375 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, -1)]
+1376 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, -1)]
+1377 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, -1)]
+1378 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1), (1, 0, -1)]
+1379 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 2, None), (1, 0, None)]
+1380 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 2, None), (1, 0, None)]
+1381 Di weighted 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 2, 1), (1, 0, 1)]
+1382 Di multi weighted 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 2, 1), (1, 0, 1)]
+1383 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 0, None), (0, 1, None), (0, 1, None), (1, 1, None), (1, 1, None), (2, 2, None)]
+1384 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 0, None), (0, 1, None), (0, 1, None), (1, 1, None), (1, 1, None), (2, 2, None)]
+1385 Di loops weighted 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 0, 1), (0, 1, 2), (1, 1, 2), (2, 2, 1)]
+1386 Di loops multi weighted 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 0, 1), (0, 1, 2), (1, 1, 2), (2, 2, 1)]
+1387 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/3)]
+1388 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/3)]
+1389 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/3)]
+1390 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 1/2), (1, 0, 1/3)]
+1391 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None)]
+1392 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (1, 0, None)]
+1393 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 1)]
+1394 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, 1)]
+1395 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, -1)]
+1396 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, -1)]
+1397 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, -1)]
+1398 Di multi weighted 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2), (1, 0, -1)]
+1399 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1400 ValueError
+1401 ValueError
+1402 Gr immutable 'Graph on 1 vertex' V=[0] E=[]
+1403 Gr immutable 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None)]
+1404 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1405 ValueError
+1406 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1407 ValueError
+1408 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1409 ValueError
+1410 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1411 ValueError
+1412 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1413 ValueError
+1414 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1415 ValueError
+1416 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1417 Di 'Digraph on 2 vertices' V=[0, 1] E=[(1, 0, None)]
+1418 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1419 Di 'Digraph on 2 vertices' V=[0, 1] E=[(1, 0, None)]
+1420 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1421 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(1, 0, None)]
+1422 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1423 Di 'Digraph on 2 vertices' V=[0, 1] E=[(1, 0, None)]
+1424 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1425 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(1, 0, None)]
+1426 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1427 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(1, 0, None)]
+1428 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1429 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1430 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1431 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1432 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1433 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1434 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1435 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1436 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1437 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1438 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1439 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1440 ValueError
+1441 ValueError
+1442 ValueError
+1443 ValueError
+1444 ValueError
+1445 ValueError
+1446 ValueError
+1447 ValueError
+1448 ValueError
+1449 ValueError
+1450 ValueError
+1451 ValueError
+1452 ValueError
+1453 ValueError
+1454 ValueError
+1455 ValueError
+1456 ValueError
+1457 ValueError
+1458 ValueError
+1459 ValueError
+1460 ValueError
+1461 ValueError
+1462 ValueError
+1463 ValueError
+1464 ValueError
+1465 ValueError
+1466 ValueError
+1467 ValueError
+1468 ValueError
+1469 ValueError
+1470 ValueError
+1471 ValueError
+1472 ValueError
+1473 ValueError
+1474 ValueError
+1475 ValueError
+1476 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1477 ValueError
+1478 ValueError
+1479 ValueError
+1480 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1481 ValueError
+1482 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1483 ValueError
+1484 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1485 ValueError
+1486 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1487 ValueError
+1488 ValueError
+1489 ValueError
+1490 ValueError
+1491 ValueError
+1492 ValueError
+1493 ValueError
+1494 ValueError
+1495 ValueError
+1496 ValueError
+1497 ValueError
+1498 ValueError
+1499 ValueError
+1500 ValueError
+1501 ValueError
+1502 ValueError
+1503 ValueError
+1504 ValueError
+1505 ValueError
+1506 ValueError
+1507 ValueError
+1508 ValueError
+1509 ValueError
+1510 ValueError
+1511 ValueError
+1512 ValueError
+1513 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1514 ValueError
+1515 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1516 ValueError
+1517 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+1518 ValueError
+1519 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1520 ValueError
+1521 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[]
+1522 ValueError
+1523 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[]
+1524 ValueError
+1525 ValueError
+1526 ValueError
+1527 ValueError
+1528 ValueError
+1529 ValueError
+1530 ValueError
+1531 ValueError
+1532 ValueError
+1533 ValueError
+1534 ValueError
+1535 ValueError
+1536 ValueError
+1537 ValueError
+1538 ValueError
+1539 ValueError
+1540 ValueError
+1541 ValueError
+1542 ValueError
+1543 ValueError
+1544 ValueError
+1545 ValueError
+1546 ValueError
+1547 ValueError
+1548 ValueError
+1549 ValueError
+1550 ValueError
+1551 ValueError
+1552 ValueError
+1553 ValueError
+1554 ValueError
+1555 ValueError
+1556 ValueError
+1557 ValueError
+1558 ValueError
+1559 ValueError
+1560 ValueError
+1561 ValueError
+1562 ValueError
+1563 ValueError
+1564 ValueError
+1565 ValueError
+1566 ValueError
+1567 ValueError
+1568 ValueError
+1569 ValueError
+1570 ValueError
+1571 ValueError
+1572 ValueError
+1573 ValueError
+1574 ValueError
+1575 ValueError
+1576 ValueError
+1577 ValueError
+1578 ValueError
+1579 ValueError
+1580 ValueError
+1581 ValueError
+1582 ValueError
+1583 ValueError
+1584 ValueError
+1585 ValueError
+1586 ValueError
+1587 ValueError
+1588 ValueError
+1589 ValueError
+1590 ValueError
+1591 ValueError
+1592 ValueError
+1593 ValueError
+1594 ValueError
+1595 ValueError
+1596 ValueError
+1597 ValueError
+1598 ValueError
+1599 ValueError
+1600 ValueError
+1601 ValueError
+1602 ValueError
+1603 ValueError
+1604 ValueError
+1605 ValueError
+1606 ValueError
+1607 ValueError
+1608 ValueError
+1609 ValueError
+1610 ValueError
+1611 ValueError
+1612 ValueError
+1613 ValueError
+1614 ValueError
+1615 ValueError
+1616 ValueError
+1617 ValueError
+1618 ValueError
+1619 ValueError
+1620 ValueError
+1621 ValueError
+1622 ValueError
+1623 ValueError
+1624 ValueError
+1625 ValueError
+1626 ValueError
+1627 ValueError
+1628 ValueError
+1629 ValueError
+1630 ValueError
+1631 ValueError
+1632 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 1, None)]
+1633 ValueError
+1634 ValueError
+1635 ValueError
+1636 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 1, None)]
+1637 ValueError
+1638 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 1, None)]
+1639 ValueError
+1640 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 1, None)]
+1641 ValueError
+1642 Gr loops weighted 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 1, None)]
+1643 ValueError
+1644 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1645 ValueError
+1646 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1647 ValueError
+1648 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1649 ValueError
+1650 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1651 ValueError
+1652 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1653 ValueError
+1654 Gr multi weighted 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+1655 ValueError
+1656 ValueError
+1657 ValueError
+1658 ValueError
+1659 ValueError
+1660 ValueError
+1661 ValueError
+1662 ValueError
+1663 ValueError
+1664 ValueError
+1665 ValueError
+1666 ValueError
+1667 ValueError
+1668 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1669 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 0, None)]
+1670 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1671 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 0, None)]
+1672 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1673 Di loops multi 'Looped multi-digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 0, None)]
+1674 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None)]
+1675 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None)]
+1676 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1677 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 0, None)]
+1678 Gr multi weighted 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1679 Di multi weighted 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 0, None)]
+1680 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1681 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 0, None)]
+1682 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1683 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 0, None)]
+1684 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1685 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 0, None)]
+1686 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None)]
+1687 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 0, None)]
+1688 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1689 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 0, None)]
+1690 Gr multi weighted 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 1, None)]
+1691 Di weighted 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 0, None)]
+1692 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1693 ValueError
+1694 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1695 ValueError
+1696 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1697 ValueError
+1698 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1699 ValueError
+1700 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1701 ValueError
+1702 Gr weighted 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1703 ValueError
+1704 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1705 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 2, None)]
+1706 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1707 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 2, None)]
+1708 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1709 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 2, None)]
+1710 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1711 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 2, None)]
+1712 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1713 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 2, None)]
+1714 Gr weighted 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1715 Di weighted 'Digraph on 3 vertices' V=[0, 1, 2] E=[(1, 0, None), (1, 2, None)]
+1716 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1717 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None), (2, 0, None)]
+1718 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1719 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None), (2, 0, None)]
+1720 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1721 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None), (2, 0, None)]
+1722 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1723 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None), (2, 0, None)]
+1724 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1725 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None), (2, 0, None)]
+1726 Gr weighted 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1727 Di weighted 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None), (2, 0, None)]
+1728 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 0, None), (0, 1, None), (1, 1, None), (1, 2, None), (1, 2, None)]
+1729 ValueError
+1730 ValueError
+1731 ValueError
+1732 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 0, None), (0, 1, None), (1, 1, None), (1, 2, None), (1, 2, None)]
+1733 ValueError
+1734 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[(0, 0, None), (0, 1, None), (1, 1, None), (1, 2, None)]
+1735 ValueError
+1736 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 0, None), (0, 1, None), (1, 1, None), (1, 2, None), (1, 2, None)]
+1737 ValueError
+1738 Gr loops multi weighted 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 0, None), (0, 1, None), (1, 1, None), (1, 2, None), (1, 2, None)]
+1739 ValueError
+1740 ValueError
+1741 ValueError
+1742 ValueError
+1743 ValueError
+1744 ValueError
+1745 ValueError
+1746 ValueError
+1747 ValueError
+1748 ValueError
+1749 ValueError
+1750 ValueError
+1751 ValueError
+1752 ValueError
+1753 ValueError
+1754 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1755 ValueError
+1756 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1757 ValueError
+1758 ValueError
+1759 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1760 Gr 'Graph on 0 vertices' V=[] E=[]
+1761 Di 'Digraph on 0 vertices' V=[] E=[]
+1762 ValueError
+1763 Di 'Digraph on 0 vertices' V=[] E=[]
+1764 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+1765 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+1766 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1767 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1768 ValueError
+1769 ValueError
+1770 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1771 ValueError
+1772 ValueError
+1773 ValueError
+1774 Gr immutable 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (1, 2, None)]
+1775 ValueError
+1776 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+1777 ValueError
+1778 Gr multi immutable 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 2, None), (1, 2, None), (1, 2, None)]
+1779 ValueError
+1780 Gr 'Graph on 0 vertices' V=[] E=[]
+1781 Gr 'Graph on 0 vertices' V=[] E=[]
+1782 Gr 'Graph on 1 vertex' V=[0] E=[]
+1783 Gr 'Graph on 1 vertex' V=[0] E=[]
+1784 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1785 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1786 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1787 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1788 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+1789 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1790 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1791 RuntimeError
+1792 RuntimeError
+1793 RuntimeError
+1794 RuntimeError
+1795 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (3, 4, None)]
+1796 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (3, 4, None)]
+1797 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (3, 4, None)]
+1798 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (3, 4, None)]
+1799 RuntimeError
+1800 RuntimeError
+1801 RuntimeError
+1802 RuntimeError
+1803 RuntimeError
+1804 RuntimeError
+1805 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (3, 4, None)]
+1806 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (3, 4, None)]
+1807 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (3, 4, None)]
+1808 RuntimeError
+1809 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1810 RuntimeError
+1811 Gr loops multi 'Looped multi-graph on 34 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33] E=[]
+1812 RuntimeError
+1813 IndexError
+1814 IndexError
+1815 IndexError
+1816 IndexError
+1817 RuntimeError
+1818 IndexError
+1819 RuntimeError
+1820 IndexError
+1821 IndexError
+1822 IndexError
+1823 IndexError
+1824 IndexError
+1825 IndexError
+1826 RuntimeError
+1827 RuntimeError
+1828 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1829 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1830 IndexError
+1831 IndexError
+1832 RuntimeError
+1833 RuntimeError
+1834 RuntimeError
+1835 RuntimeError
+1836 RuntimeError
+1837 RuntimeError
+1838 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (1, 4, None), (2, 4, None), (3, 4, None)]
+1839 Gr 'Graph on 5 vertices' V=[0, 1, 2, 3, 4] E=[(0, 2, None), (0, 4, None), (1, 3, None), (1, 4, None), (2, 4, None), (3, 4, None)]
+1840 Gr 'Graph on 10 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] E=[(0, 1, None), (0, 4, None), (0, 5, None), (1, 2, None), (1, 6, None), (2, 3, None), (2, 7, None), (3, 4, None), (3, 8, None), (4, 9, None), (5, 7, None), (5, 8, None), (6, 8, None), (6, 9, None), (7, 9, None)]
+1841 Gr 'Graph on 10 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] E=[(0, 1, None), (0, 4, None), (0, 5, None), (1, 2, None), (1, 6, None), (2, 3, None), (2, 7, None), (3, 4, None), (3, 8, None), (4, 9, None), (5, 7, None), (5, 8, None), (6, 8, None), (6, 9, None), (7, 9, None)]
+1842 RuntimeError
+1843 RuntimeError
+1844 Gr 'Graph on 10 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] E=[(0, 1, None), (0, 4, None), (0, 5, None), (0, 6, None), (0, 7, None), (1, 2, None), (1, 7, None), (1, 8, None), (1, 9, None), (2, 3, None), (2, 6, None), (2, 7, None), (3, 4, None), (3, 5, None), (3, 6, None), (3, 9, None), (4, 5, None), (4, 8, None), (4, 9, None), (5, 6, None)]
+1845 Gr 'Graph on 10 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] E=[(0, 1, None), (0, 4, None), (0, 5, None), (0, 6, None), (0, 7, None), (1, 2, None), (1, 7, None), (1, 8, None), (1, 9, None), (2, 3, None), (2, 6, None), (2, 7, None), (3, 4, None), (3, 5, None), (3, 6, None), (3, 9, None), (4, 5, None), (4, 8, None), (4, 9, None), (5, 6, None)]
+1846 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1847 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1848 RuntimeError
+1849 RuntimeError
+1850 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1851 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1852 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1853 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1854 Gr weighted 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1855 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1856 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1857 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1858 Gr loops multi 'Looped multi-graph on 18 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] E=[]
+1859 ''
+1860 RuntimeError
+1861 RuntimeError
+1862 RuntimeError
+1863 RuntimeError
+1864 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1865 Gr loops multi 'Looped multi-graph on 0 vertices' V=[] E=[]
+1866 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[]
+1867 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[]
+1868 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[]
+1869 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None), (0, 1, None)]
+1870 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1871 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(1, 1, None)]
+1872 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1873 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None)]
+1874 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[]
+1875 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[]
+1876 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1877 RuntimeError
+1878 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1879 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None)]
+1880 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None)]
+1881 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[]
+1882 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1883 Gr loops multi 'Looped multi-graph on 10 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] E=[(0, 1, None), (0, 2, None), (0, 4, None), (1, 3, None), (1, 5, None), (1, 7, None), (1, 9, None), (2, 8, None), (2, 9, None), (3, 8, None), (4, 6, None), (4, 7, None), (4, 8, None), (5, 8, None), (6, 7, None), (7, 8, None), (7, 9, None)]
+1884 Gr loops multi 'Looped multi-graph on 10 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] E=[(0, 1, None), (0, 4, None), (0, 5, None), (1, 2, None), (1, 6, None), (2, 3, None), (2, 7, None), (3, 4, None), (3, 8, None), (4, 9, None), (5, 7, None), (5, 8, None), (6, 8, None), (6, 9, None), (7, 9, None)]
+1885 Gr loops multi 'Looped multi-graph on 64 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63] E=[]
+1886 Gr loops multi 'Looped multi-graph on 3 vertices' V=[0, 1, 2] E=[]
+1887 IndexError
+1888 IndexError
+1889 Gr loops multi 'Looped multi-graph on 4 vertices' V=[0, 1, 2, 3] E=[(0, 1, None), (0, 2, None)]
+1890 Gr loops multi 'Looped multi-graph on 4 vertices' V=[0, 1, 2, 3] E=[(0, 1, None), (0, 2, None), (0, 3, None)]
+1891 Gr loops multi 'Looped multi-graph on 4 vertices' V=[0, 1, 2, 3] E=[(0, 1, None), (0, 2, None), (0, 3, None), (1, 2, None), (1, 3, None)]
+1892 Gr loops multi 'Looped multi-graph on 4 vertices' V=[0, 1, 2, 3] E=[(0, 1, None), (1, 2, None)]
+1893 Gr loops multi 'Looped multi-graph on 4 vertices' V=[0, 1, 2, 3] E=[(0, 2, None)]
+1894 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[]
+1895 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None), (0, 0, None)]
+1896 Gr loops multi 'Looped multi-graph on 1 vertex' V=[0] E=[(0, 0, None), (0, 0, None), (0, 0, None)]
+1897 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None)]
+1898 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 0, None), (1, 1, None)]
+1899 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None)]
+1900 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1901 Gr loops multi 'Looped multi-graph on 4 vertices' V=[0, 1, 2, 3] E=[]
+1902 RuntimeError
+1903 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1904 RuntimeError
+1905 RuntimeError
+1906 Gr loops multi 'Looped multi-graph on 9 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8] E=[(0, 1, None), (0, 8, None), (0, 8, None), (0, 8, None), (1, 8, None)]
+1907 Gr loops multi 'Looped multi-graph on 8 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7] E=[(1, 1, None)]
+1908 Gr multi 'Multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1909 Gr loops 'Looped graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1910 Gr 'Graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1911 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1912 ValueError
+1913 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1914 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1915 Gr loops multi immutable 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1916 Gr loops multi weighted 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1917 Gr loops multi 'Looped multi-graph on 34 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33] E=[]
+1918 Gr loops multi 'Looped multi-graph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (0, 2, None), (1, 2, None), (5, 6, None)]
+1919 RuntimeError
+1920 IndexError
+1921 IndexError
+1922 Di 'Digraph on 0 vertices' V=[] E=[]
+1923 Di loops 'Looped digraph on 0 vertices' V=[] E=[]
+1924 RuntimeError
+1925 RuntimeError
+1926 Di 'Digraph on 1 vertex' V=[0] E=[]
+1927 Di loops 'Looped digraph on 1 vertex' V=[0] E=[]
+1928 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+1929 RuntimeError
+1930 RuntimeError
+1931 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1932 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+1933 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+1934 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1935 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1936 Di 'Digraph on 2 vertices' V=[0, 1] E=[(1, 0, None)]
+1937 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(1, 0, None)]
+1938 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1939 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+1940 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None), (1, 1, None)]
+1941 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(1, 1, None)]
+1942 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1943 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+1944 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1945 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+1946 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None)]
+1947 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None)]
+1948 RuntimeError
+1949 RuntimeError
+1950 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None)]
+1951 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[(0, 1, None), (0, 2, None)]
+1952 Di loops 'Looped digraph on 4 vertices' V=[0, 1, 2, 3] E=[(0, 1, None), (0, 2, None), (1, 2, None), (2, 3, None), (3, 3, None)]
+1953 RuntimeError
+1954 RuntimeError
+1955 Di 'Digraph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (1, 2, None), (2, 3, None), (3, 4, None), (4, 5, None), (5, 6, None), (6, 0, None)]
+1956 Di loops 'Looped digraph on 7 vertices' V=[0, 1, 2, 3, 4, 5, 6] E=[(0, 1, None), (1, 2, None), (2, 3, None), (3, 4, None), (4, 5, None), (5, 6, None), (6, 0, None)]
+1957 Di 'Digraph on 10 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] E=[(0, 1, None), (0, 4, None), (0, 5, None), (1, 0, None), (1, 2, None), (1, 6, None), (2, 1, None), (2, 3, None), (2, 7, None), (3, 2, None), (3, 4, None), (3, 8, None), (4, 0, None), (4, 3, None), (4, 9, None), (5, 0, None), (5, 7, None), (5, 8, None), (6, 1, None), (6, 8, None), (6, 9, None), (7, 2, None), (7, 5, None), (7, 9, None), (8, 3, None), (8, 5, None), (8, 6, None), (9, 4, None), (9, 6, None), (9, 7, None)]
+1958 Di loops 'Looped digraph on 10 vertices' V=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] E=[(0, 1, None), (0, 4, None), (0, 5, None), (1, 0, None), (1, 2, None), (1, 6, None), (2, 1, None), (2, 3, None), (2, 7, None), (3, 2, None), (3, 4, None), (3, 8, None), (4, 0, None), (4, 3, None), (4, 9, None), (5, 0, None), (5, 7, None), (5, 8, None), (6, 1, None), (6, 8, None), (6, 9, None), (7, 2, None), (7, 5, None), (7, 9, None), (8, 3, None), (8, 5, None), (8, 6, None), (9, 4, None), (9, 6, None), (9, 7, None)]
+1959 RuntimeError
+1960 RuntimeError
+1961 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1962 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1963 RuntimeError
+1964 RuntimeError
+1965 IndexError
+1966 IndexError
+1967 IndexError
+1968 RuntimeError
+1969 RuntimeError
+1970 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1971 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1972 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+1973 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+1974 RuntimeError
+1975 RuntimeError
+1976 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1977 ValueError
+1978 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1979 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1980 Di weighted 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1981 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1982 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+1983 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+1984 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+1985 Gr immutable 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+1986 Di immutable 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+1987 Gr multi 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[]
+1988 Di multi 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[]
+1989 Gr multi immutable 'Multi-graph on 3 vertices' V=[0, 1, 2] E=[]
+1990 Di multi immutable 'Multi-digraph on 3 vertices' V=[0, 1, 2] E=[]
+1991 Gr 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+1992 Di 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+1993 Gr immutable 'Graph on 3 vertices' V=[0, 1, 2] E=[]
+1994 Di immutable 'Digraph on 3 vertices' V=[0, 1, 2] E=[]
+1995 Gr loops 'Looped graph on 3 vertices' V=[0, 1, 2] E=[]
+1996 Di loops 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[]
+1997 Gr loops immutable 'Looped graph on 3 vertices' V=[0, 1, 2] E=[]
+1998 Di loops immutable 'Looped digraph on 3 vertices' V=[0, 1, 2] E=[]
+1999 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2000 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2001 Gr 'Graph on 0 vertices' V=[] E=[]
+2002 Di 'Digraph on 0 vertices' V=[] E=[]
+2003 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2004 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2005 Gr multi 'Multi-graph on 0 vertices' V=[] E=[]
+2006 Di multi 'Multi-digraph on 0 vertices' V=[] E=[]
+2007 Gr multi immutable 'Multi-graph on 0 vertices' V=[] E=[]
+2008 Di multi immutable 'Multi-digraph on 0 vertices' V=[] E=[]
+2009 Gr 'Graph on 0 vertices' V=[] E=[]
+2010 Di 'Digraph on 0 vertices' V=[] E=[]
+2011 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2012 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2013 Gr loops 'Looped graph on 0 vertices' V=[] E=[]
+2014 Di loops 'Looped digraph on 0 vertices' V=[] E=[]
+2015 Gr loops immutable 'Looped graph on 0 vertices' V=[] E=[]
+2016 Di loops immutable 'Looped digraph on 0 vertices' V=[] E=[]
+2017 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2018 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2019 Gr 'Graph on 0 vertices' V=[] E=[]
+2020 Di 'Digraph on 0 vertices' V=[] E=[]
+2021 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2022 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2023 Gr multi 'Multi-graph on 0 vertices' V=[] E=[]
+2024 Di multi 'Multi-digraph on 0 vertices' V=[] E=[]
+2025 Gr multi immutable 'Multi-graph on 0 vertices' V=[] E=[]
+2026 Di multi immutable 'Multi-digraph on 0 vertices' V=[] E=[]
+2027 Gr 'Graph on 0 vertices' V=[] E=[]
+2028 Di 'Digraph on 0 vertices' V=[] E=[]
+2029 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2030 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2031 Gr loops 'Looped graph on 0 vertices' V=[] E=[]
+2032 Di loops 'Looped digraph on 0 vertices' V=[] E=[]
+2033 Gr loops immutable 'Looped graph on 0 vertices' V=[] E=[]
+2034 Di loops immutable 'Looped digraph on 0 vertices' V=[] E=[]
+2035 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2036 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2037 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2038 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2039 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2040 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2041 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2042 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2043 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2044 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2045 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2046 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2047 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2048 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2049 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2050 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2051 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2052 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2053 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2054 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2055 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2056 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2057 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2058 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2059 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2060 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2061 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2062 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2063 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2064 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2065 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2066 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2067 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2068 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2069 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2070 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2071 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2072 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2073 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2074 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2075 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2076 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2077 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2078 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2079 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2080 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2081 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2082 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2083 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+2084 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+2085 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+2086 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b'), (0, 1, 'a')]
+2087 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2088 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2089 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2090 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2091 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2092 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2093 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2094 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 'b')]
+2095 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2096 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2097 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2098 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2099 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2100 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2101 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2102 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2103 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2104 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2105 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2106 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2107 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2108 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2109 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2110 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2111 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2112 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2113 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2114 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2115 ValueError
+2116 ValueError
+2117 ValueError
+2118 ValueError
+2119 ValueError
+2120 ValueError
+2121 ValueError
+2122 ValueError
+2123 ValueError
+2124 ValueError
+2125 ValueError
+2126 ValueError
+2127 ValueError
+2128 ValueError
+2129 ValueError
+2130 ValueError
+2131 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+2132 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+2133 Gr loops immutable 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+2134 Di loops immutable 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+2135 ValueError
+2136 ValueError
+2137 ValueError
+2138 ValueError
+2139 ValueError
+2140 ValueError
+2141 ValueError
+2142 ValueError
+2143 ValueError
+2144 ValueError
+2145 ValueError
+2146 ValueError
+2147 ValueError
+2148 ValueError
+2149 ValueError
+2150 ValueError
+2151 Gr loops 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+2152 Di loops 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+2153 Gr loops immutable 'Looped graph on 1 vertex' V=[0] E=[(0, 0, None)]
+2154 Di loops immutable 'Looped digraph on 1 vertex' V=[0] E=[(0, 0, None)]
+2155 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2156 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2157 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2158 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2159 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2160 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2161 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2162 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2163 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2164 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2165 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2166 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2167 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2168 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2169 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2170 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2171 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2172 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2173 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2174 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2175 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2176 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2177 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2178 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2179 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2180 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2181 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2182 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2183 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2184 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2185 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2186 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (0, 1, None)]
+2187 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2188 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2189 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2190 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2191 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2192 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2193 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2194 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2195 ValueError
+2196 ValueError
+2197 ValueError
+2198 ValueError
+2199 ValueError
+2200 ValueError
+2201 ValueError
+2202 ValueError
+2203 ValueError
+2204 ValueError
+2205 ValueError
+2206 ValueError
+2207 ValueError
+2208 ValueError
+2209 ValueError
+2210 ValueError
+2211 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+2212 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+2213 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+2214 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None)]
+2215 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2216 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2217 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2218 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2219 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2220 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2221 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2222 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2223 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2224 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2225 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2226 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2227 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2228 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2229 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2230 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2231 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2232 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2233 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2234 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None), (1, 0, None)]
+2235 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+2236 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+2237 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+2238 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+2239 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+2240 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+2241 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+2242 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+2243 Gr loops multi 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+2244 Di loops multi 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+2245 Gr loops multi immutable 'Looped multi-graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+2246 Di loops multi immutable 'Looped multi-digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+2247 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2248 ValueError
+2249 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2250 ValueError
+2251 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+2252 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+2253 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 1, None)]
+2254 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 0, None), (0, 1, None), (1, 0, None), (1, 1, None)]
+2255 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2256 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2257 Gr 'Graph on 0 vertices' V=[] E=[]
+2258 Di 'Digraph on 0 vertices' V=[] E=[]
+2259 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2260 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2261 Gr multi 'Multi-graph on 0 vertices' V=[] E=[]
+2262 Di multi 'Multi-digraph on 0 vertices' V=[] E=[]
+2263 Gr multi immutable 'Multi-graph on 0 vertices' V=[] E=[]
+2264 Di multi immutable 'Multi-digraph on 0 vertices' V=[] E=[]
+2265 Gr 'Graph on 0 vertices' V=[] E=[]
+2266 Di 'Digraph on 0 vertices' V=[] E=[]
+2267 Gr immutable 'Graph on 0 vertices' V=[] E=[]
+2268 Di immutable 'Digraph on 0 vertices' V=[] E=[]
+2269 Gr loops 'Looped graph on 0 vertices' V=[] E=[]
+2270 Di loops 'Looped digraph on 0 vertices' V=[] E=[]
+2271 Gr loops immutable 'Looped graph on 0 vertices' V=[] E=[]
+2272 Di loops immutable 'Looped digraph on 0 vertices' V=[] E=[]
+2273 Gr immutable 'Graph on 1 vertex' V=[0] E=[]
+2274 Di immutable 'Digraph on 1 vertex' V=[0] E=[]
+2275 Gr 'Graph on 1 vertex' V=[0] E=[]
+2276 Di 'Digraph on 1 vertex' V=[0] E=[]
+2277 Gr immutable 'Graph on 1 vertex' V=[0] E=[]
+2278 Di immutable 'Digraph on 1 vertex' V=[0] E=[]
+2279 Gr multi 'Multi-graph on 1 vertex' V=[0] E=[]
+2280 Di multi 'Multi-digraph on 1 vertex' V=[0] E=[]
+2281 Gr multi immutable 'Multi-graph on 1 vertex' V=[0] E=[]
+2282 Di multi immutable 'Multi-digraph on 1 vertex' V=[0] E=[]
+2283 Gr 'Graph on 1 vertex' V=[0] E=[]
+2284 Di 'Digraph on 1 vertex' V=[0] E=[]
+2285 Gr immutable 'Graph on 1 vertex' V=[0] E=[]
+2286 Di immutable 'Digraph on 1 vertex' V=[0] E=[]
+2287 Gr loops 'Looped graph on 1 vertex' V=[0] E=[]
+2288 Di loops 'Looped digraph on 1 vertex' V=[0] E=[]
+2289 Gr loops immutable 'Looped graph on 1 vertex' V=[0] E=[]
+2290 Di loops immutable 'Looped digraph on 1 vertex' V=[0] E=[]
+2291 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2292 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2293 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2294 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2295 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2296 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2297 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2298 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2299 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2300 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2301 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2302 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2303 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2304 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2305 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2306 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
+2307 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2308 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2309 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2310 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2311 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2312 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2313 ValueError
+2314 ValueError
+2315 ValueError
+2316 ValueError
+2317 Gr 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2318 Di 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2319 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2320 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2321 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2322 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2323 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2324 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, 2)]
+2325 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+2326 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+2327 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[]
+2328 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[]
+2329 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+2330 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+2331 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[]
+2332 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[]
+2333 Gr multi 'Multi-graph on 2 vertices' V=[0, 1] E=[]
+2334 Di multi 'Multi-digraph on 2 vertices' V=[0, 1] E=[]
+2335 Gr multi immutable 'Multi-graph on 2 vertices' V=[0, 1] E=[]
+2336 Di multi immutable 'Multi-digraph on 2 vertices' V=[0, 1] E=[]
+2337 Gr 'Graph on 2 vertices' V=[0, 1] E=[]
+2338 Di 'Digraph on 2 vertices' V=[0, 1] E=[]
+2339 Gr immutable 'Graph on 2 vertices' V=[0, 1] E=[]
+2340 Di immutable 'Digraph on 2 vertices' V=[0, 1] E=[]
+2341 Gr loops 'Looped graph on 2 vertices' V=[0, 1] E=[]
+2342 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[]
+2343 Gr loops immutable 'Looped graph on 2 vertices' V=[0, 1] E=[]
+2344 Di loops immutable 'Looped digraph on 2 vertices' V=[0, 1] E=[]

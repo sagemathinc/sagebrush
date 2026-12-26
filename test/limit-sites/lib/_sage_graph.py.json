@@ -8,10 +8,9 @@
   "class": "coverage",
   "owner": "Sage graphs"
  },
- "lib/_sage_graph.py :: GenericGraph._from_matrix :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
-  "class": "none",
-  "owner": "Sage graphs",
-  "reason": "text or an except clause: a matrix entry that is no whole number is told apart, no size is limited"
+ "lib/_sage_graph.py :: GenericGraph._matrix_places :: raise NotImplementedError(\"the adjacency matrix as an endomorphism (vertices=True)\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
  },
  "lib/_sage_graph.py :: GenericGraph.cartesian_product :: if need > limit: #0": {
   "class": "2",
@@ -47,12 +46,17 @@
   "class": "coverage",
   "owner": "Sage graphs"
  },
- "lib/_sage_graph.py :: GenericGraph.relabel :: NotImplementedError: Non injective relabeling #0": {
+ "lib/_sage_graph.py :: GenericGraph.relabel :: NotImplementedError if not; with check_input=False only the last of #0": {
   "class": "none",
   "owner": "Sage graphs",
   "reason": "text or an except clause: the docstring's example of the refusal below, no size is limited"
  },
- "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
+ "lib/_sage_graph.py :: GenericGraph.relabel :: NotImplementedError: two vertices would get the same name #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: the docstring's example of the refusal below, no size is limited"
+ },
+ "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"two vertices would get the same name\") #0": {
   "class": "coverage",
   "owner": "Sage graphs"
  },
@@ -60,7 +64,12 @@
   "class": "coverage",
   "owner": "Sage graphs"
  },
- "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+ "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: from u to v, and 0 if there is none. A NotImplementedError if there #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text of a docstring, no limit"
+ },
+ "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: raise NotImplementedError(\"the weighted adjacency matrix of a graph with multiple edges\") #0": {
   "class": "coverage",
   "owner": "Sage graphs"
  },
@@ -169,11 +178,6 @@
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm, solver or weighting option is unavailable."
  },
- "lib/_sage_graph.py :: _GraphGenerators.__call__ :: raise NotImplementedError(\"the graphs of a given size are not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "Sage graphs",
-  "reason": "an option that isn't written yet: Sage's size=, the graphs with that many edges; the graphs on n vertices are given"
- },
  "lib/_sage_graph.py :: _complex_bits :: except (AttributeError, TypeError, ValueError, OverflowError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage graphs",
@@ -183,12 +187,12 @@
   "class": "coverage",
   "owner": "Sage graphs"
  },
- "lib/_sage_graph.py :: _edge_weight :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+ "lib/_sage_graph.py :: _edge_weight :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "Sage graphs",
-  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+  "reason": "an except clause: an entry or label that is no number is told apart, no size is limited"
  },
- "lib/_sage_graph.py :: _guard_graph_memory :: if need > memory_limit: #0": {
+ "lib/_sage_graph.py :: _guard_graph_memory :: if need > limit: #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -197,7 +201,7 @@
   },
   "owner": "Sage graphs"
  },
- "lib/_sage_graph.py :: _guard_graph_memory :: memory_limit = heap_figure() // 4 #0": {
+ "lib/_sage_graph.py :: _guard_graph_memory :: limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -206,7 +210,7 @@
   },
   "owner": "Sage graphs"
  },
- "lib/_sage_graph.py :: _guard_graph_memory :: raise memory_guard(what, need, memory_limit, operation) #0": {
+ "lib/_sage_graph.py :: _guard_graph_memory :: raise _memguard.memory_guard(what, need, limit, operation) #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -219,6 +223,11 @@
   "class": "none",
   "owner": "Sage graphs",
   "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _no_dictionary :: except (TypeError, ValueError, LookupError, ArithmeticError, NotImplementedError, AttributeError) as e: #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "an except clause: an entry or label that is no number is told apart, no size is limited"
  },
  "lib/_sage_graph.py :: _normalized :: raise NotImplementedError(\"the normalized Laplacian matrix over %s (%s)\" % (ring, e)) from None #0": {
   "class": "coverage",
@@ -262,6 +271,11 @@
   "class": "none",
   "owner": "Sage graphs",
   "reason": "how far square factors are taken out of a radicand by trial division; a larger factor stays under the root, the value is exact, nothing is refused"
+ },
+ "lib/_sage_graph.py :: _whole_entry :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "an except clause: an entry or label that is no number is told apart, no size is limited"
  },
  "lib/_sage_graph.py :: edge_coloring :: raise NotImplementedError(\"Vizing heuristic\") #0": {
   "class": "coverage",

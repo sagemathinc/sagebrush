@@ -6,7 +6,7 @@ Its expected output is Sagebrush's own; each row's comment has the argument.
   sign, checked against all orientations of small graphs (rows 1 to 15 and 38 to 44: edges of weight `10^400/3` too).
   Sage's solvers raise MIPSolverException for `10^400`, `+Infinity` and `-Infinity`, and round the others.
 - A NaN weight is a ValueError, as a label that is no number is; Sage's solver raises MIPSolverException. A
-  weight_function that returns None with check_weight=False is a TypeError (Sage: AttributeError).
+  weight_function that returns None with check_weight=False is a ValueError (Sage: AttributeError).
 - The orientation is one of least largest load; where there are several it can be another one than Sage's solver finds.
   `solver`, `verbose` and `integrality_tolerance` change nothing (a solver Sage does not know is refused).
 - `distance(..., by_weight=True)` adds exact weights exactly (`5/6`, `sqrt(2) + 1`). A residue such as `Mod(3, 8)` counts

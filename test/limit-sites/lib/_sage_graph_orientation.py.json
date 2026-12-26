@@ -1,0 +1,67 @@
+{
+ "lib/_sage_graph_orientation.py :: _finite_weights :: raise NotImplementedError(\"weights that are too large for our real numbers cannot be compared\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "symbolic weights past the range of our real numbers, like exp(exp(100)), cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _least_load :: orientation algorithms to minimize the maximum outdegree, 2006), so the #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text of a docstring, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _least_outdegree :: one of at most k - 2 (Venkateswaran, Minimizing maximum indegree, Discrete #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text of a docstring, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _sums_as_ints :: raise NotImplementedError(\"weights that are too large or too small for our real numbers cannot be compared\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "symbolic weights past the range of our real numbers, like exp(exp(100)), cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _sums_as_ints :: range of our real numbers, like exp(exp(100)), are a NotImplementedError. #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text of a docstring, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _work_clock :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_orientation.py :: _work_clock :: most, clock = _limits.finalize()[\"graphs.orientation_work\"], _Clock(tick) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_orientation.py :: _work_clock :: session sets graphs.orientation_work (lib/_limits.py; it is unlimited #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_orientation.py :: _work_clock.count :: raise NotImplementedError(\"this weighted orientation takes more than the limit graphs.orientation_work\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ }
+}
