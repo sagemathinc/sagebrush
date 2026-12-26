@@ -48,15 +48,27 @@ async function placeSome(ws: Workspace, vid: string, files: { path: string; mark
       const ev = await fenceCheck(tx, files.map((f) => f.path)), st = tx.objectStore("entries"), t = Date.now();
       const folders = new Set<string>(["/"]), full = new Map<string, number>(), { maxEntries, maxFolderEntries } = ws.limits;
       let total: number | null = null;
+      // (the folders made for a file count too, as they're made)
+      const made = async (folder: string) => {
+        const from = told.length;
+        await ws.folders(tx, folder, told);
+        for (const { path } of told.slice(from)) {
+          if (total !== null) total++;
+          const up = parentOf(path);
+          if (full.has(up)) full.set(up, full.get(up)! + 1);
+        }
+      };
+      const inside = async (folder: string) => ((await req(st.getAllKeys(subtree(folder)))) as string[]).filter((k) => k.indexOf("/", folder === "/" ? 1 : folder.length + 1) === -1).length;
       const room = async (folder: string) => {
         total ??= await ev.count();
         if (++total > maxEntries) throw new WorkspaceError("limit", `a workspace holds at most ${maxEntries} entries`);
         if (!full.has(folder)) {
           let n = folder === "/" ? total : await req(st.count(subtree(folder)));
-          if (n + files.length > maxFolderEntries) n = ((await req(st.getAllKeys(subtree(folder)))) as string[]).filter((k) => k.indexOf("/", folder === "/" ? 1 : folder.length + 1) === -1).length;
+          if (n + files.length > maxFolderEntries) n = await inside(folder);
           full.set(folder, n);
         }
         full.set(folder, full.get(folder)! + 1);
+        if (full.get(folder)! > maxFolderEntries) full.set(folder, 1 + (await inside(folder))); // (counted by the subtree until here)
         if (full.get(folder)! > maxFolderEntries) throw new WorkspaceError("limit", `a folder holds at most ${maxFolderEntries} entries: ${folder} is full`, { folderFull: folder });
       };
       const done: boolean[] = [];
@@ -72,7 +84,7 @@ async function placeSome(ws: Workspace, vid: string, files: { path: string; mark
         }
         if (e) { done.push(false); continue; }
         const folder = parentOf(path);
-        if (!folders.has(folder)) { await ws.folders(tx, folder, told); folders.add(folder); }
+        if (!folders.has(folder)) { await made(folder); folders.add(folder); }
         await ws.lookalike(st, path);
         await room(folder);
         const kind = kindOf(path), id = newIdent(kind);
@@ -145,7 +157,7 @@ export async function letGo(ws: Workspace, vid: string, files: { path: string; s
         const st = tx.objectStore("entries"), done: boolean[] = [];
         for (const { path, sha, mark } of some) {
           const e: Entry | undefined = await req(st.get(path));
-          const is = !!e && e.kind === "file" && !!e.migrated && !!e.fid && e.sha256 === sha && !e.remote && !e.missing && !e.cloud && !e.trashed && !within(path, TRASH) && !(await pinOfCurrent(tx, e.fid, sha));
+          const is = !!e && e.kind === "file" && !!e.migrated && e.blob === undefined && !!e.fid && e.sha256 === sha && !e.remote && !e.missing && !e.cloud && !e.trashed && !within(path, TRASH) && !(await pinOfCurrent(tx, e.fid, sha));
           if (is) {
             const { sha256: _, ...rest } = e, next: Entry = { ...rest, remote: true, cloud: { vid, ...mark, size: e.size ?? 0 } };
             tx.objectStore("fileBytes").delete(e.fid!);
@@ -165,8 +177,10 @@ export async function letGo(ws: Workspace, vid: string, files: { path: string; s
 /** `bytes`, read from the volume for the data file `id` when it had the mark `was`, are its contents here from now on, if it
  *  still has that mark, wherever it is by now, in Trash too. Whether they are. The mark stays, with what they are, until the
  *  sync has them in its record. */
-export async function install(ws: Workspace, id: string, was: Mark, bytes: Uint8Array): Promise<boolean> {
-  const sha256 = await sha256Hex(bytes);
+export async function install(ws: Workspace, id: string, was: Mark, given: Uint8Array): Promise<boolean> {
+  if (given.length > ws.limits.maxFileBytes) throw new WorkspaceError("limit", `a file is at most ${ws.limits.maxFileBytes} bytes`);
+  // (its own copy: what the caller does with the buffer meanwhile isn't the file's)
+  const bytes = given.slice(), sha256 = await sha256Hex(bytes);
   return ws.locked(async () => {
     const next = await inTx(ws.ws, ["entries", "fileBytes", "meta"], "readwrite", async (tx): Promise<Entry | null> => {
       const e = await (await entriesOf(tx)).byIdent(id);

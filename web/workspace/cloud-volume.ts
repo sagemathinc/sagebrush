@@ -174,18 +174,28 @@ const also = (states: States, by: Map<string, Marked>, p: string): States => {
 /** What p may be here as `b` has it. */
 const stateIn = (b: Base | null, p: string): States => [b?.files[p] ?? b?.owed?.[p] ?? null, b?.twins?.includes(p) ? null : []].flat();
 
+/** What an unfinished sync changed the marks for paths of the volume from, and to; null: none. */
+type Moves = Map<string, { was: string | null; now: string | null }>;
 /** `files`, and what the marks say of the paths they stand for: the token of a file whose contents aren't here, or what the
  *  contents fetched since were. (Those are the record's own once it has the path: it is the newer of the two.) `agree`:
- *  whether these are the marks that `base` follows. */
-function withMarks(base: Base | null, marks: Iterable<Marked>): { files: Record<string, string>; by: Map<string, Marked>; agree: boolean } {
-  const files: Record<string, string> = Object.assign(Object.create(null), base?.files), by = trackers(marks), tokens: string[] = [];
+ *  whether these are the marks that `base` follows, or were before this sync changed some of them (`moves`): `early`, then. */
+function withMarks(base: Base | null, marks: Iterable<Marked>, moves: Moves): { files: Record<string, string>; by: Map<string, Marked>; agree: boolean; early: string[] } {
+  const files: Record<string, string> = Object.assign(Object.create(null), base?.files), by = trackers(marks), tokens = new Map<string, string>();
   for (const [at, { mark }] of by) {
     const known = files[at] !== undefined;
-    if (!known || mark.sha === undefined) tokens.push(tokenOf(mark));
+    if (!known || mark.sha === undefined) tokens.set(at, tokenOf(mark));
     if (mark.sha === undefined) files[at] = tokenOf(mark);
     else if (!known) files[at] = mark.sha;
   }
-  return { files, by, agree: sumOf(tokens) === (base?.cloud ?? "") };
+  const follows = () => sumOf(tokens.values()) === (base?.cloud ?? "");
+  let agree = follows();
+  const early: string[] = [];
+  if (!agree && moves.size) {
+    for (const [at, { was, now }] of moves) if ((tokens.get(at) ?? null) === now) { if (was === null) tokens.delete(at); else tokens.set(at, was); }
+    agree = follows();
+    if (agree) early.push(...moves.keys());
+  }
+  return { files, by, agree, early };
 }
 
 /** HEAD, or another tab's base, moved on past this attempt: start it again. */
@@ -770,6 +780,12 @@ export class VolumeSync {
   private last: SyncState = { state: "pulling" };
   private running: Promise<SyncState> | null = null;
   private again = false;
+  /** …since the record was last kept: a sync that begins again (Moved) then still knows its marks for those the record
+   *  follows, and what the person deleted meanwhile for deleted */
+  private moves: Moves = new Map();
+  private moved(at: string, was: string | null, now: string | null) {
+    this.moves.set(at, { was: this.moves.has(at) ? this.moves.get(at)!.was : was, now });
+  }
   private readonly journal: Journal;
   /** the generation of the base this attempt has read or kept last */
   private from = 0;
@@ -875,13 +891,13 @@ export class VolumeSync {
     // (a file listed here without its contents says itself what it is, and what was done to it: not in the record)
     for (const p of new Set([...Object.keys(baseFiles), ...(base ? this.journal.states(base).keys() : [])])) {
       const sha = local.get(p);
-      if (p in (base!.owed ?? {}) || (sha !== undefined && wiped.get(p) === sha)) continue;
+      if (p in (base?.owed ?? {}) || (sha !== undefined && wiped.get(p) === sha)) continue;
       const agreed: string | undefined = baseFiles[p];
-      if (isToken(agreed) || isToken(sha)) continue;
+      if (!base || isToken(agreed) || isToken(sha)) continue;
       if (sha !== undefined) { const was = known(p).includes(sha) ? sha : agreed; if (was !== undefined) files[p] = was; }
       else if (agreed === undefined) continue;
       else if (skipped.has(p)) files[p] = agreed;
-      else if (missing.includes(p) && (base!.removed?.includes(p) || !(await this.files.foreign?.(p)))) { files[p] = agreed; removed.push(p); }
+      else if (missing.includes(p) && (base.removed?.includes(p) || !(await this.files.foreign?.(p)))) { files[p] = agreed; removed.push(p); }
     }
     const owed = Object.fromEntries(Object.entries(base?.owed ?? {}).filter(([p]) => local.has(p)));
     const seen = seenIn(base);
@@ -944,9 +960,10 @@ export class VolumeSync {
       base = this.loadBase();
       if (this.store.get(this.baseKey()) === at) break;
     }
-    const did = this.journal.states(base), { files: baseFiles, by, agree } = withMarks(base, marks);
+    const did = this.journal.states(base), { files: baseFiles, by, agree } = withMarks(base, marks, this.moves);
     const known = (p: string): States => also(did.get(p) ?? stateIn(base && { ...base, files: baseFiles }, p), by, p);
-    const missing = Object.keys(baseFiles).filter((p) => {
+    // (a list and a record that don't belong together say of nothing that it was removed: see attempt)
+    const missing = !agree ? [] : Object.keys(baseFiles).filter((p) => {
       if (local.has(p) || skipped.has(p) || apart.has(p) || known(p).includes(null) || p in (base?.unread ?? {})) return false;
       return !this.files.unsynced?.(p) && ![...others].some((q) => q === p || inWay(q, p, this.files.lookalikes === true) !== null);
     });
@@ -990,6 +1007,7 @@ export class VolumeSync {
     for (const [p, sha] of Object.entries(kept?.unread ?? {})) if (!this.knew.has(p) && !(p in (b.unread ?? {})) && p in b.files && b.files[p] === kept!.files[p]) (b.unread ??= Object.create(null) as Record<string, string>)[p] = sha;
     const text = JSON.stringify(asKept(b));
     this.journal.making(() => this.store.set(this.baseKey(), text));
+    this.moves.clear();
     this.from = b.generation;
     then(b);
   }
@@ -1087,7 +1105,7 @@ export class VolumeSync {
     const landed = head.snapshot !== (base?.snapshot ?? null) && headSnap ? await this.landed(headSnap, base?.snapshot ?? null) : null;
     if (landed) {
       // (marks that aren't those the base follows say nothing sure of the volume: it is listed again)
-      const were = await this.marks(), marked = withMarks(base, were), files: Record<string, string> = marked.agree ? marked.files : Object.assign(Object.create(null), base?.files);
+      const were = await this.marks(), marked = withMarks(base, were, this.moves), files: Record<string, string> = marked.agree ? marked.files : Object.assign(Object.create(null), base?.files);
       for (const [p, sha] of Object.entries(landed.sent.files)) {
         if (sha === null) delete files[p];
         else files[p] = isToken(sha) ? tokenOf({ at: p, v: landed.sent.snapshot }) : sha;
@@ -1110,7 +1128,7 @@ export class VolumeSync {
     const marks: Marked[] = [];
     const local = await this.files.list(skipped, others, apart, marks);
     // (what this device last agreed on: its record, and what the files listed here without their contents say themselves)
-    const recorded: Record<string, string> = base?.files ?? Object.create(null), { files: baseFiles, by, agree } = withMarks(base, marks);
+    const recorded: Record<string, string> = base?.files ?? Object.create(null), { files: baseFiles, by, agree, early } = withMarks(base, marks, this.moves);
     const owed: Record<string, string | string[]> = Object.assign(Object.create(null), base?.owed);
     // (what p may have here without the person having changed it)
     const known = (p: string): States => also(journal.did.get(p) ?? [baseFiles[p] ?? owed[p] ?? null].flat(), by, p);
@@ -1164,8 +1182,11 @@ export class VolumeSync {
       if (p in baseFiles && local.get(p) !== baseFiles[p]) redo.set(p, null);
     }
 
-    // (our changes since the base: written, made or removed)
-    const ours = new Map<string, string | null>();
+    // (our changes since the base: written, made or removed.
+    //  Where the marks aren't those the record follows, an entry was lost, or the list or the record is an older one again: a
+    //  file missing here then may be one that was let go of, or put back since. It is listed again, never taken for deleted;
+    //  so one that was deleted before is back too, to be deleted once more)
+    const ours = new Map<string, string | null>(), missed = new Set<string>();
     for (const [p, sha] of local) if (!known(p).includes(sha)) ours.set(p, sha);
     // (a file missing here because something that isn't synced has its name wasn't deleted: it stays on the volume)
     const agreed: Record<string, string> = Object.assign(Object.create(null), baseFiles);
@@ -1176,11 +1197,13 @@ export class VolumeSync {
         delete agreed[p];
         twins.delete(p);
       } else if (twins.has(p)) redo.set(p, null);
-      else ours.set(p, null);
+      else if (agree || !headSnap) ours.set(p, null);
+      else missed.add(p);
     }
     // (an older version removed here of a file whose newer one was never shown here: that one stays in the volume)
     const unread: Record<string, string> = Object.assign(Object.create(null), base?.unread);
     for (const [p, sha] of [...ours]) if (sha === null && p in unread) { ours.delete(p); delete agreed[p]; }
+    for (const p of [...missed]) if (p in unread) { missed.delete(p); delete agreed[p]; }
     // (what someone else than the volume's account did here isn't its change: `redo`, the volume's own written back, as
     //  if it had changed there; what they wrote over it first moved aside, below)
     const removed = new Set(base?.removed);
@@ -1203,12 +1226,17 @@ export class VolumeSync {
     for (const p of apart) if (p in baseFiles && !redo.has(p) && (await this.files.sha(p)) !== baseFiles[p]) redo.set(p, null);
     const baseNow = (generation: number, snapshot: string | null, time = headSnap?.time_ms): Base => ({ generation, snapshot, ...(time === undefined ? {} : { time }), files: agreed, owed, away: [...away], ...(Object.keys(unread).length ? { unread } : {}), ...(twins.size ? { twins: [...twins] } : {}), ...(removed.size ? { removed: [...removed].filter((p) => p in agreed && ours.get(p) === null) } : {}) });
 
-    const remove = (p: string, sha: string) => journal.change(p, known(p), null, () => this.files.remove(p, sha), (r) => r);
+    const takeAway = async (p: string, sha: string) => {
+      const went = await this.files.remove(p, sha);
+      if (went && isToken(sha)) this.moved(ofToken(sha).at, sha, null);
+      return went;
+    };
+    const remove = (p: string, sha: string) => journal.change(p, known(p), null, () => takeAway(p, sha), (r) => r);
 
     // (a file removed there, to Trash here: only the bytes listed. An edit made since stays, and is pushed again as any
     // other)
     const trash = async (p: string) => {
-      if (await this.files.remove(p, local.get(p)!)) return true;
+      if (await takeAway(p, local.get(p)!)) return true;
       const now = await this.files.sha(p);
       if (now !== null) ours.set(p, now);
       return false;
@@ -1283,28 +1311,28 @@ export class VolumeSync {
     const free = [...away].filter((p) => !long.has(p) && !this.files.unsynced?.(p) && !isTaken(p) && ![...skipped].some((q) => stands(q, p)));
     const retry = this.retried ? [] : Object.keys(unread);
     const drop: string[] = [];
-    if (headSnap && (base?.snapshot !== head.snapshot || free.length > 0 || undone.length > 0 || redo.size > 0 || retry.length > 0 || !agree)) {
+    if (headSnap && (base?.snapshot !== head.snapshot || free.length > 0 || undone.length > 0 || redo.size > 0 || retry.length > 0 || early.length > 0 || !agree)) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       let diff = base?.snapshot === head.snapshot ? [] : await repo.diff(baseSnap, headSnap, this.fetch);
       const told = new Set(diff.map((d) => d.path));
       const tell = (p: string, kind: "changed" | "removed") => { if (!told.has(p)) { told.add(p); diff.push({ path: p, kind }); } };
       // (a record that follows no snapshot (`forget`): what the volume has is all in the diff, so a file that isn't is gone)
       if (!base?.snapshot) for (const p of Object.keys(baseFiles)) tell(p, "removed");
-      // (an entry of a file that isn't here in contents was lost, or is older than the record: the volume listed whole. What
-      //  the record itself has needs no second look. No entry of it is a removal: such a file is listed here again)
+      // (the list and the record don't belong together: the volume listed whole. What the record itself has, and is here, needs
+      //  no second look; whatever is missing here is listed again)
       const nodes = new Map(diff.map((d) => [d.path, d.node]));
       if (!agree) {
-        // (deleted or moved here as the volume still has it: that stands, whatever it was when the record was made)
-        const all = new Set<string>(), still = await this.untouched(by, headSnap);
-        diff = diff.filter((d) => !still.has(d.path));
+        const all = new Set<string>();
         for (const d of await repo.diff(null, headSnap, this.fetch)) {
           if (d.kind === "removed") continue;
           all.add(d.path);
           nodes.set(d.path, d.node);
-          if (!(d.path in recorded) && !away.has(d.path) && !(d.path in unread) && !still.has(d.path)) tell(d.path, "changed");
+          if (!(d.path in recorded) && !away.has(d.path) && !(d.path in unread)) tell(d.path, "changed");
         }
-        for (const p of by.keys()) if (!still.has(p)) tell(p, all.has(p) ? "changed" : "removed");
+        for (const p of [...by.keys(), ...missed]) tell(p, all.has(p) ? "changed" : "removed");
       }
+      // (listed by an unfinished pull, of a snapshot that the record knows nothing of)
+      for (const p of early) tell(p, (await this.node(headSnap, p)) ? "changed" : "removed");
       // (what an unfinished pull did, and HEAD has since undone: to be undone here too)
       for (const p of [...undone, ...redo.keys()]) tell(p, p in baseFiles || away.has(p) || p in unread ? "changed" : "removed");
       for (const p of [...free, ...retry]) tell(p, "changed");
@@ -1382,7 +1410,7 @@ export class VolumeSync {
       const leaves = (p: string) => !local.has(p) && !skipped.has(p) && ours.get(p) !== null && stuck(p);
       // (not changed there since: whatever changed here stands. Where it isn't sure what the sync itself left here, that is
       // what the person surely changed)
-      const unchanged = (p: string, sha: string) => !redo.has(p) && !(p in owed) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p)));
+      const unchanged = (p: string, sha: string) => !redo.has(p) && !missed.has(p) && !(p in owed) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p)));
       // (the next few files' bytes, checked, and what they're about to be here written down at once. One that can't be read
       // is an error only at its turn, those before it written)
       const ahead = new Map<string, { bytes: Bytes; sha: string }>(), ready = new Map<string, Bytes>();
@@ -1507,6 +1535,7 @@ export class VolumeSync {
           }
           if (mark) {
             if (!(await this.files.place!([{ path: p, mark, now }]))[0]) { if (now === null) await again(); continue; }
+            this.moved(p, now, sha);
             by.set(p, { id: "", path: p, trashed: false, mark: { vid: this.vid, ...mark } });
             break;
           }
@@ -1564,13 +1593,20 @@ export class VolumeSync {
     try {
       const keep = () => this.saveBase(baseNow(head.generation, head.snapshot), (b) => journal.moved(b, false, same));
       const were = new Map(due.map((p) => [p, known(p)]));
-      await this.outdated(drop.length ? null : marks, agreed);
+      // (looked at anew if the volume has taken any of them away: it may have been moved or deleted here since)
+      // (…and one put back from Trash since is none of the volume's any more)
+      await this.outdated(marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop));
       keep();
       await this.settled(marks);
       const back = new Set<string>();
-      for (const p of drop) if (!(await this.files.remove(p, local.get(p)!))) back.add(p);
-      // (deleted here meanwhile, and perhaps put back: from now on it's one of the person's own, that the volume has no more)
-      if (back.size) await this.outdated(null, agreed, back);
+      for (const p of drop) if (!(await takeAway(p, local.get(p)!))) back.add(p);
+      if (back.size) {
+        // (its contents came in meanwhile: they are what the volume had, and go to Trash as any other's)
+        for (const { path, trashed, mark: m } of await this.marks()) if (!trashed && path === m.at && back.has(path) && m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)) await this.files.remove(path, m.sha);
+        // (deleted here meanwhile, and perhaps put back, or written since: from now on it's one of the person's own, that the
+        //  volume has no more)
+        await this.outdated(null, agreed, back);
+      }
       journal.expect(due.map((p) => ({ p, from: were.get(p)!, next: null })));
       for (const p of due) {
         const gone = await trash(p).catch((e) => { throw new Failed(e); });
@@ -1713,6 +1749,15 @@ export class VolumeSync {
         }
       }
     }
+    // (a file moved here since this sync looked: its old path goes with it, so the next one sends both. By itself it would
+    //  be a copy, and nothing here would stand for the old path any more)
+    for (let i = changes.length - 1; i >= 0; i--) {
+      const { path: p, from, of } = changes[i];
+      if (from === undefined || of !== undefined || pushed[from] === null || (await this.files.sha(from)) !== null) continue;
+      changes.splice(i, 1);
+      delete pushed[p];
+      this.again = true;
+    }
     if (changes.length === 0) {
       await standing();
       return settled(idle(head.generation, head.snapshot));
@@ -1780,29 +1825,21 @@ export class VolumeSync {
     for (const was of marks) if (!done.has(was) && !was.mark.out && was.mark.v !== sent.snapshot && was.mark.at in sent.files) changes.push({ was, mark: was.mark.sha === undefined ? { ...was.mark, out: true } : null });
     return changes;
   }
-  /** Of the files deleted or moved here, by their marks: those the volume still has as their marks say. */
-  private async untouched(by: Map<string, Marked>, head: Snapshot): Promise<Set<string>> {
-    const at = new Map<string, string[]>(), out = new Set<string>();
-    for (const [p, m] of by) if (m.trashed || m.path !== p) at.set(m.mark.v, [...(at.get(m.mark.v) ?? []), p]);
-    for (const [v, paths] of at) {
-      const then = await this.repo!.snapshot(v, this.fetch).catch((e) => { if (e instanceof CoreError && e.kind === "MissingBlob") return null; throw e; });
-      if (!then) continue; // (no longer kept: they may be others by now)
-      const changed = new Set((await this.repo!.diff(then, head, this.fetch)).map((d) => d.path));
-      for (const p of paths) if (!changed.has(p)) out.add(p);
-    }
-    return out;
-  }
   /** What the volume has at a mark's path isn't what the mark says any more: it stands for that path no longer. (`of`: only
-   *  those of these paths, and one that is there too.) */
-  private async outdated(marks: Marked[] | null, agreed: Record<string, string>, of?: Set<string>) {
+   *  those of these paths, and one that is there too. `drop`: one at its path that isn't among these, and that the volume
+   *  has no more, is a file of the person's own.) */
+  private async outdated(marks: Marked[] | null, agreed: Record<string, string>, of?: Set<string>, drop?: Set<string>) {
     for (let tries = 0; tries < FILE_TRIES && this.files.mark; tries++) {
       const changes: { was: Marked; mark: Mark | null }[] = [];
       for (const was of marks ?? (await this.marks())) {
-        const { path, trashed, mark: m } = was, away = trashed || path !== m.at;
+        const { path, trashed, mark: m } = was, away = trashed || path !== m.at || (!!drop && !(m.at in agreed) && !drop.has(m.at));
         if (m.out || (of ? !of.has(m.at) : !away)) continue;
-        if (agreed[m.at] !== tokenOf(m) && (m.sha === undefined || (away && agreed[m.at] !== m.sha))) changes.push({ was, mark: m.sha === undefined ? { ...m, out: true } : null });
+        if (agreed[m.at] !== tokenOf(m) && (m.sha === undefined || ((away || of) && agreed[m.at] !== m.sha))) changes.push({ was, mark: m.sha === undefined ? { ...m, out: true } : null });
       }
-      if (changes.length === 0 || !(await this.files.mark(changes)).includes(false)) return;
+      if (changes.length === 0) return;
+      const done = await this.files.mark(changes);
+      for (const [i, { was }] of changes.entries()) if (done[i]) this.moved(was.mark.at, tokenOf(was.mark), null);
+      if (!done.includes(false)) return;
       marks = null; // (fetched, or moved, in between)
     }
   }

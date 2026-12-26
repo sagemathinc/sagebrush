@@ -7,8 +7,8 @@ const enc = new TextEncoder(), dec = new TextDecoder(), VID = "a".repeat(26);
 let opened = 0;
 
 /** A real workspace, as marks-model.mjs uses one (memWorkspace). */
-async function make() {
-  const n = ++opened, ws = await M.Workspace.open({ name: "marks-" + n, mainName: "marks-main-" + n }), C = await ws.cloudFiles();
+async function make(limits) {
+  const n = ++opened, ws = await M.Workspace.open({ name: "marks-" + n, mainName: "marks-main-" + n, ...(limits ? { limits: { ...(await M.Workspace.open({ name: "marks-limits", mainName: "marks-main-limits" })).limits, ...limits } } : {}) }), C = await ws.cloudFiles();
   const list = () => ws.list("/", { recursive: true, trash: true });
   const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction("entries", "readwrite"); f(tx.objectStore("entries")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
   const all = async () => Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
@@ -48,9 +48,9 @@ export async function rules() {
   ok(x?.remote && x.cloud.vid === VID && x.size === 3 && n?.kind === "notebook" && n.remote && n.ref, "each is an entry that says so, a notebook one of a notebook");
   ok((await ws.list("/d", { recursive: true })).length === 2 && !(await ws.list("/", { recursive: true })).some((e) => e.missing), "they are listed like any other, and nothing is said to be missing");
   for (const [what, f] of Object.entries({
-    "read": () => ws.read("/d/e/x.txt"), "a read of its bytes": () => ws.readBytes("/d/e/x.txt", 100), "a notebook's read": () => ws.read("/n.ipynb"),
+    "read": () => ws.read("/d/e/x.txt"), "a read of its bytes": () => ws.readUpTo("/d/e/x.txt", 100), "a notebook's read": () => ws.read("/n.ipynb"),
     "written": () => ws.write("/d/e/x.txt", enc.encode("new")), "a notebook's write": () => ws.write("/n.ipynb", { cells: [] }), "duplicated": () => ws.duplicate("/d/e/x.txt"),
-  })) { if (what === "a read of its bytes" && !ws.readBytes) continue; ok((await code(f())) === "missing", `${what}: refused, for it isn't on this device`); }
+  })) { ok((await code(f())) === "missing", `${what}: refused, for it isn't on this device`); }
   ok((await ws.contents(await ws.stat("/d/e/x.txt"))) === undefined && (await ws.stat("/d/e/x.txt")).remote, "…and it is as it was");
   ok((await code(ws.create("/d/e/x.txt", { content: enc.encode("mine") }))) === "exists", "nothing is made over it");
   ok(String(await C.place(ws, VID, [{ path: "/d/e/x.txt", mark: { ...mark("d/e/x.txt"), v: "2".repeat(64) }, now: null }])) === "false", "listed where something is that the caller didn't see: no");
@@ -89,6 +89,25 @@ export async function rules() {
   const g = await ws.stat("/f/e/x.txt");
   ok(g.remote && g.cloud.at === "f/e/x.txt" && g.size === 6 && g.sha256 === undefined, "the file stays listed, with its size");
   ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }, { path: "/n.ipynb", sha: s, mark: mark("n.ipynb") }])) === "false,false", "one that isn't here can't be");
+
+  // the workspace's own limits: the folders made on the way count, in one go as one by one
+  const all = async (w) => (await w.list("/", { recursive: true })).map((e) => e.path).sort().join();
+  for (const [limits, paths, there] of [[{ maxEntries: 2 }, ["a", "d/b"], ""], [{ maxEntries: 3 }, ["a", "d/b"], "/a,/d,/d/b"], [{ maxFolderEntries: 2 }, ["a", "d/b", "c"], ""], [{ maxFolderEntries: 3 }, ["a", "d/b", "c"], "/a,/c,/d,/d/b"], [{ maxFolderEntries: 3 }, ["d/e/a", "d/e/b", "d/e/c", "d/x", "d/y"], "/d,/d/e,/d/e/a,/d/e/b,/d/e/c,/d/x,/d/y"]]) {
+    const w = await make(limits), did = await code(w.C.place(w.real, VID, paths.map((p) => ({ path: "/" + p, mark: mark(p), now: null }))));
+    ok(did === (there ? "done" : "limit") && (await all(w.real)) === there, `${JSON.stringify(limits)}, ${paths} listed in one go: ${there ? "there is room" : "refused, as one more file would be"} (${did}: ${await all(w.real)})`);
+  }
+  // …and that of a file's size; what the caller does with its buffer meanwhile isn't the file's
+  {
+    const w = await make({ maxFileBytes: 3 });
+    await w.C.place(w.real, VID, ["big", "y"].map((p) => ({ path: "/" + p, mark: mark(p), now: null })));
+    const put = async (p, b) => { const e = await w.real.stat("/" + p); return w.C.install(w.real, e.ident, e.cloud, b); };
+    ok((await code(put("big", enc.encode("four")))) === "limit" && (await w.real.stat("/big")).remote, "contents larger than a file may be aren't put in");
+    const b = enc.encode("abc"), going = put("y", b);
+    b.set(enc.encode("def"));
+    await going;
+    const y = await w.real.read("/y"), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(dec.decode(y.content))))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    ok(y.entry.sha256 === hash && y.entry.cloud.sha === hash, "a buffer used again as its contents are put in: what is there has the SHA-256 that is said of it");
+  }
 
   // off the list
   ok(String(await C.unlist(ws, VID, [{ path: "/f/e/x.txt", now: "@no" }, { path: "/mine.txt", now: M.tokenOf(g.cloud) }])) === "false,false", "only one that isn't here goes off the list, with the mark the caller saw");

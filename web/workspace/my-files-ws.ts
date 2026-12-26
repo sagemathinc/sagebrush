@@ -237,10 +237,9 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       here();
       // (contents fetched for a file that was listed here are the account's, as those a pull writes are: said before the
       //  mark that says so goes)
-      for (const { was, mark } of changes) if (!mark) {
-        const e = await ws.stat(was.trashed ? was.path : at(was.path));
-        if (e && identOf(e) === was.id && !e.remote) await o.adopt?.(e);
-      }
+      // (by its identity: it may have been moved since it was listed)
+      const took = new Set(changes.filter((c) => !c.mark && c.was.mark.sha !== undefined).map((c) => c.was.id));
+      if (took.size && o.adopt) for (const e of await ws.list("/", { recursive: true, trash: true })) if (took.has(identOf(e)) && !e.remote) await o.adopt(e);
       return (await ws.cloudFiles()).mark(ws, changes);
     },
     async sha(rel) {

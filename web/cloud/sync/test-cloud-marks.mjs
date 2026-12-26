@@ -36,17 +36,26 @@ if (!process.argv.includes("--plant")) {
 }
 // (each fault, and a seed near which it is found: the cases, then rounds from there on until it is)
 const PLANTS = [
-  ["the marks aren't compared with the record's sum", 'agree: sumOf(tokens) === (base?.cloud ?? "")', "agree: true", 1],
+  ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
+  ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
+  ["one put back from Trash is still taken for the volume's", "|| !!drop && !(m.at in agreed) && !drop.has(m.at)", "", 948339],
+  ["what is missing where the list and the record don't belong together is taken for deleted", "if (agree || !headSnap)", "if (true)", 1],
+  ["…or is left missing", "!redo.has(p) && !missed.has(p) && ", "!redo.has(p) && ", 1],
+  ["what was fetched here is the account's only at the path it was listed at", "took.has(identOf(e))", "changes.some((c) => c.was.id === identOf(e) && at(c.was.path) === e.path)", 1],
+  ["a copy with marks and no record can't be let go of", "if (p in (base?.owed", "if (p in (base.owed", 1],
   ["the marks aren't changed once a commit is made", "if (marks.length || by.size)", "if (false)", 1],
   ["…or once one is found to have landed", "await this.stamp(landed.sent, were);", "", 1],
   ["…or are changed again by a commit already told", " && was.mark.v !== sent.snapshot", "", 1],
-  ["a mark goes on standing for what the volume has changed", "await this.outdated(drop.length ? null : marks, agreed);", "", 1],
+  ["a mark goes on standing for what the volume has changed", "await this.outdated(marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop));", "", 1],
+  ["…or for one it took away, moved here since the sync looked", "marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks", "marks", 1],
   ["…or for what was deleted here as the volume let go of it", "if (back.size)", "if (false)", 1],
+  ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
+  ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
   ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 3173],
   ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
+  ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    const gone", "const gone", 1],
-  ["…with the journal still knowing them", "this.journal.leave(base, sure.map(([p]) => p));", "", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
