@@ -1,0 +1,67 @@
+{
+ "engine/algo-kmeans/tests/fixed.rs ::  :: const EXACT: Options = Options { algorithm: Algorithm::Lloyd, max_iter: 300, tol: 0.0, center_columns: false, stop_on_equal_labels: false }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: constants_and_messages :: (Error::WeightRange, \"500\"), (Error::BadOption, \"max_iter\"), (Error::BadDraw, \"[0, 1)\"), (Error::TooLarge, \"size limit\"), (Error::OutOfMemory, \"memory\"), (Error::Cancelled, \"cancelled\"), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: constants_and_messages :: assert_eq!((MAX_ROWS, MAX_COLUMNS, MAX_TABLE), (1 << 31, 1 << 31, usize::MAX / 8)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: cycle_by_rounding :: assert_eq!((a.stop, b.stop, a.iterations, b.iterations), (Stop::MaxIter, Stop::MaxIter, 300, 301)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: cycle_by_rounding :: assert_ne!(run(300, tol, true).stop, Stop::MaxIter); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: cycle_by_rounding :: let run = |max_iter, tol, center_columns| kmeans(&dense(&x, 1), Some(&w), &x[..2], 2, &Options { max_iter, tol, center_columns, ..EXACT }, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: empty_clusters :: all_ways(&SMALL, 3, Some(&WEIGHT), &init, Options { max_iter: 1, ..EXACT }, &want); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: empty_clusters :: let want = Want { labels: &[0, 0, 0, 0, 0, 0, 0, 2, 1, 2, 0, 0], inertia: 110.71619651342696, centers: &c, iterations: 1, stop: Stop::MaxIter }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: max_iter :: all_ways(&SMALL, 3, None, &SMALL[..9], once, &Want { inertia: 154.26697530864197, centers: &c, iterations: 1, stop: Stop::MaxIter, ..PLAIN }); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: max_iter :: all_ways(&SMALL, 3, Some(&WEIGHT), &SMALL[..9], Options { max_iter: 2, ..EXACT }, &Want { iterations: 2, stop: Stop::MaxIter, ..WEIGHTED }); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: max_iter :: all_ways(&SMALL, 3, Some(&WEIGHT), &SMALL[..9], once, &Want { inertia: 272.41433874162783, centers: &c, iterations: 1, stop: Stop::MaxIter, ..WEIGHTED }); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: max_iter :: fn max_iter() { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/fixed.rs :: max_iter :: let once = Options { max_iter: 1, ..EXACT }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

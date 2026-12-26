@@ -33,6 +33,9 @@ export type Host = {
   body: string; // (a static host's content key: redrawn only when the artifact's body changes)
   copy: () => string;
   nb?: NotebookHost;
+  /** A whiteboard's code: whether it runs, or has ("": it hasn't), and a Stop; `tab`: the frame's own answer to other
+   *  tabs is by this (web/shell/presence.ts). */
+  code?: () => { state: "" | "running" | "idle"; stop: () => void; tab?: string } | null;
   running: boolean;
   /** Changed by the agent while another tab was shown: its tab says so until it is shown. */
   changed?: boolean;
@@ -258,6 +261,15 @@ export function letFilesGo(over: Promise<void>): Leaving {
     for (const f of hooks.notebooks) f();
   });
   return { files: open.map((x) => x.path), left };
+}
+
+/** A file whose view had nothing to show, drawn anew. */
+export function mountAnew(h: Host) {
+  h.dispose?.();
+  hosts.delete(h.key);
+  h.el.remove();
+  setHeadKey("");
+  renderArtifacts();
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */

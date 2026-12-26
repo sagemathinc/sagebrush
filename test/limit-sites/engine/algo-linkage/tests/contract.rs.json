@@ -1,0 +1,57 @@
+{
+ "engine/algo-linkage/tests/contract.rs :: errors :: assert!((correlation(&[0.0, 5e-324], &[f64::MAX, -f64::MAX]).unwrap() + 1.0).abs() < 1e-15); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: errors :: assert_eq!(link(MAX_LEAVES + 1, &[], m), Err(TooMany)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: errors :: assert_eq!(link(MAX_LEAVES, &[], m), Err(BadShape)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: errors :: assert_eq!(link(usize::MAX, &[], m), Err(TooMany)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: errors :: assert_eq!(linkage_points(1, &[f64::MAX, -f64::MAX], m, &mut go()), Err(TooLarge)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: scales :: assert!(t.rows().iter().all(|r| r[2] == f64::MAX), \"{m:?}\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: scales :: assert_eq!(t.inconsistent(4, Formula::Centered, &mut go()).unwrap()[3], [f64::MAX, 0.0, 4.0, 0.0]); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: scales :: assert_eq!(t.optimal_order(&d, &mut go()).unwrap().1, f64::MAX); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: scales :: let d = [f64::MAX, tiny, 3.0 * tiny]; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: scales :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/contract.rs :: scales :: let t = link(5, &[f64::MAX; 10], m).unwrap(); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

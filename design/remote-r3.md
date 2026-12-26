@@ -1,5 +1,7 @@
 # Remote r3: the native app's backend, headless on your computer
 
+*Superseded (Dec 24 2026): `sagebrush remote` is gone, and a person's own computers are agent hosts now (host/README.md). This note is kept as a record of the design; build nothing from it.*
+
 The approved design (r3.3, reviewed for security, limits and sync), kept here as the reference the implementation steps name. One wording correction since its review: the example of a refused cloud-save replace (Save to cloud, Quota). Examples name the connected computer "mybox".
 
 Status: frozen (r3.3). It supersedes r3.2 (8c446b72) and answers its reviews, marked **(r3.3)**:

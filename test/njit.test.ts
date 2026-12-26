@@ -627,7 +627,8 @@ for f in (made, twin, kept, glob, inner, python):
         found = r[0] in r[1:] if f is twin else s[1] in [nan] if f in (kept, glob) else s[1] in [plain] if f is python else True
         print(f.__name__, on, now[0] - was[0], now[2] - was[2], found if on or f is python else "-")
 `), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 0 2 True", "kept False 2 0 -", "kept True 0 2 True",
-    "glob False 2 0 -", "glob True 0 0 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 0 0 True"]);
+    "glob False 2 0 -", "glob True 0 0 True", "inner False 2 0 -", "inner True 1 1 True", // (with a marker a number is a new one, as numba's: not the NaN object `plain`)
+    "python False 2 0 False", "python True 0 0 True"]);
 });
 
 test("a helper's tuple, a repeated element and a NumPy cast: nothing of one call or round stays for the next", () => {
@@ -1444,15 +1445,15 @@ test("a function defined again on the line of an earlier one runs its own code, 
   const runs = await Promise.all([[], ["--sage"]].flatMap(sage => modes.map(m => run([...sage, file, m]))));
   const answers = (r: string[][]) => r.map(l => l.slice(0, -1).join("|"));
   const want = answers(runs[0]);
-  assert.equal(want.length, 41);
+  assert.equal(want.length, 43);
   // (the numbers go up from case to case, and every call of a case gives the one number)
-  assert.ok(want.includes("if|2.0") && want.includes("else|3.0") && want.includes("three in one cell|27.0") && want.includes("exec with its own locals|28.0|1.0") &&
+  assert.ok(want.includes("if|2.0") && want.includes("else|3.0") && want.includes("three in one cell|27.0") && want.includes("exec with its own locals|28.0|1.0") && want.includes("globals of a dict subclass|n|7.0|1.0") &&
     want.includes("a caller with an earlier one in its locals|30.0|1.0") && want.includes("compile's optimize|0|31.0|4.0") && want.includes("compile's optimize|2|31.0|1.0"), want.join("\n"));
   for (const r of runs) assert.deepEqual(answers(r), want);
   const plain = (r: string[][]) => r.filter(l => l.at(-1) !== "True").map(l => l[0]);
   assert.equal(plain(runs[0]).length, want.length);
   // what is left to the interpreter: functions that are not a script's own, and one whose source is not under its name
-  const left = ["in a function", "global in a function", "in a class", "a second decorator inside", "functools.wraps", "renamed"];
+  const left = ["in a function", "global in a function", "in a class", "a second decorator inside", "functools.wraps", "renamed", "globals of a dict subclass", "globals of a dict subclass"];
   for (const r of [runs[1], runs[4]]) assert.deepEqual(plain(r), left);
   for (const r of [runs[2], runs[5]]) assert.ok(!plain(r).some(n => ["if", "else", "try", "for", "a module loaded again"].includes(n)), plain(r).join(", "));
 });
@@ -1473,5 +1474,7 @@ at the left
     const m = C.execModule("import _njit", `<source${sage}>`, `source${sage}`);
     R.loader.exec(`if True:\n    @_njit.dispatcher\n${def}\n    # not part of it\n    y = 1\n`, m, "exec", "<cell>", { sage });
     assert.equal(sourceOf(jitOf(m.total)!), def);
+    R.loader.exec("@_njit.dispatcher\ndef total(a):\n    x = 1\r    return x\ny = 2\n", m, "exec", "<cell>", { sage });
+    assert.equal(sourceOf(jitOf(m.total)!), "def total(a):\n    x = 1\n    return x");
   }
 });

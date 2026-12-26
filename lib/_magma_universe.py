@@ -56,12 +56,21 @@ def token(x):
         return ("FF", x.parent())
     if isinstance(x, (_MFFPoly, _MCoeffPoly)):
         return None
+    if isinstance(x, _m._FFLIN):
+        return ("Lin",)  # (a matrix or a vector over a finite field: lib/_magma_matalg.py knows what it meets)
     if isinstance(x, MReal):
         return ("R", x.prec)
     d = _desc(x)
     if d is not None and d[0] == "NF":
         return d + (_m._cyc_elt(x),)
     return d if d is not None and d[0] in ("Z", "Q", "ZX", "QX", "NF", "Str", "Bool") else None
+
+
+def modelled(ws):
+    """Whether unify knows what the parents of the elements ws have in common: each one's is modelled, or one is a
+    matrix or a vector over a finite field."""
+    toks = [w is not None and token(w) for w in ws]
+    return False not in toks and (None not in toks or ("Lin",) in toks)
 
 
 def _wider(t, u):
@@ -279,6 +288,8 @@ def unify(items):
     known = [t for t in toks if t is not False]
     if not known:
         return items
+    if ("Lin",) in known:
+        return _m._matalg().ff_unify(items, NoUniverse)
     if None in known:
         # (a record, a map or a matrix: with a string, a boolean, a tuple, a sequence or a structure it has no
         # universe; other mixtures are left as they were)
@@ -423,6 +434,10 @@ def psig(x):
         return (t, u) if len(x) and x.universe is None and (u is _ZZ or u is _QQ) else None
     if isinstance(x, (_sp.Polynomial, _NFElt)) or _is_ff(x):
         return (t, id(x.parent()))
+    if isinstance(x, _m._MFFMat):
+        return (t, id(x.F), x.nrows(), x.ncols(), x.mod)
+    if isinstance(x, _m._MFFVec):
+        return (t, id(x.F), len(x.v))
     if t is _MResElt:
         return (t, x.R.m)
     return (t, id(x.F)) if t is _MFunRatElt else t
@@ -520,9 +535,10 @@ def cat(a, b, pos):
         # (one set as the universe of both; {0, 1} equals GF(2)'s elements, and is not their universe)
         return MSeq(list(a) + list(b), us[0])
     ws = [witness(s) for s in (a, b) if not _blank(s)]
-    if not ws or any(w is None or token(w) is None for w in ws) or len({_eq_kind(w) for w in ws}) == 2 and all(
+    if not ws or not modelled(ws) or len({_eq_kind(w) for w in ws}) == 2 and all(
             isinstance(w, MSet) for w in ws):
         return None  # (sets with multisets: _cat's own rule)
+    r = None
     if not one_parent(ws):
         # (the fields of each slot first: [[a]] cat [[b^5]] is over the larger)
         r = _ff_norm([a, b] + ws, "a concatenation", "'cat'", pos, "Incompatible sequences")
@@ -534,7 +550,7 @@ def cat(a, b, pos):
         new = unify(old)
     except NoUniverse:
         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
-    if new is old and not one_parent(old):
+    if new is old and r is None and not one_parent(old):
         return None
     w = new.pop()
     if len(ws) == 2:
@@ -567,9 +583,10 @@ def equal(kind, a, b, op, pos):
     """a eq b, two sequences, sets or multisets, in the universe theirs meet in: {6} eq {GF(5)!1}, {F!1} eq {1}; Magma's
     error when there is none.  None when they are of one universe already, or one's is not modelled."""
     ws = [witness(s) for s in (a, b)]
-    if any(w is None or token(w) is None for w in ws) or one_parent(ws) or _is_ff(ws[0]) and _is_ff(ws[1]) and not any(
+    if not modelled(ws) or one_parent(ws) or _is_ff(ws[0]) and _is_ff(ws[1]) and not any(
             isinstance(getattr(s, "universe", None), _COLLECTIONS) for s in (a, b)):
         return None
+    apart = _APART["mset" if kind == "set" and a.kind == b.kind == "indexed" else kind]
     try:
         unify(ws)
         if size(a) != size(b):
@@ -580,9 +597,9 @@ def equal(kind, a, b, op, pos):
         if new is not old or kind == "mset" or _is_ff(ws[0]) and _is_ff(ws[1]):
             # (the fields of each slot too: {<a, 0>} eq {<b^5, E!0>}; with nothing else to convert _cmpeq does it, but for
             # multisets)
-            new = _ff_norm(new, "a comparison", "'%s'" % op, pos, _APART[kind]) or new
+            new = _ff_norm(new, "a comparison", "'%s'" % op, pos, apart) or new
     except NoUniverse:
-        raise MagmaError(_APART[kind], "'%s'" % op, True, pos)
+        raise MagmaError(apart, "'%s'" % op, True, pos)
     if new is old and not one_parent(old):
         return None
     xs, ys = new[:len(xs)], new[len(xs):len(xs) + len(ys)]
@@ -659,14 +676,15 @@ def set_sides(a, b, op, pos, message):
     universe where it is known (else None): (a, b, A, B, w), a and b after ff_set_sides."""
     a, b = ff_set_sides(a, b, op, pos, message)
     ws = [witness(s) for s in (a, b)]
-    known = all(w is not None and token(w) is not None or _blank(s) for s, w in zip((a, b), ws))
+    lin = any(isinstance(w, _m._FFLIN) for w in ws)
+    known = all(w is not None and (lin or token(w) is not None) or _blank(s) for s, w in zip((a, b), ws))
     if op == "meet" and (_blank(a) or _blank(b)) or op == "diff" and _blank(a):
         known = False  # (S meet {} and {} diff S have no universe, as Magma's)
     if ws[0] is not None and ws[1] is not None and _is_ff(ws[0]) and _is_ff(ws[1]):
         # (two fields: _pair_universe, or ff_set_sides above, has it)
         extra, w = [], ws[0] if ws[0].parent() is ws[1].parent() else None
     else:
-        extra = [w for s, w in zip((a, b), ws) if w is not None and token(w) is not None]
+        extra = [w for w in ws if w is not None and (lin or token(w) is not None)]
         w = extra[-1] if extra else None
     if all(type(x) is int for x in a.items + b.items + extra) or one_parent(a.items + b.items + extra):
         return a, b, a, b, w if known else None
@@ -853,9 +871,11 @@ def in_functions(x, F):
         if x.F._char != F._char:
             raise MagmaError("Arguments have no covering structure", "'in'", True)
         return True
-    if _int(x) or not F._char and (isinstance(x, (_Fraction, _sp.Polynomial))):
+    if _int(x) or not F._char and (isinstance(x, _Fraction) or isinstance(x, _sp.Polynomial) and F._accepts(x)):
         return True
     if F._char and _is_ff(x) and _ffwrap(x.parent()).n == 1 and _ffwrap(x.parent()).p == F._char:
+        return True
+    if isinstance(x, _MFFPoly) and x.R.F is F._ground:
         return True
     if F._char and (_is_ff(x) or isinstance(x, _MFFPoly)):
         raise MagmaError("membership of this element in a rational function field is not supported yet", "'in'", True)
@@ -995,7 +1015,7 @@ def element_like(c, x, spent):
         R = (_m._MModSpace(c.base_ring(), c.nrows()) if isinstance(c, _m._MModMat)
              else _smat.MatrixSpace(c.base_ring(), c.nrows(), c.ncols()))
         return part_into(R, x, spent)
-    if isinstance(c, _m._MFFMat) and c.is_square() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
+    if isinstance(c, _m._MFFMat) and c.is_algebra() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
         spent[0] += c.nrows() ** 2
         _m._admit_matrix_lifts(spent[0], 1, 1)
     elif isinstance(c, (_m._MVector, _m._MFFVec)):

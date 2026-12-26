@@ -134,7 +134,7 @@ try {
   const says = H1.memory.write({ kind: "decision", description: "Never deploy on Fridays", scope: "global" }, { by: "agent", conversation: chat }).note.id;
   H1.memory.change(says, { confirm: true }, { by: "person" });
   await openMem();
-  ok("G-one-host", await soon(() => H2.memory.get(says)?.provenance === "relayed") && !H2.memory.standing(S).includes("Fridays") && await seen(`/Waiting for you[^]*Never deploy on Fridays[^]*Kept[^]*zebra/.test(document.querySelector("dialog.win .win-body").innerText)`), "one host's word that the person confirmed something: it waits for them everywhere else, and here", await text(D));
+  ok("G-one-host", await soon(() => H2.memory.get(says)?.provenance === "relayed") && ![H1, H2].some((h) => h.memory.standing(S).includes("Fridays")) && await seen(`/Waiting for you[^]*Never deploy on Fridays[^]*Kept[^]*zebra/.test(document.querySelector("dialog.win .win-body").innerText)`), "one host's word that the person confirmed something: it waits for them everywhere, there and here too", await text(D));
   ok("G-list-once", ((await text(D)).match(/zebra disk/g) ?? []).length === 1, "a note three have is listed once", await text(D));
   ok("G-count", await seen(`document.querySelector("#side-memory .bcount").checkVisibility() && document.querySelector("#side-memory .bcount").textContent === "1"`) && !(await ev(`!!document.querySelector("#threads .twaits")`)), "the sidebar's Memory row says that one waits; no host does, as it's every host's", await text("nav.side"));
   await mouse(key(`note global/${says}`));
@@ -177,8 +177,11 @@ try {
     const there = H1.board.list(S, ["done"]).length;
     await soon(() => H2.board.list(S, ["done"]).length === there - 1);
     await mouse("#side-board"); await seen(`!!document.querySelector("#board-page .b-chips")`);
-    await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
-    await mouse(`${B}[data-t=done]`);
+    // (the list is drawn anew as more of them come: pressed again where a press found another button's place, or none)
+    for (let i = 0; i < 10 && !(await seen(`/^Done/.test(document.querySelector("#board-page .b-chips [aria-pressed=true]")?.textContent ?? "")`, 500)); i++) {
+      await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
+      await mouse(`${B}[data-t=done]`);
+    }
     ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
     await mouse(`${B}.b-more`);
     ok("G-older-more", await seen(`[...document.querySelectorAll("#board-page")][0].innerText.match(/Chore \\d+/g)?.length >= 60 && !document.querySelector("#board-page .b-more")`, 10000), "…and Show older ones gets to the end", ((await bt()).match(/Chore \d+/g) ?? []).length);
@@ -186,8 +189,8 @@ try {
   }
 
   // ================= another browser of the person's (its records come with a host)
-  const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), b64 = (x) => Buffer.from(x).toString("base64url"), at = Date.now();
-  const rec = { v: 1, kind: "note", of: `${at.toString(36)}-0badcafe`, n: 1, at, by: { key: b64(await crypto.subtle.exportKey("raw", ek.publicKey)) }, data: { kind: "decision", description: "Ask before a force push", body: "", created: at, confirmed: true } };
+  const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), b64 = (x) => Buffer.from(x).toString("base64url");
+  const rec = { v: 2, kind: "note", of: `${Date.now().toString(36)}-0badcafe`, after: [], n: 1, by: { key: b64(await crypto.subtle.exportKey("raw", ek.publicKey)) }, data: { kind: "decision", description: "Ask before a force push", body: "", confirmed: true } };
   rec.sig = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, ek.privateKey, Buffer.from(textOf(rec))));
   await H1.global.add([rec], "elsewhere");
   await openMem();
@@ -278,7 +281,7 @@ try {
   await ev(`(localStorage.removeItem("sb-hosts-v1"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
   await load(); await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
   // (and an agent's own there: markup, characters that don't show, a long one)
-  const more = [["note", "mfqz1234-00000001", { kind: "fact", description: "<img src=x onerror=window.__ran=1>\u200b\u202eabc", body: "", created: 1_700_000_000_000 }], ["post", "t0123456789", { post: "p0123456789", title: "Long", kind: "note", text: `\n${"y".repeat(500)}\nsecond line` }], ["post", "t0123456789", { post: "p0123456780", kind: "note", text: "the oldest" }]].map(([kind, of, data], i) => ({ id: `${i}`.repeat(40), got: 1, rec: { v: 1, kind, of, n: 1, at: 1_700_000_000_000 - i, by: { host: "page-x", name: "a browser", conversation: "a".repeat(16) }, data } }));
+  const more = [["note", "mfqz1234-00000001", { kind: "fact", description: "<img src=x onerror=window.__ran=1>\u200b\u202eabc", body: "" }], ["post", "t0123456789", { post: "p0123456789", title: "Long", kind: "note", text: `\n${"y".repeat(500)}\nsecond line` }], ["post", "t0123456789", { post: "p0123456780", kind: "note", text: "the oldest" }]].map(([kind, of, data], i) => ({ id: `${i}`.repeat(40), got: 1_700_000_000_000 - i, rec: { v: 2, kind, of, after: [], n: 1, by: { host: "page-x", name: "a browser", conversation: "a".repeat(16) }, data } }));
   await ev(`new Promise((r, no) => { const q = indexedDB.open("sagebrush-global-v1"); q.onerror = no; q.onsuccess = () => { const d = q.result, t = d.transaction("records", "readwrite"); for (const x of ${JSON.stringify(more)}) t.objectStore("records").put(x); t.oncomplete = () => { d.close(); r(true); }; }; })`);
   await load(); await until(`!!document.querySelector("${Q}.sb-no")`);
   const lines = await ev(`[...document.querySelectorAll("${Q}li")].map((l) => l.textContent)`);
@@ -304,6 +307,20 @@ try {
     if (back === "acct-1") ok("G-ranout", said && !/Releases need|Keep them/.test(shown) && before > 0 && (await count()) === before && onHost() === had1, "a sign-in that ran out, and a first host paired: the note is kept, how much there is said and not a word of it, and the host has none", [shown, before, await count(), had1, onHost()]);
     await mouse(`${Q}.sb-yes`); await ev(`(document.querySelector("#side-memory").click(), true)`); await seen(`!!document.querySelector("${Q.trim()}[open]")`);
     if (back === "acct-1") ok("G-ranout-shut", !/Releases need[^\n]*\n(?!lite)/.test(await text("dialog.win .win-body")) && (await count()) === before, "…nor in Memory, opened by whoever is there: only what the host itself has", await text(D));
+    if (back === "acct-1") {
+      await mouse(`${Q}.sb-yes`); await sleep(500);
+      // (the host's own window onto a note for every host: nothing there says that it can be changed on that host)
+      // (the newest, as the list begins with it)
+      const all = H1.memory.all().filter((n) => n.scope === "global" && !n.archived && !n.superseded_by).sort((a, b) => b.updated - a.updated)[0], at = `${H1.transport.keys.id}/${all.id}`, has = (k) => ev(`!!document.querySelector(${JSON.stringify(key(`${k} ${at}`))})`);
+      await mouse(key(`note ${at}`)); await until(`!!document.querySelector("dialog.win .mem-more")`); const more = await text("dialog.win .mem-more"), there = [await has("edit"), await has("pinned"), await has("archived")];
+      await mouse(key(`archived ${at}`));
+      ok("G-page-only", /Change it under Every host/.test(more) && there.join() === "false,false,true" && await seen(`/in Memory on the page, under Every host, not on one host/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && !H1.memory.get(all.id).archived, "a note for every host, listed under one as this browser has none: it isn't changed there, and that is said", [more, there, await text(D)]);
+      // (signed in as before, on a page that doesn't open them, and run out once more: whose they are is known here, but not
+      //  that it's they who are here. So Memory is shut, and nobody is asked)
+      await ev(`(localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); await load(); await ev(`(document.querySelector("#side-memory").click(), true)`); await sleep(2000);
+      const shut = await ev(`document.querySelector("#side-memory").hidden && !document.querySelector("dialog.win") && !document.querySelector("${Q.trim()}")`);
+      ok("G-ranout-twice", shut && (await count()) === before && onHost() === had1 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "of:acct-1", "…signed in as before and run out again before they were opened: still shut", [shut, await count(), before, onHost(), had1, await ev(`document.body.innerText.slice(0, 600)`)]);
+    }
     await signIn(back); await load();
     if (back === "acct-1") {
       ok("G-ranout-back", await soon(() => onHost() === had1 + 1) && (await ev(`localStorage.getItem("sb-global-whose") === null && !document.querySelector("${Q.trim()}")`)), "…signed in as before: theirs again, unasked, and the host has it", [onHost(), await text(Q)]);

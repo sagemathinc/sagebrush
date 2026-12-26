@@ -34,8 +34,9 @@ import { inTx, req } from "./db";
 import { Outbox, Fenced, switchTo, renewLease, sender, obligate, REFUSALS_KEPT, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Stays, type Unsent, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
 import type * as SealMod from "./sync-seal";
 import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
-import { bytesFor } from "./sync-pins";
-import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey, sealedPage, addrKey } from "./sync-confirmed";
+import { underLease, bytesFor } from "./sync-pins";
+import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey, sealedPage, addrKey, emptiedEnd, goneSince, placeAgain } from "./sync-confirmed";
+import { unplaced } from "./sync-view";
 import { capture as captureAdoption } from "./sync-adopt";
 import { makeNoCopies } from "./sync-nocopy";
 import { KEPT_OUT, offAccount, tellKept } from "./sync-kept";
@@ -44,7 +45,7 @@ import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
 import { rewriting } from "./sync-rewrite";
 import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
-import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, stageHeld, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid, passSealedKey, logBroken, type Verified } from "./sync-rebuild";
+import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, stageHeld, stageSkipped, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid, passSealedKey, logBroken, type Verified } from "./sync-rebuild";
 import type { Outcome, SyncOp } from "./sync-reduce";
 import { AWAY, queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
 import { reserve } from "./reserve";
@@ -288,6 +289,8 @@ type Conn = {
   stays?: Stays;
   /** a first sync's or a rebuild's journal still has something to send, when last looked at */
   draining?: boolean;
+  /** what the view couldn't put at its place yet, as of the last pull's end (sync-view.ts `unplaced`; at 1, never "synced") */
+  unplaced?: number;
   /** a page of the log is being applied, or its end hasn't come yet */
   reading?: boolean;
   /** the next dseq to send; undefined: from the lowest record not accepted */
@@ -801,7 +804,10 @@ export class SyncClient {
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
     // without it (step 3): the scan starts at the latest op)
     if (this.opts.onIndex) {
-      await captureAdoption(this.w, ns);
+      try { await captureAdoption(this.w, ns, lease.gen); } catch (e) {
+        if (e instanceof Fenced) return "fenced";
+        throw e;
+      }
       // (a first visit's notebook it left out: every tab's owner watches it from now on)
       tellKept(this.w);
     } else if ((await ob.status()).scanned === undefined) await ob.begin(await this.w.lastSeq());
@@ -966,6 +972,8 @@ export class SyncClient {
     // (step 4's confirmed index reads the whole log as it stood: up to the head welcome gives, no further)
     if (this.opts.onIndex && isNat(m.index_head)) c.target = Math.max(c.target, m.index_head);
     if (isNat(m.index_head)) c.unread = c.head = m.index_head;
+    // (what had no place yet as this device was last connected: looked at again, at the end of a pull)
+    if (this.opts.onIndex && (c.unplaced = await this.placesLeft(c.ns))) c.discover = true;
     // (a refresh asked for before this connection: read to the log's end on it)
     if (this.barriers.size) c.discover = true;
     // (declares made while there was no connection: their records made now)
@@ -1285,12 +1293,14 @@ export class SyncClient {
     if (this.opts.e2e) {
       const found = addressesOf(ops);
       if (found.length) await inTx(this.w.ws, META, "readwrite", async (tx) => {
-        const meta = tx.objectStore(META), gen = genPrefix(c.ns, ((await req(meta.get(genKey(c.ns)))) as number | undefined) ?? 0);
+        const meta = tx.objectStore(META);
+        await underLease(meta, c.ns, c.ob.lease.gen);
+        const gen = genPrefix(c.ns, ((await req(meta.get(genKey(c.ns)))) as number | undefined) ?? 0);
         for (const [sha, at] of found) meta.put(at, addrKey(gen, sha));
       });
     }
     c.reading = true;
-    if (this.opts.onIndex && ops.length) {
+    if (this.opts.onIndex && (ops.length || (!m.more && c.unplaced !== 0))) {
       try {
         // (with the sealing module, every page carries its map, empty or not: the index's references (e2e PR 5d) are kept
         // from every page alike, however the log was cut into pages)
@@ -1309,6 +1319,7 @@ export class SyncClient {
         throw e;
       }
     }
+    if (!m.more && this.opts.onIndex) c.unplaced = await this.placesLeft(c.ns);
     // (declares whose records this page confirmed: answered from the ledger it just applied)
     if (this.dk.size) await this.dkSettle(c);
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
@@ -1594,7 +1605,7 @@ export class SyncClient {
         return this.haltUnsupported(c);
       }
       if (code === "invalid") {
-        await announceInvalid(this.w, c.ns, p.gen);
+        await announceInvalid(this.w, c.ns, p.gen, c.ob.lease.gen);
         return c.end("closed");
       }
       const at = await this.timerFail(c.ns, "rebuilt", ra);
@@ -1782,7 +1793,7 @@ export class SyncClient {
         // (synced only once every op logged here is scanned: one logged since this run's scan is the next run's)
         const caughtUp = (st.scanned ?? 0) >= (await this.w.lastSeq());
         if (this.conn !== c) return;
-        if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining && !this.unread(c)) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now(), ...(st.stays ? { stays: st.stays } : {}) });
+        if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining && c.unplaced !== 1 && !this.unread(c)) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now(), ...(st.stays ? { stays: st.stays } : {}) });
         else this.showWaiting(c, st.count);
         return;
       }
@@ -1846,6 +1857,10 @@ export class SyncClient {
     this.showWaiting(c, (await c.ob.status()).count);
   }
 
+  /** What the view couldn't put at its place here yet (sync-view.ts). */
+  private placesLeft(ns: string) {
+    return inTx(this.w.ws, META, "readwrite", (tx) => unplaced(tx.objectStore(META), ns));
+  }
   /** Whether the log is still to be read up to the head the welcome named, or a page of it is being kept just now: what
    * other devices did isn't all here, and a page may not fit (#22928). */
   private unread(c: Conn) {
@@ -1874,7 +1889,7 @@ export class SyncClient {
     if (c.halted === "diverged" && (this.timers.get("diverged")?.n ?? 0) >= OTHER_OP.most) return this.say({ state: "paused", ns: c.ns, waiting: count, ...(resumesAt ? { resumesAt } : {}), reason: "the server keeps answering for other changes than this device's. Your files here are safe. Sync tries again tomorrow" });
     if (c.halted) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.halted === "diverged" ? "this device's changes need a rebuild" : "the server asks for a rebuild" });
     if (this.paused) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "storage full", ...(this.paused.until ? { resumesAt: this.paused.until } : {}) });
-    const busy = count > 0 || c.draining || this.unread(c);
+    const busy = count > 0 || c.draining || c.unplaced === 1 || this.unread(c);
     const stays = c.stays;
     this.say({ state: busy ? "syncing" : "synced", ns: c.ns, waiting: count, ...(resumesAt ? { resumesAt } : {}), ...(busy ? {} : { lastSynced: this.clock.now(), ...(stays ? { stays } : {}) }), ...(c.full ? { full: true } : {}) });
   }
@@ -2137,6 +2152,7 @@ export class SyncClient {
     const low = (await c.ob.records(1, 1))[0]?.dseq ?? dseq;
     await inTx(this.w.ws, META, "readwrite", async (tx) => {
       const meta = tx.objectStore(META);
+      await underLease(meta, c.ns, c.ob.lease.gen);
       meta.put(1, mismatchKey(c.ns, dseq));
       if (low > 1) meta.delete(IDBKeyRange.bound(mismatchKey(c.ns, 0), mismatchKey(c.ns, low), false, true));
     });
@@ -2307,7 +2323,7 @@ export class SyncClient {
       if (this.conn !== c) return "wait";
       if (token.n < need) throw new Error("sync: a reservation that doesn't cover a download");
       if (it.room) {
-        await makeRoom(this.w, it);
+        await makeRoom(this.w, c.ns, it);
         if (this.conn !== c) return "wait";
       }
       this.stats.fetches++;
@@ -2487,7 +2503,7 @@ export class SyncClient {
         while (await cleanStep(this.w, c.ns)) await yieldNow();
         // (`stage` records what this connection's welcome said)
         if (gone()) return;
-        const r = await stage(this.w, c.ns, c.serverNext ?? 1);
+        const r = await stage(this.w, c.ns, c.serverNext ?? 1, c.ob.lease.gen);
         if (r === "clean") continue;
         if (r === "none") {
           c.rebuilding = false;
@@ -2529,11 +2545,11 @@ export class SyncClient {
         continue;
       }
       if (p.phase === "capture") {
-        while (!gone() && !(await captureStep(this.w, c.ns, p.gen))) await yieldNow();
+        while (!gone() && !(await captureStep(this.w, c.ns, p.gen, c.ob.lease.gen))) await yieldNow();
         continue;
       }
       if (p.phase === "done") {
-        const r = await done(this.w, c.ns, p.gen);
+        const r = await done(this.w, c.ns, p.gen, c.ob.lease.gen);
         if (r === "committed") this.stats.rebuildDoneAt = this.clock.now();
         // (an entries record pending (a local large move): waited for, then the compare-and-swap again (D11 r4 §4))
         if (r === "wait") await new Promise((ok) => setTimeout(ok, 500));
@@ -2543,7 +2559,7 @@ export class SyncClient {
         for (;;) {
           if (REBUILD.before) await REBUILD.before("view-page", c.ns);
           if (gone()) return;
-          const v = await viewStep(this.w, c.ns, p.gen);
+          const v = await viewStep(this.w, c.ns, p.gen, c.ob.lease.gen);
           this.w.tell({ ops: v.ops });
           if (v.done) break;
           await yieldNow();
@@ -2554,7 +2570,7 @@ export class SyncClient {
         for (;;) {
           if (REBUILD.before) await REBUILD.before("retire-page", c.ns);
           if (gone()) return;
-          if (await retireStep(this.w, c.ns, p.gen)) break;
+          if (await retireStep(this.w, c.ns, p.gen, c.ob.lease.gen)) break;
           await yieldNow();
         }
         continue;
@@ -2632,7 +2648,7 @@ export class SyncClient {
         // aren't the server's) confirms nothing: the record is in the replaced prefix, its identity reissued (D6))
         if (sameOp(r.op, o as unknown as Record<string, unknown>)) staged.push({ dseq: o.dseq, seq: o.seq });
       }
-      await stageEchoes(this.w, c.ns, p, staged);
+      await stageEchoes(this.w, c.ns, p, staged, c.ob.lease.gen);
     }
     if (v) for (let i = 0; i < ops.length; i++) {
       const op = v.opened.get(ops[i].seq);
@@ -2641,18 +2657,22 @@ export class SyncClient {
     const held: number[] = [];
     try {
       if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], {
-        after: this.cursor, still: readsLog(c.ns, p.gen), prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor`,
+        after: this.cursor, lease: c.ob.lease.gen, still: readsLog(c.ns, p.gen), prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor`,
+        // (a page of another device's deletions for good by itself, as the pull has it: what each deleted is judged as it was)
+        over: true, end: (at) => emptiedEnd(ops as unknown as SyncOp[], at, this.w.device),
         // (sealed: the references, declarations and blob addresses of the pass's own generation, and how far it verified,
         // with its rows and its cursor; put in place with its index, or cleaned with it)
-        ...(v ? {
-          onPage: async (tx: IDBTransaction, _changed: string[], gen: string, _large?: unknown, taken: SyncOp[] = [], outcomes: Outcome[] = []) => {
+        onPage: async (tx: IDBTransaction, _changed: string[], gen: string, _large?: unknown, taken: SyncOp[] = [], outcomes: Outcome[] = []) => {
+          await goneSince(tx, gen, this.w.device, taken, outcomes);
+          await stageSkipped(tx.objectStore(META), c.ns, this.w.device, taken, outcomes);
+          if (v) {
             await sealedPage(tx, gen, taken, outcomes, { sealed: v.states, docKeys: v.docKeys, stateAt: passSealedKey(c.ns) });
             taken.forEach((o, i) => { if (o.device === this.w.device && outcomes[i]?.holder !== undefined) held.push(o.dseq); });
             for (const [sha, at] of addressesOf(taken)) tx.objectStore(META).put(at, addrKey(gen, sha));
-          },
-        } : {}),
+          }
+        },
       });
-      await stageHeld(this.w, c.ns, p, held);
+      await stageHeld(this.w, c.ns, p, held, c.ob.lease.gen);
     } catch (e) {
       if (e instanceof ReleaseHalt) return this.sealedHalt(c, e.message);
       throw e;
@@ -2663,7 +2683,7 @@ export class SyncClient {
       c.logMode = undefined;
       c.discover = false;
       c.unread = undefined;
-      await logDone(this.w, c.ns, p.gen);
+      await logDone(this.w, c.ns, p.gen, c.ob.lease.gen);
       this.rebuildRun(c);
       return;
     }
@@ -2682,7 +2702,7 @@ export class SyncClient {
       this.showWaiting(c, (await c.ob.status()).count);
       return;
     }
-    const r = await rebuiltAcked(this.w, c.ns, gen, rb.floor);
+    const r = await rebuiltAcked(this.w, c.ns, gen, rb.floor, c.ob.lease.gen);
     this.stats.rebuildResumedAt = this.clock.now();
     if (r === "resumed") {
       c.rebuilding = false;
@@ -2690,6 +2710,12 @@ export class SyncClient {
       c.halted = undefined;
       c.resync = true;
       c.next = undefined;
+      // (what this rebuild's view couldn't place or take away: now, for no page need come.  A local large move under way: at
+      // the end of the pull that follows, then)
+      if (this.opts.onIndex) {
+        await placeAgain(this.w, c.ns).catch((e) => { if ((e as { code?: string })?.code !== "busy") throw e; c.discover = true; });
+        c.unplaced = await this.placesLeft(c.ns);
+      }
       // (the index goes on from where the rebuild's own reading ended: a pass taken up again on this connection read none
       // of it here, the pages that came meanwhile were left, and the live index it replaced may have read further)
       const at = await cursorOf(this.w, c.ns), was = this.cursor;
@@ -2711,6 +2737,8 @@ export class SyncClient {
       this.pull(c);
       // (the view's debts, if any, replayed now: no page need arrive for them (D11 r4 §4))
       this.largeKick(c);
+      // (nor for the bytes of what the rebuild's view placed)
+      this.fetchKick(c);
       this.kick();
     } else this.rebuildRun(c);
   }

@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import "../src/compile";
+import { matlabToPython } from "../src/matlab";
 import { BUILTINS, CONSTANTS, INLINE, TESTS } from "../src/jit/matlab-ops";
 
 const CLI = join(__dirname, "..", "src", "cli.js"), FUZZ = join(__dirname, "..", "..", "scripts", "matlab-jit-fuzz.mjs");
@@ -339,6 +340,46 @@ end
 ${show}`);
   assert.deepEqual(lines(r)[1], "double [1 1]: 42");
   for (const f of ["one", "sum2", "arrays"]) assert.match(r.report, new RegExp(`^${f}: 1 compiled calls, 0 interpreted calls, 0 given up$`, "m"));
+});
+
+test("the names of a file's functions are given once: a file twice as long translates to twice as much", async () => {
+  const file = (n: number) => Array.from({ length: n }, (_, k) => `function y = f${k}(x) %#jit\n  y = x + ${k % 7};\nend\n`).join("");
+  const size = (n: number) => matlabToPython(file(n), "x.m", { file: true }).length;
+  assert.ok(size(800) < 2.1 * size(400), `${size(400)} and ${size(800)} characters`);
+  // (each of two files calls its own function g, also when the other file's marks come between)
+  const dir = mkdtempSync(join(tmpdir(), "matlab-jit-"));
+  try {
+    const path = (n: string, k: number) => `function y = ${n}(x) %#jit\n  y = 0;\n  for i = 1:x\n    y = y + g(i);\n  end\nend\nfunction y = g(x) %#jit\n  y = ${k}*x;\nend\n`;
+    writeFileSync(join(dir, "a1.m"), path("a1", 2));
+    writeFileSync(join(dir, "a2.m"), path("a2", 3));
+    writeFileSync(join(dir, "prog.m"), `disp([a1(4) p(4) a2(4) a1(5) p(5)])\nfunction y = p(x) %#jit\n  y = g(x);\n  for i = 1:2, y = y + g(i); end\nend\nfunction y = g(x) %#jit\n  y = 100*x;\nend\n`);
+    const r = await run(join(dir, "prog.m"), "1");
+    assert.equal(r.out.trim(), "20   700    30    30   800\n[exit 0]");
+    for (const f of ["a1", "a2", "p"]) assert.match(r.report, new RegExp(`^${f}: [12] compiled calls, 0 interpreted calls`, "m"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a file whose first marked function is nested: the others still call the file's own functions", async () => {
+  // (a nested function's mark runs when its parent is called, after the marks of the functions below it)
+  const nested = (name: string, call: string) => `function y = ${name}(x)\n  function z = inner(t) %#jit\n    z = t;\n  end\n  y = ${call}(inner(x));\nend\n`;
+  const rest = `function y = compute(x) %#jit\n  y = abs(x);\nend\nfunction y = abs(x) %#jit\n  y = x + 100;\nend\nfunction y = double2(x) %#jit\n  y = twice(x);\nend\nfunction y = twice(x) %#jit\n  y = 2*x;\nend\n`;
+  const dir = mkdtempSync(join(tmpdir(), "matlab-jit-"));
+  try {
+    writeFileSync(join(dir, "wrapper.m"), nested("wrapper", "compute") + rest);
+    writeFileSync(join(dir, "wrapper2.m"), nested("wrapper2", "double2") + rest);
+    writeFileSync(join(dir, "path.m"), "disp([wrapper(-3) wrapper2(-3) wrapper(-3)])\n");
+    writeFileSync(join(dir, "own.m"), `disp([own1(-3) own2(-3) own1(-3)])\n${nested("own1", "compute")}${nested("own2", "double2")}${rest}`);
+    for (const f of ["path.m", "own.m"]) {
+      const [on, off] = await Promise.all([run(join(dir, f), "1"), run(join(dir, f), "0")]);
+      assert.equal(on.out.trim(), "97    -6    97\n[exit 0]", f);
+      assert.equal(off.out, on.out, f);
+      for (const g of ["compute", "double2"]) assert.match(on.report, new RegExp(`^${g}: [12] compiled calls, 0 interpreted calls`, "m"), f);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("random programs: compiled and interpreted agree", async () => {

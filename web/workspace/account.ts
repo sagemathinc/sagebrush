@@ -3,9 +3,10 @@
 // in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
 // them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
+import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
-import { accountAsked, filesLocked, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
+import { accountAsked, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -33,7 +34,21 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
  *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
  *  every time (a sign-in can end, and another begin, while a page stays open). */
 export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
-const askSite = () => readAccount(AbortSignal.timeout(10_000));
+/** …and an answer counts for all of this browser, whoever asked: who is signed in here is written as the account control
+ *  writes it, but for one older than what is known, or while a sign-out is under way (which says it itself). One that is
+ *  out of date and says otherwise is no answer at all, for another account's would delete this one's hosts: asked again,
+ *  once. */
+const askSite = async (): Promise<AccountState> => {
+  for (let i = 0; i < 2; i++) {
+    const asked = Date.now(), a = await readAccount(AbortSignal.timeout(10_000));
+    if (a.state === "none" || signingOut()) return a;
+    const id = a.state === "in" ? a.id : null;
+    if (await outdated(id, asked)) continue;
+    if (!olderThanKnown(asked)) await setSignedInHere(id, asked).catch(() => {});
+    return a;
+  }
+  return { state: "none" };
+};
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
@@ -157,7 +172,7 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
     if (e.key === "Escape") { e.preventDefault(); shut(); }
   });
   dlg.addEventListener("cancel", (e) => { if (e.target === dlg && !mayClose()) e.preventDefault(); });
-  dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
+  dlg.addEventListener("close", () => { dlg.remove(); focusBack(() => opts.returnFocus); });
   (opts.parent ?? document.body).append(dlg);
   return dlg;
 }
@@ -373,9 +388,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
   const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
     clearTimeout(timer);
-    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was)
-    if (a.state === "in") await setSignedInHere(a.id, asked).catch(() => {});
-    else if (a.state === "out") await setSignedInHere(null, asked).catch(() => {});
+    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was.
+    //  An answer that is out of date is neither written nor shown: asked again)
+    const id = a.state === "in" ? a.id : null;
+    if (a.state !== "none" && (await outdated(id, asked).catch(() => false))) a = await askSite();
+    else if (a.state !== "none") await setSignedInHere(id, asked).catch(() => {});
     if (!gone) draw(a);
     if (a.state !== "none") void followLock(true);
     return a;

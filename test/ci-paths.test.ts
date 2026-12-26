@@ -159,10 +159,10 @@ test("the size comparison's own inputs are never docs-only", () => {
 test("the CPython package's own Python selects engine-cpython, not the engine's Rust jobs (#862's 624 s engine-rust)", () => {
   const o = (files: string[]) => { const r = classify(files); return { engine_smoke: r.engine_smoke, engine_cpython: r.engine_cpython, node: r.node }; };
   // (its sources and its tests: engine-cpython only, and no fallback)
-  for (const f of ["engine/py/python/sagebrush/cli.py", "engine/py/python/sagebrush/remote/pair.py", "engine/py/test_remote_pair.py"])
+  for (const f of ["engine/py/python/sagebrush/cli.py", "engine/py/python/sagebrush/remote/fd.py", "engine/py/test_remote_fd.py"])
     assert.deepEqual(o([f]), { engine_smoke: "false", engine_cpython: "true", node: "false" }, f);
-  // (#862 exactly: those, and web notebook files)
-  const pr862 = ["engine/py/python/sagebrush/remote/enroll.py", "engine/py/python/sagebrush/remote/pair.py", "engine/py/test_remote_pair.py",
+  // (those beside web notebook files, as in #862)
+  const pr862 = ["engine/py/python/sagebrush/remote/fd.py", "engine/py/python/sagebrush/cli.py", "engine/py/test_remote_fd.py",
     "web/notebook/remote-terminal-view.ts", "web/notebook/test-host-terminal-view.mjs", "web/test-remote-host-page.mjs"];
   assert.equal(classify(pr862).engine_smoke, "false");
   assert.equal(classify(pr862).engine_cpython, "true");
@@ -204,7 +204,7 @@ test("Python tests invoked by checks select node, derived from this checkout's w
           printf '%s' engine/py/test_printed.py
   engine-cpython:
     steps:
-      - run: python3 engine/py/test_remote_pair.py
+      - run: python3 engine/py/test_remote_fd.py
 `);
   const env = { CI_PATHS_ROOT: root };
   for (const path of ["engine/py/test_matrix_checks.py", "engine/py/test_other_checks.py", "engine/py/test_a.py", "engine/py/test_b.py", "engine/py/test_continued.py"]) {
@@ -214,7 +214,7 @@ test("Python tests invoked by checks select node, derived from this checkout's w
     assert.equal(result.engine_smoke, "false", path);
     assert.equal(result.web, "false", path);
   }
-  for (const path of ["engine/py/test_remote_pair.py", "engine/py/test_commented.py", "engine/py/test_mentioned.py", "engine/py/test_printed.py", "engine/py/test_matrix_checks.py.bak"])
+  for (const path of ["engine/py/test_remote_fd.py", "engine/py/test_commented.py", "engine/py/test_mentioned.py", "engine/py/test_printed.py", "engine/py/test_matrix_checks.py.bak"])
     assert.equal(classify([path], "", env).node, "false", path);
   // A new command needs no matching classifier edit or hard-coded filename.
   writeFileSync(workflow, `jobs:\n  checks:\n    steps:\n      - run: node dist/src/cli.js engine/py/test_future.py\n  other:\n    steps: []\n`);
@@ -243,9 +243,9 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   // script, test_workspace_tools.py's schema and normPath, test_audit.py's
   // modsym fixture, and a root Cargo manifest (none today; the rule is
   // tested here, since engine/Cargo.lock is engine/'s)
-  // the page's modules the remote tests run under bun (test-pair-runner.mjs), and what
-  // it imports
-  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
+  // the page's modules the remote tests run under bun (remote_test_signer.mjs's
+  // reference)
+  for (const f of ["web/notebook/remote-client.js", "src/wave-policy.ts"])
     assert.equal(cp([f]), "true", f);
   // bench/core's tests (test_expected_inputs.py against the engine wheel, test_runner.py) run in this job
   for (const f of ["bench/core/run.py", "bench/core/expected_inputs.py", "bench/core/drivers/sagebrush_case.py", "bench/core/items.json"])
@@ -259,6 +259,17 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   writeFileSync(list, "README.md\n");
   const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/x" } });
   assert.match(r.stdout, /^engine_cpython=true$/m);
+});
+
+// The released agent's recorded package is read by web/workspace/test-agent-release.mjs, in web-runner: a change to only
+// it runs that job, with no browser group; the other fixtures there don't.
+test("the released agent's package selects web-runner and no browser group", () => {
+  for (const f of ["engine/py/fixtures/sagebrush-agent.json", "engine/py/fixtures/sagebrush-agent-0.9.0.tgz"]) {
+    const r = classify([f]);
+    assert.deepEqual([r.full, r.web, r.web_runner, r.web_matrix], ["false", "true", "true", "[]"], f);
+  }
+  const other = classify(["engine/py/fixtures/sage_colors.json"]);
+  assert.deepEqual([other.web, other.web_runner], ["false", "false"]);
 });
 
 // (plan-size-gate-dispatch-range r2): a dispatch or a schedule has no file list, yet its growth gate always
@@ -664,13 +675,13 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
   assert.equal(classify(["web/index.html"], "bug,full-ci-later").full, "false");
 });
 
-test("a train that changes the Agents page, its link to a host, its terminal or the host's program runs the suites with hosts (web-hosts, the full tier); an ordinary pull request keeps its selection", () => {
+test("a train that changes the Agents page, its link to a host, its terminal or the host's program runs the suites with hosts (web-hosts and web-artifacts-hosts, the full tier); an ordinary pull request keeps its selection", () => {
   const sw = join(dir, "pr-ci-fast-hosts");
   writeFileSync(sw, "true\n");
   const FAST = { CI_PR_FAST_FILE: sw, GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true", CI_PATH_AWARE: "true" };
   const TRAIN = { ...FAST, GITHUB_HEAD_REF: "batch/train-9" };
-  // (what ci.yml's web-hosts job asks for)
-  const runs = (o: Record<string, string>) => o.web === "true" && o.full === "true" && !(o.plan_skip ?? "").includes(",web-hosts,");
+  // (what ci.yml's web-hosts and web-artifacts-hosts jobs ask for)
+  const runs = (o: Record<string, string>) => o.web === "true" && o.full === "true" && [",web-hosts,", ",web-artifacts-hosts,"].every((j) => !(o.plan_skip ?? "").includes(j));
   for (const f of [
     "web/agents/page/host-term.ts", "web/agents/page/host-may.ts", "web/agents/page/host-accounts.ts", "host/src/main.ts",
     "host/src/term/terms.ts", "web/agents/page.ts", "web/agents/index.html", "web/agents/window/window.ts", "web/agents/board/view.ts",
@@ -783,6 +794,21 @@ test("ci.yml: every needs.changes.outputs.X a job reads is among the changes job
   // agents never push workflow files; until then no job reads them, and this holds either way)
   const read = new Set([...yml.matchAll(/needs\.changes\.outputs\.([a-z_]+)/g)].map((m) => m[1]));
   assert.deepEqual([...read].filter((k) => !exported.has(k)), []);
+});
+
+// (the check master requires is `ci`, a summary of its needs: a new job left out of its needs or its results could fail,
+// or never run, without anyone noticing)
+test("ci.yml: every job is in ci's needs and results, but for those that run outside it", () => {
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  const jobs = yml.slice(yml.indexOf("\njobs:\n"));
+  const names = [...jobs.matchAll(/^  ([a-z0-9-]+):$/gm)].map((m) => m[1]);
+  const ci = jobs.slice(jobs.indexOf("\n  ci:\n") + 1).split(/\n  [a-z0-9-]+:\n/)[0];
+  const needs = [...ci.matchAll(/^      - ([a-z0-9-]+)$/gm)].map((m) => m[1]);
+  const results = [...ci.matchAll(/\$\{\{ needs\.([a-z0-9-]+)\.result \}\}/g)].map((m) => m[1]);
+  // (the summary itself, the nightly report, master's stamps and pins, and the two that nightly-red watches beside ci)
+  const outside = ["ci", "nightly-red", "size-base", "windows-smoke", "newest-publish", "newest-pins", "newest-stamp", "wasm-pins", "core-api-surface", "core-api-stamp"];
+  assert.deepEqual(names.filter((n) => !needs.includes(n)).sort(), [...outside].sort());
+  assert.deepEqual([...new Set(results)].sort(), [...needs].sort());
 });
 
 test("a changed suite runs on its own pull request: its `// ci:` job, and the full tier for a full-tier-only job (#565)", () => {
@@ -1008,7 +1034,7 @@ test("size_inputs: an engine source is a gate input, on a track and on master", 
 
 test("wasm_build: what the modules are built from or handled by builds them on a pull request; every other event builds", () => {
   const build = (files: string[], env: Record<string, string> = {}) => classify(files, "", env).wasm_build;
-  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", "scripts/build-raster.mjs", "scripts/build-skltree.mjs",
+  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", "scripts/build-raster.mjs", "scripts/build-skltree.mjs", "scripts/build-algos.mjs",
     "scripts/wasm-fetch.mjs", "scripts/wasm-artifact.mjs", "scripts/wasm-publish.mjs", ".github/actions/wasm-modules/action.yml",
     ".github/workflows/ci.yml"]) {
     assert.equal(build([f]), "true", f);

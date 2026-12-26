@@ -1,3 +1,4 @@
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
 // The kernel tunnel to one of your hosts over its agent channel (fleet reachability r2, step 8): pair-tunnel.js's
 // Tunnel (RemoteClient's gateway requests as frames, its closed route table, ids and bounds, all unchanged), on one
 // `kernel` stream that the host forwards message for message to `sagebrush --gateway-fd` (src/gateway-fd.ts).
