@@ -69,6 +69,11 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
+ "lib/_matlab_optim.py :: _allowed :: return np.minimum(1e-9 * np.maximum(1.0, size), np.maximum(1e-7, 1e-12 * size)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "numerical method: the rounding allowed in a constraint, against the size of its terms or 1, when linprog decides whether a feasible point exists; not a limit on a computation"
+ },
  "lib/_matlab_optim.py :: _pivot_loop :: \"\"\"the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's #0": {
   "class": "none",
   "owner": "matlab",
@@ -84,12 +89,22 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
+ "lib/_matlab_optim.py :: _satisfies :: near = np.minimum(np.maximum(x, lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "numerical method: the point moved into the user's bounds lb and ub before linprog checks its rows; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _satisfies :: return bool(np.all(np.abs(near - x) <= 1e-12 * np.maximum(1.0, size)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "numerical method: the rounding allowed in a bound, against the variable's size or 1, when linprog checks the answer of its second attempt; not a limit on a computation"
+ },
  "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit): #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: _simplex :: status 0 optimal, 1 infeasible, 2 unbounded, 3 stopped at MaxIterations pivots. Each variable becomes nonnegative ones (x = lo + z, x = hi - z, or #0": {
+ "lib/_matlab_optim.py :: _simplex :: status 0 optimal, 1 infeasible, 2 unbounded (x is then a point and a direction), 3 stopped at MaxIterations pivots. Each variable becomes nonnegative #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
@@ -144,6 +159,11 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
+ "lib/_matlab_optim.py :: linprog_ :: again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
  "lib/_matlab_optim.py :: linprog_ :: maxit = _num(d, \"MaxIterations\", Ai.shape[0] + Ae.shape[0] + n) #0": {
   "class": "none",
   "owner": "matlab",
@@ -154,22 +174,17 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: linprog_ :: status, x, y_ineq, y_eq, red, it = _simplex(c, Ai, bi, Ae, be, lo, hi, maxit) #0": {
+ "lib/_matlab_optim.py :: linprog_ :: status, x, y_rows, y_eq, red, it = _simplex(c, A1, b1, Ae, be, lo, hi, maxit) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: flag = 2 if count.n < maxfev else 0 #0": {
+ "lib/_matlab_optim.py :: linprog_ :: user = _user_set(options, \"MaxIterations\") #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: if count.n >= maxfev: #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
- },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: if it >= maxit or count.n >= maxfev: #0": {
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: best = fit(start, r0, J0, damping(J0), maxit, maxfev) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
@@ -184,22 +199,52 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: more = maxit - it if _user_set(options, \"MaxIterations\") else maxit #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the evaluations or iterations left to lsqcurvefit's further fits, MATLAB's own MaxFunctionEvaluations or MaxIterations: a default for each fit, one the user set for all; not a limit Sagebrush adds"
+ },
  "lib/_matlab_optim.py :: lsqcurvefit_ :: msg = {1: _LOCAL_MIN, 2: _LSQ_STEP, 3: _LSQ_POSSIBLE, 0: _LSQ_MAX}[flag] #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf) #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches numpy's maximum, a floor of 1e-12 on the Levenberg-Marquardt damping's diagonal scaling so that a zero column of the Jacobian is still damped; not a limit on a computation"
- },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: x = np.minimum(np.maximum(x, lo), hi) #0": {
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: start = x = np.minimum(np.maximum(x, lo), hi) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches numpy's minimum and maximum, which hold the iterate within the user's lb and ub, as lsqcurvefit's bounds require; not a limit on a computation"
  },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: xn = np.minimum(np.maximum(x + p, lo), hi) #0": {
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: upto = maxfev if _user_set(options, \"MaxFunctionEvaluations\") else count.n + maxfev #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the evaluations or iterations left to lsqcurvefit's further fits, MATLAB's own MaxFunctionEvaluations or MaxIterations: a default for each fit, one the user set for all; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_.fit :: def fit(x, r, J, mu, maxit, maxfev, later=False): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_.fit :: if count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_.fit :: if it >= maxit or count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_.fit :: p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches numpy's maximum, a floor of 1e-12 on the Levenberg-Marquardt damping's diagonal scaling so that a zero column of the Jacobian is still damped; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_.fit :: return x, r, J, rn, it, 2 if count.n < maxfev else 0, step #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_.fit :: xn = np.minimum(np.maximum(x + p, lo), hi) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches numpy's minimum and maximum, which hold the iterate within the user's lb and ub, as lsqcurvefit's bounds require; not a limit on a computation"
