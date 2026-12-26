@@ -429,6 +429,33 @@ class Root(GObj):
         self.props[k] = value
 
 
+class GraphicsTheme(_m.HandleObj):
+    """a figure's Theme (the theme page): Name and BaseColorStyle, both read-only"""
+    _mclass = "matlab.graphics.theme.GraphicsTheme"
+
+    def __init__(self):
+        _m.HandleObj.__init__(self)
+        self.props = {"Name": _m.Char("Light Theme"), "BaseColorStyle": _m.Char("light")}
+
+    def mset(self, name, value):
+        raise _m._err("The '%s' property of a graphics theme is read-only." % self._key(name), "MATLAB:class:SetProhibited")
+
+
+_LIGHT = GraphicsTheme()
+
+
+def _theme(v, auto=False):
+    """a value of a figure's Theme as its object: the light theme is the only one here"""
+    if isinstance(v, GraphicsTheme):
+        return v
+    w = _m._text(v).lower() if _m._istext(v) else ""
+    if w == "dark":
+        raise _m._err("The dark theme is not supported in Sagebrush: its colors are not documented. Set a figure's Color and the colors of its axes instead.")
+    if w != "light" and not (auto and w == "auto"):
+        raise _m._err("The theme must be \"light\", \"dark\"" + (", \"auto\"" if auto else "") + " or a GraphicsTheme object.")
+    return _LIGHT
+
+
 class Figure(GObj):
     _mclass = "matlab.ui.Figure"
     TYPE = "figure"
@@ -442,7 +469,8 @@ class Figure(GObj):
         return {"Number": 1.0, "Name": _m.Char(""), "Visible": _m.Char("on"), "Color": _rgb_value((1, 1, 1)),
                 "Position": np.array([[100.0], [100.0], [560.0], [420.0]]), "CurrentAxes": None, "NumberTitle": _m.Char("on"),
                 "Units": _m.Char("pixels"), "Tag": _m.Char(""), "UserData": np.zeros((0, 0)), "IntegerHandle": _m.Char("on"),
-                "CloseRequestFcn": _m.Char("closereq"), "InnerPosition": None}
+                "CloseRequestFcn": _m.Char("closereq"), "InnerPosition": None,
+                "Theme": _LIGHT, "ThemeMode": _m.Char("auto")}
 
     def get_prop(self, k):
         if k == "CurrentAxes":
@@ -475,6 +503,14 @@ class Figure(GObj):
             return
         if k == "Units":
             value = _units_word(value)
+        if k == "Theme":
+            # (a theme that is set stays: ThemeMode 'manual')
+            value = _theme(value)
+            self.props["ThemeMode"] = _m.Char("manual")
+        if k == "ThemeMode":
+            if not _m._istext(value) or _m._text(value).lower() not in ("auto", "manual"):
+                raise _m._err("ThemeMode must be 'auto' or 'manual'.")
+            value = _m.Char(_m._text(value).lower())
         if k == "IntegerHandle" and _m._text(value) == "on" and _m._text(self.props[k]) == "off":
             # (it takes the next free number)
             self.props["Number"] = _free_number()
@@ -842,6 +878,9 @@ class Axes(GObj):
         if getattr(f, "color_order", None) is not None:
             # (colororder(C): the figure's, for its axes from then on)
             self.props["ColorOrder"] = f.color_order
+        if getattr(f, "line_styles", None) is not None:
+            # (linestyleorder(styles): the figure's too)
+            self.props["LineStyleOrder"], self.props["LineStyleCyclingMethod"] = f.line_styles
 
     def next_color(self):
         c = self.color_rows()[self.slots(self.color_index)[0]]
@@ -1936,7 +1975,19 @@ def _interp_stops(stops, m):
     return out
 
 
+def _map_length():
+    """how many colors a colormap has when its size isn't given: as many as the current figure's, 256 without one"""
+    M = getattr(_current_figure(), "colormap", None)
+    return _m._mat(M).shape[0] if M is not None else 256
+
+
+# (lib/_matlab_fn/graphics_colors.py)
+_NEW_MAPS = ("flag", "prism", "sky", "abyss", "nebula", "colorcube")
+
+
 def colormap_values(name, m=256):
+    if name in _NEW_MAPS:
+        return _m._B[name].call(1, [float(m)])
     if name == "parula":
         rows = _interp_stops(_PARULA, m)
     elif name == "turbo" and m == 1:
@@ -2063,6 +2114,7 @@ def clf_(nargout, args):
     if f.__dict__.get("suptitle") is not None:
         f.suptitle.delete()
     f.__dict__.pop("color_order", None)
+    f.__dict__.pop("line_styles", None)
     if args:
         keep = {k: f.props[k] for k in ("Position", "Units", "IntegerHandle", "Visible")}
         f.reset_props()
@@ -3698,7 +3750,7 @@ _BAR_PLACES = tuple(a + b for a in ("north", "south", "east", "west") for b in (
 
 def _colormap_fn(name):
     def g(nargout, args):
-        m = int(_f(args[0])) if args else 256
+        m = int(_f(args[0])) if args else _map_length()
         return colormap_values(name, m)
     return g
 
@@ -3719,8 +3771,14 @@ def colormap_(nargout, args):
         return ax.get_prop("Colormap") if ax is not None else getattr(f, "colormap", None) if getattr(f, "colormap", None) is not None else colormap_values("parula", 256)
     v = args[0]
     if _m._istext(v):
+        # (a named map is as long as the current one, and 'default' is parula as a new figure has it)
         name = _m._text(v)
-        vals = colormap_values(name, 256)
+        if name == "default":
+            vals = colormap_values("parula", 256)
+        else:
+            cur = target if isinstance(target, Axes) else None
+            M = cur.get_prop("Colormap") if cur is not None else getattr(f, "colormap", None)
+            vals = colormap_values(name, _m._mat(M).shape[0] if M is not None else 256)
     else:
         vals = _m.cp(v)
     if isinstance(target, Axes):
@@ -4471,7 +4529,10 @@ def axes_(nargout, args):
     return ax
 
 
-# (MATLAB's named color orders: "gem" is the default; the others are not modeled)
+# (MATLAB's named color orders: "default" is "gem"; orderedcolors, lib/_matlab_fn/graphics_colors.py, has the others or refuses them)
+_PALETTES = ("gem12", "glow", "glow12", "sail", "reef", "meadow", "dye", "earth")
+
+
 @_fn("colororder")
 def colororder_(nargout, args):
     target = None
@@ -4486,8 +4547,10 @@ def colororder_(nargout, args):
     v = args[0]
     if _m._istext(v) or type(v) in (_m.StrArr, _m.Cell):
         names = [_m._text(v)] if _m._istext(v) else [_m._text(e) if type(v) is _m.Cell else e for e in v.a]
-        if len(names) == 1 and names[0].lower() == "gem":
+        if len(names) == 1 and names[0].lower() in ("gem", "default"):
             rows = COLOR_ORDER
+        elif len(names) == 1 and names[0].lower() in _PALETTES:
+            rows = _m._mat(_m._B["orderedcolors"].call(1, [_m.Char(names[0])])).tolist()
         else:
             rows = [_color(_m.Char(n)) for n in names]
     else:
@@ -4502,6 +4565,7 @@ def colororder_(nargout, args):
         axes = [ax]
     for a in axes:
         a.mset("ColorOrder", M)
+    return _m.cp(M) if nargout else None
 
 
 @_fn("findobj")

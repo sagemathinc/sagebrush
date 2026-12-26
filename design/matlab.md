@@ -592,7 +592,8 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     as Octave's (checked for every size up to 40, and 63 to 65, 100, 255
     and 256); `turbo` is Google's published Turbo table, interpolated
     linearly for other sizes, as Octave's is;
-    `parula` is approximated by interpolating eight colors.
+    `parula` is approximated by interpolating eight colors. `sky`, `abyss` and `nebula` are
+    published as pictures only: their colors here are Sagebrush's own.
 - **Automatic limits** are computed by the axes, and every axes is drawn
   with its own limits (not the shim's padded ones), so the picture agrees
   with `get(gca, 'XLim')`:

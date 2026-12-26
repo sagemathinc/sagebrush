@@ -1,0 +1,443 @@
+[
+  {
+    "name": "hex2rgb",
+    "kind": "function",
+    "signature": "RGB = hex2rgb(codes)\nRGB = hex2rgb(codes, OutputType=type)",
+    "summary": "Hexadecimal color codes as RGB triplets.",
+    "doc": "A code is '#' and six or three hexadecimal digits, in either case. One code gives a row, a vector of codes an m-by-3 matrix, and an m-by-n matrix of codes an m-by-n-by-3 array. OutputType is \"double\" (the default) or \"single\", from 0 to 1, \"uint8\" (0 to 255) or \"uint16\" (0 to 65535).",
+    "examples": [
+      {
+        "code": "hex2rgb([\"#336699\"; \"#F0C\"])",
+        "expected": "\nans =\n\n    0.2000    0.4000    0.6000\n    1.0000         0    0.8000\n\n"
+      },
+      {
+        "code": "hex2rgb(\"#336699\", OutputType=\"uint8\")",
+        "expected": "\nans =\n\n  1×3 uint8 row vector\n\n    51   102   153\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rgb2hex",
+      "validatecolor"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rgb2hex",
+    "kind": "function",
+    "signature": "codes = rgb2hex(RGB)\ncodes = rgb2hex(RGB, Shorthand=tf)",
+    "summary": "RGB triplets as hexadecimal color codes.",
+    "doc": "RGB is an m-by-3 matrix or an m-by-n-by-3 image, of class double or single (0 to 1), uint8 or uint16; the codes are a string column, or an m-by-n string array for an image. With Shorthand=true each code has three digits, the nearest color of that form.",
+    "examples": [
+      {
+        "code": "rgb2hex([0.2 0.4 0.6])",
+        "expected": "\nans = \n\n    \"#336699\"\n\n"
+      },
+      {
+        "code": "rgb2hex([0.25 0.5 1], Shorthand=true)",
+        "expected": "\nans = \n\n    \"#48F\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "hex2rgb",
+      "validatecolor"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "validatecolor",
+    "kind": "function",
+    "signature": "RGB = validatecolor(colors)\nRGB = validatecolor(colors, 'multiple')",
+    "summary": "Checks that a value is a color and gives its RGB triplet.",
+    "doc": "A color is an RGB triplet (double or single from 0 to 1, uint8 or uint16), one of the eight color names or their short names, or a hexadecimal color code. Anything else is an error, and so is more than one color without 'multiple', which gives a row for each.",
+    "examples": [
+      {
+        "code": "validatecolor('magenta')",
+        "expected": "\nans =\n\n     1     0     1\n\n"
+      },
+      {
+        "code": "validatecolor(uint8([51 0 255; 0 102 0]), 'multiple')",
+        "expected": "\nans =\n\n    0.2000         0    1.0000\n         0    0.4000         0\n\n"
+      },
+      {
+        "code": "try, validatecolor([0 0 3]), catch e, disp(e.message), end",
+        "expected": "validatecolor: double and single RGB values must be between 0 and 1.\n"
+      }
+    ],
+    "differs": [
+      "RGB triplets of the integer classes other than uint8 and uint16 are refused.",
+      "The triplets for single input are of class double (MATLAB's class isn't documented)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hex2rgb",
+      "rgb2hex"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "orderedcolors",
+    "kind": "function",
+    "signature": "C = orderedcolors(name)",
+    "summary": "The colors of a palette for several data series.",
+    "doc": "Each row of C is an RGB triplet. colororder takes the same names.",
+    "examples": [
+      {
+        "code": "orderedcolors(\"reef\")",
+        "expected": "\nans =\n\n    0.8660    0.3290         0\n    0.3290    0.7130    1.0000\n    0.0660    0.4430    0.7450\n    0.9960    0.5640    0.2620\n    0.4540    0.9210    0.8540\n         0    0.6390    0.6390\n\n"
+      }
+    ],
+    "differs": [
+      "Only \"gem\" and \"reef\" are available. The other palettes' colors are published only as pictures, so \"gem12\", \"glow\", \"glow12\", \"sail\", \"meadow\", \"dye\" and \"earth\" are refused.",
+      "\"gem\" has the values of releases before R2025a, as Sagebrush's axes do."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colororder"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "fliplightness",
+    "kind": "function",
+    "signature": "newcolors = fliplightness(colors)",
+    "summary": "Dark colors for light ones and the reverse: refused.",
+    "doc": "The documentation gives neither the color space nor the rule for the new lightness, so Sagebrush refuses.",
+    "examples": [
+      {
+        "code": "try, fliplightness(\"red\"), catch e, disp(e.message), end",
+        "expected": "fliplightness is not supported in Sagebrush: its documentation gives neither the color space nor the rule for the new lightness. Choose the colors for a dark background yourself, for example with rgb2hsv and hsv2rgb.\n"
+      }
+    ],
+    "differs": [
+      "Always an error."
+    ],
+    "status": "stub-error",
+    "see_also": [
+      "rgb2hsv",
+      "hsv2rgb"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "brighten",
+    "kind": "function",
+    "signature": "brighten(beta)\nbrighten(map, beta)\nnewmap = brighten(___)",
+    "summary": "Brightens or darkens a colormap.",
+    "doc": "The colormap's values are raised to the power 1-beta for beta > 0, which brightens, and 1/(1+beta) otherwise, which darkens. Without an output the result becomes the current figure's colormap; with one, the figure stays as it is.",
+    "examples": [
+      {
+        "code": "b = brighten([0.25 0.64 1; 0 0.81 0.04], 0.5)",
+        "expected": "\nb =\n\n    0.5000    0.8000    1.0000\n         0    0.9000    0.2000\n\n"
+      },
+      {
+        "code": "b = brighten([0.5 0.2 1], -0.5)",
+        "expected": "\nb =\n\n    0.2500    0.0400    1.0000\n\n"
+      }
+    ],
+    "differs": [
+      "brighten(f, beta) without an output is refused: it also changes the colors of the axes, by a rule that isn't documented. newmap = brighten(f, beta) works."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colormap",
+      "rgbplot"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "cmunique",
+    "kind": "function",
+    "signature": "[Y, newmap] = cmunique(X, map)\n[Y, newmap] = cmunique(RGB)\n[Y, newmap] = cmunique(I)",
+    "summary": "An indexed image whose colormap has each of the image's colors once.",
+    "doc": "The input is an indexed image and its colormap, a truecolor image or a grayscale one. Y is uint8, counting from 0, when newmap has at most 256 rows, and otherwise double, counting from 1.",
+    "examples": [
+      {
+        "code": "[Y, newmap] = cmunique([1 2; 3 1], [1 0 0; 0 1 0; 1 0 0])",
+        "expected": "\nY =\n\n  2×2 uint8 matrix\n\n   1   0\n   1   1\n\n\nnewmap =\n\n     0     1     0\n     1     0     0\n\n"
+      }
+    ],
+    "differs": [
+      "The rows of newmap are in ascending order, and colors of map that the image doesn't use are left out: Sagebrush's choice, as the order isn't documented."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colormap"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "rgbplot",
+    "kind": "function",
+    "signature": "rgbplot(map)",
+    "summary": "Plots the red, green and blue values of a colormap.",
+    "doc": "Three lines, red, green and blue, over the numbers of the colormap's rows.",
+    "examples": [
+      {
+        "code": "rgbplot(hot(12))",
+        "expected": ""
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "colormap",
+      "brighten"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "flag",
+    "kind": "function",
+    "signature": "c = flag\nc = flag(m)",
+    "summary": "The colormap that repeats red, white, blue and black.",
+    "doc": "c is an m-by-3 matrix of RGB triplets. Without m it has as many colors as the current figure's colormap, or 256 without a figure.",
+    "examples": [
+      {
+        "code": "flag(5)",
+        "expected": "\nans =\n\n     1     0     0\n     1     1     1\n     0     0     1\n     0     0     0\n     1     0     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "colormap",
+      "colormaplist"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "prism",
+    "kind": "function",
+    "signature": "c = prism\nc = prism(m)",
+    "summary": "The colormap that repeats red, orange, yellow, green, blue and violet.",
+    "doc": "c is an m-by-3 matrix of RGB triplets. Without m it has as many colors as the current figure's colormap, or 256 without a figure.",
+    "examples": [
+      {
+        "code": "prism(4)",
+        "expected": "\nans =\n\n    1.0000         0         0\n    1.0000    0.5000         0\n    1.0000    1.0000         0\n         0    1.0000         0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "colormap",
+      "colormaplist"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "sky",
+    "kind": "function",
+    "signature": "c = sky\nc = sky(m)",
+    "summary": "A colormap from pale to deep blue.",
+    "doc": "c is an m-by-3 matrix of RGB triplets. Without m it has as many colors as the current figure's colormap, or 256 without a figure.",
+    "examples": [
+      {
+        "code": "size(sky(12))",
+        "expected": "\nans =\n\n    12     3\n\n"
+      }
+    ],
+    "differs": [
+      "The colors are Sagebrush's own: MATLAB's are published only as a picture, so the values differ from MATLAB's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colormap",
+      "colormaplist"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "abyss",
+    "kind": "function",
+    "signature": "c = abyss\nc = abyss(m)",
+    "summary": "A colormap from near black through blue to pale blue.",
+    "doc": "c is an m-by-3 matrix of RGB triplets. Without m it has as many colors as the current figure's colormap, or 256 without a figure.",
+    "examples": [
+      {
+        "code": "size(abyss(12))",
+        "expected": "\nans =\n\n    12     3\n\n"
+      }
+    ],
+    "differs": [
+      "The colors are Sagebrush's own: MATLAB's are published only as a picture, so the values differ from MATLAB's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colormap",
+      "colormaplist"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "nebula",
+    "kind": "function",
+    "signature": "c = nebula\nc = nebula(m)",
+    "summary": "A colormap from dark violet through pink to pale yellow.",
+    "doc": "c is an m-by-3 matrix of RGB triplets. Without m it has as many colors as the current figure's colormap, or 256 without a figure.",
+    "examples": [
+      {
+        "code": "size(nebula(12))",
+        "expected": "\nans =\n\n    12     3\n\n"
+      }
+    ],
+    "differs": [
+      "The colors are Sagebrush's own: MATLAB's are published only as a picture, so the values differ from MATLAB's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colormap",
+      "colormaplist"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "colorcube",
+    "kind": "function",
+    "signature": "c = colorcube(m)",
+    "summary": "A colormap of regularly spaced colors: refused.",
+    "doc": "Which colors it has, and in which order, isn't documented, so Sagebrush refuses.",
+    "examples": [
+      {
+        "code": "try, colorcube(8), catch e, disp(e.message), end",
+        "expected": "colorcube is not supported in Sagebrush: which colors the map has, and in which order, is not documented. prism, flag, hsv and turbo are available.\n"
+      }
+    ],
+    "differs": [
+      "Always an error."
+    ],
+    "status": "stub-error",
+    "see_also": [
+      "prism",
+      "flag",
+      "hsv"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "colormaplist",
+    "kind": "function",
+    "signature": "names = colormaplist",
+    "summary": "The names of the colormaps, a string column.",
+    "doc": "Each is the name of a function, and a name that colormap takes.",
+    "examples": [
+      {
+        "code": "names = colormaplist; names(2)",
+        "expected": "\nans = \n\n    \"turbo\"\n\n"
+      }
+    ],
+    "differs": [
+      "The documentation shows the first ten names and the number, 21. The rest are the other colormaps that colormap's page lists, in its order, without \"white\": an inference.",
+      "\"colorcube\" is in the list, but the function is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colormap"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "linestyleorder",
+    "kind": "function",
+    "signature": "linestyleorder(styles)\nlinestyleorder(styles, method)\nlinestyleorder(target, ___)\norder = linestyleorder(___)",
+    "summary": "The line styles that the lines of a plot take in turn.",
+    "doc": "styles is a string array or a cell array of line styles and markers, \"mixedstyles\" or \"mixedmarkers\". The method is \"withcolor\" (the default: the next style with each color), \"beforecolor\" or \"aftercolor\". The target is a figure, for all of its axes, or an axes; without one, the current figure.",
+    "examples": [
+      {
+        "code": "h = plot(magic(3)); linestyleorder([\"-\" \"--o\"]); disp({h.LineStyle})",
+        "expected": "    {'-'}    {'--'}    {'-'}\n"
+      }
+    ],
+    "differs": [
+      "The cell array returned has the shape of styles; MATLAB's shape isn't documented."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colororder"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "theme",
+    "kind": "function",
+    "signature": "theme(newtheme)\ntheme(fig, newtheme)\ngt = theme(___)",
+    "summary": "Sets or returns a figure's theme.",
+    "doc": "The theme is \"light\", \"auto\" (light here) or the object that theme returns, with the properties Name and BaseColorStyle. It is also the figure's Theme property.",
+    "examples": [
+      {
+        "code": "f = figure; gt = theme(f, \"light\"); gt.BaseColorStyle",
+        "expected": "\nans =\n\n    'light'\n\n"
+      }
+    ],
+    "differs": [
+      "\"dark\" is refused: the dark theme's colors aren't documented.",
+      "ThemeChangedFcn isn't available."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colororder"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "spinmap",
+    "kind": "function",
+    "signature": "spinmap(t, n)",
+    "summary": "Rotates the colormap's colors for some seconds: refused.",
+    "doc": "It animates a figure's colormap, and Sagebrush's figures are still pictures. colormap(circshift(colormap, n)) turns the colormap by n rows.",
+    "examples": [
+      {
+        "code": "try, spinmap(1, 2), catch e, disp(e.message), end",
+        "expected": "spinmap is not supported in Sagebrush: it animates a figure's colormap, and figures here are still pictures. colormap(circshift(colormap, n)) turns the colormap by n rows.\n"
+      }
+    ],
+    "differs": [
+      "Always an error."
+    ],
+    "status": "stub-error",
+    "see_also": [
+      "colormap"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]
