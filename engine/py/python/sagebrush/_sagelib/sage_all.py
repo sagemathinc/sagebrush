@@ -6190,7 +6190,13 @@ def _held_factorial(n):
     """factorial(n), n an integer or a constant, left unevaluated."""
     from _sage_expr import Expression
     # (the engine would evaluate it: n is put into an expression it already made)
-    return Expression(_symbolic_fun("factorial", -1)._s.replace(SR(-1)._s, SR(n)._s))
+    n = SR(n)._s
+    s = _symbolic_fun("factorial", -1)._s
+    if type(n) is not str:             # (an algebraic number: as a rational one, or kept with its name)
+        from _sage_expr_atoms import _function_argument, _with_atoms
+        atoms, n = n.atoms, _function_argument(n)
+        return Expression(_with_atoms(s.replace(SR(-1)._s, n), atoms))
+    return Expression(s.replace(SR(-1)._s, n))
 
 
 def _factorial_rounded(x, p, out):
