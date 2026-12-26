@@ -34,7 +34,7 @@
 //! the arenas are held, and written without allocating.
 
 use crate::coprime::{gcd_unbalanced, Meter};
-use crate::ledger::{skip_polled, token_end_polled, walk_charge, Arena, Buf, Coef, DivFault, Words};
+use crate::ledger::{skip_polled, token_end_polled, walk_charge, Arena, Buf, Coef, DivFault, Lent, Words, REFUSED};
 use crate::pdivrem::{norm_len, token_bytes, OVERHEAD_WORDS};
 use crate::qpoly::{self, mul_into, parts, Factor};
 use crate::zmul::hex;
@@ -304,7 +304,8 @@ pub(crate) fn mul_word(c: &mut Coef, w: u64, m: &mut Meter) -> Result<(), DivFau
 }
 
 /// The small divisors here (j + 1, i + 1 and their gcds, at most the token
-/// count, below 2^24): each limb is divided as two 32-bit halves, so every
+/// count, below 2^32: a longer text is no JavaScript string, and [`admit`]
+/// refuses it): each limb is divided as two 32-bit halves, so every
 /// step is a native u64 division (r < w < 2^32 keeps (r << 32) | half below
 /// 2^64), never a u128 one (a library call on wasm32).
 const SMALL: u64 = 1 << 32;
@@ -512,9 +513,10 @@ fn fdiv<'l>(a: &Factor, na: u64, b: &str, div: u64, led: &'l Words, m: &mut Mete
 }
 
 /// The derivative's coefficients (1 <= k < na, so every factor j + k + 1
-/// <= na and j + 1 is at most na <= 2^24: a word on every target).
+/// <= na and j + 1 is at most na < 2^32: rem_word's and div_word_exact's
+/// divisors).
 fn derivative<'l>(a: &Factor, na: u64, k: u64, led: &'l Words, m: &mut Meter) -> Result<Mapped<'l>, DivFault> {
-    if k == 0 || k >= na || na > zmulmax() {
+    if k == 0 || k >= na || na >= SMALL {
         return Err(DivFault::Invariant);
     }
     // (the first k tokens stepped over first, polled: their derivative is 0)
@@ -555,14 +557,9 @@ fn derivative<'l>(a: &Factor, na: u64, k: u64, led: &'l Words, m: &mut Meter) ->
     Ok(out)
 }
 
-/// The most tokens a request may carry (zmul's request cap bounds them).
-const fn zmulmax() -> u64 {
-    crate::zmul::REQUEST_MAX
-}
-
 /// The integral's coefficients: b's token, then a_i / (i + 1) for i < na.
 fn integral<'l>(a: &Factor, na: u64, b: &str, led: &'l Words, m: &mut Meter) -> Result<Mapped<'l>, DivFault> {
-    if na > zmulmax() {
+    if na >= SMALL {
         return Err(DivFault::Invariant);
     }
     let mut t = Tmp::new(led, m)?;
@@ -853,13 +850,13 @@ pub enum Short<'a> {
 }
 
 /// The derivative's order from b's token (a hex integer, nonnegative): None
-/// when it is at least 2^28 (above any degree a request can carry, so the
-/// derivative is zero).
+/// when it is at least 2^32 (above any degree admitted, so the derivative is
+/// zero).
 fn order(b: &str) -> Result<Option<u64>, String> {
     if b.starts_with('-') {
         return Err("the derivative's order is negative".to_string());
     }
-    if b.len() > 7 {
+    if b.len() > 8 {
         return Ok(None);
     }
     Ok(Some(b.bytes().fold(0u64, |v, c| (v << 4) | u64::from(if c.is_ascii_digit() { c - b'0' } else { c - b'a' + 10 }))))
@@ -889,6 +886,9 @@ pub fn admit<'a>(kind: Kind, a: &Factor, b: &Factor<'a>, r: u64, caps: &qpoly::C
     }
     let na = norm_len(a);
     let nb = if pair { norm_len(b) } else { 0 };
+    if matches!(kind, Kind::Derivative | Kind::Integral) && na >= SMALL {
+        return Err(format!("a {} of 2^32 coefficients or more", kind.name()));
+    }
     let mut k = 0;
     match kind {
         Kind::Add | Kind::Sub => {
@@ -970,7 +970,7 @@ pub fn compute<'l>(a: &Factor, b: &Factor, plan: &Plan, led: &'l Words, m: &mut 
             Kind::Integral => integral(a, plan.na, b.text, led, m)?,
             Kind::Add | Kind::Sub => add_sub(a, plan.na, b, plan.nb, plan.kind == Kind::Sub, led, m)?,
             Kind::FloorDiv => {
-                m.add(usize::try_from(plan.pre).map_err(|_| DivFault::Work)?)?;
+                m.add_u64(plan.pre)?;
                 fdiv(a, plan.na, b.text, plan.div, led, m)?
             }
         }
@@ -1009,21 +1009,29 @@ pub fn short_on(s: Short, a: &Factor, b: &Factor, led: &Words, m: &mut Meter) ->
 /// The whole call on scanned operands: `{"ok":"..."}` or the refusal, with
 /// no partial reply.
 pub fn reply(kind: Kind, a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps) -> Result<String, String> {
+    reply_lent(kind, a, b, r, caps, None)
+}
+
+/// [`reply`], its memory past [`crate::ledger::UNASKED`] asked of `lender` as
+/// the word ledger grows.
+pub fn reply_lent(kind: Kind, a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: Lent) -> Result<String, String> {
+    let is_lent = lender.is_some();
+    let text = |f: DivFault, plan: &Plan| if is_lent && f == DivFault::Memory { REFUSED.to_string() } else { fault_text(f, plan) };
     match admit(kind, a, b, r, caps)? {
         Ok(plan) => {
-            let led = Words::new(plan.limit);
+            let led = Words::lent(plan.limit, OVERHEAD_WORDS, lender);
             let mut m = Meter::new(plan.work);
-            reply_on(a, b, &plan, &led, &mut m).map_err(|f| fault_text(f, &plan))
+            reply_on(a, b, &plan, &led, &mut m).map_err(|f| text(led.end(f), &plan))
         }
         Err(short) => {
             let fixed = fixed_rows(r).ok_or_else(|| format!("the {}'s size overflows", kind.name()))?;
             let cap = caps.int.peak / 8;
             let limit = cap.checked_sub(fixed).ok_or_else(|| format!("the memory (bytes) = {} is more than {} ({})", fixed.saturating_mul(8), caps.int.peak, HOW))?;
             let work = caps.int.work.checked_sub(r).ok_or_else(|| format!("the request's bytes = {} leave no work within {} ({})", r, caps.int.work, HOW))?;
-            let led = Words::new(limit);
+            let led = Words::lent(limit, OVERHEAD_WORDS, lender);
             let mut m = Meter::new(work);
             let plan = Plan { kind, na: 0, nb: 0, k: 0, bound: 0, fixed, limit, work, pre: 0, div: 0 };
-            short_on(short, a, b, &led, &mut m).map_err(|f| fault_text(f, &plan))
+            short_on(short, a, b, &led, &mut m).map_err(|f| text(led.end(f), &plan))
         }
     }
 }

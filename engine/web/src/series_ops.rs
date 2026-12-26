@@ -44,6 +44,7 @@
 //! refusal at its limit); then the product's closed forms from the actual
 //! lcms, before any of its allocations.
 
+use sagebrush_arith::ledger::{Lender, Lent};
 use sagebrush_arith::{pdivrem, peval, pscale, qpoly, zmul, zseries};
 use serde_json::json;
 
@@ -68,6 +69,11 @@ pub const SERIES_MAX_REQUEST: usize = 1 << 24;
 /// series_euler's and sigma_table's requests: scalars only.
 pub const SMALL_MAX_REQUEST: usize = 256;
 
+/// An op with no cap of its own.
+const fn unlimited(name: &'static str, run: fn(&str, &SeriesOp) -> Result<String, String>) -> SeriesOp {
+    SeriesOp { name, max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run }
+}
+
 // (the peaks: the largest of the closed forms over the admitted corners, 53.3
 // MiB for the series ops and 29.0 MiB for sigma_table, with room; the
 // corner test in tests/series_ops.rs checks them)
@@ -76,34 +82,27 @@ pub static OPS: [SeriesOp; 17] = [
     SeriesOp { name: "series_pow", max_request: SERIES_MAX_REQUEST, peak: 64 * MIB, work: zseries::WORK_MAX, run: series_pow },
     SeriesOp { name: "series_euler", max_request: SMALL_MAX_REQUEST, peak: 8 * MIB, work: zseries::WORK_MAX, run: series_euler },
     SeriesOp { name: "sigma_table", max_request: SMALL_MAX_REQUEST, peak: 32 * MIB, work: zseries::WORK_MAX, run: sigma_table },
-    // (products in Z[x] and Q[x] have no limit of size: a call's own closed-form peak, zmul::admit, is reserved with
-    // the memory ledger, `hold`)
-    SeriesOp { name: "poly_mul", max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run: poly_mul },
-    // (each request admitted in two phases, qpoly::admit_a and admit_b)
-    SeriesOp { name: "qpoly_mul", max_request: usize::MAX, peak: u64::MAX, work: u64::MAX, run: qpoly_mul },
-    // (one factor's denominators cleared: qpoly's phase A and scaling)
-    SeriesOp { name: "qpoly_clear", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_clear },
-    // (division with remainder in Z[x], Sage's rule: the work metered and the
-    // memory on a word ledger, both within these caps)
-    SeriesOp { name: "zpoly_divrem", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: zpoly_divrem },
-    // (exact division with remainder in Q[x]: the lcms metered, then the
-    // division at the remainder's real scale, on the same meter and ledger)
-    SeriesOp { name: "qpoly_divrem", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: pdivrem::DIVREM_Q_WORK_MAX, run: qpoly_divrem },
-    // (per-coefficient maps over Q: the reply's bound admitted from the
-    // tokens, the work metered and the memory on the word ledger)
-    SeriesOp { name: "qpoly_scale", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_scale },
-    SeriesOp { name: "qpoly_derivative", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_derivative },
-    SeriesOp { name: "qpoly_integral", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_integral },
-    SeriesOp { name: "qpoly_add", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_add },
-    SeriesOp { name: "qpoly_sub", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_sub },
-    // (a polynomial at a rational point: qpoly_clear's metered lcm, then
-    // Horner on integers, on one meter and the word ledger)
-    SeriesOp { name: "qpoly_eval", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_eval },
-    // (floor division of an integer polynomial by a nonzero integer, per
-    // coefficient: pscale's path, the divisions prepaid)
-    SeriesOp { name: "zpoly_fdiv", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: zpoly_fdiv },
-    // (composition reserves its own peak on the shared memory ledger)
-    SeriesOp { name: "poly_compose", max_request: zmul::REQUEST_MAX as usize, peak: u64::MAX, work: zmul::WORK_MAX, run: poly_compose },
+    // (the polynomials over Z and Q have no limit of size or work: Stop is
+    // heard throughout, and the memory decides.  The products' closed-form
+    // peaks, zmul::admit, qpoly::admit_a and admit_b, are reserved with the
+    // memory ledger, `hold`; so are the composition's)
+    unlimited("poly_mul", poly_mul),
+    unlimited("qpoly_mul", qpoly_mul),
+    unlimited("poly_compose", poly_compose),
+    // (the others ask the memory ledger as their word ledger grows, `Loan`:
+    // one factor's denominators cleared, division with remainder in Z[x] by
+    // Sage's rule and in Q[x], the per-coefficient maps, a polynomial at a
+    // rational point, floor division by an integer)
+    unlimited("qpoly_clear", qpoly_clear),
+    unlimited("zpoly_divrem", zpoly_divrem),
+    unlimited("qpoly_divrem", qpoly_divrem),
+    unlimited("qpoly_scale", qpoly_scale),
+    unlimited("qpoly_derivative", qpoly_derivative),
+    unlimited("qpoly_integral", qpoly_integral),
+    unlimited("qpoly_add", qpoly_add),
+    unlimited("qpoly_sub", qpoly_sub),
+    unlimited("qpoly_eval", qpoly_eval),
+    unlimited("zpoly_fdiv", zpoly_fdiv),
 ];
 
 /// The admitted request's path: run, then the reply text (an error reply
@@ -378,6 +377,63 @@ fn sigma_table(req: &str, op: &SeriesOp) -> Result<String, String> {
     reply(&adm, op, |out| zseries::sigma(k, n, &adm, out).map_err(pre))
 }
 
+/// A call's memory from the memory ledger, as its word ledger grows
+/// ([`Lender`]): one reservation, for the bytes lent and not yet allocated
+/// (those that are count in the ledger's own measure of the memory in use).
+struct Loan {
+    what: &'static str,
+    /// the bytes lent in all
+    lent: std::cell::Cell<u64>,
+    held: std::cell::RefCell<Option<sagebrush_ledger::Reservation>>,
+}
+
+impl Loan {
+    fn new(what: &'static str) -> Lent {
+        Some(std::rc::Rc::new(Loan { what, lent: std::cell::Cell::new(0), held: std::cell::RefCell::new(None) }))
+    }
+}
+
+impl Lender for Loan {
+    fn lend(&self, need: u64, live: u64) -> Option<u64> {
+        if need <= self.lent.get() {
+            return Some(self.lent.get());
+        }
+        self.held.borrow_mut().take();
+        // (a quarter more where there is room, so that a growing call asks a
+        // few times only)
+        let more = need.saturating_add(need / 4);
+        let (all, r) = match sagebrush_ledger::reserve(self.what, more.saturating_sub(live)) {
+            Ok(r) => (more, r),
+            Err(_) => (need, super::op_reserve(self.what, need.saturating_sub(live)).ok()?),
+        };
+        self.lent.set(all);
+        *self.held.borrow_mut() = Some(r);
+        Some(all)
+    }
+    fn failed(&self, bytes: u64) {
+        super::REFUSED.with(|c| {
+            c.borrow_mut().get_or_insert_with(|| {
+                let t = sagebrush_ledger::total();
+                sagebrush_ledger::Refusal {
+                    what: self.what.to_string(),
+                    row: "native",
+                    need: bytes,
+                    allowance: sagebrush_ledger::allowance(t),
+                    live: sagebrush_ledger::live_estimate(),
+                    outstanding: sagebrush_ledger::outstanding_bytes(),
+                    total: t.bytes,
+                    status: t.status,
+                    joint: t.joint,
+                    // (the allocator had no more)
+                    available: Some(0),
+                    measured: true,
+                    retired: sagebrush_ledger::retired_bytes(),
+                }
+            });
+        });
+    }
+}
+
 /// A product's peak, reserved while it runs: refused, the ledger's typed
 /// memory reply.  Up to zmul's PEAK_MAX (64 MiB) nothing is asked, as for the
 /// ops with that cap: small products are the most frequent calls.
@@ -433,8 +489,8 @@ fn qpoly_clear(req: &str, op: &SeriesOp) -> Result<String, String> {
     let [a] = fields(req, ["a"], name)?;
     let a = need(get_str(a, "a", name)?, "a", name)?;
     let pre = |e: String| format!("{}: {}", name, e);
-    let ca = qpoly::scan(a).map_err(pre)?;
-    qpoly::clear_reply(&ca, req.len() as u64, &qpoly::CAPS).map_err(pre)
+    let ca = qpoly::scan_any(a).map_err(pre)?;
+    qpoly::clear_reply_lent(&ca, req.len() as u64, &qpoly::NO_CAPS, Loan::new("clearing a polynomial's denominators")).map_err(pre)
 }
 
 /// zpoly_divrem: {a, b} -> {"q": q, "r": r} with a = q b + r in Z[x] by
@@ -444,8 +500,8 @@ fn zpoly_divrem(req: &str, op: &SeriesOp) -> Result<String, String> {
     let [a, b] = fields(req, ["a", "b"], name)?;
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
-    let (ca, cb) = (qpoly::scan_ints(a).map_err(pre)?, qpoly::scan_ints(b).map_err(pre)?);
-    pdivrem::reply_z(&ca, &cb, req.len() as u64, &qpoly::CAPS).map_err(pre)
+    let (ca, cb) = (qpoly::scan_ints_any(a).map_err(pre)?, qpoly::scan_ints_any(b).map_err(pre)?);
+    pdivrem::reply_z_lent(&ca, &cb, req.len() as u64, &qpoly::NO_CAPS, Loan::new("this division of polynomials")).map_err(pre)
 }
 
 /// qpoly_divrem: {a, b} -> {"q": q, "r": r} with a = q b + r, deg r < deg b,
@@ -455,8 +511,8 @@ fn qpoly_divrem(req: &str, op: &SeriesOp) -> Result<String, String> {
     let [a, b] = fields(req, ["a", "b"], name)?;
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
-    let (ca, cb) = (qpoly::scan(a).map_err(pre)?, qpoly::scan(b).map_err(pre)?);
-    pdivrem::reply_q(&ca, &cb, req.len() as u64, &pdivrem::DIVREM_Q_CAPS).map_err(pre)
+    let (ca, cb) = (qpoly::scan_any(a).map_err(pre)?, qpoly::scan_any(b).map_err(pre)?);
+    pdivrem::reply_q_lent(&ca, &cb, req.len() as u64, &qpoly::NO_CAPS, Loan::new("this division of polynomials")).map_err(pre)
 }
 
 /// One map's request {a, b}: a the polynomial's tokens, b one token (k, a
@@ -467,9 +523,17 @@ fn pscale_op(req: &str, op: &SeriesOp, kind: pscale::Kind) -> Result<String, Str
     let [a, b] = fields(req, ["a", "b"], name)?;
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
-    let ca = if kind == pscale::Kind::FloorDiv { qpoly::scan_ints(a) } else { qpoly::scan(a) }.map_err(pre)?;
-    let cb = if matches!(kind, pscale::Kind::Derivative | pscale::Kind::FloorDiv) { qpoly::scan_ints(b) } else { qpoly::scan(b) }.map_err(pre)?;
-    pscale::reply(kind, &ca, &cb, req.len() as u64, &qpoly::CAPS).map_err(pre)
+    let ca = if kind == pscale::Kind::FloorDiv { qpoly::scan_ints_any(a) } else { qpoly::scan_any(a) }.map_err(pre)?;
+    let cb = if matches!(kind, pscale::Kind::Derivative | pscale::Kind::FloorDiv) { qpoly::scan_ints_any(b) } else { qpoly::scan_any(b) }.map_err(pre)?;
+    let what = match kind {
+        pscale::Kind::Scale => "this multiple of a polynomial",
+        pscale::Kind::Derivative => "this derivative of a polynomial",
+        pscale::Kind::Integral => "this integral of a polynomial",
+        pscale::Kind::Add => "this sum of polynomials",
+        pscale::Kind::Sub => "this difference of polynomials",
+        pscale::Kind::FloorDiv => "this floor division of a polynomial",
+    };
+    pscale::reply_lent(kind, &ca, &cb, req.len() as u64, &qpoly::NO_CAPS, Loan::new(what)).map_err(pre)
 }
 
 /// qpoly_scale: {a, b} -> a b, b = p/q one rational token (tokens `[-]num[/den]`
@@ -511,8 +575,8 @@ fn qpoly_eval(req: &str, op: &SeriesOp) -> Result<String, String> {
     let [a, b] = fields(req, ["a", "b"], name)?;
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
-    let (ca, cb) = (qpoly::scan(a).map_err(pre)?, qpoly::scan(b).map_err(pre)?);
-    peval::reply(&ca, &cb, req.len() as u64, &qpoly::CAPS).map_err(pre)
+    let (ca, cb) = (qpoly::scan_any(a).map_err(pre)?, qpoly::scan_any(b).map_err(pre)?);
+    peval::reply_lent(&ca, &cb, req.len() as u64, &qpoly::NO_CAPS, Loan::new("this value of a polynomial")).map_err(pre)
 }
 
 /// poly_compose: {a, b} -> a(b) over Z or Q, in the hex token format.
@@ -521,7 +585,7 @@ fn poly_compose(req: &str, op: &SeriesOp) -> Result<String, String> {
     let [a, b] = fields(req, ["a", "b"], name)?;
     let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
     let pre = |e: String| format!("{}: {}", name, e);
-    let (ca, cb) = (qpoly::scan(a).map_err(pre)?, qpoly::scan(b).map_err(pre)?);
+    let (ca, cb) = (qpoly::scan_any(a).map_err(pre)?, qpoly::scan_any(b).map_err(pre)?);
     qpoly::compose_reply(&ca, &cb, req.len() as u64, |bytes| {
         sagebrush_ledger::reserve("polynomial composition", bytes).map_err(|e| {
             let message = e.to_string();

@@ -21,7 +21,7 @@
 //! ledger, the reply reserved exactly and written without allocating.
 
 use crate::coprime::{Fault, Meter};
-use crate::ledger::{skip_polled, token_end_polled, Coef, DivFault, Words};
+use crate::ledger::{ask, skip_polled, token_end_polled, Coef, DivFault, Lent, Words, REFUSED};
 use crate::pdivrem::{norm_len, token_bytes, OVERHEAD_WORDS};
 use crate::pscale::{load, mul_word, quotient, reserve_reply, token_reply, Ints, FIXED_BYTES};
 use crate::qpoly::{self, bits, parts, Factor};
@@ -341,6 +341,14 @@ pub fn a0_reply(tok: &str, led: &Words, m: &mut Meter) -> Result<String, DivFaul
 /// The whole call on scanned operands: `{"ok":"tok"}`, a(v) in lowest terms,
 /// or the refusal (no partial reply).
 pub fn reply(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps) -> Result<String, String> {
+    reply_lent(a, b, r, caps, None)
+}
+
+/// [`reply`], its memory past [`crate::ledger::UNASKED`] asked of `lender`: the
+/// lcm's phase at its closed form, the rest as the word ledger grows.
+pub fn reply_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: Lent) -> Result<String, String> {
+    let is_lent = lender.is_some();
+    let text = |f: DivFault, work, fixed, limit| if is_lent && f == DivFault::Memory { REFUSED.to_string() } else { fault_text(f, work, fixed, limit) };
     let admitted = admit(a, b, r, caps)?;
     // (the point's check first, on the call's one meter and a ledger of the
     // peak less the request, released before the lcm)
@@ -348,26 +356,27 @@ pub fn reply(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps) -> Result<Strin
     let mut m = Meter::new(work);
     {
         let fixed = r.div_ceil(8).saturating_add(OVERHEAD_WORDS);
-        let led = Words::new((caps.int.peak / 8).saturating_sub(fixed));
+        let led = Words::lent((caps.int.peak / 8).saturating_sub(fixed), OVERHEAD_WORDS, lender.clone());
         match point_reduced(b, &led, &mut m) {
             Ok(true) => {}
             Ok(false) => return Err("b is not a canonical token in lowest terms (zero as 0, an integer without /1)".to_string()),
-            Err(f) => return Err(fault_text(f, work, fixed, led.limit())),
+            Err(f) => return Err(text(led.end(f), work, fixed, led.limit())),
         }
         match admitted {
             Ok(_) => {}
             Err(Short::Zero) => return token_reply("0", &led).map_err(|_| format!("the memory (bytes) is more than {} ({})", caps.int.peak, HOW)),
-            Err(Short::Token(t)) => return a0_reply(t, &led, &mut m).map_err(|f| fault_text(f, work, fixed, led.limit())),
+            Err(Short::Token(t)) => return a0_reply(t, &led, &mut m).map_err(|f| text(led.end(f), work, fixed, led.limit())),
         }
     }
     let Ok(plan) = admitted else { return Err(format!("{}: a short answer past its branch", INTERNAL_PREFIX)) };
+    ask(&lender, plan.clear.peak - r)?;
     let d = clear(a, &plan, &mut m).map_err(|f| match f {
         Fault::Overrun => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", plan.work),
         Fault::Invariant => format!("{}: the lcm (Invariant)", INTERNAL_PREFIX),
     })?;
     let (bound, fixed, limit) = admit_b(a, b, &d, &plan, r, caps)?;
-    let led = Words::new(limit);
-    reply_on(a, b, &d, &plan, bound, &led, &mut m).map_err(|f| fault_text(f, plan.work, fixed, limit))
+    let led = Words::lent(limit, d.len() as u64 + OVERHEAD_WORDS, lender);
+    reply_on(a, b, &d, &plan, bound, &led, &mut m).map_err(|f| text(led.end(f), plan.work, fixed, limit))
 }
 
 #[cfg(test)]

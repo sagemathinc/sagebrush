@@ -272,6 +272,13 @@ impl Meter {
         self.poll_after(n);
         Ok(())
     }
+    /// [`Meter::add`] of a count in u64 on every target (a closed form's,
+    /// past usize's range in WebAssembly).
+    pub(crate) fn add_u64(&mut self, n: u64) -> Result<(), Fault> {
+        self.add_at(Family::Other as usize, n)?;
+        self.poll_after(n);
+        Ok(())
+    }
     /// Whether this is an accounting meter (its limit a proven upper
     /// bound, never a refusal).
     pub fn is_accounting(&self) -> bool {
