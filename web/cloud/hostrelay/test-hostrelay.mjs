@@ -866,8 +866,10 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
     (async () => {
       const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, {}, READS);
       // (the pipe is through before so much is sent: what comes before the host's side is in is held only within heldBytes)
-      c.send("go");
-      for (let m; (m = await a.next(8000)) !== "go" && m !== null; );
+      // (a byte, for no text of the other end's goes to one that takes part; the accept has 10 seconds)
+      c.send(new Uint8Array([7]));
+      let through; do through = await a.next(15_000); while (typeof through === "string");
+      ok(through?.length === 1 && through[0] === 7, "(the pipe is through)", [through, a.closed, c.closed]);
       const r = reader(a, 1);
       // (this one answers the first mark, and no other)
       fill(c, 1.5 * MiB);
