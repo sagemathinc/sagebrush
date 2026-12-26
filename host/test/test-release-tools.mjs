@@ -3,15 +3,17 @@
 // and the signer (release/sign.sh, OpenSSL and jq only): it recomputes each executable's sha256 and size before
 // signing, renews a manifest's validity, signs a key statement with the recovery key, and refuses a key file others
 // can read. What it signs, the host accepts. Then the publisher (release/publish.mjs) on a stand-in bucket, the
-// way from dev to stable (release/promote.mjs: dev's own files, never a build), and the workflow
+// way from dev to stable (release/promote.mjs: dev's own files, never a build), the commit a build is made from
+// (release/commit.mjs: master's own, with a green ci run), and the workflow
 // (.github/workflows/host-release.yml): who holds which secret, and what runs beside it.
 //   bun host/test/test-release-tools.mjs
 // ci: checks.1 order=72 runner=bun
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MODULES, sourceOf } from "../../scripts/wasm-modules.mjs";
 import { buildKeys, checkCore } from "../build.ts";
+import { checkCommit, firstParents } from "../release/commit.mjs";
 import { installScript } from "../release/install-sh.ts";
 import { checkNewer, unsignedManifest } from "../release/manifest.ts";
 import { PROTOTYPE_KEY, releaseKeysProblem } from "../src/release/key.ts";
@@ -483,22 +485,64 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   ok(node.exitCode === 1 && /^FAILED: R2_ACCOUNT_ID isn't set/m.test(node.stderr.toString()), "plain Node runs the publisher, which refuses without the credential", node.stderr.toString());
 }
 
+// ---- the commit a dev release is built from
+{
+  const home = tempHome("release-commit"), git = (...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...a], { cwd: home, stdout: "pipe", stderr: "pipe" }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
+  const commit = (t) => { git("commit", "-q", "--allow-empty", "-m", t); return git("rev-parse", "HEAD"); };
+  git("init", "-q", "-b", "master");
+  const one = commit("one"); git("checkout", "-q", "-b", "side"); const inner = commit("inside a branch"); git("checkout", "-q", "master"); const two = commit("two");
+  git("merge", "-q", "--no-ff", "-m", "the merge", "side"); const three = git("rev-parse", "HEAD"); git("checkout", "-q", "side"); const never = commit("never merged"); git("checkout", "-q", "master");
+  const line = firstParents(home), CI = ".github/workflows/ci.yml";
+  ok(line.map((l) => l.slice(41)).join() === "the merge,two,one", "master's first-parent line, newest first, without a merged branch's own commits", line);
+  const run = (o = {}) => ({ head_sha: two, head_branch: "master", event: "push", path: CI, status: "completed", conclusion: "success", html_url: "https://run", ...o });
+  let asked; const answers = (...workflow_runs) => async (url, init) => { asked = { url: String(url), init }; return Response.json({ workflow_runs }); };
+  const tried = async (o) => { try { return await checkCommit({ commit: two, repo: "o/r", line, token: "tok", fetcher: answers(run()), ...o }); } catch (e) { return String(e?.message ?? e); } };
+  const good = await tried();
+  ok(good.sha === two && good.behind === 1 && good.title === "two" && good.run === "https://run", "an older commit of master with a green ci run is taken", good);
+  ok(asked.url === `https://api.github.com/repos/o/r/actions/workflows/ci.yml/runs?head_sha=${two}&branch=master&event=push&per_page=100` && asked.init.headers.authorization === "Bearer tok" && asked.init.redirect === "error", "…having asked for that commit's own runs", asked.url);
+  ok((await tried({ commit: three, fetcher: answers(run({ head_sha: three })) })).behind === 0, "master's newest is taken too");
+  for (const [sha, what] of [[inner, "a commit inside a merged branch"], [never, "one never merged"], ["0".repeat(40), "one that doesn't exist"]]) ok(/isn't on master's first-parent line/.test(await tried({ commit: sha, fetcher: answers(run({ head_sha: sha })) })), `${what} is refused, whatever its ci run says`);
+  const names = []; for (const c of ["", "master", two.slice(0, 12), `A${two.slice(1)}`, `${two} `, `${two}\n`, `--${two}`]) if (!/said in full/.test(await tried({ commit: c }))) names.push(c);
+  ok(!names.length, "a branch, a short name, or anything but 40 characters is refused", names);
+  const red = []; for (const o of [{ conclusion: "failure" }, { conclusion: "cancelled" }, { conclusion: "skipped" }, { conclusion: "timed_out" }, { conclusion: null }]) if (!/ended with/.test(await tried({ fetcher: answers(run(o)) }))) red.push(o);
+  ok(!red.length, "a ci run that didn't succeed: refused", red);
+  ok(/isn't over \(in_progress\)/.test(await tried({ fetcher: answers(run({ status: "in_progress", conclusion: null })) })), "one that isn't over: refused");
+  ok(/ended with failure/.test(await tried({ fetcher: answers(run(), run({ conclusion: "failure" })) })), "two runs, one of them red: refused");
+  const other = []; for (const o of [{ head_sha: one }, { head_branch: "side" }, { event: "pull_request" }, { event: "workflow_dispatch" }, { path: ".github/workflows/other.yml" }]) if (!/has no ci run/.test(await tried({ fetcher: answers(run(o)) }))) other.push(o);
+  ok(!other.length && /has no ci run/.test(await tried({ fetcher: answers() })), "another commit's, branch's, event's or workflow's green run doesn't count, nor does none", other);
+  ok(/HTTP 403/.test(await tried({ fetcher: async () => new Response("", { status: 403 }) })) && /couldn't ask GitHub/.test(await tried({ fetcher: async () => { throw new Error("no network"); } })), "GitHub can't say: refused");
+  Bun.spawnSync(["git", "clone", "-q", "--depth", "1", `file://${home}`, "shallow"], { cwd: home });
+  ok(/whole history/.test(throws(() => firstParents(join(home, "shallow")))), "a checkout without the whole history: refused");
+  // (as the workflow runs it: plain Node, with nothing installed)
+  const out = join(home, "output"), node = Bun.spawnSync(["node", new URL("../release/commit.mjs", import.meta.url).pathname, "--commit", inner, "--repo", "o/r"], { cwd: home, env: { PATH: process.env.PATH, GITHUB_OUTPUT: out }, stdout: "pipe", stderr: "pipe" });
+  ok(node.exitCode === 1 && /^FAILED: \w+ isn't on master's first-parent line/m.test(node.stderr.toString()) && !existsSync(out), "plain Node runs it: refused, it fails and gives the build no commit", node.stderr.toString());
+}
+
 // ---- the workflow
 {
   const text = readFileSync(new URL("../../.github/workflows/host-release.yml", import.meta.url), "utf8"), wf = Bun.YAML.parse(text);
-  const { build, promote, sign: signing, publish } = wf.jobs, runsOf = (j) => j.steps.map((s) => s.run).filter(Boolean), usesOf = (j) => j.steps.map((s) => s.uses?.split("@")[0]).filter(Boolean);
+  const { commit, build, promote, sign: signing, publish } = wf.jobs, runsOf = (j) => j.steps.map((s) => s.run).filter(Boolean), usesOf = (j) => j.steps.map((s) => s.uses?.split("@")[0]).filter(Boolean);
   const secretsOf = (j) => [...new Set([...JSON.stringify(j).matchAll(/secrets\.(\w+)/g)].map((m) => m[1]))].sort().join();
   ok(JSON.stringify(Object.keys(wf.on)) === '["workflow_dispatch"]' && ["dev", "stable"].every((c, i) => [build, promote][i].if === `github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.channel == '${c}'`), "started by hand only, on this repository's master only; dev builds, stable promotes, never both");
-  ok(JSON.stringify(Object.keys(wf.jobs)) === '["build","promote","sign","publish"]' && JSON.stringify(signing.needs) === '["build","promote"]' && publish.needs === "sign" && !build.needs && !promote.needs, "build or promote, then sign, then publish");
+  ok(JSON.stringify(Object.keys(wf.jobs)) === '["commit","build","promote","sign","publish"]' && JSON.stringify(signing.needs) === '["build","promote"]' && publish.needs === "sign" && build.needs === "commit" && !commit.needs && !promote.needs, "the commit, then build; or promote; then sign, then publish");
+  ok(commit.if === build.if && !commit.environment && secretsOf(commit) === "" && usesOf(commit).join() === "actions/checkout,actions/setup-node" && commit.steps[0].with["fetch-depth"] === 0 && !commit.steps[0].with.ref && JSON.stringify(runsOf(commit)) === JSON.stringify(['node host/release/commit.mjs --commit "$COMMIT" --repo "$GITHUB_REPOSITORY"']), "the commit is checked by master's own commit.mjs alone, with master's whole history and no secret", runsOf(commit));
+  const from = build.steps.find((s) => s.uses?.startsWith("actions/checkout@"));
+  ok(commit.outputs.sha === "${{ steps.commit.outputs.sha }}" && commit.steps.at(-1).id === "commit" && commit.steps.at(-1).env.COMMIT === "${{ inputs.commit }}" && from.with.ref === "${{ needs.commit.outputs.sha }}" && build.steps[0].env.SHA === from.with.ref && !/inputs\.commit/.test(JSON.stringify(build)), "build checks out the commit that was checked, never the input itself");
+  const first = (env) => Bun.spawnSync(["bash", "-eo", "pipefail", "-c", build.steps[0].run], { env: { PATH: process.env.PATH, V: "0.1.23", D: "45", ...env } }).exitCode;
+  ok(first({ SHA: "a".repeat(40) }) === 0 && ["", "master", "a".repeat(39)].every((SHA) => first({ SHA }) !== 0), "…and stops if there is none, before it checks out anything");
+  const none = (COMMIT) => Bun.spawnSync(["bash", "-eo", "pipefail", "-c", runsOf(promote)[0]], { env: { PATH: process.env.PATH, COMMIT } }).exitCode;
+  ok(none("") === 0 && none("a".repeat(40)) !== 0, "stable refuses a commit: it takes dev's files");
+  ok([signing, promote, publish].every((j) => j.steps.filter((s) => s.uses?.startsWith("actions/checkout@")).every((s) => !s.with.ref)), "promote, sign and publish use master's own programs, not the commit's");
+  ok(wf["run-name"].includes("inputs.commit"), "the run's name says the commit, for the person who approves the signing");
   // (their conditions, as GitHub would work them out: a job that needs one that was skipped is skipped too, unless it says when it runs)
   const runs = (job, needs, cancelled = false) => new Function("needs", "cancelled", `return ${/^\$\{\{ (.*) \}\}$/.exec(job.if)[1]}`)(Object.fromEntries(Object.entries(needs).map(([k, result]) => [k, { result }])), () => cancelled);
   const R4 = ["success", "failure", "cancelled", "skipped"], pairs = R4.flatMap((b) => R4.map((p) => [b, p])).filter(([b, p]) => runs(signing, { build: b, promote: p }));
   ok(JSON.stringify(pairs) === '[["success","skipped"],["skipped","success"]]' && !runs(signing, { build: "success", promote: "skipped" }, true), "sign runs only once the one job of its channel succeeded, the other not having run", pairs);
   ok(R4.filter((s) => runs(publish, { sign: s })).join() === "success" && !runs(publish, { sign: "success" }, true), "publish runs only once sign succeeded");
   ok(JSON.stringify(wf.on.workflow_dispatch.inputs.channel.options) === '["dev","stable"]' && wf.on.workflow_dispatch.inputs.channel.type === "choice" && wf.on.workflow_dispatch.inputs.channel.default === "dev", "the channel is one of the two, dev unless chosen");
-  ok(JSON.stringify(wf.permissions) === "{}" && Object.values(wf.jobs).every((j) => JSON.stringify(j.permissions) === '{"contents":"read"}') && wf.concurrency.group === "host-release" && wf.concurrency["cancel-in-progress"] === false, "every job only reads the repository; one release at a time, never cancelled by another");
+  ok(JSON.stringify(wf.permissions) === "{}" && Object.entries(wf.jobs).every(([k, j]) => JSON.stringify(j.permissions) === (k === "commit" ? '{"contents":"read","actions":"read"}' : '{"contents":"read"}')) && wf.concurrency.group === "host-release" && wf.concurrency["cancel-in-progress"] === false, "every job only reads the repository; one release at a time, never cancelled by another");
   ok(!build.environment && secretsOf(build) === "" && !promote.environment && secretsOf(promote) === "", "build and promote: no environment, no secret");
-  ok(JSON.stringify(runsOf(promote)) === JSON.stringify(['node host/release/promote.mjs --version "$V" --valid-days "$D" --base "$BASE" --out release']) && usesOf(promote).join() === "actions/checkout,actions/setup-node,actions/upload-artifact", "promote builds and installs nothing: it runs promote.mjs alone", runsOf(promote));
+  ok(JSON.stringify(runsOf(promote).slice(1)) === JSON.stringify(['node host/release/promote.mjs --version "$V" --valid-days "$D" --base "$BASE" --out release']) && usesOf(promote).join() === "actions/checkout,actions/setup-node,actions/upload-artifact", "promote builds and installs nothing: it runs promote.mjs alone", runsOf(promote));
   ok(!/inputs\.channel/.test(JSON.stringify(build.steps)) && !/\bstable\b/.test(runsOf(build).join("\n")) && /--channel dev /.test(runsOf(build).at(-1)) && /--published "\$\{BASE%\/\}\/dev"/.test(runsOf(build).at(-1)), "a build is for dev, whatever the inputs say");
   ok(signing.environment === "host-release" && secretsOf(signing) === "HOST_RELEASE_KEY", "sign: the signing key, and no other secret", secretsOf(signing));
   ok(publish.environment === "wasm-publish" && secretsOf(publish) === "R2_ACCESS_KEY_ID,R2_ACCOUNT_ID,R2_SECRET_ACCESS_KEY", "publish: the bucket's credential, never the signing key", secretsOf(publish));

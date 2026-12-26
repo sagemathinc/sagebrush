@@ -1,8 +1,10 @@
 # A signed release of sagebrush-host, published at https://get.sagebrush.space/host/<channel>/. By hand only, on master
 # only. The channel says which way: dev builds a release; stable never builds, and takes the release dev has now, the same
-# files byte for byte. Three jobs either way, so the signing key, the bucket's credential and the build's dependencies are
-# never in one:
-#   1. for dev, build (no environment, no secret): the four sagebrush-host executables (host/build.ts, the production
+# files byte for byte. The signing key, the bucket's credential and the build's dependencies are never in one job:
+#   0. for dev, commit (no environment, no secret; nothing installed): the release is built from the commit named, which
+#      may be older than master's newest. host/release/commit.mjs refuses it unless it's on master's first-parent line and
+#      master's own ci run for it succeeded. The other jobs use master's own signer and publisher, as of the start.
+#   1. for dev, build (no environment, no secret), at that commit: the four sagebrush-host executables (host/build.ts, the production
 #      keys built in; it refuses while they're unset or if one is the prototype's), named by their version, the
 #      release's install.sh (the same keys filled in), and the UNSIGNED manifest (host/release/manifest.ts, which
 #      refuses unless the version is newer than the one published in dev's folder, HOST_RELEASE_BASE/dev, and that can be
@@ -24,30 +26,64 @@
 # The recovery key never comes near CI: key statements (keys.json) are signed offline with sign.sh keys.
 # host/test/test-release-tools.mjs holds these properties.
 name: host-release
+# (the person who approves the signing sees which commit it is)
+run-name: "host-release: ${{ inputs.channel }} ${{ inputs.version }}${{ inputs.commit && format(' from {0}', inputs.commit) || '' }}"
 on:
   workflow_dispatch:
     inputs:
       version: { description: "the release version, 0.1.N (newer than the channel's published one; for stable, the one dev has now)", required: true }
       channel: { description: "dev: build a release; stable: the release dev has now, the same files", required: true, default: dev, type: choice, options: [dev, stable] }
+      commit: { description: "dev: the commit of master to build, in full (40 characters), its ci run green; stable: leave it empty", required: false, default: "" }
       valid_days: { description: "how long this signing is valid (days, at most 400)", required: true, default: "45" }
 permissions: {}
 concurrency:
   group: host-release
   cancel-in-progress: false
 jobs:
+  commit:
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.channel == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # (ci's runs, to see that the commit's is green)
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            host/release/commit.mjs
+            .node-version
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: the commit is one of master's own, with a green ci run
+        id: commit
+        env: { COMMIT: "${{ inputs.commit }}", GH_TOKEN: "${{ github.token }}" }
+        run: node host/release/commit.mjs --commit "$COMMIT" --repo "$GITHUB_REPOSITORY"
   build:
+    # (a commit that was refused, or a job that didn't run: this one is skipped, and the ones after it)
+    needs: commit
     if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.channel == 'dev'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - name: check the inputs
-        env: { V: "${{ inputs.version }}", D: "${{ inputs.valid_days }}" }
+        env: { V: "${{ inputs.version }}", D: "${{ inputs.valid_days }}", SHA: "${{ needs.commit.outputs.sha }}" }
         run: |
+          # (an empty ref would check out master's newest)
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit to build"; exit 1; }
           [[ "$V" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,15}$ ]] || { echo "not a release version: $V"; exit 1; }
           [[ "$D" =~ ^[0-9]{1,3}$ ]] && (( D >= 1 && D <= 400 )) || { echo "valid_days: 1 to 400"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.commit.outputs.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -55,9 +91,16 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
+      - name: "the Node version, this checkout's .node-version, else (a commit from before it) the fallback"
+        id: node
+        shell: bash
+        run: |
+          if [ -f .node-version ]; then v=$(cat .node-version); else v=24.22.3; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not one exact Node version: $v"; exit 1; }
+          echo "node=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version-file: .node-version
+          node-version: ${{ steps.node.outputs.node }}
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: bun host/test/test-upgrade.mjs && bun host/test/test-service.mjs && bun host/test/test-release-tools.mjs
       - name: build
@@ -87,6 +130,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
+      - name: no commit is named (stable takes dev's files, whatever they were built from)
+        env: { COMMIT: "${{ inputs.commit }}" }
+        run: '[ -z "$COMMIT" ] || { echo "stable builds nothing: leave the commit empty"; exit 1; }'
       - name: take dev's release (checked as a host checks it; nothing is built)
         env: { V: "${{ inputs.version }}", D: "${{ inputs.valid_days }}", BASE: "${{ vars.HOST_RELEASE_BASE }}" }
         run: node host/release/promote.mjs --version "$V" --valid-days "$D" --base "$BASE" --out release

@@ -821,6 +821,7 @@ n += 2;
   const RESOLVED = {
     "delegate-confine.yml": ["confine"],
     "engine-publish.yml": ["build", "publish"],
+    "host-release.yml": ["build"],
   };
   // (Node as a command: a word of its own after a line's start, a blank, ; & | ( ` or $; comment lines aside)
   const NODE_CMD = /(^|[\s;&|(`$])(node|npm|npx|pnpm|corepack|yarn)(?=\s|$)/;

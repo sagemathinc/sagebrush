@@ -267,8 +267,12 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
 
 `.github/workflows/host-release.yml` makes a release: started by hand, on master only. The channel says which way.
 **dev** builds one. **stable** never builds: it takes the release dev has now, once people have tried it there, the same
-files byte for byte. Three jobs either way, so the signing key, the bucket's credential and the build's dependencies are
-never in one:
+files byte for byte. The signing key, the bucket's credential and the build's dependencies are never in one job.
+A dev release is built from the commit of master that the person starting it names, in full. A job of its own
+(`release/commit.mjs`; no secret, nothing installed) refuses it first unless it's on master's first-parent line and
+master's own ci run for it succeeded, so what was tried is what is built, whatever has landed since; the run's name says
+the commit to the person who approves the signing. The signer and the publisher are always master's own. For stable no
+commit is named. Then three jobs:
 1. for dev, **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
    (`sagebrush-host-<version>-<platform>`), the release's `install.sh` (`release/install-sh.ts`), and the UNSIGNED
    manifest (`release/manifest.ts`: channel, version, created, valid_until, each executable's sha256 and size, `install.sh`'s
