@@ -93,7 +93,7 @@ Sagebrush may rent a compute-provider VM on a user's behalf without becoming
 the compute host. User code still runs only on that external VM, never on a
 Sagebrush server. A managed VM is single-tenant: one student receives one VM.
 It has no shared credential, privileged network route, or infrastructure
-access beyond what any user-owned computer running `sagebrush remote` has.
+access beyond what any user-owned computer has.
 The provider API key stays on the Sagebrush control plane and is never sent to
 the VM. Compromising one VM therefore must not yield a Sagebrush session or
 credential, access to Sagebrush infrastructure, or access to another user's
