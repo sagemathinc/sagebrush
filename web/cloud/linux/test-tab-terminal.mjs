@@ -168,7 +168,7 @@ try {
   // ---- a host paired, and a chat of this browser's own
   await send("Page.navigate", { url: `${APP}/agents/connect/` });
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
-  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("lp-proto", "1"), localStorage.setItem("lp-agent", "claude"), localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}), true)`);
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("lp-proto", "1"), localStorage.setItem("sagebrush-md-editor", "0"), localStorage.setItem("lp-agent", "claude"), localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}), true)`);
   await go(`${APP}/agents/?speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`);
   await press(`document.querySelector('dialog[open] .sb-yes')`);
