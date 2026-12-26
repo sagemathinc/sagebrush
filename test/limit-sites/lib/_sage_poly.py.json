@@ -244,6 +244,10 @@
   "class": "none",
   "owner": "Sage polynomials"
  },
+ "lib/_sage_poly.py :: _univariate_subs :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #1": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_poly.py :: _zero_range :: y = args[1] if len(args) > 1 else kwds.get(\"max\", 1) #0": {
   "class": "none",
   "owner": "Sage polynomials"

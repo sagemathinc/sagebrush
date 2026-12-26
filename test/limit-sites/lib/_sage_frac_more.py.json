@@ -28,5 +28,10 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Sage's TypeError for operands with no common ring"
+ },
+ "lib/_sage_frac_more.py :: fraction_hash :: except (TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "fraction fields",
+  "reason": "coefficients that cannot be divided: the hash uses the monomials alone; nothing is refused"
  }
 }

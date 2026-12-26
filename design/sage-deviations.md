@@ -770,7 +770,8 @@ Proofs:
   commute, so the first is wrong.  The same holds for `RDF`, `CC`, `AA` and `QQbar`.
 - **Quotients of `ZZ[t]`.**  The map `ZZ[t]/(f) -> QQ[t]/(f)` exists for every monic `f`; Sage uses it for
   `t^3 + 2`.  There `w*w = 1` for `f = t^2 - 1`, so `(1/2)/w = w/2`.
-- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.
+- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.  Over the
+  p-adics Sagebrush follows Sage here: `f.subs(0)` is `f`, unchanged, for `f` in `Qp(5)['x']`.
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
 - **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
@@ -1052,6 +1053,9 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
 isn't part of the definition.
+
+With `w = SR.var('w')`, `QQ[sqrt(-2)]['w'](I*sqrt(2)*w)` is `a*w` in Sagebrush and a `TypeError` in Sage 10.10, which does
+convert `sqrt(-2)*w`, the same expression here (pinned by `sage-tests/test_polyconv_deviations.sage`).
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.

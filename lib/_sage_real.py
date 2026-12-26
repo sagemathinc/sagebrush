@@ -5814,7 +5814,7 @@ class ComplexNumberMP:
             sage: ComplexField(100)(1, 2).n(20)
             1.0000 + 2.0000*I
         """
-        if digits is not None:
+        if prec is None and digits is not None:
             prec = digits_to_prec(digits)
         return ComplexField(prec or 53)(self) if (prec or 53) != 53 else _sa().CC(complex(self))
 

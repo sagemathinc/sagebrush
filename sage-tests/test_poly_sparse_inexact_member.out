@@ -1,0 +1,90 @@
+Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Sparse Univariate Polynomial Ring in t over Real Double Field
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Univariate Polynomial Ring in t over Real Double Field
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Sparse Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Sparse Univariate Polynomial Ring in t over Complex Double Field
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Univariate Polynomial Ring in t over Complex Double Field
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False, True, True, True, True, True, True, True, True, True, True]
+[False, False]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Sparse Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True
+Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False, True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True]
+[True, True, True, True, True] [False, False, False, False, False, False, False, False]
+[False, False, False, False, False, False] True

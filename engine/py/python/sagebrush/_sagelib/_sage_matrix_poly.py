@@ -800,7 +800,11 @@ def _quotient(Q, a, b):
     if c is not None and not c:
         raise ZeroDivisionError("division by zero")
     if type(Q).__name__ not in _ffmat()._POLYNOMIAL_RINGS or type(Q).__name__ == "_FractionField":
-        return a / _to(Q, b)
+        b = _to(Q, b)
+        from _sage_mpoly import _over_symbols
+        if _over_symbols(a) and hasattr(a, "_den") and a._den == 1 and b._den == 1:
+            return Q(a._num, b._num)  # (a value keeps its denominator, t/2; the operation a/b makes it monic)
+        return a / b
     B, d = Q.base_ring(), _coefficient(a)
     c = _to(B, c)
     return a * _to(Q, B(1) / c) if d is None else _to(Q, _to(B, d) / c)

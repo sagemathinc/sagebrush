@@ -1255,6 +1255,11 @@ def _ring_roots(f, x, ring):
     return p.roots()
 
 
+def _gaussian_hash(a, b):
+    """The hash of a + b*I, b != 0, for rational a and b: an element of a number field equal to it hashes so too."""
+    return hash(("I", a, b))
+
+
 class Expression:
     """An element of Sage's symbolic ring.
 
@@ -1285,13 +1290,18 @@ class Expression:
         return (_gaussian_expr if getattr(self, "_gaussian", False) else Expression, (self._s,))
 
     def parent(self):
-        """The symbolic ring SR.
+        """The symbolic ring SR, or the Gaussian field for the built-in I.
 
         EXAMPLES::
 
             sage: x.parent()
             Symbolic Ring
+            sage: I.parent(), (I*2.5).parent()
+            (Number Field in I with defining polynomial x^2 + 1 with I = 1*I, Complex Field with 53 bits of precision)
         """
+        if self is I:
+            from _sage_nf import QuadraticField
+            return QuadraticField(-1, "I")
         return SR_parent
 
     # --- arithmetic
@@ -1299,6 +1309,14 @@ class Expression:
         if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent or type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
             # (over SR[x] this expression is a constant)
             return NotImplemented
+        if self is I and op in ("add", "sub", "mul", "div"):
+            import sage_all as sa
+            if sa._real_kind(other) in ("rr", "rdf"):
+                from _sage_rpoly import _field, _info
+                double, _, p = _info(other.parent())
+                z = _field(double, True, p)(0, 1)
+                a, b = (other, z) if rev else (z, other)
+                return a + b if op == "add" else a - b if op == "sub" else a * b if op == "mul" else a / b
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -1366,6 +1384,8 @@ class Expression:
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
+        if self is I and op in ("==", "!=") and type(other).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            return (other == self) == (op == "==")  # (two number field elements: True or False)
         if op not in ("==", "!=") and _algebraic(other) and (
                 not other._is_real() or _nonreal_algebraic(self) and not (_sum_with_i(self) and other._is_rational())):
             # (an order with a non-real element of QQbar, on either side, is
@@ -1475,6 +1495,11 @@ class Expression:
                 num, den = s[1:-1].split("/")
                 value = _Fraction(int(num), int(den))
                 h = hash(value)
+            except ValueError:
+                pass
+        elif s.startswith("z") and s.count("/") == 2 and "." not in s:
+            try:
+                h = _gaussian_hash(*(_Fraction(int(n), int(d)) for n, d in (t.split("/") for t in s[1:-1].split(";"))))
             except ValueError:
                 pass
         if h is None:
@@ -4198,6 +4223,9 @@ class _SymbolicRing:
             xs = [self.var(n) for n in v.parent().variable_names()]
             if v._d and _algebraic(next(iter(v._d.values()))):
                 return _algebraic_mpoly(v, xs)
+            import sage_all
+            if len(v._d) > 1 and v.parent().base_ring() in (sage_all.ZZ, sage_all.QQ):
+                return _exact_mpoly(v, xs)
             return _expr(v(*xs))
         try:
             return _expr(v)
@@ -4234,6 +4262,27 @@ class _SymbolicRing:
 
     def _latex_(self):
         return "\\text{SR}"
+
+
+def _exact_mpoly(f, xs):
+    """The polynomial f over ZZ or QQ at the symbols xs.  Its terms are added in pairs, then those sums in pairs: one
+    after the other each addition would go over the whole sum so far.
+
+    EXAMPLES::
+
+        sage: x, y = ZZ['x,y'].gens(); SR(x^2*y - 3*y + 5), SR((x + y)^40) == (SR(x) + SR(y))^40
+        (x^2*y - 3*y + 5, (x + y)^40 == (x + y)^40)
+    """
+    terms = []
+    for exponents, c in f.dict().items():
+        t = SR(c)
+        for x, k in zip(xs, exponents):
+            if k:
+                t = t * x**k
+        terms.append(t)
+    while len(terms) > 1:
+        terms = [terms[i] + terms[i + 1] if i + 1 < len(terms) else terms[i] for i in range(0, len(terms), 2)]
+    return terms[0]
 
 
 SR_parent = _SymbolicRing()
@@ -6960,10 +7009,8 @@ _FUNCTION_DOCS = {
         gamma(x)*psi(x)
         sage: gamma(CC(-1)), gamma(RR(-1))
         (Infinity, NaN)
-        sage: gamma(-1.0 + 0.0*I)  # the engine keeps -1.0 + 0.0*I as -1.0  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        _sage_expr._AmbiguousPole: gamma(-1.0) is a pole where Sage's value depends on whether the argument is real or complex, which this expression no longer tells; evaluate gamma at a RealNumber or ComplexNumber""",
+        sage: gamma(-1.0 + 0.0*I)
+        Infinity""",
     'erf': """The error function (numerical values from lib/_special.py, real
     or complex).
 
@@ -8976,7 +9023,12 @@ def _in_ring(e, ring):
         if op[0] == "mul":
             c, k = B(1), 0
             for t in op[1:]:
-                m = monomial(Expression(t))
+                try:
+                    m = monomial(Expression(t))
+                except TypeError:
+                    if not algebraic:
+                        raise
+                    return None  # (fraction may take the numbers as one)
                 if m is None:
                     return None
                 c, k = c * m[0], k + m[1]
@@ -9012,6 +9064,26 @@ def _in_ring(e, ring):
             return u, v
         if tag == "mul":
             u, v = one, one
+            numbers = [t for t in args if not t._names()] if algebraic else []
+            if len(numbers) > 1:
+                try:
+                    for t in numbers:
+                        _in_base(B, t)
+                except TypeError:
+                    # (a whole number is converted as one, as in Sage; so is 2*sqrt(-2), which is one number times
+                    # one root there and 2*I times sqrt(2) here, neither of them in QQ[sqrt(-2)].  Two roots are two
+                    # numbers in Sage as well: sqrt(-2)*sqrt(3)*x is not in QQ[sqrt(-6)][x], and is refused below)
+                    whole = len(numbers) == len(args)
+                    if whole or (len(numbers) == 2 and any(t.is_numeric() and t.imag_part() != 0 for t in numbers)
+                                 and any(t._op()[0] == "pow" for t in numbers)):
+                        c = numbers[0]
+                        for t in numbers[1:]:
+                            c = c * t
+                        try:
+                            u, args = ring([_in_base(B, c)]), [t for t in args if t._names()]
+                        except TypeError:
+                            if whole:
+                                raise
             for t in args:
                 a, b = fraction(t)
                 guard(max(u.degree() + a.degree(), v.degree() + b.degree()))
@@ -9048,6 +9120,8 @@ def _in_ring(e, ring):
         from sage_all import QQ, ZZ
         if B is not ZZ and (not B.characteristic() or _MP_RE.search(e._s)) or _FLOAT_RE.search(e._s) or e._s[:1] in "fg":
             raise  # (a decimal is no element of GF(5), though 1/2 is: 3)
+        if B is ZZ and e._op()[0] == "add":
+            _check_integral_terms(QQ[name], e)
         try:
             q = _in_ring(e, QQ[name])
         except Exception:
@@ -9057,9 +9131,11 @@ def _in_ring(e, ring):
         return ring(q)
     if v is one:
         return u
+    from sage_all import QQ, ZZ
+    if B is ZZ and e._op()[0] == "add":
+        _check_integral_terms(QQ[name], e)
     if kind.startswith("pAdic"):
         # (exact in Q(x): O(5^0) can't tell whether 7 is left over)
-        from sage_all import QQ
         try:
             return ring(_in_ring(e, QQ[name]))
         except (TypeError, ValueError):
@@ -9076,6 +9152,25 @@ def _in_ring(e, ring):
         p = B.characteristic()
         raise (ValueError if p > 2 and B.is_field() and B.degree() == 1 else TypeError)("%s is not a polynomial over %r" % (e, B))
     return q
+
+
+def _check_integral_terms(Q, x):
+    """ZZ checks rational factors before combining a sum of fractions.
+    Strip the content of both polynomials even when the denominator is
+    not monic. A common rational factor cancels within the term."""
+    from sage_all import ZZ
+
+    def content(p):
+        d, cs = Q(p)._integral()
+        g = 0
+        for c in cs:
+            g = _m.gcd(g, c)
+        return _Fraction(g, d)
+
+    for term in x.operands():
+        n, d = term.numerator_denominator()
+        if d.variables():
+            ZZ(content(n) / content(d))
 
 
 def _long_division(u, v):

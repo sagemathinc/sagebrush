@@ -86,6 +86,14 @@
   "class": "coverage",
   "owner": "Sage polynomials"
  },
+ "lib/_sage_ff.py :: PolynomialRing_ff_._refuse_gcd :: NotImplementedError: Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials #0": {
+  "class": "coverage",
+  "owner": "finite fields"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_._refuse_gcd :: raise NotImplementedError(\"%r does not provide %s implementation for univariate polynomials\" % (self._base, what)) #0": {
+  "class": "coverage",
+  "owner": "finite fields"
+ },
  "lib/_sage_ff.py :: PolynomialRing_ff_.irreducible_element :: raise NotImplementedError(\"irreducible_element with algorithm=%r is not supported yet (only 'first_lexicographic')\" % algorithm) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
