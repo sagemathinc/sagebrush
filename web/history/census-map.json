@@ -457,6 +457,14 @@
    "class": "EXEMPT",
    "why": "the page of a test (test-cloud-marks-page.mjs): an entry as an older build would leave it, on a workspace of its own"
   },
+  "workspace/contents.ts|1|const op = await inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "keep: whether a file or folder is kept on this device, its contents unchanged"
+  },
+  "cloud/sync/marks-page.js|1|const store = (names, f) => new Promise((y, n) => { const tx = ws.ws.transaction(names, \"readwrite\"); f(tx); tx.oncomplete = () => y(); tx.onabort = () => n(tx.error); });": {
+   "class": "EXEMPT",
+   "why": "the page of a test (test-cloud-marks-page.mjs): a pin such as an older build's save leaves, on a workspace of its own"
+  },
   "workspace/my-files-other.ts|1|const after = await inTx(w.ws, [\"meta\", \"entries\"], \"readwrite\", async (tx) => {": {
    "class": "READ-ONLY",
    "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; entries only read (which files are here, and what is still on its way)"

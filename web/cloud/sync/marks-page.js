@@ -20,15 +20,21 @@ async function make(_name, max = 0, less) {
   }
   const list = () => ws.list("/", { recursive: true, trash: true });
   const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction("entries", "readwrite"); f(tx.objectStore("entries")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
-  const all = async () => Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
+  // (listed again where contents went after the entry was read: let go of in between)
+  const all = async () => {
+    const l = await Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
+    return l.some((e) => e.kind === "file" && !e.remote && !e.bytes) ? all() : l;
+  };
+  // (each as it is in the model: without the workspace, which is this one)
+  const ours = Object.fromEntries("place mark unlist isFull emptied".split(" ").map((m) => [m, (_, ...args) => C[m](ws, ...args)]));
   const own = "stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
   const verbs = Object.fromEntries(own.map((m) => [m, (...args) => ws[m](...args)]));
   return {
     real: ws, C, ...verbs, all, room: () => { ws.limits = limits; },
-    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }) }),
+    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ours }),
     files: async () => (await all()).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")),
     trash: async () => (await all()).filter((e) => e.trashed),
-    cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }),
+    cloudFiles: async () => ours,
     letGo: async (path, sha, { vid, at, v }) => (await C.letGo(ws, vid, [{ path, sha, mark: { at, v } }]))[0],
     install: (id, was, bytes) => C.install(ws, id, was, bytes),
     save: async () => new Map((await list()).map((e) => [e.path, e])),
@@ -94,10 +100,71 @@ export async function rules() {
   // let go of
   const s = await sha("/f/e/x.txt"), fid = (await ws.stat("/f/e/x.txt")).fid;
   ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: "0".repeat(64), mark: mark("f/e/x.txt") }])) === "false" && (await bytesOf(fid)), "contents changed since aren't let go of");
-  ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }])) === "true" && !(await bytesOf(fid)), "those the volume has are, and the browser has room again");
+  // (nor one kept on this device since it was chosen, itself or a folder it is in, one used since, or one whose bytes a save on its way needs)
+  {
+    const go = async (since) => String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }], since)), no = [], t = Date.now(), ident = (await ws.stat("/f/e/x.txt")).ident;
+    const store = (names, f) => new Promise((y, n) => { const tx = ws.ws.transaction(names, "readwrite"); f(tx); tx.oncomplete = () => y(); tx.onabort = () => n(tx.error); });
+    for (const p of ["/f/e/x.txt", "/f"]) { await C.keep(ws, p, true); no.push(await go()); await C.keep(ws, p, false); }
+    C.used(ws, ident, t); no.push(await go(t)); await new Promise((y) => setTimeout(y, 500)); no.push(await go(t));
+    await store(["meta", "pins"], (tx) => { tx.objectStore("pins").put({ id: fid, seq: 7, sha256: s, storage: { fileBytes: fid } }); tx.objectStore("meta").put(7, "sync:cur:" + fid); });
+    no.push(await go());
+    await store(["meta", "pins"], (tx) => { tx.objectStore("pins").delete([fid, 7]); tx.objectStore("meta").delete("sync:cur:" + fid); });
+    ok(no.join() === "false,false,false,false,false" && (await bytesOf(fid)), "nor what is kept on this device by now, was used since it was chosen, or is still to be sent", no);
+    ok((await go(t + 1)) === "true" && !(await bytesOf(fid)), "those the volume has are, and the browser has room again");
+  }
   const g = await ws.stat("/f/e/x.txt");
   ok(g.remote && g.cloud.at === "f/e/x.txt" && g.size === 6 && g.sha256 === undefined, "the file stays listed, with its size");
   ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }, { path: "/n.ipynb", sha: s, mark: mark("n.ipynb") }])) === "false,false", "one that isn't here can't be");
+
+  // back as it was, or another
+  const back = async (text) => { const e = await ws.stat("/f/e/x.txt"); await C.install(ws, e.ident, e.cloud, enc.encode(text)); return (await ws.stat("/f/e/x.txt")).rev - e.rev; };
+  ok((await back("edited")) === 0 && (await ws.stat("/f/e/x.txt")).cloud.had === undefined, "fetched again, and the very same: no other revision, for whoever read it before");
+  const clean = async () => { const e = await ws.stat("/f/e/x.txt"); await C.mark(ws, [{ was: { id: e.ident, path: "", trashed: false, mark: e.cloud }, mark: null }]); };
+  await clean(), await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }]);
+  ok((await back("another")) === 1, "…another: another revision");
+  await clean();
+  ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: await sha("/f/e/x.txt"), mark: mark("f/e/x.txt") }])) === "true", "…and let go of once more");
+  Object.assign(g, await ws.stat("/f/e/x.txt"));
+
+  // …also where Cloud had another meanwhile, that was only listed here
+  {
+    const now = async (v) => { const e = await ws.stat("/f/e/x.txt"); return String(await C.place(ws, VID, [{ path: "/f/e/x.txt", mark: { ...mark("f/e/x.txt"), v: v.repeat(64) }, now: M.tokenOf(e.cloud) }])); };
+    ok((await now("4")) === "true" && (await now("5")) === "true" && (await back("another")) === 0, "changed in Cloud, and back as it was, before it is fetched again: no other revision either");
+    await clean(), await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: await sha("/f/e/x.txt"), mark: mark("f/e/x.txt") }]);
+    Object.assign(g, await ws.stat("/f/e/x.txt"));
+  }
+
+  // kept on this device
+  ok((await C.keptBy(ws, "/f/e/x.txt")) === null, "nothing is kept on this device by itself");
+  await C.keep(ws, "/f", true);
+  ok((await C.keptBy(ws, "/f/e/x.txt")) === "/f" && (await C.keptBy(ws, "/f")) === "/f" && (await C.keptBy(ws, "/mine.txt")) === null, "a folder kept keeps what is in it, and nothing else");
+  ok((await code(C.keep(ws, "/f/e/x.txt", false))) === "invalid" && (await code(C.keep(ws, "/no", true))) === "missing", "a file in it isn't let out of that, nor is one kept that isn't there");
+  await ws.rename("/f", "/k"), await ws.remove("/k"), await ws.restore("/Trash/k"), await ws.rename("/k", "/f");
+  ok((await C.keptBy(ws, "/f/e/x.txt")) === "/f", "renamed, or deleted and put back, it is kept still");
+  await C.keep(ws, "/f", false);
+  ok((await C.keptBy(ws, "/f/e/x.txt")) === null, "…until it is no more");
+  // when each was used
+  C.used(ws, "one", 5), C.used(ws, "two", 6), C.used(ws, "one", 7);
+  await new Promise((r) => setTimeout(r, 600));
+  ok(JSON.stringify([...(await C.usedAt(ws, new Set(["one", "two"])))].sort()) === '[["one",7],["two",6]]' && (await C.usedAt(ws, new Set(["two"]))).size === 1 && (await C.usedAt(ws, new Set(["one", "two"]))).size === 1, "when each was last used is kept, and goes with the file");
+
+  // deleted from Trash too
+  await ws.remove("/f/e/x.txt"), await ws.emptyTrash(["/Trash/x.txt"]);
+  const [left, ...none] = await C.emptied(ws);
+  ok(left?.id === g.ident && left.trashed && M.tokenOf(left.mark) === M.tokenOf(g.cloud) && !none.length, "a file that isn't here, deleted from Trash too: its mark is left, for the sync to tell", left);
+  ok(String(await C.mark(ws, [{ was: { ...left, mark: { ...left.mark, v: "9".repeat(64) } }, mark: null }])) === "false" && (await C.emptied(ws)).length === 1, "…it isn't taken for another");
+  ok(String(await C.mark(ws, [{ was: left, mark: { ...left.mark, out: true } }])) === "true" && !(await C.emptied(ws)).length, "…and goes once the volume has it no more");
+  // (one that the volume has no more, on its way there again as it goes from Trash)
+  await C.place(ws, VID, [{ path: "/f/e/x.txt", mark: mark("f/e/x.txt"), now: null }]);
+  const h = await ws.stat("/f/e/x.txt"), off = { ...h.cloud, out: true };
+  await C.mark(ws, [{ was: { id: h.ident, path: h.path, mark: h.cloud }, mark: off }]);
+  await ws.remove("/f/e/x.txt"), await ws.emptyTrash(["/Trash/x.txt"]);
+  const [way] = await C.emptied(ws), { out: _out, ...again } = { ...off, v: "3".repeat(64) };
+  ok(way?.id === h.ident && way.mark.out && String(await C.mark(ws, [{ was: way, mark: again }])) === "true" && (await C.emptied(ws))[0]?.mark.out === undefined, "…one it has no more, and that was being sent again: its mark is left as well, and says where it is by then", way);
+  await C.mark(ws, [{ was: (await C.emptied(ws))[0], mark: off }]);
+  ok(!(await C.emptied(ws)).length, "…and goes in the end");
+  await C.place(ws, VID, [{ path: "/f/e/x.txt", mark: mark("f/e/x.txt"), now: null }]);
+  Object.assign(g, await ws.stat("/f/e/x.txt"));
 
   // the workspace's own limits, one place left to the person: the folders made on the way count, however deep, in one go as
   // one by one
@@ -110,6 +177,17 @@ export async function rules() {
   ]) {
     const w = await make("", 0, limits), did = String(await w.C.place(w.real, VID, paths.map((p) => ({ path: "/" + p, mark: mark(p), now: null })))), is = await all(w.real), mine = await code(w.real.create("/mine", { content: enc.encode("mine") }));
     ok(did === want && is === there && mine === "done", `${JSON.stringify(limits)}, ${paths} listed in one go: ${want}, and the person can still make one (${did}: ${is}; ${mine})`);
+  }
+  // …many at a time, with more than fits: the folders made for the first count for the last, and what the person makes meanwhile
+  {
+    const many = [...Array(900)].map((_, i) => `n${i % 30}/${i}`).concat([...Array(200)].map((_, i) => `r${i}`)).map((p) => ({ path: "/" + p, mark: mark(p), now: null }));
+    for (const [max, most, person] of [[1080, 1070, 0], [2100, 2100, 0], [400, 396, 3]]) {
+      const w = await make("", 0, { maxEntries: max }), { locked } = w.real;
+      let n = 0;
+      if (person) w.real.locked = function (...x) { const go = () => locked.apply(this, x); return ++n === 2 ? (w.real.locked = locked, (async () => { for (let i = 0; i < person; i++) await w.real.create("/mine" + i, { content: enc.encode("mine") }); return go(); })()) : go(); };
+      const did = await w.C.place(w.real, VID, many), is = (await w.real.list("/", { recursive: true, trash: true })).length;
+      ok(is <= most && is >= Math.min(1130, most) - 3 && did.filter((x) => x === true).length + 30 + person >= Math.min(1130, most) - 3, `1,100 files listed in one go where ${max} entries fit${person ? ", and the person makes some meanwhile" : ""}: ${is}`);
+    }
   }
   // …and that of a file's size; what the caller does with its buffer meanwhile isn't the file's
   {

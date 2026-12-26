@@ -110,6 +110,8 @@ export type BrowserHost = {
   assetUrl?: (file: string) => string;
   /** Share folder… on a folder's ⋯ (book links B2): the page's dialog; without it, not offered */
   shareFolder?: (e: Entry) => void;
+  /** whether this browser holds My files' recent files only: what stays is the person's to say (Keep on this device) */
+  recent?: () => boolean;
   saveOpen?: () => Promise<void>;
   /** The document open in the page (e, or inside the folder e) is about to go to Trash: the page saves what it has
    * yet to save, then opens another document in its place. A string: not done, and why (it stays open, nothing is
@@ -988,6 +990,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (can("rename")) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
     if (e.kind !== "folder" && can("duplicate")) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
+    if (ws && host.recent?.()) {
+      const C = await ws.cloudFiles(), on = (await C.keptBy(ws, e.path)) === null;
+      items.push([on ? "Keep on this device" : "Stop keeping on this device", () => void C.keep(ws, e.path, on).catch(fail).then(refresh)]);
+    }
     if (e.kind === "folder" && host.shareFolder) items.push(["Share folder…", () => host.shareFolder!(e)]);
     if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && !trashView && e.kind === "file" && /\.space\.json$/i.test(e.path) && spaceOffered())
       items.push(["Open in 3D", () => void window.open("/space/?file=" + encodeURIComponent(e.path), "_blank", "noopener")]);

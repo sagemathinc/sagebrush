@@ -21,7 +21,7 @@ export const SIGNED_IN_EVENT = "sagebrush:signed-in";
 export const UNREAD_KEY = "sagebrush-signed-in-unread";
 /** the account whose My files copy this browser's workspace is (its hash), as the workspace says (the binding there is
  *  what counts; this is for what must know before it's open) */
-const BOUND_KEY = "sagebrush-myfiles-bound";
+const BOUND_KEY = "sagebrush-myfiles-bound", RECENT_KEY = "sagebrush-myfiles-recent";
 const TURNS_KEY = "sagebrush-signed-in-turns", MAX_TURNS = 50;
 /** when the newest answer that counted was asked for, the same account's again included (olderThanKnown) */
 const ASKED_KEY = "sagebrush-signed-in-asked";
@@ -120,6 +120,11 @@ export function setFilesBound(account: string | null) {
 }
 /** The account this browser's workspace is a copy of My files for (its hash), or null. */
 export const filesBound = (): string | null => get(BOUND_KEY) || null;
+/** Whether this browser holds only the recent files of that copy (my-files-room.ts): when each was used counts then. */
+export function setRecentOnly(on: boolean) {
+  if (recentOnly() !== on) put(RECENT_KEY, on ? "1" : null);
+}
+export const recentOnly = (): boolean => get(RECENT_KEY) !== null;
 /** Whose a file made on this page at this moment is, if this browser's files are `bound`'s: that account's, when it is the
  *  one signed in here, as this page has read it and no page waits for an answer; else null (not known by this). */
 export const makerHere = (bound: string | null): string | null => (bound && readHere === bound && signedInHere() === bound && unreadSince() === Infinity ? bound : null);

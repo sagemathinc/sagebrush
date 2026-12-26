@@ -35,7 +35,7 @@ import { browserLocation } from "../../workspace/location-browser";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { uiNext } from "./ui-flag";
-import { myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
+import { myFiles, myFilesKeys, myFilesView, mySpace, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -557,7 +557,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
   const ws = workspace;
   // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)
-  if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
+  if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser", () => !!myFilesView()?.recent));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
   // (this browser's files, where My files is on: "☁ My files", its status line; the same files, the same place id, so
@@ -621,6 +621,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     },
     // (Examples…: the gallery's, copied into this browser and opened beside the chat)
     examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
+    space: (place) => (place === "browser" ? mySpace() : null),
     // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
     terminalIn: (place) => place.startsWith("machine:"),
     terminal: (a) => openShellIn(a.place, a.path),

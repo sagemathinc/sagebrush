@@ -168,6 +168,8 @@ function memWorkspace() {
   };
   const ws = {
     entries, trash, before: {}, identity: { workspace: "one", generation: 1 },
+    // (no file here is one that is only listed)
+    cloudFiles: async () => ({ emptied: async () => [] }),
     // (a folder made (again) at path: a new id each time, as the workspace gives)
     folder(path) { const e = { path, kind: "folder", fid: "folder-" + ++fids }; entries.set(path, e); return e; },
     // (a folder moved, its id kept, with everything under it)

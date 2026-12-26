@@ -226,6 +226,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       // (those in Trash as they were at that same moment: one put back while two listings were read would be in neither)
       if (marks) for (const e of all) if (within(e.path, TRASH) && e.cloud?.vid === o.scope && ours(e)) marks.push({ id: identOf(e), path: e.path, trashed: true, mark: e.cloud });
+      // (and those gone from Trash too, read after: one that goes in between is in both, and said once)
+      if (marks) { const there = new Set(marks.map((m) => m.id)); for (const m of await (await ws.cloudFiles()).emptied(ws)) if (m.mark.vid === o.scope && !there.has(m.id)) marks.push({ ...m, gone: true }); }
       return out;
     },
     async place(files) {
@@ -245,6 +247,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         out[i] = (await makeAt(ws, f.path, async () => { [out[i]] = await C.place(ws, o.scope, [f]); if (!out[i]) throw Object.assign(new Error(`${f.path} is taken`), { code: "exists" }); })) ? out[i] : false;
       }
       return out;
+    },
+    async letGo(files, since) {
+      here();
+      return (await ws.cloudFiles()).letGo(ws, o.scope, files.map((f) => ({ ...f, path: at(f.path) })), since);
     },
     async full(folder) { return (await ws.cloudFiles()).isFull(ws, folder === EVERY ? null : folder ? at(folder) : "/"); },
     async mark(changes) {
@@ -429,8 +435,15 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const folders = new Set<string>();
       const empty = async () => { const l = gone; gone = []; if (l.length) await ws.emptyTrash(l.map((e) => e.path), l); };
       for (const [rel, sha] of files) {
-        const e = await statFile(rel);
+        let e = await statFile(rel);
         if (!e || e.remote || !(await mine(e))) continue;
+        // (fetched, and its mark still there: in Trash, that would say that the person deleted it)
+        if (e.cloud) {
+          await o.adopt?.(e);
+          await (await ws.cloudFiles()).mark(ws, [{ was: { id: identOf(e), path: e.path, trashed: false, mark: e.cloud }, mark: null }]);
+          e = await statFile(rel);
+          if (!e || e.cloud) continue;
+        }
         const was = await still(rel, e, sha);
         if (!was) continue;
         try { gone.push({ ...(await ws.remove(e.path, was)), rev: was.rev }); n++; } catch (x) { if (changed(x)) continue; throw x; }
@@ -438,14 +451,18 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
       }
       // (and what is only listed here: but for what the person did to it that the volume hasn't yet)
-      const entries = await ws.list("/", { recursive: true }), ours = await owned(entries), listed: { path: string; now: string }[] = [];
+      const entries = await ws.list("/", { recursive: true }), ours = await owned(entries), listed: { path: string; now: string; e: Entry }[] = [];
       for (const e of entries) {
         const c = away(e), rel = relOf(e.path);
         if (!c || rel === null || c.at !== rel || c.out || !ours(e)) continue;
-        listed.push({ path: e.path, now: tokenOf(c) });
+        listed.push({ path: e.path, now: tokenOf(c), e });
         for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
       }
-      if (listed.length) await (await ws.cloudFiles()).unlist(ws, o.scope, listed);
+      if (listed.length) {
+        const C = await ws.cloudFiles();
+        await C.dropHistory(ws, listed.map((l) => l.e));
+        await C.unlist(ws, o.scope, listed);
+      }
       for (const d of [...folders].sort((a, b) => b.length - a.length)) {
         const e = await ws.stat(at(d));
         if (e?.kind !== "folder" || (await ws.list(e.path)).length) continue;

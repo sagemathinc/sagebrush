@@ -4,7 +4,7 @@
 // is that JSON's.
 import { WorkspaceError, type Entry, type Workspace } from "./api";
 import { bytesOut } from "./file-out";
-import { kindOf, TRASH } from "./paths";
+import { kindOf, TRASH, within } from "./paths";
 import type { ChangeBy, Expect, FileLocation, LocationEntry, WriteResult } from "./locations";
 import { keepHere } from "../board/images";
 
@@ -63,11 +63,12 @@ function asContent(path: string, bytes: Uint8Array): unknown {
   return { ...rest, cells: worksheets.flatMap((w: any) => w?.cells ?? []) };
 }
 
-/** This browser's workspace as the Files section's first location. */
-export function browserLocation(ws: Workspace, label = "This browser"): FileLocation {
-  // (a document's size: its JSON's, read; a data file's, as listed)
+/** This browser's workspace as the Files section's first location. `recent`: whether it holds an account's recent files
+ *  only, so that some are kept on this device (My files, my-files-room.ts). */
+export function browserLocation(ws: Workspace, label = "This browser", recent: () => boolean = () => false): FileLocation {
+  // (a document's size: its JSON's, read; a data file's, as listed; so that of one that is in Cloud, never fetched for it)
   const sized = async (e: Entry): Promise<LocationEntry> => {
-    if (e.kind === "folder" || e.kind === "file") return locationEntry(e);
+    if (e.kind === "folder" || e.kind === "file" || e.remote) return locationEntry(e);
     const r = await ws.read(e.path).catch(() => null);
     return locationEntry(e, r ? asBytes(r.content).length : 0);
   };
@@ -99,7 +100,7 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     place: { name: "browser" },
     // (history: an agent's change (`by` given) keeps the version before it and its result, credited to it: a data
     //  file's in its write's own transaction, a notebook's in its TimeTravel (api.ts write, S6))
-    caps: { restore: true, history: true, trashRead: true },
+    get caps() { return { restore: true, history: true, trashRead: true, ...(recent() ? { pin: true } : {}) }; },
     trashDir: TRASH,
     // (a workspace in quarantine takes no writes)
     writable: () => !ws.quarantined,
@@ -107,7 +108,20 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     onChange: (cb) => ws.watch(() => cb()),
     // (Trash is listed as itself; elsewhere, what's in Trash is left out)
     // (each notebook and board is read to size it: a listing reads every document in the folder once)
-    async list(dir) { dir = norm(dir); const got = await ws.list(dir); return Promise.all((dir === TRASH ? got : got.filter((e) => !e.trashed)).map(sized)); },
+    async list(dir) {
+      dir = norm(dir);
+      const got = await ws.list(dir), out = await Promise.all((dir === TRASH ? got : got.filter((e) => !e.trashed)).map(sized));
+      if (!recent() || within(dir, TRASH)) return out;
+      // (kept on this device, and whether all of it is here; of what is in a folder that is, the folder says so)
+      const at = new Map(got.map((e) => [e.path, e]));
+      return Promise.all(out.map(async (x) => {
+        const e = at.get(x.path)!;
+        if (!e.keep) return x;
+        const away = e.kind === "folder" ? (await ws.list(e.path, { recursive: true })).some((y) => y.remote) : e.remote;
+        return { ...x, pinned: true, cached: away ? "partial" as const : "all" as const };
+      }));
+    },
+    async pin(path, on) { path = norm(path); await (await ws.cloudFiles()).keep(ws, path, on); },
     async read(path, o) {
       path = norm(path);
       if (o?.max !== undefined && ((await ws.stat(path))?.size ?? 0) > o.max) throw Object.assign(new Error(`${path} is too large`), { code: "too_large" });

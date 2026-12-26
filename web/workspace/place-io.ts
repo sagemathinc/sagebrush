@@ -120,7 +120,8 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
     // (the person's own copy only: an agent's is a read and a write, credited to it)
     ...(loc.copy && !o.by ? { async copy(from: string, to: string, expect?: { id?: string }) { const e = await loc.copy!(from, to, expect); return { files: 1, bytes: e.size, left: e.left }; } } : {}),
     async still(path, id) { return loc.still ? loc.still(path, id) : (await loc.list(parentOf(path))).some((e) => e.path === path && e.id === id); },
-    ...(loc.pin && loc.caps.pin ? { pin: (path: string, on: boolean) => loc.pin!(path, on) } : {}),
+    // (asked each time: this browser's files can be kept once My files is on)
+    get pin() { return loc.pin && loc.caps.pin ? (path: string, on: boolean) => loc.pin!(path, on) : undefined; },
     address: (path) => addressOf(loc, path),
     onChange: (cb) => loc.onChange(cb),
     ...(trashDir !== undefined ? {
