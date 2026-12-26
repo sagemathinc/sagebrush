@@ -1,7 +1,7 @@
 # test_symbolic_to_polynomial_grid: where Sagebrush differs from Sage 10.10
 
 A symbolic expression is evaluated in the ring part by part, as in Sage: every number goes into the base ring, and the
-sums, products, integer powers and quotients are taken there. Of the 1,830 conversions, 1,755 print the same line.
+sums, products, integer powers and quotients are taken there. Of the 1,830 conversions, 1,759 print the same line.
 
 **An answer where Sage has an error**
 
@@ -23,7 +23,7 @@ and so are its products. In `x^2 - 2` from `(x + sqrt(2))*(x - sqrt(2))` this sh
 | the same | AA, QQbar | `NotImplementedError` | `ValueError` |
 | `diff(g(x), x)` | AA, QQbar | `NotImplementedError` | `ValueError` |
 | `diff(g(x), x)` | any other | `NotImplementedError` | `TypeError` |
-| `e`, `e*x`, `e^x` | AA, QQbar | `ValueError` | `TypeError` |
+| `e^x` | AA, QQbar | `ValueError` | `TypeError` |
 | `I`, `I*x`, `sqrt(-1)*x`, `sqrt(-4)*x` | Q(sqrt(5)) | `ValueError` | `TypeError` |
 | `1/(2*x)` | Z/6 | `TypeError` | `ZeroDivisionError` |
 | `(x + 1)^3/(2*x + 2)` | Z/6 | `ZeroDivisionError` | `TypeError` |

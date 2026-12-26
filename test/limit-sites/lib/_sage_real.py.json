@@ -185,6 +185,23 @@
   "owner": "Sage-mode real numbers (MPFR's exponent range)",
   "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
  },
+ "lib/_sage_real.py :: _algebraic_box :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_real.py :: _algebraic_box.point :: raise NotImplementedError(\"Cannot enclose this function at an algebraic argument.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_real.py :: _algebraic_box.point :: raise NotImplementedError(\"This enclosure exceeds the exact arithmetic budget.\") #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "An enclosure whose exponent has more than 20 bits is outside the range of the existing real fields, whose exact values the comparison reads."
+ },
+ "lib/_sage_real.py :: _algebraic_box.visit :: raise NotImplementedError(\"Cannot certify this operation on algebraic constants.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_real.py :: _certified_n :: if w == limit: #0": {
   "class": "coverage",
   "owner": "symbolic numerical evaluation",
@@ -210,6 +227,14 @@
   "owner": "symbolic numerical evaluation",
   "reason": "Ziv refinement within the existing real field precision range. Refuse when the endpoints still round differently."
  },
+ "lib/_sage_real.py :: _complex_compare :: from _sage_order import unsupported #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_real.py :: _complex_compare :: return unsupported(z, o, op) #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_real.py :: _complex_order :: raise NotImplementedError(\"order of element not known\") #0": {
   "class": "none",
   "owner": "Sage arithmetic",
@@ -234,6 +259,10 @@
   "class": "2+3",
   "owner": "real/complex arithmetic",
   "row": "inv-17"
+ },
+ "lib/_sage_real.py :: _to_real :: raise NotImplementedError(\"Choose rounding to nearest for an algebraic expression.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_real.py :: _ziv_checked.checked :: or not b._m or not _EMIN + 4 * W < b._e + abs(b._m).bit_length() < _EMAX - 64): #0": {
   "class": "none",

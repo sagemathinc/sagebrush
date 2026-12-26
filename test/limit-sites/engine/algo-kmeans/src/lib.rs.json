@@ -1,0 +1,51 @@
+{
+ "engine/algo-kmeans/src/lib.rs ::  :: pub const MAX_COLUMNS: usize = 1 << 31; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-kmeans/src/lib.rs ::  :: pub const MAX_ROWS: usize = 1 << 31; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-kmeans/src/lib.rs ::  :: pub const MAX_TABLE: usize = usize::MAX >> 3; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-kmeans/src/lib.rs ::  :: pub max_iter: u32, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/lib.rs :: default :: MaxIter, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/lib.rs :: default :: Options { algorithm: Algorithm::Lloyd, max_iter: 300, tol: 1e-4, center_columns: false, stop_on_equal_labels: false } #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/lib.rs :: fmt :: Error::BadOption => \"max_iter must be positive, tol nonnegative and finite\", #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/lib.rs :: fmt :: Error::TooLarge => \"the input is over the size limit\", #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

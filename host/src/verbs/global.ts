@@ -5,8 +5,9 @@
 //                                         device as the channel knows it: what it signs is the person's here from now on.
 //                                         digest: over all ids, sorted, so that two equal copies ask no more)
 //   global.have {after?, max?}        -> {ids, more}        (sorted)
-//   global.take {ids}                 -> {records, left}    (left: how many didn't fit: ask again)
-//   global.give {records}             -> {took: [ids], had, refused: [{at, id?, why}]}
+//   global.take {ids}                 -> {records, ages, left}    (left: how many didn't fit: ask again)
+//   global.give {records, ages?}      -> {took: [ids], had, refused: [{at, id?, why}]}
+// ages: how long whoever gives them has had each, in ms: no two clocks are ever compared.
 // Notification to every paired client: global.new {ids} (records this host has now; at most 200 ids, else none: ask).
 import { ERR } from "../protocol.ts";
 import { bytesOf, CALL_BYTES, CALL_MAX, HAVE_MAX, KEY, REC_ID } from "../global/records.ts";
@@ -42,21 +43,21 @@ export function registerGlobalVerbs(t: VerbTable, w: { global: Global; sessions:
     name: "global.take",
     params: (raw) => { const o = only(raw, ["ids"]); if (!Array.isArray(o.ids) || o.ids.length > CALL_MAX || !o.ids.every((x) => typeof x === "string" && REC_ID.test(x))) refused(`ids: at most ${CALL_MAX} records' ids`); return { ids: o.ids as string[] }; },
     handler: (p) => {
-      const records = [];
+      const records = [], ages: number[] = [];
       let bytes = 0, left = 0;
       for (const id of p.ids) {
         const k = w.global.get(id);
         if (!k) continue;
         const n = bytesOf(JSON.stringify(k.rec));
         if (left || (records.length && bytes + n > CALL_BYTES)) { left++; continue; }
-        records.push(k.rec); bytes += n;
+        records.push(k.rec); ages.push(w.global.age(k)); bytes += n;
       }
-      return { records, left };
+      return { records, ages, left };
     },
   });
   t.register({
     name: "global.give",
-    params: (raw) => { const o = only(raw, ["records"]); if (!Array.isArray(o.records) || o.records.length > CALL_MAX) refused(`records: at most ${CALL_MAX} at a time`); return { records: o.records as unknown[] }; },
+    params: (raw) => { const o = only(raw, ["records", "ages"]); if (!Array.isArray(o.records) || o.records.length > CALL_MAX) refused(`records: at most ${CALL_MAX} at a time`); return { records: o.records as unknown[], ages: Array.isArray(o.ages) ? (o.ages as unknown[]) : [] }; },
     handler: async (p, ctx) => {
       const dev = deviceOf(ctx), was = given.get(dev), g = was && now() - was.since < 3_600_000 ? was : { since: now(), n: 0 };
       given.set(dev, g);
@@ -66,7 +67,7 @@ export function registerGlobalVerbs(t: VerbTable, w: { global: Global; sessions:
       const vouches = (x: unknown) => (x as { kind?: unknown } | null)?.kind === "browser", l = p.records.map((x, at) => ({ x, at })), rest = l.filter((r) => !vouches(r.x)), first = l.filter((r) => vouches(r.x));
       const got: Gave = { took: [], had: 0, refused: [] };
       for (let part = [...first, ...rest.splice(0, PART)]; part.length && !ctx.signal.aborted; part = rest.splice(0, PART)) {
-        const g = w.global.add(part.map((r) => r.x), "page");
+        const g = w.global.add(part.map((r) => r.x), "page", part.map((r) => p.ages[r.at]));
         got.took.push(...g.took); got.had += g.had; got.refused.push(...g.refused.map((r) => ({ ...r, at: part[r.at].at })));
         if (rest.length) await new Promise<void>((r) => setImmediate(r));
       }

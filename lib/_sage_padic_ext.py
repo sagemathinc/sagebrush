@@ -1959,20 +1959,16 @@ class Polynomial_padic:
         return r
 
     def _order(self, o, op):
-        """self op o: by degree, then by the coefficients from the leading one down.
-
-        EXAMPLES::
-
-            sage: R.<t> = Zp(3)[]; t < t^2, t > 5
-            (True, True)
-        """
-        if not (type(o) is Polynomial_padic or isinstance(o, (_Padic, pAdicCappedRelativeElement)) or _parents.is_exact_number(o)):
+        if o is None:
+            return op(1, 0)
+        try:
+            pair = self._common(o)
+        except TypeError:
+            from _sage_order import incompatible
+            return incompatible(self, o, op)
+        if pair is None:
             return NotImplemented
-        t = self._common(o)
-        if t is None:
-            return NotImplemented
-        a, b = ([c if c is not None else 0 for c in f._c[:f.degree() + 1]] for f in t)
-        return _parents.polynomial_order(a, b, op)
+        return _parents.polynomial_order(pair[0], pair[1], op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

@@ -3,7 +3,8 @@
 // headless Chromium against the built worker (web/worker.ts): importing sagebrush.skltree makes no instance; the
 // first dataset fetches wasm/sagebrush-skltree.wasm by its URL and SHA-256 (__SAGEBRUSH_SKLTREE_URL__ and
 // _SHA256__), checks the copy there and gives the same answers as the built CLI in Node: the dataset's state, a
-// release, and the refusals (NaN outside the mask, a non-float32 X).
+// release, and the refusals (NaN outside the mask, a non-float32 X).  Then k-means and a
+// linkage, from wasm/sagebrush-algos.wasm.
 //   bun web/build.ts, then node web/test-skltree-worker.mjs
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -41,6 +42,12 @@ except TypeError as e:
     print("TypeError", e)
 m = skltree.dataset(Xn, y, np.array([False, False, True]))
 print("masked", m.usable)
+# (the clustering kernels, from their own module)
+from sagebrush import kmeans
+from scipy.cluster import hierarchy
+P = np.array([[0.0, 0.0], [0.0, 1.0], [9.0, 9.0], [9.0, 8.0]])
+print("kmeans", [np.asarray(v).tolist() for v in kmeans.fit(P, P[[0, 2]])])
+print("ward", hierarchy.ward(P).tolist())
 `;
 const want = execFileSync(process.execPath, [join(here, "..", "build", "cli", "pyjs.cjs"), "-c", PROGRAM], { encoding: "utf8" });
 
