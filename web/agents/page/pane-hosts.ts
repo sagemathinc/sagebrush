@@ -25,7 +25,7 @@ function browserHead(path: string) {
   const loc = locations().find((l) => l.id === "browser");
   return placeHead({ name: path.split("/").pop() || path, place: loc?.label ?? "This browser", path, address: loc ? placeAddress(loc, path) : null });
 }
-import { agentCellsByPath, hosts, workspace } from "./state";
+import { agentCellsByPath, hosts, pairing, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -85,6 +85,17 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = nb.release;
     h.dispose = nb.dispose;
     h.download = nb.download;
+    if (bh) {
+      h.settle = nb.settle;
+      h.stay = nb.stay;
+      h.moved = (path) => {
+        if (!nb.moved(path)) return false;
+        const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
+        bh.moved(path, address);
+        chrome?.renamed(path, address, null);
+        return true;
+      };
+    }
     nb.hidden(shownHost() !== h);
     void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
     return;
@@ -115,6 +126,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");
+      h.code = () => { const b = (frame.contentWindow as { sagebrushBoard?: { tab: string; kernel(): "" | "running" | "idle"; stop(): void } } | null)?.sagebrushBoard; return b ? { state: b.kernel(), stop: b.stop, tab: b.tab } : null; };
       // (and closing asks the same: a frame taken away takes what it was still saving with it)
       h.release = async () => {
         if (await h.leave!()) return { ok: true };
@@ -198,8 +210,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     // (the next UI: as a place's .tex, as the prototype has its own files: the source and the PDF side by side, beside a
     //  chat as in Home, the place mode's File menu, no Terminal button. The classic UI: the workspace's page, the source
     //  and the PDF side by side in Home, at full width)
-    const loc = uiNext() ? locations().find((l) => l.id === "browser") : undefined;
-    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id);
+    // (…but one the connected agent made (created, or built) in this chat: the workspace's page there too, side by side,
+    //  as only that one asks the pairing whether it may run once by itself: workspace/agent-made-tex.ts)
+    const p = pairing, agents = !!a.turn_id && p?.state === "granted" && [p.created, p.built].some((c) => c?.kind === "file" && c.path === a.path);
+    const loc = uiNext() && !agents ? locations().find((l) => l.id === "browser") : undefined;
+    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id || uiNext());
     h.copy = f.text;
     h.settle = f.settle;
     h.stay = f.stay;

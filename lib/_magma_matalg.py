@@ -3,38 +3,225 @@ that mix integers (or rationals, or finite field elements) with square matrices.
 _magma imports this module when a collection first holds a matrix, so a session
 without one does not hold it."""
 
-from _magma import (MRange, MSeq, MSet, MagmaError, Parent, _Fraction, _MFFMat, _MFFMatSpace, _MFinField,
+import _sage_ffsub as _ffsub
+from _magma import (MRange, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
                     _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
-                    _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ffm_like, _ffm_scalar,
+                    _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ff_norm, _ff_unrelated, _ffm_like, _ffm_matrix, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
                     _matrix_algebra, _matrix_coerce, _matrix_space_data, _members, _provenance, _sa,
-                    _set_kind, _smat)
+                    _set_kind, _smat, _unified, _universe)
+
+_COLLECTIONS = (MSet, MSeq, MRange)
+
+
+def _apart(F, K):
+    """Whether no field holds both F and K: another characteristic, or two presentations not on one tower."""
+    return F.p != K.p or _ff_unrelated(F, K)
+
+
+def ff_meet(c, x):
+    """An element of the universe that the elements c and x, one of them a matrix or a vector over a finite field, have
+    in common (up to the field, which _ff_norm finds), as Magma 2.18-5 has it, or None: matrices of one shape in one
+    characteristic, in the algebra when one of them is; an integer, a field's element or an integer matrix with one of an
+    algebra, the last with a square one of a module too."""
+    if not isinstance(c, _FFLIN):
+        c, x = x, c
+    if isinstance(x, _FFLIN):
+        if type(x) is not type(c) or _apart(x.F, c.F):
+            return None
+        if isinstance(c, _MFFVec):
+            return c if len(x.v) == len(c.v) else None
+        if (x.nrows(), x.ncols()) != (c.nrows(), c.ncols()):
+            return None
+        return x if x.is_algebra() else c
+    if isinstance(c, _MFFVec):
+        return None
+    if isinstance(x, _smat.Matrix):
+        if isinstance(x, _MModMat) or x.base_ring() is not _sa.ZZ or not c.is_square() or (x.nrows(), x.ncols()) != (c.nrows(), c.ncols()):
+            return None
+        return c if c.is_algebra() else _MFFMat(c.F, c.M)
+    if not c.is_algebra():
+        return None
+    if isinstance(x, _MFFPoly) and x.R.F.p == c.F.p:
+        raise MagmaError("a collection of matrices and polynomials over a finite field is not supported yet")
+    return c if _int(x) or _is_ff(x) and not _apart(_ffwrap(x.parent()), c.F) else None
+
+
+def ff_unify(items, NoUniverse):
+    """The items, a matrix or a vector over a finite field among them, in the universe Magma finds for them, items itself
+    when they are of one already; NoUniverse at the first with none."""
+    c, before, last = None, {}, None
+    for k, x in enumerate(items):
+        if x is _UNDEF or x is last:
+            continue
+        last = x
+        if c is not None:
+            c = ff_meet(c, x)
+        elif isinstance(x, _FFLIN):
+            c = x
+            # (the integer matrices first: with one, a square matrix of a module is in the algebra, where a scalar goes)
+            for y in sorted(before.values(), key=lambda y: not isinstance(y, _smat.Matrix)):
+                c = c and ff_meet(c, y)
+        else:
+            before[_kind_of(x)] = x
+            continue
+        if c is None:
+            raise NoUniverse(k)
+    where = "[ ... ]"
+    out = _ff_norm(items, "a collection", where, None, "No valid universe containing all elements") or items
+    w = next(x for x in out if isinstance(x, _FFLIN))
+    if isinstance(w, _MFFVec):
+        return out
+    w = _MFFMat(w.F, w.M, not c.is_algebra())
+    alike = lambda x: x is _UNDEF or isinstance(x, _MFFMat) and x.mod == w.mod
+    made = sum(1 for x in out if not alike(x))
+    if made:
+        _admit_matrix_lifts(sum(1 for x in out if x is not _UNDEF and not isinstance(x, _MFFMat)), w.nrows(), w.ncols())
+        out = [x if alike(x) else _ffm_like(w, x) for x in out]
+    return out
+
+
+def ff_literal(items, kind):
+    """The items of a literal, matrices or vectors over a finite field among them, or integer matrices and a field's
+    elements, in one universe (_unified's errors)."""
+    if not any(isinstance(x, _FFLIN) for x in items):
+        # (square integer matrices with elements of a finite field are in the algebra over it)
+        k = next(k for k, x in enumerate(items) if isinstance(x, _smat.Matrix))
+        x = items[k]
+        if x.base_ring() is not _sa.ZZ and x.base_ring() is not _sa.QQ:
+            return items
+        if isinstance(x, _MModMat) or x.base_ring() is _sa.QQ or not x.is_square():
+            k = max(k, next(j for j, y in enumerate(items) if _is_ff(y)))
+            raise MagmaError("No valid universe containing all elements" if kind == "seq" else
+                             "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
+        F = _ffwrap(next(y for y in items if _is_ff(y)).parent())
+        items = [y if y is not x else _ffm_matrix(F, (x._rows,)) for y in items]
+    return _unified(items, kind)
+
+
+def _kind_of(x):
+    """A key for x's parent: ff_unify asks once for each."""
+    if isinstance(x, _smat.Matrix):
+        return type(x), id(x.base_ring()), x.nrows(), x.ncols()
+    return (type(x), id(x.parent())) if _is_ff(x) else type(x)
+
+
+def _pairs(x, y):
+    """The elements that stand for the universes of x and y, two values being compared, side by side (each coordinate's of
+    tuples); None in place of a pair of two shapes."""
+    todo = [(x, y)]
+    while todo:
+        x, y = todo.pop()
+        if isinstance(x, MTuple) and isinstance(y, MTuple) and len(x) == len(y):
+            todo.extend(zip(x, y))
+        elif isinstance(x, _COLLECTIONS) and isinstance(y, _COLLECTIONS):
+            x, y = (_stands(s) for s in (x, y))
+            if x is not None and y is not None:
+                todo.append((x, y))
+        else:
+            yield x, y
+
+
+_OTHER_KINDS = (MTuple, str, bool)
+
+
+def _stands(s):
+    w = _universe(s)
+    return w[1] if w is not None and w[0] == "elt" else None
+
+
+def ff_compares(x, y):
+    """Whether Magma compares the collection x with the element y of another, some of whose elements are matrices or
+    vectors over finite fields: where they have a common universe, or x's go in by value (1/2 is in the algebra over
+    GF(5), and [ 1 2 ] in the matrices of its shape)."""
+    for u, v in _pairs(x, y):
+        if not isinstance(u, _FFLIN) and not isinstance(v, _FFLIN):
+            # (tuples of two lengths, a tuple with a sequence: no universe has both)
+            if any(isinstance(u, t) != isinstance(v, t) for t in _OTHER_KINDS) or isinstance(u, MTuple) and len(u) != len(v):
+                return False
+            continue
+        if ff_meet(u, v) is not None:
+            continue
+        if not isinstance(v, _MFFMat):
+            return False
+        if isinstance(u, _smat.Matrix):
+            vals = [c for r in u._rows for c in r] if (u.nrows(), u.ncols()) == (v.nrows(), v.ncols()) and u.base_ring() in (_sa.ZZ, _sa.QQ) else None
+        else:
+            vals = [u] if isinstance(u, _Fraction) and v.is_algebra() else None
+        if vals is None or any(c.denominator % v.F.p == 0 for c in vals):
+            return False
+    return True
+
+
+def ff_made_like(y, x):
+    """x with the elements that stand beside y's matrices over a finite field put into their parent, all the way down;
+    None where one doesn't go in."""
+    if isinstance(y, _MFFMat):
+        return _ffm_like(y, x)
+    if isinstance(x, _MFFMat):
+        z = _by_value(x, Parent(y)) if isinstance(y, _smat.Matrix) else None  # (a matrix is no scalar: D is not in {3})
+        return z if isinstance(z, _smat.Matrix) else None
+    if isinstance(y, MTuple):
+        out = [ff_made_like(v, u) for v, u in zip(y, x)]
+        return None if None in map(_absent, out) else MTuple(out)
+    if _is_ff(y) and (_int(x) or isinstance(x, _Fraction)):
+        return _ff_into(_ffwrap(y.parent()), x)
+    if isinstance(y, _COLLECTIONS) and isinstance(x, _COLLECTIONS):
+        v = _stands(y)
+        if v is None or isinstance(x, MRange) and not isinstance(v, _MFFMat) and not _is_ff(v):
+            return x
+        if isinstance(x, MRange):
+            x = MSeq(range_items(x, y))
+        out = [u if u is _UNDEF else ff_made_like(v, u) for u in (x if isinstance(x, MSeq) or x.kind == "multi" else x.items)]
+        if None in map(_absent, out):
+            return None
+        return MSeq(out) if isinstance(x, MSeq) else MSet(out, x.kind)
+    return x
+
+
+def unordered(s, op):
+    """The elements of the set s, matrices over a finite field, for &+ or &*, a multiset's as often as it has them.
+    Magma's order of them isn't known: a sum has the same value in each, a product where they commute."""
+    if s.kind == "indexed":
+        return list(s.items)
+    items = list(s.items)
+    if op == "*" and any(x.is_square() and x.M * y.M != y.M * x.M for i, x in enumerate(items) for y in items[:i]):
+        s._check_order()
+    return [x for x in items for _ in range(s.keys[s._item_key(x)][1] if s.kind == "multi" else 1)]
+
+
+def range_items(x, y):
+    """The integers of the range x, which become matrices or a field's elements beside y's, admitted for that."""
+    v = _stands(y)
+    _admit_matrix_lifts(x.size(), *(v.nrows(), v.ncols()) if isinstance(v, _MFFMat) else (1, 1))
+    return list(x)
+
+
+def _absent(x):
+    return None if x is None else 0
+
+
+def ff_lift_words(x, e):
+    """Magma's words for x not going into a set of e's parent, one of them a matrix over a finite field."""
+    if not isinstance(x, (_smat.Matrix, _MFFMat)) or not isinstance(e, (_smat.Matrix, _MFFMat)):
+        return "Illegal coercion"
+    if (x.nrows(), x.ncols()) != (e.nrows(), e.ncols()):
+        return "Arguments have incompatible degrees"
+    return "Cannot coerce element from source coefficent ring into the destination coefficient ring"
 
 
 def literal_parent(items, kind, pos):
     """The universe of a literal's items, some of them matrices, or _NOINF."""
-    # A field element can precede the matrix that determines the universe.
     c = next((x for x in items if isinstance(x, _MFFMat)), None)
-    if c is None:
-        c = next((x for x in items if isinstance(x, _smat.Matrix)), None)
+    if c is not None:  # (all of one parent already: ff_unify)
+        return Parent(c) if c.is_algebra() else _NOINF
+    c = next((x for x in items if isinstance(x, _smat.Matrix)), None)
     where = _UNIVERSE_FAIL[kind]
-    if kind == "set" and isinstance(c, (_smat.Matrix, _MFFMat)) and not c.is_square():
+    if kind == "set" and not (c.is_square() and not isinstance(c, _MModMat)):
         first = next((i for i, x in enumerate(items) if _int(x)), None)
         if first is not None:
             other = next(i for i, x in enumerate(items) if x is c)
             raise MagmaError("Cannot coerce argument %d into the universe" % (max(first, other) + 1), where, True, pos)
-    if not isinstance(c, (_smat.Matrix, _MFFMat)):
-        return _NOINF
-    if isinstance(c, _MFFMat):
-        # _ffm_items already checked and converted a sequence.
-        if kind != "seq":
-            for x in items:
-                if x is _UNDEF or _int(x) or (isinstance(x, (_MFFMat, _smat.Matrix)) and _ffm_like(c, x) is not None):
-                    continue
-                if c.is_square() and _is_ff(x) and _ffm_scalar(c.F, x) is not None:
-                    continue
-                raise MagmaError("No valid universe containing all elements", where, True, pos)
-        return Parent(c) if c.is_square() else _NOINF
     if c.is_square() and not isinstance(c, _MModMat):
         U = Parent(c)
         for x in items:
@@ -190,36 +377,109 @@ def order(a, b):
     return (u > v) - (u < v)
 
 
+def _shape_ring(y):
+    return y.nrows(), y.ncols(), y.F if isinstance(y, _MFFMat) else y.base_ring()
+
+
+def space_of(x, s):
+    """The matrix space of the elements of s, a sequence or set without a fixed universe, for x in s; None where x is
+    compared as it is: x is of the first element's space, or the elements are of several (Magma makes no such
+    collection, but for finite fields of one characteristic) or no matrices."""
+    items = s.items if isinstance(s, MSet) else s  # (a set's elements in no order)
+    y = next((z for z in items if z is not _UNDEF), None)
+    if not isinstance(y, (_smat.Matrix, _MFFMat)):
+        return None
+    k = _shape_ring(y)
+    if not _int(x) and type(x) is type(y) and _shape_ring(x) == k:
+        return None
+    if any(z is not _UNDEF and (type(z) is not type(y) or _shape_ring(z) != k) for z in items):
+        return None
+    return Parent(y)
+
+
+def _by_value(x, U):
+    """The matrix x over the ring of U's matrices, where one of the two rings is a finite field or x is rational and
+    U's matrices are integral: each entry goes over by value (one of GF(p) becomes an integer 0 .. p - 1, so 2 over
+    GF(3) is in {2} and not in {-1}).  None where x is compared as it is, _NOINF where Magma has no common universe,
+    and False where an entry doesn't go over in square matrices, which are in one algebra (Magma's error in others)."""
+    base, m, n = _matrix_space_data(U)
+    if isinstance(x, _MFFMat):
+        if isinstance(U, _MFFMatSpace):
+            return None
+        rows, field = x.M._rows, True
+    else:
+        if x.base_ring() is not _sa.ZZ and x.base_ring() is not _sa.QQ:
+            return None
+        rows, field = x._rows, False
+        if not isinstance(U, _MFFMatSpace) and (base is not _sa.ZZ or x.base_ring() is _sa.ZZ):
+            return None
+    if (x.nrows(), x.ncols()) != (m, n) or field and base is not _sa.ZZ:
+        return _NOINF
+    if isinstance(U, _MFFMatSpace):
+        if any(v.denominator % base.p == 0 for row in rows for v in row):
+            return _NOINF
+        return _ffm_matrix(base, (rows,))
+    try:
+        return _MMatrix(base, [[_ZZ(v) for v in row] for row in rows], n)
+    except MagmaError:  # (an entry outside the prime field, or not an integer)
+        return False if m == n else _NOINF
+
+
+def scalar_eq(c, A):
+    """c eq A, c an element of a finite field and A a square matrix of an algebra over one, or over the integers, as
+    Magma 2.18-5 compares them: the scalar matrix of c, over the least field with both.  None where they don't meet."""
+    if isinstance(A, _MFFMat):
+        if not A.is_algebra() or _apart(_ffwrap(c.parent()), A.F):
+            return None
+        if c.parent() is not A.F.K:
+            c, A = _ff_norm([c, A], "this operation", "'eq'", None, "Bad argument types") or (c, A)
+        rows, F = A.M._rows, A.F
+    else:
+        if isinstance(A, _MModMat) or A.base_ring() is not _sa.ZZ or not A.is_square():
+            return None
+        rows, F = A._rows, _ffwrap(c.parent())
+    c = _ffm_scalar(F, c)
+    return all((_ffm_scalar(F, v) if isinstance(v, int) else v) == (c if i == j else 0) for i, r in enumerate(rows) for j, v in enumerate(r))
+
+
 def contains(x, s, U, op="in", pos=None):
     """x in s, a sequence or set over the matrix space U: x a scalar or a
     matrix.  None where the elements are compared as they are."""
+    if (_int(x) and x != 0 or _is_ff(x)) and isinstance(U, _MFFMatSpace) and (U.m != U.n or U.mod):
+        raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
     if _int(x) or _is_ff(x):
         # Use the same scalar matrix as the collection constructor.
         base, m, n = _matrix_space_data(U)
-        if m == n and (_int(x) or isinstance(U, _MFFMatSpace) and _ffm_scalar(base, x) is not None):
+        if _is_ff(x) and m == n and x.parent() is not getattr(base, "K", None):
+            # (by value into the field, or the integers, of the matrices; one that doesn't go in is not there: GF(8)!1
+            # is in no collection over GF(4))
+            if base is _sa.ZZ:
+                x = _ffsub.prime_value(x)
+            elif isinstance(U, _MFFMatSpace) and not _apart(_ffwrap(x.parent()), base):
+                x = _ff_into(base, x)
+            if x is None:
+                return False
+        if m == n and not getattr(U, "mod", False) and (_int(x) or isinstance(U, _MFFMatSpace) and _ffm_scalar(base, x) is not None):
             x = _matrix_coerce(U, x)
             return x in s if isinstance(s, MSet) else any(_cmpeq(x, y) for y in s)
-    elif _is_matrix_algebra(U) and isinstance(U, _MFFMatSpace) != isinstance(x, _MFFMat):
-        # (x goes into the collection's algebra: an integer matrix is
-        # reduced modulo p; one over GF(p) becomes the integers 0 .. p - 1,
-        # so 2 over GF(3) is in {2} and not in {-1}, as in Magma)
-        base, m, _ = _matrix_space_data(U)
-        if (x.nrows(), x.ncols()) == (m, m):
-            if isinstance(x, _MFFMat):
-                y = _MMatrix(base, [[int(v) for v in row] for row in x.M._rows], m) if base is _sa.ZZ and x.F.n == 1 else None
-            else:
-                y = _matrix_coerce(U, x) if x.base_ring() is _sa.ZZ and not isinstance(x, _MModMat) else None
-            if y is not None:
-                return y in s if isinstance(s, MSet) else any(_cmpeq(y, z) for z in s)
+        if type(x) is int and x == 0:  # (the zero matrix; no other number is one that isn't square)
+            return any(z is not _UNDEF and not any(map(any, z.M._rows if isinstance(z, _MFFMat) else z._rows))
+                       for z in (s.items if isinstance(s, MSet) else s))
+    elif not (_is_matrix_algebra(U) and isinstance(x, _MModMat)):
+        y = _by_value(x, U)
+        if y is _NOINF:
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+        if y is not None:
+            return y is not False and (y in s if isinstance(s, MSet) else any(_cmpeq(y, z) for z in s))
     if isinstance(U, _MFFMatSpace) and isinstance(x, _MFFMat):
         # (over two fields of one characteristic: x's entries go into the
         # collection's field by value, and a matrix that doesn't go in is not
         # there, as Magma: F.1 of GF(9) is in no collection over GF(3))
         F, m, n = _matrix_space_data(U)
-        if x.F is not F and (x.nrows(), x.ncols()) == (m, n):
-            if x.F.p != F.p:
-                raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
-            rows, paid = [], [0]
+        if (x.nrows(), x.ncols()) != (m, n) or _apart(x.F, F):
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+        if x.F is not F:
+            rows, paid = [], []  # (paid from the first entry on that needs an embedding)
             for row in x.M._rows:
                 rows.append([_ff_into(F, v, paid) for v in row])
                 if any(v is None for v in rows[-1]):

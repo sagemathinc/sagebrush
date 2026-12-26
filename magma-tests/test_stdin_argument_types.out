@@ -1,0 +1,1906 @@
+
+>> h := hom<Integers() -> GF(7) | z :-> z>; AbelianGroup(FF!1);
+                                                        ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> Abs(G.1);
+      ^
+Runtime error in 'Abs': Bad argument types
+Argument types given: GrpPermElt
+
+
+>> Adjoint({GF(7)|1});
+          ^
+Runtime error in 'Adjoint': Bad argument types
+Argument types given: SetEnum[FldFinElt]
+
+
+>> Append(K.1);
+         ^
+Runtime error in 'Append': Bad argument types
+Argument types given: FldQuadElt[FldRat]
+
+
+>> Append(L!1, Rationals());
+         ^
+Runtime error in 'Append': Bad argument types
+Argument types given: FldNumElt[FldRat], FldRat
+
+
+>> BaseField(<2,3>);
+            ^
+Runtime error in 'BaseField': Bad argument types
+Argument types given: Tup
+
+
+>> BaseRing({Integers()|});
+           ^
+Runtime error in 'BaseRing': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> Basis(G);
+        ^
+Runtime error in 'Basis': Bad argument types
+Argument types given: GrpPerm
+
+
+>> Binomial((Integers(6)!4));
+           ^
+Runtime error in 'Binomial': Bad argument types
+Argument types given: RngIntResElt
+
+
+>> Binomial(true, h);
+           ^
+Runtime error in 'Binomial': Bad argument types
+Argument types given: BoolElt, Map[RngInt, FldFin]
+
+
+>> BlockMatrix(2);
+              ^
+Runtime error in 'BlockMatrix': Bad argument types
+Argument types given: RngIntElt
+
+
+>> BlockMatrix(Matrix(GF(5),1,2,[1,2]), RealField());
+              ^
+Runtime error in 'BlockMatrix': Bad argument types
+Argument types given: ModMatFldElt[FldFin], FldRe
+
+
+>> CRT({"a"});
+      ^
+Runtime error in 'CRT': Bad argument types
+Argument types given: SetEnum[MonStgElt]
+
+
+>> CRT(P, (y+1));
+      ^
+Runtime error in 'CRT': Bad argument types
+Argument types given: RngUPol[RngInt], RngUPolElt[FldFin]
+
+
+>> Ceiling(["a"]);
+          ^
+Runtime error in 'Ceiling': Bad argument types
+Argument types given: SeqEnum[MonStgElt]
+
+
+>> Characteristic((q/2));
+                 ^
+Runtime error in 'Characteristic': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> CharacteristicPolynomial(Alt(4));
+                           ^
+Runtime error in 'CharacteristicPolynomial': Bad argument types
+Argument types given: GrpPerm
+
+
+>> CharacteristicPolynomial(<2,3>, {*2,2,3*});
+                           ^
+Runtime error in 'CharacteristicPolynomial': Bad argument types
+Argument types given: Tup, SetMulti[RngIntElt]
+
+
+>> ChineseRemainderTheorem(L);
+                          ^
+Runtime error in 'ChineseRemainderTheorem': Bad argument types
+Argument types given: FldNum[FldRat]
+
+
+>> ChineseRemainderTheorem([*2,3*], (2/3));
+                          ^
+Runtime error in 'ChineseRemainderTheorem': Bad argument types
+Argument types given: List, FldRatElt
+
+
+>> ClassGroup([*2,3*]);
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: List
+
+
+>> ClassNumber((y+1));
+              ^
+Runtime error in 'ClassNumber': Bad argument types
+Argument types given: RngUPolElt[FldFin]
+
+
+>> Codomain((1/w));
+           ^
+Runtime error in 'Codomain': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> Coefficient(L!1);
+              ^
+Runtime error in 'Coefficient': Bad argument types
+Argument types given: FldNumElt[FldRat]
+
+
+>> Coefficient(Matrix(2,2,[1,2,3,4]), P);
+              ^
+Runtime error in 'Coefficient': Bad argument types
+Argument types given: AlgMatElt[RngInt], RngUPol[RngInt]
+
+
+>> CoefficientRing({@2,3@});
+                  ^
+Runtime error in 'CoefficientRing': Bad argument types
+Argument types given: SetIndx[RngIntElt]
+
+
+>> Coefficients(["a"]);
+               ^
+Runtime error in 'Coefficients': Bad argument types
+Argument types given: SeqEnum[MonStgElt]
+
+
+>> Conductor(G.1);
+            ^
+Runtime error in 'Conductor': Bad argument types
+Argument types given: GrpPermElt
+
+
+>> CremonaReference(2);
+                   ^
+Runtime error in 'CremonaReference': Bad argument types
+Argument types given: RngIntElt
+
+
+>> CuspidalSubspace((Integers(6)!4));
+                   ^
+Runtime error in 'CuspidalSubspace': Bad argument types
+Argument types given: RngIntResElt
+
+
+>> CyclotomicField((q/2));
+                  ^
+Runtime error in 'CyclotomicField': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> Decomposition(4.0);
+                ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: FldReElt
+
+
+>> Decomposition(["a"], Matrix(1,2,[1,2]));
+                ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: SeqEnum[MonStgElt], ModMatRngElt[RngInt]
+
+
+>> DefiningPolynomial(Alt(4));
+                     ^
+Runtime error in 'DefiningPolynomial': Bad argument types
+Argument types given: GrpPerm
+
+
+>> DefiningPolynomial(h, {GF(7)|1});
+                     ^
+Runtime error in 'DefiningPolynomial': Bad argument types
+Argument types given: Map[RngInt, FldFin], SetEnum[FldFinElt]
+
+
+>> Degree([2,3]);
+         ^
+Runtime error in 'Degree': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> Degree(G, Rationals());
+         ^
+Runtime error in 'Degree': Bad argument types
+Argument types given: GrpPerm, FldRat
+
+
+>> Denominator(FF);
+              ^
+Runtime error in 'Denominator': Bad argument types
+Argument types given: FldFunRat[FldRat]
+
+
+>> Derivative(Integers());
+             ^
+Runtime error in 'Derivative': Bad argument types
+Argument types given: RngInt
+
+
+>> Derivative(E, E);
+             ^
+Runtime error in 'Derivative': Bad argument types
+Argument types given: CrvEll[FldRat], CrvEll[FldRat]
+
+
+>> Determinant(Rationals());
+              ^
+Runtime error in 'Determinant': Bad argument types
+Argument types given: FldRat
+
+
+>> DiagonalMatrix(FF);
+                 ^
+Runtime error in 'DiagonalMatrix': Bad argument types
+Argument types given: FldFunRat[FldRat]
+
+
+>> DiagonalMatrix(<GF(7)!1,2,3>, (4/2));
+                 ^
+Runtime error in 'DiagonalMatrix': Bad argument types
+Argument types given: Tup, FldRatElt
+
+
+>> DihedralGroup([[1,2],[3,4]]);
+                ^
+Runtime error in 'DihedralGroup': Bad argument types
+Argument types given: SeqEnum[SeqEnum[RngIntElt]]
+
+
+>> DihedralGroup(Vector([1,2]), G);
+                ^
+Runtime error in 'DihedralGroup': Bad argument types
+Argument types given: ModTupRngElt[RngInt], GrpPerm
+
+
+>> Dimension(["a"]);
+            ^
+Runtime error in 'Dimension': Bad argument types
+Argument types given: SeqEnum[MonStgElt]
+
+
+>> DimensionCuspFormsGamma0(K!1);
+                           ^
+Runtime error in 'DimensionCuspFormsGamma0': Bad argument types
+Argument types given: FldQuadElt[FldRat]
+
+
+>> DimensionCuspFormsGamma0((x^2-1), Integers());
+                           ^
+Runtime error in 'DimensionCuspFormsGamma0': Bad argument types
+Argument types given: RngUPolElt[RngInt], RngInt
+
+
+>> DimensionNewCuspFormsGamma0((q/2));
+                              ^
+Runtime error in 'DimensionNewCuspFormsGamma0': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> DimensionNewCuspFormsGamma0([Integers()|], {@1/2@});
+                              ^
+Runtime error in 'DimensionNewCuspFormsGamma0': Bad argument types
+Argument types given: SeqEnum[RngIntElt], SetIndx[FldRatElt]
+
+
+>> DirectSum((Integers(6)!4));
+            ^
+Runtime error in 'DirectSum': Bad argument types
+Argument types given: RngIntResElt
+
+
+>> DirectSum(GF(8), CyclotomicField(5));
+            ^
+Runtime error in 'DirectSum': Bad argument types
+Argument types given: FldFin, FldCyc[FldRat]
+
+
+>> Discriminant([Integers()|]);
+               ^
+Runtime error in 'Discriminant': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> DivisorSigma({"a"});
+               ^
+Runtime error in 'DivisorSigma': Bad argument types
+Argument types given: SetEnum[MonStgElt]
+
+
+>> DivisorSigma((4/2), (Integers(6)!4));
+               ^
+Runtime error in 'DivisorSigma': Bad argument types
+Argument types given: FldRatElt, RngIntResElt
+
+
+>> Divisors(Rationals());
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: FldRat
+
+
+>> Divisors({@1/2@}, Alt(4));
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: SetIndx[FldRatElt], GrpPerm
+
+
+>> Domain([true]);
+         ^
+Runtime error in 'Domain': Bad argument types
+Argument types given: SeqEnum[BoolElt]
+
+
+>> EchelonForm({Integers()|});
+              ^
+Runtime error in 'EchelonForm': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> ElementaryDivisors(K);
+                     ^
+Runtime error in 'ElementaryDivisors': Bad argument types
+Argument types given: FldQuad[FldRat]
+
+
+>> EllipticCurve(<2,3>);
+                ^
+Runtime error in 'EllipticCurve': Bad argument types
+Argument types given: Tup
+
+
+>> EllipticCurve(L, Integers());
+                ^
+Runtime error in 'EllipticCurve': Bad argument types
+Argument types given: FldNum[FldRat], RngInt
+
+
+>> Eltseq(GF(7));
+         ^
+Runtime error in 'Eltseq': Bad argument types
+Argument types given: FldFin
+
+
+>> Embed(RealField());
+        ^
+Runtime error in 'Embed': Bad argument types
+Argument types given: FldRe
+
+
+>> Embed(Matrix(2,2,[1,2,3,4]), L!1);
+        ^
+Runtime error in 'Embed': Bad argument types
+Argument types given: AlgMatElt[RngInt], FldNumElt[FldRat]
+
+
+>> EulerPhi(K.1);
+           ^
+Runtime error in 'EulerPhi': Bad argument types
+Argument types given: FldQuadElt[FldRat]
+
+
+>> Evaluate(Matrix(2,2,[1,2,3,4]));
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: AlgMatElt[RngInt]
+
+
+>> Evaluate(K.1, K.1);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldQuadElt[FldRat], FldQuadElt[FldRat]
+
+
+>> Exclude({@2,3@});
+          ^
+Runtime error in 'Exclude': Bad argument types
+Argument types given: SetIndx[RngIntElt]
+
+
+>> Exclude(Matrix(GF(5),1,2,[1,2]), h);
+          ^
+Runtime error in 'Exclude': Bad argument types
+Argument types given: ModMatFldElt[FldFin], Map[RngInt, FldFin]
+
+
+>> Exp(h);
+      ^
+Runtime error in 'Exp': Bad argument types
+Argument types given: Map[RngInt, FldFin]
+
+
+>> ExtendedGreatestCommonDivisor(h);
+                                ^
+Runtime error in 'ExtendedGreatestCommonDivisor': Bad argument types
+Argument types given: Map[RngInt, FldFin]
+
+
+>> ExtendedGreatestCommonDivisor({Integers()|}, (GF(7)!3));
+                                ^
+Runtime error in 'ExtendedGreatestCommonDivisor': Bad argument types
+Argument types given: SetEnum[RngIntElt], FldFinElt
+
+
+>> Factorial(h);
+            ^
+Runtime error in 'Factorial': Bad argument types
+Argument types given: Map[RngInt, FldFin]
+
+
+>> Factorisation([*2,3*]);
+                ^
+Runtime error in 'Factorisation': Bad argument types
+Argument types given: List
+
+
+>> Factorisation({@2,3@}, {Integers()|});
+                ^
+Runtime error in 'Factorisation': Bad argument types
+Argument types given: SetIndx[RngIntElt], SetEnum[RngIntElt]
+
+
+>> Factorization(Matrix(GF(5),2,2,[1,2,3,4]));
+                ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: AlgMatElt[FldFin]
+
+
+>> Factorization((Integers(6)!4), Matrix(GF(5),2,2,[1,2,3,4]));
+                ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: RngIntResElt, AlgMatElt[FldFin]
+
+
+>> Fibonacci(G.1);
+            ^
+Runtime error in 'Fibonacci': Bad argument types
+Argument types given: GrpPermElt
+
+
+>> FieldOfFractions(Matrix(2,2,[1,2,3,4]));
+                   ^
+Runtime error in 'FieldOfFractions': Bad argument types
+Argument types given: AlgMatElt[RngInt]
+
+
+>> FiniteField(FF!1);
+              ^
+Runtime error in 'FiniteField': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> FiniteField([GF(7)|1,2], K.1);
+              ^
+Runtime error in 'FiniteField': Bad argument types
+Argument types given: SeqEnum[FldFinElt], FldQuadElt[FldRat]
+
+
+>> Floor(Integers());
+        ^
+Runtime error in 'Floor': Bad argument types
+Argument types given: RngInt
+
+
+>> Format({GF(7)|1});
+         ^
+Runtime error in 'Format': Bad argument types
+Argument types given: SetEnum[FldFinElt]
+
+
+>> FourDescent("a");
+              ^
+Runtime error in 'FourDescent': Bad argument types
+Argument types given: MonStgElt
+
+
+>> FunctionField(GF(8).1);
+                ^
+Runtime error in 'FunctionField': Bad argument types
+Argument types given: FldFinElt
+
+
+>> FunctionField((Integers(7)!1), PolynomialRing(GF(7)));
+                ^
+Runtime error in 'FunctionField': Bad argument types
+Argument types given: RngIntResElt, RngUPol[FldFin]
+
+
+>> GCD(Matrix(2,2,[1,2,3,4]));
+      ^
+Runtime error in 'GCD': Bad argument types
+Argument types given: AlgMatElt[RngInt]
+
+
+>> GCD("12", {@2,3@});
+      ^
+Runtime error in 'GCD': Bad argument types
+Argument types given: MonStgElt, SetIndx[RngIntElt]
+
+
+>> GF(Matrix(GF(5),2,2,[1,2,3,4]));
+     ^
+Runtime error in 'GF': Bad argument types
+Argument types given: AlgMatElt[FldFin]
+
+
+>> GF(K!1, Alt(4));
+     ^
+Runtime error in 'GF': Bad argument types
+Argument types given: FldQuadElt[FldRat], GrpPerm
+
+
+>> GaloisField(GF(8).1);
+              ^
+Runtime error in 'GaloisField': Bad argument types
+Argument types given: FldFinElt
+
+
+>> GaloisField([*2,3*], [[1,2],[3,4]]);
+              ^
+Runtime error in 'GaloisField': Bad argument types
+Argument types given: List, SeqEnum[SeqEnum[RngIntElt]]
+
+
+>> Gamma0(GF(7));
+         ^
+Runtime error in 'Gamma0': Bad argument types
+Argument types given: FldFin
+
+
+>> Gcd(2.5);
+      ^
+Runtime error in 'Gcd': Bad argument types
+Argument types given: FldReElt
+
+
+>> Gcd([Integers()|], 2);
+      ^
+Runtime error in 'Gcd': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntElt
+
+
+>> Generator(h);
+            ^
+Runtime error in 'Generator': Bad argument types
+Argument types given: Map[RngInt, FldFin]
+
+
+>> Generator(GF(8).1, (x^2-1));
+            ^
+Runtime error in 'Generator': Bad argument types
+Argument types given: FldFinElt, RngUPolElt[RngInt]
+
+
+>> Generators((4/2));
+             ^
+Runtime error in 'Generators': Bad argument types
+Argument types given: FldRatElt
+
+
+>> GreatestCommonDivisor(L.1);
+                        ^
+Runtime error in 'GreatestCommonDivisor': Bad argument types
+Argument types given: FldNumElt[FldRat]
+
+
+>> GreatestCommonDivisor(GF(7), {*2,2,3*});
+                        ^
+Runtime error in 'GreatestCommonDivisor': Bad argument types
+Argument types given: FldFin, SetMulti[RngIntElt]
+
+
+>> GroebnerBasis(Matrix(2,2,[1,2,3,4]));
+                ^
+Runtime error in 'GroebnerBasis': Bad argument types
+Argument types given: AlgMatElt[RngInt]
+
+
+>> HeckeOperator(FF!1);
+                ^
+Runtime error in 'HeckeOperator': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> HeckeOperator(4.0, K);
+                ^
+Runtime error in 'HeckeOperator': Bad argument types
+Argument types given: FldReElt, FldQuad[FldRat]
+
+
+>> HeckePolynomial(4.0);
+                  ^
+Runtime error in 'HeckePolynomial': Bad argument types
+Argument types given: FldReElt
+
+
+>> HeckePolynomial({GF(7)|1}, (GF(7)!3));
+                  ^
+Runtime error in 'HeckePolynomial': Bad argument types
+Argument types given: SetEnum[FldFinElt], FldFinElt
+
+
+>> HermiteForm(Rationals());
+              ^
+Runtime error in 'HermiteForm': Bad argument types
+Argument types given: FldRat
+
+
+>> HorizontalJoin(G.1);
+                 ^
+Runtime error in 'HorizontalJoin': Bad argument types
+Argument types given: GrpPermElt
+
+
+>> HorizontalJoin(GF(8).1, CyclotomicField(5));
+                 ^
+Runtime error in 'HorizontalJoin': Bad argument types
+Argument types given: FldFinElt, FldCyc[FldRat]
+
+
+>> HyperellipticCurve([*2,3*]);
+                     ^
+Runtime error in 'HyperellipticCurve': Bad argument types
+Argument types given: List
+
+
+>> HyperellipticCurve([2,3], Integers(6));
+                     ^
+Runtime error in 'HyperellipticCurve': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntRes
+
+
+>> ISA([GF(7)|1,2]);
+      ^
+Runtime error in 'ISA': Bad argument types
+Argument types given: SeqEnum[FldFinElt]
+
+
+>> ISA((x^2-1), [*2,3*]);
+      ^
+Runtime error in 'ISA': Bad argument types
+Argument types given: RngUPolElt[RngInt], List
+
+
+>> IdentityMatrix(<GF(7)!1,2,3>);
+                 ^
+Runtime error in 'IdentityMatrix': Bad argument types
+Argument types given: Tup
+
+
+>> IdentityMatrix((x^2-1), FF!1);
+                 ^
+Runtime error in 'IdentityMatrix': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldFunRatUElt[FldRat]
+
+
+>> Image(2.5);
+        ^
+Runtime error in 'Image': Bad argument types
+Argument types given: FldReElt
+
+
+>> Include(P!1);
+          ^
+Runtime error in 'Include': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> Include(Rationals(), "12");
+          ^
+Runtime error in 'Include': Bad argument types
+Argument types given: FldRat, MonStgElt
+
+
+>> Index(E);
+        ^
+Runtime error in 'Index': Bad argument types
+Argument types given: CrvEll[FldRat]
+
+
+>> Index((x^2-1), FF!1);
+        ^
+Runtime error in 'Index': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldFunRatUElt[FldRat]
+
+
+>> Insert(RealField());
+         ^
+Runtime error in 'Insert': Bad argument types
+Argument types given: FldRe
+
+
+>> Insert(E, Vector([1,2]));
+         ^
+Runtime error in 'Insert': Bad argument types
+Argument types given: CrvEll[FldRat], ModTupRngElt[RngInt]
+
+
+>> InsertBlock({"a"});
+              ^
+Runtime error in 'InsertBlock': Bad argument types
+Argument types given: SetEnum[MonStgElt]
+
+
+>> InsertBlock([x,x+1], [2,3]);
+              ^
+Runtime error in 'InsertBlock': Bad argument types
+Argument types given: SeqEnum[RngUPolElt[RngInt]], SeqEnum[RngIntElt]
+
+
+>> IntegerRing(Vector([1,2]));
+              ^
+Runtime error in 'IntegerRing': Bad argument types
+Argument types given: ModTupRngElt[RngInt]
+
+
+>> IntegerToString(2.5);
+                  ^
+Runtime error in 'IntegerToString': Bad argument types
+Argument types given: FldReElt
+
+
+>> IntegerToString(L!1, <2,3>);
+                  ^
+Runtime error in 'IntegerToString': Bad argument types
+Argument types given: FldNumElt[FldRat], Tup
+
+
+>> Integers("12");
+           ^
+Runtime error in 'Integers': Bad argument types
+Argument types given: MonStgElt
+
+
+>> Integral([[1,2],[3,4]]);
+           ^
+Runtime error in 'Integral': Bad argument types
+Argument types given: SeqEnum[SeqEnum[RngIntElt]]
+
+
+>> IntegralBasis((Integers(6)!4));
+                ^
+Runtime error in 'IntegralBasis': Bad argument types
+Argument types given: RngIntResElt
+
+
+>> Intseq(K);
+         ^
+Runtime error in 'Intseq': Bad argument types
+Argument types given: FldQuad[FldRat]
+
+
+>> Intseq(Matrix(1,2,[1,2]), (Integers(6)!4));
+         ^
+Runtime error in 'Intseq': Bad argument types
+Argument types given: ModMatRngElt[RngInt], RngIntResElt
+
+
+>> Inverse([1/2,2]);
+          ^
+Runtime error in 'Inverse': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+
+>> InverseMod(FF);
+             ^
+Runtime error in 'InverseMod': Bad argument types
+Argument types given: FldFunRat[FldRat]
+
+
+>> InverseMod(Alt(4), P!1);
+             ^
+Runtime error in 'InverseMod': Bad argument types
+Argument types given: GrpPerm, RngUPolElt[RngInt]
+
+
+>> IsConsistent(P!1);
+               ^
+Runtime error in 'IsConsistent': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> IsConsistent(GF(8).1, P!1);
+               ^
+Runtime error in 'IsConsistent': Bad argument types
+Argument types given: FldFinElt, RngUPolElt[RngInt]
+
+
+>> IsEmpty(K!1);
+          ^
+Runtime error in 'IsEmpty': Bad argument types
+Argument types given: FldQuadElt[FldRat]
+
+
+>> IsEven([x,x+1]);
+         ^
+Runtime error in 'IsEven': Bad argument types
+Argument types given: SeqEnum[RngUPolElt[RngInt]]
+
+
+>> IsIrreducible({@2,3@});
+                ^
+Runtime error in 'IsIrreducible': Bad argument types
+Argument types given: SetIndx[RngIntElt]
+
+
+>> IsIsomorphic(<2,3>);
+               ^
+Runtime error in 'IsIsomorphic': Bad argument types
+Argument types given: Tup
+
+
+>> IsIsomorphic(4.0, Matrix(GF(5),2,2,[1,2,3,4]));
+               ^
+Runtime error in 'IsIsomorphic': Bad argument types
+Argument types given: FldReElt, AlgMatElt[FldFin]
+
+
+>> IsMinusOne({@1/2@});
+             ^
+Runtime error in 'IsMinusOne': Bad argument types
+Argument types given: SetIndx[FldRatElt]
+
+
+>> IsOdd({@2,3@});
+        ^
+Runtime error in 'IsOdd': Bad argument types
+Argument types given: SetIndx[RngIntElt]
+
+
+>> IsOne(<GF(7)!1,2,3>);
+        ^
+Runtime error in 'IsOne': Bad argument types
+Argument types given: Tup
+
+
+>> IsPrime(CyclotomicField(5));
+          ^
+Runtime error in 'IsPrime': Bad argument types
+Argument types given: FldCyc[FldRat]
+
+
+>> IsPrimePower([2,3]);
+               ^
+Runtime error in 'IsPrimePower': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> IsPrimitive(2);
+              ^
+Runtime error in 'IsPrimitive': Bad argument types
+Argument types given: RngIntElt
+
+
+>> IsProbablePrime(RealField());
+                  ^
+Runtime error in 'IsProbablePrime': Bad argument types
+Argument types given: FldRe
+
+
+>> IsSquare(Alt(4));
+           ^
+Runtime error in 'IsSquare': Bad argument types
+Argument types given: GrpPerm
+
+
+>> IsSubfield([*2,3*]);
+             ^
+Runtime error in 'IsSubfield': Bad argument types
+Argument types given: List
+
+
+>> IsSubfield(E, [GF(7)|1,2]);
+             ^
+Runtime error in 'IsSubfield': Bad argument types
+Argument types given: CrvEll[FldRat], SeqEnum[FldFinElt]
+
+
+>> IsSymmetric([1/2,2]);
+              ^
+Runtime error in 'IsSymmetric': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+
+>> IsUnit(E);
+         ^
+Runtime error in 'IsUnit': Bad argument types
+Argument types given: CrvEll[FldRat]
+
+
+>> IsZero(GF(8));
+         ^
+Runtime error in 'IsZero': Bad argument types
+Argument types given: FldFin
+
+
+>> Isqrt((x^2-1));
+        ^
+Runtime error in 'Isqrt': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> KMatrixSpace(GF(8).1);
+               ^
+Runtime error in 'KMatrixSpace': Bad argument types
+Argument types given: FldFinElt
+
+
+>> KMatrixSpace(RealField(), 2);
+               ^
+Runtime error in 'KMatrixSpace': Bad argument types
+Argument types given: FldRe, RngIntElt
+
+
+>> KSpace(K);
+         ^
+Runtime error in 'KSpace': Bad argument types
+Argument types given: FldQuad[FldRat]
+
+
+>> KSpace([[1,2],[3,4]], G.1);
+         ^
+Runtime error in 'KSpace': Bad argument types
+Argument types given: SeqEnum[SeqEnum[RngIntElt]], GrpPermElt
+
+
+>> Kernel(G);
+         ^
+Runtime error in 'Kernel': Bad argument types
+Argument types given: GrpPerm
+
+
+>> LCM("12");
+      ^
+Runtime error in 'LCM': Bad argument types
+Argument types given: MonStgElt
+
+
+>> LCM(<2,3>, K);
+      ^
+Runtime error in 'LCM': Bad argument types
+Argument types given: Tup, FldQuad[FldRat]
+
+
+>> LLL(L);
+      ^
+Runtime error in 'LLL': Bad argument types
+Argument types given: FldNum[FldRat]
+
+
+>> Lcm(Matrix(GF(5),2,2,[1,2,3,4]));
+      ^
+Runtime error in 'Lcm': Bad argument types
+Argument types given: AlgMatElt[FldFin]
+
+
+>> Lcm(G.1, Vector([1,2]));
+      ^
+Runtime error in 'Lcm': Bad argument types
+Argument types given: GrpPermElt, ModTupRngElt[RngInt]
+
+
+>> LeadingCoefficient(Matrix(2,2,[1,2,3,4]));
+                     ^
+Runtime error in 'LeadingCoefficient': Bad argument types
+Argument types given: AlgMatElt[RngInt]
+
+
+>> LeadingTerm((4/2));
+              ^
+Runtime error in 'LeadingTerm': Bad argument types
+Argument types given: FldRatElt
+
+
+>> LeastCommonMultiple(GF(8));
+                      ^
+Runtime error in 'LeastCommonMultiple': Bad argument types
+Argument types given: FldFin
+
+
+>> LeastCommonMultiple(P!1, (Integers(6)!4));
+                      ^
+Runtime error in 'LeastCommonMultiple': Bad argument types
+Argument types given: RngUPolElt[RngInt], RngIntResElt
+
+
+>> Log(Matrix(1,2,[1,2]));
+      ^
+Runtime error in 'Log': Bad argument types
+Argument types given: ModMatRngElt[RngInt]
+
+
+>> Log(<GF(7)!1,2,3>, (1/w));
+      ^
+Runtime error in 'Log': Bad argument types
+Argument types given: Tup, FldFunRatUElt[FldRat]
+
+
+>> Matrix(G);
+         ^
+Runtime error in 'Matrix': Bad argument types
+Argument types given: GrpPerm
+
+
+>> Matrix(K.1, Integers());
+         ^
+Runtime error in 'Matrix': Bad argument types
+Argument types given: FldQuadElt[FldRat], RngInt
+
+
+>> MatrixAlgebra(<2,3>);
+                ^
+Runtime error in 'MatrixAlgebra': Bad argument types
+Argument types given: Tup
+
+
+>> MatrixAlgebra((Integers(7)!1), ["a"]);
+                ^
+Runtime error in 'MatrixAlgebra': Bad argument types
+Argument types given: RngIntResElt, SeqEnum[MonStgElt]
+
+
+>> MatrixRing("12");
+             ^
+Runtime error in 'MatrixRing': Bad argument types
+Argument types given: MonStgElt
+
+
+>> MatrixRing((4/2), Matrix(2,2,[1,2,3,4]));
+             ^
+Runtime error in 'MatrixRing': Bad argument types
+Argument types given: FldRatElt, AlgMatElt[RngInt]
+
+
+>> Max((y+1));
+      ^
+Runtime error in 'Max': Bad argument types
+Argument types given: RngUPolElt[FldFin]
+
+
+>> Max(h, {@2,3@});
+      ^
+Runtime error in 'Max': Bad argument types
+Argument types given: Map[RngInt, FldFin], SetIndx[RngIntElt]
+
+
+>> MaximalOrder(GF(7));
+               ^
+Runtime error in 'MaximalOrder': Bad argument types
+Argument types given: FldFin
+
+
+>> Maximum(<2,3>);
+          ^
+Runtime error in 'Maximum': Bad argument types
+Argument types given: Tup
+
+
+>> Maximum(h, Matrix(GF(5),2,2,[1,2,3,4]));
+          ^
+Runtime error in 'Maximum': Bad argument types
+Argument types given: Map[RngInt, FldFin], AlgMatElt[FldFin]
+
+
+>> Min(L.1);
+      ^
+Runtime error in 'Min': Bad argument types
+Argument types given: FldNumElt[FldRat]
+
+
+>> Min(L.1, GF(8));
+      ^
+Runtime error in 'Min': Bad argument types
+Argument types given: FldNumElt[FldRat], FldFin
+
+
+>> MinimalPolynomial({GF(7)|1});
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: SetEnum[FldFinElt]
+
+
+>> MinimalPolynomial(GF(8).1, FF);
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: FldFinElt, FldFunRat[FldRat]
+
+
+>> Minimum((4/2));
+          ^
+Runtime error in 'Minimum': Bad argument types
+Argument types given: FldRatElt
+
+
+>> Minimum(true, [2,3]);
+          ^
+Runtime error in 'Minimum': Bad argument types
+Argument types given: BoolElt, SeqEnum[RngIntElt]
+
+
+>> Minors(K.1);
+         ^
+Runtime error in 'Minors': Bad argument types
+Argument types given: FldQuadElt[FldRat]
+
+
+>> Minors(L, PolynomialRing(GF(7)));
+         ^
+Runtime error in 'Minors': Bad argument types
+Argument types given: FldNum[FldRat], RngUPol[FldFin]
+
+
+>> Modexp(["a"]);
+         ^
+Runtime error in 'Modexp': Bad argument types
+Argument types given: SeqEnum[MonStgElt]
+
+
+>> Modexp(RealField(), FF);
+         ^
+Runtime error in 'Modexp': Bad argument types
+Argument types given: FldRe, FldFunRat[FldRat]
+
+
+>> Modinv([GF(7)|1,2]);
+         ^
+Runtime error in 'Modinv': Bad argument types
+Argument types given: SeqEnum[FldFinElt]
+
+
+>> Modinv([2,3], {*2,2,3*});
+         ^
+Runtime error in 'Modinv': Bad argument types
+Argument types given: SeqEnum[RngIntElt], SetMulti[RngIntElt]
+
+
+>> ModularForms(P!1);
+               ^
+Runtime error in 'ModularForms': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> ModularForms(L!1, [*2,3*]);
+               ^
+Runtime error in 'ModularForms': Bad argument types
+Argument types given: FldNumElt[FldRat], List
+
+
+>> ModularSymbols(Matrix(GF(5),1,2,[1,2]));
+                 ^
+Runtime error in 'ModularSymbols': Bad argument types
+Argument types given: ModMatFldElt[FldFin]
+
+
+>> ModularSymbols("12", L);
+                 ^
+Runtime error in 'ModularSymbols': Bad argument types
+Argument types given: MonStgElt, FldNum[FldRat]
+
+
+>> MoebiusMu((Integers(6)!4));
+            ^
+Runtime error in 'MoebiusMu': Bad argument types
+Argument types given: RngIntResElt
+
+
+>> Monomials(Matrix(GF(5),2,2,[1,2,3,4]));
+            ^
+Runtime error in 'Monomials': Bad argument types
+Argument types given: AlgMatElt[FldFin]
+
+
+>> Multiplicity(Matrix(2,2,[1,2,3,4]));
+               ^
+Runtime error in 'Multiplicity': Bad argument types
+Argument types given: AlgMatElt[RngInt]
+
+
+>> Multiplicity(G, 2);
+               ^
+Runtime error in 'Multiplicity': Bad argument types
+Argument types given: GrpPerm, RngIntElt
+
+
+>> Names((1/w));
+        ^
+Runtime error in 'Names': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> NewSubspace(P);
+              ^
+Runtime error in 'NewSubspace': Bad argument types
+Argument types given: RngUPol[RngInt]
+
+
+>> NewformDecomposition("a");
+                       ^
+Runtime error in 'NewformDecomposition': Bad argument types
+Argument types given: MonStgElt
+
+
+>> Newforms(4.0);
+           ^
+Runtime error in 'Newforms': Bad argument types
+Argument types given: FldReElt
+
+
+>> NextPrime([2,3]);
+            ^
+Runtime error in 'NextPrime': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> Norm(K);
+       ^
+Runtime error in 'Norm': Bad argument types
+Argument types given: FldQuad[FldRat]
+
+
+>> Norm((y+1), Integers(6));
+       ^
+Runtime error in 'Norm': Bad argument types
+Argument types given: RngUPolElt[FldFin], RngIntRes
+
+
+>> Normalise(Integers());
+            ^
+Runtime error in 'Normalise': Bad argument types
+Argument types given: RngInt
+
+
+>> Normalize({@1/2@});
+            ^
+Runtime error in 'Normalize': Bad argument types
+Argument types given: SetIndx[FldRatElt]
+
+
+>> NthPrime(L!1);
+           ^
+Runtime error in 'NthPrime': Bad argument types
+Argument types given: FldNumElt[FldRat]
+
+
+>> NullSpace((1/w));
+            ^
+Runtime error in 'NullSpace': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> Nullspace(Integers(6));
+            ^
+Runtime error in 'Nullspace': Bad argument types
+Argument types given: RngIntRes
+
+
+>> NullspaceMatrix(GF(8).1);
+                  ^
+Runtime error in 'NullspaceMatrix': Bad argument types
+Argument types given: FldFinElt
+
+
+>> NumberField((2/3));
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: FldRatElt
+
+
+>> NumberOfColumns({"a"});
+                  ^
+Runtime error in 'NumberOfColumns': Bad argument types
+Argument types given: SetEnum[MonStgElt]
+
+
+>> NumberOfDivisors(h);
+                   ^
+Runtime error in 'NumberOfDivisors': Bad argument types
+Argument types given: Map[RngInt, FldFin]
+
+
+>> NumberOfRows((q/2));
+               ^
+Runtime error in 'NumberOfRows': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> Numerator({GF(7)|1});
+            ^
+Runtime error in 'Numerator': Bad argument types
+Argument types given: SetEnum[FldFinElt]
+
+
+>> Order(Integers());
+        ^
+Runtime error in 'Order': Bad argument types
+Argument types given: RngInt
+
+
+>> PartialFractionDecomposition((y+1));
+                               ^
+Runtime error in 'PartialFractionDecomposition': Bad argument types
+Argument types given: RngUPolElt[FldFin]
+
+
+>> Pi(P);
+     ^
+Runtime error in 'Pi': Bad argument types
+Argument types given: RngUPol[RngInt]
+
+
+>> PolynomialRing(K!1);
+                 ^
+Runtime error in 'PolynomialRing': Bad argument types
+Argument types given: FldQuadElt[FldRat]
+
+
+>> PolynomialRing((2/3), [2,3]);
+                 ^
+Runtime error in 'PolynomialRing': Bad argument types
+Argument types given: FldRatElt, SeqEnum[RngIntElt]
+
+
+>> Position((x^2-1));
+           ^
+Runtime error in 'Position': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> Position(Vector([1,2]), L.1);
+           ^
+Runtime error in 'Position': Bad argument types
+Argument types given: ModTupRngElt[RngInt], FldNumElt[FldRat]
+
+
+>> PreviousPrime(<GF(7)!1,2,3>);
+                ^
+Runtime error in 'PreviousPrime': Bad argument types
+Argument types given: Tup
+
+
+>> PrimeDivisors((x^2-1));
+                ^
+Runtime error in 'PrimeDivisors': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> PrimeField([true]);
+             ^
+Runtime error in 'PrimeField': Bad argument types
+Argument types given: SeqEnum[BoolElt]
+
+
+>> PrimesInInterval({*2,2,3*});
+                   ^
+Runtime error in 'PrimesInInterval': Bad argument types
+Argument types given: SetMulti[RngIntElt]
+
+
+>> PrimesInInterval((4/2), <GF(7)!1,2,3>);
+                   ^
+Runtime error in 'PrimesInInterval': Bad argument types
+Argument types given: FldRatElt, Tup
+
+
+>> PrimesUpTo(RealField());
+             ^
+Runtime error in 'PrimesUpTo': Bad argument types
+Argument types given: FldRe
+
+
+>> PrimitiveElement(FF);
+                   ^
+Runtime error in 'PrimitiveElement': Bad argument types
+Argument types given: FldFunRat[FldRat]
+
+
+>> QuadraticField(L!1);
+                 ^
+Runtime error in 'QuadraticField': Bad argument types
+Argument types given: FldNumElt[FldRat]
+
+
+>> Quotrem(K);
+          ^
+Runtime error in 'Quotrem': Bad argument types
+Argument types given: FldQuad[FldRat]
+
+
+>> Quotrem((Integers(6)!4), {@1/2@});
+          ^
+Runtime error in 'Quotrem': Bad argument types
+Argument types given: RngIntResElt, SetIndx[FldRatElt]
+
+
+>> RSpace(GF(7));
+         ^
+Runtime error in 'RSpace': Bad argument types
+Argument types given: FldFin
+
+
+>> RSpace(L.1, {*2,2,3*});
+         ^
+Runtime error in 'RSpace': Bad argument types
+Argument types given: FldNumElt[FldRat], SetMulti[RngIntElt]
+
+
+>> RamificationIndex([true]);
+                    ^
+Runtime error in 'RamificationIndex': Bad argument types
+Argument types given: SeqEnum[BoolElt]
+
+
+>> Rank({@1/2@});
+       ^
+Runtime error in 'Rank': Bad argument types
+Argument types given: SetIndx[FldRatElt]
+
+
+>> RationalFunctionField((2/3));
+                        ^
+Runtime error in 'RationalFunctionField': Bad argument types
+Argument types given: FldRatElt
+
+
+>> RationalFunctionField([Integers()|], CyclotomicField(5));
+                        ^
+Runtime error in 'RationalFunctionField': Bad argument types
+Argument types given: SeqEnum[RngIntElt], FldCyc[FldRat]
+
+
+>> RealField((1/w));
+            ^
+Runtime error in 'RealField': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> Regulator(2);
+            ^
+Runtime error in 'Regulator': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Remove(CyclotomicField(5));
+         ^
+Runtime error in 'Remove': Bad argument types
+Argument types given: FldCyc[FldRat]
+
+
+>> Remove(G, 4.0);
+         ^
+Runtime error in 'Remove': Bad argument types
+Argument types given: GrpPerm, FldReElt
+
+
+>> Resultant(Integers(6));
+            ^
+Runtime error in 'Resultant': Bad argument types
+Argument types given: RngIntRes
+
+
+>> Resultant(P!1, [true]);
+            ^
+Runtime error in 'Resultant': Bad argument types
+Argument types given: RngUPolElt[RngInt], SeqEnum[BoolElt]
+
+
+>> Reverse(P);
+          ^
+Runtime error in 'Reverse': Bad argument types
+Argument types given: RngUPol[RngInt]
+
+
+>> RingOfIntegers(K.1);
+                 ^
+Runtime error in 'RingOfIntegers': Bad argument types
+Argument types given: FldQuadElt[FldRat]
+
+
+>> Root((GF(7)!3));
+       ^
+Runtime error in 'Root': Bad argument types
+Argument types given: FldFinElt
+
+
+>> Root(G.1, true);
+       ^
+Runtime error in 'Root': Bad argument types
+Argument types given: GrpPermElt, BoolElt
+
+
+>> Roots({"a"});
+        ^
+Runtime error in 'Roots': Bad argument types
+Argument types given: SetEnum[MonStgElt]
+
+
+>> Roots(Matrix(2,2,[1,2,3,4]), {@1/2@});
+        ^
+Runtime error in 'Roots': Bad argument types
+Argument types given: AlgMatElt[RngInt], SetIndx[FldRatElt]
+
+
+>> RootsInSplittingField("12");
+                        ^
+Runtime error in 'RootsInSplittingField': Bad argument types
+Argument types given: MonStgElt
+
+
+>> RootsInSplittingField((Integers(7)!1), 4.0);
+                        ^
+Runtime error in 'RootsInSplittingField': Bad argument types
+Argument types given: RngIntResElt, FldReElt
+
+
+>> Round({2,3});
+        ^
+Runtime error in 'Round': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> ScalarMatrix([x,x+1]);
+               ^
+Runtime error in 'ScalarMatrix': Bad argument types
+Argument types given: SeqEnum[RngUPolElt[RngInt]]
+
+
+>> ScalarMatrix(Alt(4), Matrix(1,2,[1,2]));
+               ^
+Runtime error in 'ScalarMatrix': Bad argument types
+Argument types given: GrpPerm, ModMatRngElt[RngInt]
+
+
+>> Seqint(P);
+         ^
+Runtime error in 'Seqint': Bad argument types
+Argument types given: RngUPol[RngInt]
+
+
+>> Seqint(true, CyclotomicField(5));
+         ^
+Runtime error in 'Seqint': Bad argument types
+Argument types given: BoolElt, FldCyc[FldRat]
+
+
+>> Seqset(L.1);
+         ^
+Runtime error in 'Seqset': Bad argument types
+Argument types given: FldNumElt[FldRat]
+
+
+>> SequenceToSet(GF(8).1);
+                ^
+Runtime error in 'SequenceToSet': Bad argument types
+Argument types given: FldFinElt
+
+
+>> Set(FF!1);
+      ^
+Runtime error in 'Set': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> SetToSequence((2/3));
+                ^
+Runtime error in 'SetToSequence': Bad argument types
+Argument types given: FldRatElt
+
+
+>> Setseq((2/3));
+         ^
+Runtime error in 'Setseq': Bad argument types
+Argument types given: FldRatElt
+
+
+>> Sign(E);
+       ^
+Runtime error in 'Sign': Bad argument types
+Argument types given: CrvEll[FldRat]
+
+
+>> Signature(G);
+            ^
+Runtime error in 'Signature': Bad argument types
+Argument types given: GrpPerm
+
+
+>> SmithForm({Integers()|});
+            ^
+Runtime error in 'SmithForm': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> Sort((q/2));
+       ^
+Runtime error in 'Sort': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> Sort(RealField(), Rationals());
+       ^
+Runtime error in 'Sort': Bad argument types
+Argument types given: FldRe, FldRat
+
+
+>> Sqrt(K);
+       ^
+Runtime error in 'Sqrt': Bad argument types
+Argument types given: FldQuad[FldRat]
+
+
+>> SquarefreeFactorization(4.0);
+                          ^
+Runtime error in 'SquarefreeFactorization': Bad argument types
+Argument types given: FldReElt
+
+
+>> SquarefreePartialFractionDecomposition(2);
+                                         ^
+Runtime error in 'SquarefreePartialFractionDecomposition': Bad argument types
+Argument types given: RngIntElt
+
+
+>> StringToInteger({Integers()|});
+                  ^
+Runtime error in 'StringToInteger': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> StringToInteger(Integers(), (y+1));
+                  ^
+Runtime error in 'StringToInteger': Bad argument types
+Argument types given: RngInt, RngUPolElt[FldFin]
+
+
+>> SumOfDivisors((q/2));
+                ^
+Runtime error in 'SumOfDivisors': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> Terms({@1/2@});
+        ^
+Runtime error in 'Terms': Bad argument types
+Argument types given: SetIndx[FldRatElt]
+
+
+>> TorsionSubgroup(L!1);
+                  ^
+Runtime error in 'TorsionSubgroup': Bad argument types
+Argument types given: FldNumElt[FldRat]
+
+
+>> TotalDegree([GF(7)|1,2]);
+              ^
+Runtime error in 'TotalDegree': Bad argument types
+Argument types given: SeqEnum[FldFinElt]
+
+
+>> TraceOfFrobenius(Matrix(GF(5),2,2,[1,2,3,4]));
+                   ^
+Runtime error in 'TraceOfFrobenius': Bad argument types
+Argument types given: AlgMatElt[FldFin]
+
+
+>> TraceOfFrobenius(Integers(), FF!1);
+                   ^
+Runtime error in 'TraceOfFrobenius': Bad argument types
+Argument types given: RngInt, FldFunRatUElt[FldRat]
+
+
+>> Transpose({"a"});
+            ^
+Runtime error in 'Transpose': Bad argument types
+Argument types given: SetEnum[MonStgElt]
+
+
+>> Truncate([*2,3*]);
+           ^
+Runtime error in 'Truncate': Bad argument types
+Argument types given: List
+
+
+>> UnitGroup({GF(7)|1});
+            ^
+Runtime error in 'UnitGroup': Bad argument types
+Argument types given: SetEnum[FldFinElt]
+
+
+>> UnitRank((4/2));
+           ^
+Runtime error in 'UnitRank': Bad argument types
+Argument types given: FldRatElt
+
+
+>> Universe(GF(8));
+           ^
+Runtime error in 'Universe': Bad argument types
+Argument types given: FldFin
+
+
+>> Valuation(GF(8).1);
+            ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: FldFinElt
+
+
+>> Valuation([GF(7)|1,2], Integers(6));
+            ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: SeqEnum[FldFinElt], RngIntRes
+
+
+>> VectorSpace(K.1);
+              ^
+Runtime error in 'VectorSpace': Bad argument types
+Argument types given: FldQuadElt[FldRat]
+
+
+>> VectorSpace(Matrix(GF(5),2,2,[1,2,3,4]), [GF(7)|1,2]);
+              ^
+Runtime error in 'VectorSpace': Bad argument types
+Argument types given: AlgMatElt[FldFin], SeqEnum[FldFinElt]
+
+
+>> VerticalJoin(Matrix(1,2,[1,2]));
+               ^
+Runtime error in 'VerticalJoin': Bad argument types
+Argument types given: ModMatRngElt[RngInt]
+
+
+>> VerticalJoin(Vector([1,2]), (2/3));
+               ^
+Runtime error in 'VerticalJoin': Bad argument types
+Argument types given: ModTupRngElt[RngInt], FldRatElt
+
+
+>> XGCD(K);
+       ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: FldQuad[FldRat]
+
+
+>> XGCD([true], GF(7));
+       ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[BoolElt], FldFin
+
+
+>> Xgcd("12");
+       ^
+Runtime error in 'Xgcd': Bad argument types
+Argument types given: MonStgElt
+
+
+>> Xgcd((Integers(6)!4), PolynomialRing(GF(7)));
+       ^
+Runtime error in 'Xgcd': Bad argument types
+Argument types given: RngIntResElt, RngUPol[FldFin]
+
+
+>> Zero((q/2));
+       ^
+Runtime error in 'Zero': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> ZeroMatrix(FF!1);
+             ^
+Runtime error in 'ZeroMatrix': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> ZeroMatrix(GF(7), G);
+             ^
+Runtime error in 'ZeroMatrix': Bad argument types
+Argument types given: FldFin, GrpPerm
+
+[* a, 2 *]
+List
+{@ 2, 3 @}
+SetIndx
+{@ 3, 2, 1 @}
+{@ 1, 3 @}
+5 2
+2 1
+5 2
+5
+
+>> Append({@1@}, 2); S := [2,1]; Append(~S, 5); Sort(~S); S;
+         ^
+Runtime error in 'Append': Bad argument types
+Argument types given: SetIndx[RngIntElt], RngIntElt
+
+[ 1, 2, 5 ]
+<1, "a", 3>
+[]
+
+>> DivisorSigma(-3, 2);
+               ^
+Runtime error in 'DivisorSigma': Argument 1 (-3) should be >= 0
+
+
+>> DivisorSigma(2, 0);
+               ^
+Runtime error in 'DivisorSigma': Argument 2 (0) should be >= 1
+
+4
+true
+
+>> IsSymmetric(Matrix(1,2,[1,2]));
+              ^
+Runtime error in 'IsSymmetric': Argument 1 is not square
+
+
+>> Gamma0(-3);
+         ^
+Runtime error in 'Gamma0': Argument must be a positive integer
+
+x^2 - 1
+3*x - 1
+-1
+3
+3
+x - 2
+2*x + 2
+
+>> Abs(-q);
+      ^
+Runtime error in 'Abs': Coefficient ring of argument must be Z
+
+
+>> Floor(x);
+        ^
+Runtime error in 'Floor': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+false
+false
+false
+true
+false
+true
+true
+
+>> IsPrime(Integers(6)!4);
+          ^
+Runtime error in 'IsPrime': Algorithm not possible for this type of element
+
+false
+false
+false
+true
+true
+false
+
+>> Seqint([1/2,2]);
+         ^
+Runtime error in 'Seqint': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+21
+3
+5/2
+2
+10
+
+>> f(5, "a");
+    ^
+Runtime error in 'Binomial': Bad argument types
+Argument types given: RngIntElt, MonStgElt
+

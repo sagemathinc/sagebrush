@@ -519,3 +519,6 @@ def ode23s_(nargout, *args):
     Rosenbrock triple of Shampine and Reichelt (second order, with a third-order error estimate and its
     continuous extension). Options as ode15s's but MaxOrder and BDF."""
     return _solve("ode23s", nargout, list(args))
+
+
+_m._lazy_loaded(__name__)

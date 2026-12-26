@@ -1,4 +1,4 @@
-// ci: web-browser/notebook order=82
+// ci: web-browser/reactive order=82
 // The reactive notebook's package-state PROPERTY (round 15), on random notebooks and random actions, in headless
 // Chromium on the full page (web/dist), against an oracle that shares nothing with the scheduler: after every action,
 //   - every cell not marked stale shows exactly what a FRESH Run all gives: a new CPython process, the cells' current

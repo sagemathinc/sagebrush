@@ -50,7 +50,7 @@ import { overCap, sameOutputs } from "./preview";
 import { PICTURE_REFUSED } from "./refused";
 import { sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import { PixelBudget } from "../image-size";
-import { loadRemotePicture } from "../safe-html";
+import { loadRemotePicture, safeImage } from "../safe-html";
 import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
@@ -132,6 +132,8 @@ export interface BoardHost {
   engineRecovery?(): (() => boolean) | null;
   /** KaTeX, loaded the first time a board has math */
   math?: () => Promise<{ typeset(el: Element): void }>;
+  /** The new Markdown editor's file, for a note's text (inplace.ts), asked for only with that option on. */
+  mdEditor?: () => Promise<import("./inplace").MdModule>;
   /** TimeTravel's history, asked for the first time it is needed */
   history?: (id: string | null) => Promise<BoardTimeTravel | null>;
   /** Forget the versions of the document named `id` (another document is shown in its place), opened or not. */
@@ -1279,6 +1281,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   /** Show page i (0-based), from its start (`end`: at its tour's last step). */
   async function page(i: number, end = false) {
     if (!doc) return;
+    // (a picture on its way is this page's: in first)
+    const coming = editor.arriving(), mine = loadGen;
+    if (coming) { await coming; if (mine !== loadGen || destroyed || !doc) return; }
     // (an item's id is its page's own: the drawer is closed on another page, and a click waiting forgotten)
     board.cancelClick();
     drawer?.close();
@@ -1352,6 +1357,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     go(async () => {
       const g = loadGen, other = l.page !== pageIx;
       if (other) {
+        await editor.arriving();
+        if (destroyed || g !== loadGen) return;
         const p = page(l.page), mine = pageGen;
         await p;
         // (the link is retired with its document, or when another page was
@@ -1551,6 +1558,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     remember(prev);
   }, (d) => pageOf(d, pageIx));
   editor.isActive = mine;
+  editor.which = () => loadGen;
   // a document from elsewhere (the store's: another person's change, or the
   // remote's, newer than the copy shown first): shown in place, the same
   // document (its camera, outputs and history kept), once the first is; the
@@ -1620,7 +1628,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (Tab's completions, from the interpreter of the code's language, as the notebook's; and the host's function search)
   editor.complete = (mode, before) => code?.complete(mode as BoardMode, before) ?? Promise.resolve(null);
   editor.docs = host.docs ?? null;
+  editor.mdEditor = host.mdEditor ?? null;
+  editor.picture = (src) => safeImage(src, { pixels: docPixels, remote: false });
+  editor.remotePictures = () => writtenHere;
+  editor.typeset = (el) => { if (board.typeset) board.typeset(el); else if (host.math) (mathModule ??= host.math()).then((m) => m.typeset(el)).catch(() => {}); };
   editor.images = images;
+  editor.say = (text) => say(esc(text));
   const editBtn = $("edit");
   // (the person's own toggle, by the button or the shortcut: kept by the host; Present, TimeTravel and a dropped
   // picture change the mode for their own reasons, and aren't kept)
@@ -2001,6 +2014,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   $("rmpage").onclick = async () => {
     if (!inEdit()) return;
+    await editor.arriving();
     const p = pageOf(doc!, pageIx);
     if (pageCount(doc!) < 2 || (p.nodes?.length && !confirm(`Delete the page “${p.title || "Page " + (pageIx + 1)}” and everything on it? (Undo brings it back.)`))) return;
     await editor.commit((d) => {
@@ -2813,6 +2827,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
+    kernel: () => code?.kernel() ?? "",
+    stop: () => code?.interrupt(),
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */

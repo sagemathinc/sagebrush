@@ -308,6 +308,9 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if type(x).__name__ == "Series":
+            from _sage_poly import _series_list
+            return self(_series_list(x, self))
         if type(x).__name__ in ("Vector", "FFVector"):
             # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
             return Polynomial_nf(self, [self._base(x)])
@@ -714,6 +717,17 @@ class Polynomial_nf:
             (True, False)
         """
         return bool(self._c) and self._c[-1] == 1
+
+    def is_square(self, root=False):
+        """Whether the polynomial is a square in its ring; with root=True also a square root, or None.
+
+        EXAMPLES::
+
+            sage: K.<i> = QuadraticField(-1); R.<x> = K[]; (-(x + i)^2).is_square(), (i*x^2).is_square()
+            (True, False)
+        """
+        import _sage_nt_more
+        return _sage_nt_more.polynomial_is_square(self, root)
 
     def is_constant(self):
         """Whether the degree is at most 0.
