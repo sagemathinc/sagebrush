@@ -906,7 +906,8 @@ try {
         await load(x, 7);
       }
       await x.until(`asked.length > 0`, 40000).catch(async (e) => { throw new Error(`${lie}: ${J(await state())}: ${e.message}`); });
-      await new Promise((r) => setTimeout(r, 4000));
+      await new Promise((r) => setTimeout(r, 4000)); // (what it might still ask for)
+      await x.until(`(${PLACE})?.text && !(${PLACE}).text.includes("opening…")`, 40000).catch(() => {}); // (a busy machine takes longer to say it)
       seen[lie] = await state();
     }
     ok(theirs.keys.keys?.length > 0 && Object.values(seen).every((s) => s.bound === null && s.binding === null && s.file === "made here" && s.asked.join() === "GET /api/sync/v1/e2e/volume-key/V"), "x: named another account's volume, at once, for the one made here, or without a key: it asks for that one's key only, and this browser is made no copy of it", seen);
