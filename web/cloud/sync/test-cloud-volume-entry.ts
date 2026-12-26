@@ -10,3 +10,4 @@ export { claimFor } from "../../workspace/my-files-bind.ts";
 export { Given } from "../../workspace/given.ts";
 export { volumeFetch } from "../../workspace/cloud-volume.ts";
 export { tokenOf } from "../../workspace/cloud-marks.ts";
+export { mergeBoth } from "../../workspace/merge-both.ts";
