@@ -420,7 +420,8 @@ try {
     const hides = await seen(P, `${HID} && ${CHECKS} && !/a thought for later/.test(${ALL})`, 1000);
     // (a tab behind draws again as it's next shown)
     who = "?"; await Q.send("Page.bringToFront"); const too = await seen(Q, `${HID} && ${CHECKS}`, 3000);
-    await sleep(300);
+    // (a tab behind hears of it when Chrome lets it run: its connection closes a moment later)
+    for (let i = 0; i < 50 && H.transport.connections(); i++) await sleep(100);
     ok(hides && too && !next.length && H.transport.connections() === 0 && !(await stays()), "the site names another account, and is asked again: till that is answered nothing of the first one's is seen in any tab, nor connected, nor deleted", { hides, too, open: H.transport.connections(), k: await stays(), left: next.length, text: await Promise.all([P, Q].map((T) => T.ev(`${NOTICE}?.innerText`))), said });
     who = "acct-1"; go(); await P.send("Page.bringToFront");
     ok(await seen(P, again, 15_000) && await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000) && !(await stays()), "…it's the first one after all: all of it is back, the chat that was open and what was typed in it too", said);
