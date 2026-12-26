@@ -97,7 +97,7 @@ for (const agent of ["claude", "codex"]) {
   let go; const dir = fresh(), wait = () => () => new Promise((r) => { go = r; }), P = open(dir, { prepare: wait }), id = P.create("codex", "t").id;
   P.send(id, { id: "ap-i", text: "once it's installed", from }); const w1 = P.became(id, "ap-i");
   const l = P.get(id); l.append("turn.event", { turn_id: evs(P, id).find((e) => e.method === "chat.message").params.turn_id, agent: "codex", event: { type: "model_prep", state: "load", program: "Codex", text: "Installing Codex" } });
-  P.stopAll(); const Q = open(dir, { prepare: () => null }); Q.resume(); await until(() => Q.became(id, "ap-i") === "had", 15_000);
+  P.stopAll(); const Q = open(dir, { prepare: () => null }); Q.resume(); await until(() => Q.became(id, "ap-i") === "had" && given("once it's installed") > 0, 15_000);
   ok(w1 === "starting" && given("once it's installed") === 1, "one whose program is being installed as the host stops: it waits on, and its agent is given it, once", [w1, given("once it's installed"), Q.became(id, "ap-i")]); Q.stopAll(); go?.();
 }
 // ================= what the person is told of a message, and what its agent is told with it

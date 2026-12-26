@@ -60,9 +60,15 @@ export const MESSAGES_STATE: StateFormat<State> = {
     if (!d.held.every(isHeld)) throw new Error("a bad held message");
     if (d.away !== undefined && !(d.away && typeof d.away === "object" && Object.entries(d.away).every(([h, l]) => HOST_ID.test(h) && Array.isArray(l) && l.length <= AWAY_MAX && l.every(isEntry)))) throw new Error("bad agents of another host");
     if (d.had !== undefined && !(Array.isArray(d.had) && d.had.every((x: unknown) => typeof x === "string"))) throw new Error("bad ids of messages that came");
-    return d as State;
+    // (on disk, what waits for other hosts is apart: an older version of the host throws away what it knows no recipient of,
+    //  and keeps what it doesn't know)
+    const { heldAway = [], ...s } = d;
+    if (!Array.isArray(heldAway) || !heldAway.every(isHeld)) throw new Error("a bad message held for another host");
+    return { ...s, held: [...d.held, ...heldAway] } as State;
   },
 };
+
+const onDisk = (s: State) => { const l = s.held.filter((m) => m.host); return { ...s, held: s.held.filter((m) => !m.host), ...(l.length ? { heldAway: l } : {}) }; };
 
 /** a message given to its recipient's conversation (`to`): delivered (when), or put in its queue. What's held isn't
  *  here: the held list says it (files written before that may have "held" and "failed", and no `to`) */
@@ -85,7 +91,7 @@ const RATES_STATE: StateFormat<Rates> = {
 
 /** what messages need of the conversations (Chats) */
 type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf">;
-export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number;
+export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
   known?: () => readonly string[] };
@@ -97,7 +103,7 @@ export type Core = {
   sends: Map<string, Send>; settleSends(t: number): void; sentAt: Map<string, number[]>; keepRates(): void;
   guard(from: Who, to: Who, text: string, conversation: string): { no: string; again?: true } | { count: () => void };
   alertOnce(key: string, windowMs: number, conversation: string, text: string): boolean; alert(conversation: string, text: string, about: string, again: boolean): boolean;
-  deliver(m: Held): { ok: true } | { ok: false; why: string }; chats: ChatsLike; log(s: string): void; now(): number;
+  deliver(m: Held): { ok: true } | { ok: false; why: string }; chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
 };
 type Who = { /** what it's counted under */ key: string; shown: string };
 
@@ -114,7 +120,7 @@ export function openMessages(o: MessagesOptions) {
   const mask = (m: Held, known = o.known?.() ?? []): Held => { const text = scrubCredentials(m.text, known); return text === m.text ? m : { ...m, text, sent: keyOf(m) }; };
   /** Write the state, then keep it: nothing changes in memory unless it's on disk. */
   let stopped = false;
-  const commit = (s: State) => { if (stopped) throw new Error("this host is stopping"); const kn = o.known?.() ?? [], next = { ...s, held: s.held.map((m) => mask(m, kn)) }; writeState(path, MESSAGES_STATE, next); st = next; };
+  const commit = (s: State) => { if (stopped) throw new Error("this host is stopping"); const kn = o.known?.() ?? [], next = { ...s, held: s.held.map((m) => mask(m, kn)) }; writeState(path, MESSAGES_STATE, onDisk(next)); st = next; };
   // (a conversation removed while the host was down, or before its handle was retired: retired now, what's held to or
   //  from it discarded)
   {
@@ -324,7 +330,7 @@ export function openMessages(o: MessagesOptions) {
     return { delivered, discarded, kept: keep.length };
   }
 
-  const away = openAway({ state: () => st, commit, entry, convOf, mask, keyOf, sendKey, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now }, o.others);
+  const away = openAway({ state: () => st, commit, entry, convOf, mask, keyOf, sendKey, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs }, o.others);
 
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {

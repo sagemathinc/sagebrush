@@ -6,7 +6,7 @@
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOST_MINUTE, openMessages } from "../src/messages/messages.ts";
 import { ERR } from "../src/protocol.ts";
@@ -60,7 +60,7 @@ function world(names, o = {}) {
     if (gone) { W.off(a.i, b.i); setTimeout(() => W.on(a.i, b.i), 0); }
     return gone || !up(a, b) || b.run !== its || a.run !== run ? closed : { result: JSON.parse(JSON.stringify(r)) };
   };
-  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
+  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
   names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
   for (const h of W.hosts) open(h);
   const both = (i, j, f) => { const [a, b] = [W.hosts[i], W.hosts[j]]; return Promise.all([f(a, b), f(b, a)]); };
@@ -81,7 +81,7 @@ function world(names, o = {}) {
 }
 const B0 = (W) => W.messages(0).length;
 /** all that a host still has on its disk of messages to others */
-const held = (h) => JSON.parse(readFileSync(join(h.dir, "agents.json"), "utf8")).data.held.length;
+const held = (h) => JSON.parse(readFileSync(join(h.dir, "agents.json"), "utf8")).data.heldAway?.length ?? 0;
 const two = async (names = ["Studio", "Big server"], o) => { const W = world(names, o); await W.on(0, 1); return W; };
 
 // ================= the same text again
@@ -252,6 +252,33 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   ok(/^Held/.test(s3) && !B.chats.texts(c).length && A.chats.notices(a).length === 1 && /the person stopped/.test(A.chats.notices(a)[0]), "…or it was stopped before it had it: that's said, and it doesn't go again", [s3, A.chats.notices(a)]);
   W.end();
 }
+// ================= a host that never ends its list, or never gives it
+{
+  const W = await two(["Studio", "Big server", "Third"], { listMs: 300 }), a = W.agent(0, 0), [A, B, C] = W.hosts; W.agent(1, 0); W.agent(2, 0); await W.on(0, 2);
+  const of = () => W.calls.filter((c) => c.method === "peer.agents" && c.to === 2).length, names = async () => (await A.M.reachableAway(a)).map((x) => x.to).sort().join();
+  // (it ends here all the same, late, so that this row ends)
+  let n = of(), k = 0; W.eat = (_, b, method, r) => { if (b === C && method === "peer.agents" && ++k < 500) { r.agents = [{ handle: `n-${String(k).padStart(5, "0")}`, tags: [] }]; r.more = true; } };
+  W.t += 11_000; const l1 = await names(), n1 = of() - n; W.eat = null;
+  ok(l1 === "a-1-0@big-server" && n1 === 10, "a host that never ends its list doesn't hold up the others: it's asked for as many pages as are kept of it", [l1, n1]);
+  W.t += 11_000; await names(); W.t += 11_000; n = of();
+  let go; const wait = new Promise((r) => { go = r; }); W.slow = (_, b, method) => (b === C && method === "peer.agents" ? wait : undefined);
+  const late = "too late", soon = () => Promise.race([names(), sleep(5000).then(() => late)]), l2 = [await soon(), await soon()], n2 = of() - n;
+  ok(l2.every((l) => l === "a-1-0@big-server,a-2-0@third") && n2 === 1, "…nor does one that doesn't answer: who's there is as it last said, and it's asked once, not again each time", [l2, n2]);
+  W.agent(2, 1); go(); W.slow = null; await sleep(20);
+  ok((await names()) === "a-1-0@big-server,a-2-0@third,a-2-1@third" && of() - n === 1, "…and what it says later is kept", await names());
+  W.end();
+}
+// ================= a host goes back to an older version for a while, which knows no messages to other hosts
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server", at = join(A.dir, "agents.json");
+  await A.M.met(B.id); W.off(0, 1); for (const t of ["one", "two"]) await W.send(0, a, to, t);
+  W.halt(0);
+  // (that one throws away what's held for a conversation it doesn't know, and writes the rest as it was)
+  const f = JSON.parse(readFileSync(at, "utf8")); f.data.held = f.data.held.filter((m) => f.data.agents[m.toConversation]); writeFileSync(at, JSON.stringify(f));
+  await W.start(0); const n = A.M.held().length; await W.on(0, 1); await sleep(5); B.chats.finish(b);
+  ok(n === 2 && B.chats.texts(b).join() === "one,two" && !A.M.held().length, "a host that goes back to an older version, and forward again: what was held for another host goes then, in its order", [n, B.chats.texts(b)]);
+  W.end();
+}
 // ================= a host that's started again: what the one before still has under way writes nothing over it
 {
   const W = await two(), a = W.agent(0, 0), [A] = W.hosts, old = A.M, to = "a-1-0@big-server"; W.agent(1, 0);
@@ -259,7 +286,7 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   const s = await W.send(0, a, to, "held by the new one");
   try { old.setPaused(true); } catch {}
   const f = JSON.parse(readFileSync(join(A.dir, "agents.json"), "utf8")).data;
-  ok(/^Held/.test(s) && f.held.length === 1 && !f.paused, "one that was stopped writes nothing over what the next one has kept", [s, f.held.length, f.paused]);
+  ok(/^Held/.test(s) && f.heldAway.length === 1 && !f.paused, "one that was stopped writes nothing over what the next one has kept", [s, f.heldAway.length, f.paused]);
   W.end();
 }
 // ================= killed, or its disk full, as something is over
@@ -349,7 +376,7 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   for (let i; (i = waits.length); ) { await Promise.race([Promise.all(waits.slice()), sleep(10_000)]); if (i === waits.length) break; }
   W.eat = W.dies = null;
   for (const h of W.hosts) { h.M.setPaused(false); for (const a of agents) if (a.i === h.i) h.M.setAgent(a.c, { tags: ["t"] }); }
-  const left = () => W.hosts.reduce((s, h) => s + JSON.parse(readFileSync(join(h.dir, "agents.json"), "utf8")).data.held.length, 0);
+  const left = () => W.hosts.reduce((s, h) => s + held(h), 0);
   if (process.env.WHY) console.log("ran", Math.round(performance.now()));
   await until(() => { W.t += 1000; for (const a of agents) W.hosts[a.i].chats.finish(a.c); return !left(); }, 20_000, 5);
   // (each text: how many were meant, how many came, of how many it was said that they didn't, or that it isn't known)

@@ -4,7 +4,7 @@
 //   bun host/test/test-peers.mjs
 // ci: checks.1 order=62 runner=bun
 import { webcrypto } from "node:crypto";
-import { utimesSync } from "node:fs";
+import { chmodSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { everTheirs, linkedHosts } from "../src/global/hostword.ts";
 import { afterOf, boardOf, COPY_MAX, notesOf, textOf, trustedKeys } from "../src/global/records.ts";
@@ -378,6 +378,13 @@ const hello = (c) => c.hello({ kind: "host" });
   t += 25 * HOUR; R.global.add([{ ...more, of: "moremore-00000002" }], "hostF");
   const next = put.find((p) => p !== l && !R.global.of(p[0].of).length), last = one("note", next[0].of, note(2), 950, next[1]), then = [R.global.add(next, "hostF"), R.global.add([last], "hostF"), R.global.add(next, "hostF")].map((x) => x.took.length);
   ok(then[0] === 0 && then[1] === 1 && then[2] > 0, "…or that host says more of it itself", then);
+  // (so what goes with its records is never a change that they don't have)
+  {
+    const by = { host: "hosthere", name: "here", conversation: "abcdefghabcdefgh" }, G = R.global, x = { ...one("note", "backback-00000001", note(1), 1), by }, y = { ...one("note", x.of, note(1, { archived: true }), 2, x), by }, at = join(home, "wholemem", "global", "records");
+    t += 25 * HOUR; const n = G.add([x, y], "hostG").took.length; chmodSync(at, 0o500);
+    const c = R.memory.change(x.of, { archived: false }, { by: "agent", conversation: by.conversation }); chmodSync(at, 0o700);
+    ok(n === 2 && /^it stays as it was, here too: it couldn't be saved/.test(c.warn) && R.memory.get(x.of).archived, "an agent here changes a note as no record can be written: it's told so, and the note stays as the records have it", c.warn ?? c.why);
+  }
   const old = one("note", "oldnotea-00000001", note(3), 1), inst = one("note", "newnotea-00000001", note(4, { replaces: old.of }), 2), put1 = one("note", inst.of, note(4, { replaces: old.of, archived: true }), 3, inst), kept = (l) => l.map((rec) => ({ id: idOf(rec), rec, person: false, since: 0, from: "hostF" }));
   ok(!spent(kept([old, inst, put1]), "hostF", t).length && !spent(kept([inst, put1]), "hostF", t).length, "a note put away that replaced another stays, or that one would count again");
 }
