@@ -56,7 +56,7 @@
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
-import { purgeHostRelay } from "../hostrelay/server.ts";
+import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
 import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
@@ -1020,15 +1020,14 @@ export function onSessionsEnded(hooks: { ending?: EndingHook; ended?: EndedHook 
   endingHook = hooks.ending ?? null;
   endedHook = hooks.ended ?? null;
 }
-/** The deleted sessions handed on.  They are gone already, so a failure is the hook's to handle (it logs it), never the
+/** The deleted sessions handed on, to the hosted relay (the pipes they opened to the account's hosts end) and to the hook.
+ * They are gone already, so a failure is the hook's to handle (it logs it), never the
  * request's answer. */
 async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSession[], before: unknown): Promise<void> {
-  if (!endedHook || sessions.length === 0) return;
-  try {
-    await endedHook(env, account, sessions, before);
-  } catch {
-    // (the hook handles its own failures; one that throws anyway doesn't fail a bulk end that already happened)
-  }
+  if (sessions.length === 0) return;
+  // (the hook handles its own failures; one that throws anyway doesn't fail a bulk end that already happened)
+  const hook = async () => { try { await endedHook?.(env, account, sessions, before); } catch {} };
+  await Promise.all([hook(), endHostRelay(env, account, "signed out", sessions.map((s) => s.session))]);
 }
 
 /**
@@ -1066,6 +1065,8 @@ export async function disableAccount(env: ShareEnv, account: string): Promise<vo
     // (the hook's own failure, never a reason to leave an account enabled)
   }
   await sessionsEnded(env, account, await endAllSessions(env, account, "disabled", true), before);
+  // (and its hosts' own links: a disabled account's relay tokens admit nothing)
+  await endHostRelay(env, account, "this account was disabled");
 }
 
 async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response> {
@@ -2175,7 +2176,10 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   }
   // (a sign-out isn't activity: it doesn't count toward last_active)
   if (p === "/auth/logout" && m === "POST") {
+    // (whose it was, read before it goes: the pipes it opened to the account's hosts end with it)
+    const s = (env as HostRelayEnv).HOST_RELAY ? await sessionForSignOut(req, env).catch(() => null) : null;
     await signOut(env, ctx, cookies(req).get(SESSION));
+    if (s) ctx.waitUntil(endHostRelay(env, s.id, "signed out", [s.session]));
     return json({ ok: true }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
   if (p === "/auth/logout-everywhere" && m === "POST" && workosMode(env)) {

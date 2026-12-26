@@ -144,10 +144,10 @@ try {
     const { keys, recoveryCode, confirm } = await K.DeviceKeys.create("laptop", await idOf("A"));
     window.keys = keys;
     // (unconfirmed until the person says they saved the code: here, and in the stored record)
-    const before = { live: keys.recoveryUnconfirmed, stored: (await deviceOf(keys.account))?.recoveryShown };
+    const before = { live: keys.recoveryUnconfirmed, saved: keys.recoverySaved, stored: (await deviceOf(keys.account))?.recoveryShown };
     await confirm();
     await confirm();
-    const after = { live: keys.recoveryUnconfirmed, stored: (await deviceOf(keys.account))?.recoveryShown };
+    const after = { live: keys.recoveryUnconfirmed, saved: keys.recoverySaved, stored: (await deviceOf(keys.account))?.recoveryShown };
     const view = await keys.chain();
     return { before, after, id: keys.device.id, account: keys.account, code: recoveryCode, head: view.head, epoch: view.currentEpoch, pos: view.position(view.head), dev: view.device(keys.device.id),
       signer: Array.from(view.signerAt(view.head, keys.device.id) ?? []), e0: !!(await keys.epochKeys(0)), e1: await keys.epochKeys(1) };
@@ -157,7 +157,7 @@ try {
   ok(typeof made.code === "string" && made.code.replace(/-/g, "").length === 52, `the recovery code is returned once to show: 52 characters in groups (${made.code?.length})`);
   ok(made.epoch === 0 && made.pos === 0 && made.dev?.added === 0 && made.dev?.removed === null && made.signer.length === 32, "the chain view: epoch 0, the head at position 0, the device added there and current, its signing key", made);
   ok(made.e0 === true && made.e1 === null, "the device holds epoch 0's keys and no other", { e0: made.e0, e1: made.e1 });
-  ok(made.before.live === true && made.before.stored === false && made.after.live === false && made.after.stored === true,
+  ok(made.before.live === true && made.before.saved === false && made.before.stored === false && made.after.live === false && made.after.saved === true && made.after.stored === true,
     "genesis leaves the device unconfirmed (recoveryShown false, stored) until confirm, which marks it, and again changes nothing", { before: made.before, after: made.after });
   const again = await P.ev(`code(async () => K.DeviceKeys.create("laptop", await idOf("A")))`);
   ok(again.code === "exists", `turning it on again is refused (exists): ${J(again)}`);

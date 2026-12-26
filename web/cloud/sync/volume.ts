@@ -476,8 +476,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
   // ---- an account's own volume, its "My files" (cloud-route.ts GET and POST own): kept by the object named
   // "own:<owner>", never by a volume's own object (it has no vid of its own), so it is one per account and one at a
-  // time; set once, by the first claim, and never changed; cleared only when that volume is purged (no route moves or
-  // drops it)
+  // time; set once, by the first claim, and never cleared here but when that volume is purged. It is changed only from one
+  // whose key isn't in the account's key chain (`over`, as cloud-route.ts found it), which stays as it is, with a row
   /** The account's own volume, or null if none is claimed yet. */
   async ownVolume(a: { owner: string }): Promise<{ vid: string | null }> {
     const who = this.get("own_owner");
@@ -488,7 +488,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   /** Claims `vid` (already checked to be one of the account's volumes) as the account's own, if none is: the own
    *  volume as it is after, the first claim's whichever came first (two browsers making one at once agree on it). */
-  async claimOwnVolume(a: { owner: string; vid: string }): Promise<VolResult<{ vid: string }>> {
+  async claimOwnVolume(a: { owner: string; vid: string; over?: string }): Promise<VolResult<{ vid: string }>> {
     if (!VID.test(a.vid)) return err(400, "invalid", "vid");
     const who = this.get("own_owner");
     if (who !== null && who !== a.owner) return err(403, "forbidden", "not this account's");
@@ -497,7 +497,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     await this.arm();
     const row = () => this.sql.exec("SELECT asked FROM jobs WHERE vid = ?", a.vid).toArray()[0] as { asked: number } | undefined;
     // (no row: made before there were rows, or swept since the caller looked. The volume itself says which)
-    if (!this.get("own_vid") && !this.get("closed") && !row()) {
+    const free = [null, a.over ?? null].includes(this.get("own_vid"));
+    if (free && !this.get("closed") && !row()) {
       const ns = this.env.SYNC_VOLUME!, h = await ns.get(ns.idFromName("vol:" + a.vid)).head({ owner: a.owner });
       if ("error" in h) return h;
       if (!this.get("closed")) this.addRow(a.vid, a.owner);
@@ -505,10 +506,13 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     }
     if (this.get("closed")) return err(410, "deleted", "this account's volumes were deleted");
     const had = this.get("own_vid");
-    if (had) return { ok: { vid: had } };
+    if (had && had !== a.over) return { ok: { vid: had } };
     if (row()?.asked) return err(410, "gone", "this volume is being checked: try again");
+    // (one from before there were rows has none, and an account's purge finds it by that)
+    if (had && had !== a.vid) this.addRow(had, a.owner);
     this.set("own_owner", a.owner);
     this.set("own_vid", a.vid);
+    if (had) await this.arm();
     return { ok: { vid: a.vid } };
   }
 

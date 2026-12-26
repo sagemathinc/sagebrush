@@ -6913,6 +6913,18 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any
   // notebook is loaded, so each store is bound to it: design/workspace-durability.md A.3)
   await wsNow();
+  // (this browser's workspace not set up yet, a first visit's: waited for longer.  A notebook opened before it is set
+  // up can't be saved once it is (notebook/stores.js, the fence): what is typed there could be lost by the
+  // reload its saves ask for.  Said meanwhile, with no notebook to type in.  Not waited for once it has failed (wsReady
+  // is then settled, and that is said, showLossNotice), nor for more than a minute (another tab may hold it))
+  if (!ws && !LOCAL && db && !(await idb(db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined))) {
+    const was = statusEl.textContent, said = "Setting up your files… If this takes long, another tab of Sagebrush may be using them: close it.";
+    statusEl.textContent = said;
+    nb.setReadOnly(true); // (no title or cell typed meanwhile, which the notebook opened next would replace)
+    await Promise.race([wsReady, new Promise((r) => setTimeout(r, 60000))]);
+    if (statusEl.textContent === said) statusEl.textContent = was;
+    nb.setReadOnly(false);
+  }
   // (an editor's own page, /?code= or /?tex=, shows nothing but its file, so it waits for the workspace however long
   // it takes to open, rather than taking the few seconds above as "your files can't be opened here"; wsReady settles
   // to null only when the workspace really can't be opened; it may never settle while another tab holds the
@@ -7110,8 +7122,22 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   else if (opened) {}
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
-    // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js)
-    await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js.  One for the browser: a tab
+    // that started at the same time waits for the one making it, at most 10 s, and opens that)
+    const first = async () => {
+      let made = null;
+      try { made = localStorage.getItem("sagebrush-current"); } catch {}
+      if (made && made !== last && (await openId(made))) return;
+      await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    };
+    let had = false;
+    try {
+      if (!navigator.locks) await first();
+      else await navigator.locks.request("sagebrush-first-notebook", { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
+    } catch (e) {
+      if (had || !navigator.locks) throw e;
+      await first();
+    }
   }
   booted();
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed

@@ -426,6 +426,17 @@ __all__ = [
     "disk",
     "arrow",
     "arrow2d",
+    "ellipse",
+    "arc",
+    "histogram",
+    "scatter_plot",
+    "plot_step_function",
+    "list_plot_loglog",
+    "list_plot_semilogx",
+    "list_plot_semilogy",
+    "plot_loglog",
+    "plot_semilogx",
+    "plot_semilogy",
     "bar_chart",
     "show",
     "graphics_array",
@@ -509,6 +520,9 @@ def show(obj, *more, **options):
         # (a picture is an instance of a plot module's class only once that
         # module is loaded: show(1) doesn't load them)
         p3, p2 = _sys0.modules.get("sage_plot3d"), _sys0.modules.get("sage_plot")
+        graphs_module = _sys0.modules.get("_sage_graph")
+        if graphs_module is not None and isinstance(obj, graphs_module.GenericGraph):
+            return obj.show(**options)
         if p3 is not None and isinstance(obj, p3.Graphics3d):
             return obj.show(**options)
         if p2 is not None and isinstance(obj, (p2.Graphics, p2.GraphicsArray, p2.Animation)):
@@ -1884,29 +1898,21 @@ class Rational(_Fraction):
         n, d = self._numerator, self._denominator
         return n >= 0 and _math.isqrt(n) ** 2 == n and _math.isqrt(d) ** 2 == d
 
+
     def nth_root(self, n):
-        """The rational n-th root; ValueError when there is none.
+        """The n-th root in QQ, for n < 0 that of 1/self.
 
         EXAMPLES::
 
-            sage: (9/4).nth_root(2), (-8/27).nth_root(3), (4/9).nth_root(-2)
-            (3/2, -2/3, 3/2)
-            sage: (4/3).nth_root(2)
+            sage: (49/9).nth_root(2), (-1/32).nth_root(-5)
+            (7/3, -2)
+            sage: (5/9).nth_root(2)
             Traceback (most recent call last):
             ...
             ValueError: not a perfect 2nd power
         """
-        n = int(n)
-        if n == 0:
-            raise ValueError("n cannot be zero")
-        if n < 0:
-            return Rational(1) / self.nth_root(-n)
-        a, exact = Integer(self._numerator).nth_root(n, truncate_mode=True)
-        b, exact2 = Integer(self._denominator).nth_root(n, truncate_mode=True)
-        if not (exact and exact2):
-            sfx = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-            raise ValueError("not a perfect %d%s power" % (n, sfx))
-        return Rational._from_coprime_ints(int(a), int(b))
+        import _sage_nthroot
+        return _sage_nthroot.rational_root(self, n)
 
     def sqrt(self, prec=None, extend=True, all=False):
         """The square root: a Rational for a square (also 4/1 and 0: it

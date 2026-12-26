@@ -6,6 +6,7 @@ import _matlab_classdef as C
 
 
 class Cls:
+    indexing = ()  # (no subsref or subsasgn of its own)
     name = "Stand"
 
 

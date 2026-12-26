@@ -75,6 +75,9 @@ const RECHECKS = new Map([
   // (the host relay's new token: read after its guarded insert wrote nothing, to tell a session that ended from an
   // account at its cap of tokens; the session the lookup resolved, by its hash and its account together)
   ["web/cloud/hostrelay/server.ts:tokens", 1],
+  // (the hosted relay's look at a browser's open pipe: the session the lookup resolved as it connected, still there, by
+  // its hash and its account together)
+  ["web/cloud/hostrelay/tokens.ts:sessionLive", 1],
   // (the condition of a host's new place and its grant: written only while the session the lookup resolved is there, by its
   // hash and its account together)
   ["web/cloud/hostdrive/server.ts:LIVE", 1],

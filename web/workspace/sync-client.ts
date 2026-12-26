@@ -38,7 +38,7 @@ import { bytesFor } from "./sync-pins";
 import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey, sealedPage, addrKey } from "./sync-confirmed";
 import { capture as captureAdoption } from "./sync-adopt";
 import { makeNoCopies } from "./sync-nocopy";
-import { KEPT_OUT, keptOut, tellKept } from "./sync-kept";
+import { KEPT_OUT, offAccount, tellKept } from "./sync-kept";
 import { SENDER_HOLD, ReplayHalted, runReplay } from "./sync-replay";
 import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
@@ -1010,8 +1010,9 @@ export class SyncClient {
       console.warn("sync: an end-to-end client was given notebooks' sync without keys: not connected");
     } else if (this.opts.docs && c.writable && !c.halted) void this.opts.docs.connected({
       owner: c.account,
+      place: c.ns,
       reserve: () => ++c.req,
-      kept: (id) => inTx(this.w.ws, KEPT_OUT, "readonly", async (tx) => (await keptOut(tx, c.ns)).has(id)),
+      kept: (id) => inTx(this.w.ws, KEPT_OUT, "readonly", (tx) => offAccount(tx, c.ns, id)),
       ask: (req, msg) => new Promise((answer) => {
         if (this.conn !== c || !c.writable || (c.halted && !DOCS_UNDER_HALT.has(c.halted))) return answer({ t: "error", code: "busy", detail: { message: "not connected" } });
         c.pending.set(req, { kind: "doc", answer });
@@ -1312,7 +1313,7 @@ export class SyncClient {
     if (this.dk.size) await this.dkSettle(c);
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
     this.fetchKick(c);
-    if (this.opts.onIndex && ops.length) this.textsKick(c);
+    if (this.opts.onIndex && ops.length) { this.textsKick(c); void this.opts.docs?.listRead?.().catch(() => {}); }
     // (kept, but its connection is over: the place is the next one's)
     if (this.conn !== c) return;
     this.cursor = last;
