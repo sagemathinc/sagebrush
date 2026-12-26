@@ -100,7 +100,7 @@ const NO = { message: "it isn't one it reads", agent: "no agent of that name the
 const oneOf = (l: Record<string, string>, k: string) => (Object.hasOwn(l, k) ? l[k] : undefined);
 type No = keyof typeof NO; type Later = keyof typeof LATER;
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "titleOf" | "took">;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "titleOf" | "took"> & Partial<Pick<Chats, "resolveSenders">>;
 /** …and of the person's other hosts that work with this one: place, this one's name (address.ts placeOf). */
 type Others = { place: string; list(): { id: string; name: string; connected: boolean }[]; call(id: string, method: string, params: unknown, within?: number): Promise<{ result?: any; error?: { code: number; message: string } }> };
 export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
@@ -181,6 +181,10 @@ export function openMessages(o: MessagesOptions) {
   /** The one a conversation's agent means by a handle: there's never a second one it may write to. */
   const meant = (conversation: string, handle: string) => named(handle, entry(conversation)?.tags ?? []).find((c) => c !== conversation);
 
+  // A message from before the sender's conversation was recorded: match its original
+  // deduplication record, never a new owner of the same handle.
+  o.chats.resolveSenders?.((to, id, text) => Object.keys(st.agents).find((c) => sends.get(sendKey(c, to, text))?.id === id));
+
   /** Why a conversation can't have this handle with these tags (see the top), or null. `own`: which conversation it is. */
   function taken(handle: string, tags: readonly string[], own?: string): string | null {
     const near = Object.entries(st.agents).filter(([c, e]) => c !== own && !!e.handle && share(e.tags, tags));
@@ -253,7 +257,7 @@ export function openMessages(o: MessagesOptions) {
   function deliver(held: Held): { ok: true } | { ok: false; why: string } {
     try {
       const m = mask(held);
-      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from });
+      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}) });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
       const was = r === "duplicate" ? o.chats.messageState(m.toConversation, m.id) : null;
       const queued = r === "queued" || was?.state === "queued";
@@ -315,6 +319,7 @@ export function openMessages(o: MessagesOptions) {
     // (a queue that can't be asked (its conversation can't be opened for now) never says it already waits)
     if (prev && (prev.state === "delivered" || o.chats.get(toConv))) {
       prev.n++;
+      if (o.chats.messageState(toConv, prev.id)?.uncertain) return `Your message to @${them.handle} may not have been read. The host stopped during delivery. This retry did not send another copy.`;
       return prev.state === "queued" ? `This same message to @${them.handle} already waits in its queue; it goes once.`
         : `Delivered to @${them.handle} ${Math.round((t - prev.at) / 1000)} s ago already: the same message isn't sent twice.`;
     }

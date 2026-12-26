@@ -34,7 +34,7 @@ conversations open as usual.
 - `chat.message`: a message, the person's or an agent's. One that starts a turn of its own names it (`turn_id`).
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
-  `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
+  `possibly_delivered` (a steer or queued agent message whose delivery is uncertain after a restart, never replayed), or `dropped`, with a `reason`
   when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same words were
   sent again after an install failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
@@ -96,8 +96,12 @@ command. Dropped too is what a host that dies just then had not dropped yet.
 stops, or at its next start), and never runs again by itself. What never ran does, at the next start, in its order and
 once: what was queued, a message whose own turn hadn't begun, and a steer that turn's agent isn't known to have had
 (`delivered`, no `read`). Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
-(`messages`, their ids); from there on they ran. Dropped at the start (`restart`), so it can be sent again: a message sent
-more than a day ago (but for what waits behind a turn that goes on, below), and one that was never accepted (neither a
+(`messages`, their ids); from there on they are never automatically repeated. A queued message from another
+agent survives even a long outage. Its heading includes the original send time. If the host stopped after the queued
+turn began but before any sign of work, or an older start left its messages unknown, the chat shows a warning.
+The sending agent on this host gets a note on its next turn when the sender can be identified. The person's Stop
+and explicit drops still stand. Personal messages older than a day are dropped at restart (except behind a turn
+that goes on, below), as is a message that was never accepted (neither a
 receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
 If it's then given up, or fails, and the host goes on, so does what waited.
 
