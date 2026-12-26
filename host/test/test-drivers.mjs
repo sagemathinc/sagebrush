@@ -5,7 +5,7 @@
 // never in argv, and Codex's thread, token use and rate limits.
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
@@ -66,7 +66,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok(readFileSync(mcpFile, "utf8").includes("secret-token-123") && (statSync(mcpFile).mode & 0o777) === 0o600 && (statSync(sysFile).mode & 0o777) === 0o600 && (statSync(join(mcpFile, "..")).mode & 0o777) === 0o700, "…they're in files only this user can read (0600, in a 0700 folder)");
   ok(!run1.sbNames.includes("SB_RELAY_TOKEN") && !run1.sbNames.includes("SAGEBRUSH_API_KEY") && run1.sbNames.includes("SB_HOST_NAME"), "the host's own secrets (its relay token, any SB_/SAGEBRUSH_ token or key) are not in the agent's environment; its other settings are", run1.sbNames);
   ok(argv.filter((x) => x === "--model").length === 1 && argv[argv.indexOf("--model") + 1] === "claude-opus-5-6", "no model chosen: Claude Code is still given an exact one, --model claude-opus-5-6 (never its own alias's choice)", argv);
-  ok(run1.cwd === cwd && run1.env.DISABLE_AUTOUPDATER === "1" && run1.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === "1" && argv.includes("--dangerously-skip-permissions") && argv.includes("--include-partial-messages"), "run in the working folder, its own updater and its own memory off, stream-json with partial messages");
+  ok(run1.cwd === realpathSync(cwd) && run1.env.DISABLE_AUTOUPDATER === "1" && run1.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === "1" && argv.includes("--dangerously-skip-permissions") && argv.includes("--include-partial-messages"), "run in the working folder, its own updater and its own memory off, stream-json with partial messages");
 
   // (the same process for the next turn; a model change restarts it on the same session, resumed)
   const b = collect();
@@ -545,6 +545,28 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const L2 = mkL(), cl = collect();
   ok((await within(L2.turn("l25", "b", "on a new account", cl.emit, { id: "second", configDir: join(home, "r2-cfgB") }).done)) === "completed" && own(cl, "stub reply to: on a new account"), "Claude Code: a long working folder resumed under a new account: the kept transcript is put back, and it resumes", cl.ev.find((e) => e.type === "turn_error"));
   L2.stopAll();
+
+  // (a working folder reached through a link: Claude Code names its transcripts' folder by the real one)
+  {
+    const linked = join(home, "r2-linked"), keptK = join(home, "r2-kept-link.jsonl"), sk = { id: "00000000-0000-4000-b000-000000000026", started: false };
+    mkdirSync(join(home, "r2-real", "proj"), { recursive: true }); symlinkSync(join(home, "r2-real"), linked);
+    const K = new ClaudeDriver({ cwd: join(linked, "proj"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub", session: () => sk, started: () => { sk.started = true; }, onTranscript: (chat, f) => copyFileSync(f, keptK), kept: () => keptK });
+    const on = async (n, words) => { const c = collect(); return [await within(K.turn("l26", n, words, c.emit, { id: n, configDir: join(home, `r2-link-${n}`) }).done), c]; };
+    ok((await on("one", "hello"))[0] === "completed" && existsSync(keptK), "(a turn in a linked working folder on one account, its transcript kept)");
+    const [how, c] = await on("two", "on a new account");
+    ok(how === "completed" && own(c, "stub reply to: on a new account"), "Claude Code: a linked working folder: the conversation goes on under another account", c.ev.find((e) => e.type === "turn_error"));
+    K.stopAll();
+    // (one that an older host carried there under the path as given, and the host's own copy is gone: found, also where
+    //  the folder of them all can't be listed)
+    for (const [n, mode] of [["three", 0o700], ["four", 0o311]]) {
+      const projects = join(home, `r2-link-${n}`, "projects"), at = join(projects, join(linked, "proj").replace(/[^A-Za-z0-9]/g, "-"));
+      mkdirSync(at, { recursive: true }); copyFileSync(keptK, join(at, `${sk.id}.jsonl`)); chmodSync(projects, mode);
+      const G = new ClaudeDriver({ cwd: join(linked, "proj"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub", session: () => sk, started() {}, kept: () => undefined });
+      const c = collect(), how = await within(G.turn("l26", n, "carried before", c.emit, { id: n, configDir: join(home, `r2-link-${n}`) }).done);
+      G.stopAll(); chmodSync(projects, 0o700);
+      ok(how === "completed" && own(c, "stub reply to: carried before"), `Claude Code: a linked working folder, the conversation carried under its path as given (${mode === 0o700 ? "listed" : "not listed"}): it goes on`, c.ev.find((e) => e.type === "turn_error"));
+    }
+  }
 
   // (item 26: the session lookup failing as a result is handled, and the session-start callback failing: the turn
   //  settles, and says what wasn't kept)
