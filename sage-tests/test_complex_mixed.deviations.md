@@ -21,7 +21,8 @@ Each part of a value is the exact value rounded once (`design/sage-deviations.md
 | 62 | `log(CC(1,2),0) => -0.000000000000000` | `0` |
 | 68 | `log(ComplexField(100)(1,2),-2) => (0.80471895621705018730037966661 + 1.1071487177940905030170654602*I)/(I*pi + log(2))` | `(0.80471895621705018730037966661 + 1.1071487177940905030170654602*I)/log(-2)` |
 | 72 | `log(RR(125),5).exact_rational() => 6755399441055745/2251799813685248` | `3` |
-| 75 | `log(CDF(1,2),3) => 0.7324867603589634 + 1.0077701926457874*I` | `0.7324867603589637 + 1.0077701926457876*I` |
+| 74 | `log(CDF(125),5) => 3.0000000000000004` | `3.0` |
+| 75 | `log(CDF(1,2),3) => 0.7324867603589634 + 1.0077701926457874*I` | `0.7324867603589635 + 1.0077701926457876*I` |
 | 79 | `CC(-1).log(-CC(1)) => TypeError: unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumber'>` | `-1.00000000000000` |
 | 80 | `(-CC(2)).log(-2) => TypeError: unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumber'>` | `-0.907159352909184 - 0.420787248415860*I` |
 | 81 | `CC(1,2).log(-CC(2)) => TypeError: unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumber'>` | `-0.282164773151275 + 0.318405593429556*I` |

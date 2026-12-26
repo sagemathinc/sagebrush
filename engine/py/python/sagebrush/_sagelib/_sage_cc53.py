@@ -31,7 +31,7 @@ CC
   arcsin arccos arctan arccot arcsec arccsc  arcsinh arccosh arctanh arccoth arcsech arccsch
   log(z, tick)  log_base(z, b, tick)
 CDF
-  cdf_power_int(z, n, tick)  cdf_power_ratio(z, n, d, tick)  cdf_power(z, w, tick)
+  cdf_power_int(z, n, tick)  cdf_power_ratio(z, n, d, tick)  cdf_power(z, w, tick)  cdf_log_base(z, b, tick)
                    z a pair of floats, the result too: each part is the exact value rounded once to a double, subnormal results
                    included. If a part agrees with the middle of two doubles to 9216 bits it is taken for the middle: ties to even.
 
@@ -595,6 +595,12 @@ def cdf_power_ratio(z, n, d, tick=None):
         return cdf_power_int(z, n // d, tick)
     z = _wide2(z)
     return _once(lambda p: _C.power_ratio(z, n, d, p, tick), _far(z))
+
+
+def cdf_log_base(z, b, tick=None):
+    """log z/log b, each part the exact value rounded once to a double; b is a pair of floats or of exact numbers of _sage_complex.py."""
+    z, b = _wide2(z), _wide2(b)
+    return _once(lambda p: _C.exact_log_base(z, b, p, tick), False)
 
 
 def cdf_power(z, w, tick=None):

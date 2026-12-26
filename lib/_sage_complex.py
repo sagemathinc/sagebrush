@@ -1192,8 +1192,11 @@ def log(z, p, tick=None):
 
 
 def log_base(z, b, p, tick=None):
-    z = _field(z, p)
-    b = _field(b, p)
+    return exact_log_base(_field(z, p), _field(b, p), p, tick)
+
+
+def exact_log_base(z, b, p, tick=None):
+    """log_base of the numbers themselves, not rounded to the field first."""
     return _in_range(_lg.complex_log_base(z, b, p, 'N', tick), p, _lg.complex_log_base, z, b)
 
 

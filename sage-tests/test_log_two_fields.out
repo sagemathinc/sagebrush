@@ -49,8 +49,8 @@ log(CDF(1.00000001), C24(-2)) -> 6.697036644627703e-10 - 3.035338271772044e-09*I
 log(CDF(1.00000001), C24(2)) -> 1.4426950209432625e-08 | Complex Double Field
 log(CDF(1.00000001), R24(2)) -> 1.4426950209432625e-08 | Complex Double Field
 log(CDF(1.00000001), C24(3,4)) -> 4.6648118028809215e-09 - 2.687682150822837e-09*I | Complex Double Field
-log(CDF(1.00000001), CC(0,1)) -> -6.366197653154444e-09*I | Complex Double Field
-log(CDF(1.00000001), RR(-7)) -> 1.4249310212389068e-09 - 2.300493077940724e-09*I | Complex Double Field
+log(CDF(1.00000001), CC(0,1)) -> -6.366197653154443e-09*I | Complex Double Field
+log(CDF(1.00000001), RR(-7)) -> 1.4249310212389066e-09 - 2.300493077940724e-09*I | Complex Double Field
 log(CDF(1.00000001), RDF(-2)) -> 6.697036983355916e-10 - 3.035338349170498e-09*I | Complex Double Field
 log(C100(3,4), C24(I)) -> 0.590334 - 1.02460*I | Complex Field with 24 bits of precision
 log(C100(3,4), R24(-2)) -> 0.389250 - 0.426418*I | Complex Field with 24 bits of precision

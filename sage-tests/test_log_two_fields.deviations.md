@@ -16,6 +16,8 @@ Lines of `test_log_two_fields.out` that are Sagebrush's; every other line is Sag
 | 49 | `log(CDF(1.00000001), C24(2)) -> 1.442695024907551e-08 \| Complex Double Field` | `log(CDF(1.00000001), C24(2)) -> 1.4426950209432625e-08 \| Complex Double Field` |
 | 50 | `log(CDF(1.00000001), R24(2)) -> 1.442695024907551e-08 \| Complex Double Field` | `log(CDF(1.00000001), R24(2)) -> 1.4426950209432625e-08 \| Complex Double Field` |
 | 51 | `log(CDF(1.00000001), C24(3,4)) -> 4.6648118214582805e-09 - 2.6876822407976995e-09*I \| Complex Double Field` | `log(CDF(1.00000001), C24(3,4)) -> 4.6648118028809215e-09 - 2.687682150822837e-09*I \| Complex Double Field` |
+| 52 | `log(CDF(1.00000001), CC(0,1)) -> -6.366197653154444e-09*I \| Complex Double Field` | `log(CDF(1.00000001), CC(0,1)) -> -6.366197653154443e-09*I \| Complex Double Field` |
+| 53 | `log(CDF(1.00000001), RR(-7)) -> 1.4249310212389068e-09 - 2.300493077940724e-09*I \| Complex Double Field` | `log(CDF(1.00000001), RR(-7)) -> 1.4249310212389066e-09 - 2.300493077940724e-09*I \| Complex Double Field` |
 | 60 | `log(C100(3,4), C24(3,4)) -> 1.00000 - 2.98023e-8*I \| Complex Field with 24 bits of precision` | `log(C100(3,4), C24(3,4)) -> 1.00000 \| Complex Field with 24 bits of precision` |
 | 63 | `log(C100(3,4), RDF(-2)) -> 0.3892501301520412 - 0.42641756265118275*I \| Complex Double Field` | `log(C100(3,4), RDF(-2)) -> 0.3892501301520412 - 0.4264175626511828*I \| Complex Double Field` |
 | 65 | `log(CC(1), R24(-2)) -> 0.000000000000000 \| Complex Field with 53 bits of precision` | `log(CC(1), R24(-2)) -> 0.000000 \| Complex Field with 24 bits of precision` |
