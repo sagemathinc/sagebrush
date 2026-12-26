@@ -4,24 +4,18 @@ The places where Sagebrush's Python knowingly differs from CPython (the referenc
 CI pins), each by a ruling, with the reason and the test that pins Sagebrush's behaviour.  Anything else that
 differs from CPython is a bug.
 
-## Every NaN is one object
+## Unboxed NaNs share one identity
 
-A float is a JavaScript number, which has no identity of its own, so `x is y` is true for any two NaNs, and the
-containers' identity shortcut (CPython's `PyObject_RichCompareBool`) follows `is`.  The common cases share one NaN
-object in CPython too (`math.nan`, `np.nan`, a NaN stored in a variable), and they match: `[x] == [x]`,
-`math.nan in [math.nan]`, `x in {x}`, a shared NaN in tuple ordering.  The cases that differ are NaNs computed apart:
+Parsing a NaN with `float` preserves its identity, so two conversions produce distinct keys and a
+repeated reference still matches itself. Arithmetic can produce unboxed JavaScript NaNs, which
+share one identity. All NaNs still hash to zero.
 
 | Input | CPython | Sagebrush |
 |---|---|---|
-| `x, y = float("nan"), float("nan"); x is y` | `False` | `True` |
-| `[float("nan")] == [float("nan")]` | `False` | `True` |
-| `len({float("nan"), float("nan")})` | `2` | `1` |
+| `x = float("inf"); (x-x) is (x-x)` | `False` | `True` |
 | `hash(float("nan"))` | the object's identity hash | `0` |
-| `d = {float("nan"): 1, float("nan"): 2}; len(d), d.get(float("nan"))` | `2`, `None` | `1`, `2` |
 
-Ruling: November 29, 2026 (boxing NaNs, so that each has its own identity, stays a possible later project if a real
-workload needs it); the dict-key row added December 10, 2026 (audit B1430), with a backlog item for the runtime
-value model.  Pinned by `test/python-deviations.test.ts`.
+The remaining deviations from the November 29, 2026 ruling are pinned by `test/python-deviations.test.ts`.
 
 ## A lone surrogate is never joined into a pair
 

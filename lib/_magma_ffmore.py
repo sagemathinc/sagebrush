@@ -128,4 +128,5 @@ def _ffm_from_sequence(M, Q, pos):
             if y is None:
                 raise err(where(i, j))
             out[-1].append(y)
-    return _ffm_new(F, out)
+    y = _ffm_new(F, out)
+    return _MFFMat(F, y.M, M.mod) if M.mod else y

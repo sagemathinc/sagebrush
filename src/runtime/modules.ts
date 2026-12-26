@@ -3435,7 +3435,8 @@ newBuiltinModule("os", (m) => {
   wrap("mkdir", (p: any, mode: any = 0o777, dir_fd: any = null) => {
     noDirFd(dir_fd);
     const q = pathStr(p), md = cInt(mode);
-    fs.mkdirSync(at(q), { mode: md });
+    // (its lowest bits alone, as the system reads them: -1 is all of them)
+    fs.mkdirSync(at(q), { mode: md & 0o7777 });
     return null;
   });
   m.mkdir.$sig = { args: ["path", "mode"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [0o777], kwdefaults: { dir_fd: null } };
