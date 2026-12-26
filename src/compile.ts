@@ -435,7 +435,8 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
   // (a package's module too, by its checked bytes, which the key covers)
-  const dir = filename.startsWith(libDir()) || mounted.has(filename) ? compileCacheDir() : null;
+  const library = libRelPath(filename) !== null || mounted.has(filename);
+  const dir = library ? compileCacheDir() : null;
   if (dir !== null) {
     const key = createHash("sha256").update(name + "\0" + (sage ? "1" : "0") + "\0" + (kept ? "lib\0" + filename : source)).digest("hex").slice(0, 32);
     const jsonPath = join(dir, key + ".json");
@@ -474,7 +475,6 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
     }
     return { compiled, script };
   }
-  const library = filename.startsWith(libDir()) || mounted.has(filename);
   const compiled = compile(source, filename, name, false, false, { sage, auto: !library && watching(source), stamped: true, library, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
