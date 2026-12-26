@@ -255,7 +255,7 @@
   "owner": "real/complex arithmetic",
   "reason": "arithmetic of intervals with an infinite or NaN end isn't written: refused, never guessed; no size"
  },
- "lib/_sage_real.py :: RealIntervalElement._o :: raise NotImplementedError(\"an interval beside a symbolic expression with variables is not available in sagebrush yet\") #0": {
+ "lib/_sage_real.py :: _without_variables :: raise NotImplementedError(\"an interval beside a symbolic expression with variables is not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "real/complex arithmetic",
   "reason": "symbolic expressions hold no intervals: refused, never guessed; no size"
