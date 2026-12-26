@@ -327,9 +327,9 @@ for (const g of ONLINE_ONLY) if (!Object.hasOwn(libManifest.chunks, g)) throw ne
 // plan-b8-offline §2; a group no rule places fails the build here)
 {
   const { itemOfGroup, checkStartCoverage } = await import("./offline-inventory.mts");
-  // (Rill's parts among them: their functions say offline that they need a connection, web/lib-lazy.ts)
-  const online = [...ONLINE_ONLY].filter((g) => g.startsWith("rill-"));
-  if (online.length) libManifest.onlineOnly = online;
+  // (never told to the service worker to keep; and the functions of Rill's parts among them say offline that they need a
+  // connection: web/lib-lazy.ts)
+  libManifest.onlineOnly = [...ONLINE_ONLY];
   // (offline, an import of one of these says that it needs a connection once; none is in a mode's start, which would
   // then not start offline)
   libManifest.keptOnce = Object.keys(libManifest.chunks).filter((g) => keptOnce(libManifest.chunks[g].src.file)).sort();

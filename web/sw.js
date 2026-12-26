@@ -356,7 +356,9 @@ self.addEventListener("message", (ev) => {
 // chunk of this build (content-addressed, in LAZY or kept once used, with a
 // digest), at most as many as there are, each downloaded as "download all"
 // does, in its queue, or kept as its use through this script would (ONCE).
-// Anything else, and any failure, is ignored: this only fills the cache.
+// A chunk this build doesn't keep (one online only, or an older page's) is
+// left out, and the rest kept.  A list with anything else in it, and any
+// failure, is ignored: this only fills the cache.
 const CHUNK_PATH = new RegExp("^" + scope.pathname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "lib/[a-z0-9][a-z0-9-]*\\.(?:src|pre)\\.[0-9a-f]{16}\\.json$");
 const lazyChunks = new Set([...LAZY.map((p) => new URL(p, scope).pathname), ...oncePaths].filter((p) => CHUNK_PATH.test(p) && wanted.has(p)));
 self.addEventListener("message", (ev) => {
@@ -367,8 +369,8 @@ self.addEventListener("message", (ev) => {
     if (typeof f !== "string" || f.length > 200) return;
     let u;
     try { u = new URL(f, scope); } catch { return; }
-    if (u.origin !== scope.origin || u.search || u.hash || !lazyChunks.has(u.pathname)) return;
-    paths.add(u.pathname);
+    if (u.origin !== scope.origin || u.search || u.hash || !CHUNK_PATH.test(u.pathname)) return;
+    if (lazyChunks.has(u.pathname)) paths.add(u.pathname);
   }
   ev.waitUntil(offlineSerial(async () => {
     for (const p of paths) await (oncePaths.has(p) ? fetch(p).then((r) => onceFit(r) && onceKeep(p, r.body)) : offlineKeep(p, null)).catch(() => {});

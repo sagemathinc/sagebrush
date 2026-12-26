@@ -328,7 +328,8 @@ ok(await has(NETWORKX), "a first visit's networkx, told by the page, is kept");
 // ---- the site's other pages that work offline (PAGES): opened once, then offline, both open, none of their files here
 {
   const PAGES = { "agents/": `!!document.querySelector("#editor .mb") && document.body.classList.contains("ui-next")`, "board/": `!!document.querySelector("canvas, svg, .board, #board")` };
-  const open = async (p) => { await send("Page.navigate", { url: "about:blank" }); await send("Page.navigate", { url: url + p + (p === "agents/" ? "?ui=next" : "") }); return until(`location.pathname === ${J("/" + p)} && document.readyState === "complete" && (${PAGES[p]})`, 30000); };
+  // (from /agents/ straight to /board/: by way of about:blank the browser now and then never sends the request)
+  const open = async (p) => { if (p === "agents/") await send("Page.navigate", { url: "about:blank" }); await send("Page.navigate", { url: url + p + (p === "agents/" ? "?ui=next" : "") }); return until(`location.pathname === ${J("/" + p)} && document.readyState === "complete" && (${PAGES[p]})`, 30000); };
   const theirs = PAGE_FILES.map(digest);
   for (const p of Object.keys(PAGES)) ok((await open(p)) && (await until(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-") && (await (await caches.open(k)).match(${J("/" + p)}))) return true; return false; })()`, 60000)), `/${p} opens online, and is kept`);
   await offline(true);
