@@ -80,15 +80,15 @@ RealField(100)(0) / singular RR | [0.000000000000000 0.000000000000000] ; [0.000
 RDF / CDF(1, 2) | [0.19999999999999998 - 0.39999999999999997*I  0.39999999999999997 - 0.7999999999999999*I] ; [                                0.6 - 1.2*I   0.7999999999999999 - 1.5999999999999999*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
 RDF / CC(1, 2) | [0.200000000000000 - 0.400000000000000*I 0.400000000000000 - 0.800000000000000*I] ; [ 0.600000000000000 - 1.20000000000000*I  0.800000000000000 - 1.60000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
 RDF / CDF(0) | [NaN + NaN*I NaN + NaN*I] ; [NaN + NaN*I NaN + NaN*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
-RDF / CC(0) | [NaN + NaN*I NaN + NaN*I] ; [NaN + NaN*I NaN + NaN*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
+RDF / CC(0) | [+infinity + NaN*I +infinity + NaN*I] ; [+infinity + NaN*I +infinity + NaN*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
 RR / CDF(1, 2) | [0.200000000000000 - 0.400000000000000*I 0.400000000000000 - 0.800000000000000*I] ; [ 0.600000000000000 - 1.20000000000000*I  0.800000000000000 - 1.60000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
 RR / CC(1, 2) | [0.200000000000000 - 0.400000000000000*I 0.400000000000000 - 0.800000000000000*I] ; [ 0.600000000000000 - 1.20000000000000*I  0.800000000000000 - 1.60000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
-RR / CDF(0) | [NaN + NaN*I NaN + NaN*I] ; [NaN + NaN*I NaN + NaN*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
-RR / CC(0) | [NaN + NaN*I NaN + NaN*I] ; [NaN + NaN*I NaN + NaN*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
-CC(1)/CC(0) | NaN + NaN*I | Complex Field with 53 bits of precision
-1/CC(0) | NaN + NaN*I | Complex Field with 53 bits of precision
-CC(1, 2)/0 | NaN + NaN*I | Complex Field with 53 bits of precision
-RR(1)/CC(0) | NaN + NaN*I | Complex Field with 53 bits of precision
-~CC(0) | NaN + NaN*I | Complex Field with 53 bits of precision
+RR / CDF(0) | [+infinity + NaN*I +infinity + NaN*I] ; [+infinity + NaN*I +infinity + NaN*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
+RR / CC(0) | [+infinity + NaN*I +infinity + NaN*I] ; [+infinity + NaN*I +infinity + NaN*I] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
+CC(1)/CC(0) | +infinity + NaN*I | Complex Field with 53 bits of precision
+1/CC(0) | +infinity + NaN*I | Complex Field with 53 bits of precision
+CC(1, 2)/0 | +infinity + +infinity*I | Complex Field with 53 bits of precision
+RR(1)/CC(0) | +infinity + NaN*I | Complex Field with 53 bits of precision
+~CC(0) | +infinity + NaN*I | Complex Field with 53 bits of precision
 ~CC(1, 2) | 0.200000000000000 - 0.400000000000000*I | Complex Field with 53 bits of precision
 CC(0)/CC(0) | NaN + NaN*I | Complex Field with 53 bits of precision

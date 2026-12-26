@@ -18,7 +18,7 @@ C20 zo + CC | 2.5000 + 2.2500*I | Complex Field with 20 bits of precision
 C20 oz + CC | 2.5000 + 2.2500*I | Complex Field with 20 bits of precision
 C20 zo * CC | 1.0000 + 3.2500*I | Complex Field with 20 bits of precision
 C20 oz * CC | 1.0000 + 3.2500*I | Complex Field with 20 bits of precision
-C20 zo / CC | 0.86486 + 1.1892*I | Complex Field with 20 bits of precision
+C20 zo / CC | 0.86487 + 1.1892*I | Complex Field with 20 bits of precision
 C20 oz / CC | 0.40000 - 0.55000*I | Complex Field with 20 bits of precision
 C20 zo - CC | -0.50000 + 1.7500*I | Complex Field with 20 bits of precision
 C20 oz - CC | 0.50000 - 1.7500*I | Complex Field with 20 bits of precision
@@ -26,7 +26,7 @@ C20 zo + CDF | 2.5000 + 2.2500*I | Complex Field with 20 bits of precision
 C20 oz + CDF | 2.5000 + 2.2500*I | Complex Field with 20 bits of precision
 C20 zo * CDF | 1.0000 + 3.2500*I | Complex Field with 20 bits of precision
 C20 oz * CDF | 1.0000 + 3.2500*I | Complex Field with 20 bits of precision
-C20 zo / CDF | 0.86486 + 1.1892*I | Complex Field with 20 bits of precision
+C20 zo / CDF | 0.86487 + 1.1892*I | Complex Field with 20 bits of precision
 C20 oz / CDF | 0.40000 - 0.55000*I | Complex Field with 20 bits of precision
 C20 zo - CDF | -0.50000 + 1.7500*I | Complex Field with 20 bits of precision
 C20 oz - CDF | 0.50000 - 1.7500*I | Complex Field with 20 bits of precision
@@ -42,7 +42,7 @@ C20 zo + complex | 2.5000 + 2.2500*I | Complex Field with 20 bits of precision
 C20 oz + complex | 2.5000 + 2.2500*I | Complex Field with 20 bits of precision
 C20 zo * complex | 1.0000 + 3.2500*I | Complex Field with 20 bits of precision
 C20 oz * complex | 1.0000 + 3.2500*I | Complex Field with 20 bits of precision
-C20 zo / complex | 0.86486 + 1.1892*I | Complex Field with 20 bits of precision
+C20 zo / complex | 0.86487 + 1.1892*I | Complex Field with 20 bits of precision
 C20 oz / complex | 0.40000 - 0.55000*I | Complex Field with 20 bits of precision
 C20 zo - complex | -0.50000 + 1.7500*I | Complex Field with 20 bits of precision
 C20 oz - complex | 0.50000 - 1.7500*I | Complex Field with 20 bits of precision
@@ -58,7 +58,7 @@ C20 zo + C53 | 2.5000 + 2.2500*I | Complex Field with 20 bits of precision
 C20 oz + C53 | 2.5000 + 2.2500*I | Complex Field with 20 bits of precision
 C20 zo * C53 | 1.0000 + 3.2500*I | Complex Field with 20 bits of precision
 C20 oz * C53 | 1.0000 + 3.2500*I | Complex Field with 20 bits of precision
-C20 zo / C53 | 0.86486 + 1.1892*I | Complex Field with 20 bits of precision
+C20 zo / C53 | 0.86487 + 1.1892*I | Complex Field with 20 bits of precision
 C20 oz / C53 | 0.40000 - 0.55000*I | Complex Field with 20 bits of precision
 C20 zo - C53 | -0.50000 + 1.7500*I | Complex Field with 20 bits of precision
 C20 oz - C53 | 0.50000 - 1.7500*I | Complex Field with 20 bits of precision

@@ -53,8 +53,7 @@ for bn, B in bases:
         show("%s(%s).__pow__(F(%s))" % (bn, v, fv), lambda: B(v).__pow__(F(fv)))
         show("%s(%s)**F(%s)" % (bn, v, fv), lambda: B(v) ** F(fv))
         show("F(%s)**%s(%s)" % (fv, bn, v), lambda: F(fv) ** B(v))
-# CC to a RealField(p) power: Sage's is in the coarser complex field; only
-# 53 bits is available (any other precision is refused, as before)
+# CC to a RealField(p) power
 show("CC(2)^RealField(53)(3)", lambda: CC(2) ** RealField(53)(3))
 # a user's float subclass against a coarser field: x^0 is 1 and a zero
 # base follows 0^y, else refused; above 53 bits Python float's power
