@@ -65,8 +65,8 @@ const maxes = [], page = async (device, code, headers = {}) => {
   await until(() => H.connections() === 0, 5000);
 }
 
-// ---- the relay starts again (here: as soon as it ends a connection whose page hasn't said that it read all): the page and
-// the host both come back by themselves
+// ---- the relay starts again (here: as soon as it ends a connection whose page hasn't said that it read all): the host
+// comes back by itself, and a page that opens again gets in. (When a page does that by itself: test-agents-host-again.)
 {
   const c = await page(E, H.pairing().code), left = await page(D, undefined, { "x-test-limits": JSON.stringify({ closedBytesPerId: 1 }) });
   // (the host ends this one, in the middle of an answer)

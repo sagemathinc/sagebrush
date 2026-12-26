@@ -195,7 +195,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     });
   };
   ws.onerror = () => {};
-  ws.onclose = (e: CloseEvent) => { line?.stop(); end(e.code, e.reason); };
+  ws.onclose = (e: CloseEvent) => { line?.stop(); untrack(); end(e.code, e.reason); };
 
   // (the host's time, as last given, and when it came here: it was that late there, or later)
   let beat: { e: string; t: number; came: Moment } | null = null;
@@ -249,7 +249,14 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
       const r = await client.call("ping", {}, ms + bytes / 50).finally(() => clearTimeout(late));
       return !!(r.result || r.error) || (!r.closed && heard !== at);
     },
-    close(code = 1000, reason = "") { kill(code, reason); },
+    close(code = 1000, reason = "") {
+      if (!line?.waits) { kill(code, reason); return; }
+      // (what was sent before goes first, as from the socket itself; unless a sign-out comes meanwhile)
+      end(code, reason);
+      const shut = (c: number, why: string) => { line.stop(); untrack(); try { ws.close(c, why); } catch {} };
+      untrack = trackLink(() => shut(1000, "signed out"));
+      line.finish(() => shut(code, reason));
+    },
   };
   return up;
 }

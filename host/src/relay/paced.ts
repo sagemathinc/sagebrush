@@ -11,10 +11,13 @@
 export const READS = { reads: 1 } as const;
 /** A reader that is this far behind (four of the channel's largest messages) is given up. */
 export const HELD_MAX = 64 << 20;
+/** A pipe that is closed waits this long, from the last word that more was read, for what still waits here to go. */
+export const QUIET_MS = 30_000;
 
 export function paced(send: (m: Uint8Array | string) => void, tooMuch: () => void, heldMax = HELD_MAX) {
   // (max 0: not told yet, or never. `sent` counts from the pipe's opening, as the relay's count does)
   let sent = 0, read = 0, max = 0, held: Uint8Array[] = [], at = 0, waits = 0, over = false;
+  let last: (() => void) | null = null, timer: ReturnType<typeof setTimeout> | undefined, ms = 0;
   const go = () => {
     while (at < held.length && (!max || sent - read < max)) {
       const b = held[at++];
@@ -23,8 +26,12 @@ export function paced(send: (m: Uint8Array | string) => void, tooMuch: () => voi
     }
     if (at === held.length) { held = []; at = 0; }
     else if (at > 256) { held = held.slice(at); at = 0; }
+    if (last && !waits) end();
   };
-  const stop = () => { over = true; held = []; at = 0; waits = 0; };
+  const stop = () => { over = true; held = []; at = 0; waits = 0; last = null; clearTimeout(timer); };
+  const end = () => { const f = last; stop(); f?.(); };
+  // (a host that is ending doesn't stay for it)
+  const wait = () => { clearTimeout(timer); timer = setTimeout(end, ms); (timer as { unref?(): void }).unref?.(); };
   return {
     /** One of the channel's messages: now, or when there's room for it. */
     send(b: Uint8Array) {
@@ -42,13 +49,21 @@ export function paced(send: (m: Uint8Array | string) => void, tooMuch: () => voi
       if (m?.t !== "read" || !Number.isSafeInteger(n) || !Number.isSafeInteger(w) || (n as number) < read || (n as number) > sent || (w as number) < 1) return false;
       const on = (n as number) > read;
       read = n as number; max = w as number;
+      if (on && last) wait();
       go();
       return on ? "on" : true;
     },
     /** bytes that wait here */
     get waits() { return waits; },
-    /** The pipe is closed: nothing more goes. What waits here is dropped, where a socket's own close would still send what
-     *  it holds: whoever closes a pipe is done with it, and a call without its answer is told that the pipe closed. */
+    /** Nothing more is taken, and once all that waits here has gone, `then`: at once if nothing does, or when the other end
+     *  has read nothing for `quiet`. (A socket's own close sends what the socket holds, and knows nothing of what is here.) */
+    finish(then: () => void, quiet = QUIET_MS) {
+      if (last) return; // (closing already)
+      if (over || !waits) { stop(); then(); return; }
+      over = true; last = then; ms = quiet;
+      wait();
+    },
+    /** Nothing more goes, and what waits here is dropped: the pipe is closed, or whoever it's to is given up. */
     stop,
   };
 }

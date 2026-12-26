@@ -60,6 +60,24 @@ const MiB = 2 ** 20, window = DEFAULTS.relay.windowBytes, read = (n, max) => JSO
   ok(x.heard(read(1, 1000)) === "on" && took() === "90" && x.waits === 0, "…one byte less: the next goes, whole, though it's past the window then");
   x.stop(); x.send(new Uint8Array(5));
   ok(x.heard(mark) === true && took() === mark, "done with the pipe: nothing more of its own goes, but a mark is answered, until the socket closes");
+  // (closed while some waits: that goes first, then the close, once; or the close alone, when nothing more is read)
+  {
+    let shut = 0; const c = paced((m) => got.push(typeof m === "string" ? m : m.length), () => much++), was = much;
+    c.heard(read(0, 100)); for (const n of [100, 60, 50]) c.send(new Uint8Array(n));
+    c.finish(() => shut++, 60_000); c.send(new Uint8Array(7)); c.finish(() => (shut += 10));
+    ok(took() === "100" && !shut && c.waits === 110, "closed while some waits: not yet, and nothing new is taken", [shut, c.waits]);
+    c.heard(read(50, 100)); c.heard(read(100, 100)); c.heard(mark);
+    ok(took() === `60,50,${mark}` && shut === 1 && much === was, "…it goes as room comes, and then the pipe is closed, once", [shut, much]);
+    const d = paced((m) => got.push(m.length), () => {}); d.finish(() => (shut += 100)); d.finish(() => (shut += 100));
+    ok(shut === 201, "nothing waits: closed at once", shut);
+    const e = paced((m) => got.push(m.length), () => {}); e.heard(read(0, 10)); e.send(new Uint8Array(10)); e.send(new Uint8Array(20)); e.send(new Uint8Array(30)); took();
+    const at = performance.now(); let after = 0; e.finish(() => (after = performance.now() - at), 200);
+    setTimeout(() => e.heard(read(1, 10)), 120);
+    await until(() => after, 3000);
+    ok(after >= 300 && after < 1500 && took() === "20" && !e.waits, "the other end reads no more: closed after a while, counted from the last it read", after);
+    const f = paced((m) => got.push(m.length), () => {}); f.heard(read(0, 1)); f.send(new Uint8Array(1)); f.send(new Uint8Array(2)); took(); f.finish(() => (shut = -1)); f.stop(); f.heard(read(1, 9));
+    ok(shut !== -1 && took() === "", "…given up meanwhile: nothing goes, and no second close", shut);
+  }
   const q = paced((m) => got.push(m[0]), () => {}); q.heard(read(0, 1));
   for (let i = 0; i < 1000; i++) q.send(new Uint8Array(1).fill(i % 251));
   for (let i = 1; i < 1000; i++) q.heard(read(i, 1));
@@ -161,10 +179,10 @@ await Promise.all([
   })(),
 ]);
 // (one side closes while much of what it sent is still on its way to the other, whose line lets next to nothing through
-//  until then)
-await Promise.all([
+//  until then. All of it on its way already, and, with the relay's own window, most of it still waiting at the sender)
+for (const [windowBytes, how] of [[8 * MiB, ""], [window, ", most of it not sent yet"]]) await Promise.all([
   (async () => {
-    const L = { windowBytes: 8 * MiB, stalledBytes: 64 << 10 }, n = 6 * MiB, down = { rate: 64 * MiB };
+    const L = { windowBytes, stalledBytes: 64 << 10 }, n = 6 * MiB, down = { rate: 64 * MiB };
     const rp = await freePort(), slow = await line(rp, { down });
     const R = startRelay({ origin: `ws://127.0.0.1:${rp}`, port: rp, admit: () => ({ account: "a" }), limits: L });
     let gone = false, after = 0;
@@ -174,14 +192,16 @@ await Promise.all([
     const given = E.c.call("chat.give", { n }, 30_000);
     // (its device is let go of once the host has answered)
     void E.c.call("device.remove", { key: E.key }, 30_000);
-    gone = await until(() => E.H.connections() === 0, 10_000, 5); down.rate = 64 * MiB;
+    // (closed as soon as all of it has gone to the relay: not yet, while some waits here)
+    if (how) { await new Promise((r) => setTimeout(r, 700)); gone = E.H.connections() === 1; } else gone = await until(() => E.H.connections() === 0, 10_000, 5);
+    down.rate = 64 * MiB;
     const r = await given, end = await E.c.closed;
-    ok(gone && r.result && sum(r.result.text) === sum(text(n)) && end.code === 4403, "the host closes while the page, on a slow line, still reads: it gets the whole answer, then the close", [gone, r.closed, end]);
+    ok(gone && r.result && sum(r.result.text) === sum(text(n)) && end.code === 4403, `the host closes while the page, on a slow line, still reads${how}: it gets the whole answer, then the close`, [gone, r.closed, end]);
     ok(after > 0, "…for it goes on saying what it has read", after);
     E.end(); await R.stop?.();
   })(),
   (async () => {
-    const L = { windowBytes: 8 * MiB, stalledBytes: 64 << 10 }, s = text(6 * MiB), down = { rate: 64 * MiB };
+    const L = { windowBytes, stalledBytes: 64 << 10 }, s = text(6 * MiB), down = { rate: 64 * MiB };
     const rp = await freePort(), slow = await line(rp, { down });
     const R = startRelay({ origin: `ws://127.0.0.1:${slow}`, port: rp, admit: () => ({ account: "a" }), limits: L });
     const E = await ends(`ws://127.0.0.1:${slow}`, `ws://127.0.0.1:${rp}`, "page closes");
@@ -189,7 +209,7 @@ await Promise.all([
     void E.c.call("chat.take", { text: s }, 30_000); E.c.close();
     await new Promise((r) => setTimeout(r, 500));
     const early = E.took.length; down.rate = 64 * MiB;
-    ok(!early && await until(() => E.took.length, 10_000) && E.took[0] === sum(s) && await until(() => E.H.connections() === 0, 5000), "the page closes while the host, on a slow line, still reads: it gets the whole call, then the close", [early, E.took]);
+    ok(!early && await until(() => E.took.length, 10_000) && E.took[0] === sum(s) && await until(() => E.H.connections() === 0, 5000), `the page closes while the host, on a slow line, still reads${how}: it gets the whole call, then the close`, [early, E.took]);
     E.end(); await R.stop?.();
   })(),
 ]);

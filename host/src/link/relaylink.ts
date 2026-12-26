@@ -66,9 +66,12 @@ export function relayLink(o: RelayLinkOptions) {
     const raw: RawSock = {
       send: (b) => { if (ws.readyState === WebSocket.OPEN) line.send(b); },
       close: (code, reason) => {
-        try { ws.close(code, reason); } catch {}
-        // (closed for being quiet, or too far behind: the line may have stopped. Any other close waits for what was sent)
-        if (code === 4408 || code === 4413) setTimeout(() => ws.terminate(), CUT_MS).unref();
+        const shut = () => { try { ws.close(code, reason); } catch {} };
+        // (closed for being quiet, or too far behind: the line may have stopped. Any other close waits for what was sent,
+        //  also what waits here)
+        if (code !== 4408 && code !== 4413) return line.finish(shut);
+        line.stop(); shut();
+        setTimeout(() => ws.terminate(), CUT_MS).unref();
       },
     };
     const h = o.accept(raw);
