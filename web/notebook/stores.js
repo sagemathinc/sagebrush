@@ -28,6 +28,17 @@ function revise(cur, doc) {
   return { ...rec, rev: (cur?.rev ?? 0) + 1 };
 }
 
+/** The record a save of `doc` as the notebook `id` writes over the stored `cur` (undefined: none), or null where its
+ * `baseRev` isn't cur's revision: IdbStore.save's, with its options `opts`.  Also what a copy's first record will be,
+ * before it is made (web/workspace/api.ts copyLength). */
+export function nextRecord(cur, doc, id, opts = {}) {
+  const jw = opts.journal;
+  const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...plain } = doc;
+  // (whoever saves it: no cell's note of a text it no longer has)
+  if (plain.cells) plain.cells = fitCells(plain.cells);
+  return revise(cur, { ...plain, id, updated: Date.now(), ...(!jw && opts.autosaveId ? { historyAutosaveId: opts.autosaveId } : {}), ...(jw ? { j: jw.keep ? cur?.j ?? 0 : jw.j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
+}
+
 export class MemoryStore {
   constructor(doc = { mode: "python", cells: [] }) { this.doc = doc; this.subs = new Set(); }
   async load() { return structuredClone(this.doc); }
@@ -665,11 +676,7 @@ export class IdbStore {
           result = { marked: true };
           return;
         }
-        const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...plain } = doc;
-        // (whoever saves it: no cell's note of a text it no longer has)
-        if (plain.cells) plain.cells = fitCells(plain.cells);
-        const j = jw?.keep ? get.result?.j ?? 0 : jw?.j;
-        const rec = (jw && (get.result?.j ?? 0) > j) ? null : revise(get.result, { ...plain, id: this.id, updated: Date.now(), ...(!jw && opts.autosaveId ? { historyAutosaveId: opts.autosaveId } : {}), ...(jw ? { j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
+        const rec = (jw && !jw.keep && (get.result?.j ?? 0) > jw.j) ? null : nextRecord(get.result, doc, this.id, opts);
         if (!rec) result = { conflict: get.result };
         else {
           // The record and its full replay input survive or abort together.
