@@ -244,5 +244,30 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "fail-closed Ziv check: a value whose correct rounding is not decided after _ZIV_CHECK_TRIES doublings of the working precision is refused, never guessed; not a resource cap"
+ },
+ "lib/_sage_real.py :: RealIntervalElement._finite :: raise NotImplementedError(\"this function of an interval with an infinite or NaN end is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "real/complex arithmetic",
+  "reason": "sqrt, exp, powers and simplest_rational of an interval with an infinite or NaN end aren't written: refused, never guessed; no size"
+ },
+ "lib/_sage_real.py :: RealIntervalField_._mk :: raise NotImplementedError(\"arithmetic with an interval that has an infinite or NaN end is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "real/complex arithmetic",
+  "reason": "arithmetic of intervals with an infinite or NaN end isn't written: refused, never guessed; no size"
+ },
+ "lib/_sage_real.py :: RealIntervalElement._o :: raise NotImplementedError(\"an interval beside a symbolic expression with variables is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "real/complex arithmetic",
+  "reason": "symbolic expressions hold no intervals: refused, never guessed; no size"
+ },
+ "lib/_sage_real.py :: _text_number :: raise NotImplementedError(\"an end of an interval with the decimal exponent %s is not available in sagebrush yet\" % m[2][1:]) #0": {
+  "class": "coverage",
+  "owner": "real/complex arithmetic",
+  "reason": "an end is an exact fraction: one of more than about a million digits is refused as not available, never a wrong value"
+ },
+ "lib/_sage_real.py :: RealIntervalElement._o :: raise TypeError(\"unsupported operand parent(s): '%s' and '%s'\" % (self._F_, _parents.parent_of(o))) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a wrong operand type, refused as in Sage; not a cap"
  }
 }

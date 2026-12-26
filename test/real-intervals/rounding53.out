@@ -1,0 +1,11 @@
+--- documented examples: Sage's value, and the exact value rounded up once
+0.666666666666667 0.666666666666667 True 1.00000000000000
+1.03418797197910 1.03418797197910 False 2.14159265358979
+1.41357985842823e-16 1.41357985842823e-16 True 4.44089209850063e-16
+2.03604377705518 2.03604377705518 True 0.142857142857144
+53 two random numbers in [1,1000] : of 300 value differs 126 printed text differs 9 below 0 largest excess in ulps 3.00000000000000
+53 neighbours : of 300 value differs 150 printed text differs 2 below 0 largest excess in ulps 1.00000000000000
+100 two random numbers in [1,1000] : of 300 value differs 146 printed text differs 11 below 0 largest excess in ulps 2.0000000000000000000000000000
+100 neighbours : of 300 value differs 148 printed text differs 5 below 0 largest excess in ulps 1.0000000000000000000000000000
+--- underflow of the absolute diameter
+s = 2^-(2^62): (1, 4503599627370496, -4611686018427387956) diameter (1, 4503599627370496, -4611686018427387956) equals s True

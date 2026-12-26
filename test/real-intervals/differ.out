@@ -1,0 +1,85 @@
+--- !=
+a != a                                               False
+a != RIF(2,3)                                        False
+a != RIF(3,4)                                        True
+a != RIF(0,1)                                        False
+RIF(1) != RIF(1)                                     False
+RIF(1) != RIF(2)                                     True
+Z != 0                                               False
+Z != -0.0                                            True
+a != 1                                               False
+a != 3                                               True
+3 != a                                               True
+1 != a                                               False
+a != 5/2                                             True
+a != 3/2                                             False
+t != 1/3                                             False
+1/3 != t                                             False
+t != (1/3+1/10^17)                                   False
+t != (1/3+1/10^30)                                   False
+a != (2+1/2^90)                                      False
+a != R100(2)+R100(2)^-90                             True
+a != S(2+1/2^90,3)                                   False
+S(2+1/2^90,3) != a                                   False
+a != S(3,4)                                          True
+RIF(2^70) != 2^70+1                                  False
+2^70+1 != RIF(2^70)                                  False
+a != float(3)                                        True
+a != 3.0                                             True
+N != N                                               False
+N != a                                               False
+a != N                                               False
+N != 1                                               False
+J != a                                               False
+J != J                                               False
+P != 0                                               True
+P != 1                                               False
+P != oo                                              False
+P != -oo                                             True
+M != oo                                              True
+M != -oo                                             False
+J != oo                                              False
+J != -oo                                             True
+a != oo                                              True
+a != -oo                                             True
+P != inf                                             True
+a != inf                                             True
+J != inf                                             True
+P != -inf                                            True
+RIF(inf) != RIF(inf)                                 False
+RIF(inf) != P                                        False
+RIF(inf) != RIF(-inf)                                True
+P != RIF(inf)                                        False
+a != nan                                             True
+rev != rev                                           True
+rev != a                                             False
+a != None                                            True
+a != 'x'                                             True
+a != pi                                              2.? != pi
+a != sqrt(2)                                         2.? != sqrt(2)
+a != CC(3)                                           True
+a != (1,2)                                           True
+a == 1                                               False
+a == a                                               False
+RIF(1)==RIF(1)                                       True
+N == N                                               False
+--- bool
+bool(Z)                                              False
+bool(RIF(-0.0))                                      False
+bool(a)                                              True
+bool(RIF(-1,1))                                      True
+bool(RIF(0,1))                                       True
+bool(RIF(-1,0))                                      True
+bool(RIF(-2,-1))                                     True
+bool(N)                                              True
+bool(J)                                              True
+bool(P)                                              True
+bool(RIF(inf))                                       True
+bool(RIF('[1 .. -1]'))                               True
+bool(rev)                                            True
+bool(RIF(2)^-100000)                                 True
+not Z                                                True
+Z.is_zero()                                          True
+RIF(-1,1).is_zero()                                  False
+RIF(0,1)!=0                                          False
+N.is_zero()                                          False
