@@ -144,6 +144,18 @@ test("plan: a second attempt whose jobs answer 502 at 100 a page is read at 30 a
   await planCycle({ ...a1, git: git(), repo: REPO, nOf });
   assert.ok(a1.calls.some(([m, p]) => m === "GET" && p.includes("/attempts/1/jobs") && p.includes("per_page=100")), "the first attempt's jobs are read at 100 a page");
 });
+test("plan: a second attempt with 82 jobs that 502 at 100 is read at 30 a page (three pages: 30+30+22) and deploys", async () => {
+  // (a real re-run can carry far more than one page of jobs; at 30 a page that's pages 1, 2 and 3)
+  const many = [...JOBS, ...Array.from({ length: 82 - JOBS.length }, (_, i) => ({ name: `extra-${i}`, conclusion: "success" }))];
+  assert.equal(many.length, 82);
+  const w = world({ runs: [run({ run_attempt: 2 })] });
+  w.lists[`/repos/${REPO}/actions/runs/50/attempts/2/jobs`] = { items: many, key: "jobs", big502: true };
+  const api = fakeApi(w);
+  const d = await planCycle({ ...api, git: git(), repo: REPO, nOf });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  const jobPages = api.calls.filter(([m, p]) => m === "GET" && p.includes("/attempts/2/jobs") && p.includes("per_page=30")).map(([, p]) => new URL("https://x" + p).searchParams.get("page"));
+  assert.deepEqual(jobPages, ["1", "2", "3"], "all three 30-a-page job pages are read");
+});
 test("plan: a GitHub read that fails for one commit makes that commit wait, not the whole plan fail", async () => {
   // M's runs list 502s at every page; candidateOf falls back to the older green DEP, the plan doesn't throw
   const w = world({ runs: [], older: { [DEP]: [run({ id: 61, head_sha: DEP, run_attempt: 1 })] } });
