@@ -6,10 +6,15 @@
 .win .use-ranges button[aria-pressed="true"] { background: #e2ded2; font-weight: 600; }
 .win .use-ranges button:focus-visible { outline-offset: -2px; }
 .win .use-place { margin-left: auto; font: inherit; font-size: 13px; max-width: 220px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
-.win .use-head { margin-top: 14px; }
-.win .use-big { font-size: 30px; line-height: 1.2; font-weight: 650; }
-/* (its lines are kept from the start: what's under them stays where it is as they fill) */
-.win .use-sub { color: var(--muted); font-size: 13.5px; min-height: 2.9em; }
+/* (two sums, side by side: two numbers, never one) */
+.win .use-head { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.win .use-sum { min-width: 0; } .win .use-all-tokens { grid-column: 1 / -1; margin-top: 4px; color: var(--muted); font-size: 13.5px; min-height: 1.45em; }
+.win .use-name, .win .use-key { font-size: 13.5px; font-weight: 600; } .win .use-key { font-weight: 400; margin-left: 12px; }
+.win .use-sum:is(.paid, .api) .use-name::before, .win .use-key::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: #2a78d6; }
+.win .use-sum.paid .use-name::before, .win .use-key.paid::before { background: #d95f18; }
+.win .use-big { font-size: 26px; line-height: 1.2; font-weight: 650; }
+/* (its line is kept from the start: what's under it stays where it is as it fills) */
+.win .use-sub { color: var(--muted); font-size: 13.5px; min-height: 1.45em; }
 .win .use-not { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--side); font-size: 13px; }
 .win .use-line { font-size: 13.5px; min-height: 1.45em; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .win .use-plot { position: relative; height: 132px; padding-left: 52px; border-radius: 2px; touch-action: pan-y; }
@@ -17,9 +22,10 @@
 .win .use-grid { position: absolute; left: 52px; right: 0; border-top: 1px solid var(--line); }
 .win .use-grid span { position: absolute; right: 100%; padding-right: 8px; transform: translateY(-50%); font-size: 11.5px; line-height: 1; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .win .use-cols { position: relative; display: flex; height: 100%; gap: 2px; }
-.win .use-col { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+.win .use-col { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; gap: 1px; }
 .win .use-bar { display: block; width: 100%; max-width: 24px; background: #2a78d6; border-radius: 4px 4px 0 0; }
-.win .use-col.on { background: linear-gradient(#0000000d, #0000000d); } .win .use-col.on .use-bar { background: #1c5cab; }
+.win .use-bar.paid { background: #d95f18; }
+.win .use-col.on { background: linear-gradient(#0000000d, #0000000d); } .win .use-col.on .use-bar { background: #1c5cab; } .win .use-col.on .use-bar.paid { background: #b04a0f; }
 .win .use-days { display: flex; gap: 2px; padding-left: 52px; margin-top: 5px; height: 16px; font-size: 11.5px; line-height: 16px; color: var(--muted); }
 .win .use-days span { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
 .win .use-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -41,6 +47,9 @@
   .win .use-ranges { flex: 1 1 100%; } .win .use-ranges button { flex: 1 1 auto; min-height: 40px; padding: 5px 6px; }
   .win .use-place { flex: 1; max-width: none; min-height: 40px; margin: 0; }
   .win .use-table :is(th, td) { padding-left: 8px; font-size: 13px; } .win .use-table.chats :is(th, td) { width: 72px; }
+  .win .use-big { font-size: 21px; }
   .win .use-foot { flex-direction: column; align-items: stretch; }
 }
+/* (a phone: the cache's column is left to the file, so the models keep their names) */
+@media (max-width: 480px) { .win .use-table.models :is(th, td):nth-child(3) { display: none; } }
 @media (forced-colors: active) { .win .use-bar { background: CanvasText; } }

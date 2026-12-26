@@ -241,6 +241,9 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   return r.node;
 }
 
+/** The chat's entries drawn again though nothing in them changed: something they're drawn by did (prices that came). */
+export const drawAnew = () => { for (const r of rendered.values()) r.key = ""; renderThread(); };
+
 export function renderThread() {
   // (as the page starts: the first paint's stays until the chat can be drawn in one go)
   if (chatHeld()) return;

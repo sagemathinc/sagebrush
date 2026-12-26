@@ -1,8 +1,8 @@
 // The small box a click on a message's tokens opens: what the turn ran on (model, thinking level), its tokens by kind,
-// its time, and what it costs through the provider's API. From the turn's own record (usage.ts); what isn't known isn't
+// its time, and what it cost: what was paid, and what a subscription's part would cost through the provider's API. From the turn's own record (usage.ts); what isn't known isn't
 // in it. HTML from fixed words, numbers, and the record's checked names, escaped.
 import type { Turn } from "./events";
-import { turnCost } from "./prices";
+import { costOf, isCharged, openPriceOf, turnCost } from "./prices";
 import { modelsOf, paidOf, tokensOf, type ModelUse } from "./usage";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -19,16 +19,34 @@ export function modelWords(id: string): string {
 /** An amount of money: to the cent, or as many places as a small one needs. */
 export const usdWords = (x: number): string => (x === 0 ? "$0" : x < 0.00005 ? "under $0.0001" : `$${x < 0.01 ? x.toFixed(4) : x.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`);
 
-/** What the turn's cost is, in words; "" when nothing is known of it. */
-export function costWords(turn: Turn): string {
-  const all = modelsOf(turn.models), { usd: c, unknown } = turnCost(all), paid = paidOf(turn.paid);
-  if (all.length && all.every((m) => m.from === "browser")) return "";
-  const own = paid === "plan" ? "included in your subscription" : paid === "extra" ? "paid as your subscription's extra usage" : paid === "key" ? "paid with your API key" : "";
+const dayWords = (day: string) => { const d = new Date(`${day}T12:00:00`); return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
+/** What the turn cost: `paid`, what was charged for it, and `api`, what a subscription's part of it would have cost
+ *  through the API; two numbers that are never added. Each a row, and what it is, in words. [] and "": nothing's known. */
+export function costOfTurn(turn: Turn): { rows: [string, string][]; words: string[] } {
+  const all = modelsOf(turn.models), how = paidOf(turn.paid), rows: [string, string][] = [], words: string[] = [];
+  const open = all.filter((m) => m.from && m.from !== "browser"), its = all.filter((m) => !m.from);
+  const say = (label: string, c: { usd?: number; unknown: string[] }, sure = false) => { if (c.usd !== undefined) rows.push([label, `${sure ? "" : c.unknown.length ? "at least " : "about "}${usdWords(c.usd)}`]); };
+  if (open.length) {
+    const c = turnCost(open), said = open.every((m) => m.cost_usd !== undefined), who = open.every((m) => m.from === "openrouter") ? "OpenRouter" : "its provider";
+    say("Paid", c, said);
+    const day = open.map((m) => (m.cost_usd === undefined ? m.prices ?? openPriceOf(m.model)?.at : undefined)).find(Boolean);
+    if (c.usd !== undefined) words.push(said ? `What ${who} charged` : `An estimate: ${who} didn't say what it charged, so it's by its prices${day ? ` of ${dayWords(day)}` : ""}`);
+  }
+  if (its.length) {
+    const c = turnCost(its);
+    if (isCharged("", how)) {
+      say("Paid", c);
+      if (c.usd !== undefined) words.push(`An estimate, by the prices of its API: paid ${how === "key" ? "with your API key" : "as your subscription's extra usage"}`);
+      else words.push(how === "key" ? "Paid with your API key" : "Paid as your subscription's extra usage");
+    } else {
+      if (how === "plan") rows.push(["Paid", "in your subscription"]);
+      say("API price", c);
+    }
+  }
   // (a model no price is known of: said, never left out of a sum without a word)
-  const none = unknown.length ? `no price known for ${unknown.map((m) => (m ? modelWords(m) : "a model it didn't name")).join(", ")}` : "";
-  if (c === undefined) return [own, none].filter(Boolean).join("; ").replace(/^./, (x) => x.toUpperCase());
-  if (all.every((m) => m.from)) return `${usdWords(c)}, as its provider charged${none ? `; ${none}` : ""}`;
-  return `${none ? "At least" : "About"} ${usdWords(c)} through the API${own ? `, ${own}` : ""}${none ? `; ${none}` : ""}`;
+  const unknown = [...new Set(all.filter((m) => m.from !== "browser" && costOf(m) === undefined).map((m) => (m.model ? modelWords(m.model) : "a model it didn't name")))];
+  if (unknown.length) words.push(`No price known for ${unknown.join(", ")}`);
+  return { rows, words };
 }
 
 export function useBox(turn: Turn, time: string): string {
@@ -41,7 +59,7 @@ export function useBox(turn: Turn, time: string): string {
   // (the thinking only where every model of the turn tells it apart)
   const thought = all.length && all.every((m) => m.thinking_tokens !== undefined) ? all.reduce((s, m) => s + m.thinking_tokens!, 0) : 0, searches = all.reduce((s, m) => s + (m.searches ?? 0), 0);
   const named = (m: ModelUse) => `${m.model ? modelWords(m.model) : "Unknown model"}${m.effort ? `, ${m.effort}` : ""}${m.by ? " (subagent)" : ""}`;
-  const rows: [string, string, string?][] = [
+  const cost = costOfTurn(turn), rows: [string, string, string?][] = [
     ["Model", model ? modelWords(model) : "not known", model],
     ["Thinking level", effort ?? "not known"],
     ["New input", n(num(u.input_tokens))],
@@ -51,7 +69,7 @@ export function useBox(turn: Turn, time: string): string {
     ...(all.length > 1 ? order.map((m) => [named(m), `${n(tokensOf(m))} tokens`, m.model] as [string, string, string?]) : []),
     ...(searches ? [["Web searches", n(searches)] as [string, string]] : []),
     ...(time ? [["Time", time] as [string, string]] : []),
+    ...cost.rows,
   ];
-  const cost = costWords(turn);
-  return `<div class="use-box"><dl>${rows.map(([k, v, id]) => `<dt>${esc(k)}</dt><dd${id ? ` title="${esc(id)}"` : ""}>${esc(v)}</dd>`).join("")}</dl>${cost ? `<p>${esc(cost)}.</p>` : ""}${turn.outcome === "interrupted" ? `<p>It was stopped, so its last request may count more than this.</p>` : ""}<p><button type="button" class="use-all" data-use-all>All usage</button></p></div>`;
+  return `<div class="use-box"><dl>${rows.map(([k, v, id]) => `<dt>${esc(k)}</dt><dd${id ? ` title="${esc(id)}"` : ""}>${esc(v)}</dd>`).join("")}</dl>${cost.words.map((w) => `<p>${esc(w)}.</p>`).join("")}${turn.outcome === "interrupted" ? `<p>It was stopped, so its last request may count more than this.</p>` : ""}<p><button type="button" class="use-all" data-use-all>All usage</button></p></div>`;
 }

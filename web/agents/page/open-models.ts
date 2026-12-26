@@ -84,6 +84,8 @@ export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: strin
 /** search for Claude or Codex in the browser (page/linux.ts): the open models' own, from the same chunk. */
 export const searchHere = (query: unknown, memory: boolean) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.search(query, { memory }), () => ({ text: "search isn't available now", isError: true }));
+/** OpenRouter's public list read (no key), its prices kept in this browser (agent-chat/prices.ts). */
+export const openPricesSoon = () => (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.knownCatalogue()).then(() => {});
 /** My files as Claude's or Codex's Linux has them (page/linux.ts), in the same chunk. */
 export const linuxCloudHere = (...a: ConstructorParameters<Chunk["LinuxCloud"]>) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => new c.LinuxCloud(...a));

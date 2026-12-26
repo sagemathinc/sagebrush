@@ -195,6 +195,23 @@ const docOf = (L, p) => JSON.parse(L.text(p));
   const d = chat(), half = await d.say("make a file", makes("write", '{"path": "browser:/b.md", "content": "one two', "length"), makes("write", { path: "browser:/b.md", content: "one two three" }), says("Made."));
   ok(d.L.text("/b.md") === "one two three" && d.L.files.get("/b.md").v === 1 && /output token limit/.test(half.results[0]), "a tool call cut off: never run half, made anew", half.results);
 }
+// ---- what a turn cost: what OpenRouter said it charged, request by request; else an estimate by its prices, kept with it
+{
+  const today = new Date().toISOString().slice(0, 10), charged = (cost, more = {}) => ({ usage: { prompt_tokens: 1000, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 400 }, ...(cost === undefined ? {} : { cost }), ...more } });
+  const call = (cost, more) => sse({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `c${++calls}`, type: "function", function: { name: "ls", arguments: '{"path":"browser:/"}' } }] }) + sse({}, "tool_calls", charged(cost, more));
+  const word = (cost, more) => sse({ role: "assistant", content: "Done." }) + sse({}, "stop", charged(cost, more));
+  const said = await chat().say("Look", call(0.001), word(0.002, { is_byok: false })), m = said.turn.models;
+  ok(m.length === 1 && m[0].cost_usd === 0.003 && m[0].est_usd === undefined && m[0].from === "openrouter", "what OpenRouter says it charged is the turn's cost, though it doesn't say whose key it was", m);
+  const own = await chat().say("Look", word(0.001, { is_byok: true, cost_details: { upstream_inference_cost: 0.02 } }));
+  ok(own.turn.models[0].cost_usd === 0.021, "…on a provider's key of the person's own: that provider's part too", own.turn.models);
+  const free = await chat().say("Look", word(0));
+  ok(free.turn.models[0].cost_usd === 0, "…nothing charged: 0, never an estimate", free.turn.models);
+  const c = chat(), none = await c.say("Look", call(0.001), word());
+  // (2 times 600 new at $0.10, 400 from the cache (no price of its own: as new) and 100 out at $0.40 a million)
+  ok(none.turn.models[0].cost_usd === undefined && none.turn.models[0].est_usd === 0.00028 && none.turn.models[0].prices === today, "one request it says nothing of: the whole turn an estimate, with the day of the prices, never half a sum", none.turn.models);
+  ok(c.t.openModel.price?.in === 0.1 && c.t.openModel.price.out === 0.4, "…by the list its picker shows, read for a model chosen before it was kept", c.t.openModel.price);
+  ok(!/sk-or|Look/.test(JSON.stringify([none.turn.models, kept.get("sb-open-model-prices-v1")])) && JSON.parse(kept.get("sb-open-model-prices-v1")).of["maker/thinks"][0] === 0.1, "no key and no words in what's kept of it");
+}
 srv.close();
 console.log(fails ? `${fails} of ${n} failed` : `ok: what an open model is told, ${n} checks`);
 process.exit(fails ? 1 : 0);
