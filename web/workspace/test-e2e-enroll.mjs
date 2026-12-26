@@ -132,8 +132,9 @@ try {
   ok((await nAns).code === undefined, "N: checked the draft, answered the PoP and countersigned (phase 5)", await nAns);
   const ed = await eDone;
   ok(typeof ed.ok?.device === "string", "E: the add is on the chain", ed);
-  const fin = await PN.ev(`code(async () => { window.nkeys = await req.finish(fast); return { id: nkeys.device.id, epoch: !!(await nkeys.epochKeys(0)) }; })`);
+  const fin = await PN.ev(`code(async () => { window.nkeys = await req.finish(fast); const again = await K.DeviceKeys.load(await idOf("A"), transport("A")); return { id: nkeys.device.id, epoch: !!(await nkeys.epochKeys(0)), code: [nkeys, again].map((k) => [k.recoverySaved, k.recoveryUnconfirmed]) }; })`);
   ok(fin.ok?.epoch === true && fin.ok?.id === ed.ok?.device, "N: became the device and opens the current epoch", fin);
+  ok(J(fin.ok?.code) === "[[false,false],[false,false]]", "…whether the account's recovery code was ever saved isn't known to it, now nor when it is loaded again: never taken for saved", fin);
   const ch = await chainOf("A");
   ok(ch.entries?.length === 2 && JSON.parse(ch.entries[1]).body.op === "add", "the chain: genesis, then the add", ch.entries?.length);
   const reload = await PN.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); return k?.device.id; })`);

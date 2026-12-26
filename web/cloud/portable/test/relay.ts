@@ -147,7 +147,8 @@ console.warn = (...a: unknown[]) => void warned.push(a.join(" "));
 }
 
 // ---- on: what the page is told, and tokens
-s = await start({ accounts: "*" });
+// (all of this file comes from one address: more sockets a minute than one may open)
+s = await start({ accounts: "*", limits: { HOST_RELAY_PREAUTH: [1000, 60] } });
 {
   const m = await me(annC);
   ok(m.body.relay === "self" && /^application\/json/.test(m.type ?? "") && m.cache === "no-store", "on: GET /api/share/me says relay \"self\", as JSON, not to be stored", m);
@@ -269,19 +270,38 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   {
     const slowest = HOST_RELAY_LIMITS.slowestBytesPerS;
     HOST_RELAY_LIMITS.stalledMs = 400; HOST_RELAY_LIMITS.slowestBytesPerS = 100_000;
-    const says = async (answers: boolean) => {
-      const c = await slowLine(port, `/relay/v1/connect?host=${idOf(K.pub)}`, JSON.stringify({ t: "connect", reads: 1 }), { rate: MiB / 4, host, headers: { origin, cookie: annC } });
-      if (answers) c.onText = (t: string) => { if (t.startsWith('{"t":"mark"')) c.say(t); };
-      const a = await accept(K, (await H.c.json()).pipe), n = send(a, 8 * MiB);
-      await Bun.sleep(300); a.ws.close(4001, "done");
-      // (its first mark is due after 0.4 s, and 3 s for the 300 kB before it)
-      await Bun.sleep(answers ? 3400 : 6000); c.rate = 64 * MiB;
-      await until(() => c.gone, 15_000);
-      return { n, bytes: c.bytes, code: c.code };
+    // (`reader`: the side that reads slowly, the client or the host's)
+    const says = async (reader: "client" | "host", answers: boolean) => {
+      const opts = { rate: MiB / 4, host };
+      let c: Awaited<ReturnType<typeof slowLine>>, a: Sock;
+      if (reader === "client") {
+        c = await slowLine(port, `/relay/v1/connect?host=${idOf(K.pub)}`, JSON.stringify({ t: "connect", reads: 1 }), { ...opts, headers: { origin, cookie: annC } });
+        a = await accept(K, (await H.c.json()).pipe);
+      } else {
+        a = await client(idOf(K.pub), { cookie: annC });
+        const pipe = (await H.c.json()).pipe;
+        c = await slowLine(port, `/relay/v1/accept?pipe=${pipe}&host=${idOf(K.pub)}`, JSON.stringify({ t: "accept", id: idOf(K.pub), sig: K.sign(acceptText(wsOrigin, pipe)), reads: 1 }), opts);
+      }
+      await Bun.sleep(100);
+      return { answers, a, c };
     };
-    const yes = await says(true), no = await says(false);
+    const run = async ({ answers, a, c }: Awaited<ReturnType<typeof says>>) => {
+      let marks = 0;
+      c.onText = (t: string) => { if (t.startsWith('{"t":"mark"')) { marks++; if (answers) c.say(t); } };
+      // (much more than this machine's own buffers take, 7 MB and more: with 1 MiB or less left here it's an ordinary close)
+      const n = send(a, 14 * MiB);
+      await Bun.sleep(300); a.ws.close(4001, "done"); const early = marks;
+      // (its first mark is due after 0.4 s, and 3 s for the 300 kB before it)
+      await Bun.sleep(7000); c.rate = 64 * MiB;
+      await until(() => c.gone, 15_000);
+      return { n, bytes: c.bytes, code: c.code, early, marks };
+    };
+    const [yes, no, hostYes, hostNo] = await Promise.all([await says("client", true), await says("client", false), await says("host", true), await says("host", false)].map(run));
     ok(yes.bytes === yes.n && yes.code === 4001, "a sender closes while much waits for a very slow reader that answers its marks: it gets the whole message, then the close", yes);
+    ok(yes.early === 0 && yes.marks > 1, "…asked again about the rest after its first answer", yes);
     ok(no.bytes < no.n && no.code !== 4001, "…and one that doesn't answer them is given up", no);
+    ok(hostYes.bytes === hostYes.n && hostYes.code === 4001, "…the same with the host's side as the slow reader", hostYes);
+    ok(hostNo.bytes < hostNo.n && hostNo.code !== 4001, "…and given up when it doesn't answer", hostNo);
     HOST_RELAY_LIMITS.stalledMs = 1500; HOST_RELAY_LIMITS.slowestBytesPerS = slowest;
   }
   // (clients that read nothing, one after another until the 64 MiB of one host are passed; the first has the most.)
