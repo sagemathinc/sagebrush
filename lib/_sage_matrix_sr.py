@@ -25,7 +25,7 @@ checked after each row operation (_SR_MAX_CHARS).
 import math as _math
 from fractions import Fraction as _F
 
-from _sage_matrix import (Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
+from _sage_matrix import (Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
                           _one_ring, _loose_matrix)
 
 # the most rows or columns of a workspace the symbolic paths admit (the
@@ -392,6 +392,7 @@ def right_kernel(a):
         [   1 -1/x]
     """
     m, n = a.nrows(), a.ncols()
+    from _sage_free_module import FreeModule_
     _fractions(a, "the kernel")
     SR = _sa().SR
     if n == 0:
@@ -548,6 +549,7 @@ def left_kernel(a):
     """{v : v a = 0} (kernel() is this, as in Sage)."""
     m, n = a.nrows(), a.ncols()
     if m == 0:
+        from _sage_free_module import FreeModule_
         return FreeModule_(_sa().SR, 0, [])
     _shape(m, m)
     return right_kernel(Matrix(_sa().SR, a._raw_columns(), m))

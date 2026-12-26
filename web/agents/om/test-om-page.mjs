@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
+import { plainBox } from "../plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";
@@ -95,7 +96,7 @@ try {
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   /** The page loaded at `query`, its storage as `setup` leaves it (after a first load cleared it). */
@@ -129,7 +130,7 @@ try {
 
   // ---- the next UI: choose an open model from the header's popover
   await open("&ui=next", SETUP);
-  ok("OM-offer", await ev(`(document.getElementById('who').click(), !document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use'))`), "the header's popover offers an open model in this browser");
+  ok("OM-offer", await ev(`(document.getElementById('who').click(), true)`) && await until(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use')`), "the header's popover offers an open model in this browser");
   await ev(`(document.querySelector('#who-info .om-who-use').click(), true)`);
   await until(`!!document.querySelector('.om-dlg .om-item')`);
   const ids = await ev(`[...document.querySelectorAll('.om-dlg .om-item')].map((d) => d.dataset.id)`);
@@ -247,9 +248,9 @@ try {
   })()`);
   ok("OM-key-carry", carried.shown && carried.filled === "" && !carried.shownAfter && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "an endpoint's kept key shown as kept (never put in the field) for its URL only, and never saved for another", carried);
 
-  // ---- the chat's agent changed by the status's chooser (lp-proto, with a Linux origin given): a line says
+  // ---- the chat's agent changed by the status's chooser (Claude and Codex in the browser offered: a loopback page given a Linux origin): a line says
   //  each change of model, also between two whose names are the same, and none when the same one is chosen again
-  await open("&ui=next", `localStorage.setItem('lp-proto', '1'); localStorage.setItem('lp-linux-origin', 'http://127.0.0.1:1'); localStorage.setItem('sb-open-model-last-tab', 'endpoint');`);
+  await open("&ui=next", `localStorage.setItem('lp-linux-origin', 'http://127.0.0.1:1'); localStorage.setItem('sb-open-model-last-tab', 'endpoint');`);
   const choose = async (model) => {
     await ev(`(document.getElementById('who').click(), true)`);
     await until(`!!document.querySelector('.om-open-opt')`);

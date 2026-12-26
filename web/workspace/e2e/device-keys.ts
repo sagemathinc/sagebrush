@@ -41,12 +41,19 @@ export const GENESIS_RECHECK_MS = 1500;
 const API = "/api/sync/v1/e2e";
 
 /** How the module reaches the sync server: same-origin requests with the session cookie (tests can give another). */
-export type Transport = (method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
+export type Transport = (method: "GET" | "POST" | "PUT", path: string, body?: unknown, limitMs?: number) => Promise<{ status: number; json: Record<string, unknown> }>;
+/** How long one read of a key (the wrapper, a keyring) may take, its body with it: then it is given up, its request ended, and
+ * whoever waits for it hears so.  All who ask for keys meanwhile wait for the same read. */
+export const KEY_READ = { ms: 20_000 };
 /** (a string body is JSON text sent exactly as given: the only raw-bytes path, used by enrollment's stored request,
- * re-sent byte for byte; every other caller passes an object) */
-export const sameOrigin: Transport = async (method, path, body) => {
-  const r = await fetch(path, { method, credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
-  return { status: r.status, json: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, unknown> };
+ * re-sent byte for byte; every other caller passes an object.  `limitMs`: the request ended after that, a rejection) */
+export const sameOrigin: Transport = async (method, path, body, limitMs) => {
+  const signal = limitMs === undefined ? undefined : AbortSignal.timeout(limitMs);
+  const r = await fetch(path, { method, ...(signal ? { signal } : {}), credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+  const json = (await r.json().catch(() => ({}))) ?? {};
+  // (a body cut short is no answer without one)
+  signal?.throwIfAborted();
+  return { status: r.status, json: json as Record<string, unknown> };
 };
 
 /** A refusal of this module's, by code (the E2E core's codes, and its own: forked, no_device, no_chain, server). */
@@ -202,6 +209,7 @@ export class DeviceKeys implements OpKeys {
   #current: { n: number; S: Uint8Array } | null = null;
   #derived = new Map<number, EpochKeys>();
   #seen = new Set<string>();
+  #opening: Promise<boolean> | null = null;
   #ended: "forked" | "no_device" | null = null;
   /** when each entry was stored, by the server's word */
   #times: (number | null)[] = [];
@@ -795,41 +803,66 @@ export class DeviceKeys implements OpKeys {
     return keys;
   }
 
+  /** Whether epoch n's keys were refused: what the server gave for them doesn't verify (epochKeys answered null, and asking
+   * again won't help).  Those that couldn't be read just now aren't. */
+  refused(n: number): boolean { return this.#refused.has(n); }
+  readonly #refused = new Set<number>();
+
   private async secret(n: number): Promise<Uint8Array | null> {
-    const E = e2eCore();
-    const cur = this.state.epoch.n;
-    if (n > cur) return null;
-    if (this.#current?.n !== cur) {
-      const r = await this.t("GET", `${API}/wrapper?kind=device&id=${encodeURIComponent(this.rec.id)}`);
-      if (r.status !== 200 || typeof r.json.wrapper !== "string") return null;
-      const me = { kind: "device", id: this.rec.id, recipient: { publicRaw: this.rec.kemRaw, privateKey: this.rec.kem.privateKey } as Kem };
-      const got = await E.openWrapper({ hpke, state: this.state, ctx: this.ctx, bytes: new TextEncoder().encode(r.json.wrapper), me, seen: (id: string) => this.#seen.has(id) });
-      this.#seen.add(got.id);
-      if (got.n !== cur) return null;
-      this.#current = { n: cur, S: got.S };
-    }
-    if (n === cur) return this.#current!.S;
+    if (n > this.state.epoch.n) return null;
+    // (again if the chain moved on to a next epoch while a wrapper was fetched)
+    while (this.#current?.n !== this.state.epoch.n) if (!(await this.#open())) return null;
+    // (the current epoch, its secret and its keyring's hash, all read here with no wait between: a removal meanwhile
+    //  overwrites the old secret, and the walk below goes on from its own copy)
+    const E = e2eCore(), { epoch, epochs } = this.state, cur = epoch.n, now = this.#current!.S;
+    if (n === cur) return now;
+    const own = now.slice();
     // (an older epoch: back along the chained keyrings from the current one, each checked against the chain)
-    const commits = new Map(this.state.epochs.map((e: { n: number; commit: string }) => [e.n, e.commit]));
+    const commits = new Map(epochs.map((e: { n: number; commit: string }) => [e.n, e.commit]));
     try {
       // (walkBack's JSDoc types its callbacks loosely)
       const walkBack = E.walkBack as unknown as (a: Record<string, unknown>) => Promise<Uint8Array>;
       const S = await walkBack({
-        S: this.#current!.S, n: cur, expect: this.state.epoch.keyring?.hash, to: n, account: this.account,
+        S: own, n: cur, expect: epoch.keyring?.hash, to: n, account: this.account,
         row: async (k: number) => {
-          const r = await this.t("GET", `${API}/keyring/${k}`);
+          const r = await this.t("GET", `${API}/keyring/${k}`, undefined, KEY_READ.ms);
           if (r.status !== 200) throw new DeviceKeysError("server", "a keyring couldn't be read");
           // (exactly the row's metadata and its bytes: the server's answer also carries the bytes as `keyring`, and
           //  the core refuses a row with any other key)
           const j = r.json as Record<string, unknown>;
-          return { epoch: j.epoch, generation: j.generation, suite: j.suite, prev: j.prev, prev_ring: j.prev_ring, bytes: unb64(String(j.keyring)) };
+          if (typeof j?.keyring !== "string") throw new DeviceKeysError("server", "a keyring couldn't be read");
+          return { epoch: j.epoch, generation: j.generation, suite: j.suite, prev: j.prev, prev_ring: j.prev_ring, bytes: unb64(j.keyring) };
         },
         commit: (k: number) => commits.get(k),
       });
+      this.#refused.delete(n);
       return S;
-    } catch {
+    } catch (e) {
+      // (the core's own refusals, by code; anything else, no answer among them, may pass)
+      if (!(e instanceof DeviceKeysError) && typeof (e as { code?: unknown })?.code === "string") this.#refused.add(n);
       return null;
+    } finally {
+      own.fill(0);
     }
+  }
+
+  /** The current epoch's wrapper fetched and opened, once for all who ask meanwhile (two notebooks do, as a page connects): it
+   * opens only once, so the second to open it would be refused as a replay. Only this is shared: an older epoch's walk, which
+   * may wait long for a keyring, keeps nobody else waiting. False: it can't be had now, and the next to ask tries again. */
+  #open(): Promise<boolean> {
+    return (this.#opening ??= this.#openWrapper().finally(() => { this.#opening = null; }));
+  }
+  async #openWrapper(): Promise<boolean> {
+    const E = e2eCore(), asked = this.state.epoch.n;
+    const r = await this.t("GET", `${API}/wrapper?kind=device&id=${encodeURIComponent(this.rec.id)}`, undefined, KEY_READ.ms);
+    if (r.status !== 200 || typeof r.json.wrapper !== "string") return false;
+    const me = { kind: "device", id: this.rec.id, recipient: { publicRaw: this.rec.kemRaw, privateKey: this.rec.kem.privateKey } as Kem };
+    const got = await E.openWrapper({ hpke, state: this.state, ctx: this.ctx, bytes: new TextEncoder().encode(r.json.wrapper), me, seen: (id: string) => this.#seen.has(id) });
+    this.#seen.add(got.id);
+    // (never back to an older epoch than a removal here has begun meanwhile)
+    if (!this.#current || this.#current.n < got.n) this.#current = { n: got.n, S: got.S };
+    else got.S.fill(0);
+    return got.n === asked || got.n === this.state.epoch.n;
   }
 }
 

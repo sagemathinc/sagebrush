@@ -7,6 +7,7 @@
 // again runs once, in its order, guidance in the turn it was for; what's taken back in one tab is so in all; and a host from before all this is sent nothing again by
 // itself, and says it can't take a message back.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-frozen.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { connect as dialTcp, createServer } from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -17,6 +18,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { Beats } from "../../host/src/beat.ts";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -75,7 +77,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -176,7 +178,9 @@ try {
   // ---- taken back, and the page loaded again before the host could be told
   const withdrawn = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "chat.receipt" && e.params.reason === "withdrawn").length;
   const count = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
-  const settled = () => until(turns(count()), 20000).then(() => sleep(300));
+  // (counted only once the host runs nothing and has nothing waiting: a message said behind a running turn has its own yet to come)
+  const idle = async () => { for (const t = Date.now(); Date.now() - t < 20000; await sleep(50)) { const c = H.chats.list().find((x) => x.id === A); if (!c.running && !c.queued) return; } throw new Error("timeout: the host still runs something"); };
+  const settled = () => idle().then(() => until(turns(count()), 20000)).then(() => sleep(300));
   const connected = () => until(`!!document.querySelector("#threads .thost .conn.on")`, 60000);
   for (const [ms, lost] of [[200, true], [2500, false]]) {
     const words = `taken back, gone after ${ms}`, before = withdrawn(), n = count(), how = `${ms} ms after, the frozen line ${lost ? "losing" : "delivering"} what it had`;

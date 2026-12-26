@@ -2,6 +2,7 @@
 sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
+import sage_all as _sa
 from sage_all import (GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Fraction, _Polynomial, _QQ, _Expr, _c_long, _integral_real, _math, _poly_like, _q, _real_kind, _symbolic, binomial, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x, xgcd)
 
 def is_pseudoprime(n):
@@ -13,6 +14,128 @@ def is_pseudoprime(n):
         (True, False)
     """
     return is_prime(ZZ(n), proof=False)
+
+def _square_root_by_terms(f):
+    """(True, a root) or (False, None) for f != 0 in several variables over a field.
+
+    With g the root, f - (the first terms of g)^2 has twice the product of g's
+    leading term and its next one as leading term, in the lexicographic order.
+    In characteristic 2 a square has only squares of monomials.
+
+    EXAMPLES::
+
+        sage: from _sage_nt_more import _square_root_by_terms
+        sage: K.<i> = QuadraticField(-1); R.<s,t> = K[]
+        sage: _square_root_by_terms(-(s + i*t + 2)^2), _square_root_by_terms(s^2 + t)
+        ((True, i*s - t + 2*i), (False, None))
+        sage: k.<b> = GF(8); S.<s,t> = k[]; _square_root_by_terms(b*s^2 + t^4)
+        (True, (b^2 + b)*s + t^2)
+    """
+    no = False, None
+    R, B, d = f.parent(), f.base_ring(), f.dict()
+    n = R.ngens()
+    if B.characteristic() == 2:
+        if any(a % 2 for e in d for a in e):
+            return no
+        return True, R({tuple(a // 2 for a in e): c.sqrt() for e, c in d.items()})
+    top = max(d)
+    half = [max(e[i] for e in d) for i in range(n)]
+    if any(a % 2 for a in half) or any(a % 2 for a in top) or any(a % 2 for a in min(d)):
+        return no
+    half = [a // 2 for a in half]
+    # (a value of a square is a square: most others are found out here, at once)
+    for k in range(1, 6):
+        v = B(0)
+        for e, c in d.items():
+            for i, a in enumerate(e):
+                c = c * B(k ** (i + 1) + i) ** a
+            v = v + c
+        if not v.is_square():
+            return no
+    ok, u = _sa.is_square(d[top], True)
+    if not ok:
+        return no
+    first = tuple(a // 2 for a in top)
+    g, rest, two = {first: u}, dict(d), u + u
+    del rest[top]
+    while rest:
+        e = max(rest)
+        t = tuple(a - b for a, b in zip(e, first))
+        if any(a < 0 or a > h for a, h in zip(t, half)):
+            return no
+        c = rest[e] / two
+        for w, z in [(w, z + z) for w, z in g.items()] + [(t, c)]:
+            w = tuple(a + b for a, b in zip(w, t))
+            v = rest.get(w, 0) - c * z
+            if v:
+                rest[w] = v
+            else:
+                rest.pop(w, None)
+        g[t] = c
+    return True, R(g)
+
+def gaussian_square_root(a, b):
+    """The rational numbers (x, y) with (x + y*I)^2 = a + b*I and x > 0, or x = 0 <= y; None if there are none.
+
+    x^2 + y^2 is the root c of the norm a^2 + b^2, and x^2 - y^2 = a.
+    """
+    from sage_all import is_square
+    ok, c = is_square(a*a + b*b, root=True)
+    if not ok:
+        return None
+    (ok, x), (ko, y) = is_square((c + a)/2, root=True), is_square((c - a)/2, root=True)
+    return (x, -y if b < 0 else y) if ok and ko else None
+
+
+def polynomial_is_square(f, root=False):
+    """Whether the polynomial f is a square in its ring; with root=True also a root, or None.
+
+    Its square-free parts have to have even exponents, and its unit a root in
+    the ring of the coefficients (over ZZ by Gauss's lemma: the parts are
+    primitive). Over an inexact ring only a constant is decided: rounding
+    would decide the others.
+
+    EXAMPLES::
+
+        sage: R.<x> = ZZ[]; is_square(4*(x + 1)^2, root=True), is_square(2*x^2), is_square(R(4), root=True)[1].parent() is R
+        ((True, 2*x + 2), False, True)
+        sage: S.<s,t> = GF(7)[]; is_square(2*(s + t)^4), is_square(3*s^2)
+        (True, False)
+        sage: is_square(CC['x'](-4), root=True)
+        (True, 2.00000000000000*I)
+        sage: is_square(RR['x'].gen()^2)
+        Traceback (most recent call last):
+        ...
+        TypeError: whether x^2 is a square in Univariate Polynomial Ring in x over Real Field with 53 bits of precision is not available in sagebrush
+    """
+    R = f.parent()
+    B = R.base_ring()
+    if not f:
+        ok, r = True, f
+    elif f.is_constant():
+        ok, r = _sa.is_square(_sa._own_constant(f), True)
+        r = R(r) if ok else None
+    elif type(f).__name__ == "PolynomialInexact" or not B.is_exact() or not (B is ZZ or B.is_field()):
+        raise TypeError("whether %s is a square in %s is not available in sagebrush" % (f, R))
+    else:
+        low = 0
+        if type(f).__name__ != "MPolynomial":
+            # (x^low apart: the decomposition of a high power of x is slow)
+            c = f.list()
+            low = next(i for i, a in enumerate(c) if a)
+            f = R(c[low:])
+        elif not (B is ZZ or B is QQ or B.characteristic() and B.degree() == 1):
+            ok, r = _square_root_by_terms(f)
+            return (ok, r) if root else ok
+        parts = f.squarefree_decomposition() if low % 2 == 0 else ()
+        ok, r = low % 2 == 0 and all(m % 2 == 0 for _, m in parts), None
+        if ok:
+            ok, r = polynomial_is_square(R(parts.unit()), True)
+        if ok and root:
+            r = r * prod(g**(m // 2) for g, m in parts)
+            if low:
+                r = R([0] * (low // 2) + r.list())
+    return (ok, r) if root else ok
 
 def next_probable_prime(n):
     """Least probable prime strictly greater than n.
@@ -43,6 +166,8 @@ def carmichael_lambda(n):
         sage: carmichael_lambda(16), carmichael_lambda(45)
         (4, 12)
     """
+    if type(n).__name__ == "FractionFieldElement":
+        raise TypeError("unable to convert %s to an integer" % (n,))
     n = ZZ(n)
     if n <= 0:
         raise ValueError("Input n must be a positive integer.")
@@ -66,6 +191,8 @@ def squarefree_part(x):
         x = ZZ(x)
     if isinstance(x, _Polynomial) and x.base_ring() is QQ:
         return prod(f for f, e in x.squarefree_decomposition() if e % 2)
+    if type(x).__name__ in _RESIDUES:
+        return residue_factor(x).unit()
     return x.squarefree_part()
 
 def radical(n, *args, **kwds):
@@ -76,6 +203,11 @@ def radical(n, *args, **kwds):
         sage: radical(-72), radical(1)
         (6, 1)
     """
+    if type(n).__name__ in _RESIDUES:
+        if n or not n.parent().is_field():
+            residue_factor(n)
+            return Integer(1)
+        return n
     if not n:
         return Integer(0) if isinstance(n, int) else n
     if _real_kind(n):
@@ -1405,3 +1537,291 @@ class QuadraticForm:
                     raise TypeError("no canonical coercion from %s to %s" % (parent(a), self._ring))
         v = [self._ring(a) for a in v]
         return sum(c*v[i]*v[j] for (i, j), c in self._coeffs.items())
+
+
+def _sigma_reciprocal(m, k):
+    """The sum of d^(-k) over the divisors d of m, m and k > 0: sigma_k(m)/m^k.
+    The fraction is reduced by m's primes alone (a gcd of two numbers of a
+    million digits is slow), and its size is admitted first."""
+    import _capacity
+    bits = 2 * k * m.bit_length()
+    # (a small share: 16 MB of 4 GB is some seconds of arithmetic)
+    limit = _capacity.heap_figure() // 256
+    if bits // 8 > limit:
+        import _memguard
+        raise _memguard.memory_guard("sigma(%d, -%d)" % (m, k), bits // 8, limit, "one number")
+    num, dens = 1, []
+    for p, e in factor(m):
+        q = int(p) ** k
+        t = q ** e
+        num *= t + (t - 1) // (q - 1) if q > 1 else e + 1
+        dens.append((int(p), k * e))
+    den = 1
+    for p, e in dens:
+        v = 0
+        while v < e and num % p == 0:
+            num //= p
+            v += 1
+        den *= p ** (e - v)
+    return Rational._from_coprime_ints(num, den)
+
+
+# ------------------------------------------------------------------ residues
+# gcd, lcm, xgcd, valuation and the functions of an integer's factorization
+# at an element of GF(q) or Z/nZ.  Such an element belongs to its own ring: a
+# nonzero one of a field is a unit, and one of Z/nZ generates the ideal of
+# gcd(lift, n).  It is never the integer that represents it (gcd(10,
+# Mod(10, 49)) was 10, lcm(GF(7)(3), 11) was 33).
+
+def _residue_meet(a, b):
+    """(R, a, b) with a and b in the ring R where their parents meet, R None
+    when Sage has no common parent."""
+    from _sage_ffmat import _mod_ring, _scalar_parent, _vector_pushout
+    A, B = _scalar_parent(a), _scalar_parent(b)
+    sr = _sa.SR
+    if A is sr or B is sr:
+        raise TypeError("positive characteristic not allowed in symbolic computations")
+    polys = [isinstance(x, _Polynomial) or type(x).__name__ == "Polynomial_ff" for x in (a, b)]
+    if A is None or B is None:
+        return None, a, b
+    try:
+        R = _vector_pushout(A.base_ring() if polys[0] else A, B.base_ring() if polys[1] else B)
+    except NotImplementedError:
+        R = None
+    if R is None or not _mod_ring(R):
+        return None, a, b
+    if polys[0] and polys[1] and A.variable_name() != B.variable_name():
+        return None, a, b
+    if any(polys):
+        R = _sa.PolynomialRing(R, (A if polys[0] else B).variable_name())
+    return R, R(a), R(b)
+
+
+def _no_common_parent(a, b):
+    from _sage_ffmat import _scalar_parent
+    A, B = [_scalar_parent(x) or type(x) for x in (a, b)]
+    return TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (A, B))
+
+
+def residue_universe(args):
+    """The elements of a list with residues among them in their common ring,
+    as in Sage's sequences.
+
+    EXAMPLES::
+
+        sage: lcm([Mod(5, 6), 1/2])
+        Traceback (most recent call last):
+        ...
+        TypeError: no common canonical parent for objects with parents: 'Ring of integers modulo 6' and 'Rational Field'
+    """
+    r = next(x for x in args if type(x).__name__ in _RESIDUES)
+    for a in args:
+        R, _, a1 = _residue_meet(r, a)
+        if R is None:
+            raise _no_common_parent(r, a)
+        r = a1
+    R = _sa.parent(r)
+    return tuple(R(a) for a in args)
+
+
+def residue_gcd(a, b):
+    """gcd(a, b) when a or b is an element of GF(q) or Z/nZ: in the ring
+    where the two meet, the generator dividing n of the ideal (a, b) (1 in a
+    field, 0 for two zeros).
+
+    EXAMPLES::
+
+        sage: gcd(10, Mod(10, 49)), gcd(GF(7)(3), 12), gcd(GF(7)(0), 0)
+        (1, 1, 0)
+        sage: gcd(Mod(8, 12), Mod(2, 12)), gcd(Mod(8, 12), 0), gcd(Mod(8, 12), 0).parent()
+        (2, 4, Ring of integers modulo 12)
+        sage: gcd(GF(7)(3), 1/2)
+        Traceback (most recent call last):
+        ...
+        TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+    """
+    R, x, y = _residue_meet(a, b)
+    if R is None:
+        raise _no_common_parent(a, b)
+    if hasattr(x, "gcd"):
+        try:
+            return x.gcd(y)
+        except ZeroDivisionError:
+            # (Sage has 1 for x + 1 and 2 modulo 6, but 3*x + 1, no unit, divides both: (3*x + 1)*2 = 2 and
+            # (3*x + 1)*(4*x + 1) = x + 1)
+            raise NotImplementedError("the gcd of polynomials over %r is available only where the leading coefficients are units" % (R.base_ring(),)) from None
+    if R.is_field():
+        return R(1 if x or y else 0)
+    return R(_math.gcd(x.lift(), y.lift(), R._n))
+
+
+def residue_lcm(a, b):
+    """lcm(a, b) when a or b is an element of GF(q) or Z/nZ: 1, or 0 when
+    either is 0, in a field; in Z/nZ that of the representatives, an integer,
+    as in Sage.
+
+    EXAMPLES::
+
+        sage: lcm(GF(7)(3), 11), lcm(GF(7)(3), 11).parent(), lcm(GF(7)(3), 7)
+        (1, Finite Field of size 7, 0)
+        sage: lcm(Mod(8, 12), Mod(9, 12)), lcm(Mod(8, 12), Mod(9, 12)).parent()
+        (72, Integer Ring)
+        sage: lcm(1/2, GF(7)(3))
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to find lcm of 1/2 and 3
+    """
+    ZZ = _sa.ZZ
+    try:
+        # (Z/nZ's own elements have no lcm in Sage, which then takes the
+        # integers that represent the two; a polynomial over the field Z/pZ
+        # keeps its own)
+        alone = _in_z_mod_n(a) and not (_sa._poly_like(b) and a.parent().is_field())
+        R, x, y = (None, a, b) if alone else _residue_meet(a, b)
+    except TypeError:
+        R = None
+    if R is not None:
+        if hasattr(x, "lcm"):
+            return x.lcm(y)
+        if R.is_field() and not _in_z_mod_n(x):
+            return R(1 if x and y else 0)
+        a, b = x, y
+    try:
+        if any(x is None or type(x) is _Fraction or type(x).__name__ in ("FractionFieldElement", "MFraction") for x in (a, b)):
+            raise TypeError
+        x, y = ZZ(a), ZZ(b)
+    except TypeError:
+        raise TypeError("unable to find lcm of %s and %s" % (a, repr(b) if isinstance(b, str) else b)) from None
+    return Integer(_math.lcm(x, y))
+
+
+def residue_lcm_list(args):
+    """lcm of a list with residues among its elements: in their common ring;
+    when that is Z/nZ, whose elements have no lcm in Sage, the integers' that
+    represent the elements, all at once.  (Two at a time, the lcm so far,
+    an integer, was reduced modulo n again: 14 for 3, 4, 7 modulo 10.)
+
+    EXAMPLES::
+
+        sage: lcm([12, GF(7)(3), 11])
+        1
+        sage: lcm([Mod(3, 10), Mod(4, 10), Mod(7, 10)]), lcm([13, Mod(4, 12), Mod(6, 12)])  # sagebrush only
+        (84, 156)
+    """
+    u = residue_universe(args)
+    if _in_z_mod_n(u[0]):
+        return Integer(_math.lcm(*(_sa.ZZ(a) for a in args)))
+    r = u[0]
+    for a in u[1:]:
+        r = lcm(r, a)
+    return r
+
+
+def residue_xgcd(a, b):
+    """xgcd(a, b) when a or b is an element of GF(q): (1, 1/a, 0), (1, 0,
+    1/b) for a = 0, or zeros, in the field where the two meet.
+
+    EXAMPLES::
+
+        sage: xgcd(GF(7)(3), 12), xgcd(7, GF(7)(3)), xgcd(GF(7)(0), 0)
+        ((1, 5, 0), (1, 0, 5), (0, 0, 0))
+    """
+    if _in_z_mod_n(a) and not a.parent().is_field():
+        raise AttributeError("%r object has no attribute 'xgcd'" % type(a).__name__)
+    R, x, y = _residue_meet(a, b)
+    if R is None:
+        raise _no_common_parent(a, b)
+    if hasattr(x, "xgcd"):
+        return x.xgcd(y)
+    if not R.is_field():
+        raise AttributeError("%r object has no attribute 'xgcd'" % type(x).__name__)
+    if x:
+        return R(1), 1 / x, R(0)
+    return (R(1), R(0), 1 / y) if y else (R(0), R(0), R(0))
+
+
+def residue_valuation(n, p):
+    """valuation(n, p) for n in GF(q) or Z/nZ: the largest k with n in the
+    ideal of p^k (+Infinity when n is in all of them).  That is Sage's answer
+    but where p^k is 0 in Z/nZ and p isn't: 6 is in (6) and not in (6)^2 = (0)
+    modulo 12, where Sage has +Infinity.  A unit p has no valuation.
+
+    EXAMPLES::
+
+        sage: valuation(Mod(2, 12), 2), valuation(Mod(8, 12), 4), valuation(Mod(5, 6), 2)
+        (1, +Infinity, 0)
+        sage: valuation(GF(7)(3), 3)
+        Traceback (most recent call last):
+        ...
+        ValueError: Valuation with respect to a unit is not defined.
+    """
+    if _sa._other_ring(p) or isinstance(p, _Polynomial):
+        raise TypeError("unable to convert %s to an integer" % (p,))
+    if _real_kind(p):
+        # (Sage's answers are those for both in ZZ)
+        return valuation(_sa.ZZ(n), p)
+    R = n.parent()
+    if type(n).__name__ == "FiniteFieldElement":
+        # (the integer that an element of the prime field stands for; a generator is Sage's TypeError)
+        n, p = _prime_field_integer(n), _prime_field_integer(p)
+        return valuation(n, p) if n else _sa.oo
+    if type(p).__name__ in _RESIDUES and p.parent() != R:
+        # (an element of another ring is known modulo the common one: the ideal it generates there, that of
+        # its gcd with both moduli, whichever representative is taken: 4 mod 6 is 2 at 2 mod 12)
+        p = _math.gcd(_prime_field_integer(p), int(p.parent().characteristic()), R._n)
+    if type(p).__name__ not in _RESIDUES:
+        p = _sa.ZZ(p)
+    p = R(p)
+    if p.is_unit():
+        raise ValueError("Valuation with respect to a unit is not defined.")
+    if not n:
+        return _sa.oo
+    if not p:
+        return 0
+    # (only Z/nZ is left: n is in the ideal of q when gcd(q, N) divides it)
+    N, n, p = R._n, n.lift(), p.lift()
+    k, g = 0, _math.gcd(p, N)
+    while n % g == 0:
+        k, last, g = k + 1, g, _math.gcd(g * p, N)
+        if g == last:
+            return _sa.oo
+    return k
+
+
+_RESIDUES = ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")
+
+
+def _prime_field_integer(x):
+    """The integer that represents x, an element of the prime field of its field or of Z/nZ, or an integer."""
+    if type(x).__name__ != "FiniteFieldElement":
+        return x.lift() if type(x).__name__ in _RESIDUES else _sa.ZZ(x)
+    import _sage_ff
+    v = _sage_ff._ffsub().prime_value(x)
+    if v is None:
+        raise TypeError("unable to coerce %s to an integer" % (x,))
+    return _sa.ZZ(v)
+
+
+def _in_z_mod_n(x):
+    # (GF(7)'s elements are a field's; Mod(3, 7) is one of Z/7Z, whose lcm in Sage is that of the integers)
+    return type(x).__name__ in _RESIDUES[:4] and not x.parent()._is_gf
+
+
+def residue_factor(n):
+    """factor(n) for n in GF(q) or Z/nZ: a unit of a field, no prime.
+
+    EXAMPLES::
+
+        sage: factor(GF(7)(3)), list(factor(GF(7)(3))), prime_divisors(GF(7)(3)), moebius(GF(7)(3))
+        (3, [], [], 1)
+        sage: prime_divisors(Mod(10, 49))
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to factor 10
+    """
+    if type(n).__name__ != "FiniteFieldElement" and not n.parent()._is_gf:
+        # (an element of Zmod(7) isn't factored, one of GF(7) is a unit)
+        raise TypeError("unable to factor %s" % n)
+    if not n:
+        raise ArithmeticError("factorization of 0 is not defined")
+    return _sa.Factorization([], n)

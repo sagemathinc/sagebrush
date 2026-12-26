@@ -5,6 +5,7 @@
 // and thinking level, ask_person and its answer, catching up after missed notifications (nothing twice, nothing out of
 // order), a message sent again with its own id, and removing a conversation.
 //   bun web/workspace/hostlink/test-host-chats.mjs
+import "../../own-home.mjs";
 import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
@@ -86,6 +87,40 @@ try {
   await C.send(id, "slow stop me");
   ok(await until(() => turns(t).at(-1)?.state === "running", 5000), "another slow turn runs");
   ok((await C.interrupt(id)) === null && await until(() => turns(t).at(-1)?.state === "interrupted", 5000), "Stop: the turn ends interrupted", turns(t).at(-1)?.state);
+  {
+    // (as the page sends it: with the turn the person saw. That one's program ends as they press; and a later one goes on)
+    const stops = () => C0.after(0, 1e9).filter((e) => e.method === "chat.stop").map((e) => e.params.turn_id), C0 = H.chats.get(id), gave = () => H.chats.endings.get(id).line("claude", true);
+    await C.send(id, "exits 143");
+    ok(await until(() => turns(t).at(-1)?.state === "failed" || turns(t).at(-1)?.outcome === "error", 5000), "(a turn whose program was ended)", turns(t).at(-1));
+    const dead = turns(t).at(-1).turn_id, before = gave(), cutOff = turns(t).at(-1);
+    ok(await until(() => C.mayGoOn(id, cutOff), 5000) && cutOff.cut?.by === "program" && cutOff.cut.why === "signal" && turns(t).slice(0, -1).every((x) => !C.mayGoOn(id, x)), "a turn cut off says who by, and it, the last, can still be stopped", cutOff.cut);
+    ok((await C.interrupt(id, dead)) === null && stops().at(-1) === dead && before.includes("then go on") && gave().includes("the person stopped your last turn"), "Stop, its turn cut off just before: it counts for that turn", [before, gave(), stops()]);
+    ok(await until(() => cutOff.cut?.by === "person" && !C.mayGoOn(id, cutOff), 3000) && (await C.dontGoOn(id, dead)) === null, "…then it's the person's, and no more to stop; asked again, that's no error", cutOff.cut);
+    await C.send(id, "slow go on");
+    ok(await until(() => turns(t).at(-1)?.state === "running", 5000) && C.turnIn(id) === turns(t).at(-1).turn_id && C.turnIn(id) !== dead, "(a newer turn runs, and the page knows its id)");
+    const n = stops().length;
+    ok(turns(t).filter((x) => x.outcome === "completed").every((x) => !x.cut) && /later turn/.test((await C.dontGoOn(id, turns(t).find((x) => x.outcome === "completed").turn_id)) ?? ""), "an older turn can't be stopped any more: said");
+    ok((await C.interrupt(id, dead)) === null && stops().length === n && await until(() => turns(t).at(-1)?.outcome === "completed", 8000), "a Stop for the old turn doesn't end the newer one", turns(t).at(-1)?.outcome);
+  }
+
+  {
+    // (a host killed in a turn: its log has no end for it, and its list says that nobody ended it. A host from before that says nothing)
+    const c = "a".repeat(16), ev = (seq, event) => ({ seq, t: seq, method: "turn.event", params: { conversation: c, turn_id: "t1", agent: "claude", event } });
+    const events = [ev(1, { type: "turn_started" }), ev(2, { type: "tool_call_started", call: "x", tool: "terminal" })], row = { id: c, title: "k", agent: "claude", created: 1, updated: 7, running: false, last: 2 };
+    let cut = { turn: "t1", by: "nobody" };
+    const page = () => new HostChats({ call: async (m, p) => ({ result: m === "chat.list" ? { chats: [{ ...row, ...(cut ? { cut } : {}) }] } : { events: events.filter((e) => e.seq > p.after), last: row.last } }) });
+    const K = page(); await K.refresh(); const kt = await K.open(c), turn = kt.entries[0];
+    ok(turn.outcome === "error" && turn.cut?.by === "nobody" && turn.tools.x.status === "unknown" && K.mayGoOn(c, turn), "a turn the host was killed in: ended here too, not working for ever, and it can be stopped", turn);
+    cut = null; const O = page(); await O.refresh(); const ot = (await O.open(c)).entries[0];
+    ok(ot.outcome === "error" && !O.mayGoOn(c, ot), "a host that doesn't say who by: ended as well, and nothing is offered", ot);
+    O.notify("chat.event", { event: ev(3, { type: "text_delta", message: "m", revision: 1, text: "on" }) });
+    ok(!ot.outcome && !ot.error && !ot.cut && ot.state === "running", "…if it goes on after all, it runs again", ot);
+    cut = { turn: "t1", by: "person" }; events.push({ seq: 3, t: 3, method: "chat.stop", params: { conversation: c, turn_id: "t1", agent: "claude" } }); row.last = 3;
+    const S = page(); await S.refresh(); const st = (await S.open(c)).entries[0];
+    ok(st.outcome === "error" && st.cut.by === "person" && st.tools.x.status === "unknown" && !S.mayGoOn(c, st), "…and one the person stopped after that, opened afresh: ended, by the person", st);
+    O.notify("chat.list", { chats: [{ ...row, running: true, cut }] });
+    ok(!O.mayGoOn(c, ot), "nothing to stop so while a turn runs");
+  }
 
   // ---- model, thinking level
   ok((await C.set(id, { model: "claude-opus-5-6", effort: "high" })) === null && C.chats.find((c) => c.id === id)?.model === "claude-opus-5-6" && C.chats.find((c) => c.id === id)?.effort === "high", "the conversation's model and thinking level are set, and listed");
@@ -97,7 +132,7 @@ try {
   await C.send(id, "the big one");
 
   // ---- missed notifications: caught up, nothing twice, nothing out of order
-  ok(await until(() => turns(t).at(-1)?.state === "completed", 10_000), "(that turn completes)");
+  ok(await until(() => text(t).includes("stub reply to: the big one") && turns(t).at(-1)?.state === "completed", 10_000), "(that turn completes)");
   const before = t.entries.length;
   deaf = true;
   await C.send(id, "while offline");
@@ -333,6 +368,13 @@ try {
   await Each.recheck();
   ok(!Each.problem(two) && users(Each.thread(two)).length === 1, "a chat that was never read uses up its own looks, not another's", Each.problem(two));
   ok(Each.chats.length === 1, "…nor the list's", Each.chats);
+  // (two looks at the list, the later one answered first: it isn't undone by the earlier one's, with a chat less)
+  const on = [], Late = new HostChats({ call: () => new Promise((r) => on.push(r)) }), older = Late.refresh(), newer = Late.refresh();
+  const lists = [[{ id: conv, title: "One" }], [{ id: conv, title: "One" }, { id: two, title: "Two" }]].map((chats) => ({ result: { chats } }));
+  on[1](lists[1]); await newer; on[0](lists[0]);
+  ok((await older) === null && Late.chats.length === 2, "an older list answered after a newer one: the newer one stays", Late.chats);
+  const third = Late.refresh(); on[2](lists[0]); await third;
+  ok(Late.chats.length === 1, "…and the next one is taken", Late.chats);
   Each.close(conv); silent.add(conv);
   await Each.open(conv); silent.clear();
   await Each.recheck();

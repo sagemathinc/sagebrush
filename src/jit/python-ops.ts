@@ -10,6 +10,7 @@ import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT, NP_F32, N
 import { plain, refuse } from "./infer";
 import { arrayFunction, elementwise, select as masked } from "./arrays";
 import { asked, type Ctx, bail, bitsOf, box, typeOf, unbox, H, INTR } from "./rt";
+import { fast } from "./state";
 
 export type Resolution = { ty: Ty; op?: Op; imm?: unknown };
 export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolution {
@@ -67,6 +68,12 @@ export function copied(value: any, t: Ty): Resolution {
   return t.rank === 1 ? { op: "copy", ty: t, imm: undefined } :
     { ty: t, imm: (_: Ctx, a: NDArray) => a.isC() ? H.copy(a) : Obj.callObj(value, [a]) };
 }
+// fastmath=True: these are faster in the browser, and mostly give the same float or the one beside it. (What they can't
+// answer, they answer with NaN or an infinity, so the boxed call follows as always.)
+const FAST: Record<string, Kernel> = { exp: Math.exp, log: Math.log, sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin,
+  acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan, sinh: Math.sinh, cosh: Math.cosh,
+  tanh: Math.tanh, log2: Math.log2, log10: Math.log10, log1p: Math.log1p, expm1: Math.expm1, cbrt: Math.cbrt };
+const FAST2: Record<string, Kernel> = { atan2: Math.atan2, pow: Math.pow };
 export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
   if (ts[0]?.k === "arr" && (kind === "np.sqrt" || kind === "np.abs") && ts.length === 1) return elementwise(kind.slice(3), ts);
   if (ts[0]?.k === "arr" && kind.startsWith("np.") && ["isnan", "isinf", "isfinite", ...Object.keys(UFUNCS)].includes(kind.slice(3)))
@@ -121,6 +128,8 @@ export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
     call.kernel = fn === "sqrt" ? (single ? x => Math.fround(Math.sqrt(x)) : Math.sqrt) : fn === "abs" ? Math.abs : single ? undefined : NS.unary(UFUNCS[fn]);
     call.normal = true;
   }
+  const quick = (ts.length === 1 ? FAST : ts.length === 2 ? FAST2 : {})[fn];
+  if (fast.on && quick && call.kernel && !single) call.kernel = quick;
   return { ty, imm: call };
 }
 
@@ -245,21 +254,18 @@ export function rounded(value: any, ts: Ty[]): Resolution {
 function generator(c: Ctx, state: any): MT19937 {
   const g = state._g;
   if (!(g instanceof MT19937)) return bail("expected MT19937");
-  H.gen(c, g);
+  H.gen(c, g, state._aug);
   return g;
 }
-/** np.random.seed(n): the module's generator is replaced. */
+/** np.random.seed(n): the module's generator is seeded in place. */
 export function reseed(value: any, ts: Ty[]): Resolution {
   const state = value.$self;
   if (!state || ts.length !== 1 || tyKey(ts[0]) !== "int:py") return refuse("np.random.seed takes one int here");
   return { ty: { k: "none" }, imm: (c: Ctx, n: any) => {
-    const old = state._g;
-    // (one generator to go back to, and none kept of those made and replaced in this call)
-    if (c.seeded?.has(state)) c.gens?.delete(old);
-    else {
-      (c.seeded ??= new Set()).add(state);
-      (c.undo ??= []).push(() => { state._g = old; });
-    }
+    const bits = state._bit_generator, seq = bits._seq;
+    generator(c, state);
+    // (a seeded bit generator forgets the SeedSequence it was made from)
+    if (seq !== null) (c.undo ??= []).push(() => { bits._seq = seq; });
     return Obj.callObj(value, [box(PY_INT, n)]);
   } };
 }

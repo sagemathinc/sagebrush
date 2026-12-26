@@ -57,6 +57,7 @@
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { purgeHostRelay } from "../hostrelay/server.ts";
+import { purgeHostDrives, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
@@ -309,7 +310,7 @@ interface Who { id: string; session: string }
 const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?2 AND s.account_id = ?1 AND s.expires > ?3 AND a.deleting IS NULL)";
 const live = (db: D1, who: Who) => guard(db, LIVE, who.id, who.session, now());
 /** Whether `who`'s session is still live, outside any transaction: what a failed guarded write is answered by. */
-const isLive = async (db: D1, who: Who) => (await db.prepare(`SELECT ${LIVE} AS x`).bind(who.id, who.session, now()).first<{ x: number }>())?.x === 1;
+export const isLive = async (db: D1, who: Who) => (await db.prepare(`SELECT ${LIVE} AS x`).bind(who.id, who.session, now()).first<{ x: number }>())?.x === 1;
 
 // ---- sessions
 
@@ -1815,6 +1816,10 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   await purgeRemotes(env, account);
   // (the account's relay tokens and metering, web/cloud/hostrelay; skipped where 0023 isn't applied yet)
   await purgeHostRelay(env, account);
+  // (an account deletion's only, as its cloud volumes: the copies of its hosts' folders, web/cloud/hostdrive, cut off from
+  //  the account now, and removed now or by the daily job; skipped where 0025 isn't applied yet. Someone who deletes what
+  //  they shared keeps them)
+  if (admin) await purgeHostDrives(env as HostDriveEnv, account);
   const counts = await db.prepare(`SELECT (SELECT COUNT(*) FROM collections WHERE owner = ?1) AS c, (SELECT COALESCE(SUM(size), 0) FROM holdings WHERE account_id = ?1) + (SELECT COALESCE(SUM(manifest_bytes), 0) FROM versions WHERE owner = ?1) AS b`).bind(account).first<{ c: number; b: number }>();
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?1, 1, ?2, ?3, ?4)").bind(await prefixOf(account), account, rid, t),

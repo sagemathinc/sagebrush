@@ -5,7 +5,7 @@ file, or the first call of a built-in only objects have (properties, methods, is
 
 What a class file uses that Sagebrush doesn't do yet is refused when the class loads, with a clear error, never
 ignored: superclasses (handle classes and inheritance), events, enumerations, property validation, Dependent and
-Abstract members, and property get and set methods.
+Abstract members, property get and set methods, and overloaded indexing (subsref, subsasgn, subsindex).
 """
 
 import os as _os
@@ -96,16 +96,35 @@ def define(meta, methods, defaults):
         if mname == name:
             cd.ctor_fn = fn
             continue
+        if mname in _INDEXING:
+            _refuse(name, "overloaded indexing (the method %s)" % mname)
         cd.methods[mname] = (fn, attrs, _true(attrs, "Static"))
     sig_attrs = {s["name"]: s["attrs"] for s in meta["sigs"]}
     for s in meta["sigs"]:
         if _true(s["attrs"], "Abstract"):
             _refuse(name, "Abstract methods")
+        if s["name"] in _INDEXING:
+            _refuse(name, "overloaded indexing (the method %s)" % s["name"])
     _PENDING.append((cd, sig_attrs))
     return cd
 
 
 _PENDING = []
+# (methods that would change what obj(k), obj{k}, obj.name and x(obj) mean)
+_INDEXING = ("subsref", "subsasgn", "subsindex")
+
+
+def overload(name, vals, ctx):
+    """the method name (horzcat, ctranspose, disp, ...) of the class of the first object among vals, or None; a private
+    one only in the class's own methods (ctx), as when it is called by name"""
+    for v in vals:
+        if type(v) is Obj or type(v) is ObjArr:
+            m = v.cls.methods.get(name)
+            if m is None or m[2]:
+                return None
+            _check_method(v.cls, name, m[1], ctx)
+            return m[0]
+    return None
 
 
 def load(name, path, body, function_file):
@@ -132,6 +151,8 @@ def load(name, path, body, function_file):
             if fn is None:
                 continue
             attrs = sig_attrs.get(mname, {})
+            if mname in _INDEXING:
+                _refuse(name, "overloaded indexing (the method %s)" % mname)
             if mname not in cd.methods:
                 cd.methods[mname] = (fn, attrs, _true(attrs, "Static"))
                 cd.folder_methods.add(mname)
@@ -277,22 +298,25 @@ def static(cd, name, call, ctx=None):
                "MATLAB:subscripting:classHasNoPropertyOrMethod")
 
 
-def set_member(obj, name, path, i, v, ctx):
-    """obj.name = v (or deeper: obj.name.x = v, obj.name(k) = v), with the access of class ctx"""
+def set_member(obj, name, path, i, v, ctx, making=False):
+    """obj.name = v (or deeper: obj.name.x = v, obj.name(k) = v), with the access of class ctx (making: written in its
+    constructor)"""
     cd = obj.cls
     if name not in obj.props:
         if name in cd.consts:
             raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                        "MATLAB:class:SetProhibited")
         raise _err("Unrecognized property '%s' for class '%s'." % (name, cd.name), "MATLAB:noPublicFieldForClass")
-    if _set_access(cd, name) != "public" and ctx != cd.name:
+    acc = _set_access(cd, name)
+    # (SetAccess = immutable: set by the constructor's own statements alone, not by a method it calls)
+    if acc != "public" and ctx != cd.name or acc == "immutable" and not making:
         raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                    "MATLAB:class:SetProhibited")
     if i == len(path) - 1:
         obj.props[name] = v
     else:
         cur = obj.props[name]
-        obj.props[name] = _m._asg(cur if not _m._isempty_double(cur) else None, path, i + 1, v)
+        obj.props[name] = _m._asg(cur, path, i + 1, v)
     return obj
 
 
@@ -320,6 +344,14 @@ def dispatcher(name, top, imports, cls=None):
             return _m._fn_tail(name, top, imports).call(nargout, list(args))
         d = _DISPATCH[key] = Builtin(call, name, (0, None))
     return d
+
+
+def builtin_after(f, name):
+    """what the dispatcher f calls for arguments that are no object with a method called name (None: f is none)"""
+    for key, d in _DISPATCH.items():
+        if d is f and key[0] == name:
+            return _m._fn_tail(name, key[1], list(key[2]) if key[2] else None)
+    return None
 
 
 # ------------------------------------------------------------------ display and the built-ins on objects

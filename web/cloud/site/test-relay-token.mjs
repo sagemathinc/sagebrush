@@ -38,8 +38,16 @@ ok((await handleRelayToken(req(), { ...env, RELAY_HMAC: undefined }, undefined, 
 ok((await handleRelayToken(req(), { ...env, RELAY_EMAIL_DOMAIN: undefined }, undefined, as(ALICE))) === null, "RELAY_EMAIL_DOMAIN unset: no route (null)");
 
 // ---- refusals: method and origin (exact Origin required; Sec-Fetch-Site, where sent, must be same-origin)
-let r = await handleRelayToken(req({ method: "GET" }), env, undefined, as(ALICE));
-ok(r?.status === 405 && r.headers.get("allow") === "POST", "GET: 405, POST only");
+let r = await handleRelayToken(req({ method: "PUT" }), env, undefined, as(ALICE));
+ok(r?.status === 405 && r.headers.get("allow") === "POST", "PUT: 405");
+// (GET: whether this account may, for the site's own page, which sends no Origin with it; never a token)
+const may = async (headers, deps = as(ALICE), e = env) => { const x = await handleRelayToken(req({ method: "GET", headers }), e, undefined, deps); return x.status === 200 ? `${await x.text()} ${x.headers.get("cache-control")} ${[...x.headers.keys()].some((k) => k.startsWith("access-control-"))}` : x.status; };
+const YES = `{"may":true} no-store false`, NO = `{"may":false} no-store false`;
+ok(await may({ "sec-fetch-site": "same-origin" }) === YES && await may({ origin: SITE }) === YES, "GET from this site: {may: true} for an account that would get a token, and no token");
+ok(await may({}, as(null)) === NO && await may({}, as(ALICE, null)) === NO && await may({}, as("proto")) === NO, "  ...{may: false} not signed in, with no verified address, or for the relay's own test account");
+ok(await may({}, as(ALICE), { ...env, RELAY_EMAIL_DOMAIN: "not a domain" }) === 503, "  ...and with a malformed setting an error, which is no answer about the account");
+for (const h of [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { "sec-fetch-site": "none" }]) ok(await may(h) === 403, `GET with ${JSON.stringify(h)}: 403`);
+ok(await may({ origin: "https://evil.example" }) === 405, "GET with another site's Origin: not answered");
 r = await handleRelayToken(req({ headers: { "sec-fetch-site": "same-origin" } }), env, undefined, as(ALICE));
 ok(r?.status === 403, "no Origin: 403");
 r = await handleRelayToken(req({ headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } }), env, undefined, as(ALICE));
@@ -90,6 +98,12 @@ r = await handleRelayToken(req(), env, undefined, as(BOB, "Someone.Else@EXAMPLE.
 const upper = r?.status === 200 ? await r.json() : null;
 ok(upper && relayAccepts(upper.token, KEY, NOW * 1000) === BOB, "upper case in the address and the setting: accepted, a token for that account", r?.status);
 ok(inDomain(" someone@EXAMPLE.com ", "example.com") && !inDomain("someone@example.com.", "example.com"), "inDomain: case and spaces don't matter; a trailing dot does");
+
+// ---- a yes only where a token can be had: with a setting malformed that only a token needs, GET is an error too
+for (const [what, e] of [["a relay key that isn't base64", { ...env, RELAY_HMAC: "!" }], ["a short relay key", { ...env, RELAY_HMAC: Buffer.alloc(16).toString("base64") }],
+  ["a malformed Linux asset key", { ...env, LINUX_ORIGIN: "https://linux.example.com", LINUX_ASSET_HMAC: "!" }], ["no Linux asset key where there's a Linux origin", { ...env, LINUX_ORIGIN: "https://linux.example.com" }]])
+  ok(await may({}, as(ALICE), e) === 503 && await may({}, as(BOB, null), e) === 503, `GET with ${what}: 503, as its POST, for whoever asks`, await may({}, as(ALICE), e));
+ok(await may({}, as(ALICE), { ...env, LINUX_ORIGIN: "https://linux.example.com", LINUX_ASSET_HMAC: KEY.toString("base64") }) === YES, "  ...and with all of them right: yes");
 
 // ---- the email comes from core's D1: the session's own WorkOS identity
 const seen = [];
@@ -179,7 +193,9 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
     "DEV's setting alone": { RELAY_HMAC: on.RELAY_HMAC, RELAY_EMAIL_DOMAIN: "example.com" },
   })) {
     const d = watched(ALICE), g = await json(await p("GET", e, d)), t = await json(await p("POST", e, d));
-    ok(g.may === false && t.relay === null && !("token" in t) && d.looked === 0, `production, ${what}: no relay, and no session is looked at`, { g, t });
+    // (off: {may: false}. Settings that are all there with one of them malformed: an error, which is no answer about the account)
+    const off = /^(nothing|no |only commas|DEV)/.test(what);
+    ok((off ? g.may === false : g === 503) && t.relay === null && !("token" in t) && d.looked === 0, `production, ${what}: no relay, and no session is looked at; GET ${off ? "says no" : "is an error"}`, { g, t });
   }
   ok((await json(await p("GET"))).may === true && (await json(await p("GET", on, as(CAROL)))).may === false && (await json(await p("GET", on, as(null)))).may === false, "GET: true for a listed account, false for another and signed out");
   ok(calls.length === 0 && !("token" in (await json(await p("GET")))), "  ...and it makes no token");
@@ -194,6 +210,7 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok((await p("DELETE")).status === 405, "another method: 405");
   const lin = { ...on, LINUX_ORIGIN: "https://linux.example.com", LINUX_ASSET_HMAC: ASSET_KEY.toString("base64") }, from = { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" };
   for (const method of ["GET", "POST"]) { r = await p(method, lin, as(ALICE), from); ok(r.status === 200 && r.headers.get("access-control-allow-origin") === lin.LINUX_ORIGIN && r.headers.get("vary") === "Origin", `the Linux origin, ${method}: answered, with CORS for exactly it`); }
+  for (const [what, key] of [["malformed", "!"], ["short", randomBytes(31).toString("base64")], ["missing", undefined]]) ok((await p("GET", { ...lin, LINUX_ASSET_HMAC: key })).status === 503, `production, a ${what} Linux asset key: GET is an error, as the frame's POST, never a yes`);
   const { pass } = await r.json();
   ok(typeof pass === "string" && pass === (await ticket(await assetKey(lin.LINUX_ASSET_HMAC), "linux-pass-v1", ALICE, NOW + TTL_S)) && relayAccepts(pass, KEY, NOW * 1000) === null, "  ...with the pass for the Linux origin, which the relay refuses");
   ok((await p("POST", { ...lin, LINUX_ASSET_HMAC: undefined }, as(ALICE), from)).status === 503, "the Linux origin without the asset key: 503");

@@ -4,15 +4,18 @@
 // the session and a switch's handover), and the models.* verbs over the real transport (a key never comes back).
 //   bun host/test/test-openmodel.mjs
 // ci: checks.1 order=58 runner=bun
+import "../../web/own-home.mjs";
 import { execSync } from "node:child_process";
 import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
-import { textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
+import { STEER_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
+import { handoverOf } from "../src/agents/openmodel/driver.ts";
+import { cutLine, LATE_STOP } from "../src/chats/endings.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -40,6 +43,14 @@ ok(JSON.stringify(trimSession(sess, 200)) === JSON.stringify(sess.slice(2)) && t
 ok(isSmall({ model: "qwen/qwen3.5-4b" }) && !isSmall({ model: "deepseek/deepseek-v4.1-flash" }) && isSmall({ model: "x" }, 8192), "a small model: a few billion parameters by its id, or a small context");
 const big = systemFor({ identity: "I", standing: "S", small: false, strict: false }), lean = systemFor({ identity: "I", standing: "S", small: true, strict: true });
 ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/.test(big) && /\\newcommand/.test(big) && lean.length < big.length * 0.75 && !/newcommand/.test(lean) && /strict mode/.test(lean), "the prompt: the rules learned in use; a lean one for small models; strict mode said", { big: big.length, lean: lean.length });
+
+{
+  // (the host's line on a turn that was cut off isn't part of what the person said, nor of its length)
+  const said = "notes ".repeat(650) + "Do not delete the original.", h = handoverOf([{ role: "user", content: cutLine({ by: "person" }, true) + said }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
+  ok(h.includes("Do not delete the original.") && !h.includes("From this host"), "a handover carries all of a message that came after the host's line, without the line", h.slice(0, 200));
+  const late = handoverOf([{ role: "user", content: "a wake" }, { role: "user", content: STEER_PREFIX + LATE_STOP }, { role: "user", content: `${LATE_STOP}\n\nand look at this` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
+  ok(late.includes("Person: a wake") && late.includes("Person: and look at this") && !late.includes("From this host"), "nor does it have the host's word of a late Stop", late);
+}
 
 // ================= the model store: keys stay here
 {
@@ -453,6 +464,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = () => ({ text: "second answer" });
   H.chats.send(id, { id: "i2", text: "again" });
   ok(await until(() => finished(L).length === 2) && finished(L)[1].outcome === "completed" && events(L).some((e) => e.type === "text_delta" && e.text === "second answer") && !events(L).some((e) => e.type === "text_delta" && e.text === "late"), "the next turn runs, and the interrupted turn's late reply is never delivered");
+  ok(finished(L)[0].ended?.by === "person" && /\[From this host, not the person's words: the person stopped your last turn\./.test(lastUser(seen.at(-1).body)), "…and is told, first, that the person stopped the one before", lastUser(seen.at(-1).body));
 }
 {
   // (the same call again and again: the run ends, saying why)
@@ -677,6 +689,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const setOn = await client.call("models.set", { id: add.result.model.id, run: true });
   const badRun = await client.call("models.set", { id: add.result.model.id, run: "yes" });
   ok(add.result.model.run === false && setOn.result?.model?.run === true && setOn.result.model.warnings[0] === RUN_WARNING && /run: true or false/.test(badRun.error?.message ?? ""), "models.set run: the person's per-model choice; turned on, its reply carries the plain warning", setOn);
+  // (what's left on its key: as it was, and asked for now)
+  const store = H.models, asks = store.refreshKey; let asked = [];
+  store.refreshKey = async (id) => { asked.push(id); };
+  await client.call("models.list", {}); const quiet = asked.length, fresh = await client.call("models.list", { fresh: add.result.model.id }), badId = await client.call("models.list", { fresh: "x" });
+  store.refreshKey = asks;
+  ok(quiet === 0 && asked.join() === add.result.model.id && fresh.result?.models.length === list.result.models.length && !!badId.error, "models.list fresh: that model's key asked about first; without it none is", [asked, badId]);
   const rm = await client.call("models.remove", { id: add.result.model.id });
   ok(rm.result?.removed === true && !H.models.get(add.result.model.id), "models.remove");
   client.close?.();

@@ -4,6 +4,7 @@
 // memory, and the gardener.
 //   bun host/test/test-messages.mjs
 // ci: checks.1 order=61 runner=bun
+import "../../web/own-home.mjs";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
@@ -94,6 +95,17 @@ try {
     H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: `third-${fruit}`, key: `abcd${word.length}efgh` });
     ok(/^Archived .* Note: .*\[key\] is in its place/.test((await tool(a, "memory_archive", { id: third })).text), "…and an agent's archiving it");
   }
+
+  // (…and never in a handle or a tag, nor in the title another agent is shown)
+  { const d = (await client.call("chat.create", { agent: "claude", title: "About name-key-1" })).result.conversation.id;
+    H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: "names", key: "name-key-1" });
+    const no = [await client.call("messages.set", { conversation: d, handle: "name-key-1" }), await client.call("messages.set", { conversation: d, handle: "titled", tags: ["name-key-1"] })];
+    ok(no.every((r) => /a key this host knows/.test(r.error?.message ?? "")), "a handle or a tag with a known key in it: refused", no);
+    const tags = (await client.call("messages.list", {})).result.agents.find((x) => x.conversation === a).tags;
+    await client.call("messages.set", { conversation: d, handle: "titled", tags });
+    const l = await tool(a, "list_agents", {});
+    ok(l.text.includes("@titled") && l.text.includes("About [key]") && !l.text.includes("name-key-1"), "list_agents: a conversation's title with one is masked", l.text);
+    await client.call("chat.remove", { conversation: d }); }
 
   // ---- the rate guard
   let last;

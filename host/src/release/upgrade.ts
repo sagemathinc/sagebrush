@@ -24,7 +24,7 @@ import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, open
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
-import { CHANNELS, isKey, type Channel } from "./key.ts";
+import { isChannel, isKey, type Channel } from "./key.ts";
 
 /** The exit code that asks the service (systemd's Restart=always, launchd's KeepAlive, the Docker entrypoint's loop) to
  *  start the host again. */
@@ -56,7 +56,10 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export type FileEntry = { name: string; sha256: string; size: number };
-export type Manifest = { format: typeof FORMAT; channel: Channel; version: string; created: string; valid_until: string; files: Record<string, FileEntry> };
+export type Manifest = { format: typeof FORMAT; channel: Channel; version: string; created: string; valid_until: string; files: Record<string, FileEntry>;
+  /** For who publishes it (release/publish.mjs), not looked at by a host: its programs follow the channel their install
+   *  names, and its install.sh's sha256. */
+  channel_by_install?: boolean; install_sh?: string };
 export type KeyStatement = { format: typeof KEYS_FORMAT; seq: number; active: string[]; revoked: string[] };
 
 /** A public key: an Ed25519 key's raw 32 bytes, base64 (as key.ts has it), or a KeyObject. */
@@ -157,8 +160,8 @@ export function verifyManifest(bytes: Uint8Array, sig: string, keys: Keys, runni
   const m = parse(bytes);
   if (m === undefined) return { ok: false, why: "the manifest isn't JSON" };
   if (!isMap(m) || m.format !== FORMAT) return { ok: false, why: `the manifest's format isn't ${FORMAT}` };
-  if (!(CHANNELS as readonly unknown[]).includes(m.channel)) return { ok: false, why: "the manifest names no channel" };
-  if (m.channel !== o.channel) return { ok: false, why: `the manifest is for the ${m.channel} channel, not this host's ${o.channel}` };
+  if (!isChannel(m.channel)) return { ok: false, why: "the manifest names no channel" };
+  if (m.channel !== o.channel) return { ok: false, why: `the manifest is for the ${m.channel} channel, not this host's ${o.channel} (to change it, run the ${m.channel} channel's install line)` };
   if (typeof m.version !== "string" || !VERSION_RE.test(m.version)) return { ok: false, why: "the manifest's version isn't a version" };
   const created = typeof m.created === "string" ? Date.parse(m.created) : NaN, until = typeof m.valid_until === "string" ? Date.parse(m.valid_until) : NaN;
   if (!Number.isFinite(created) || !Number.isFinite(until) || until <= created) return { ok: false, why: "the manifest has no valid time span (created, valid_until)" };
@@ -353,7 +356,8 @@ export class Drain {
 }
 
 // ---- downloads
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
+/** A response's body, or an error past `max` bytes. */
+export async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   const len = Number(res.headers.get("content-length") ?? NaN);
   if (len > max) throw new Error(`${len} bytes, more than ${max}`);
   const parts: Uint8Array[] = []; let n = 0;
@@ -405,11 +409,13 @@ export type UpdaterOpts = {
   dir: string; version: string; url: () => string | undefined;
   /** The keys built in (key.ts builtInKeys), or a test's own. */
   keys: { active: string; recovery: string };
-  /** The channel this host follows. */
-  channel: Channel;
+  /** The channel this host follows, read again at each check (an install can change it); null: not known now. */
+  channel: Channel | (() => Channel | null);
   platform?: string; maxBytes?: number;
   /** The versions rolled back here (readFailed): never offered again; a newer one is. */
   failed?: () => string | ReadonlyArray<string> | undefined;
+  /** The version the last install put here (config.json): never removed, as that install may still be waiting to start it. */
+  installed?: () => string | undefined;
   timeoutMs?: number; idleMs?: number;
   log?: (s: string) => void; onStatus?: (s: UpdateStatus) => void;
 };
@@ -429,16 +435,22 @@ export class Updater {
   constructor(o: UpdaterOpts) {
     this.o = o;
     this.status = o.url() ? "idle" : NO_URL;
+    this.followed = this.channel();
     // (a newer version downloaded before: ready only if its kept manifest still checks out: recheck)
     this.recheck();
   }
+  /** The channel `ready` was last checked for. */
+  private followed: Channel | null;
+  private channel(): Channel | null { const c = this.o.channel; return typeof c === "function" ? c() : c; }
   /** Is downloaded version `v` still one to install: its kept manifest (versions/<v>/manifest.json + .sig, as it came)
    *  verifies against the keys accepted NOW (a later statement may have revoked its signer), is for this host's channel,
    *  hasn't expired, names `v`, and its executable is the one it names. A version without them isn't. */
   releasable(v: string): boolean {
+    const channel = this.channel();
+    if (!channel) return false;
     try {
       const d = join(this.o.dir, "versions", v), bytes = readFileSync(join(d, "manifest.json")), sig = readFileSync(join(d, "manifest.sig"), "utf8");
-      const r = verifyManifest(bytes, sig, acceptedKeys(this.o.dir, this.o.keys, this.o.log), "0.0.0", { channel: this.o.channel, maxBytes: this.o.maxBytes });
+      const r = verifyManifest(bytes, sig, acceptedKeys(this.o.dir, this.o.keys, this.o.log), "0.0.0", { channel, maxBytes: this.o.maxBytes });
       const e = r.ok ? r.manifest.files[this.o.platform ?? platformKey()] : undefined;
       return r.ok && r.manifest.version === v && !!e && matches(exeOf(this.o.dir, v), e);
     } catch { return false; }
@@ -448,10 +460,12 @@ export class Updater {
   recheck(): string | undefined {
     const L = layout(this.o.dir), current = linkVersion(L.current), previous = linkVersion(L.previous);
     this.ready = undefined;
+    // (with no channel known nothing is ready, and nothing is removed for it)
+    const known = this.channel() !== null;
     for (const v of installedVersions(this.o.dir)) {
       if (!(compareVersions(v, this.o.version) > 0) || v === current) continue;
       if (!this.isFailed(v) && this.releasable(v)) { this.ready ??= v; continue; }
-      if (this.isFailed(v) || this.held.has(v) || v === previous) continue;
+      if (!known || this.isFailed(v) || this.held.has(v) || v === previous || v === this.o.installed?.()) continue;
       try { rmSync(join(layout(this.o.dir).versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] ${v} no longer checks out (its signing key, channel or validity): removed`); } catch {}
     }
     if (this.ready) this.status = `ready ${this.ready}`;
@@ -468,10 +482,21 @@ export class Updater {
   }
   stop() { for (const t of this.timers) { clearTimeout(t); clearInterval(t); } this.timers = []; }
   /** Check now (one check at a time: a second call while one runs gets that one). */
-  check(): Promise<UpdateStatus> { return (this.busy ??= this.run().finally(() => { this.busy = null; })); }
+  check(): Promise<UpdateStatus> { return (this.busy ??= this.settled().finally(() => { this.busy = null; })); }
+  /** A check, and another when the channel changed under it: what it found was for the channel before. */
+  private async settled(): Promise<UpdateStatus> {
+    let s = await this.run();
+    for (let i = 0; i < 4 && this.channel() !== this.followed; i++) s = await this.run();
+    return s;
+  }
   private async run(): Promise<UpdateStatus> {
-    const base = this.o.url()?.replace(/\/+$/, "");
-    if (!base) { if (this.status !== NO_URL) this.set(NO_URL); return this.snapshot(); }
+    // (the channel before the address: a config that can't be read has neither, and an install can change the one and
+    //  drop the other)
+    const channel = this.channel(), base = this.o.url()?.replace(/\/+$/, "");
+    // (one downloaded before an install changed the channel is dropped)
+    if (channel !== this.followed) { this.followed = channel; this.recheck(); }
+    if (channel && !base) { if (this.status !== NO_URL) this.set(NO_URL); return this.snapshot(); }
+    if (!channel) { this.set("error config.json can't be read, so which releases this host follows isn't known"); return this.snapshot(); }
     this.set("checking");
     try {
       const get = async (name: string, max: number) => {
@@ -490,7 +515,7 @@ export class Updater {
       const [bytes, sig] = await Promise.all([get("manifest.json", MANIFEST_MAX), get("manifest.sig", SIG_MAX)]);
       this.checked = Date.now();
       const maxBytes = this.o.maxBytes ?? MAX_BYTES;
-      const v = verifyManifest(bytes, new TextDecoder().decode(sig), acceptedKeys(this.o.dir, this.o.keys, this.o.log), this.o.version, { channel: this.o.channel, maxBytes });
+      const v = verifyManifest(bytes, new TextDecoder().decode(sig), acceptedKeys(this.o.dir, this.o.keys, this.o.log), this.o.version, { channel, maxBytes });
       if (!v.ok) { this.set(v.upToDate ? (this.ready ? `ready ${this.ready}` : "up to date") : `error ${v.why}`); return this.snapshot(); }
       const m = v.manifest, plat = this.o.platform ?? platformKey(), e = m.files[plat];
       if (this.isFailed(m.version)) { this.set(`up to date (${m.version} was rolled back here; waiting for a newer one, or for install.sh to be run again)`); return this.snapshot(); }
@@ -514,6 +539,8 @@ export class Updater {
         writeFileSync(tmp, data, { mode: 0o600 });
         renameSync(tmp, f);
       }
+      // (another channel now, or none known: not offered, and nothing pruned for it; settled looks again)
+      if (this.channel() !== channel) return this.snapshot();
       this.ready = m.version;
       this.set(`ready ${m.version}`);
       this.prune();
@@ -522,11 +549,11 @@ export class Updater {
     }
     return this.snapshot();
   }
-  /** Versions no longer needed: all but this one, current, previous, the one ready, a pending upgrade's and the one an
-   *  upgrade under way is going to. */
+  /** Versions no longer needed: all but this one, current, previous, the one ready, a pending upgrade's, the last
+   *  install's and the one an upgrade under way is going to. */
   prune() {
     const L = layout(this.o.dir), p = readPending(this.o.dir);
-    const keep = new Set([this.o.version, linkVersion(L.current), linkVersion(L.previous), this.ready, p?.from, p?.to, ...this.held].filter(Boolean) as string[]);
+    const keep = new Set([this.o.version, linkVersion(L.current), linkVersion(L.previous), this.ready, p?.from, p?.to, this.o.installed?.(), ...this.held].filter(Boolean) as string[]);
     let names: string[] = [];
     try { names = readdirSync(L.versions); } catch {}
     for (const v of names) if (VERSION_RE.test(v) && !keep.has(v)) { try { rmSync(join(L.versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] removed version ${v}`); } catch {} }

@@ -73,7 +73,7 @@ try {
   for (const [what, args, want, input] of starts) {
     const r = run(args, input);
     check(want === null || r.stdout.trim().split("\n").pop() === want, `${what}: runs (${JSON.stringify(r.stdout.trim().slice(-40))})`);
-    check(r.seen.coeffpoly === 0, `${what}: Polynomial's module decoded 0 times at startup (${r.seen.coeffpoly})`);
+    check(r.seen.coeffpoly === 0, `${what}: magma-more decoded 0 times at startup (${r.seen.coeffpoly})`);
     check(r.seen.lazy === 0, `${what}: the lazy library decoded 0 times at startup (${r.seen.lazy})`);
     check(r.seen.rill === 0, `${what}: Rill's family decoded 0 times (${r.seen.rill})`);
     check(r.seen.datasets === 0, `${what}: Rill's dataset family decoded 0 times (${r.seen.datasets})`);
@@ -87,6 +87,9 @@ try {
   check(JSON.stringify([...poly.seen.coeffpolyNames].sort()) === JSON.stringify([...LAZY_FAMILIES["magma-more"]].sort())
       && poly.seen.coeffpolyNames.includes("_magma_coeffpoly.py"),
     `magma-more contains exactly its family's modules (${JSON.stringify(poly.seen.coeffpolyNames)})`);
+  const groups = run(["--magma", "-c", "A := AbelianGroup([4,6]); B,g := quo<A|2*A.1>; print #B, Order(g(A.1)), Order(g(A.2));"]);
+  check(groups.stdout === "12 2 6\n" && groups.seen.coeffpoly === 1,
+    `AbelianGroup and quo decode magma-more once (${JSON.stringify(groups.stdout)}, ${groups.seen.coeffpoly})`);
   // (the Rill start, hidden until A1.7: decodes its own family once, and not pathlib's)
   const rill = run(["--rill", "-c", "1"]);
   check(rill.stdout === "[1] 1\n", `--rill: runs (${JSON.stringify(rill.stdout)})`);
