@@ -7123,17 +7123,23 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
     // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js.  One for the browser: a tab
-    // that started at the same time waits for the one making it, at most 10 s, and opens that)
+    // that started at the same time waits for the one making it, at most 10 s, and opens that.  The one that made it
+    // holds a lock naming it for a minute: localStorage can reach another tab later than this lock's release does)
+    const LOCK = "sagebrush-first-notebook", IS = LOCK + ":";
     const first = async () => {
       let made = null;
       try { made = localStorage.getItem("sagebrush-current"); } catch {}
-      if (made && made !== last && (await openId(made))) return;
+      if (!made || made === last) made = (await navigator.locks?.query().catch(() => null))?.held.find((l) => l.name.startsWith(IS))?.name.slice(IS.length);
+      if (made && (await openId(made))) return;
       await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+      if (current.kind === "browser") await new Promise((ok) => {
+        navigator.locks?.request(IS + current.id, () => (ok(), new Promise((f) => setTimeout(f, 60000)))).catch(ok) ?? ok();
+      });
     };
     let had = false;
     try {
       if (!navigator.locks) await first();
-      else await navigator.locks.request("sagebrush-first-notebook", { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
+      else await navigator.locks.request(LOCK, { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
     } catch (e) {
       if (had || !navigator.locks) throw e;
       await first();

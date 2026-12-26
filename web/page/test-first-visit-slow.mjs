@@ -6,7 +6,8 @@
 //  2. a notebook's store that loaded before the workspace was set up: a new notebook's first save and its next one are
 //     stored, as is one to a notebook that nothing else has changed; one whose record is another by then, or gone, is
 //     refused, and nothing is changed;
-//  3. two tabs opened at the same moment at a first visit: one notebook, in both;
+//  3. two tabs opened at the same moment at a first visit: one notebook, in both; also when what one keeps in localStorage
+//     reaches the other only later;
 //  4. the workspace can't be opened: said, and the page opens at once, not saved and said so;
 //  5. the wait over before the workspace came (the test ends it early): the notebook opens, and what is typed in it
 //     once the workspace is there is stored, and shown after a reload, in the one notebook.
@@ -134,16 +135,18 @@ const between = async () => {
   check(typeof r.no === "string" && /set up after/.test(r.no) && r.fourth === "x = 4", "2. …changed by another since: refused, nothing changed", r);
   check(typeof r.never === "string" && /set up after/.test(r.never) && r.last === null, "2. …deleted since: refused, not made again", r);
 };
-const together = async () => {
+// (a tab reads of the notebook opened last only what was there as it started)
+const LATE = `; { const g = Storage.prototype.getItem, K = "sagebrush-current", was = localStorage.getItem(K); Storage.prototype.getItem = function (k) { return k === K ? was : g.call(this, k); }; }`;
+const together = async (late = false) => {
   const c = await visit(), tabs = await Promise.all([Tab.open(c), Tab.open(c)]);
   // (each goes on from its workspace's opening at the same moment)
   const at = Date.now() + 5000;
-  for (const t of tabs) await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD + `; setTimeout(__open, Math.max(0, ${at} - Date.now()))` });
+  for (const t of tabs) await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD + `; setTimeout(__open, Math.max(0, ${at} - Date.now()))` + (late ? LATE : "") });
   await Promise.all(tabs.map((t) => t.go()));
   const up = await Promise.all(tabs.map((t) => t.until(`!!window.sagebrush?.workspace && !!${NB}?.store && !!document.querySelector("#cells .cell textarea")`)));
   await sleep(1000);
   const [a, b] = await Promise.all(tabs.map((t) => t.settled(one, 3000)));
-  check(up.every(Boolean) && one(a) && one(b) && a.id === b.id, "3. two tabs at a first visit: one notebook, in both", { up, a, b });
+  check(up.every(Boolean) && one(a) && one(b) && a.id === b.id, `3. two tabs at a first visit${late ? ", localStorage late" : ""}: one notebook, in both`, { up, a, b });
 };
 const failed = async () => {
   const t = await Tab.open(await visit());
@@ -179,7 +182,7 @@ const over = async () => {
 };
 try {
   // (3 min in all: past them the cases still going are named, each by its last row said)
-  const cases = { 1: slow, 2: between, 3: together, 4: failed, 5: over }, going = new Set(Object.keys(cases));
+  const cases = { 1: slow, 2: between, 3: async () => { await together(); await together(true); }, 4: failed, 5: over }, going = new Set(Object.keys(cases));
   const all = Promise.all(Object.entries(cases).map(([k, f]) => f().catch((e) => check(false, `${k}. threw`, String(e?.stack ?? e))).finally(() => going.delete(k))));
   if (await Promise.race([all.then(() => false), sleep(180_000).then(() => true)])) for (const k of going) check(false, `${k}. not over after 3 min; its last row`, said.findLast((x) => x.startsWith(k + ".")) ?? "none yet");
   check(errors.length === 0, "no page errors", errors);
