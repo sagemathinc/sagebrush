@@ -30,21 +30,47 @@ ELEMENT_BYTES = {"logical": 8, "integer": 32, "double": 64, "complex": 128, "cha
 # the parser's tokens and tree per character of source, held while a program runs (an upper bound: at most one
 # token per character, each with its tree node)
 PARSE_BYTES_PER_CHAR = 256
+# a vector's element as a value of its own, an argument or a list's element: its RVector, its list, its pair, and
+# their places in the result and in a call built of them (360 bytes measured in the CLI's engine)
+PART_BYTES = 400
+# a call's argument, or an element as c() and as.call() take it: its (name, value) pair, the value shared, and the
+# pair's place in a list (186 bytes measured in the CLI's engine, a list of 10^6 of them)
+PAIR_BYTES = 192
 # R's bytes per element, for R's message
 R_ELEMENT_BYTES = {"logical": 4, "integer": 4, "double": 8, "complex": 16, "character": 8, "list": 8}
 
+# (the time module, imported with the first reading: R's start needs none)
+time = None
+
 _open = [0]     # the bytes reserved by operations still running in this session
+# the last reading of the host's memory: [bytes (None: no figure), when (None: take a new one)]. A reading costs some 0.1 ms,
+# a small reservation 0.001, and a loop over 200,000 elements that holds more than SMALL_BYTES makes one for each. So a
+# reading is used again until SMALL_BYTES more would have been reserved on it, or for READING_SECONDS (at 0.1 ms each,
+# readings then take 0.2 percent of the time). What was given back since is still taken off it, as the results of those
+# operations may be there. Only a reading just taken refuses.
+READING_SECONDS = 0.05
+_reading = [None, None]
+_since = [0]    # the bytes reserved since that reading, all together
+_returned = [0]  # the bytes given back since that reading
 
 
 def _allowance():
     """(bytes, unmeasured reason or None) available to a new reservation now (the memory figure's module is
     imported here, on the first reservation above SMALL_BYTES, never at Rill's start)."""
-    import _capacity
-    rec = _capacity.capacity()
-    g = _capacity.effective_guard_bytes(rec)
-    if g is None:
+    global time
+    if time is None:
+        import time
+    now = time.monotonic()
+    # (0 <=: a clock that went back tells nothing of the reading's age, so a new one is taken)
+    if _reading[1] is None or not 0 <= now - _reading[1] < READING_SECONDS:
+        import _capacity
+        rec = _capacity.capacity()
+        g = _capacity.effective_guard_bytes(rec)
+        _reading[:] = None if g is None else int(g), now
+        _since[0] = _returned[0] = 0
+    if _reading[0] is None:
         return None, "no memory figure"
-    return max(0, int(g) - _open[0]), None
+    return max(0, _reading[0] - _open[0] - _returned[0]), None
 
 
 def r_size(nbytes):
@@ -67,10 +93,16 @@ class Reservation:
 
     def __enter__(self):
         need = self.nbytes
+        if _since[0] + need > SMALL_BYTES:
+            _reading[1] = None  # (so a large one is always measured anew, and the next one checked after it)
         # (a small reservation skips the check, unless the reservations already open take the total past
         # SMALL_BYTES: a staged operation's later part is admitted against what its earlier parts still hold)
         if need > SMALL_BYTES or (_open[0] and _open[0] + need > SMALL_BYTES):
+            read = _reading[1]
             avail, unmeasured = _allowance()
+            if unmeasured is None and need > avail and read is not None and read == _reading[1]:
+                _reading[1] = None  # (an earlier reading: what was given back since may be free again)
+                avail, unmeasured = _allowance()
             if unmeasured is not None:
                 # A staged operation may hold several reservations at once. They share the fallback cap,
                 # just as _allowance subtracts the open balance from an observed memory figure.
@@ -85,10 +117,12 @@ class Reservation:
                 e.r_bytes = self.r_bytes
                 raise e
         _open[0] += need
+        _since[0] += need
         return self
 
     def __exit__(self, *exc):
         _open[0] -= self.nbytes
+        _returned[0] += self.nbytes
         return False
 
 
@@ -114,6 +148,54 @@ def reserve(n, type, *temporaries, extra_bytes=0):
     # (R's message names the result vector; an operation without one, cat or print, names its whole need)
     return Reservation(nbytes, n * R_ELEMENT_BYTES[type] if n else nbytes, "A vector of %d %s" % (n, NOUNS[type]) if n
                        else "Formatting %d bytes of output" % nbytes)
+
+
+class _Nothing:
+    """A reservation too small to count."""
+    __slots__ = ()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+NOTHING = _Nothing()
+# below this hold() doesn't count a reservation at all: a quarter of what one operation takes unchecked, as a few of
+# them can be open in one another
+UNCOUNTED_BYTES = SMALL_BYTES // 4
+
+
+def hold(nbytes, n=0):
+    """reserve(), of nbytes in all for n list elements (or for text, without n), where nearly every use is of a few
+    and counting them would cost more than they do."""
+    return NOTHING if nbytes < UNCOUNTED_BYTES else reserve(n, "list", extra_bytes=nbytes - n * ELEMENT_BYTES["list"])
+
+
+class Held:
+    """`with Held() as held:` keeps each reservation given to held.add() until the block ends."""
+    __slots__ = ("open",)
+
+    def __init__(self):
+        self.open = []
+
+    def add(self, reservation):
+        reservation.__enter__()
+        self.open.append(reservation)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        while self.open:
+            self.open.pop().__exit__(*exc)
+        return False
+
+
+def text_bytes(s):
+    """The most a copy of s takes: one byte a character of ASCII, else up to four."""
+    return len(s) if s.isascii() else 4 * len(s)
 
 
 def open_bytes():

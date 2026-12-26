@@ -1,0 +1,24 @@
+None minimum False -> 0.0
+None minimum '3' -> TypeError
+None minimum 3 -> TypeError
+PPL minimum False -> 0
+PPL minimum '3' -> TypeError
+PPL minimum 3 -> TypeError
+PPL minimum nan -> ValueError
+PPL minimum sqrt(2) -> TypeError
+PPL minimum +Infinity -> TypeError
+PPL minimum I -> TypeError
+GLPK minimum oo -> MIPSolverException
+over ZZ, an element of an order -> (sbar + i, True)
+over RR, a of QQ[b,a] -> 2.00000000000000*abar
+a fraction beside a quotient -> TypeError
+a polynomial in more variables -> TypeError
+solve -> sagebrush has no SAT solver, so sage.sat's solve is not available
+learn -> sagebrush has no SAT solver, so sage.sat's learn is not available
+GLPK, integer, at most 4/3 -> 1.0
+GLPK, integer, at most 299999999999999999999/100000000000000000000 -> 2.0
+a minimum of a family, set in a copy -> (None, 1.0)
+2 of SR beside a quotient -> (cbar + 2, 2*cbar)
+-1 of SR beside a quotient -> (cbar - 1, -cbar)
+I of SR beside a quotient -> (cbar + I, I*cbar)
+2 of SR beside a quotient -> (cbar + 2, 2*cbar)

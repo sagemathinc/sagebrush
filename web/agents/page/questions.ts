@@ -372,6 +372,15 @@ function place() {
   main.style.setProperty("--ask-w", `${Math.round(Math.min(width, r.width - W.chat))}px`);
   main.style.setProperty("--ask-top", `${Math.round($(".top").getBoundingClientRect().bottom - r.top)}px`);
 }
+/** What was typed or taken out a moment ago, kept now; and what this tab has words for, by chat and question. */
+export function keepAnswers(): string[] {
+  for (const b of boxes.values()) if (b.timer) keep(b, true);
+  return [...boxes.values()].filter((b) => b.editor.value.trim()).map((b) => b.key);
+}
+/** The answers begun and not sent, by chat and question, every tab's: the person's own words in each, as they were typed ("": only choices). */
+export function answersKept(): Map<string, string> {
+  return new Map(Object.entries(kept()).filter(([, k]) => { const t = answerText(k.picks, k.text); return !!t && !(k.sent?.went && !k.sent.lost && k.sent.text === t); }).map(([key, k]) => [key, k.text.trim() && k.text]));
+}
 export function hide() {
   // (what was typed or taken out a moment ago is kept first: the bar goes by what's kept, and nothing may draw it again soon)
   for (const b of boxes.values()) if (b.timer) keep(b, true);

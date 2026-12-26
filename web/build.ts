@@ -300,10 +300,20 @@ const PRELOAD = (() => {
 })();
 console.log(`background loading's table: ${Object.keys(PRELOAD.groups).length} groups, ${Object.keys(PRELOAD.tops).length} modules, ${JSON.stringify(PRELOAD).length} B`);
 console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifest.chunks).map(([g, c]) => `${g} ${(c.src.size / 1e3).toFixed(0)}+${((c.pre?.size ?? 0) / 1e3).toFixed(0)} kB`).join(", "));
+// (online only, neither kept nor in the offline catalog, one group a line, sorted: networkx 3.6.1's chunks, which take
+// LAZY over its 64 MiB stored cap, plan-b8-offline §3; #15402. Fetched from the network as any file outside SHELL and
+// LAZY.  A part of Rill's (rill-<part>) may be one: its functions then say offline that they need a connection)
+const ONLINE_ONLY = new Set([
+  "pkg-pypi-networkx",
+]);
+for (const g of ONLINE_ONLY) if (!Object.hasOwn(libManifest.chunks, g)) throw new Error(`web/build.ts: ONLINE_ONLY names ${g}, which is no group`);
 // (each group's offline item, so an import that fails offline can name what to download: web/offline-inventory.mts,
 // plan-b8-offline §2; a group no rule places fails the build here)
 {
   const { itemOfGroup, checkStartCoverage } = await import("./offline-inventory.mts");
+  // (Rill's parts among them: their functions say offline that they need a connection, web/lib-lazy.ts)
+  const online = [...ONLINE_ONLY].filter((g) => g.startsWith("rill-"));
+  if (online.length) libManifest.onlineOnly = online;
   (libManifest as any).items = Object.fromEntries(Object.keys(libManifest.chunks).sort().map((g) => [g, itemOfGroup(g)]));
   // (a mode's start fetches only groups its offline item holds or needs, so a mode downloaded for offline starts offline)
   checkStartCoverage(libManifest.modes);
@@ -853,6 +863,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const me = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "memory", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "memory.js", target: "browser", format: "esm", minify: true });
   if (!me.success) { for (const l of me.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's memory (agents/memory.js)", me]);
+  // (the memory and the board all of the person's agents share, the next UI's: this browser's copy, page/global.ts)
+  const gl = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "global", "index.ts")], outdir: join(DIST, ".agents-om"), naming: "global.js", target: "browser", format: "esm", minify: true });
+  if (!gl.success) { for (const l of gl.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's global memory (agents/global.js)", gl]);
   // (WebLLM, for a model on this browser's GPU: its worker, a file of its own (/agents/webllm-worker.js, ~6 MB), fetched
   //  only when a chat uses such a model; never in agents.js or open-models.js. __dirname, which Bun inlines as the
   //  package's absolute directory in this checkout: undefined, as for the engine worker above; only Node would use it)
@@ -962,9 +976,6 @@ copyFileSync(join(here, "manifest.webmanifest"), join(DIST, "manifest.webmanifes
 // (the Files panel's PDF preview, sagebrush-pdf.js, its worker and its data (PDF_FILES), among the LAZY: kept once a PDF is first previewed)
 // (PDF for Gradescope… among them: the student's PDF is made on this computer, so its first use works offline too)
 const SHELL = ["./", `sagebrush-app.js?h=${appHash}`, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json", ...ICONS, ...KATEX];
-// (online only for now, neither kept nor in the offline catalog: networkx 3.6.1's chunks, which take LAZY over its 64 MiB
-// stored cap, plan-b8-offline §3; #15402. Fetched from the network as any file outside SHELL and LAZY)
-const ONLINE_ONLY = new Set(["pkg-pypi-networkx"]);
 const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS.filter((p) => !ONLINE_ONLY.has(/^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\./.exec(p)?.[1] ?? ""))];
 // What "Storage -> Offline" lists and "download all" fetches (plan-b8-offline §2-§3): LAZY as items, with each one's
 // file count, stored bytes (exact) and transfer bytes (brotli at quality 5 here, the build's estimate of the wire); the
@@ -1132,6 +1143,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
   copyFileSync(join(DIST, ".agents-om", "activity.js"), join(DIST, "agents", "activity.js"));
   copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
+  copyFileSync(join(DIST, ".agents-om", "global.js"), join(DIST, "agents", "global.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
@@ -1176,7 +1188,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "global.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:

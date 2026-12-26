@@ -42,6 +42,8 @@ export interface Store {
   byId(id: string): Promise<SyncEntry | undefined>;
   /** an identity forgotten for good: its last path, or undefined */
   gone(id: string): Promise<string | undefined>;
+  /** …and by which deletion (its op's page), if that is kept */
+  goneBy?(id: string): Promise<number | undefined>;
   /** every entry directly in the folder whose key is `folderKey` (at most the workspace's 10,000) */
   folder(folderKey: string): Promise<SyncEntry[]>;
   /** how many entries are under the folder whose key is `folderKey` (its descendants, one count: D11) */
