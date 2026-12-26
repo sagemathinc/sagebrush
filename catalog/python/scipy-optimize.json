@@ -122,5 +122,32 @@
       "assignment",
       "optimization"
     ]
+  },
+  {
+    "name": "scipy.optimize.differential_evolution",
+    "kind": "function",
+    "signature": "(func, bounds, args=(), strategy='best1bin', maxiter=1000, popsize=15, tol=0.01, mutation=(0.5, 1), recombination=0.7, rng=None, callback=None, disp=False, polish=True, init='latinhypercube', atol=0, updating='immediate', workers=1, constraints=(), x0=None, *, integrality=None, vectorized=False, seed=None)",
+    "summary": "A small value of a function on a box, by differential evolution: a random search without derivatives.",
+    "doc": "`bounds` gives $(\\min, \\max)$ of each variable. For the same `rng` the steps and the result are SciPy's; `polish=True`, the default, improves the result by `minimize(method='L-BFGS-B')`. `callback` may stop the run.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import differential_evolution, rosen\nr = differential_evolution(rosen, [(0, 2), (0, 2)], rng=1)\n(r.x.round(4), r.success)",
+        "expected": "(array([1., 1.]), True)\n"
+      },
+      {
+        "code": "from scipy.optimize import differential_evolution\ndifferential_evolution(lambda x: abs(x[0] - 2.4) + abs(x[1] - 0.5), [(0, 5), (0, 5)], integrality=[True, False], rng=1).x.round(4)",
+        "expected": "array([2.    , 0.5001])\n"
+      }
+    ],
+    "differs": [
+      "init='sobol' and 'halton', strategies given as functions, and constraints other than Bounds raise NotImplementedError.",
+      "workers may be 1 or a map-like callable; a number of processes raises NotImplementedError.",
+      "With Bounds as constraints, polish=True raises NotImplementedError before the first call of func: pass False or a function."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization"
+    ]
   }
 ]
