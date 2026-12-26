@@ -2746,7 +2746,8 @@ test("complex .^ past the floating-point range gives each part's true value (Oct
     "Inf 0", "-Inf Inf", "0 -Inf",
     "Inf Inf", "-Inf -Inf",
     "-11 -2", "0 0", "0 0", "Inf 0", "1",
-    zero, zero, zero, zero, zero, zero, zero, sign, sign, sign, sign, sign]);
+    // (2e300 1e-10, and 2e300 times the smallest double, 4.94066e-324)
+    zero, zero, zero, zero, zero, zero, zero, "Inf 2e+290", "Inf 9.88131e-24", "Inf -9.88131e-24", sign, sign]);
 });
 
 test("complex .^ recomputes at most _RESCUE_MAX out-of-range elements, counted before their indices are made: past it refused in words", () => {
