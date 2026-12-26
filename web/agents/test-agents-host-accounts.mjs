@@ -159,6 +159,15 @@ try {
   await ev(`(window.__siDone(), true)`);
   ok("HA-signed-in", await seen(`/work · lab@example\\.com, team/.test(${list})`, 5000), "its terminal closed: shown signed in", await rows());
 
+  // ---- the program couldn't say (it was too slow, or failed): not told as signed out
+  acc.claude[1] = { ...acc.claude[1], signedIn: false, unknown: true, who: undefined }; H.transport.notify("accounts.changed", {});
+  ok("HA-unknown", await seen(`/work · couldn't be checked just now/.test(${list})`, 5000) && !/not signed in/.test(await ev(list)), "whether it's signed in couldn't be checked: said so, not that it's signed out", await rows());
+  await menuOf("claude/work");
+  ok("HA-unknown-menu", (await items()).join() === "Check again,Sign in…,Remove…", "…with a way to check again", await items());
+  delete acc.claude[1].unknown; Object.assign(acc.claude[1], { signedIn: true, who: "lab@example.com, team" });
+  await choose("Check again");
+  ok("HA-unknown-again", await seen(`/work · lab@example\\.com, team/.test(${list})`, 5000), "…which asks the host again", await rows());
+
   // ---- refused, signed out, removed
   const real = at["accounts.signout"];
   at["accounts.signout"] = () => ({ error: { code: -32003, message: '"work" is in use: a chat is working on it now' } });
@@ -181,6 +190,13 @@ try {
   ok("HA-menu-stays", (await items()).join() === "Sign out…,Remove…" && await ev(`document.querySelector('${page} .si-more[data-key="claude/work"]').getAttribute("aria-expanded") === "true"`), "something else changed: an open menu stays", await items());
   acc.claude[1] = { ...acc.claude[1], key: "k2" }; H.transport.notify("accounts.changed", {});
   ok("HA-menu-gone", await seen(`!document.querySelector("${page} .tmenu")`, 5000) && await ev(`document.activeElement.dataset.key === "claude/work"`), "another sign-in under its name: the menu closes, the keyboard on the new one's button");
+  // (whether it can be checked changes while its menu is open: what the menu offers isn't so any more, either way)
+  acc.claude[1].signedIn = false; H.transport.notify("accounts.changed", {}); await until(`/work · not signed in/.test(${list})`, 5000);
+  const flip = []; for (const unknown of [true, undefined]) {
+    await menuOf("claude/work"); acc.claude[1].unknown = unknown; H.transport.notify("accounts.changed", {});
+    flip.push(await seen(`!document.querySelector("${page} .tmenu")`, 5000)); await menuOf("claude/work"); flip.push((await items()).join()); await click(`${page} .si-more[data-key="claude/work"]`); await until(`!document.querySelector("${page} .tmenu")`, 3000);
+  }
+  ok("HA-menu-unknown", JSON.stringify(flip) === JSON.stringify([true, "Check again,Sign in…,Remove…", true, "Sign in…,Remove…"]), "a sign-in that can't be checked any more, or can again: its open menu closes, and has what goes with it when opened", flip);
   await menuOf("claude/work"); await choose("Remove…");
   ok("HA-key", await seen(`!/work/.test(${list})`, 5000) && changes().at(-1)[1].key === "k2", "removing says which one was chosen", changes().at(-1));
 
