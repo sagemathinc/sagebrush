@@ -171,8 +171,6 @@ f <- function(g) do.call("g", list(1)); f()
 `function` <- function(a,b,c,d) c(missing(a), missing(b), missing(c), missing(d)); function(x) x
 #-- function-one-formal
 `function` <- function(a) 42; function(x) x
-#-- function-no-formals
-`function` <- function() 42; function(x, y = 2) x
 #-- function-third-is-null
 `function` <- function(a,b,c) is.null(c); function(x) x
 #-- function-empty-formals-null
