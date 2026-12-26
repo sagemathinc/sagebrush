@@ -435,6 +435,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       if (!k || closed) return null;
       const s = standIn(), seen = k.seen ?? 0;
       if (s && seen < s.time && (await o.copy!.version(absIn(q!)).catch(() => null))) return null;
+      if (closed) return null;
       fromKept.set(q!, seen);
       return k;
     } } : {}),

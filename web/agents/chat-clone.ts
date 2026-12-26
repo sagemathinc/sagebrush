@@ -9,6 +9,7 @@
 import { sinceClear, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
 import { messageKey } from "../workspace/agent-chat/preface";
 import { focusBack } from "../workspace/focus-back";
+import { CLOSE_MENUS } from "./page/dom";
 
 /** `tags`, `coordinator`: the authority the person left ticked (all of the source's, by default) */
 export type CloneOpts = { summary: number; sensors: boolean; handle?: string; title: string; tags?: string[]; coordinator?: boolean };
@@ -103,7 +104,8 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
     const dlg = el("div", { className: "cl-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clone this agent");
     const from = document.activeElement as HTMLElement | null;
-    const close = (v: string | null) => { dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
+    const none = () => close(null);
+    const close = (v: string | null) => { removeEventListener(CLOSE_MENUS, none); dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
     const h = d.hostOf(t), tt = t as Thread & { handle?: string; tags?: string[] };
     const files = openFilesOf(t);
     const title = el("input", { type: "text", value: `${t.title} (clone)`.slice(0, 120), className: "cl-title" });
@@ -162,6 +164,7 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
       else if (e.key === "Enter" && !e.isComposing && !e.repeat && e.target instanceof HTMLInputElement && !ok.disabled) { e.preventDefault(); ok.click(); }
     });
     document.body.append(dlg);
+    addEventListener(CLOSE_MENUS, none);
     ok.focus();
   });
 }

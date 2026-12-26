@@ -1465,7 +1465,7 @@ const hostAgents: import("./state").HostAgents = {
       if (id === state.current) renderHeader();
     });
   },
-  pin(chat) { const id = nowId(chat), p = readJson<Record<string, true>>(PINS, {}); if (p[id]) delete p[id]; else p[id] = true; writeJson(PINS, p); redraw(); },
+  pin(chat) { const id = nowId(chat); if (!hostAgents.has(id)) return; const p = readJson<Record<string, true>>(PINS, {}); if (p[id]) delete p[id]; else p[id] = true; writeJson(PINS, p); redraw(); },
   remove(chat) {
     const id = nowId(chat);
     if (drafts.get(id)?.making) { toast("This chat is being made on its host: delete it once it is.", 4000); return; }

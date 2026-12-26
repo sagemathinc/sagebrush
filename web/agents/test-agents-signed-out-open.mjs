@@ -2,7 +2,7 @@
 // What the person has open of a host as it isn't certain any more who is signed in, or nobody is (page/signed-out.ts), in
 // headless Chrome on the built page, with a real host (host/src/main.ts, stand-ins for its agents) and this test's answer
 // for who is signed in: the Usage window, a shell in the terminal panel, a file of the host in Home and a link to one of
-// its chats' messages in a chat of this browser's own. Out of sight and let go of in both cases, also as the person asks
+// its chats' messages in a chat of this browser's own, its Trash and the question before a chat's agent starts afresh. Out of sight and let go of in both cases, also as the person asks
 // for them then; not deleted; and there again, as they were, once it's the same account after all. Another account, said
 // twice: deleted.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-signed-out-open.mjs
@@ -12,6 +12,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
+import { Place } from "../../host/src/files/place.ts";
 import { startHost } from "../../host/src/main.ts";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
@@ -110,16 +111,33 @@ try {
   ok(all(await kept(P)), "(this browser keeps its chat, its key and the file)", await kept(P));
 
   ok(await F.ev(`/plan\\.txt/.test(localStorage.getItem("sb-home-tabs-v1") ?? "")`), "(this browser remembers that it's open in Home)", await F.ev(`localStorage.getItem("sb-home-tabs-v1")`));
+  // (what's open over the page and no dialog of the browser's: the Trash of the host's files, and the question before Clear)
+  writeFileSync(join(home, "old plan.txt"), "kept words\n");
+  await new Place({ home, dir: join(home, ".sagebrush-host") }).trash(join(home, "old plan.txt"));
+  const TRASH = `document.querySelector(".ft-trash")`, CLEAR = `document.querySelector(".cl-dlg")`, PINS = `localStorage.getItem("sb-host-chat-pins-v1")`;
+  const MORE = `document.querySelector('#threads .thread[data-thread="${at.get("chat")}"]')?.closest(".trow").querySelector(".thread-more")`;
+  const menu = async (label) => { await P.ev(`(${MORE}?.click(), true)`); return P.click(`[...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === ${JSON.stringify(label)})`); };
+  const both = async () => {
+    await P.click(`[...document.querySelectorAll("#side-files-body .ft-trashrow")].find((r) => r.dataset.place?.startsWith("machine:"))`);
+    const trash = await seen(P, `/lab box[^]*old plan\\.txt/.test(${TRASH}?.innerText ?? "")`);
+    await menu("Clear context…");
+    return trash && await seen(P, `/Start this agent fresh/.test(${CLEAR}?.innerText ?? "")`);
+  };
   for (const state of ["asked", "out"]) {
     const it = state === "asked" ? "it isn't certain who is signed in" : "nobody is signed in";
     // (a page that would lose something stays: else it's loaded again once nobody is signed in)
     await P.ev(`(window.__same = true, window.onbeforeunload ??= (e) => { e.preventDefault(); e.returnValue = ""; }, true)`);
     if (!(await P.ev(`!!${WIN}`))) await usage(P);
+    ok(await both(), "(the Trash of its files open, and the question before Clear)", said);
+    await P.ev(`(${MORE}?.click(), window.__pin = [...document.querySelectorAll(".tmenu button")].find((b) => /^(Unp|P)in$/.test(b.textContent)), true)`);
+    const pins = await P.ev(PINS);
     if (state === "asked") { next.push("acct-2"); who = "?"; } else who = null;
     await point();
     await P.look();
     const out = `!!${NOTICE} && !${NAMES}.test(${SHOWN})`;
     ok(await seen(P, out, 8000) && await P.ev(`!${WIN} && !${TERM} && window.__same`), `${it}: the Usage window, the shell and the file are out of sight, with no load of the page`, [said, (await P.ev(`${SHOWN}.match(/.{0,60}(lab box|first words|plan\\.txt|kept words|here=42).{0,60}/gs)`))]);
+    ok(await P.ev(`!${TRASH} && !${CLEAR} && !document.querySelector(".tmenu")`), "…so are the Trash, the question before Clear and the chat's menu", await P.ev(`[${TRASH}?.innerText, ${CLEAR}?.innerText]`));
+    ok(await P.ev(`(window.__pin.click(), true)`) && (await P.ev(PINS)) === pins, "…Pin in that menu, pressed as it goes, changes nothing", [pins, await P.ev(PINS)]);
     for (let i = 0; i < 50 && H.transport.connections(); i++) await sleep(100); // (the other tab hears it from this one)
     ok(H.transport.connections() === 0 && all(await kept(P)), "…its connections are closed, and nothing is deleted", [H.transport.connections(), await kept(P)]);
     ok(await usage(P) && (await sleep(800), await P.ev(out)), "…Usage opened then has nothing of the host", await P.ev(`${WIN}?.innerText`));
@@ -146,6 +164,9 @@ try {
     await P.look();
     ok(await seen(P, `${ON} && ${SHELL} && ${FILE} && window.__same === true`, 30_000), "the same account after all: the shell is in the panel as it was, and the file is open, with no load of the page", said);
     ok(await usage(P) && await seen(P, `/lab box/.test(${WIN}?.innerText ?? "")`), "…Usage names the host", said);
+    await menu("Clear context…");
+    ok(await seen(P, `!!${CLEAR}`, 5000), "…Clear asks again", said);
+    await P.click(`[...${CLEAR}.querySelectorAll("button")].find((b) => b.textContent === "Cancel")`);
     await F.look();
     ok(await seen(F, `${ON} && ${FILE}`, 20_000), "…it's open in Home", said);
     await G.look();

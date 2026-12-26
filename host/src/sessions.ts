@@ -81,7 +81,7 @@ export type SessionsOptions = {
   addTtlMs?: number;
   maxDevices?: number;
   onChange?: (e: SessionEvent) => void;
-  /** a device is about to be removed: no older copy of the file may ever come back (release/upgrade.ts endTrial) */
+  /** a device is about to be removed, or signed out: no older copy of the file may ever come back (release/upgrade.ts endTrial) */
   beforeRemove?: () => void;
 };
 
@@ -224,6 +224,7 @@ export class Sessions {
   leave(key: string): void {
     this.mustBe(key);
     const devices = new Map(this.devices), d = devices.get(key)!; devices.delete(key);
+    this.o.beforeRemove?.();
     this.commit(devices, this.removed, this.without(key).set(key, { ...d, left: this.now() }));
     this.emit({ type: "left", key });
   }

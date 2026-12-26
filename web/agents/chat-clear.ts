@@ -6,6 +6,7 @@
 // its sensors and watches, unless the person asks its sensors deleted too. Never while a turn runs: "Stop and clear".
 import { focusBack } from "../workspace/focus-back";
 import { dialogStyle } from "./chat-clone";
+import { CLOSE_MENUS } from "./page/dom";
 type Opts = {
   /** what answers here, in words */
   agent: string;
@@ -23,7 +24,8 @@ export function clearDialog(o: Opts): Promise<{ stop: boolean; sensors: boolean 
     const dlg = el("div", { className: "cl-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clear context");
     const from = document.activeElement as HTMLElement | null;
-    const close = (v: { stop: boolean; sensors: boolean } | null) => { dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
+    const none = () => close(null);
+    const close = (v: { stop: boolean; sensors: boolean } | null) => { removeEventListener(CLOSE_MENUS, none); dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
     const del = el("input", { type: "checkbox", className: "cc-del-sensors" });
     const keeps = ["its settings", o.sensors ? "its sensors and watches" : ""].filter(Boolean).join(", ");
     const go = el("button", { type: "button", className: "primary cl-clear-go", textContent: o.running ? "Stop and clear" : "Clear" }), cancel = el("button", { type: "button", textContent: "Cancel" });
@@ -39,6 +41,7 @@ export function clearDialog(o: Opts): Promise<{ stop: boolean; sensors: boolean 
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
     document.body.append(dlg);
+    addEventListener(CLOSE_MENUS, none);
     go.focus();
   });
 }

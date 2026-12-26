@@ -45,7 +45,8 @@ export function toast(text: string, ms = 1500, action?: { label: string; run: ()
 
 let hush = 0;
 const hushed = () => Date.now() < hush;
-/** Said to the window as everything open over the page closes (page/signed-out.ts): a menu that draws itself again shuts. */
+/** Said to the window as everything open over the page closes (page/signed-out.ts): a menu that draws itself again shuts,
+ *  and a question is answered with nothing. */
 export const CLOSE_MENUS = "sb-close-menus";
 /** What is said at the page's foot goes, and nothing is said there for `ms` (page/signed-out.ts). */
 export function hushToasts(ms: number) {

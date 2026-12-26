@@ -227,7 +227,7 @@ for (const sh of shells) {
   // (a device removed during the trial never comes back)
   D = set(); rmSync(join(D, "sessions.json"));
   const S = new Sessions({ path: join(D, "sessions.json"), beforeRemove: () => { if (onTrial(D, "0.1.2")) endTrial(D); } });
-  const [mine, theirs] = ["A", "B"].map((c) => c.repeat(42) + "E");
+  const [mine, theirs, out] = ["A", "B", "C"].map((c) => c.repeat(42) + "E");
   for (const k of [mine, theirs]) S.hello(k, { code: S.newCode().code, kind: "browser" });
   const copy = join(D, "state", "before-0.1.1", "sessions.json");
   keepOlder(D, "0.1.2", join(D, "sessions.json"), 1);
@@ -236,6 +236,16 @@ for (const sh of shells) {
   switchTo(D, "0.1.1"); asHost(D, "0.1.1");
   const again = new Sessions({ path: join(D, "sessions.json") }).hello(theirs, { kind: "browser" });
   ok(had && !existsSync(copy) && again.reason === "removed", "a device removed while a new version is on trial: no older copy can bring it back", again);
+  D = set(); rmSync(join(D, "sessions.json"));
+  const S2 = new Sessions({ path: join(D, "sessions.json"), beforeRemove: () => { if (onTrial(D, "0.1.2")) endTrial(D); } });
+  S2.hello(out, { code: S2.newCode().code, kind: "browser" });
+  const copy2 = join(D, "state", "before-0.1.1", "sessions.json");
+  keepOlder(D, "0.1.2", join(D, "sessions.json"), 1);
+  const had2 = existsSync(copy2);
+  S2.leave(out);
+  switchTo(D, "0.1.1"); asHost(D, "0.1.1");
+  const back = new Sessions({ path: join(D, "sessions.json") }).hello(out, { kind: "browser" });
+  ok(had2 && !existsSync(copy2) && !back.ok, "…nor one that signed out then", back);
   // (what only has such a name isn't the updater's: never deleted, put back or written over)
   const mineIn = (D, ...fs) => { for (const f of fs) { mkdirSync(dirname(join(D, "state", f)), { recursive: true }); writeFileSync(join(D, "state", f), `mine: ${f}`); } };
   const whole = (D, ...fs) => fs.every((f) => { try { return readFileSync(join(D, "state", f), "utf8") === `mine: ${f}`; } catch { return false; } });
