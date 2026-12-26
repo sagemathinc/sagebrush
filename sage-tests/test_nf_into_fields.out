@@ -1,0 +1,15 @@
+[0, 0, 7/11, 1/5, 2/7, 3/5]
+[5*u + 2, -4*u + 1/3, -2*u + 7, 5/3*u + 2]
+2/3*u + 5/9
+8
+[2*b, b + 1, b - 1, 3/7]
+[c^2, c^3, 4*c^3 + 8*c^2 + 2*c - 4, 7/5]
+zeta5^3 + zeta5^2 + zeta5 + 1
+ValueError
+TypeError
+TypeError
+NameError
+SyntaxError
+ZeroDivisionError
+NotImplementedError
+TypeError

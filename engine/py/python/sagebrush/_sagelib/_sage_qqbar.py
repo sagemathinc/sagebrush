@@ -1369,30 +1369,28 @@ class AlgebraicNumber:
         return r
 
     def _inexact_pow(self, e):
-        """self^e for an inexact real exponent, as Sage's (audit B1876, Codex review of #9255), else
-        NotImplemented: a Python float gives Python's own power of float(self) for an algebraic real
-        (8.0; a complex number for a negative base) and CDF's for any other; an RDF or RealField(p)
-        exponent computes in that field for an algebraic real and in CDF or ComplexField(p) otherwise.
-        An int, rational or algebraic exponent (an int subclass included, whatever its name) is exact."""
-        if isinstance(e, (int, _F, AlgebraicNumber)):
+        from _sage_matrix import _inexact_parent
+        from _sage_ffmat import _complexified
+        P = _inexact_parent(e)
+        if P is None:
             return NotImplemented
-        sa = _sa_mod()
-        real = isinstance(self, AlgebraicReal)
-        if type(e) is float:
-            return float(self) ** e if real else sa.CDF(self) ** sa.RDF(e)
+        z = _exact_of_inexact(e)
+        if type(self) is AlgebraicNumber:
+            P = _complexified(P)
+        if type(e) is complex or type(e) is float and type(self) is AlgebraicReal:
+            if z is False or not self or not z._is_rational():
+                return (complex(self) if type(e) is complex else float(self)) ** e
+        if z is False or not self or not z._is_rational():
+            return P(self) ** P(e)
+        q = z._q()
+        if q.denominator > 1 and self._is_real() and self.real() < 0:
+            P = _complexified(P)
+        value = _round_power(self, q, P)
         if type(e) is complex:
-            return complex(self) ** e
-        P = e.parent() if hasattr(e, "parent") else None
-        if P is not None and type(P).__name__ in ("ComplexField_", "ComplexDoubleField_"):
-            return P(self) ** e
-        if P is None or getattr(P, "is_exact", lambda: True)() or not str(P).startswith("Real"):
-            return NotImplemented
-        if real:
-            return P(self) ** e
-        CP = sa.CDF if P is sa.RDF else sa.ComplexField(P.precision())
-        if not self and e > 0:
-            return CP(0)  # (0^1.5 was NaN)
-        return CP(self) ** e
+            return complex(value)
+        if type(e) is float and type(self) is AlgebraicReal:
+            return float(value) if P is _sa().RDF else complex(value)
+        return value
 
     def __rpow__(self, b):
         """b^self for a real number b of a fixed precision, in its field (its complex field for an element of
@@ -1661,7 +1659,7 @@ class AlgebraicNumber:
     # ---- conversions
     def __float__(self):
         if not self._is_real():
-            raise TypeError("unable to convert to float: the number is not real")
+            raise ValueError("a nonreal algebraic number has no real floating value")
         return _double(self._rounded(_double, 53)[0])
 
     def __round__(self, n=None):
@@ -2603,42 +2601,118 @@ def equals_inexact(x, c):
     return _equals_dyadic(parts[0], re) and _equals_dyadic(parts[1], im)
 
 
-def _exact_of_inexact(o):
-    """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
-    exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
-    for anything else."""
-    from math import isfinite
-    t = type(o).__name__
-    if isinstance(o, bool) or isinstance(o, int):
+def _power_box(a, q, bits):
+    """An enclosure of the principal dyadic power, or None to refine."""
+    from _sage_real import RealIntervalField
+    from _sage_matrix import _allocation_allowance, _check_allocation
+    I = RealIntervalField(bits)
+
+    def sqrt_end(x, up):
+        # Scale by an even power of two. Integer square root of the
+        # quotient rounded down gives the exact lower endpoint.
+        if x <= 0:
+            return _F(0)
+        shift = bits - (x.numerator.bit_length() - x.denominator.bit_length()) // 2
+        t = x * _F(4) ** shift
+        m = math.isqrt(t.numerator // t.denominator)
+        if up and m*m*t.denominator != t.numerator:
+            m += 1
+        return m * _F(2) ** -shift
+
+    def sqrt(x):
+        return I._mk(sqrt_end(x._lo, False), sqrt_end(x._hi, True))
+
+    def mul(u, v):
+        x, y = u
+        r, s = v
+        # Real interval endpoints are stored as fractions, including
+        # the entire exponent. Allow for the products before allocating.
+        size = max(t.numerator.bit_length() + t.denominator.bit_length()
+                   for w in (x, y, r, s) for t in (w._lo, w._hi))
+        _check_allocation("Dyadic power", 16 * size, _allocation_allowance(), "one enclosure")
+        return x*r - y*s, x*s + y*r
+
+    r, s, err = a._ball(bits // 3 + 5)
+    x = I._mk(r-err, r+err)
+    y = I(0) if a._is_real() else I._mk(s-err, s+err)
+    if y.contains_zero() and (y._hi != y._lo or x.contains_zero()):
         return None
-    if isinstance(o, float) and t not in _INEXACT_REAL or t == "RealDoubleElement":
-        f = float(o)
-        return AlgebraicNumber(None, [_F(f)], None) if isfinite(f) else False
-    if isinstance(o, complex) and t not in _INEXACT_COMPLEX:
-        if not (isfinite(o.real) and isfinite(o.imag)):
-            return False
-        # (a Gaussian rational hashes as Python's complex: _sage_real._complex_hash)
-        return _gaussian(_F(o.real), _F(o.imag)) if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
-    if t in _INEXACT_REAL:
-        try:
-            if o.is_infinity() or o.is_NaN():
-                return False
-            return AlgebraicNumber(None, [_F(o.exact_rational())], None)
-        except Exception:
+    for _ in range(q.denominator.bit_length() - 1):
+        # First root fixes the side of the cut. Later roots remain
+        # in the same half plane. Avoid subtracting close magnitudes.
+        if y._lo == y._hi == 0:
+            if x._hi < 0:
+                x, y = I(0), sqrt(-x)
+            else:
+                x = sqrt(x)
+        else:
+            norm = sqrt(x*x + y*y)
+            if x._lo >= 0:
+                x = sqrt((norm+x)/2)
+                if x.contains_zero():
+                    return None
+                y = y/(2*x)
+            else:
+                y = sqrt((norm-x)/2) * (-1 if y._hi < 0 else 1)
+                x = sqrt((norm+x)/2)
+    if q < 0:
+        d = x*x + y*y
+        if d.contains_zero():
             return None
-    if t in _INEXACT_COMPLEX:
-        re, im = _exact_of_inexact(o.real()), _exact_of_inexact(o.imag())
-        if re is False or im is False:
-            return False
-        if re is None or im is None:
-            return None
-        # (a real-valued complex is its real part only where it hashes as that part, so == agrees with hash)
-        try:
-            if im:
-                re = _gaussian(re._q(), im._q())
-            return re if hash(o) == hash(re) else None
-        except TypeError:
-            return None
+        x, y = x/d, -y/d
+    u, v = (I(1), I(0)), (x, y)
+    n = abs(q.numerator)
+    while n:
+        if n & 1:
+            u = mul(u, v)
+        n >>= 1
+        if n:
+            v = mul(v, v)
+    return u
+
+
+def _round_power(a, q, P):
+    # rewritten from public sources: IEEE 754-2019 §§4.3, 5.4, Lang V §§1–3
+    from _sage_real import RealField
+    sa = _sa()
+    p = int(P.precision())
+    complex_result = P is sa.CDF or type(P).__name__.startswith("Complex")
+    rnd = _double if P is sa.RDF or P is sa.CDF else RealField(p) if complex_result else P
+    bits = start = p + abs(q.numerator).bit_length() + 16
+    while True:
+        box = _power_box(a, q, bits)
+        if box is not None:
+            if all(rnd(w._lo) == rnd(w._hi) and (w._lo >= 0 or w._hi < 0) for w in box):
+                re, im = [rnd(w._lo) for w in box]
+                return P(re, im) if complex_result else P(re)
+            if bits >= 4 * start:
+                # Zero components and exact midpoints can straddle two
+                # cells forever. Compute the exact root only on this path.
+                from _sage_logforms import _power_budget
+                root = a.nth_root(q.denominator)
+                _power_budget(root, q.numerator)
+                exact = root ** q.numerator
+                re, im = exact._rounded(rnd, p)
+                return P(rnd(re), rnd(im)) if complex_result else P(rnd(re))
+        bits *= 2
+
+
+def _exact_of_inexact(o):
+    def coordinate(x):
+        if hasattr(x, "exact_rational"):
+            if x.is_NaN() or x.is_infinity():
+                return None
+            return _F(x.exact_rational())
+        return _F(float(x)) if math.isfinite(float(x)) else None
+
+    if _complex_like(o):
+        x, y = o.real, o.imag
+        a = coordinate(x() if callable(x) else x)
+        b = coordinate(y() if callable(y) else y)
+        return False if a is None or b is None else _gaussian(a, b)
+    if isinstance(o, float) or type(o).__name__ in _INEXACT_REAL:
+        q = coordinate(o)
+        return False if q is None else AlgebraicReal(None, [q], None)
     return None
 
 
@@ -3013,15 +3087,7 @@ def _root_cmp(a, b):
 
 
 def _embed_nf(c, root):
-    """Evaluate rational coordinates c at an algebraic root of the defining polynomial."""
-    if root._gen is None:
-        v = sum(_F(x) * root._q() ** i for i, x in enumerate(c))
-        return AlgebraicNumber(None, [v], None)
-    g = root._gen.g
-    if root._c == [0, 1]:
-        coords = _pmod(list(c), g)
-    else:
-        coords = []
-        for a in reversed(c):
-            coords = _pmod(_padd(_pmul(coords, root._c), [a]), g)
-    return AlgebraicNumber(root._gen, coords, None)
+    y = root.parent()(0)
+    for a in reversed(c):
+        y = y * root + _F(a)
+    return y

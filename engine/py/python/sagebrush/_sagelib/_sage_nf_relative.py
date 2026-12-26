@@ -24,11 +24,28 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         return _restore_tower, (self.base_field(), tuple(self._f.list()), self._f.variable_name(), self._name)
 
     def __contains__(self, x):
-        if isinstance(x, _RelativeElement):
-            return x.parent() == self or _rational_above(x, self)
-        if isinstance(x, str) and x == self._name:
+        if isinstance(x, str):
+            try:
+                self(x)
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                pass
             return False
-        return x in self.base_field()
+        if isinstance(x, (int, _F)):
+            return True
+        if isinstance(x, (_RelativeElement, NumberFieldElement)):
+            from _sage_nf_convert import _descend
+            S = x.parent()
+            if S is self or _below(self, S):
+                return True
+            if isinstance(x, _RelativeElement) and _below(S, self):
+                try:
+                    return self(x) == _descend(x, self)
+                except (TypeError, ValueError):
+                    return False
+            return False
+        from _sage_nf import _layer
+        kind, c = _layer(x)
+        return kind == "constant" and c in self
 
     def variable_name(self):
         return self._name
@@ -180,14 +197,14 @@ def _lifted(S, x):
 
 
 def _rational_above(x, F):
-    """Whether x is a rational number held in a field above F: only those lie in F, as Sage."""
-    if not _below(x._S, F):
+    from _sage_nf_convert import _descend
+    if not _below(x.parent(), F):
         return False
     try:
-        x._rational_()
-    except (TypeError, ValueError):
+        _descend(x, F)._rational_()
+        return True
+    except (ValueError, TypeError):
         return False
-    return True
 
 
 def _exact_floor(division):
@@ -368,35 +385,100 @@ class _TowerField(NumberField_relative):
     def discriminant(self):
         raise NotImplementedError("specify relative or absolute discriminant")
 
+    def __call__(self, x=0):
+        if isinstance(x, _RelativeElement) and _below(x.parent(), self):
+            from _sage_nf_convert import _descend
+            try:
+                return _descend(x, self)
+            except ValueError:
+                raise TypeError("the element is outside this relative field") from None
+        if isinstance(x, str):
+            from _sage_nf import _read_element
+            return _read_element(self, x)
+        if isinstance(x, dict):
+            raise TypeError("expected a scalar or coordinates")
+        if _is_expression(x):
+            B = self.base_field()
+            while isinstance(B, NumberField_relative):
+                B = B.base_field()
+            return self(B(x))
+        return super().__call__(x)
+
     def hom(self, im_gens, codomain=None, check=True):
-        return _hom(self, im_gens, codomain, check)
+        if im_gens is self or isinstance(im_gens, _TowerField) and _below(im_gens, self):
+            return _FieldMap(self, im_gens, im_gens, "Coercion")
+        if not isinstance(im_gens, (tuple, list)):
+            if codomain is None:
+                raise ValueError("supply a generator image in a list")
+            im_gens = [im_gens]
+        if len(im_gens) != 1:
+            raise ValueError("expected one image for the top generator")
+        y = im_gens[0]
+        if codomain is None:
+            codomain = _sa().parent(y)
+        from _sage_nf import _nf_embedded
+        B = self.base_field()
+        if codomain is self or _below(codomain, B) or codomain is B:
+            bases = [codomain]
+        elif getattr(codomain, "_source", None) is self:
+            bases = [lambda c: codomain.structure()[1](self(c))]
+        elif _nf_embedded(B) and codomain in (_sa().AA, _sa().QQbar):
+            bases = [codomain]
+        else:
+            try:
+                bases = B.embeddings(codomain)
+            except (AttributeError, TypeError, NotImplementedError):
+                raise ValueError("no base map to the codomain") from None
+        y = codomain(y)
+        for base in bases:
+            def evaluate(coeffs):
+                return _evaluate_user([base(c) for c in coeffs], y, codomain)
+            if not check or not evaluate(self._f.list()):
+                return _FieldMap(self, codomain, lambda x: evaluate(x.list()), "Relative")
+        raise ValueError("the proposed image does not satisfy the equation over any available base map")
 
     def embeddings(self, K):
-        from _sage_nf import NumberField_absolute
-        return NumberField_absolute.embeddings(self, K)
+        A = self.absolute_field("z")
+        to_A = A.structure()[1]
+        maps = list(A.embeddings(K))
+        if isinstance(K, (NumberField_absolute, _TowerField)):
+            def key(phi):
+                image = phi(A.gen())
+                return image._coordinates() if isinstance(K, _TowerField) else image.list()
+            maps.sort(key=key)
+        result = _MapList(_FieldMap(self, K, lambda x, h=h: h(to_A(x)), "Embedding")
+                          for h in maps)
+        if K is self:
+            g = self._primitive()
+            result.sort(key=lambda h: h(g) != g)
+        return result
 
     def automorphisms(self):
-        a = self.gen(1)
-        return _MapList(h for h in self.embeddings(self) if h(a) == a)
+        lower = self.gens()[1:]
+        return _MapList(h for h in self.embeddings(self) if all(h(g) == g for g in lower))
 
     def extension(self, polynomial, name=None, names=None):
-        """This field's extension by a root of a rational polynomial."""
-        from _sage_nf import _generator_name, _sa
-        name = _generator_name(name, names)
-        if name == self._name:
-            raise ValueError("base field and extension cannot have the same name '%s'" % name)
-        try:
-            c = [_sa().QQ(t) for t in (polynomial if isinstance(polynomial, list) else polynomial.list())]
-        except (TypeError, AttributeError):
-            raise NotImplementedError("extensions of a tower by a polynomial with irrational coefficients") from None
-        key = ("tower", self, tuple(c), name)
-        from _sage_nf import _FIELDS
+        # rewritten from public sources: Lang V §§1–4, Cohen, Advanced Topics ch. 2
+        from _sage_nf import _FIELDS, _generator_name, _int_coeffs
+        name = names if names is not None else name
+        name = _generator_name(name[0] if isinstance(name, (tuple, list)) else name)
+        if name in self.variable_names():
+            raise ValueError("the generator names must be distinct")
+        if isinstance(polynomial, (list, tuple)):
+            coeffs, var = polynomial, "x"
+        elif hasattr(polynomial, "variable_name") and hasattr(polynomial, "list"):
+            coeffs, var = polynomial.list(), polynomial.variable_name()
+        else:
+            coeffs, var = _int_coeffs(polynomial)
+        f = self[var]([self(c) for c in coeffs])
+        key = ("higher tower", self, tuple(f.list()), var, name)
         if key not in _FIELDS:
-            # (irreducible over this field exactly when over its absolute field)
-            if not self.absolute_field("z")["t"](c).is_irreducible():
+            A = self.absolute_field("z")
+            to_A = A.structure()[1]
+            if f.degree() < 1 or not A[var]([to_A(c) for c in f.list()]).is_irreducible():
                 raise ValueError("defining polynomial must be irreducible over the base field")
-            R = self["x"]
-            _FIELDS[key] = _TowerOverTower(R, R(c), name)
+            from _sage_nf_convert import _Extension
+            _FIELDS[key] = _Extension(f.parent(), f, name)
         return _FIELDS[key]
 
     def relative_discriminant(self):
@@ -424,24 +506,32 @@ class _TowerField(NumberField_relative):
         return _relative_discriminant(self)
 
     def _primitive(self):
-        from math import lcm
-        b, a = self.gens()
-        K = self.base_field()
-        if K.degree() == 1:
-            return self._top_scale() * b
-        # Clear denominators without dividing out the content. The
-        # signed leading coefficient scales a to the integral generator.
-        scale = K._uf[-1] * lcm(*(c.denominator for c in K._uf))
-        return self._top_scale() * b - int(scale) * a
+        if hasattr(self, "_generator"):
+            return self._generator
+        B = self.base_field()
+        top = self.gen() * self._top_scale()
+        lower = B._primitive() if isinstance(B, _TowerField) else B._d * B.gen()
+        step = self(lower) if B.absolute_degree() > 1 else self.zero()
+        g = top - step
+        while True:
+            f, rows = _power_relation(g, True)
+            if len(rows) == self.absolute_degree():
+                self._generator, self._basis = g, (f, rows)
+                return g
+            g -= step
+
+    absolute_generator = _primitive
 
     def _top_scale(self):
-        """The least k > 0 found from the top equation with k*gen() integral:
-        the leading coefficient of its primitive integral multiple."""
-        from math import gcd, lcm
-        c = [_F(c._rational_()) for c in self._f.list()]
-        d = lcm(*(t.denominator for t in c))
-        c = [int(t * d) for t in c]
-        return abs(c[-1]) // gcd(*c)
+        from math import lcm
+        coeffs = self._f.list()
+        d = 1
+        for c in coeffs[:-1]:
+            a = c / coeffs[-1]
+            coords = a.absolute_minpoly().list() if isinstance(a, _TowerElement) else a._c
+            for q in coords:
+                d = lcm(d, _F(q).denominator)
+        return d
 
     def _absolute_basis(self):
         if self._basis is None:
@@ -685,19 +775,6 @@ class _TowerOverTower(_TowerField):
 
     def absolute_degree(self):
         return self.relative_degree() * self.base_field().absolute_degree()
-
-    def _primitive(self):
-        return self._top_scale() * self.gen() - self(self.base_field()._primitive())
-
-    def __contains__(self, x):
-        if isinstance(x, _RelativeElement) and _below(self, x.parent()):
-            return x in self.base_field()
-        return super().__contains__(x)
-
-    def automorphisms(self):
-        raise NotImplementedError("automorphisms of a tower of three or more fields")
-
-    embeddings = hom = automorphisms
 
     def relative_discriminant(self):
         raise NotImplementedError("relative discriminants over a relative base field")

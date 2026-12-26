@@ -392,130 +392,73 @@ class NumberField_absolute(_ParentMethods):
         return self._name
 
     def __call__(self, x):
-        """Convert a number, a list of coefficients or a polynomial into the field.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 - 2)
-            sage: K(3), K([1, 2]), K(x^2 + x)
-            (3, 2*a + 1, a + 2)
-
-        An element of a relative field converts when it lies in this field. Sage does so
-        only when the top polynomial has an irrational coefficient, though L(a) == a::
-
-            sage: L = K.extension(polygen(K, 'y')^2 - 3, 'e')
-            sage: K(L(a)), L(a) in K, L(a) == a  # sagebrush only
-            (a, True, True)
-
-        A real number converts through QQ, as in Sage (the simplest rational at its precision);
-        QQ's refusals stand, past its precision bound and for a decimal literal after x + 0 or
-        x * 1 whose two readings (as a literal, and as RR) differ::
-
-            sage: K.<a> = QuadraticField(2)
-            sage: K(0.1 + 0), K([0.5 * 1, 1])
-            (1/10, a + 1/2)
-
-        Where the two readings differ, QQ's refusal stands.  In Sage, x + int(0) (and sum([x]),
-        which starts from int 0) keeps x a RealLiteral, whose QQ is its literal reading, while
-        x + 0 with an Integer 0 is a RealNumber, whose QQ is its RR reading: for x = 1.23456789,
-        Sage 10.10 gives K(sum([x])) = 111246778/90109891 but K(x + 0) = 123456789/100000000.
-        Here an int and an Integer are one type, so the two cases are the same object::
-
-            sage: K(sum([1.23456789]))  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal when 0 or 1 is a Python int and not when it is an Integer, which are one type here; use QQ(x) itself, QQ(float(x)), or QQ('decimal string')
-            sage: K(RealField(16385)(1/3))  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented
-        """
-        if _is_unit(x):
-            x = x.value()
-        if _is_tower_element(x):
-            base = x.parent().base_field() == self
-            if x._p.degree() > 0:
-                raise (ValueError if base else TypeError)("cannot convert this relative element to an absolute field")
-            return self._from_model(x._p[0]._c) if base else self(x._p[0])
+        # rewritten from public sources: Sage 10.10 printed answers, Cohen ch. 4
+        if isinstance(x, (int, _F)):
+            return self._from_model([x])
         if isinstance(x, NumberFieldElement):
-            if x._K is not self:
-                y = _more()._cyclo_convert(x, self) if _cyclo_order(self) and _cyclo_order(x._K) else _more()._embedded_image(x, self)
-                if y is not None:
-                    return y
-                # (a conversion, not a coercion, as Sage: an element of another
-                # field converts when it is rational, through Q's inclusion in
-                # every field; otherwise no natural embedding is chosen.  The
-                # coercions between unrelated fields stay refused)
-                if all(c == 0 for c in x._c[1:]):
-                    return self(x._c[0])
-                y = _more()._embedded_convert(x, self)
-                if y is not None:
-                    return y
-                if _cyclo_order(self) and _cyclo_order(x._K) and _cyclo_order(x._K) % _cyclo_order(self) == 0:
-                    # (an element of Q(zeta_9) that is not in Q(zeta_3), as Sage; zeta_3 in Q(zeta_2) is a TypeError)
-                    raise ValueError("Element %s has no image in the codomain" % (x,))
-                raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
-            return x if x.parent() is self else self._from_model(x._c)
-        if _is_vector(x) and not isinstance(x, list):
-            from _sage_ff import IntegerMod
-            x = [a._rational_() if isinstance(a, NumberFieldElement) else
-                 int(a) if isinstance(a, IntegerMod) else a for a in x]
-        S = getattr(x, "_S", None)
-        if S is not None and hasattr(x, "lift"):
-            from _sage_frac import QuotientElement, _same_number_field
-            if isinstance(x, QuotientElement):
-                p = x.lift()
-                if S.base_ring() is self:
-                    # (a relative extension's element converts when it is rational, as Sage)
-                    if p.degree() > 0 or any(p[0].list()[1:]):
-                        raise ValueError("cannot convert %s to %s (regardless of embeddings)" % (x, self))
-                    return self(p[0])
-                if _same_number_field(S, self):
-                    return self((p.list() + [0] * self._n)[:self._n])
-                raise TypeError("unable to convert %s to %s" % (x, self))
-        kind, v = _layer(x)
-        if kind == "constant" and _is_a(v, _POLYNOMIALS) and _layer(v)[0] != "constant":
-            raise TypeError("%s is not a constant polynomial" % (v,))  # (t in QQ['t']['x'])
-        if kind == "constant" and not _is_nf_polynomial(x) and type(x).__name__ not in ("Polynomial", "Series"):
-            return self(v)  # (a constant of a ring of polynomials or fractions; Sage refuses a series)
-        if _is_a(x, _ALGEBRAIC) or _is_expression(x):
-            return self._from_algebraic(x)
-        if isinstance(x, (list, tuple)):
-            # A coordinate vector has exactly degree entries. Cyclotomic
-            # lists instead give a polynomial in the distinguished root.
-            if (type(self) is NumberField_absolute and not hasattr(self, "_cyclotomic_order")
-                    and len(x) != self._n):
-                raise ValueError("expected %s power basis coordinates" % self._n)
-            return self._from_model(self._from_user([_real_to_q(a) for a in x]))
-        from _sage_poly import Polynomial
-        if isinstance(x, Polynomial):
-            return self._from_model(self._from_user(x.list()))
-        if _is_nf_polynomial(x):
-            # (a polynomial over a number field converts when it is a
-            # constant, as Sage's K(R(2)); a polynomial over QQ above is read
-            # in the generator)
-            if x.degree() > 0:
-                raise TypeError("%s is not a constant polynomial" % (x,))
-            c = x[0]
-            # (from another field, through QQ: Sage's message names the rational)
-            return c if c._K is self else self(c._rational_())
-        if isinstance(x, str) and any(ch.isalpha() for ch in x):
+            if x._K is self and type(x) is self._element_class:
+                return x
+            if x._K == self:
+                return self._from_model(x._c)
+            if x._is_rational():
+                return self(x._c[0])
+            if _cyclo_order(x._K) and _cyclo_order(self):
+                y = _more()._cyclo_convert(x, self)
+                if y is None:
+                    raise TypeError("no image of this root of unity combination")
+                return y
+            if not (_nf_embedded(x._K) and _nf_embedded(self)):
+                raise TypeError("no common embedding of these number fields")
+            y = _more()._embedded_convert(x, self)
+            if y is not None:
+                return y
             try:
-                return self(_F(x))
-            except ValueError:
-                pass
-            # Only arithmetic in the named generator, with the polynomial
-            # string reader's exact literals and powers.
-            import re
-            from _sage_ff import _eval_str
-            if not re.fullmatch(r"[\w+*/^() -]+", x):
-                raise ValueError("expected arithmetic in the generator")
-            for name in re.findall(r"[^\W\d]\w*", x):
-                if name != self._name or self._n == 1:
-                    raise NameError("unknown generator")
-            return self(_eval_str(x, self._name, self.gen(), _sa().QQ))
-        return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
+                return _algebraic_preimage(self, _more()._algebraic(x))
+            except TypeError:
+                raise ValueError("the embedded value does not lie in this field") from None
+        if x is None:
+            return self(0)
+        if _is_tower_element(x):
+            from _sage_nf_relative import _below
+            from _sage_nf_convert import _descend
+            if _below(x.parent(), self):
+                return _descend(x, self)
+            return self(x._rational_())
+        if _is_unit(x):
+            return self(x.value())
+        if isinstance(x, str):
+            return _read_element(self, x)
+        if _is_expression(x) or _is_algebraic(x):
+            if _is_expression(x) and x._names():
+                raise NotImplementedError("a free variable has no specified value")
+            try:
+                return _algebraic_preimage(self, x)
+            except TypeError:
+                if _is_expression(x) and x._op()[0] == "complex" and _nf_embedded(self):
+                    raise ValueError("the embedded value does not lie in this field") from None
+                raise
+        if _is_rational_polynomial(x) or type(x).__name__ == "PolynomialInexact":
+            return self._from_model(self._from_user([_real_to_q(c) for c in x.list()]))
+        kind, c = _layer(x)
+        if kind == "constant":
+            return self(c)
+        if kind is not None:
+            raise TypeError("%s is not a constant polynomial" % x)
+        from _sage_ff import IntegerMod
+        if isinstance(x, IntegerMod):
+            return self(int(x))
+        if _is_vector(x) or isinstance(x, (tuple, list)):
+            if _cyclo_order(self):
+                if isinstance(x, tuple) and len(x) == 2 and all(isinstance(t, int) for t in x) and x[1]:
+                    return self(_F(*x))
+                if _is_vector(x) or not isinstance(x, list):
+                    raise TypeError("expected a list of cyclotomic coordinates")
+            elif len(x) != self._n:
+                raise ValueError("Length must be equal to the degree of this number field")
+            return self._from_model(self._from_user([_real_to_q(c) for c in x]))
+        if _is_quotient_element(x):
+            return self(x.lift())
+        return self._from_model([_real_to_q(x)])
 
     def _gen_value(self):
         """The generator as a complex number, by the field's embedding."""
@@ -696,35 +639,38 @@ class NumberField_absolute(_ParentMethods):
         return hash(self._field_key())
 
     def __contains__(self, x):
-        from _sage_poly import Polynomial
-        if isinstance(x, Polynomial) or _is_nf_polynomial(x):
-            return x.degree() <= 0 and x[0] in self
-        if isinstance(x, str) and x.isidentifier() and x != self._name:
-            raise NameError(x)
-        if _is_unit(x):
-            return x.parent().number_field() is self
-        if _is_tower_element(x):
-            # (an element of this very field held in its extension is in it, unlike Sage, where only a rational is)
-            return (x.parent().base_field() == self and x._p.degree() <= 0) or _sys.modules["_sage_nf_relative"]._rational_above(x, self)
-        if type(x).__name__ == "Expression" and (self._emb is not None or hasattr(self, "_cyclotomic_order")):
-            # (sqrt(2) in QQ(sqrt(2)): the conversion is exact)
+        if isinstance(x, str):
             try:
                 self(x)
-            except (ValueError, TypeError, ArithmeticError):
-                return False
-            return True
-        if _is_quotient_element(x):
-            # (QQ[X]/(f)'s element when this is the same field)
-            try:
-                return bool(self(x) == x)
-            except (TypeError, ValueError):
-                return False
-        if isinstance(x, NumberFieldElement) and x._K is not self and _cyclo_order(self) and _cyclo_order(x._K):
-            return _more()._cyclo_convert(x, self) is not None
-        if (_inexact_number(x) and self._embedding_key is not None and self._embedding_key[0] == "complex"
-                and self._chosen_root()._is_real()):
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                pass
             return False
-        return _number_field_member(self, x)
+        from _sage_ff import IntegerMod
+        if isinstance(x, IntegerMod):
+            return False
+        if _is_tower_element(x):
+            from _sage_nf_relative import _below
+            if not _below(x.parent(), self):
+                return False
+        elif _is_algebraic(x):
+            if not _nf_embedded(self) or (type(x).__name__ == "AlgebraicReal" and not _more()._nf_real(self)):
+                return False
+        elif isinstance(x, NumberFieldElement) and x._K is not self:
+            if not (_nf_embedded(x._K) and _nf_embedded(self)):
+                return x._K == self
+            if x._is_rational() and not (_cyclo_order(self) and _cyclo_order(x._K)):
+                from _sage_order import field_pair
+                return field_pair(self.gen(), x._K.gen()) is not None
+        elif _is_expression(x) or _inexact_number(x):
+            if not _nf_embedded(self):
+                return False
+        else:
+            return _number_field_member(self, x)
+        try:
+            self(x)
+            return True
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return False
 
     def _algebraic_roots(self):
         """All possible generator images, with exact algebraic coordinates."""
@@ -1854,38 +1800,84 @@ def _latex_name(K):
     return _latex_variable_name(K._name)
 
 
-def _real_to_q(a):
-    """a as a Fraction; a real number (a Python float, or an element of RR, RDF or a RealField)
-    through QQ, as Sage converts it: the simplest rational at its precision (QQ(0.1) is 1/10),
-    not its binary value.  QQ's refusals stand (a precision past its bound), except for a decimal
-    literal after x + 0 or x * 1, which Sage may read as the literal or as RR: when the two readings
-    agree (0.5 * 1 is 1/2 either way) that is the value, and otherwise QQ's refusal stands.
-
-    (Examples: NumberField_absolute.__call__.)
-    """
-    if isinstance(a, float) or (not isinstance(a, (int, _F)) and _inexact_number(a)):
-        sa = _sa()
+def _algebraic_preimage(K, x):
+    """Select a root by equality at the specified place."""
+    from _sage_order import field_order, operator
+    q = _rational(x)
+    if q is not None:
+        return K(q)
+    if _is_expression(x):
         try:
-            return _F(sa.QQ(a))
+            v = x.pyobject()
         except (TypeError, ValueError):
+            v = None
+        if _sa()._real_kind(v):
+            return K(v)
+        if _nf_embedded(K) and (_cyclo_order(K) or K._n == 2):
+            y = _more()._from_expression(x, K)
+            if y is not None:
+                return y
+    try:
+        z = _sa().QQbar(x)
+    except (TypeError, ValueError):
+        raise TypeError("expected an algebraic constant") from None
+    f = z.minpoly()
+    if f.degree() == 1:
+        return K(-f[0])
+    if K._n % f.degree() == 0:
+        for r in K["x"](f.list()).roots(multiplicities=False):
+            if not _nf_embedded(K):
+                raise ValueError("choose a real or complex embedding for this algebraic value")
+            if field_order(r, z, operator.eq):
+                return r
+    raise TypeError("the algebraic value is outside this field")
+
+
+def _read_element(K, text):
+    """Read arithmetic expressions without evaluating arbitrary Python."""
+    import ast
+    import operator
+    src = text.strip().replace("^", "**")
+    ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+           ast.Div: operator.truediv}
+
+    def read(node):
+        if isinstance(node, ast.Name):
+            F = K
+            while _is_tower_field(F):
+                if node.id == F.variable_name():
+                    return K(F.gen())
+                F = F.base_field()
+            if node.id == F.variable_name() and F.degree() > 1:
+                return K(F.gen())
+            raise NameError("unknown field generator %s" % node.id)
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return K(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            x = read(node.operand)
+            return -x if isinstance(node.op, ast.USub) else x
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Pow):
+                return read(node.left) ** _exact_int(read(node.right)._rational_(), "an exponent")
+            if type(node.op) in ops:
+                return ops[type(node.op)](read(node.left), read(node.right))
+        raise SyntaxError("expected arithmetic in the field generator")
+
+    return read(ast.parse(src, mode="eval").body)
+
+
+def _real_to_q(a):
+    if isinstance(a, (int, _F)):
+        return _F(a)
+    if _sa()._real_kind(a) is not None:
+        try:
+            return _F(_sa().QQ(a))
+        except (ArithmeticError, ValueError):
             pass
-        except NotImplementedError:
-            lit = getattr(a, "_lit_ambiguous", None)
-            if lit is None:
-                raise
-            # (QQ's two readings, each as QQ gives it: of the literal itself, a fresh one from its
-            # digits, and of the plain RR number; QQ of a literal is not its exact decimal value,
-            # QQ(1.23456789) is 111246778/90109891)
-            from _sage_lang import RealNumber
-            try:
-                q = _F(sa.QQ(RealNumber(str(lit).lstrip("+"))))
-                r = _F(sa.QQ(sa.RR(float(a))))
-            except (TypeError, ValueError, NotImplementedError):
-                q = r = None
-            if q is None or q != r:
-                raise
-            return q
-    return _F(a)
+    q = _rational(a)
+    if q is not None:
+        return _F(q)
+    raise TypeError("expected a finite real or rational coefficient")
 
 
 def _refuse_inexact(a, b, op, rev=False):

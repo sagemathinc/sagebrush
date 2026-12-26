@@ -11,28 +11,26 @@ from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField,
 
 
 def _with_inexact(a, b, op, rev=False):
-    """a op b (b op a when rev) of an element a and an inexact number b.  An element
-    of a field with an embedding is its number in b's field, complex when a's field is, as Sage; other
-    elements are refused (_refuse_inexact)."""
+    from _sage_qqbar import _apply, _exact_of_inexact
+    from _sage_matrix import _inexact_parent
+    from _sage_ffmat import _complexified
     if not _nf_embedded(a._K):
         return _refuse_inexact(a, b, op, rev)
-    import operator
-    if not a._is_rational():
-        q = _value_beside(a, b)
-        python = type(b) if type(b) is complex or type(b) is float and _nf_real(a._K) else None
-        b = q.parent()(b)
-        f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "==": operator.eq}[op]
-        r = f(b, q) if rev else f(q, b)
-        return bool(r) if op == "==" else python(r) if python else r
-    q = _sa().QQ(a._c[0])
-    if type(b) not in (float, complex) and not _nf_real(a._K):
-        import _sage_ffmat
-        b = _sage_ffmat._complexified(b.parent())(b)
-    if op == "==" and type(b) not in (float, complex):
-        # (in b's field, as Sage: RealField(100)(1/3) == K(1/3))
-        return bool(b.parent()(q) == b)
-    f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "==": operator.eq}[op]
-    return f(b, q) if rev else f(q, b)
+    P = _inexact_parent(b)
+    if P is None:
+        return NotImplemented
+    if not _nf_real(a._K):
+        P = _complexified(P)
+    x, y = _algebraic(a), _exact_of_inexact(b)
+    if y is False or op == "/" and not (x if rev else y):
+        result = _apply(op, P(x), P(b), rev)
+    else:
+        result = P(_apply(op, x, y, rev))
+    if type(b) is complex:
+        return complex(result)
+    if type(b) is float and P is _sa().RDF:
+        return float(result)
+    return result
 
 
 def _value_beside(a, b):
@@ -196,42 +194,37 @@ def _mixed(a, b, op, rev=False):
     return ab[0] + ab[1] if op == "+" else ab[0] - ab[1] if op == "-" else ab[0] * ab[1]
 
 
-def _embedded_value_eq(x, other):
-    """x == other for an inexact number, or an element of SR, AA or QQbar beside a field with an embedding."""
-    if _inexact_number(other):
-        return _with_inexact(x, other, "==")
-    if type(other).__name__.endswith("Infinity"):
-        return False
-    import _sage_qqbar
-    if _is_expression(other):
-        try:
-            return _sa().SR(x) == other
-        except NotImplementedError:
-            # (no form in radicals: as algebraic numbers)
-            if other.variables():
-                raise
-            try:
-                other = _sage_qqbar._convert(other)
-            except TypeError:
-                return False  # (pi is not algebraic)
-    return _sage_qqbar._convert(x) == other
-
-
 def _power(x, e):
-    """x^e for a rational e that is no integer, or an e in SR, by the field's embedding or of a rational x;
-    None where neither applies."""
+    sa = _sa()
     if _is_expression(e):
-        return _sa().SR(x) ** e if _nf_embedded(x._K) else None
+        try:
+            v = e.pyobject()
+        except TypeError:
+            v = None
+        if isinstance(v, (int, _F)) and _F(v).denominator == 1:
+            return x ** int(v)
+        return sa.SR(x) ** e
     if x._is_rational():
-        r = _sa().QQ(x._c[0]) ** _sa().QQ(e)
-        return x._K(r) if isinstance(r, (int, _F)) else r
-    return _sa().SR(x) ** e if _nf_embedded(x._K) else None
+        q = x._rational_()
+        if q < 0 and e.denominator == 2:
+            root = _rational_root(-q)
+            if root is not None:
+                if not _nf_embedded(x._K):
+                    raise TypeError("a complex embedding is required for this root")
+                try:
+                    return x._K(sa.I * sa.QQ(root)) ** int(e.numerator)
+                except TypeError:
+                    raise ValueError("the principal root is outside this field") from None
+        y = sa.QQ(q) ** e
+        return x._K(y) if isinstance(y, (int, _F)) else y
+    if not _nf_embedded(x._K):
+        raise TypeError("an embedding into RR or CC must be specified")
+    return sa.SR(x) ** e
 
 
 def _nf_real(K):
-    """Whether the embedding of K is real."""
     n = _cyclo_order(K)
-    return n < 3 if n is not None else K._real_embedding()
+    return n <= 2 if n else _real_order(K)
 
 
 def _quadratic_parts(x):
@@ -420,28 +413,8 @@ def _nf_inside(S, K):
 
 
 def _embedded_eq(x, y):
-    """Whether the elements x and y of two fields with embeddings (quadratic or cyclotomic) are one complex
-    number, exactly."""
-    if x._is_rational() or y._is_rational():
-        return x._is_rational() and y._is_rational() and x._c[0] == y._c[0]
-    if _cyclo_order(x._K) and _cyclo_order(y._K):
-        return x == y
-    s, t = _quadratic_parts(x), _quadratic_parts(y)
-    if s is None:
-        x, y, s, t = y, x, t, s
-    if s is None or (t is None and not _cyclo_order(y._K)):
-        raise NotImplementedError("comparing elements of %r and %r is not available in sagebrush yet" % (x._K, y._K))
-    p, q, D = s
-    if t is not None:
-        return p == t[0] and q * q * D == t[1] * t[1] * t[2] and (q > 0) == (t[1] > 0)
-    # (y - p is +- q sqrt(D) when its square is q^2 D; which of the two, a numerical value tells)
-    w = y - p
-    if not w * w == q * q * D:
-        return False
-    import cmath
-    n = _cyclo_order(y._K)
-    z = sum(float(c) * cmath.exp(2j * cmath.pi * k / n) for k, c in enumerate(w._c) if c)
-    return ((z.real if D > 0 else z.imag) > 0) == (q > 0)
+    from _sage_order import field_order, operator
+    return field_order(x, y, operator.eq)
 
 
 def _is_a_polynomial(x):
@@ -479,17 +452,16 @@ def _over_denominator(c):
 
 
 def _cyclo_embed(m, c, K):
-    """The element with coordinates c in Q(zeta_m), in a cyclotomic field K it maps into (_cyclo_maps):
-    with N the even one of n and 2n, zeta_m = zeta_N^(N/m), where zeta_2n = -zeta_n^((n+1)/2) for an odd
-    n, the embeddings being Sage's (zeta_k = e^(2 pi i/k))."""
     n = _cyclo_order(K)
-    c, D = _over_denominator(c)
-    if n % 2 == 0:
-        terms = [(k * (n // m) % n, a) for k, a in enumerate(c) if a]
+    if n % m == 0:
+        stride, alternate = n // m, False
+    elif n % 2 and (2 * n) % m == 0:
+        stride, alternate = ((n + 1) // 2) * (2 * n // m), True
     else:
-        e = 2 * n // m
-        terms = [(k * e * ((n + 1) // 2) % n, -a if k * e % 2 else a) for k, a in enumerate(c) if a]
-    return K._element_class(K, [_F(a, D) for a in _cyclo_fold(terms, n)])
+        raise TypeError("the cyclotomic generator has no compatible image")
+    terms = [(j * stride % n, -a if alternate and j % 2 else a)
+             for j, a in enumerate(c) if a]
+    return K._from_model(_cyclo_fold(terms, n))
 
 
 def _cyclo_lowest(n, c):

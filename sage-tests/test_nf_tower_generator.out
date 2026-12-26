@@ -1,0 +1,21 @@
+b - a
+x^4 - 14*x^2 + 9
+[True, True]
+[True, True]
+[[b, a], [-b, a]]
+4
+[-b, a]
+ValueError
+ValueError
+c - b + a
+x^8 - 56*x^6 + 704*x^4 - 2240*x^2 + 1600
+[True, True]
+[True, True, True]
+[[c, b, a], [-c, b, a]]
+8
+[-c, b, a]
+ValueError
+ValueError
+True
+8
+ValueError
