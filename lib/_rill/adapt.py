@@ -146,10 +146,16 @@ def enter(sess, name, written, e, f, konts):
     sig = how.signature
     if name in ("$", "@") and how.evaluated and len(e.args) == 2:
         e = _with(e, [e.args[0], (None, _field(e.args[1][1]))])
+    for _, v in e.args:
+        if v is MISSING or v is EMPTY_DOT:
+            some = True
+            break
+    else:
+        some = False
     try:
-        plan = [None] * len(e.args) if sig is None else match_empty(e, sig, name, sess.options)
+        plan = [None] * len(e.args) if sig is None else (match_empty if some else match)(e, sig, name, sess.options)
         held = plan
-        if any(is_empty(v) for _, v in e.args):
+        if some:
             # (an empty argument is a missing one, R Language Definition, 4.3.3: run() leaves it out, and a method, which
             # matches the arguments anew, has it.  One for `...` is an error if it is evaluated)
             if isinstance(sig, Closure):
@@ -339,8 +345,8 @@ def _ordered(args, sig):
 def run(joined, sess, call, args, generic=None, tags=None, empty=False):
     """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator.
     generic: for a method, and for a replacement function in a replacement, the function that was called.  tags: the
-    arguments' own names, where the call or the arguments don't have them.  empty: the function gets EMPTY whatever its
-    registration says."""
+    arguments with their own names, where the call or the arguments don't have them.  empty: the function gets EMPTY whatever its
+    registration says; None: there is none among the arguments."""
     how, function = spec(joined), found(joined)
     seen = view(sess)
     raw = args
@@ -351,10 +357,11 @@ def run(joined, sess, call, args, generic=None, tags=None, empty=False):
     extra = (_env_of(seen.rill),) if how.env else ()
     now = _began(seen, call, joined, generic)
     now.given = args, raw, tags
-    for _, v in args:
-        if v is MISSING:
-            args = _given_alone(args, how, empty or how.empty)
-            break
+    if empty is not None:
+        for _, v in args:
+            if v is MISSING:
+                args = _given_alone(args, how, empty or how.empty)
+                break
     args = _ordered(args, how.signature)
     _RUNNING.append(now)
     try:
@@ -372,7 +379,9 @@ def _as_called(now, args):
     """Arguments a part's function that runs hands to a method, back in the order and with the names they have in its
     own call: a method matches them anew (R Language Definition, 5.4).  One that isn't its own stays where it is."""
     given, raw, tags = now.given
-    if tags is None:
+    if tags is not None:
+        tags = [tag for tag, _ in tags]
+    else:
         call = now[1].args
         tags = [v.tag for _, v in raw] if raw and all(isinstance(v, _TaggedArg) for _, v in raw) else \
             [tag for tag, _ in call] if len(call) == len(raw) else [name for name, _ in raw]
@@ -414,8 +423,12 @@ def run_method(joined, sess, call, args):
             args = _as_called(now, args)
     elif len(call.args) == len(args):
         # (an operator's operands go by their places, and so does what `[` and the like take a part of: R 4.5.3)
-        args = [(None if generic in OPS or i == 0 and generic in _SUBSCRIPTS else name, v)
-                for i, ((name, _), (_, v)) in enumerate(zip(call.args, args))]
+        if generic in OPS:
+            args = [(None, v) for _, v in args]
+        else:
+            args = [(name, v) for (name, _), (_, v) in zip(call.args, args)]
+            if generic in _SUBSCRIPTS and args:
+                args[0] = None, args[0][1]
     elif generic in ("$", "@") and len(args) == 1 and len(call.args) == 2:
         # (x$name evaluates x alone, and its method gets the name as a string: R 4.5.3)
         args = args + [(None, _field(call.args[1][1]))]
@@ -460,19 +473,26 @@ def _written(sess, call, args, generic):
 def run_matched(joined, sess, call, args, generic=None):
     """A part's function or method for arguments as a call gives them (a replacement's, a method's), which it matches
     first: its value, or a Callback as run() gives it.  generic: the function that was called, a method's or itself."""
-    how, tags = spec(joined), None
+    how, tags, empty = spec(joined), None, None
     args = [(name, LazyArg(v.inner) if isinstance(v, Promise) else v) for name, v in args]
-    # (a method of `[` and the like is given x[1, ]'s empty subscript, and one whose generic is given empty arguments)
-    own = FUNCTIONS.get(generic)
-    empty = own is None or generic in _SUBSCRIPTS or spec(own).empty
+    for _, v in args:
+        if v is MISSING or v is EMPTY_DOT:
+            # (a method of `[` and the like is given x[1, ]'s empty subscript, and one whose generic is given empty
+            # arguments)
+            own = FUNCTIONS.get(generic)
+            empty = own is None or generic in _SUBSCRIPTS or spec(own).empty
+            some = True
+            break
+    else:
+        some = False
     if how.signature is not None:
         try:
-            plan = match_empty(Lang(call.fn, args), how.signature, joined.name, sess.options)
+            plan = (match_empty if some else match)(Lang(call.fn, args), how.signature, joined.name, sess.options)
         except RError as err:
             err.call = call
             raise err if generic is None else _unmatched(sess, joined, generic, call, args)
         held = plan
-        if not empty and any(v is MISSING for _, v in args):
+        if some and not empty:
             held = [f for f, (_, v) in zip(plan, args) if v is not MISSING]
             args = [(tag, LazyArg(v) if isinstance(v, _Lacking) else v) for tag, v in _emptied(args, plan, how, call)]
         for name in getattr(how.signature, "required", ()):
@@ -481,7 +501,7 @@ def run_matched(joined, sess, call, args, generic=None):
                 if generic is not None:
                     err.call, err.frames = _named_by_r(joined, generic, call)
                 raise err
-        tags = [tag for tag, _ in args]
+        tags = args
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
     if not how.evaluated:
         args = _written(sess, call, args, generic)
@@ -937,10 +957,9 @@ def method_for(sess, generic, value):
 
 def _builtin(name, args, call=None):
     """Rill's own function `name` for these pairs, under the running call."""
-    seen, mine = _here()
+    seen, mine = now = _here()
     if name not in seen.builtins:
         raise NotSupported("%s()" % name)
-    now = _RUNNING[-1]
     given = getattr(now, "given", None)
     if given is not None:
         now.given = None        # (a method it calls gets these arguments, not the running function's)
@@ -1034,6 +1053,8 @@ def _listed(values, type="list"):
     """A list of its own of these values, its memory reserved while it is made."""
     if not hasattr(values, "__len__"):
         return _sized(values, type)
+    if len(values) < 16:
+        return list(values)
     with reserve(len(values), type):
         return list(values)
 
