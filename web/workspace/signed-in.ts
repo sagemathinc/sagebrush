@@ -105,6 +105,8 @@ export async function doubtHere(id: string, asked: number): Promise<void> {
 }
 /** The computers here are `id`'s now: nothing is in doubt that was for want of that. */
 export const doubtOver = (id: string) => { if (doubt()?.id === id) setDoubt(null); };
+/** Whether it is that no second answer has agreed yet. */
+export const namedOnce = (): boolean => { const d = doubt(); return !!d && signedInHere() !== d.who; };
 /** Whether what is `owner`'s here is out of sight for that: another account was read, and no answer to what was asked later
  *  says otherwise. (Also once a second one agrees, till what is `owner`'s is gone.) */
 export const doubted = (owner: string): boolean => { const d = doubt(); return !!d && d.id !== owner && (signedInHere() === d.who || Math.max(lastRead(), lastAsked()) <= d.asked); };
