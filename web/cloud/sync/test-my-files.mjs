@@ -1220,6 +1220,84 @@ try {
     await closeTab(p);
   }
 
+  // ---- 55. what is deleted here, and when: only the account's files, as they were looked at, that Cloud has with these
+  // bytes, and only once no sync runs in any tab
+  {
+    let p = await devices[1].tab(); await open(p, origins[1].origin + "/");
+    const start = `open_("mf-n").then(() => (giveKey(${J(PASS)}), m.MY_FILES.readMs = 1e9, boot({ device: "dev-n" })))`;
+    await p.ev(`open_("mf-n").then(() => put("/l55/held.txt", "was here before"))`);
+    await p.ev(start); await trySend(p);
+    await p.ev(`window.sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, "0")).join("")`);
+    await p.ev(`Promise.all([put("/l55/sent.txt", "sent"), put("/l55/typed.txt", "one")])`); await trySend(p);
+    const wiped = await p.ev(`(async () => {
+      const f = ws.remove; ws.remove = async function (path, ...x) { if (path === "/l55/typed.txt") { ws.remove = f; await put(path, "typed just then"); } return f.call(this, path, ...x); };
+      const n = await mf.copy.wipe(new Map([["l55/held.txt", await sha("was here before")], ["l55/sent.txt", await sha("sent")], ["l55/typed.txt", await sha("one")]]));
+      ws.remove = f;
+      return [n, await get("/l55/held.txt"), await get("/l55/sent.txt"), await get("/l55/typed.txt"), await mf.heldFiles()];
+    })()`);
+    ok(J(wiped) === J([1, "was here before", null, "typed just then", ["/l55/held.txt"]]), "55: one that isn't My files' stays, and so does one changed just as it's deleted", wiped);
+    // (read back: Cloud has another version by now, or this browser does)
+    const ipynb = (code) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3" } }, cells: [{ cell_type: "code", id: "c-one", metadata: {}, execution_count: null, outputs: [], source: [code] }] }, null, 3);
+    await trySend(p); await trySend(a);
+    await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put("l55/doc.ipynb", ${J(ipynb("x = 1"))}); return (await t.sync()).state; })`);
+    await p.ev(`Promise.all(["same", "theirs", "mine"].map((n) => put("/l55/" + n + ".txt", n + " one")))`); await trySend(p); await trySend(a);
+    const back = `(mf.read.forget(), mf.read.check().then(() => [...mf.read.files().keys()].filter((x) => /^l55\\/(same|theirs|mine|doc)/.test(x)).sort()))`;
+    const all = await p.ev(back), pairs = `Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-myfiles-aliases:")).map((k) => [k, localStorage.getItem(k)])`, was = await p.ev(pairs);
+    await p.ev(`(mf.sync.sync = async () => mf.sync.state, true)`);
+    await a.ev(`put("/l55/theirs.txt", "theirs two")`); await trySend(a);
+    await a.ev(`t.sync().then(() => (t.put("l55/doc.ipynb", ${J(ipynb("x = 2"))}), t.sync())).then((s) => s.state)`);
+    await p.ev(`put("/l55/mine.txt", "mine two")`);
+    // (the other workspaces of this browser pull the document too, and here they share the page's storage: this one's is as
+    //  it left it)
+    await trySend(b);
+    await p.ev(`(${J(was)}.forEach(([k, v]) => localStorage.setItem(k, v)), true)`);
+    const some = await p.ev(back);
+    ok(J([all, some]) === J([["l55/doc.ipynb", "l55/mine.txt", "l55/same.txt", "l55/theirs.txt"], ["l55/same.txt"]]), "55: read back from Cloud: not one that has other bytes there by now, a document neither, nor one changed here since", { all, some });
+    await p.ev(`(delete mf.sync.sync, true)`); await trySend(p); await trySend(a);
+    // (a sync in the middle of writing what it pulled)
+    await p.ev(`mf.read.check()`); await a.ev(`put("/l55/slow.txt", "slow")`); await trySend(a);
+    await p.ev(`(() => { const f = mf.sync.files, w = f.write; f.write = async function (...x) { if (x[0] === "l55/slow.txt") { window.writing = true; await new Promise((r) => (window.goOn = r)); } return w.apply(this, x); }; void mf.sync.sync(); return true; })()`);
+    await p.until(`window.writing === true`, 20000);
+    const midway = await p.ev(`(window.cl = mf.clear({ hold: true }).then((r) => (window.ended = r)), sleep(2500).then(async () => [!!window.ended, await get("/l55/same.txt")]))`);
+    await p.ev(`(goOn(), true)`);
+    const after = await p.ev(`cl.then(async (r) => [r.done, await get("/l55/same.txt"), await get("/l55/slow.txt")])`);
+    ok(J([midway, after]) === J([[false, "same one"], [true, null, null]]), "55: while a sync runs nothing is deleted yet; once it has ended, what it brought is too", { midway, after });
+    await p.send("Page.close").catch(() => {});
+    // (a tab that lets go of its files, but goes on syncing)
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    const q = await devices[1].tab(); await open(q, origins[1].origin + "/"); await q.ev(start);
+    await p.ev(`(() => { const f = mf.ch.onmessage; mf.ch.onmessage = (e) => { if (e.data?.t === "clear") window.toldTo = true; else f.call(mf.ch, e); }; return true; })()`);
+    const n = `ls().then((l) => l.length)`, n55 = await q.ev(n), on = await q.ev(`(m.MY_FILES.aloneMs = 1500, mf.clear({ hold: true }))`);
+    ok((await p.ev(`window.toldTo === true && view().holder`)) && on.done === false && on.wiped === 0 && (await q.ev(n)) === n55, "55: another tab doesn't end its sync in time: nothing is deleted", on);
+    for (const t of [p, q]) await t.send("Page.close").catch(() => {});
+  }
+
+  // ---- 56. this browser's keys (my-files-keys.ts): two looks at once, and a change of keys that wants a sign-in
+  {
+    const p = await devices[1].tab(); await open(p, origins[1].origin + "/");
+    const r = await p.ev(`(async () => {
+      await open_("mf-keys-56"); await signAs(${J(A)});
+      const D = {}, answers = [], out = {}, chunk = (load, more = {}) => async () => ({ DeviceKeys: { load, standing: async () => "exists" }, ...more });
+      const keys = new m.DriveKeys({ account: ${J(A)}, core, client: new m.CloudClient(""), chunk: chunk(() => new Promise((r) => answers.push(r))) });
+      const one = keys.need(), two = keys.need();
+      while (answers.length < 2) await sleep(10);
+      answers[1](D); const later = await two;
+      answers[0](null); out.looks = [later, await one, keys.current === D];
+      const client = Object.assign(new m.CloudClient(""), { ownVolume: async () => null, createVolume: async () => ({ vid: "v" }) });
+      const wants = new m.DriveKeys({ account: ${J(A)}, core: { newVolume: async () => ({ config: new Uint8Array(1), key: new Uint8Array(1) }) }, client, chunk: chunk(async () => D, { VolumeKeys: class { async store() { throw Object.assign(new Error("sign in again"), { code: "fresh_auth_required" }); } } }) });
+      window.mf = new m.MyFiles({ ws, account: ${J(A)}, core, client, device: "dev-o", keys: wants });
+      await mf.start().catch((e) => (out.threw = String(e)));
+      // (the keys found open it once more, by themselves)
+      for (let i = 0; i < 100 && !mf.view.need && mf.view.state !== "error"; i++) await sleep(100);
+      out.asks = [mf.view.state, mf.view.need ?? null, mf.view.line];
+      mf.stop();
+      return out;
+    })()`);
+    ok(J(r.looks) === J([null, null, true]), "56: two looks at this browser's keys at once, the first answered last: what the later one found stands", r);
+    ok(J(r.asks) === J(["locked", "sign_in", "not syncing yet: confirm that it's you"]) && !r.threw, "56: the first key wants a recent sign-in: that is asked for, not said as an error", r);
+    await p.send("Page.close").catch(() => {});
+  }
+
   // ---- 39. a workspace sync already running in another tab when this browser is bound
   {
     const p = await newTab("mf-old");
