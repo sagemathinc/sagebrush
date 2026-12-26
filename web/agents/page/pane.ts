@@ -260,6 +260,15 @@ export function letFilesGo(over: Promise<void>): Leaving {
   return { files: open.map((x) => x.path), left };
 }
 
+/** A file whose view had nothing to show, drawn anew. */
+export function mountAnew(h: Host) {
+  h.dispose?.();
+  hosts.delete(h.key);
+  h.el.remove();
+  setHeadKey("");
+  renderArtifacts();
+}
+
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */
 export async function saveDownload(f: DownloadFile | null) {
   if (!f) return;

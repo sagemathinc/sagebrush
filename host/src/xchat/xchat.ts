@@ -10,12 +10,11 @@
 // (each message's latest text), and each tool call's line (texts.ts). Searched through the host's index of its chats
 // (chats/search-index.ts); while that is still being made, by a linear scan with a per-chat cache brought up to date from
 // its log's new events, bounded in time. The two find the same. Read newest last.
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Chats } from "../chats/chats.ts";
 import type { LogEvent } from "../chats/log.ts";
 import type { ChatIndex } from "../chats/search-index.ts";
-import { readState, type StateFormat, writeState } from "../state-file.ts";
+import { openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 import { scrubCredentials } from "../secrets.ts";
 import { addText, noTexts, shownOf, TOOL, type Text, type Texts, visible } from "./texts.ts";
 
@@ -74,7 +73,7 @@ export function openXchat(o: { dir: string; chats: Chats; index?: () => ChatInde
   const oneLine = (s: string, n = 120) => oneLineK(o.known?.() ?? [], s, n);
   const log = o.log ?? (() => {});
   const now = o.now ?? Date.now;
-  mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+  openFolder(o.dir, log);
   const path = join(o.dir, "settings.json");
   let st = readState(path, XCHAT_STATE);
   const commit = (next: Settings) => { writeState(path, XCHAT_STATE, next); st = next; };
