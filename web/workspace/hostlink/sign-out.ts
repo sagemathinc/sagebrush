@@ -166,9 +166,9 @@ type Leaving = { at: number; of: string };
 export const COPY_WHOSE = "sb-global-whose", COPY_ASK = "sb-global-ask";
 /** that an agent in this page is given the person's decisions: said once (agents/page/global.ts) */
 export const COPY_TOLD = "sb-global-told";
-export const copyWaits = (): boolean => { try { return localStorage.getItem(COPY_WHOSE) !== null; } catch { return false; } };
+export const copyWaits = (): boolean => { if (links.unmarked?.waits) return true; try { return localStorage.getItem(COPY_WHOSE) !== null; } catch { return false; } };
 /** They have answered (or there was nothing to ask about). */
-export const copySettled = () => { try { localStorage.removeItem(COPY_WHOSE); } catch {} };
+export const copySettled = () => { if (links.unmarked) links.unmarked.waits = false; try { localStorage.removeItem(COPY_WHOSE); } catch {} };
 /** They said to delete it. True when it's known to be gone. */
 export const dropCopy = () => deleteDb(GLOBAL_DB, true);
 
@@ -193,7 +193,9 @@ type Links = { open: Set<() => void>; undo: (() => unknown)[]; undoNow: (() => u
   /** how many sign-outs are known to be over (settled, signedOut) */
   outs: number;
   /** who this tab last kept as the hosts' owner, or found kept, and when */
-  kept?: { id: string; at: number } };
+  kept?: { id: string; at: number };
+  /** the mark COPY_WHOSE couldn't be written (a full storage), for the account `id`: it holds in this page till they answer */
+  unmarked?: { id: string; waits: boolean } };
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
 const KEY = Symbol.for("sagebrush.hostLinks");
 const g = globalThis as any;
@@ -334,7 +336,7 @@ function forgetNow(id?: string) {
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
-    copySettled();
+    copySettled(); links.unmarked = undefined;
     try { localStorage.removeItem(COPY_TOLD); } catch {}
     // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
     //  maybe, go)
@@ -438,12 +440,14 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
     if (stamp() !== now) return "changed";
   }
   // (none known before: what was written here till now, nobody was signed in for)
-  if (was === null && !copyWaits()) {
-    try { localStorage.setItem(COPY_WHOSE, "1"); } catch {}
+  if (was === null && links.unmarked?.waits) links.unmarked.id = id;
+  else if (was === null && !copyWaits() && links.unmarked?.id !== id) {
+    // (a full storage: it waits in this page all the same, and no owner is kept either, so the next page asks again)
+    try { localStorage.setItem(COPY_WHOSE, "1"); } catch { links.unmarked = { id, waits: true }; }
     try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
-  if (kept !== id) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
+  if (kept !== id && !(was === null && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
   links.kept = { id, at: Date.now() };
   return true;

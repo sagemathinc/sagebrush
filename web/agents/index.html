@@ -1074,6 +1074,8 @@
   dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes) { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 8px 16px; font: inherit; cursor: pointer; }
   dialog.sb-hosts-dlg .row > .sb-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
   dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes):disabled { opacity: .5; cursor: default; }
+  dialog.sb-whose h3:focus { outline: none; }
+  dialog.sb-whose li { overflow-wrap: anywhere; }
   /* (a finger: the header's buttons large enough for one, and the list's where the window is high enough: on a phone on
      its side the chats and the files need the room themselves) */
   @media (pointer: coarse) {

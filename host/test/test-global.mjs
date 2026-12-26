@@ -192,6 +192,15 @@ const A = await browser(), B = await browser(), X = await browser();
   ok(n === 0 && !files().includes(K), "the records read again: nothing has changed, and no thread's file has it", n);
 }
 
+// ================= two posts of the person's with one id, in two threads: every host has the earlier
+{
+  const P = "p0000000abc", post = (of, text, at) => A.sign("post", of, { post: P, title: text, kind: "note", text }, { at });
+  const shown = (l) => { const G = open([A.key]), i = dirs, person = withSigned(openPerson({ dir: join(home, `g${i}`), seqFile: join(home, `two-${i}.json`), macKey: new Uint8Array(32).fill(7), host: `host${i}`, now: () => t }), G, () => t); for (const r of l) G.add([r]); const p = person.get(P); return `${p?.thread} ${p?.text} ${person.all().length}`; };
+  const [first, later] = [await post("t0000000bbb", "the first", t - 1000), await post("t0000000aaa", "the later", t)], same = await post("t0000000ccc", "of that moment too", t - 1000);
+  const got = [[first, later], [later, first], [first, same], [same, first]].map(shown);
+  ok(got.every((x) => x === "t0000000bbb the first 1"), "two posts of the person's with one id: the earlier one, whichever came first; of one moment, the same one on every host", got);
+}
+
 // ================= whose word
 {
   const G = open([A.key]);

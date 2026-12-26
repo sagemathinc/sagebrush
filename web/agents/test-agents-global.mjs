@@ -253,12 +253,21 @@ try {
   const onHost = () => H1.memory.all().filter((n) => /Releases need/.test(n.description) && !n.archived).length, was = onHost();
   await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
   await load(`${APP}/agents/?speed=20&ui=next&n=whose#${H1.transport.pairing().query}`);
-  ok("G-whose", await seen(`/Notes were written in this browser before you signed in\\. Keep them as yours, or delete them\\?/.test(document.querySelector("${Q.trim()}")?.innerText ?? "")`), "written here before they signed in: they're asked whose it is", await text(Q));
+  ok("G-whose", await seen(`/Written in this browser before you signed in: 1 note\\. Keep them as yours, or delete them\\?[^]*Releases need/.test(document.querySelector("${Q.trim()}")?.innerText ?? "")`), "written here before they signed in: they're asked whose it is", await text(Q));
   await until(`!!document.querySelector('dialog[open]:not(.sb-whose) .sb-yes')`, 15000);
   await ev(`(document.querySelector('dialog[open]:not(.sb-whose) .sb-yes').click(), true)`);
   await until(`/lite/.test(document.querySelector("#threads").innerText)`, 15000);
   await ev(`(document.querySelector("${Q}.sb-yes").click(), document.querySelector("${Q}.sb-no").click(), true)`); await sleep(3000);
   ok("G-whose-waits", (await ev(`!!document.querySelector("${Q.trim()}")`)) && onHost() === was && (await count()) > 0, "…till then a host that's connected has none of it, and a script's click is no answer", [onHost(), was, await count()]);
+  // (it opens by itself, while they type: what they press then is no answer)
+  await load();
+  const opened = await seen(`!!document.querySelector("${Q.trim()}[open]")`), focus = await ev(`document.activeElement?.id ?? ""`);
+  for (const [k, c, v, x] of [["Enter", "Enter", 13, "\r"], [" ", "Space", 32, " "]]) {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: c, windowsVirtualKeyCode: v, ...(type === "keyDown" ? { text: x } : {}) });
+    await until(`/lite/.test(document.querySelector("#threads").innerText)`, 15000); await sleep(1500);
+    const now = await ev(`[!!document.querySelector("${Q.trim()}[open]"), localStorage.getItem("sb-global-whose")]`);
+    ok(`G-whose-${c.toLowerCase()}`, opened && focus === "sb-whose-t" && now[0] && now[1] === "1" && onHost() === was && (await count()) > 0, `…${c} pressed just as it opens is no answer: it's still open, and no host has anything`, [opened, focus, now, onHost(), was, await count()]);
+  }
   await ev(`([...document.querySelectorAll("dialog[open]:not(.sb-whose)")].forEach((d) => d.close()), document.querySelector("${Q.trim()}").close(), document.querySelector("#side-memory").click(), true)`);
   ok("G-whose-later", await seen(`!!document.querySelector("${Q.trim()}")`) && !/Releases need/.test(await text("dialog.win .win-body")), "…left open, and Memory opened: asked again, and nothing of it is listed", await text(D));
   await mouse(`${Q}.sb-yes`);
@@ -266,7 +275,13 @@ try {
   await load(); await sleep(1500);
   ok("G-whose-once", !(await ev(`!!document.querySelector("${Q.trim()}")`)), "…and they aren't asked again");
   await ev(`(localStorage.removeItem("sb-hosts-v1"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
-  await load(); await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`); await load();
+  await load(); await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
+  // (and an agent's own there: markup, characters that don't show, a long one)
+  const more = [["note", "mfqz1234-00000001", { kind: "fact", description: "<img src=x onerror=window.__ran=1>\u200b\u202eabc", body: "", created: 1_700_000_000_000 }], ["post", "t0123456789", { post: "p0123456789", title: "Long", kind: "note", text: `\n${"y".repeat(500)}\nsecond line` }], ["post", "t0123456789", { post: "p0123456780", kind: "note", text: "the oldest" }]].map(([kind, of, data], i) => ({ id: `${i}`.repeat(40), got: 1, rec: { v: 1, kind, of, n: 1, at: 1_700_000_000_000 - i, by: { host: "page-x", name: "a browser", conversation: "a".repeat(16) }, data } }));
+  await ev(`new Promise((r, no) => { const q = indexedDB.open("sagebrush-global-v1"); q.onerror = no; q.onsuccess = () => { const d = q.result, t = d.transaction("records", "readwrite"); for (const x of ${JSON.stringify(more)}) t.objectStore("records").put(x); t.oncomplete = () => { d.close(); r(true); }; }; })`);
+  await load(); await until(`!!document.querySelector("${Q}.sb-no")`);
+  const lines = await ev(`[...document.querySelectorAll("${Q}li")].map((l) => l.textContent)`);
+  ok("G-whose-what", /: 2 notes and 2 posts\. Keep/.test(await text(Q)) && lines.length === 3 && /^Releases need/.test(lines[0]) && lines[1] === "<img src=x onerror=window.__ran=1>abc" && /^Long: y+…$/.test(lines[2]) && lines[2].length === 90 && !(await ev(`!!window.__ran || !!document.querySelector("${Q}img")`)), "…how many notes and posts, and the first lines of three as plain text, their own first", [await text(Q), lines]);
   await until(`!!document.querySelector("${Q}.sb-no")`); await mouse(`${Q}.sb-no`);
   ok("G-whose-delete", await seen(`localStorage.getItem("sb-global-whose") === null && !document.querySelector("${Q.trim()}")`) && await soon(async () => (await count()) === 0, 5000), "…deleted: it's gone from this browser", await count());
 

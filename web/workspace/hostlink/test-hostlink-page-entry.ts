@@ -13,7 +13,7 @@ import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { askOwner, copySettled, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
+import { askOwner, copySettled, copyWaits, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -52,6 +52,8 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   forget: () => forgetHosts(),
   /** the person said whose the global copy is */
   answered: () => (copySettled(), true),
+  /** whether it waits for that */
+  waits: () => copyWaits(),
   /** somebody signed in, the key's deletion unanswered: how that ended, whose hosts these are, and how many */
   async seen(id: string, answers = false) {
     const real = indexedDB.deleteDatabase; if (!answers) indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];

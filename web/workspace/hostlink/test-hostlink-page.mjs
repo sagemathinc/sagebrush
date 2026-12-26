@@ -821,6 +821,20 @@ try {
       ok(kept[0] === "in" && here.join() === ",true" && three[0] === "in" && !(await dbs()), "G-7: …answered: it's that account's, and goes as another one's do", [kept, here, three]);
       await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]); await A.ev(`h.seen("acct-4")`); await A.ev(`h.forget()`);
       ok((await mark()) === null && !(await dbs()), "G-7: …a sign-out takes it, and the question with it");
+      // (no room for the mark, though there's some for the owner's id)
+      const full = () => A.ev(`(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sb-global-whose") throw new DOMException("full", "QuotaExceededError"); return set.call(this, k, v); }; return true; })()`);
+      const state = async () => [await A.ev(`h.waits()`), await mark(), await A.ev(`localStorage.getItem("sb-hosts-owner")`), await dbs()].join();
+      await put([{ id: "a", rec: {}, got: 1 }]); await full();
+      const in1 = await A.ev(`h.seen("acct-5")`), s1 = await state(), in2 = await A.ev(`h.seen("acct-5")`), s2 = await state();
+      const m2 = A.loads; await A.send("Page.reload", {}); await settle(A, m2); await A.until(`window.ready === true`, 10_000);
+      await A.ev(`h.seen("acct-5")`); const s3 = await state();
+      ok(in1[0] === "in" && in2[0] === "in" && s1 === "true,,,true" && s2 === s1 && s3 === "true,1,acct-5,true", "G-8: no room to mark it: it waits all the same, and the next page marks it", [in1, s1, in2, s2, s3]);
+      await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]); await full(); await A.ev(`h.seen("acct-5")`); await A.ev(`h.answered()`);
+      const s4 = await state(); await A.ev(`h.seen("acct-5")`); const s5 = await state();
+      ok(s4 === "false,,,true" && s5 === "false,,acct-5,true", "G-8: …answered in that page: not asked again there, and it's theirs", [s4, s5]);
+      await A.ev(`h.forget()`); await A.ev(`h.seen("acct-6")`); const s6 = await state();
+      ok(s6.startsWith("true,,"), "G-8: …after a sign-out the next account is asked", s6);
+      await A.ev(`h.forget()`);
       signedIn = true;
     }
     // (Sign out everywhere: from its dialog, the same question)

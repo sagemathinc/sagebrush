@@ -8,7 +8,7 @@ import { idOf as hostId } from "../../host/src/global/store.ts";
 import { textOf, THREAD_MAX } from "../../host/src/global/records.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { openCarry } from "./global/carry.ts";
-import { HOST_BYTES, HOST_HOUR, idOf } from "./global/copy.ts";
+import { codeOf, HOST_BYTES, HOST_HOUR, idOf } from "./global/copy.ts";
 import { EVERY, openMemory, replaced } from "./memory/data.ts";
 import { browser, clock, host, pair, said, settle, signer } from "./test-global-kit.mjs";
 
@@ -278,6 +278,9 @@ try {
   await B.carry.met(b1);
   ok(B.notes.get(mine)?.claims && B.notes.get(mine).provenance === "relayed" && B.copy.strangers().length === 1, "another browser, paired with lite, has them; whose they are, it asks", B.copy.strangers());
   ok(B.copy.strangers()[0].code === P.copy.code, "…by the code the first one shows");
+  // (20 letters and digits, each of which says something of the key: a shorter hash, or one filled up, leaves some the same)
+  const codes = Array.from({ length: 200 }, (_, i) => codeOf(`key ${i}`));
+  ok(/^[0-9A-HJKMNP-TV-Z]{5}( [0-9A-HJKMNP-TV-Z]{5}){3}$/.test(P.copy.code) && [...codes[0]].every((c, i) => c === " " || new Set(codes.map((x) => x[i])).size > 24), "…a code of 20 letters and digits, every one of them the key's", [P.copy.code, codes[0]]);
   await B.copy.vouch(P.copy.key, true);
   ok(B.notes.get(mine).provenance === "confirmed" && !B.copy.strangers().length, "…and after one press they're the person's");
   B.carry.stop();

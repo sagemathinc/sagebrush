@@ -76,7 +76,7 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     if (!p.writtenHere()) { copySettled(); return p; }
     waits = "asked"; link.down = WAITS; changed();
     for (const f of [...onWaits]) f();
-    const said = await askWhose();
+    const said = await askWhose(p.here());
     if (over()) { p.stop(); return null; }
     waits = "";
     if (said === true) { try { await p.keepAsMine(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
