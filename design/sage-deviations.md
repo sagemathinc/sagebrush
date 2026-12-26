@@ -1407,7 +1407,7 @@ typed count as exact.
 | `Polyhedron(vertices=[(0, 0), (1, 0), (1, 1e-5)]).dim()` | `1` | `2` |
 | `Polyhedron(ieqs=[(-1, 1), (0.9999999, -1)])` | a point | the empty polyhedron |
 | `Polyhedron(vertices=[(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)][:-1] + [(1, 1, 1.00000002)]).n_inequalities()` | `6` | `7`: the corner is moved by more than rounding |
-| `Polyhedron(vertices=[(0, 0), (1e-10, 0), (0, 1e-10)]).volume()` | `0.0` | `5e-21` |
+| `Polyhedron(vertices=[(0, 0), (1e-10, 0), (0, 1e-10)]).volume()` | `0.0` | `5.0000000000000005e-21` |
 | `Polyhedron(ieqs=[(-1, 0, 0)]).Hrepresentation()` | `()` | `(An equation -1.0 == 0,)` |
 
 A polyhedron made again from its own rounded inequalities is equal to the first, but can have more vertices that lie close

@@ -97,7 +97,7 @@ P = Polyhedron(vertices=[[float(x) + random.uniform(-1, 1) * 1e-10 for x in v] f
 });
 
 const BODY = `from itertools import product
-def R(**kw): return Polyhedron(base_ring=RDF, **kw)
+def R(**kw): return Polyhedron(base_ring=RDF, **{k: [[RDF(x) for x in r] for r in rows] for k, rows in kw.items()})
 # (what must hold for every body: its rows, vertices, faces and volume are of one and the same)
 def sound(P):
     if P.is_empty(): return P == P and P.dim() == -1
@@ -123,18 +123,18 @@ P = R(ieqs=[(-0.001, 1), (10**6, -1)]); show('interval', P, min(P.vertices_list(
 for b in (1000000.01, 999999.999): show('far off', R(ieqs=[(-1000000, 1), (b, -1)]))
 P = R(vertices=[(0, 0), (1, 10**9)], lines=[(0, 1)]); show('strip', P)
 A, B = [R(ieqs=[(-t, 7 * t), (10000, -1)]) for t in (1, 1000)]; show('scaled rows', B, A == B, B == A)
-P = R(vertices=[(0, 0), (1e-10, 0), (0, 1e-10)]); show('small', P, P.volume())
+P = R(vertices=[(0, 0), (1e-10, 0), (0, 1e-10)]); show('small', P, abs(P.volume() - 5e-21) < 1e-35)
 `), `a lid 3 (1, 12, 18, 8, 1) True
 a corner moved 3 (1, 8, 13, 7, 1) True True True
 triangle 2 (1, 3, 3, 1) True True False
 square 2 (1, 4, 4, 1) True True
-point 0 (1, 1, 1) True True False [[-1000000000.0, 0.0, 1.0], [-1.0, 1.0, 0.0]]
+point 0 (1, 1) True True False [[-1.0, 1.0, 0.0], [-1000000000.0, 0.0, 1.0]]
 interval 1 (1, 2, 1) True [0.001]
 far off 1 (1, 2, 1) True
 far off -1 (1) True
 strip 2 (1, 0, 2, 1) True
 scaled rows 1 (1, 2, 1) True True True
-small 2 (1, 3, 3, 1) True 5e-21
+small 2 (1, 3, 3, 1) True True
 `);
 });
 
@@ -146,7 +146,7 @@ P = [R(vertices=[(2.0, 2.0)]).intersection(T), R(vertices=[(0, 0), (1, 1)]).inte
 print([X.is_empty() for X in P], [X.dim() for X in P])
 show('meets', R(vertices=[(0.25, 0.25)]).intersection(T)); show('touches', R(vertices=[(1, 1), (0, 0)]).intersection(T))
 `), `[True, True, True, True, True, True] [-1, -1, -1, -1, -1, -1]
-meets 0 (1, 1, 1) True
+meets 0 (1, 1) True
 touches 1 (1, 2, 1) True
 `);
 });
