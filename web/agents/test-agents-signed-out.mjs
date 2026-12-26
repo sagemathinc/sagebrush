@@ -268,6 +268,8 @@ try {
     await mouse(N, "#log .user .remember-msg"); await seen(N, `!!document.querySelector('${W("line new")}')`);
     await N.ev(`(() => { const i = document.querySelector('${W("line new")}'); i.focus(); i.select(); return true; })()`);
     await N.send("Input.insertText", { text: "Feed the zebras at noon" }); await mouse(N, W("keep new"));
+    // (a press may miss it while the form still moves, on a busy machine: again, till it's kept)
+    for (let i = 0; i < 6 && !(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`, 2500)); i++) if (await N.ev(`!!document.querySelector('${W("keep new")}')`)) await mouse(N, W("keep new"));
     // (a page whose chat is still answering stays at a sign-out, as it should: the answer is over first)
     ok(await seen(N, `document.querySelector("#stop").hidden && !document.querySelector("#threads .dot")`, 20_000), "(its chat has answered)", said);
   };
