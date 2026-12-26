@@ -162,26 +162,37 @@ export async function mark(ws: Workspace, changes: { was: Marked; mark: Mark | n
 }
 
 /** Each of these entries goes, if it is still the one listed without its contents, with the mark `now`: there is nothing of
- *  it to keep in Trash. Whether each did. */
+ *  it to keep in Trash, and its old versions here go with it. Whether each did. */
 export async function unlist(ws: Workspace, vid: string, files: { path: string; now: string }[]): Promise<boolean[]> {
   const out: boolean[] = [];
   for (let i = 0; i < files.length; i += AT_ONCE) {
-    const some = files.slice(i, i + AT_ONCE), told: Op[] = [];
+    const some = files.slice(i, i + AT_ONCE), told: Op[] = [], gone: Entry[] = [];
     await ws.locked(async () => {
       out.push(...(await inTx(ws.ws, ["entries", "meta"], "readwrite", async (tx) => {
         await fenceCheck(tx, some.map((f) => f.path));
         const st = tx.objectStore("entries"), done: boolean[] = [];
         for (const { path, now } of some) {
           const e: Entry | undefined = await req(st.get(path)), is = !!e?.remote && !!e.cloud && !within(path, TRASH) && e.cloud.vid === vid && tokenOf(e.cloud) === now;
-          if (is) { st.delete(path); told.push(changed(e!, "forget")); }
+          if (is) { st.delete(path); told.push(changed(e!, "forget")); gone.push(e!); }
           done.push(is);
         }
         return done;
       })));
+      const old = await withHistory(ws, gone);
+      if (old.length) await ws.dropContents(old);
       ws.tell({ ops: told });
     });
   }
   return out;
+}
+
+/** Those of these files that are data files with old versions here. */
+async function withHistory(ws: Workspace, files: Entry[]): Promise<Entry[]> {
+  const some = files.filter((e) => e.kind === "file" && e.fid);
+  return some.length ? inTx(ws.ws, "versions", "readonly", async (tx) => {
+    const by = tx.objectStore("versions").index("byFile"), n = await Promise.all(some.map((e) => req(by.count(IDBKeyRange.bound([e.fid, -Infinity], [e.fid, Infinity])))));
+    return some.filter((_, i) => n[i]);
+  }) : [];
 }
 
 /** The contents of each of these data files go from this browser, if they are still these (SHA-256), and nothing but the
@@ -218,12 +229,7 @@ export async function letGo(ws: Workspace, vid: string, files: { path: string; s
 
 /** The old versions here of these data files go, which are only listed. (One that is another by now keeps its own.) */
 export async function dropHistory(ws: Workspace, files: Entry[]): Promise<void> {
-  const some = files.filter((e) => e.kind === "file" && e.fid);
-  const old = await inTx(ws.ws, "versions", "readonly", async (tx) => {
-    const by = tx.objectStore("versions").index("byFile"), n = await Promise.all(some.map((e) => req(by.count(IDBKeyRange.bound([e.fid, -Infinity], [e.fid, Infinity])))));
-    return some.filter((_, i) => n[i]);
-  });
-  for (const e of old) await ws.dropVersions(e.path, { expect: { fid: e.fid! } }).catch((x) => { if (!(x instanceof WorkspaceError && ["conflict", "missing"].includes(x.code))) throw x; });
+  for (const e of await withHistory(ws, files)) await ws.dropVersions(e.path, { expect: { fid: e.fid! } }).catch((x) => { if (!(x instanceof WorkspaceError && ["conflict", "missing"].includes(x.code))) throw x; });
 }
 
 /** A document's contents as this browser keeps them: `content`, and the text it writes of a record of them (what a sync
