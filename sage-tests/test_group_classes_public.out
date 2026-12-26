@@ -1,0 +1,21 @@
+[()] 1 [()]
+[(), (1,2), (1,2)(3,4), (1,2,3), (1,2,3,4)]
+Conjugacy class of cycle type [2, 2] in Symmetric group of order 4! as a permutation group (1,2)(3,4)
+['(1,2)', '(1,3)', '(1,4)', '(2,3)', '(2,4)', '(3,4)']
+[1, 6, 3, 8, 6]
+Conjugacy class of (1,2,3,4) in Dihedral group of order 8 as a permutation group (1,2,3,4) 2
+['(1,2,3,4)', '(1,4,3,2)'] True True
+4 ['(1,2)', '(1,4)', '(2,3)', '(3,4)']
+2 2
+2 8
+4 8 8
+TypeError unsupported operand type(s) for +: 'int' and 'sage.groups.perm_gps.permgroup_element.SymmetricGroupElement'
+ValueError permutation (1,2) not in Dihedral group of order 8 as a permutation group
+2 ["('a','b')", "('a','c')", "('b','c')"]
+True False 1344
+20160 20160
+[1, 2, 3]
+[1, 2, 3, 3, 4, 6, 6]
+2 12
+[1, 11385, 31878, 226688, 485760, 637560, 1912680, 2550240, 4080384, 5829120, 5829120, 10200960, 10200960, 10644480, 10644480, 11658240, 11658240, 12241152, 15301440, 16321536, 16321536, 17487360, 17487360, 20401920, 20401920, 22256640]
+23 253

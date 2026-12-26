@@ -1,0 +1,38 @@
+[1] [1]
+[ 1 -1  1  1 -1]
+[ 3 -1 -1  0  1]
+[ 2  0  2 -1  0]
+[ 3  1 -1  0 -1]
+[ 1  1  1  1  1]
+Character of Symmetric group of order 4! as a permutation group True 3 [3, 1, -1, 0, -1]
+True False 4
+[0, 0, 0, 0, 0] True [1, 1, 1, 1, 1]
+[(1, 1), (1, 2), (1, 3), (1, 3)]
+[1, 2, 3, 3]
+[1, 2, -1, 0, -2]
+[6, 2, 2, 0, 0] [3, -1, -1, 0, 1] [1, -1, 1, 1, -1]
+[1, zeta3, -zeta3 - 1] [1, -zeta3 - 1, zeta3] True
+1 -1/3*zeta3 - 2/3
+Cyclotomic Field of order 3 and degree 2
+True 1 1
+[1, 3, 3, 4, 5] True
+True
+True
+[1, 1, 1, 1, 2] True
+True
+True
+[1, 1, 1, 1, 2] True
+True
+True
+[1, 1, 1] True
+True
+True
+GAPError Error, no. of classes in <tbl> and <values> must be equal
+GAPError Error, <g> must lie in the underlying group of <chi>
+GAPError Error, MaximumList: <list> must contain at least one element
+True
+14/3 1/2
+[1, -zeta3 - 1, zeta3] [1, -zeta3 - 1, zeta3]
+() [0, 0, 0, 0, 0]
+True True
+135 135 87178291200

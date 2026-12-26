@@ -263,31 +263,39 @@ class MatrixGroup(_MatrixParent):
                 and a.base_ring() == self._K and self._matrix(a.list()) in self._closure())
 
     def conjugacy_classes_representatives(self):
-        """Representatives in SL(2,p), for odd primes p."""
-        p = int(self._K.order())
-        if (self._n != 2 or self._K.degree() != 1 or p == 2
-                or any(a.det() != 1 for a in self._gens) or self.order() != p*(p*p-1)):
-            raise NotImplementedError("MatrixGroup.conjugacy_classes_representatives for these generators")
+        # rewritten from public sources: Holt, Eick and O'Brien, ch. 4, Sage 10.10 printed answers.
+        from sage_permgroup import PermutationGroup, PermutationGroupElement
+        # The orbit union of a basis is faithful. Row vectors act on
+        # the right, so products have the permutation convention too.
+        n, zero = self._n, self._K(0)
 
-        def companion(trace, scale=1):
-            return self._matrix([0, -scale, pow(scale, -1, p), trace])
+        def act(v, g):
+            return tuple(sum((v[i] * g[i, j] for i in range(n)), zero) for j in range(n))
 
-        # Two central elements and two noncentral classes at each
-        # repeated root, distinguished by the square class of the scale.
-        z = int(self._K.multiplicative_generator())
-        reps = []
-        for sign in (1, -1):
-            reps.extend([self._matrix([sign, 0, 0, sign]),
-                         companion(-2*sign), companion(-2*sign, z)])
-        # Irreducible X^2 + b X + 1, b in finite field order (0, 1, z, ...).
-        for b in [0] + [pow(z, i, p) for i in range(p-1)]:
-            if pow(b*b - 4, (p-1)//2, p) == p-1:
-                reps.append(companion(-b))
-        # Split semisimple classes identify eigenvalues a and a^-1.
-        for i in range((p+1)//2, p-1):
-            a = pow(z, i, p)
-            reps.append(self._matrix([a, 0, 0, pow(a, -1, p)]))
-        return tuple(_MatrixGroupElement(self, g) for g in reps)
+        def charge(count):
+            _admit("MatrixGroup action", count * (256 + 128*n + 80*len(self._gens)))
+
+        charge(n)
+        basis = [tuple(self._K(int(i == j)) for j in range(n)) for i in range(n)]
+        vectors = set(basis)
+        todo = list(basis)
+        while todo:
+            v = todo.pop()
+            for g in self._gens:
+                w = act(v, g)
+                if w not in vectors:
+                    charge(len(vectors) + 1)
+                    vectors.add(w)
+                    todo.append(w)
+        points = sorted(vectors, key=lambda v: tuple(map(str, v)))
+        index = {v: i for i, v in enumerate(points)}
+        generators = [PermutationGroupElement._make([index[act(v, g)] for v in points])
+                      for g in self._gens]
+        group = PermutationGroup(generators, domain=range(1, len(points)+1))
+        reps = group.conjugacy_classes_representatives()
+        _admit("MatrixGroup conjugacy classes", len(reps) * (512 + 128*n*n))
+        return tuple(_MatrixGroupElement(self, self._matrix(
+            [a for v in basis for a in points[r._im[index[v]]]])) for r in reps)
 
 
 class _ClassicalGroup(_MatrixParent):
