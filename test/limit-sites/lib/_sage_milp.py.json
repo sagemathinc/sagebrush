@@ -74,6 +74,16 @@
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
  },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.show :: Maximization: #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Text printed in an example."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.show :: x_0 is an integer variable (min=0.0, max=1.0) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Text printed in an example."
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver=\"ppl\") is None: #0": {
   "class": "none",
   "owner": "Sage kernel",

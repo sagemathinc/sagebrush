@@ -464,3 +464,60 @@ str f+o -> TypeError
 str o*f -> TypeError
 str o+a -> TypeError
 str o*b -> TypeError
+None set_binary True False False True True 0.0 1.0
+False
+None set_integer True False False True False None None
+False
+None set_real False True True False False None None
+True
+['KeyError', 'KeyError', 'KeyError', 'KeyError', 'KeyError']
+1.0 True True
+Maximization:
+  x_1
+Constraints:
+Variables:
+  x_0 is an integer variable (min=0.0, max=1.0)
+  x_1 is an integer variable (min=0.0, max=1.0)
+  x_2 is an integer variable (min=0.0, max=1.0)
+  x_3 is an integer variable (min=-oo, max=1.0)
+GLPK set_binary True False False False True 0.0 1.0
+False
+GLPK set_integer True False False True False None None
+False
+GLPK set_real False True True False False None None
+True
+['KeyError', 'KeyError', 'KeyError', 'KeyError', 'KeyError']
+1.0 True False
+Maximization:
+  x_1
+Constraints:
+Variables:
+  x_0 is a boolean variable (min=0.0, max=1.0)
+  x_1 is a boolean variable (min=0.0, max=1.0)
+  x_2 is a boolean variable (min=0.0, max=1.0)
+  x_3 is an integer variable (min=-oo, max=1.0)
+PPL set_binary True False False False True 0 1
+False
+PPL set_integer True False False True False None None
+False
+PPL set_real False True True False False None None
+True
+['KeyError', 'KeyError', 'KeyError', 'KeyError', 'KeyError']
+100000000000000000001/100000000000000000000 False True
+Maximization:
+  x_1
+Constraints:
+Variables:
+  x_0 is an integer variable (min=0, max=100000000000000000001/100000000000000000000)
+  x_1 is a boolean variable (min=0, max=1)
+  x_2 is a boolean variable (min=0, max=1)
+  x_3 is an integer variable (min=-oo, max=1)
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] 7.0
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] 7.0
+sage.sat ['all']
+sage.logic ['all', 'propcalc', 'logicparser']
+sage.sat.solvers.dimacs tmp_filename sys - -
+sage.logic.propcalc logicparser boolformula - -
+sage.sat.boolean_polynomials solve learn - -
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+abar + I abar + I I*abar I*abar

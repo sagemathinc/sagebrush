@@ -930,8 +930,8 @@ class MixedIntegerLinearProgram:
     def _set_bound(self, v, value, lower):
         # rewritten from public sources: Sage's reference manual, Mixed Integer
         # Linear Programming (set_min to is_real), and printed answers
-        bound = None if value is None else self._bound(value, lower)
         indices = self._indices_of(v)
+        bound = None if value is None else self._bound(value, lower)
         for i in indices:
             (self._lo if lower else self._hi)[i] = bound
         self._changed(indices)
@@ -939,10 +939,13 @@ class MixedIntegerLinearProgram:
     def _bound(self, value, lower):
         """A number as a stored bound; None for the infinity that is no bound."""
         # (a residue or a p-adic number has no place on the real line, though
-        # float or QQ may convert it)
+        # float or QQ may convert it, nor has a container: QQ((1, 2)) is 1/2.
+        # A polynomial has a length too, and numpy.array(3.0) none.)
         P = _sa().parent(value)
-        real = not (isinstance(value, (str, bytes)) or hasattr(P, "prime")
-                    or not isinstance(P, type) and hasattr(P, "characteristic") and P.characteristic())
+        if not isinstance(P, type) and hasattr(P, "characteristic"):
+            real = not P.characteristic() and not hasattr(P, "prime")
+        else:
+            real = not (hasattr(value, "__len__") or hasattr(value, "__iter__")) or getattr(value, "shape", None) == ()
         no = (TypeError, ValueError, ArithmeticError, NotImplementedError)
         if real and self._ppl:
             try:
@@ -969,7 +972,7 @@ class MixedIntegerLinearProgram:
             if infinite:
                 return None
             if f is not None and not self._ppl:
-                return _norm(value)
+                return f  # (these solvers keep doubles: 1 + 1/10^20 is 1)
         raise TypeError("a bound must be a %s number or None, not %r" % ("rational" if self._ppl else "real", value))
 
     def _kind(self, i):
@@ -980,15 +983,14 @@ class MixedIntegerLinearProgram:
         return "binary" if self._lo[i] == 0 and self._hi[i] == 1 else "integer"
 
     def _changed(self, indices):
-        for i in indices:
-            self._types[i] = self._kind(i)  # (for show)
         if self._highs and indices:
             self._objval = 0.0
 
     def _set_kind(self, v, kind):
         """The indices of v, with the kind set; a family's later variables
-        get it too. (For a family the KeyError names the first variable that
-        is not in this program.)"""
+        get it too, also those of the program that a copy was made from. (For
+        a family the KeyError names the first variable that is not in this
+        program.)"""
         family = isinstance(v, MIPVariable)
         try:
             indices = self._indices_of(v)
@@ -996,7 +998,7 @@ class MixedIntegerLinearProgram:
             if family:
                 raise
             raise ValueError("expected a variable or a family of variables of this program, not %r" % (v,)) from None
-        if family and v._p is self:
+        if family:
             v._type = kind
         for i in indices:
             self._types[i] = kind
@@ -1019,6 +1021,12 @@ class MixedIntegerLinearProgram:
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_max(x[0], 3); p.get_max(x[0])
             3.0
+            sage: p.set_max(x[0], 1 + 1/10^20); p.get_max(x[0])
+            1.0
+            sage: p.set_max(x[0], (1, 2))
+            Traceback (most recent call last):
+            ...
+            TypeError: a bound must be a real number or None, not (1, 2)
             sage: p.set_max(x[0], -oo)
             Traceback (most recent call last):
             ...
@@ -1058,6 +1066,9 @@ class MixedIntegerLinearProgram:
             (True, 1.0, True)
             sage: p.set_max(x[0], 5); p.is_binary(x[0]), p.is_integer(x[0])
             (False, True)
+            sage: y = p.new_variable(); y[0]; q = copy(p); q.set_binary(y); p.is_real(y[0]), p.is_binary(y[1])
+            x_2
+            (True, True)
         """
         indices = self._set_kind(v, "binary")
         for i in indices:
@@ -1078,8 +1089,7 @@ class MixedIntegerLinearProgram:
             ...
             KeyError: x_1
         """
-        for i in self._set_kind(v, "integer"):
-            self._types[i] = self._kind(i)  # (HiGHS keeps the last value)
+        self._set_kind(v, "integer")  # (HiGHS keeps the last value)
 
     def set_real(self, v):
         """Make a variable, or all of a family, real. As in Sage the lower
@@ -1153,6 +1163,15 @@ class MixedIntegerLinearProgram:
             Variables:
               x_0 is a continuous variable (min=0.0, max=+oo)
               x_1 is a continuous variable (min=0.0, max=+oo)
+
+        A binary variable is called an integer one with HiGHS, as in Sage::
+
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.set_objective(x[0]); p.show()
+            Maximization:
+              x_0
+            Constraints:
+            Variables:
+              x_0 is an integer variable (min=0.0, max=1.0)
         """
         print(self._show())
 
@@ -1200,8 +1219,9 @@ class MixedIntegerLinearProgram:
             elif lo is not None:
                 lines.append("  %s%s >= %r" % (pre, body, _number(lo, self._ppl)))
         lines.append("Variables:")
-        for i, t in enumerate(self._types):
-            what = {"real": "a continuous", "integer": "an integer", "binary": "a boolean"}[t]
+        for i in range(len(self._types)):
+            what = {"real": "a continuous", "integer": "an integer",
+                    "binary": "an integer" if self._highs else "a boolean"}[self._kind(i)]
             lo = "-oo" if self._lo[i] is None else repr(_number(self._lo[i], self._ppl))
             hi = "+oo" if self._hi[i] is None else repr(_number(self._hi[i], self._ppl))
             nm = ("%s = x_%d" % (self._names[i], i)) if self._names[i] else "x_%d" % i

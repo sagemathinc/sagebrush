@@ -1330,6 +1330,7 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | `p.set_min(x, '3')`, `p.set_min(x, GF(7)(3))` | `3` | `TypeError`: a string or a residue is no real number |
 | solver PPL: `p.set_min(x, sqrt(2))`, `p.set_min(x, I)` | stored, and an error from `solve` | `TypeError`: PPL needs rational bounds |
 | solvers PPL and GLPK: `p.set_min(x, oo)` | stored; `solve` then fails or gives `inf` | `MIPSolverException`, as Sage has it with HiGHS |
+| solvers PPL and GLPK: `p.set_min(x, float('nan'))`, `p.set_max(x, float('nan'))` | stored | `MIPSolverException`, as Sage has it with HiGHS |
 
 `set_real(x)` sets the lower bound to 0, in Sage as here, although Sage's manual doesn't say so.
 

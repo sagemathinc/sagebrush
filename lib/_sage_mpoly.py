@@ -9749,6 +9749,13 @@ class QuotientRing_:
         from _sage_quotient import _named_in
         return _named_in(self, o._ring._names)
 
+    def _symbolic(self):
+        """Whether the coefficients are expressions, or polynomials over them."""
+        B = self._R._base
+        while _nested(B):
+            B = _nested(B)[0].base_ring()
+        return B is _sa().SR
+
     def _to_base(self, C):
         """This quotient over the ring C, which its coefficients map to."""
         return self if self._R._base == C else self._over_field(C)
@@ -9907,7 +9914,17 @@ def _quadratic_quotient_root(base, value, name):
 
 
 class QuotientRingElement:
-    """An element of R/I, kept in normal form modulo I."""
+    """An element of R/I, kept in normal form modulo I.
+
+    EXAMPLES::
+
+        sage: R.<x,y> = QQ[]; q = R.quotient(x^2 - y)(x); I + q, q*(2*I + 1)
+        (xbar + I, (2*I + 1)*xbar)
+        sage: SR(2) + q
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Symbolic Ring' and 'Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2 - y)'
+    """
 
     def __init__(self, Q, f):
         self._Q, self._f = Q, f
@@ -9935,8 +9952,21 @@ class QuotientRingElement:
         coercion, over the common ring of the coefficients if self's does
         not hold it.  With no such map, Sage's TypeError."""
         t = False
+        symbolic = type(o).__name__ == "Expression" and not self._Q._symbolic()
+        if symbolic:
+            # (No expression meets a quotient but over SR. I, 2*I + 1 are
+            # expressions here, but in Sage elements of QQ(I), which do.)
+            K = _sa().QuadraticField(-1, "I")
+            try:
+                c = K(o)
+                if c not in _sa().QQ:
+                    o, symbolic = c, False
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                pass
         # (an element of the ring of coefficients is a constant here)
-        if isinstance(o, QuotientRingElement) and o._Q != self._Q._R._base:
+        if symbolic:
+            pass
+        elif isinstance(o, QuotientRingElement) and o._Q != self._Q._R._base:
             if o._Q is self._Q:
                 return self._Q, self, o
             P = self._Q._common(o._Q)

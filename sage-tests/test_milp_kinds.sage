@@ -55,3 +55,45 @@ for m, o in (('2', 2), ('1/2', 1/2), ('int', int(3)), ('a', a), ('GF(5)(3)', GF(
         try: r = h(); r = (r, parent(r))
         except Exception as x_: r = type(x_).__name__
         print(m, w, '->', r)
+
+# A family changed through a copy of its program, or through another program while it is empty
+def out(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+for solver in (None, 'GLPK', 'PPL'):
+    for kind in ('set_binary', 'set_integer', 'set_real'):
+        p = MixedIntegerLinearProgram(solver=solver); x = p.new_variable(integer=kind == 'set_real'); x[0]; q = copy(p)
+        getattr(q, kind)(x); print(solver, kind, p.is_real(x[0]), q.is_real(x[0]), p.is_real(x[1]), p.is_integer(x[1]), p.is_binary(x[1]), p.get_min(x[1]), p.get_max(x[1]))
+        p = MixedIntegerLinearProgram(solver=solver); x = p.new_variable(integer=kind == 'set_real')
+        getattr(MixedIntegerLinearProgram(solver=solver), kind)(x); print(p.is_real(x[0]))
+    # the variable is looked up before the bound is judged
+    print([out(lambda: MixedIntegerLinearProgram(solver=solver).set_min(42, b)) for b in (oo, 'a', I, None, 3)])
+    # the kind goes by the bound as stored
+    p = MixedIntegerLinearProgram(solver=solver); x = p.new_variable(integer=True)
+    p.set_min(x[0], 0); p.set_max(x[0], 1 + 1/10^20); print(p.get_max(x[0]), p.is_binary(x[0]), p.is_integer(x[0]))
+    p.set_min(x[1], 0); p.set_max(x[1], 1); p.set_binary(x[2]); p.set_max(x[3], 1); p.set_objective(x[1]); p.show()
+for solver in (None, 'GLPK'):
+    p = MixedIntegerLinearProgram(solver=solver); x = p.new_variable(integer=True); p.set_max(x[0], 7)
+    print([out(lambda: p.set_max(x[0], b)) for b in ((1, 2), [1, 2], (3,), {3: 1}, vector([3]), matrix([[3]]))], p.get_max(x[0]))
+
+# Names of the modules
+def names(m, *ns):
+    r = []
+    for n in ns:
+        try:
+            exec("from %s import %s" % (m, n), {}); r.append(n)
+        except ImportError:
+            r.append("-")
+    print(m, *r)
+for m in ("sage.sat", "sage.logic"):
+    d = {}; exec("from %s import *" % m, d); print(m, [k for k in ("all", "propcalc", "logicparser", "solve", "ZZ", "tmp_filename") if k in d])
+names("sage.sat.solvers.dimacs", "tmp_filename", "sys", "sage", "all")
+names("sage.logic.propcalc", "logicparser", "boolformula", "solve", "sage")
+names("sage.sat.boolean_polynomials", "solve", "learn", "sage", "tmp_filename")
+
+# Expressions beside an element of a quotient ring
+R = PolynomialRing(QQ, 'a,b'); a, b = R.gens(); q = R.quotient(a^2 - b)(a)
+print([out(lambda: f(c, q)) for c in (SR(2), SR(1/2), SR.var('a'), SR.var('z'), sqrt(2), pi) for f in (lambda u, v: u + v, lambda u, v: v + u, lambda u, v: u*v, lambda u, v: v*u)])
+print(I + q, q + I, I*q, q*I)
