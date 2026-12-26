@@ -11,6 +11,7 @@
 //   - the other device, signed in to the same account: approved from the first (test-agents-keys.mjs has that in full), it has both
 //     files; from then on each is told of the other's changes: a file made on one is in the other's Files tree seconds
 //     later, long before the timed look, and a look that finds nothing changes nothing in the tree;
+//   - a text and a notebook changed on both while offline, in different places: each has both changes, with no copy made;
 //   - Sign out with a change not in Cloud yet: asked first; staying keeps the page and the change, which goes up later;
 //   - an open file's edit that can't be saved (the file changed elsewhere meanwhile, "Not saved"), then Sign out: the
 //     text is kept as a copy beside the file, and goes up with the account's other changes;
@@ -202,6 +203,31 @@ try {
       return { looks: ${looks} - n, seen };
     })()`);
     ok(quiet.looks >= 1 && quiet.seen.length === 0 && (await line(b)).line === "saved", "b: a look that finds nothing changes nothing in the tree", quiet);
+  }
+
+  // ---- a text and a notebook changed on both while both are offline, in different places: put together, and no copy
+  {
+    // (a notebook made, or written over as it is there; its cells read as "id:code")
+    const nb = (P, cells) => P.ev(`(async () => { const p = "/both.ipynb", content = { mode: "python", cells: ${J(cells.map(([id, code]) => ({ id, code })))} };
+      if (!(await ${W}.stat(p))) await ${W}.create(p, { content }); else { const r = await ${W}.read(p); await ${W}.write(p, { ...r.content, cells: content.cells }, { base: r.rev }); } return true; })()`);
+    const cellsOf = (P) => P.ev(`${W}.read("/both.ipynb").then((r) => r.content.cells.map((c) => c.id + ":" + c.code).join(" "), (e) => String(e))`);
+    const names = (P) => P.ev(`${W}.list("/").then((l) => l.map((e) => e.path ?? "/" + e.name).filter((p) => /both/.test(p)).sort())`);
+    await put(a, "/both.txt", "one\ntwo\nthree\nfour\nfive\n");
+    await nb(a, [["p", "x = 1"], ["q", "y = 2"]]);
+    await b.until(`Promise.all(["/both.txt", "/both.ipynb"].map((p) => ${W}.stat(p))).then((l) => l.every(Boolean))`, 30000);
+    await b.until(`(${PLACE}).line === "saved"`, 30000);
+    for (const P of [a, b]) { await offline(P, true); await P.until(`navigator.onLine === false`); }
+    await put(a, "/both.txt", "ONE\ntwo\nthree\nfour\nfive\n");
+    await nb(a, [["p", "x = 10"], ["q", "y = 2"]]);
+    await put(b, "/both.txt", "one\ntwo\nthree\nfour\nFIVE\nsix\n");
+    await nb(b, [["p", "x = 1"], ["q", "y = 2"], ["r", "z = 3"]]);
+    for (const P of [a, b]) { await offline(P, false); await P.until(`(${PLACE}).line === "saved"`, 30000); }
+    const all = `${W}.read("/both.txt").then((r) => new TextDecoder().decode(r.content) === ${J("ONE\ntwo\nthree\nfour\nFIVE\nsix\n")})`;
+    for (const P of [a, b]) await P.until(all, 30000).catch(() => {});
+    const now = [];
+    for (const P of [a, b]) now.push([await names(P), await get(P, "/both.txt"), await cellsOf(P)]);
+    const want = [["/both.ipynb", "/both.txt"], "ONE\ntwo\nthree\nfour\nFIVE\nsix\n", "p:x = 10 q:y = 2 r:z = 3"];
+    ok(J(now) === J([want, want]), "a text and a notebook changed on both devices offline, in different places: both have both changes, and no conflict copy", now);
   }
 
   // ---- sign out with a change not in Cloud yet: asked; staying keeps the page and the change
