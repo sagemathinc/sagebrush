@@ -104,6 +104,70 @@ for m, want in (([[2, nan], [0, 2]], nan), ([[inf, 0], [0, 1]], inf), ([[1, 2], 
     assert got == want or got != got and want != want, (m, got)
 assert L.solve([[2, 1], [1, 3]], [nan, 1.0], check_finite=False).tolist() != [0.0, 0.0]
 
+# An exactly singular matrix that is the identity but for a 2 x 2 block of equal numbers: Cholesky's factorization of it
+# has a rounding error where the 0 should be (and SciPy's inv, which takes it, gives numbers of the size of 2e15)
+for n in (12, 16, 17, 18, 40):
+    for at in (0, 5, n - 2):
+        a = np.eye(n)
+        a[at:at+2, at:at+2] = 2
+        b = np.arange(n) + 1.0
+        for f in (lambda: L.solve(a, b), lambda: L.solve(a, b, assume_a="gen"), lambda: L.solve(a, b, assume_a="sym"),
+                  lambda: L.solve(a, b, transposed=True), lambda: L.solve(a, b + 1j), lambda: L.solve(a * (1 + 1j), b)):
+            assert singular(f), (n, at)
+        assert not ours or singular(lambda: L.inv(a)), (n, at)
+        a[at+1, at+1] += 2.0 ** -51
+        x, text = warned(lambda: L.solve(a, b, assume_a="sym"))
+        assert abs(x[at] * -2.0 ** -51 - 1) < 1e-9, (n, at, x[at])
+        assert text or n < 17 or at, (n, at)    # (LAPACK's estimate misses it for some)
+
+    # (the block's two rows apart: SciPy's symmetric solver lets some of these through)
+    a = np.eye(n)
+    a[np.ix_([1, n - 2], [1, n - 2])] = 2
+    for m in (a, a.astype("f4")):
+        assert singular(lambda: L.solve(m, m[0], assume_a="gen")), n
+        assert not ours or singular(lambda: L.solve(m, m[0])) and singular(lambda: L.solve(np.stack([np.eye(n), m]), m[0])), n
+
+# a complex64 matrix with a float64 right-hand side is solved in double precision
+a = (near(1.0) + 1j * near(0.5)[::-1]).astype("c8")
+x = L.solve(a, [1.0, 2.0, 4.0])
+assert x.dtype == "c16" and abs(a.astype("c16") @ x - [1, 2, 4]).max() < 1e-14
+
+# The condition number is that of the matrix as given, also with transposed. For a matrix that isn't triangular it is
+# made of the largest row sum and the inverse's largest column sum
+def rcond(f):
+    return float(warned(f)[1].split("= ")[1].rstrip("."))
+
+
+a, one = np.eye(12), np.ones(12)
+a[1:, 0] = 1e7
+for f in (lambda: L.solve(a, one), lambda: L.solve(a, one, transposed=True), lambda: L.inv(a)):
+    assert abs(rcond(f) * (1 + 11e7) ** 2 - 1) < 1e-9
+assert warned(lambda: L.solve(a.T, one))[1] == "" == warned(lambda: L.solve(a.T, one, transposed=True))[1]
+a, one = np.eye(12), np.ones(12)
+a[0, 1:], a[1:, 0] = 3e7, 1e-12
+for f in (lambda: L.solve(a, one), lambda: L.solve(a, one, assume_a="gen"), lambda: L.inv(a), lambda: L.inv(a * 1j)):
+    assert abs(rcond(f) / 1.0097676400488533e-16 - 1) < 1e-6
+
+# single precision: an inverse past its range
+tiny = np.array([[1e-40, 1e-40], [0, 1e-40]], "f4")
+assert warned(lambda: L.solve(tiny, np.full(2, 1e-40, "f4")))[1] and warned(lambda: L.inv(tiny))[1]
+
+# an Inf or NaN in a right-hand side, and one that arises in one component only
+x = L.solve([[2.0, 1.0], [0.0, 1.0]], [1 + 2j, complex(0, nan)], check_finite=False)
+assert np.isnan(x).all() and x.dtype == complex
+for d in (np.diag([0.5, 1]), np.diag([0.5 + 0j, 1])):
+    assert str(L.solve(d, [1 + 1e308j, 1]).tolist()) == "[(2+infj), (1+0j)]"
+for how in (None, "lower triangular"):
+    assert singular(lambda: L.solve([[4.0, 0, 0], [3, 0, 0], [5, -1, 3]], [1, 1, nan], check_finite=False, assume_a=how))
+assert warned(lambda: L.solve([[1.0, 0], [0, nan]], [1.0, 1], check_finite=False))[1] == ""
+for m, want in (([[0, 0], [0, nan]], 0), ([[inf, 0], [0, 0]], 0), ([[inf, 0], [inf, 1]], inf), ([[inf, 0], [inf, -1]], -inf),
+                ([[1, inf, 1], [1, 1, 1], [0, -1, -1]], inf)):
+    assert float(L.det(np.array(m, float), check_finite=False)) == want, m
+
+# scipy.sparse.linalg.inv doesn't warn
+import scipy.sparse, scipy.sparse.linalg
+assert warned(lambda: scipy.sparse.linalg.inv(scipy.sparse.csc_array(near(1e-15))))[1] == ""
+
 if ours:
     # differs: SciPy 1.18.1 gives 1e+17, the reciprocal of a diagonal matrix's rcond, and numbers these 0 and 1
     text = warned(lambda: L.solve(np.diag([1, 1e-17]), [1, 1]))[1]
