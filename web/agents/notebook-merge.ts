@@ -6,6 +6,8 @@
 //     cell, as for a notebook shown again from its file, where no result is of the interpreter there. One cell run on both
 //     sides, its code the same: `mine`, the one that is sent later; the other stays in the file's earlier versions. And a
 //     notebook that has none of its cells any more on one side is another notebook: asked.)
+//     A run can leave the output and the count as they were (`x = 2` prints nothing, and a reactive notebook's counts are
+//     its cells' places), so the file says which code was run: a cell edited and not run since has no time (notebook.js timeOf).
 //   - …but not if what's in the file is known to be this page's own save from before it was loaded again (`own`): its runs
 //     were of the same interpreter, and earlier than this page's.
 //   - Cells moved on one side: its order. Moved on both, or moved on one and added on the other: asked.
@@ -30,13 +32,15 @@ function words(c: Cell): string {
 }
 const wrote = (c?: Cell) => JSON.stringify([c?.outputs ?? [], !!c && markOf(c).failed === true]), count = (c?: Cell) => String(c?.n ?? "");
 
-/** One of the three texts: its cells, in their order. */
-type Side = { head: unknown; ids: string[]; by: Map<string, Cell>; place: Map<string, string> };
-/** Whether cell `id` was run in `x` since `b`: another output, or another count, but for one that is only the cell's place
- *  (a reactive notebook numbers its cells so, run or not). */
+/** One of the three texts: its cells, in their order; `ended`: those known to have been run. */
+type Side = { head: unknown; ids: string[]; by: Map<string, Cell>; place: Map<string, string>; ended?: ReadonlySet<string> };
+/** Whether cell `id` was run in `x` since `b`: another output; another count, but for one that is only the cell's place
+ *  (a reactive notebook numbers its cells so, run or not); another time; or other code with a time (another
+ *  program that edits a cell leaves the time there: taken for a run, as it may be one). */
 function ran(b: Side, x: Side, id: string): boolean {
   const c = x.by.get(id), was = b.by.get(id);
-  return !!c && (wrote(c) !== wrote(was) || (count(c) !== count(was) && count(c) !== x.place.get(id)));
+  if (!c) return false;
+  return wrote(c) !== wrote(was) || (count(c) !== count(was) && count(c) !== x.place.get(id)) || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code)) || !!x.ended?.has(id);
 }
 const ASK = Symbol("the person chooses");
 /** Cell `id` as both sides leave it (undefined: gone). */
@@ -68,7 +72,8 @@ function fields(b: unknown, m: unknown, t: unknown, at = ""): unknown {
   return out;
 }
 
-export function mergeNotebookText(mod: NotebookText, name: string, base: string, mine: string, theirs: string, own = false, runs = false): string | null {
+/** `ended`: with `own`, the cells whose runs ended on this page: later than the save that came, whatever they wrote. */
+export function mergeNotebookText(mod: NotebookText, name: string, base: string, mine: string, theirs: string, own = false, ended?: ReadonlySet<string>, runs = false): string | null {
   try {
     // (cells are told apart by their ids: with one missing, or there twice, which is which isn't known)
     for (const text of [base, mine, theirs]) {
@@ -79,6 +84,7 @@ export function mergeNotebookText(mod: NotebookText, name: string, base: string,
       const { cells, ...head } = mod.fromFile(name, text) as { cells: Cell[] };
       return { head, ids: cells.map((c) => c.id), by: new Map(cells.map((c) => [c.id, c])), place: new Map(cells.filter((c) => (c.type ?? "code") === "code").map((c, i) => [c.id, String(i + 1)])) };
     });
+    if (own) M.ended = ended;
     const head = fields(B.head, M.head, T.head);
     if (head === ASK) return null;
     if (runs && B.ids.length && [M, T].some((x) => !B.ids.some((id) => x.by.has(id)))) return null;

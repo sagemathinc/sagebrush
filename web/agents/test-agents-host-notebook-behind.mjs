@@ -3,7 +3,8 @@
 // assembled host (this browser's own: test-agents-notebook-behind.mjs): one whose kernel is started runs on as another
 // chat is shown, and is there again with its variables; opened beside another chat it is that one, not a second; a cell
 // that runs as the page is reloaded goes on, all it wrote shown; the Activity window lists them, opens them, stops a cell
-// and ends a kernel, also one whose browser is gone; a chat deleted ends its notebooks.
+// and ends a kernel, also one whose browser is gone; a chat deleted ends its notebooks; renamed, or its
+// folder, one goes on under its new name.
 //   (built as test-agents-host-notebook.mjs says)
 //   CHROME=google-chrome bun web/agents/test-agents-host-notebook-behind.mjs      (SB_SAGEBRUSH: another sagebrush command)
 import { spawn } from "node:child_process";
@@ -14,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { ERR } from "../../host/src/protocol.ts";
-import { VerbError } from "../../host/src/verbs.ts";
+import { VerbError, VerbTable } from "../../host/src/verbs.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -93,6 +94,8 @@ try {
     window.__analyze = () => { sessionStorage.removeItem("slow-analyzer"); for (const f of held.splice(0)) f(); return true; };
     window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-analyze/.test(u)) this.slow = true; } postMessage(...a) { if (this.slow && sessionStorage.getItem("slow-analyzer")) held.push(() => super.postMessage(...a)); else super.postMessage(...a); } };
   })()` });
+  // (whether "Saved in" was shown since __saved was last set to false: it may be there for a moment only)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver((l) => { for (const r of l) for (const n of r.addedNodes) if (r.target.classList?.contains("hnb-saved") && /^Saved in /.test(n.textContent)) window.__saved = true; }).observe(document, { subtree: true, childList: true })` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(300); writeFileSync(join(process.env.SHOTS, `hnb-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
@@ -110,6 +113,19 @@ try {
   const opened = () => until(`!!${nb} && !!${cell("first")}`, 20000);
   const show = async (name = "run.ipynb") => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row(name)}`))) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(); };
 
+  // (as a person does in the tree: F2, the new name, Enter)
+  const key = async (k, code, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }); };
+  const rename = async (sel, to) => {
+    await until(`!!${sel}`, 15000);
+    await ev(`(${sel}.focus(), true)`);
+    await key("F2", "F2", 113);
+    const field = `document.querySelector("#side-files-body input.ft-input")`;
+    await until(`!!${field}`, 5000);
+    await sleep(50);
+    await ev(`(${field}.focus(), ${field}.select(), true)`);
+    await send("Input.insertText", { text: to });
+    await key("Enter", "Enter", 13);
+  };
   const TICKS = Array.from({ length: 40 }, (_, i) => `t${i};`).join("");
   const chats = `[...document.querySelectorAll("#threads .thread")].filter((b) => b.dataset.thread)`;
   const current = () => ev(`new URLSearchParams(location.search).get("chat")`);
@@ -130,7 +146,7 @@ try {
   };
   const asked = `!!document.querySelector("dialog[open]")`;
   const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
-  const book = `document.querySelector(".act-books .act-run")`, books = `document.querySelectorAll(".act-books .act-run").length`;
+  const book = `document.querySelector(".act-notebooks .act-run")`, books = `document.querySelectorAll(".act-notebooks .act-run").length`;
   const bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 
@@ -266,7 +282,7 @@ try {
   await sleep(2000);
   ok("NB-early-stop", H.kernels.count() === 0 && (await ev(idle("after"))), "…but not once Stop is pressed on it", [H.kernels.count(), await ev(`[${cell("after")}?.className, ${out("after")}]`)]);
   // (Run all, a cell running and the next one waiting for it there: neither runs in another kernel)
-  H.kernels.attach = attach;
+    H.kernels.attach = attach;
   await show("two.ipynb");
   await until(`!!${cell("next")}`);
   await press(`[...document.querySelectorAll('#artifacts [data-nb="runall"]')].find((b) => b.offsetParent)`);
@@ -324,13 +340,14 @@ try {
     // (anything asked, in the page or by the browser)
     let askedFor = 0;
     leaves.length = 0;
-    // (a cell's result that isn't in the file yet is asked about, as it should be: the next cell is run once it is there)
-    const inFile = () => until(`(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented; })()`);
+    // (a cell's result in the file, before the next one is run)
+    const fileOut = (k) => JSON.parse(readFileSync(join(home, "proj", "walk.ipynb"), "utf8")).cells.find((c) => [].concat(c.source).join("") === CODE[k]).outputs.map((o) => [].concat(o.text ?? o.ename ?? "").join("")).join("");
+    const inFile = async (k, re) => { if (!(await onHost(() => re.test(fileOut(k)), 20000))) throw new Error(`timeout: ${k}'s ${re} in the file, which has ${JSON.stringify(fileOut(k)).slice(0, 200)}`); };
     const free = async (at) => { if (await ev(asked)) askedFor++; sizes.push(`${at} ${await size()}`); };
     await click(`${cell("first")}.querySelector(".runb")`);
     await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000);
     await free("ran");
-    await inFile();
+    await inFile("first", /made x/);
     await click(`${cell("walk")}.querySelector(".runb")`);
     await until(`/w5;/.test(${out("walk")}) && ${runs}`, 20000);
     await free("runs");
@@ -353,7 +370,7 @@ try {
     await until(`!${runs}`, 5000);
     await free("done");
     // (what's typed meanwhile isn't: asked)
-    await inFile();
+    await inFile("after", /x is 41/);
     await click(`${cell("walk")}.querySelector(".runb")`);
     await until(`/w5;/.test(${out("walk")})`, 20000);
     const typedAsks = await ev(`(async () => {
@@ -374,6 +391,124 @@ try {
     await shot("walk-done");
     ok("NB-walk-asked", askedFor === 0 && !leaves.length, "…nothing asked on the way", { askedFor, leaves });
     ok("NB-walk-tab", sizes.length === 4 && sizes.every((s) => s.split(" ")[1] === first), "…and its tab has one size and place, its cell running or not", { first, sizes });
+    // (loaded again as a cell runs: what it wrote so far is saved as the page goes, and that lands only once the new page
+    //  has read the file, while the cell runs or after it. It's nobody else's change)
+    const question = `!![...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`;
+    const walk = () => JSON.parse(readFileSync(join(home, "proj", "walk.ipynb"), "utf8")), wrote = () => walk().cells.find((c) => [].concat(c.source).join("") === CODE.walk).outputs.map((o) => [].concat(o.text).join("")).join("").trim();
+    for (const after of [false, true]) {
+      // (what the file has of it first is another result: the one of a run stopped early)
+      await click(`${cell("walk")}.querySelector(".runb")`);
+      await until(`/w5;/.test(${out("walk")}) && ${runs}`, 20000);
+      await click(`${cell("walk")}.querySelector(".runb")`);
+      await until(`/KeyboardInterrupt/.test(${out("walk")}) && ${idle("walk")} && ${idle("after")}`, 20000);
+      await inFile("walk", /KeyboardInterrupt/);
+      const from = wrote(), call = VerbTable.prototype.call, held = [];
+      await click(`${cell("walk")}.querySelector(".runb")`);
+      await until(`/w20;/.test(${out("walk")}) && !/w90;|Interrupt/.test(${out("walk")}) && ${runs}`, 20000);
+      VerbTable.prototype.call = async function (name, ...a) { if (name === "fs.write") await new Promise((go) => held.push(go)); return call.call(this, name, ...a); };
+      await reload();
+      const own = await onHost(() => held.length > 0, 5000);
+      if (!(await seen(`!!${nb} && !!${cell("walk")}`, 5000))) await show("walk.ipynb");
+      await until(`${cell("walk")}.classList.contains("running") && ${runs}`, 10000);
+      const ended = () => seen(`${out("walk")}.trim() === ${JSON.stringify(all)} && ${idle("walk")}`, 30000);
+      if (after) await ended();
+      // (the page before's lands, then whatever this one has to write)
+      held.shift()?.();
+      const landed = await onHost(() => wrote() !== from, 5000) && wrote();
+      await sleep(300);
+      VerbTable.prototype.call = call;
+      for (const go of held.splice(0)) go();
+      const ends = await ended(), whole = await onHost(() => wrote() === all, 10000);
+      ok(after ? "NB-own-late" : "NB-own-write", own && landed && landed !== all && ends && whole && !(await ev(question)), after ? "…nor when it lands after the cell has ended" : "a page loaded again while its last save is on its way: that save isn't taken for another's change, nothing is asked, and the cell's whole output is in the file", { own, landed: landed && landed.length, ends, whole, asked: await ev(question), file: wrote().slice(-20), says: await ev(word("hnb-saved")) });
+      await run("after");
+      await until(`${idle("after")} && ${idle("walk")}`, 20000);
+    }
+    // (left as a cell has just ended, its result not in the file yet: nothing is asked for that, only for what's typed; and
+    //  the result is there once the page is back)
+    {
+      CODE.quiet = `print("quiet", 6 * 7)`;
+      writeFileSync(join(home, "proj", "quiet.ipynb"), JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, cells: [{ cell_type: "code", id: "quiet", metadata: {}, source: CODE.quiet, execution_count: null, outputs: [] }] }));
+      const has = () => /quiet 42/.test(readFileSync(join(home, "proj", "quiet.ipynb"), "utf8"));
+      await until(`!!${row("quiet.ipynb")}`, 15000);
+      await press(row("quiet.ipynb"));
+      await until(`!!${nb} && !!${cell("quiet")}`, 20000);
+      const call = VerbTable.prototype.call, held = [];
+      VerbTable.prototype.call = async function (name, ...a) { if (name === "fs.write") await new Promise((go) => held.push(go)); return call.call(this, name, ...a); };
+      leaves.length = 0;
+      await run("quiet");
+      await until(`/quiet 42/.test(${out("quiet")}) && ${idle("quiet")}`, 60000);
+      const asksNow = () => ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()`);
+      const typed = async (v) => { await ev(`(() => { const t = document.__quiet ??= ${cell("quiet")}.querySelector("textarea"); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event("input", { bubbles: true })); })()`); await sleep(50); return asksNow(); };
+      const result = await asksNow(), words = await typed(CODE.quiet + " # typed"), again = await typed(CODE.quiet);
+      ok("NB-quiet", !has() && !result && words && !again, "a result not in the file yet: leaving isn't asked about, only with something typed", { has: has(), result, words, again });
+      await reload();
+      VerbTable.prototype.call = call;
+      for (const go of held.splice(0)) go();
+      ok("NB-quiet-kept", !leaves.length && (await onHost(has, 10000)) && (await seen(`!!${nb} && /quiet 42/.test(${out("quiet")})`, 15000)), "…left like that: nothing asked, and the result is in the file and on the page that's back", { leaves, has: has(), out: await ev(out("quiet")).catch(String) });
+      await press(row("walk.ipynb"));
+      await opened();
+    }
+    // (another program adds a cell while what's typed here isn't saved: both are kept, nothing asked)
+    await inFile("after", /x is 41/);
+    await ev(`(() => { const t = ${cell("after")}.querySelector("textarea"); t.value += " # mine"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    { const j = walk(); j.cells.push({ cell_type: "code", id: "added", metadata: {}, source: ["added = 1"], execution_count: null, outputs: [] }); writeFileSync(join(home, "proj", "walk.ipynb"), JSON.stringify(j, null, 1)); }
+    const texts = () => walk().cells.map((c) => [].concat(c.source).join(""));
+    ok("NB-both", await onHost(() => texts().includes("added = 1") && texts().includes(`${CODE.after} # mine`), 10000) && await seen(`[...${nb}.querySelectorAll(".cell textarea")].map((t) => t.value).filter((t) => t === "added = 1" || / # mine$/.test(t)).length === 2 && !(${question})`, 5000), "a cell added in the file while something typed here isn't saved: both there, nothing asked", [texts(), await ev(question)]);
+    // (…or moves a cell and runs another: its order and its result stay, with what's typed here; the same cell changed there
+    //  too: asked, and the file is left as it is)
+    const type = (t) => ev(`(() => { const t = [...${nb}.querySelectorAll(".cell textarea")].find((x) => / # mine/.test(x.value)); t.focus(); t.value += ${JSON.stringify(t)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    const change = (f) => { const j = walk(); f(j.cells); const text = JSON.stringify(j, null, 1); writeFileSync(join(home, "proj", "walk.ipynb"), text); return text; };
+    const said = (k) => walk().cells.find((c) => [].concat(c.source).join("") === CODE[k])?.outputs.map((o) => [].concat(o.text).join("")).join("").trim();
+    await sleep(1500);
+    await type(" 2");
+    change((l) => { l.unshift(l.splice(l.findIndex((c) => c.id === "added"), 1)[0]); Object.assign(l.find((c) => c.id === "first"), { execution_count: 77, outputs: [{ output_type: "stream", name: "stdout", text: ["made x again\n"] }] }); });
+    ok("NB-both-moved", await onHost(() => texts().includes(`${CODE.after} # mine 2`), 10000) && texts()[0] === "added = 1" && said("first") === "made x again" && await seen(`${nb}.querySelector(".cell textarea").value === "added = 1" && ${out("first")}.trim() === "made x again" && !(${question})`, 5000), "a cell moved and another run in the file while something typed here isn't saved: the new order and result stay, with what's typed, nothing asked", [texts(), said("first"), await ev(`[${out("first")}, ${question}]`)]);
+    await sleep(1500);
+    await type(" 3");
+    const theirs = change((l) => Object.assign(l.find((c) => c.id === "after"), { execution_count: 78, outputs: [{ output_type: "stream", name: "stdout", text: ["x is theirs\n"] }] }));
+    const wasAsked = await seen(question, 10000);
+    await sleep(1500);
+    ok("NB-both-asks", wasAsked && readFileSync(join(home, "proj", "walk.ipynb"), "utf8") === theirs, "the cell typed in here run in the file meanwhile: asked, and the file is left as it is", [wasAsked, texts()]);
+    await click(`[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`);
+    await until(`!(${question}) && [...${nb}.querySelectorAll(".cell .out")].some((o) => /x is theirs/.test(o.innerText))`, 10000);
+    // (two cells changed, one here and one in another tab, and each side run whole: the outputs are of two interpreters,
+    //  also where one side's are as they were. The file says of a cell that was edited whether it was run since)
+    {
+      Object.assign(CODE, { p1: "p = 0", q1: "q = 1", pq: "print(p * q)", p2: "p = 2", q5: "q = 5" });
+      const at = join(home, "proj", "twice.ipynb"), book = () => JSON.parse(readFileSync(at, "utf8")), its = (id) => book().cells.find((c) => c.id === id);
+      writeFileSync(at, JSON.stringify({ ...JSON.parse(notebook), cells: ["p1", "q1", "pq"].map((id) => ({ cell_type: "code", id, metadata: {}, source: CODE[id], execution_count: null, outputs: [] })) }));
+      const all = () => press(`[...document.querySelectorAll('#artifacts [data-nb="runall"]')].find((b) => b.offsetParent)`);
+      const edit = (from, to) => ev(`(() => { const t = ${cell(from)}.querySelector("textarea"); t.focus(); t.value = ${JSON.stringify(CODE[to])}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      const text = (id) => [].concat(its(id).source).join(""), prints = () => its("pq").outputs.map((o) => [].concat(o.text).join("")).join("").trim(), time = (id) => its(id).metadata.sagebrush?.ms;
+      await until(`!!${row("twice.ipynb")}`, 15000);
+      await press(row("twice.ipynb"));
+      await until(`!!${nb} && !!${cell("pq")}`, 20000);
+      await all();
+      const first = await onHost(() => prints() === "0" && ["p1", "q1", "pq"].every((id) => time(id) !== undefined), 60000);
+      await sleep(1500);
+      await edit("q1", "q5");
+      const only = await onHost(() => text("q1") === CODE.q5) && time("q1") === undefined && time("p1") !== undefined;
+      await sleep(1500);
+      await all();
+      ok("NB-ran-or-not", first && only && await onHost(() => time("q1") !== undefined, 20000), "a cell edited and not run yet has no time in the file, and has one once it's run", { first, only, cells: book().cells.map((c) => [c.source, c.metadata]) });
+      await until(`${idle("pq")} && ${idle("q5")}`, 20000);
+      await sleep(1500);
+      const was = readFileSync(at, "utf8"), call = VerbTable.prototype.call, held = [];
+      VerbTable.prototype.call = async function (name, ...a) { if (name === "fs.write") await new Promise((go) => held.push(go)); return call.call(this, name, ...a); };
+      await edit("p1", "p2");
+      await all();
+      await until(`${out("pq")}.trim() === "10" && ${idle("pq")}`, 20000);
+      // (the other tab's: q = 1 there, run whole: it prints 0, as before)
+      const other = was.replace(CODE.q5, CODE.q1);
+      writeFileSync(at, other);
+      VerbTable.prototype.call = call;
+      for (const go of held.splice(0)) go();
+      const asked2 = await seen(question, 10000);
+      await sleep(1500);
+      ok("NB-two-runs", other !== was && asked2 && readFileSync(at, "utf8") === other, "p changed here and q in the file, each side run whole, the output there as it was: asked, and the file is left as it is", { asked2, cells: book().cells.map((c) => [c.source, c.outputs, c.metadata]) });
+      await click(`[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`);
+      await until(`!(${question}) && !!${cell("p1")} && !!${cell("q1")}`, 10000);
+    }
   }
   // ---- the file changed by another program while a Run waits, or goes on with no page
   {
@@ -387,7 +522,8 @@ try {
     // (left once what ended is in the file: what isn't is kept, and shown again over the file as it's changed below)
     const away = async () => { await sleep(1000); await seen(`!Object.keys(localStorage).some((k) => /file-kept.*late\\.ipynb/.test(k))`, 15000); await send("Page.navigate", { url: "about:blank" }); await onHost(() => kernels()[0]?.open === false); };
     const again = async (k) => { await go(`${origin}/agents/?chat=${here}&speed=20`); await openLate(k); };
-    const saved = `/Saved in /.test(document.querySelector("#artifacts").innerText)`;
+    const saved = `window.__saved === true || /Saved in /.test(document.querySelector("#artifacts").innerText)`;
+    const unsaid = () => ev(`!(window.__saved = false)`);
     const written = async (k) => { await until(`!!${take} || !!${cell(k)}`, 15000); if (await ev(`!!${take}`)) await press(take); await until(`!!${cell(k)}`, 15000); };
     await openLate("l1");
     await run("l2");
@@ -396,7 +532,7 @@ try {
     H.kernels.attach = async (...a) => { asks++; await answered; try { return attach(...a); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more }); } };
     for (const all of [false, true]) {
       // (changed once the page has saved what it has, and taken by the page: text that isn't saved is kept, and shown again)
-      if (all) { await until(saved, 15000); late("l1", "l2", "l3"); await sleep(500); await written("l1"); await until(saved, 15000); }
+      if (all) { await until(saved, 15000); await unsaid(); late("l1", "l2", "l3"); await sleep(500); await written("l1"); await until(saved, 15000); }
       await away();
       for (const k of kernels()) H.kernels.stop({ device: "" }, k.id, true);
       await onHost(() => kernels().length === 0);
@@ -413,7 +549,7 @@ try {
         await until(idle("l3"), 20000);
         await run("l2");
         ok("NB-late-again", await onHost(() => wrote("made") === "1 7" && wrote("used") === "1 1", 40000), "…till Run is pressed again", [wrote("made"), wrote("used")]);
-      } else if (!kernels().length) { await run("l3"); await onHost(() => wrote("other") === "3", 40000); rmSync(join(home, "proj", "other.txt"), { force: true }); }
+      } else if (!kernels().length) { await unsaid(); await run("l3"); await onHost(() => wrote("other") === "3", 40000); rmSync(join(home, "proj", "other.txt"), { force: true }); }
       await until(`${idle("l2")} && ${idle("l3")}`, 20000);
     }
     H.kernels.attach = attach;
@@ -460,7 +596,7 @@ try {
       if (stop) {
         // (Activity knows that it runs)
         await act();
-        const row = `[...document.querySelectorAll(".act-books .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
+        const row = `[...document.querySelectorAll(".act-notebooks .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
         await until(`/Running on lab box/.test(${row}?.innerText) && !!${button}`, 10000);
         await press(button);
         await onHost(() => !kernels()[0]?.running);
@@ -489,7 +625,7 @@ try {
       late("s1never", "s2");
       await slowly("s1never");
       await act();
-      const row = `[...document.querySelectorAll(".act-books .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
+      const row = `[...document.querySelectorAll(".act-notebooks .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
       await until(`/Running on lab box/.test(${row}?.innerText) && !!${button}`, 10000);
       const t0 = Date.now();
       await press(button);
@@ -550,6 +686,187 @@ try {
     await until(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 15000);
     await run("after");
     ok("NB-room-vars", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 15000), "…and its variables are there", await ev(out("after")));
+  }
+  // ---- renamed, or its folder, while a cell runs: the same notebook and kernel, under its new name
+  {
+    const tab = `(document.querySelector("#artifacts .tab.on")?.textContent ?? "")`, cellsIn = (p) => JSON.parse(readFileSync(p, "utf8")).cells;
+    const source = (id, p) => { const s = cellsIn(p).find((c) => c.id === id).source; return Array.isArray(s) ? s.join("") : s; };
+    const saved = (id, p) => cellsIn(p).find((c) => c.id === id).outputs.map((o) => [o.text ?? []].flat().join("")).join("").trim();
+    const only = () => H.kernels.list({ device: "" }).kernels;
+    for (const k of only()) H.kernels.stop({ device: "" }, k.id, true);
+    await onHost(() => H.kernels.count() === 0);
+    await toChat(A);
+    await show();
+    await run("first");
+    await onHost(() => H.kernels.count() === 1, 20000);
+    await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000);
+    const was = only()[0].id;
+    await ev(`(${nb}.__same = true)`);
+    await run("ticks");
+    await until(`/t2;/.test(${out("ticks")})`, 20000);
+    await ev(`(() => { const t = ${cell("long")}.querySelector("textarea"); t.focus(); t.value += "  # mine"; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    // (the host has renamed it, and its answer comes late, the cell ending meanwhile: what the pane says all that time)
+    const loc = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${JSON.stringify(LOC)})`;
+    await ev(`(() => {
+      const l = (window.__loc = ${loc}), to = (window.__rename = l.rename).bind(l);
+      l.rename = async (...a) => { const r = await to(...a); window.__renamed = true; await new Promise((f) => setTimeout(f, 6000)); window.__told = true; return r; };
+      window.__said = new Set(); window.__look = setInterval(() => __said.add([${word("hnb-saved")}, ...[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .file-bar, #artifacts .pane-bar")].map((e) => e.innerText)].join(" | ")), 50);
+      return true;
+    })()`);
+    await rename(row("run.ipynb"), "kept.ipynb");
+    const kept = join(home, "proj", "kept.ipynb");
+    await until("window.__told === true", 15000);
+    ok("NB-rename-late", !(await ev(`[...__said].some((t) => /not saved|deleted|moved elsewhere|changed/i.test(t))`)) && !existsSync(file), "the answer to a rename comes late, the cell ending meanwhile: nothing is written to the old name, or said to be lost", [await ev("[...__said]"), existsSync(file)]);
+    await ev(`(clearInterval(__look), __loc.rename = __rename, true)`);
+    ok("NB-rename", await seen(`/kept\\.ipynb/.test(${tab}) && ${nb}?.__same === true`) && !(await ev(asked)) && only().length === 1 && only()[0].id === was && only()[0].path === kept, "renamed while a cell runs: the same notebook and kernel, its tab under the new name", [await ev(tab), only(), was]);
+    ok("NB-rename-runs", await seen(`${out("ticks")}.trim() === ${JSON.stringify(TICKS)} && ${idle("ticks")}`, 20000), "…the cell runs on, all its output there", await ev(`[${out("ticks")}, ${cell("ticks")}?.className]`));
+    ok("NB-rename-saved", await onHost(() => saved("ticks", kept) === TICKS && /# mine$/.test(source("long", kept))) && !existsSync(file), "…saved to the file under its new name, with what was typed", [existsSync(kept) && [saved("ticks", kept), source("long", kept)], existsSync(file), await ev(`[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .file-bar")].map((e) => e.innerText)`)]);
+    await shot("renamed");
+    // (its TimeTravel: how many versions, and the first one's cells)
+    const tt = `document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-tt:not([hidden])")`, ttInfo = `(${tt}?.querySelector(".hnb-ttinfo")?.textContent ?? "")`;
+    const versions = async () => {
+      await press(`document.querySelector('#artifacts .pane-host:not([hidden]) [data-nb="timetravel"]')`).catch(() => ev(`(document.querySelector('[data-nb="timetravel"]').click(), true)`));
+      await until(`/^Version \\d+ of \\d+/.test(${ttInfo})`, 10000);
+      const n = +(await ev(ttInfo)).match(/of (\d+)/)[1];
+      await ev(`(() => { const s = ${tt}.querySelector("input[type=range]"); s.value = "0"; s.oninput(); return true; })()`);
+      await until(`/^Version 1 of/.test(${ttInfo}) && ${tt}.querySelectorAll("textarea").length > 0`, 10000);
+      const first = await ev(`[...${tt}.querySelectorAll("textarea")].map((t) => t.value)`);
+      await press(`${tt}.querySelector('[aria-label="Close TimeTravel"]')`);
+      return { n, asItWas: first.includes(CODE.long) && !first.some((t) => /# mine/.test(t)) };
+    };
+    const v1 = await versions();
+    ok("NB-rename-versions", v1.n > 1 && v1.asItWas, "…TimeTravel has its versions from before it was renamed", v1);
+    // (what's typed and not saved, kept in this browser for after the page is closed)
+    const keptAs = `Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:")).map((k) => JSON.parse(k.slice(k.indexOf(":") + 1))[1].split("/").pop() + (/# mine too/.test(localStorage.getItem(k)) ? "" : " (without it)")).join()`;
+    await ev(`(() => { const l = __loc, to = l.writeIfUnchanged; l.writeIfUnchanged = async (...a) => { await new Promise((f) => (window.__write = f)); l.writeIfUnchanged = to; return to.apply(l, a); }; const t = [...${nb}.querySelectorAll(".cell textarea")].find((x) => /# mine$/.test(x.value)); t.focus(); t.value += " too"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    ok("NB-rename-kept", await seen(`${keptAs} === "kept.ipynb" && !!window.__write`), "what's typed then and not saved yet is kept in this browser under the new name", await ev(keptAs));
+    await ev(`(window.__write?.(), true)`);
+    ok("NB-rename-kept-saved", await onHost(() => /# mine too$/.test(source("long", kept))) && await seen(`${keptAs} === ""`), "…and once it's saved, not kept any more", [source("long", kept), await ev(keptAs)]);
+    await run("after");
+    ok("NB-rename-vars", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`), "…its variables there", await ev(out("after")));
+    await rename(row("proj"), "proj2");
+    const moved = join(home, "proj2", "kept.ipynb");
+    ok("NB-rename-folder", await onHost(() => only()[0]?.path === moved) && only()[0].id === was && await seen(`${nb}?.__same === true && / proj2|\\/proj2/.test(document.querySelector("#artifacts .pane-host:not([hidden]) .place-where")?.textContent ?? "")`), "its folder renamed: the same again, and where it is now is said", [only(), await ev(`document.querySelector("#artifacts .pane-host:not([hidden])")?.innerText.slice(0, 200)`)]);
+    await act();
+    ok("NB-rename-activity", await seen(`${books} === 1 && /kept\\.ipynb/.test(${book}.innerText)`), "Activity lists it by its new name", await ev(`document.querySelector(".win")?.innerText`));
+    await shut();
+    await sleep(1000);
+    await reload();
+    await opened();
+    await run("after");
+    ok("NB-rename-reload", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 15000) && only().length === 1 && only()[0].id === was, "the page reloaded then: its kernel and variables are taken back", [only(), was, await ev(out("after"))]);
+    // (a rename that's refused: as it was, and what's typed as it's asked is saved)
+    await until(`!!${row("proj2")}`, 15000);
+    if (!(await ev(`!!${row("kept.ipynb")}`))) await press(row("proj2"));
+    await until(`!!${row("kept.ipynb")}`, 10000);
+    await ev(`((window.__loc = ${loc}).rename = async () => { window.__refused = true; await new Promise((r) => setTimeout(r, 300)); throw new Error("refused"); }, true)`);
+    await rename(row("kept.ipynb"), "no.ipynb");
+    await until(`window.__refused === true`, 5000);
+    await sleep(600);
+    await key("Escape", "Escape", 27);
+    await ev(`(delete window.__loc.rename, true)`);
+    await ev(`(() => { const t = [...${nb}.querySelectorAll(".cell textarea")].find((x) => /# mine too$/.test(x.value)); t.focus(); t.value += "  # two"; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    ok("NB-rename-refused", await onHost(() => /# two$/.test(source("long", moved))) && only()[0]?.id === was, "a rename that's refused: the notebook goes on as it was, and is saved", existsSync(moved) && source("long", moved));
+    // (one that no page shows, its folder renamed: opened again, it has its kernel)
+    await toChat(C);
+    await reload();
+    await rename(row("proj2"), "proj");
+    await onHost(() => only()[0]?.path === kept);
+    await toChat(A);
+    await opened();
+    await run("after");
+    ok("NB-rename-unseen", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 15000) && only().length === 1 && only()[0].id === was, "one that no page shows, its folder renamed: opened again, its kernel and variables are there", [only(), was, await ev(out("after"))]);
+    const v2 = await versions();
+    ok("NB-rename-unseen-versions", v2.n >= v1.n && v2.asItWas, "…and its versions in TimeTravel", [v1, v2]);
+
+    // ---- behind another file of a host's new chat as that chat is made there: renamed after, it goes with its name
+    const book2 = join(home, "proj", "sent.ipynb"), book3 = join(home, "proj", "m1.ipynb");
+    writeFileSync(join(home, "proj", "beside.txt"), "beside it");
+    await until(`!!${row("beside.txt")}`, 15000);
+    await press(row("beside.txt"));
+    await until(`/beside it/.test(document.querySelector("#artifacts .pane-host:not([hidden])")?.innerText ?? "")`, 10000);
+    await press(`document.querySelector("#send")`);
+    const madeIt = await seen(`new URLSearchParams(location.search).get("chat") !== ${JSON.stringify(A)}`, 20000);
+    await rename(row("kept.ipynb"), "sent.ipynb");
+    await onHost(() => only()[0]?.path === book2);
+    await sleep(500);
+    await press(`[...document.querySelectorAll("#artifacts .tab")].find((t) => /sent\\.ipynb/.test(t.textContent))`);
+    await opened();
+    await run("after");
+    const free = await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")} && !${nb}.closest("[inert]")`, 15000);
+    await ev(`(() => { const t = ${cell("first")}.querySelector("textarea"); t.focus(); t.value += "  # sent"; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    ok("NB-rename-made", madeIt && free && await onHost(() => /# sent$/.test(source("first", book2))) && !existsSync(kept) && only().length === 1 && only()[0].id === was, "renamed behind another file, once its new chat was made on the host: the same notebook, and saved under its new name", [madeIt, free, only(), existsSync(book2) && source("first", book2)]);
+
+    // ---- renamed to the name of a file whose tab was closed in this chat, and that's gone since: it goes there
+    await press(row("m1.ipynb"));
+    await until(`!!${nb} && !!${cell("m1")}`, 20000);
+    await press(`document.querySelector("#artifacts .tab-wrap.on [data-close]")`);
+    await until(`![...document.querySelectorAll("#artifacts .tab")].some((t) => /m1\\.ipynb/.test(t.textContent))`, 10000);
+    rmSync(book3);
+    await until(`!${row("m1.ipynb")}`, 20000);
+    await press(`[...document.querySelectorAll("#artifacts .tab")].find((t) => /sent\\.ipynb/.test(t.textContent))`);
+    await until(`!!${nb} && !!${cell("after")}`, 10000);
+    await rename(row("sent.ipynb"), "m1.ipynb");
+    await onHost(() => only()[0]?.path === book3);
+    await seen(`/m1\\.ipynb/.test(${tab})`);
+    await run("ticks");
+    ok("NB-rename-closed-tab", await onHost(() => saved("ticks", book3) === TICKS, 20000) && !existsSync(book2) && await ev(`[...document.querySelectorAll("#artifacts .tab")].filter((t) => /m1\\.ipynb/.test(t.textContent)).length === 1 && !${nb}.closest("[inert]")`) && only().length === 1 && only()[0].id === was, "renamed to the name of a file whose tab was closed: its own tab goes on, and what it writes is in the file", [only(), existsSync(book3) && saved("ticks", book3), await ev(`document.querySelector("#artifacts")?.innerText.slice(0, 200)`)]);
+
+    // ---- named as another kind of file, or moved to another place, while a cell runs that ends before the answer: the page
+    //      goes on, the file as it was saved last is there, and its kernel has ended
+    // (a page that hangs never answers)
+    const answers = () => Promise.race([ev("new Promise((r) => setTimeout(() => r(true), 50))"), sleep(8000).then(() => false)]);
+    const late = (of) => ev(`(() => { const l = ${loc}, to = l[${JSON.stringify(of)}]; window.__told = false; l[${JSON.stringify(of)}] = async function (...a) { l[${JSON.stringify(of)}] = to; const r = await to.apply(l, a); await new Promise((f) => setTimeout(f, 6000)); setTimeout(() => (window.__told = true), 0); return r; }; return true; })()`);
+    await run("ticks");
+    await until(`/t2;/.test(${out("ticks")}) && !${idle("ticks")}`, 20000);
+    await late("rename");
+    await rename(row("m1.ipynb"), "m1.txt");
+    await until(`window.__told === true`, 15000).catch(() => {});
+    ok("NB-rename-kind", await answers() && await seen(`/m1\\.txt/.test(${tab}) && !${nb}`) && /ticks/.test(readFileSync(join(home, "proj", "m1.txt"), "utf8")) && await onHost(() => only().length === 0, 20000), "a running notebook named .txt, its cell ending before the answer: the page goes on, the file is shown as text, its kernel has ended", [await answers(), existsSync(join(home, "proj", "m1.txt")), only()]);
+  }
+  {
+    // ---- one that no page shows, renamed and then named .txt: its kernel ends, and the next notebook of that name has its own
+    const at = (n) => join(home, "proj", n), only = () => H.kernels.list({ device: "" }).kernels;
+    writeFileSync(at("un1.ipynb"), notebook);
+    await until(`!!${row("un1.ipynb")}`, 20000);
+    await press(row("un1.ipynb"));
+    await until(`/un1\\.ipynb/.test(document.querySelector("#artifacts .tab-wrap.on")?.textContent ?? "") && !!${nb} && !!${cell("first")}`, 20000);
+    await run("first");
+    await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 30000);
+    const was = only().find((k) => k.path === at("un1.ipynb"))?.id;
+    await toChat(C);
+    await reload();
+    await until(`!!${row("un1.ipynb")}`, 20000);
+    await rename(row("un1.ipynb"), "un2.ipynb");
+    await onHost(() => only().some((k) => k.path === at("un2.ipynb")));
+    const went = only().find((k) => k.path === at("un2.ipynb"))?.id;
+    await until(`!!${row("un2.ipynb")}`, 10000);
+    await rename(row("un2.ipynb"), "un2.txt");
+    const ended = await onHost(() => !only().some((k) => k.id === was), 10000);
+    writeFileSync(at("un2.ipynb"), notebook);
+    await until(`!!${row("un2.ipynb")}`, 20000);
+    await press(row("un2.ipynb"));
+    await until(`/un2\\.ipynb/.test(document.querySelector("#artifacts .tab-wrap.on")?.textContent ?? "") && !!${nb} && !!${cell("after")}`, 20000);
+    await run("after");
+    ok("NB-unseen-kind", !!was && went === was && ended && await seen(`${idle("after")} && /x is 41/.test(${out("after")})`, 30000) && !only().some((k) => k.id === was) && only().filter((k) => k.path === at("un2.ipynb")).length === 1, "one that no page shows, named .txt: its kernel ends, and another notebook of its old name has a kernel of its own", [was, went, ended, only()]);
+
+    // ---- a folder renamed, and the page loaded again before all that has its name in this browser has followed: the next page
+    //      finishes it (150 notebooks' TimeTravel; 60 kept chats of half a megabyte each)
+    const db = (name, stores, f) => `new Promise((ok, no) => { const r = indexedDB.open(${JSON.stringify(name)}); r.onerror = () => no(r.error); r.onsuccess = () => { const d = r.result, t = d.transaction(${JSON.stringify(stores)}, "readwrite"); let v; t.oncomplete = () => { d.close(); ok(v); }; t.onabort = () => { d.close(); no(t.error); }; const s = (n) => t.objectStore(n), all = (n, then) => { s(n).getAll().onsuccess = (e) => then(e.target.result); }; ${f} }; })`;
+    const FOLDER = JSON.stringify(`place:${LOC}:/`), HOST_ID = JSON.stringify(H.transport.keys.id);
+    const made = await ev(db("sagebrush-history", ["history"], `for (let i = 0; i < 150; i++) for (let j = 1; j <= 4; j++) s("history").put({ nb: ${FOLDER} + "proj/h" + i + ".ipynb", time: String(j).padStart(20, "0"), text: "v" + j }); v = true;`))
+      && await ev(db("sagebrush-host-chats-v1", ["chats", "seen"], `all("seen", (l) => { const by = l.find((x) => x.host === ${HOST_ID}); v = !!by; for (let i = 0; by && i < 60; i++) { const chat = "aaaaaaaaaaaaaa" + String.fromCharCode(97 + Math.floor(i / 20), 97 + (i % 20)), path = "/proj/c" + i + ".ipynb"; s("seen").put({ ...by, chat, at: by.at - 1 }); s("chats").put({ host: by.host, chat, at: by.at - 1, last: 1, turnSeq: 0, json: JSON.stringify({ id: chat, entries: [], pad: "x".repeat(500000), artifacts: [{ id: "loc:${LOC}:" + path, title: "c" + i + ".ipynb", path, location: "${LOC}", kind: "notebook", body: "", turn_id: "" }] }) }); } });`));
+    // (loaded again as soon as the move is under way, by the page itself)
+    await ev(`(window.__was = true, (function look() { if (localStorage.getItem("sb-files-moved-v1")) location.reload(); else setTimeout(look, 0); })(), true)`);
+    await rename(row("proj"), "proj3").catch(() => {});
+    await until(`!window.__was && (${loaded})`, 30000);
+    await toChat(C);
+    const left = async () => [await ev(db("sagebrush-history", ["history"], `v = {}; all("history", (l) => { for (const r of l) { const m = r.nb.startsWith(${FOLDER}) && /^(\\w+)\\/h\\d+\\.ipynb$/.exec(r.nb.slice(${FOLDER}.length)); if (m) v[m[1]] = (v[m[1]] ?? 0) + 1; } });`)),
+      await ev(db("sagebrush-host-chats-v1", ["chats"], `v = {}; all("chats", (l) => { for (const r of l) if (r.chat.startsWith("aaaaaaaaaaaaaa")) { const k = JSON.parse(r.json).artifacts[0].path.split("/")[1]; v[k] = (v[k] ?? 0) + 1; } });`))];
+    const end = await seen(`!localStorage.getItem("sb-files-moved-v1")`, 30000), now = await left();
+    ok("NB-moved-histories", made && now[0].proj3 === 600 && !now[0].proj, "a folder renamed, the page loaded again at once: the TimeTravel of every notebook in it is under its new name", now);
+    ok("NB-moved-chats", made && now[1].proj3 === 60 && !now[1].proj, "…every kept chat has the new names", now);
+    ok("NB-moved-over", end, "…and nothing is left to finish", await ev(`localStorage.getItem("sb-files-moved-v1")`));
   }
   ok("NB-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

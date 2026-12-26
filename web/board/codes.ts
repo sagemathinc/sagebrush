@@ -238,6 +238,11 @@ export class BoardCodes {
   async idle(): Promise<void> {
     await Promise.all([...this.engines.values()].map((e) => e.idle()));
   }
+  /** Its interpreters: something runs in one now, or has (they keep what it defined); "": none has started. */
+  kernel(): "" | "running" | "idle" {
+    for (const id of this.modeOf.keys()) if (["queued", "running"].includes(this.state(id))) return "running";
+    return [...this.engines.values()].some((e) => e.live) ? "idle" : "";
+  }
   interrupt() {
     for (const e of this.engines.values()) e.interrupt();
   }

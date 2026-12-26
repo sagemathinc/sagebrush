@@ -31,7 +31,7 @@ export function mergeBoth(path: string, base: Bytes, mine: Bytes, theirs: Bytes)
   const kind = kindOf("/" + path);
   let out: string | null;
   try {
-    if (kind === "notebook") out = mergeNotebookText({ fromFile, toIpynb }, nameOf("/" + path), b, m, t, false, true);
+    if (kind === "notebook") out = mergeNotebookText({ fromFile, toIpynb }, nameOf("/" + path), b, m, t, false, undefined, true);
     else if (kind === "board") {
       const r = merge3(...([b, m, t].map(boardJson) as [BoardDoc, BoardDoc, BoardDoc]));
       out = r.conflicts.length ? null : canonical(r.doc);
