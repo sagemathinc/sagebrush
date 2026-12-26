@@ -5,10 +5,11 @@
 // session began with, as the real programs do.
 //   bun host/test/test-standing.mjs
 // ci: checks.1 order=96 runner=bun
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openStanding } from "../src/agents/standing.ts";
 import { startHost } from "../src/main.ts";
+import { ownEntries } from "../src/release/own.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("standing");
@@ -139,5 +140,6 @@ for (const kind of ["claude", "codex", "open"]) {
   S.forget("a"); S.forget("b"); S = open();
   ok(S.forTurn("a", true, "W2", "").includes("W2"), "a removed conversation leaves nothing");
 }
+{ const d = join(home, "state"); ok(existsSync(join(d, "state", "standing.json")) && ownEntries(d).other.length === 0, "uninstall knows its file for the host's", ownEntries(d).other); }
 H.stop(); server.stop(true);
 done();
