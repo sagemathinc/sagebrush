@@ -230,6 +230,7 @@ def quit_status(src):
     (q(save = "default", status = 0, runLast = TRUE): q("no", 7) is status 7); None for anything else, which then
     runs as R code: a q or quit the session binds (q <- function() 42L; q() is 42), a call that doesn't parse
     (q(save = "no" status = 7) is R's syntax error), or arguments it doesn't take."""
+    from .eval import named_head
     from .parse import ParseError, parse
     from .values import Lang, RVector, Sym
     try:
@@ -238,7 +239,7 @@ def quit_status(src):
         return None
     if len(exprs) != 1:
         return None
-    e = exprs[0]
+    e = named_head(exprs[0]) if isinstance(exprs[0], Lang) else None
     if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("q", "quit")):
         return None
     if e.fn.name in session().globals:

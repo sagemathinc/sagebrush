@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts, sym
 
 
 class Options:
@@ -468,6 +468,12 @@ def _expand(e, scipen=None, closure_block=False):
     if not isinstance(e, Lang):
         return "<object>"
     fn, args = e.fn, e.args
+    if isinstance(fn, RVector) and fn.type == "character":
+        # (a string before the bracket, as R 4.5.3 shows it: y ~ "log"(x) is y ~ log(x), its column log(x).  An
+        # operator of further calls, "*"("+"(a, b), c), stays as written: its brackets aren't worked out)
+        name = "NA" if fn.data[0] is None else fn.data[0]
+        if syntactic(name) or not any(isinstance(v, Lang) for _, v in args):
+            fn = sym(name)
     if isinstance(fn, Sym):
         f = fn.name
         n = len(args)

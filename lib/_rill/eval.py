@@ -21,7 +21,15 @@ LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
 # global i alone, and exists("x") sees data's x); Rill evaluates it over the global environment
 DATA_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "for", "while", "repeat", "assign", "rm", "exists", "ls", "get",
                               "get0", "mget", "environment", "local", "eval", "evalq"))
-CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
+CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0, "(": 1, "&&": 2, "||": 2, "<-": 2, "<<-": 2,
+                 "=": 2}
+# base's operators and replacement functions, and a few functions without a signature (FORMALS), with the numbers of
+# arguments each is run with (_miscounted has the others)
+OPERATOR_ARITY = {**dict.fromkeys(("+", "-"), (1, 2)), "!": (1,),
+                  **dict.fromkeys(("[", "nrow", "ncol", "head", "tail"), range(1, 1 << 62)),
+                  **dict.fromkeys(("[<-", "[[<-"), range(2, 1 << 62)), "$<-": (3,),
+                  **dict.fromkeys(("*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "%*%", "%in%",
+                                   "names<-", "dim<-"), (2,))}
 # the calls _enter evaluates as syntax, which R looks up like any other function: a user's function of one of these
 # names is called instead (R 4.5.3: f <- function() { return <- function(x) 42; return(1); 2 }; f() is 2), and a
 # binding that isn't a function is skipped (return <- 5 leaves return(1) alone).  Session.shadowed holds the ones
@@ -594,6 +602,13 @@ class Session:
                         self._store(name, val, superassign)
                         self.visible = False
                     elif kind == "paren":
+                        _, e, i = k
+                        if i < len(e.args):
+                            konts.append(("paren", e, i + 1))
+                            expr, mode = e.args[i][1], "eval"
+                            continue
+                        if i > 1:
+                            _miscounted(self, "(", e, e.args, 1)
                         self.visible = True
                     elif kind == "brace":
                         _, e, i = k
@@ -1123,6 +1138,7 @@ class Session:
         if st is None:
             levels, t = [], e.args[0][1]
             while isinstance(t, Lang):
+                t = named_head(t)
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
                 levels.append(t)
@@ -1245,6 +1261,9 @@ class Session:
             raise RError(NESTED_TOO_DEEPLY)
         fn = e.fn
         if not isinstance(fn, Sym):
+            e = named_head(e)
+            fn = e.fn
+        if not isinstance(fn, Sym):
             if isinstance(fn, Lang) and isinstance(fn.fn, Sym) and fn.fn.name in ("::", ":::"):
                 raise NotSupported("namespace-qualified calls")
             konts.append(("call_head", e))
@@ -1278,10 +1297,8 @@ class Session:
                 raise RError("no function to return from, jumping to top level")
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
-        if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
-            n = len(args)
-            raise RError("%d argument%s passed to '%s' which requires %d" %
-                         (n, "" if n == 1 else "s", name, CONTROL_ARITY[name]), e)
+        if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name] and (name != "(" or not args):
+            _miscounted(self, name, e, args, CONTROL_ARITY[name])
         if name in ("if", "for", "while", "repeat"):
             if name == "for":
                 if not isinstance(args[0][1], Sym):
@@ -1338,7 +1355,7 @@ class Session:
             konts.append(("assign", e, tname, name == "<<-"))
             return "eval", args[1][1], None
         if name == "(":
-            konts.append(("paren", e))
+            konts.append(("paren", e, 1))
             return "eval", args[0][1], None
         if name == "{":
             if not args:
@@ -1368,7 +1385,7 @@ class Session:
             return enter(self, name, written, e, f, konts)
         if name == "$":
             if len(args) != 2:
-                raise NotSupported("$ with these arguments")
+                _miscounted(self, name, e, args, 2)
             konts.append(("dollar", e, f))
             return "eval", args[0][1], None
         # (a call's shape is checked before any argument is evaluated, so neither R's matching error nor a
@@ -1564,6 +1581,9 @@ class Session:
             v = apply_method(self, name, e, args)
             if v is not None:
                 return v
+        counts = OPERATOR_ARITY.get(name)
+        if counts is not None and len(args) not in counts:
+            args = _miscounted(self, name, e, args, counts[-1] if type(counts) is tuple else None)
         # (a part's function reads tables and arrays itself: base's checks don't stand before it)
         joined = getattr(f, "joined", False)
         if not joined and len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
@@ -1622,6 +1642,64 @@ class Session:
         if which == "x":
             raise RError("invalid 'x' type in 'x %s y'" % op, call)
         raise NotSupported("this type as the second operand of %s" % op)
+
+
+def named_head(e):
+    """e as it is called: a string before the bracket is the function's name ("["(x, 1) is x[1], and the constant
+    NA_character_ the name NA, R 4.5.3).  The tree keeps the string: quote("f"(1))[[1]] is "f"."""
+    fn = e.fn
+    if isinstance(fn, RVector) and fn.type == "character":
+        return Lang(sym("NA" if fn.data[0] is None else fn.data[0]), e.args, e.attrs)
+    return e
+
+
+def _miscounted(sess, name, call, args, needed):
+    """An operator's or a replacement function's arguments when their number isn't one it is run with: R's error
+    (R 4.5.3; its words differ from operator to operator), or the arguments to go on with where R does."""
+    n = len(args)
+    if name == "[":
+        return [(None, NULL)]       # ("["() is NULL)
+    if name in ("nrow", "ncol", "head", "tail"):
+        raise RError('argument "x" is missing, with no default', call)
+    if name in ("&&", "||"):
+        raise RError("'%s' operator requires 2 arguments" % name)
+    if name in ("<-", "<<-", "="):
+        raise RError('incorrect number of arguments to "%s"' % name)
+    if name in ("[<-", "[[<-"):
+        if _any_class(args):
+            return args
+        raise RError("SubAssignArgs: invalid number of arguments")
+    if name == "%in%":
+        from .args import Closure, match
+        plan = match(call, Closure("x", "table"), name)
+        raise RError('argument "%s" is missing, with no default' % ("table" if "x" in plan else "x"), call)
+    if name == "%*%":
+        if n > 2:
+            sess.warn("more than 2 arguments passed to default method of '%*%'", call)
+            return args
+        raise RError("%d argument%s passed to '%%*%%' which requires at least 2" % (n, "" if n == 1 else "s"), call)
+    if name in ("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "!", "&", "|"):
+        arithmetic = name in ("+", "-", "*", "/", "^", "%%", "%/%")
+        cls = [c for _, v in args[:2] for c in _classes(v)]
+        if arithmetic and n == 1:
+            x = args[0][1]
+            if not cls and (x is NULL or isinstance(x, RVector) and x.type != "character"):
+                raise RError("invalid %s" % ("argument to unary operator" if x is NULL else "complex unary operator"
+                                             if x.type == "complex" else "unary operator"), call)
+            return args
+        if not {"table", "AsIs"}.issuperset(cls):
+            # (R calls the class's own method with them)
+            raise NotSupported("`%s` with %d argument%s for a value with a class" % (name, n, "" if n == 1 else "s"))
+        if arithmetic:
+            raise RError("operator needs one or two arguments", call)
+        if name not in ("!", "&", "|"):
+            raise RError("operator needs two arguments")
+    raise RError("%d argument%s passed to '%s' which requires %d" % (n, "" if n == 1 else "s", name, needed), call)
+
+
+def _classes(v):
+    cls = (getattr(v, "attrs", None) or {}).get("class")
+    return list(cls.data) if isinstance(cls, RVector) else []
 
 
 def _any_class(args):

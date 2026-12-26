@@ -2,8 +2,8 @@
 it doesn't read itself (access._by_part)."""
 from ...adapt import Function
 
-# (no signature: the names of subscripts stay as they are written, and an empty one is EMPTY)
-JOINED = {"[": Function(None, empty=True)}
+# (no signature: the names of subscripts stay as they are written)
+JOINED = {"[": Function(None)}
 
 
 def load(name):
