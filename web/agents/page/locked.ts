@@ -1,0 +1,17 @@
+// What Files (page/side.ts) says where the files would be, while they're an account's My files and it isn't signed in here
+// (workspace/signed-in.ts).
+import { signInUrl } from "../../share-client/upload";
+import { signedInHere } from "../../workspace/signed-in";
+
+export function lockedWords(): HTMLElement {
+  const p = Object.assign(document.createElement("p"), { className: "files-locked" });
+  if (signedInHere()) { p.textContent = "The files in this browser are another account's."; return p; }
+  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search + location.hash) });
+  // (as the account's own Sign in: what isn't saved yet is saved first)
+  a.onclick = (e) => {
+    const own = document.querySelector<HTMLElement>("#acctslot a.sbacct-in");
+    if (own && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); own.click(); }
+  };
+  p.append(a, " to see your files.");
+  return p;
+}

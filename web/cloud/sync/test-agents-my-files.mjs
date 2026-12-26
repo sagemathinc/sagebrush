@@ -34,7 +34,7 @@ import { device, deviceOrigin, offline } from "../../workspace/cloud-devices.mjs
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = join(here, "../..", "dist");
-const A = "a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1a901";
+const A = "a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1a901", B = "a9f1a9f1-0002-4a9f-8a9f-a9f1a9f1a902";
 let failures = 0, count = 0;
 const J = JSON.stringify;
 const ok = (c, msg, detail) => {
@@ -51,7 +51,7 @@ if (!existsSync(join(DIST, "agents", "agents.js")) || !existsSync(join(DIST, "sa
 const PLACE = `(() => { const n = [...document.querySelectorAll("#side-files-body .ft-name")].find((x) => x.textContent === "My files" || x.textContent === "This browser"); const row = n?.parentElement; return n ? { label: n.textContent, line: row?.querySelector(".ft-status")?.textContent ?? "", icon: row?.textContent.includes("☁") ?? false } : null; })()`;
 const W = `window.__pageFiles.w`;
 
-const h = await startCloud({ accounts: [A], cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
+const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
 // (`pages`: what the origins serve in place of the built site's file)
 const devices = [], origins = [], pages = {};
 try {
@@ -383,6 +383,10 @@ try {
     const KEPT = `${W}.list("/").then(async (l) => { for (const e of l) { const p = e.path ?? "/" + e.name; if (/stale/.test(p) && p !== "/stale.txt" && new TextDecoder().decode((await ${W}.read(p)).content) === "first version plus my edit") return p; } return null; })`;
     const copy = (await quiet(b.until(`${KEPT}.then((p) => !!p)`, 30000))) !== null ? await b.ev(KEPT) : null;
     ok(!!copy && (await get(b, "/stale.txt")) === "changed elsewhere", "a: Sign out with an open file's edit that couldn't be saved (changed elsewhere meanwhile): kept as a copy beside it, which the other device has, and nothing written over", { copy, stale: await get(b, "/stale.txt") });
+    const FILES = `(() => { const l = document.querySelector("#side-files-body .files-locked"), bar = document.querySelector("#ws-error"); return { says: l?.textContent, to: l?.querySelector("a")?.getAttribute("href")?.startsWith("/auth/login?return="), bar: !bar.hidden }; })()`;
+    await quiet(a.until(`(${FILES}).says`, 20000));
+    const out = await quiet(a.ev(FILES));
+    ok(out?.says === "Sign in to see your files." && out.to && !out.bar, "a: signed out: Files says to sign in, with its link; there's no bar as if something had failed", out);
     // (what the panes left open say then)
     const PANE = `[...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null)?.innerText.replace(/\\s+/g, " ").trim() ?? null`;
     const says = async (name) => ((await quiet(a.until(`(${PANE} ?? "").includes(${J(`You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`)})`, 20000))) !== null ? true : await a.ev(PANE));
@@ -393,6 +397,12 @@ try {
     const csv = await says("table.csv");
     const places = await a.ev(`[...document.querySelectorAll('#artifacts .pane-host .place-where')].map((x) => x.textContent)`);
     ok(nb === true && file === true && csv === true && places.length === 3 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, the file and the CSV say that they open again once signed in, and are in My files", { nb, file, csv, places });
+    // (somebody else signed in)
+    origins[0].session(await h.signIn(B));
+    await a.send("Page.reload");
+    await quiet(a.until(`/another account/.test((${FILES}).says ?? "") && !!document.querySelector("#acctslot .sbacct-btn")`, 20000));
+    const theirs = await quiet(a.ev(FILES));
+    ok(theirs?.says === "The files in this browser are another account's." && !theirs.to && !theirs.bar, "a: …somebody else signed in: Files says whose the files are", theirs);
     // (signed in again: this browser is one of the account's still, or is approved once more; the files come back by themselves)
     origins[0].session(await h.signIn(A));
     await a.send("Page.reload");
