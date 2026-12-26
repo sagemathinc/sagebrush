@@ -91,7 +91,8 @@ try {
   const ROWS = "#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)";
   const row = (name, loc = LOC) => `[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === ${JSON.stringify(loc)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name.replace(/\/$/, ""))})`;
   const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
-  const says = (word) => `/${word}/.test(${place}?.textContent ?? "")`;
+  // (its line, or, when all is as it should be, its dot: the words are the dot's title)
+  const says = (word) => `/${word}/.test((${place}?.textContent ?? "") + (${place}?.querySelector(".ft-dot")?.title ?? ""))`;
   const names = (loc = LOC) => ev(`[...document.querySelectorAll(${JSON.stringify(ROWS)})].filter((r) => r.dataset.place === ${JSON.stringify(loc)}).map((r) => r.dataset.path.split("/").pop())`);
   // (found and clicked in one go, once it's there: a row is drawn when its folder's listing comes, and drawn again as its
   //  host connects)
@@ -114,6 +115,8 @@ try {
   const top = await names();
   ok("HF-top", top.includes("proj") && top.includes("work") && !top.some((x) => /sagebrush-host/.test(x)), "its entries: the home folder's, never the host's own folder", top);
   ok("HF-label", await ev(`[...document.querySelectorAll('#side-files-body *')].some((el) => el.children.length === 0 && el.textContent === "lab box")`), "the node is named for the host");
+  const places = await ev(`[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].map((r) => r.dataset.place)`);
+  ok("HF-order", places[0] === LOC && places.length > 1 && !places.slice(1).some((p) => p.startsWith("machine:")), "…above this browser's own files, just paired as after a reload", places);
   await press(row("proj/"));
   ok("HF-deep", await seen(`!!${row("notes.txt")} && !!${row("sub/")}`), "a host folder opens in place", await names());
 
@@ -343,11 +346,12 @@ try {
     await reopen("dead.ipynb", `/x = 10  # mine/.test(${cell}?.value ?? "")`);
     let nbSaved = false; for (let i = 0; i < 100 && !nbSaved; i++) { nbSaved = /x = 10  # mine/.test(readFileSync(f2, "utf8")); await sleep(100); }
     ok("HF-dead-notebook", nbSaved, "a notebook's cell typed in while the host was away, in a tab that died: put back and saved", { file: readFileSync(f2, "utf8").slice(0, 200), cell: await ev(`${cell}?.value`) });
-    // (its page not quite ended as the file is opened, its lock still held: waited for)
+    // (its page not quite ended as the file is opened, its lock still held: waited for. That of late1 ends 0.6 s after it's
+    //  first looked for: a file open in Home is shown as the page loads, before its host answers)
     const late = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
       const k = Object.keys(localStorage).find((x) => x.startsWith("sb-host-file-kept:") && /late[12]/.test(x)), l = navigator.locks, query = l.query.bind(l);
       if (!k) return;
-      window.__asked = 0; l.query = () => { window.__asked++; return query(); };
+      window.__asked = 0; l.query = () => { if (!window.__asked++ && k.includes("late1")) setTimeout(() => window.__ended?.(), 600); return query(); };
       void l.request("sb-file-kept-" + JSON.parse(k.slice("sb-host-file-kept:".length))[2], () => new Promise((ok) => (window.__ended = ok)));
     })()` });
     const openLate = async (name) => {
@@ -356,16 +360,17 @@ try {
       T = await typedElsewhere(name, " and mine");
       T.again();
       await go(`${origin}/agents/?speed=20&home`);
-      await until(`${says("connected")} && !!${row("proj/")}`, 20000);
-      if (!(await seen(`!!${row(name)}`, 4000))) await press(row("proj/"));
-      await until(`!!${row(name)}`, 15000);
-      if (!(await seen(`window.__asked > 0`, 1000))) await press(row(name));
+      // (open in Home still: looked for as the page loads, before its host answers, as this browser keeps the file)
+      if (!(await seen(`window.__asked > 0`, 3000))) {
+        await until(`${says("connected")} && !!${row("proj/")}`, 20000);
+        if (!(await seen(`!!${row(name)}`, 4000))) await press(row("proj/"));
+        await until(`!!${row(name)}`, 15000);
+        if (!(await seen(`window.__asked > 0`, 1000))) await press(row(name));
+      }
       return await seen(`window.__asked > 0 && !!window.__ended`, 10000);
     };
     let heldOn = await openLate("late1.txt");
-    await sleep(500);
-    await ev(`(window.__ended(), true)`);
-    ok("HF-dead-late", heldOn && await on(join(home, "proj", "late1.txt"), "late base and mine", 6000) && /late base and mine/.test(await ev(shown)), "…also when that tab hasn't quite ended as the file is opened", { heldOn, file: readFileSync(join(home, "proj", "late1.txt"), "utf8"), pane: await ev(shown) });
+    ok("HF-dead-late", heldOn && await on(join(home, "proj", "late1.txt"), "late base and mine", 20000) && /late base and mine/.test(await ev(shown)), "…also when that tab hasn't quite ended as the file is opened", { heldOn, file: readFileSync(join(home, "proj", "late1.txt"), "utf8"), pane: await ev(shown) });
     // (…and its view closed while that's waited for: there when it's opened again)
     await until(`!Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`, 8000).catch(notYet);
     heldOn = await openLate("late2.txt");
@@ -373,8 +378,9 @@ try {
     const shut = await seen(`!${vis(`#artifacts [data-close$="/late2.txt"]`)}`, 5000);
     await ev(`(window.__ended(), true)`);
     await sleep(1000);
-    await press(row("late2.txt"));
-    ok("HF-dead-shut", heldOn && shut && await on(join(home, "proj", "late2.txt"), "late base and mine", 6000) && /late base and mine/.test(await ev(shown)), "…its view closed meanwhile: the text is there when the file is opened again", { heldOn, shut, file: readFileSync(join(home, "proj", "late2.txt"), "utf8"), pane: await ev(shown) });
+    await until(`!!${row("proj/")}`, 20000); if (!(await seen(`!!${row("late2.txt")}`, 4000))) await press(row("proj/"));
+    await until(`!!${row("late2.txt")}`, 15000); await press(row("late2.txt"));
+    ok("HF-dead-shut", heldOn && shut && await on(join(home, "proj", "late2.txt"), "late base and mine", 20000) && /late base and mine/.test(await ev(shown)), "…its view closed meanwhile: the text is there when the file is opened again", { heldOn, shut, file: readFileSync(join(home, "proj", "late2.txt"), "utf8"), pane: await ev(shown) });
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: late.identifier });
     // (a tab still open keeps its own text: another that opens the file sees the file)
     T = await typedElsewhere("alive.txt", " of a tab still open", { alive: true });
@@ -1024,6 +1030,10 @@ try {
   const made = () => H.chats.list().find((c) => /about this file/.test(c.title));
   ok("HF-first-made", await (async () => { for (let i = 0; i < 100 && !made(); i++) await sleep(100); return !!made(); })() && await seen(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(made()?.id ?? "")}`, 10000), "the first message makes the chat on the host", await ev("location.href"));
   ok("HF-first-file", await seen(`/second third/.test(${artText})`, 10000), "…the file open beside it still is", await ev(artText));
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-first-reload", await seen(`/second third/.test(${artText})`, 10000), "…and after a reload at once", await ev(artText));
 
   // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
   //      opens again after a reload
@@ -1068,6 +1078,27 @@ try {
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   ok("HF-rename-at-once", /last\.txt/.test(keptTabs) && !/plan\.txt/.test(keptTabs) && await seen(`/second third fourth/.test(${artText}) && /last\\.txt/.test(${tabs})`, 20000), "renamed, and the page loaded again at once: open still, by its new name", [keptTabs, await ev(tabs)]);
+
+  // ---- a reload: the Files list where it was scrolled to
+  // (the folder, open before, is opened again by the page: pressed only if it isn't, for a press then would close it)
+  if (!(await seen(`!!${row("last.txt")}`, 10000))) await press(row("proj/"));
+  for (let i = 10; i < 60; i++) writeFileSync(join(home, "proj", `list${i}.txt`), "x");
+  await until(`!!${row("list59.txt")}`, 15000);
+  const scroller = `document.querySelector("#side-files-body .ft-scroll")`;
+  /** the row at the list's top, and where it is */
+  const atTop = () => ev(`(() => { const y = ${scroller}.getBoundingClientRect().top, r = [...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.getBoundingClientRect().bottom > y); return r && [r.dataset.path, Math.round(r.getBoundingClientRect().top - y)]; })()`);
+  await ev(`(${scroller}.scrollTop = ${row("list30.txt")}.getBoundingClientRect().top - ${scroller}.getBoundingClientRect().top + ${scroller}.scrollTop + 7, true)`);
+  await sleep(200);
+  const top0 = await atTop();
+  await send("Page.reload");
+  await sleep(500);
+  await seen(`!!${row("list59.txt")}`, 20000);
+  let top1 = null;
+  for (let i = 0; i < 40 && JSON.stringify(top1) !== JSON.stringify(top0); i++) { await sleep(100); top1 = await atTop(); }
+  await sleep(1500);
+  ok("HF-reload-scroll", top0?.[0] === "/proj/list30.txt" && JSON.stringify(await atTop()) === JSON.stringify(top0), "…and the Files list is scrolled to where it was", { top0, now: await atTop() });
+  for (let i = 10; i < 60; i++) rmSync(join(home, "proj", `list${i}.txt`));
+  await until(`!${row("list59.txt")}`, 15000);
 
   // ---- the host's Trash: an item restored from the tree (its Restore button, by the mouse or the keyboard), beside a newer
   //      file of the same name

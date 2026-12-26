@@ -10,7 +10,7 @@ import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { CODE, file, H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 
-await suite(async ({ ev, seen, until, press, key, rename, go, kernels, left, shot, nb, cell, out, run, idle, opened, show, TICKS, chats, toChat, newChat, current, asked, act, book, books, bookButton, shut, exceptions, notebook }) => {
+await suite(async ({ ev, seen, until, send, press, key, rename, go, kernels, left, shot, nb, cell, out, run, idle, opened, show, TICKS, chats, toChat, newChat, current, asked, act, book, books, bookButton, shut, exceptions, notebook }) => {
   const A = await newChat("chat A");
 
   // ---- a notebook beside chat A (its file a host's, run in this browser) goes on as another chat is shown
@@ -50,6 +50,29 @@ await suite(async ({ ev, seen, until, press, key, rename, go, kernels, left, sho
   ok("NB-activity-open", await seen(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(A)} && /KeyboardInterrupt/.test(${out("long")})`, 10000), "Open shows it, beside its chat", [A, await current(), await ev(out("long"))]);
   await run("after");
   ok("NB-activity-kept", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 10000), "…its variables there");
+  // (Stop held down as the cell ends by itself, and pressed twice: it's Stop that was pressed, never the Shut down it becomes)
+  await run("ticks");
+  await until(`${cell("ticks")}.classList.contains("running")`, 10000);
+  await act();
+  await until(`!!${bookButton("Stop")}`, 5000);
+  const at = await ev(`(() => { const r = ${bookButton("Stop")}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const mouse = (type, clickCount = 1) => send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount });
+  await mouse("mousePressed");
+  await until(idle("ticks"), 20000);
+  await sleep(300);
+  await mouse("mouseReleased");
+  await sleep(800);
+  ok("NB-stop-late", (await kernels()) === 1 && /It had stopped already/.test(await ev(`document.querySelector(".win")?.innerText`)), "Stop pressed as the cell ends by itself: its interpreter and variables stay", [await kernels(), await ev(`document.querySelector(".win")?.innerText`)]);
+  await shut();
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 10000);
+  await act();
+  await until(`!!${bookButton("Stop")}`, 5000);
+  await press(bookButton("Stop"));
+  if (await seen(`!!${bookButton("Shut down")}`, 300)) await press(bookButton("Shut down"));
+  await sleep(800);
+  ok("NB-stop-twice", (await kernels()) === 1 && await seen(`!!${bookButton("Shut down")}`, 5000), "…and a double click on it stops the cell only", await kernels());
+  await shut();
   await toChat(C);
   await act();
   await until(`!!${bookButton("Shut down")}`, 10000);

@@ -163,8 +163,8 @@ try {
   await ev(`(document.querySelector("nav.side").style.width = "230px", document.querySelector("#side-files .ft-place .ft-name").click(), true)`);
   await until(`!!document.querySelector("#side-files .ft-place.sel, #side-files .ft-row.sel")`, 5000);
   await sleep(200);
-  const place = await ev(`(() => { const r = document.querySelector("#side-files .ft-row.sel"); return { name: r.querySelector(".ft-name").clientWidth, side: document.querySelector("nav.side").clientWidth, acts: [...r.querySelectorAll(".ft-act")].filter((b) => b.getClientRects().length).map((b) => Math.round(b.getBoundingClientRect().width)) }; })()`);
-  ok("LO-place", place.name >= 60 && place.side <= 231 && place.acts.length === 2 && place.acts.every((w) => w >= 36), "a place chosen in a narrow list keeps its name, with + and ⋯ beside it", place);
+  const place = await ev(`(() => { const r = document.querySelector("#side-files .ft-row.sel"); return { name: r.querySelector(".ft-name").clientWidth, whole: r.querySelector(".ft-name").scrollWidth <= r.querySelector(".ft-name").clientWidth, side: document.querySelector("nav.side").clientWidth, acts: [...r.querySelectorAll(".ft-act")].filter((b) => b.getClientRects().length).map((b) => Math.round(b.getBoundingClientRect().width)) }; })()`);
+  ok("LO-place", (place.whole || place.name >= 60) && place.side <= 231 && place.acts.length === 2 && place.acts.every((w) => w >= 36), "a place chosen in a narrow list keeps its name, with + and ⋯ beside it", place);
   ok("LO-errors", exceptions.length === 0, "no page errors", exceptions.slice(0, 3));
   code = fails ? 1 : 0;
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

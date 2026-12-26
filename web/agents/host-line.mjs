@@ -92,7 +92,7 @@ export async function withHostLine(run, { site = "127.0.0.1" } = {}) {
       if (!frozen) flow(a, b);
     });
     await new Promise((r) => line.listen(0, "127.0.0.1", r));
-    B = await browser(site === "127.0.0.1" ? {} : { args: [`--host-resolver-rules=MAP ${site} 127.0.0.1`, `--unsafely-treat-insecure-origin-as-secure=${origin}`] });
+    B = await browser(site === "127.0.0.1" ? { plain: true } : { plain: true, args: [`--host-resolver-rules=MAP ${site} 127.0.0.1`, `--unsafely-treat-insecure-origin-as-secure=${origin}`] });
     const P = await B.tab();
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE });
     await P.navigate(`${origin}/agents/`);

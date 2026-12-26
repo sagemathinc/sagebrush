@@ -179,15 +179,17 @@ try {
     for (const event of [{ type: "turn_started" }, { type: "artifact", id: path, kind, title: path.slice(1), body: "", path }, { type: "turn_finished", outcome: "completed" }])
       H.sock.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: turn, event } }));
   };
-  // (every status the pane's host shows, as it is set)
-  const watch = `(() => { window.__said = []; const el = document.querySelector('#artifacts .pane-host:not([hidden]) .saved'); new MutationObserver(() => __said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); return true; })()`;
-  const said = () => P.ev(`document.querySelector('#artifacts .pane-host:not([hidden]) .saved')?.textContent ?? null`);
+  // (what the pane says of saving, where a person reads it: a notebook's bar in the next UI, the line over it otherwise)
+  const LINE = `([...document.querySelectorAll('#artifacts .pane-host:not([hidden]) :is(.saved, .hnb-saved)')].find((e) => e.textContent && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))?.textContent ?? null)`;
+  // (every one of them, as it is set)
+  const listen = (as) => `(() => { const l = (window.${as} = []); new MutationObserver(() => { const t = ${LINE}; if (t !== null && t !== l.at(-1)) l.push(t); }).observe(document.querySelector('#artifacts .pane-host:not([hidden])'), { childList: true, characterData: true, subtree: true }); return true; })()`;
+  const watch = listen("__said"), said = () => P.ev(LINE);
 
   // (a notebook: a character typed and taken back within the save's half second changes nothing; then a real change)
   let made = await H.call("workspace.create", { path: "/qa.ipynb", mode: "python", content: { json: { mode: "python", cells: [{ id: "c0", type: "code", code: "1 + 1" }] } } });
   ok(!made.error, "the agent wrote /qa.ipynb", made.error);
   show("t-nb", "/qa.ipynb", "notebook");
-  await P.until(`document.querySelectorAll('#artifacts .nb-root .cell').length === 1 && document.querySelector('#artifacts .pane-host:not([hidden]) .saved')?.textContent === 'Saved'`, 30000);
+  await P.until(`document.querySelectorAll('#artifacts .nb-root .cell').length === 1 && ${LINE} === 'Saved'`, 30000);
   await P.ev(watch);
   await P.ev(`(document.querySelector('#artifacts .nb-root .cell textarea').focus(), true)`);
   await P.send("Input.insertText", { text: "x" });
@@ -195,7 +197,7 @@ try {
   await sleep(1500);
   ok((await said()) === "Saved", "S1: a notebook touched but not changed still says Saved (no Saving… or Editing… left behind)", { now: await said(), said: await P.ev(`__said`) });
   await P.send("Input.insertText", { text: "y" });
-  await P.until(`document.querySelector('#artifacts .pane-host:not([hidden]) .saved')?.textContent === 'Saved' && __said.includes('Saving…')`, 10000).catch(() => {});
+  await P.until(`${LINE} === 'Saved' && __said.includes('Saving…')`, 10000).catch(() => {});
   const nbSaid = await P.ev(`__said`);
   ok(nbSaid.includes("Saving…") && (await said()) === "Saved", "S1: a real change says Saving…, then Saved", nbSaid);
   ok(!nbSaid.includes("Editing…"), "S1: it never says Editing…", nbSaid);
@@ -204,7 +206,7 @@ try {
   // (a refused save stays said: a touch after it never says Saved, as nothing was)
   await P.ev(`(window.__sbTestStoreSave = () => "not saved: refused for the test", true)`);
   await P.send("Input.insertText", { text: "z" });
-  await P.until(`/^not saved/.test(document.querySelector('#artifacts .pane-host:not([hidden]) .saved')?.textContent ?? '')`, 10000).catch(() => {});
+  await P.until(`/^not saved/.test(${LINE} ?? '')`, 10000).catch(() => {});
   await P.send("Input.insertText", { text: "q" });
   await backspace();
   await sleep(1800);
@@ -212,11 +214,12 @@ try {
   ok(/^not saved: refused for the test/.test(refusedSaid ?? ""), "S1: after a refused save, a touch still says why it wasn't saved (never Saved)", refusedSaid);
   await P.ev(`(delete window.__sbTestStoreSave, true)`);
   await P.send("Input.insertText", { text: "w" });
-  await P.until(`document.querySelector('#artifacts .pane-host:not([hidden]) .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+  await P.until(`${LINE} === 'Saved'`, 10000).catch(() => {});
   ok((await said()) === "Saved", "S1: and once a save goes through, Saved", await said());
   // (S3: a notebook save that completes while its pane closes: Closing… stays, never Saved over it (the correctness review's TESTS
   //  case: the save held in IndexedDB until the close has begun))
-  await P.ev(`(() => { window.__closeSaid=[];const el=document.querySelector('#artifacts .pane-host:not([hidden]) .saved');new MutationObserver(()=>__closeSaid.push(el.textContent)).observe(el,{childList:true,characterData:true,subtree:true}); const r=indexedDB.open('sagebrush');r.onsuccess=()=>{const db=r.result,t=db.transaction('notebooks','readwrite'),st=t.objectStore('notebooks'),end=Date.now()+1000;window.__holding=true;const spin=()=>{if(Date.now()<end)st.get('__hold__').onsuccess=spin;};spin();t.oncomplete=()=>db.close();};return true;})()`);
+  await P.ev(listen("__closeSaid"));
+  await P.ev(`(() => { const r=indexedDB.open('sagebrush');r.onsuccess=()=>{const db=r.result,t=db.transaction('notebooks','readwrite'),st=t.objectStore('notebooks'),end=Date.now()+1000;window.__holding=true;const spin=()=>{if(Date.now()<end)st.get('__hold__').onsuccess=spin;};spin();t.oncomplete=()=>db.close();};return true;})()`);
   await P.until(`window.__holding===true`);
   await P.ev(`(document.querySelector('#artifacts .nb-root .cell textarea').focus(),true)`);
   await P.send('Input.insertText',{text:' # close'});
@@ -233,7 +236,7 @@ try {
   made = await H.call("workspace.create", { path: "/qa.py", content: { text: "print(1)\n" } });
   ok(!made.error, "the agent wrote /qa.py", made.error);
   show("t-py", "/qa.py", "code");
-  await P.until(`!!document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle:not([hidden])') && document.querySelector('#artifacts .pane-host:not([hidden]) .saved')?.textContent === 'Saved'`, 30000);
+  await P.until(`!!document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle:not([hidden])') && ${LINE} === 'Saved'`, 30000);
   await P.ev(`(document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle').click(), true)`);
   await P.until(`!!document.querySelector('#artifacts .pane-host:not([hidden]) textarea.code-edit')`);
   await P.ev(watch);
@@ -263,7 +266,7 @@ try {
   ok(e.hlKw.includes("def") && e.same && e.color === "rgba(0, 0, 0, 0)", "C2: the colours are behind the field's (transparent) text, in the same font, place and padding", e);
   await P.ev(`(() => { const t = document.querySelector('${HOST} textarea.code-edit'); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await P.send("Input.insertText", { text: "while True:\n" });
-  await P.until(`document.querySelector('${HOST} .saved')?.textContent === 'Saved' && [...document.querySelectorAll('${HOST} pre.code-hl .hk')].some((x) => x.textContent === 'while')`, 10000).catch(() => {});
+  await P.until(`${LINE} === 'Saved' && [...document.querySelectorAll('${HOST} pre.code-hl .hk')].some((x) => x.textContent === 'while')`, 10000).catch(() => {});
   const r = await H.call("workspace.read", { path: "/mandel.py" });
   ok(JSON.stringify(r.result ?? r).includes("while True:"), "C2: typed text is saved to the file", r);
   ok(await P.ev(`[...document.querySelectorAll('${HOST} pre.code-hl .hk')].some((x) => x.textContent === 'while')`), "C2: and coloured as it is typed (the new keyword)");
@@ -275,26 +278,33 @@ try {
   ok(Array.isArray(modes) && modes.length === 1, "C3: left in View, this file isn't remembered (View is the default); the one left in Edit is", modes);
 
   // ======================================================================== #1614: Open, at the head's right
-  const o = await P.ev(`(() => { const a = document.querySelector('#artifacts .pane-head a.open-full'), head = document.querySelector('#artifacts .pane-head'), tabs = head.querySelector('.tabs'), close = head.querySelector('#close');
-    const ra = a.getBoundingClientRect(), rt = tabs.getBoundingClientRect(), rc = close.getBoundingClientRect();
-    return { hidden: a.hidden, href: a.getAttribute('href'), target: a.target, rel: a.rel, text: a.textContent, right: ra.left >= rt.right && ra.right <= rc.left, row: Math.abs((ra.top + ra.bottom) / 2 - (rc.top + rc.bottom) / 2) < 3, inBody: !!document.querySelector('${HOST} .file-path a') }; })()`);
-  const st = await H.call("workspace.stat", { path: "/mandel.py" }).catch(() => null);
-  ok(!o.hidden && /^\/\?code=[0-9a-f]+$/.test(o.href ?? "") && o.target === "_blank" && /noopener/.test(o.rel) && /^Open/.test(o.text), "O1: the head has Open, the code file's own page (/?code=<its id>), in a new tab", { o, st });
-  // (exactly the file's own page, as the workspace's stat names it to the agent, not only an address of that shape)
-  const entryOf = (r) => r?.result?.entry ?? r?.entry ?? r?.result ?? r;
-  const pageOf = (e) => { try { const u = new URL(e.url); return u.pathname + u.search; } catch { return null; } };
-  const codeEntry = entryOf(st);
-  ok(!!pageOf(codeEntry) && o.href === pageOf(codeEntry), "O1: Open is exactly this file's page, as the workspace names it", { href: o.href, entry: codeEntry });
-  ok(o.right && o.row, "O1: at the head's right, after the tabs, in the row of Copy and Close", o);
-  ok(!o.inBody, "O1: the small text link under the head is gone (one way, the head's)", o);
-  await P.ev(`([...document.querySelectorAll('#artifacts .pane-head [data-tab]')].find((t) => /qa\.ipynb/.test(t.textContent)).click(), true)`);
-  await P.until(`(document.querySelector('#artifacts .pane-head a.open-full:not([hidden])')?.getAttribute('href') ?? '').startsWith('/?nb=')`, 10000).catch(() => {});
-  const onb = await P.ev(`document.querySelector('#artifacts .pane-head a.open-full:not([hidden])')?.getAttribute('href') ?? null`);
-  ok((onb ?? "").startsWith("/?nb="), "O2: on the notebook's tab, Open is the notebook's page (/?nb=<its id>)", onb);
-  const nbEntry = entryOf(await H.call("workspace.stat", { path: "/qa.ipynb" }).catch(() => null));
-  ok(!!pageOf(nbEntry) && onb === pageOf(nbEntry), "O2: exactly this notebook's page, as the workspace names it", { onb, entry: nbEntry });
-  const page = await P.ev(`fetch(${"document.querySelector('#artifacts .pane-head a.open-full').getAttribute('href')"}).then((r) => r.status)`);
-  ok(page === 200, "O2: that address answers 200", page);
+  // (the next UI has ⇱ there instead: the file in Home, at full width. The classic page's Open is in test-agents-artifacts too)
+  if (await P.ev(`!!document.querySelector('#artifacts .pane-head #to-home')`)) {
+    const o = await P.ev(`(() => { const head = document.querySelector('#artifacts .pane-head'), [ra, rt, rc] = ['#to-home', '.tabs', '#close'].map((q) => head.querySelector(q).getBoundingClientRect());
+      return { title: head.querySelector('#to-home').title, seen: head.querySelector('#to-home').checkVisibility(), right: ra.left >= rt.right && ra.right <= rc.left, row: Math.abs((ra.top + ra.bottom) / 2 - (rc.top + rc.bottom) / 2) < 3, links: document.querySelectorAll('#artifacts .pane-head a, ${HOST} .file-path a').length }; })()`);
+    ok(o.seen && /^Open in Home/.test(o.title) && o.right && o.row && !o.links, "O1 (next UI): ⇱, to open the file in Home, at the head's right, after the tabs, in the row of Close, and no other way there", o);
+  } else {
+    const o = await P.ev(`(() => { const a = document.querySelector('#artifacts .pane-head a.open-full'), head = document.querySelector('#artifacts .pane-head'), tabs = head.querySelector('.tabs'), close = head.querySelector('#close');
+      const ra = a.getBoundingClientRect(), rt = tabs.getBoundingClientRect(), rc = close.getBoundingClientRect();
+      return { hidden: a.hidden, href: a.getAttribute('href'), target: a.target, rel: a.rel, text: a.textContent, right: ra.left >= rt.right && ra.right <= rc.left, row: Math.abs((ra.top + ra.bottom) / 2 - (rc.top + rc.bottom) / 2) < 3, inBody: !!document.querySelector('${HOST} .file-path a') }; })()`);
+    const st = await H.call("workspace.stat", { path: "/mandel.py" }).catch(() => null);
+    ok(!o.hidden && /^\/\?code=[0-9a-f]+$/.test(o.href ?? "") && o.target === "_blank" && /noopener/.test(o.rel) && /^Open/.test(o.text), "O1: the head has Open, the code file's own page (/?code=<its id>), in a new tab", { o, st });
+    // (exactly the file's own page, as the workspace's stat names it to the agent, not only an address of that shape)
+    const entryOf = (r) => r?.result?.entry ?? r?.entry ?? r?.result ?? r;
+    const pageOf = (e) => { try { const u = new URL(e.url); return u.pathname + u.search; } catch { return null; } };
+    const codeEntry = entryOf(st);
+    ok(!!pageOf(codeEntry) && o.href === pageOf(codeEntry), "O1: Open is exactly this file's page, as the workspace names it", { href: o.href, entry: codeEntry });
+    ok(o.right && o.row, "O1: at the head's right, after the tabs, in the row of Copy and Close", o);
+    ok(!o.inBody, "O1: the small text link under the head is gone (one way, the head's)", o);
+    await P.ev(`([...document.querySelectorAll('#artifacts .pane-head [data-tab]')].find((t) => /qa\.ipynb/.test(t.textContent)).click(), true)`);
+    await P.until(`(document.querySelector('#artifacts .pane-head a.open-full:not([hidden])')?.getAttribute('href') ?? '').startsWith('/?nb=')`, 10000).catch(() => {});
+    const onb = await P.ev(`document.querySelector('#artifacts .pane-head a.open-full:not([hidden])')?.getAttribute('href') ?? null`);
+    ok((onb ?? "").startsWith("/?nb="), "O2: on the notebook's tab, Open is the notebook's page (/?nb=<its id>)", onb);
+    const nbEntry = entryOf(await H.call("workspace.stat", { path: "/qa.ipynb" }).catch(() => null));
+    ok(!!pageOf(nbEntry) && onb === pageOf(nbEntry), "O2: exactly this notebook's page, as the workspace names it", { onb, entry: nbEntry });
+    const page = await P.ev(`fetch(${"document.querySelector('#artifacts .pane-head a.open-full').getAttribute('href')"}).then((r) => r.status)`);
+    ok(page === 200, "O2: that address answers 200", page);
+  }
   // ======================================================================== R1: the resize watcher goes with the editor
   const before = await P.ev(`({ live: window.__codeWatchers.live.size, made: window.__codeWatchers.made })`);
   await P.ev(`(document.querySelector('#close').click(), true)`);

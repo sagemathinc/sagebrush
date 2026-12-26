@@ -43,6 +43,12 @@ try {
   await P.until(`!document.body.classList.contains("file-main")`);
   await click("#brand");
   ok(await seen(FILE, 5000), "from a chat, as before: Home as it was left, with its file");
+  // (a phone: Home's words and buttons have its width)
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await click("#brand");
+  const start = await seen(START, 5000);
+  const room = await P.ev(`(() => { const h = document.querySelector("#home"), c = getComputedStyle(h); return [parseFloat(c.paddingLeft), parseFloat(c.paddingRight), h.scrollWidth - h.clientWidth]; })()`);
+  ok(start && room[0] <= 20 && room[1] <= 20 && room[2] <= 0, "on a phone, Home has narrow margins and nothing wider than the screen", { start, room });
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
 } catch (e) {
   ok(false, "stopped", String(e?.stack ?? e).slice(0, 500));

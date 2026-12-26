@@ -49,6 +49,8 @@ try {
   await go("?new");
   ok(await seen(`!document.body.classList.contains("file-main") && !document.querySelector("#log .user") && document.querySelector("#who").getClientRects().length > 0`), "?new: a new chat");
   await P.ev(`(document.querySelector("#who").click(), true)`);
+  // (…once the page knows that nobody does)
+  await seen(`/Nobody answers/.test(document.querySelector("#who-info").innerText)`);
   const who = await P.ev(`document.querySelector("#who-info").innerText`);
   ok(/Nobody answers in this chat yet/.test(who) && !who.includes("Use your own Claude"), "…whose status names no button that isn't on this page", who);
   const A = fakeAgent({ name: "Claude" });

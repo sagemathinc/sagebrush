@@ -766,7 +766,7 @@ try {
   H.features = [...H.features, "delegate.run"];
   // (a choice kept by an earlier version under this agent's claimed client and name: never used, and deleted)
   await P.ev(`localStorage.setItem('sb-delegate-wanted-v1:claude-code:Claude Code', '1')`);
-  await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?ui=classic&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
@@ -1012,7 +1012,7 @@ try {
       const T0 = 1_800_000_000_000, R = await B3.tab({ clock: true });
       await R.navigate(`${site}/agents/?ui=old`);
       await R.ev(`localStorage.setItem('__sbclock', '${T0}')`);
-      await R.navigate(`${site}/agents/?pair=123-456&port=${H3.port}`);
+      await R.navigate(`${site}/agents/?ui=classic&pair=123-456&port=${H3.port}`);
       await toAllow(R);
       await R.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1), box = (t) => [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith(t)).querySelector('input'); box('Tasks').click(); if (${remember}) box('Remember this agent').click(); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
       await connected(R);
@@ -1026,7 +1026,7 @@ try {
         H3.stop();
         await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
         ok((await news(R)).tab.join() === one.tab.join(), name + ": Reconnect offered, the page still open: kept");
-        await R.navigate(`${site}/agents/`);
+        await R.navigate(`${site}/agents/?ui=classic`);
         const gone = await newsIs(R, (n) => !n.tab.length);
         ok(!gone.tab.length, name + ": nothing can restore the grant now: removed at page start", gone);
         continue;
@@ -1035,7 +1035,7 @@ try {
       await R.send("Page.navigate", { url: `${site}/agents/connect/` });
       await R.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`, 20000);
       H3.stop();
-      await R.navigate(`${site}/agents/`);
+      await R.navigate(`${site}/agents/?ui=classic`);
       if (remember) await sleep(3000); else await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
       await R.ev(`window.__sbAdvance(${end - 1})`);
       await sleep(300);
