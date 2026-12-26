@@ -20,7 +20,12 @@ c.R.importModule("sys").path.push(c.libDir());
 // (`polled` is called at every callback of a kernel, whichever test made its instance)
 let polled = () => {};
 const S = require(DIST + "/src/runtime/skltree.js"), algoInstance = S.algoInstance;
-S.algoInstance = (of: any, host: any) => algoInstance(of, (...a: number[]) => (polled(), host(...a)));
+const made: WebAssembly.Instance[] = [];
+S.algoInstance = (of: any, host: any, beside: bigint) => {
+  const inst = algoInstance(of, (...a: number[]) => (polled(), host(...a)), beside);
+  made.push(inst);
+  return inst;
+};
 
 const CLUSTER = S.algoModule("cluster");
 
@@ -152,7 +157,7 @@ for again in range(20):
     assert run(1, []).nfev == 1
 assert held() == (0, 0), held()
 # (the arrays the outer calls hold count too: the three modules alone would fit in here)
-_skltree._test_bound(32 * MB)
+_skltree._test_bound(36 * MB)
 raises(MemoryError, lambda: run(3, []))
 assert run(2, []).nfev == 1
 _skltree._test_bound(64 * MB)
@@ -160,6 +165,106 @@ assert run(4, []).nfev == 1
 print("ok")
 `], { encoding: "utf8" });
   assert.equal(got, "ok\n");
+});
+
+test("a refused call within a call leaves nothing that the outer one, made again, has no room for", () => {
+  // (the outer call's arrays wait outside its module: a new instance for the inner one is admitted beside them)
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+${SETUP}
+refused = []
+def f(x):
+    try:
+        hierarchy.single([[1.0], [2.0]])
+    except MemoryError:
+        refused.append(1)
+    return x[0]
+_skltree._test_bound(98 * 65536)
+for again in range(3):
+    r = differential_evolution(f, [(0, 1)] * 64, init=np.zeros((1000, 64)), vectorized=True, updating="deferred", maxiter=0, polish=False, rng=0)
+    assert r.nfev == 1 and len(refused) == again + 1, (r.nfev, refused)
+assert held() == (0, 0), held()
+print("ok")
+`], { encoding: "utf8" });
+  assert.equal(got, "ok\n");
+});
+
+test("the areas have one bound together: what one's instances hold is not there for another's", () => {
+  const program = (code: string) => execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+${SETUP}
+_skltree._test_bound(32 * 1024 * 1024)
+def minimize():
+    return differential_evolution(lambda x: x[0], [(0, 1)] * 64, init=np.zeros((5000, 64)), vectorized=True, updating="deferred", maxiter=0, polish=False, rng=0).nfev
+def cluster():
+    return hierarchy.linkage(np.arange(1500.0)[:, None], "ward").shape[0]
+${code}
+`], { encoding: "utf8" });
+  assert.equal(program("print(minimize())"), "1\n");
+  assert.equal(program("print(cluster())"), "1499\n");
+  assert.equal(program("print(minimize())\nraises(MemoryError, cluster)\nprint('refused')"), "1\nrefused\n");
+});
+
+test("after a call its arrays are out of the module, and an instance whose kernel failed is given up", () => {
+  made.length = 0;
+  run(`
+failed = held()[1]
+assert "refused its arguments" in raises(SystemError, lambda: _algos.call("cluster", "linkage", (), (3, 0, 0)))
+assert held()[1] == failed + 1, (failed, held())
+assert hierarchy.linkage(np.arange(200.0)[:, None], "ward").shape == (199, 4)
+assert held()[1] == failed + 1, (failed, held())
+`);
+  assert.ok(made.length > 0);
+  // (engine/algo-host's slots: a call's arrays, its numbers, the results)
+  const x = made.at(-1)!.exports as any;
+  assert.deepEqual(Array.from({ length: 64 }, (_, i) => x.alg_len(i)), Array(64).fill(0));
+});
+
+test("the command line's file of modules: another build's, a damaged or a missing one is said, never run", async () => {
+  const { algosSide } = await import(join(root, "scripts/algos-archive.mjs")), { areaBytes } = require(DIST + "/src/runtime/algos-modules.js");
+  const { file, areas, blob } = algosSide(readFileSync(join(root, "wasm/sagebrush-algos.wasm"))), g = globalThis as any;
+  const [a, b] = Object.keys(areas);
+  const use = (areas: any, bin?: Buffer) => {
+    g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+    if (bin === undefined) delete g.__SAGEBRUSH_ALGOS_BIN__;
+    else g.__SAGEBRUSH_ALGOS_BIN__ = bin.toString("base64");
+  };
+  try {
+    use(areas, blob);
+    assert.ok(WebAssembly.validate(areaBytes(a)));
+    // (whole, but another area's)
+    use({ ...areas, [a]: [areas[b][0], areas[b][1], areas[a][2]] }, blob);
+    assert.throws(() => areaBytes(a), /isn't this build's/);
+    const bad = Buffer.from(blob);
+    bad[areas[a][0] + 40] ^= 1;
+    use(areas, bad);
+    assert.throws(() => areaBytes(a), /isn't this build's/);
+    use(areas);
+    assert.throws(() => areaBytes(a), /isn't beside its program/);
+    assert.throws(() => areaBytes("nowhere"), /no area nowhere/);
+  } finally {
+    delete g.__SAGEBRUSH_ALGOS_SIDE__;
+    delete g.__SAGEBRUSH_ALGOS_BIN__;
+  }
+});
+
+test("without the kernels' code (no connection) everything that calls no kernel works", () => {
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+import sys
+sys.modules["_algos"] = None
+sys.modules["_packs"] = None
+from scipy.cluster import hierarchy
+from scipy.optimize import differential_evolution
+from scipy.spatial.distance import cdist, pdist
+from sagebrush import kmeans
+print(pdist([[0, 0], [3, 4]]).tolist(), cdist([[0]], [[3]], "sqeuclidean").tolist())
+Z = [[0.0, 1.0, 3.0, 2.0], [2.0, 3.0, 4.0, 3.0]]
+print(hierarchy.is_valid_linkage(Z), hierarchy.is_monotonic(Z), hierarchy.num_obs_linkage(Z), hierarchy.to_mlab_linkage(Z).shape, hierarchy.to_tree(Z).count)
+for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolution(lambda x: 1.0, [(0, 1)]), lambda: kmeans.fit([[0.0], [1.0]], [[0.0]])):
+    try:
+        f()
+    except ImportError:
+        print("ImportError")
+`], { encoding: "utf8" });
+  assert.equal(got, "[5.0] [[9.0]]\nTrue True 3 (2, 3) 3\n" + "ImportError\n".repeat(3));
 });
 
 test("a call after smaller ones of other sizes: the idle instance's free pieces are not taken for one", () => {
@@ -452,6 +557,14 @@ Z = hierarchy.linkage(X)
 assert hierarchy.fcluster(Z, i(1), "maxclust", depth=i(2)).tolist() == [1, 1, 1] and hierarchy.inconsistent(Z, i(3)).shape == (2, 4)
 a, b = [differential_evolution(bowl, box, rng=t(3), maxiter=t(4), popsize=t(5), tol=t(0), atol=t(0), mutation=(t(0), t(1)), recombination=t(1), polish=False) for t in (int, i)]
 assert a.x.tolist() == b.x.tolist() and a.nfev == b.nfev
+# (numbers, not None or text, and a whole number of members)
+for tol in (None, "0.01"):
+    assert "real number" in raises(TypeError, lambda: differential_evolution(bowl, box, tol=tol))
+raises(TypeError, lambda: differential_evolution(bowl, box, popsize=3.5, callback=lambda intermediate_result: False))
+start = np.random.default_rng(1).random((7, 2))
+a, b = [differential_evolution(bowl, box, rng=1, maxiter=2, popsize=p, init=start, polish=False, callback=lambda intermediate_result: False) for p in (3.5, 15)]
+assert a.x.tolist() == b.x.tolist() and a.population.shape == (7, 2)
+assert differential_evolution(bowl, box, rng=1, maxiter=1, popsize=2.4, polish=False).population.shape == (5, 2)
 for f in (hierarchy.leaves_list, lambda Z: hierarchy.optimal_leaf_ordering(Z, X)):
     assert "must contain doubles" in raises(TypeError, lambda: f(Z.astype(np.float32)))
 assert "Number of workers" in raises(RuntimeError, lambda: differential_evolution(bowl, box, workers=0))

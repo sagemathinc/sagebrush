@@ -26,6 +26,7 @@ import * as Prog from "./progress";
 import "./raster";
 import "./plot3d";
 import "./mpcore";
+import "./distances";
 import "./algos-load";
 import "./ld80";
 import * as Cx from "./complex";

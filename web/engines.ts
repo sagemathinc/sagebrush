@@ -106,14 +106,14 @@ export async function handleEngines(req: Request, env: EnginesEnv, ctx: { waitUn
 // only if its bytes have the SHA-256 its name begins (the worker checks the
 // whole hash too), immutable, readable from anywhere.
 const CHUNK = /^\/lib\/([a-z0-9][a-z0-9-]*\.(?:src|pre)\.([0-9a-f]{16})\.json)$/;
-// (and the pinned zone data's files, web/tzdata-chunks.mts: a pack of zones'
-// TZif files and the index, each named by its whole SHA-256)
-const TZDATA = /^\/lib\/(tzdata\/(?:index-)?([0-9a-f]{64})\.(tzif|json))$/;
+// (and the files named by their whole SHA-256: the pinned zone data's, a pack of zones' TZif files and the index,
+// web/tzdata-chunks.mts; and the kernels', the index, the areas' modules and the Python files, web/algos-chunk.mts)
+const PINNED = /^\/lib\/((?:tzdata|algos)\/(?:index-)?([0-9a-f]{64})\.(tzif|json|wasm))$/;
 
 /** The response for a library chunk the site's files don't have, or null if the request is not for one. */
 export async function handleLibChunk(req: Request, env: EnginesEnv, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response | null> {
   const url = new URL(req.url);
-  const m = url.pathname.match(CHUNK) ?? url.pathname.match(TZDATA);
+  const m = url.pathname.match(CHUNK) ?? url.pathname.match(PINNED);
   if (!m || !env.ENGINES) return null;
   if (req.method !== "GET" && req.method !== "HEAD") return text(405, "method not allowed");
   const [, name, hash] = m;
@@ -129,7 +129,7 @@ export async function handleLibChunk(req: Request, env: EnginesEnv, ctx: { waitU
   const bytes = await new Response(o.body).arrayBuffer();
   const sum = await sha256Hex(bytes);
   if (!sum.startsWith(hash)) return none();
-  const type = m[3] === "tzif" ? "application/octet-stream" : "application/json";
+  const type = m[3] === "tzif" ? "application/octet-stream" : m[3] === "wasm" ? "application/wasm" : "application/json";
   const res = new Response(req.method === "HEAD" ? null : bytes, { headers: { "Content-Type": type, ...COMMON, "Content-Length": String(bytes.byteLength) } });
   if (req.method === "GET" && cache) ctx.waitUntil(cache.put(key, res.clone()));
   return res;

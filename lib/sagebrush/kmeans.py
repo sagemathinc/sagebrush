@@ -13,7 +13,6 @@ rules), in a WebAssembly module of its own area, compiled at the first call.
 from operator import index
 
 import numpy as np
-import _algos
 
 __all__ = ["fit", "seeds"]
 
@@ -40,6 +39,11 @@ def _weights(w):
     return None if w is None else np.ascontiguousarray(np.asarray(w, dtype=np.float64))
 
 
+def _call(*args):
+    import _algos  # (which a page fetches: not needed to import this module)
+    return _done(_algos.call(*args))
+
+
 def _done(r):
     if type(r) is int:
         raise ValueError(_ERRORS[r])
@@ -63,9 +67,9 @@ def fit(X, centers, *, weights=None, algorithm="lloyd", max_iter=300, tol=1e-4):
     if not 0 < max_iter < 2**32:
         raise ValueError(_ERRORS[-17])
     # arrays: the points (values; row starts and column indices if they are sparse), weights, first centres
-    labels, found, (inertia, n_iter) = _done(_algos.call(
+    labels, found, (inertia, n_iter) = _call(
         "cluster", "kmeans", (X, None, None, _weights(weights), centers),
-        (*X.shape, len(centers), algorithm == "elkan", max_iter, tol)))
+        (*X.shape, len(centers), algorithm == "elkan", max_iter, tol))
     return labels.astype(np.int32), float(inertia), found, int(n_iter)
 
 
@@ -79,6 +83,6 @@ def seeds(X, n_clusters, draws, *, weights=None, trials):
     n_clusters, trials = index(n_clusters), index(trials)
     if draws.ndim != 1 or draws.size == 0 or n_clusters < 1 or trials < 1:
         raise ValueError(_ERRORS[-18])
-    rows, = _done(_algos.call("cluster", "seeds", (X, None, None, _weights(weights), draws),
-                              (*X.shape, n_clusters, trials)))
+    rows, = _call("cluster", "seeds", (X, None, None, _weights(weights), draws),
+                  (*X.shape, n_clusters, trials))
     return rows.astype(np.int64)

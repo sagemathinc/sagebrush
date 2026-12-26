@@ -76,17 +76,18 @@ const idleOf = (of: KernelModule): Instance[] => idle.get(of) ?? (idle.set(of, [
 const asked = (): number => (INTR[0] & INTR_CTRL_C ? 1 : 0);
 const pollOnly: Host = () => asked();
 
-function make(of: KernelModule): Instance {
+/** A new instance, admitted beside `beside` bytes of arrays. */
+function make(of: KernelModule, beside: bigint): Instance {
   const inst = { of, host: pollOnly } as Instance;
-  inst.x = algoInstance(of, (...a) => inst.host(...(a as Parameters<Host>))).exports as unknown as Exports;
+  inst.x = algoInstance(of, (...a) => inst.host(...(a as Parameters<Host>)), beside).exports as unknown as Exports;
   inst.bytes = inst.x.memory.buffer.byteLength;
   return inst;
 }
 
 /** `make`, or a refusal. */
-function fresh(of: KernelModule): Instance {
+function fresh(of: KernelModule, beside: bigint): Instance {
   try {
-    return make(of);
+    return make(of, beside);
   } catch (e) {
     giveBack();
     throw e;
@@ -180,7 +181,7 @@ function acquire(of: KernelModule, what: string, need: Need, calls: boolean): In
   }
   for (const old of drop) retire(old);
   idle.set(of, rest.filter((i) => i !== kept && !drop.includes(i)));
-  const inst = kept ?? fresh(of);
+  const inst = kept ?? fresh(of, need.beside);
   try {
     if (kept === undefined) algoRoom(of, what, inst.bytes, pages! * BigInt(PAGE), need.beside);
     const before = inst.bytes;
@@ -230,10 +231,11 @@ interface Kernel {
 }
 const kernels = new Map<string, Kernel>();
 
-/** An instance to ask the module's table, which takes no memory to speak of: the idle one. */
+/** An instance to ask the module's table: an idle one, or a new one, which is admitted beside the arrays that wait like any
+ * other.  So a call within a call, refused or not, leaves nothing that the outer one, made again, has no room for. */
 function table(of: KernelModule): Exports {
   const kept = idleOf(of);
-  if (kept.length === 0) kept.push(make(of));
+  if (kept.length === 0) kept.push(make(of, waiting));
   const inst = kept[kept.length - 1];
   // (whatever the last call's bound was)
   inst.x.alg_begin(Math.max(0, TABLE_PAGES - (inst.bytes - of.start) / PAGE));
@@ -275,7 +277,11 @@ function refused(inst: Instance, what: string): never {
 }
 
 const items = (x: any): any[] => (x === null || x === undefined ? [] : O.toArray(x));
-const number = (x: any): number => O.fv(x) ?? (x !== null && typeof x === "object" ? O.fv(Obj.callObj(Obj.T.float, [x]))! : Number(x));
+/** A number of a call's.  Text isn't one, nor is None: a TypeError, as where Python computes with it. */
+function number(x: any): number {
+  if (x === null || typeof x === "string") Obj.raise(Obj.T.TypeError, `must be a real number, not ${Obj.typeName(x)}`);
+  return O.fv(x) ?? (typeof x === "object" ? O.fv(Obj.callObj(Obj.T.float, [x]))! : Number(x));
+}
 
 function given(a: any, i: number): NDArray | null {
   if (a === null) return null;
@@ -367,33 +373,10 @@ function room(area: any, name: any, lengths: any, numbers: any): null {
   return null;
 }
 
-/** The Euclidean distances (root) or their squares between the rows of a, condensed, or from each row of a to each of b:
- * SciPy's sum, in coordinate order. */
-function distances(a: any, b: any, root: any): any {
-  const p = given(a, 0)!, q = given(b, 1), d = p.shape[1], n = p.shape[0], m = q === null ? n : q.shape[0];
-  const x = storage(p) as Float64Array, y = q === null ? x : (storage(q) as Float64Array), r = !!O.truth(root);
-  const out = empty(q === null ? [(n * (n - 1)) / 2] : [n, m], toDtype("float64")), to = out.data as Float64Array;
-  for (let i = 0, k = 0, work = 0; i < n; i++)
-    for (let j = q === null ? i + 1 : 0; j < m; j++) {
-      let s = 0;
-      for (let u = i * d, v = j * d, end = u + d; u < end; u++, v++) {
-        const e = x[u] - y[v];
-        s += e * e;
-      }
-      to[k++] = r ? Math.sqrt(s) : s;
-      if ((work += d + 4) > 1 << 20) {
-        O.pollInterrupt();
-        work = 0;
-      }
-    }
-  return out;
-}
-
 /** The module `_algos`. */
 export function fill(m: any) {
   m.call = Obj.builtin(call, "call", Obj.sig(["area", "kernel", "arrays", "numbers", "functions", "rng"]));
   m.room = Obj.builtin(room, "room");
-  m.distances = Obj.builtin(distances, "distances");
   // (for the tests: the memory of the instances given up that is still charged, and their number)
   m._state = Obj.builtin(() => Obj.tuple(algosHeld().slice(1)), "_state");
 }

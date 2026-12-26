@@ -9,7 +9,6 @@ fcluster's 'monocrit' criteria, DisjointSet.
 import warnings
 
 import numpy as np
-import _algos
 from scipy.spatial import distance
 
 __all__ = ["ClusterNode", "ClusterWarning", "average", "centroid", "complete", "cophenet", "correspond", "fcluster",
@@ -38,6 +37,12 @@ def _done(r):
     return r
 
 
+def _packs():
+    # (the kernels' code, which a page fetches: only where one is called, so that what needs none works without a connection)
+    import _algos
+    return _algos
+
+
 def _floats(a):
     a = np.asarray(a, dtype=np.float64)
     return np.ascontiguousarray(a) if a.ndim else a  # (ascontiguousarray makes a number an array of one)
@@ -46,7 +51,7 @@ def _floats(a):
 def _tree(op, Z, t=0, extra=None):
     # arrays: the linkage matrix and, for op 2 the inconsistencies, for op 7 the condensed distances; the operations are
     # those of engine/algos-cluster/src/hierarchy.rs, TREE.  Gives an array; op 7 the matrix and the sum
-    got = _done(_algos.call("cluster", "tree", (_floats(Z), None if extra is None else _floats(extra)), (op, float(t))))
+    got = _done(_packs().call("cluster", "tree", (_floats(Z), None if extra is None else _floats(extra)), (op, float(t))))
     return got[0] if len(got) == 1 else got
 
 
@@ -54,9 +59,9 @@ def _admit(n, merges, order):
     """refuse a clustering of n points, the ordering of its leaves or both before their distances are computed"""
     pairs = n * (n - 1) // 2
     if merges:
-        _algos.room("cluster", "linkage", (pairs,), (n, 0, 0))
+        _packs().room("cluster", "linkage", (pairs,), (n, 0, 0))
     if order:
-        _algos.room("cluster", "tree", (4 * (n - 1), pairs), (7, 0))
+        _packs().room("cluster", "tree", (4 * (n - 1), pairs), (7, 0))
 
 
 def _condensed(y, metric, merges=True, order=False):
@@ -92,7 +97,7 @@ def linkage(y, method="single", metric="euclidean", optimal_ordering=False):
         raise ValueError(f"`method={method}` requires the distance metric to be Euclidean")
     y = _condensed(y, metric, True, optimal_ordering)
     # (the condensed distances; the numbers of points and of dimensions, 0 for distances, and the method: the merges)
-    Z, = _done(_algos.call("cluster", "linkage", (y,), (distance.num_obs_y(y), 0, _METHODS[method])))
+    Z, = _done(_packs().call("cluster", "linkage", (y,), (distance.num_obs_y(y), 0, _METHODS[method])))
     return optimal_leaf_ordering(Z, y) if optimal_ordering else Z
 
 

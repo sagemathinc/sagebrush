@@ -210,11 +210,12 @@ function compiled(m: KernelModule, who: string): WebAssembly.Module {
   return m.mod;
 }
 
-/** For src/runtime/algos.ts: a new instance of a module, admitted, with `host` as its callback. */
-export function algoInstance(m: KernelModule, host: (...args: number[]) => number): WebAssembly.Instance {
+/** For src/runtime/algos.ts: a new instance of a module, admitted beside `beside` bytes of arrays, with `host` as its
+ * callback. */
+export function algoInstance(m: KernelModule, host: (...args: number[]) => number, beside: bigint): WebAssembly.Instance {
   compiled(m, "This function needs");
   const what = "A new instance of a WebAssembly module";
-  algoRoom(m, what, 0, BigInt(m.start + TABLE_PAGES * PAGE), 0n);
+  algoRoom(m, what, 0, BigInt(m.start + TABLE_PAGES * PAGE), beside);
   const made = instance(what, m, { interrupted: () => 0, algo_host: host });
   m.held.bytes += m.start;
   return made;

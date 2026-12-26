@@ -1,6 +1,6 @@
 // What the packs' code (src/runtime/algos-chunk.ts), fetched at its first use, imports from this worker's own runtime.
 // Keep these named: passing whole runtime namespaces defeats tree shaking.
-export { T, builtin, callObj, raise, sig, tuple } from "../src/runtime/object";
+export { T, builtin, callObj, raise, sig, tuple, typeName } from "../src/runtime/object";
 export { fv, pollInterrupt, toArray, truth } from "../src/runtime/ops";
 export { memoryGuard } from "../src/runtime/modules";
 export { INTR, INTR_CTRL_C } from "../src/runtime/interrupt";

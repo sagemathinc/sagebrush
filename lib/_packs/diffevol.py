@@ -7,6 +7,7 @@ points (engine/algo-diffevol/SPEC.md lists where the two part).
 """
 
 import warnings
+from operator import index
 
 import numpy as np
 import _algos
@@ -102,7 +103,7 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
                              " have any possible integer values between"
                              " the lower/upper bounds.")
     varying = n - np.count_nonzero((lo == hi) & ~(np.zeros(n, bool) if whole is None else whole))
-    size = int(max(5, popsize * max(1, varying)))
+    size = max(5, popsize * max(1, varying))
 
     # the units of the population: of the bounds as given, for an integer variable too, as in SciPy (and in the kernel)
     width = hi - lo
@@ -121,6 +122,7 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
             _unsupported(f"differential_evolution(init={init!r})")
         elif init != "latinhypercube":
             raise ValueError(_INIT_ERROR)
+        size = index(size)  # (3.5 * 2 members, a float: a TypeError)
     else:
         given = np.asarray(init, dtype=np.float64)
         if np.size(given, 0) < 5 or len(given.shape) != 2 or given.shape[1] != n:

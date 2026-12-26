@@ -2,12 +2,12 @@
 // The hosted site serves every file the service worker precaches (web/site-shell.mjs): checked when web/build.ts
 // stages the site and on the release artifact, so a missing katex/ or icons/ fails the build, not the deploy's smoke.
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { missingShell, shellFile, swShell } from "../web/site-shell.mjs";
+import { missingShell, removeOldBundles, shellFile, swShell } from "../web/site-shell.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 let n = 0;
@@ -49,6 +49,16 @@ rmSync(d, { recursive: true, force: true });
 
 // (the build copies KaTeX and the icons into the site and checks SHELL)
 const build = readFileSync(join(root, "web", "build.ts"), "utf8");
+// (built into a folder of an earlier build: its bundle that isn't built any more goes, before the check of what is in
+// web/dist and not in SITE_FILES, which it would stop)
+const again = mkdtempSync(join(tmpdir(), "site-again-"));
+for (const f of ["sagebrush-algos.wasm", "sagebrush-nd.wasm"]) writeFileSync(join(again, f), "");
+removeOldBundles(again, (f) => rmSync(f, { force: true }));
+removeOldBundles(again, (f) => rmSync(f, { force: true }));
+ok(readdirSync(again).join() === "sagebrush-nd.wasm", "an earlier build's bundle is removed, and nothing else");
+rmSync(again, { recursive: true, force: true });
+const removal = build.indexOf("removeOldBundles(d, (f: string) => rmSync(f, { force: true }))");
+ok(/for \(const d of \[DIST, \.\.\.\(hasSite \? \[join\(siteDir, "public"\)\] : \[\]\)\]\) removeOldBundles\(d,/.test(build) && removal < build.indexOf("in web/dist but not in SITE_FILES"), "web/build.ts removes it from web/dist and the site's files, before its check of them");
 ok(/if \(hasSite\) for \(const f of KATEX\) copyFileSync\(join\((?:here, "dist"|DIST), f\), join\(siteDir, "public", f\)\);/.test(build) && /if \(hasSite\) for \(const f of ICONS\) copyFileSync\(join\((?:here, "dist"|DIST), f\), join\(siteDir, "public", f\)\);/.test(build), "web/build.ts copies KaTeX's files and the icons into the site");
 ok(/const miss = missingShell\(SHELL, \(f\) => statSync\(join\(siteDir, "public", f\), \{ throwIfNoEntry: false \}\)\?\.isFile\(\) === true\);\n\s*if \(miss\.length\) throw/.test(build) && build.indexOf("missingShell(SHELL") > build.indexOf("for (const f of SITE_FILES) {"), "web/build.ts refuses a site without a SHELL file, after the site's files are copied");
 // (the release's own check of the hosted copy is pinned by the hosted service's tests, beside its script)

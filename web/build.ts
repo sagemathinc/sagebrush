@@ -781,7 +781,9 @@ for (const f of ENGINE_FILES) if (!/^[a-z0-9][a-z0-9./-]*$/.test(f)) throw new E
   writeFileSync(join(DIST, "engine", "latest.json"), JSON.stringify({ id, api: ENGINE_API }) + "\n");
   if (hasSite) mkdirSync(join(siteDir, "public", "engine"), { recursive: true });
   if (hasSite) copyFileSync(join(DIST, "engine", "latest.json"), join(siteDir, "public", "engine", "latest.json"));
-  ENGINE = { id, api: ENGINE_API, files: Object.fromEntries(Object.entries(files).map(([f, d]) => [f, d.sha256])) };
+  // (compiled into the board's script: without the packs' files, which a downloaded board doesn't carry, so that a pack adds
+  // nothing to it; the id is that of the whole manifest)
+  ENGINE = { id, api: ENGINE_API, files: Object.fromEntries(Object.entries(files).filter(([f]) => !packs.files.has(f)).map(([f, d]) => [f, d.sha256])) };
   console.log(`engine ${id} (api ${ENGINE_API}): ${relative(join(here, ".."), join(DIST, "engine", id))}/`);
 }
 // A board page takes only the 4 KiB MyST rule (web/notebook/myst-head.ts), never the MyST reader
@@ -955,6 +957,11 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
 }
 // The Cloudflare site (web/site, when it is here: web/site-dir.mts) serves the same files.
 // (every write into web/site below is guarded by hasSite)
+// (what an earlier build left in the same folders, web/site-shell.mjs)
+{
+  const { removeOldBundles } = await import("./site-shell.mjs");
+  for (const d of [DIST, ...(hasSite ? [join(siteDir, "public")] : [])]) removeOldBundles(d, (f: string) => rmSync(f, { force: true }));
+}
 // (the atlas isn't served by the site: none of it goes into its public files; an old copy is removed)
 if (hasSite) rmSync(join(siteDir, "public", "atlas"), { recursive: true, force: true });
 // the site Worker's build id
