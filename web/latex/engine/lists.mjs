@@ -29,7 +29,9 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     for (const [k, part] of splitTop(s).entries()) {
       const m = /^\s*([A-Za-z]+\*?)\s*(?:=([\s\S]*))?$/.exec(part);
       // (a start= before a plain resume gives way to it, if there is a list to go on from: start0)
-      if (m && /^resume\*?$/.test(m[1])) { o.res = m[1]; o.of = (m[2] ?? "").trim().replace(/^\{|\}$/g, ""); if (m[1] === "resume") { o.start0 = o.start; delete o.start; } continue; }
+      if (m && /^resume\*?$/.test(m[1])) { o.res = m[1]; o.of = (m[2] ?? "").trim().replace(/^\{|\}$/g, ""); if (m[1] === "resume" && o.start !== undefined) { o.start0 = o.start; delete o.start; } continue; }
+      // (the number of a \setlist's start=, an expression, before a resume: enumArgs)
+      if (m && m[1] === "startdefault") { o.dflt = m[2]; continue; }
       if (!m || (m[2] === undefined && !FLAGS.has(m[1]))) { if (part.trim() === "") continue; if (k || !shorts) return null; o.label = short(part.trim(), false).label; continue; }
       if (m[2] === undefined) continue;
       let v = m[2].trim();
@@ -43,7 +45,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     const o = { ...a, ...b }, own = b.label ?? b["label*"];
     if (own !== undefined && b.ref === undefined) delete o.ref;
     if (b.label !== undefined && b["label*"] === undefined) delete o["label*"]; else if (b["label*"] !== undefined) delete o.label;
-    if (b.res === "resume" && b.start === undefined) { o.start0 = b.start0 ?? o.start; delete o.start; }
+    if (b.res === "resume" && b.start === undefined) { o.start0 = b.start0 ?? o.start ?? a.start0; delete o.start; }
     return o;
   };
   // a template with the item's own number, and the other counters it names, filled in now: \theenumi is what a reference
@@ -76,11 +78,12 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     for (const k of ["", String(this.lists.length), X.env, X.env + "," + X.depth]) if (Object.hasOwn(set, k)) eo = over(eo, set[k]);
     const all = own.res === "resume*", res = own.res ?? eo.res, of = own.res ? own.of : eo.of;
     const from = X.kind === "enum" && res ? (of ? this.series.get(of) : at.last?.[X.fam]) : null;
-    if (from && all) { eo = over(eo, from.opts ?? {}); delete eo.start; }
+    if (from && all) { eo = over(eo, from.opts ?? {}); if (eo.start !== undefined) { eo.start0 = eo.start; delete eo.start; } }
     eo = over(eo, own);
-    if (from && from.fam === X.fam && from.depth === X.depth) X.n = from.n;
-    const st = eo.start ?? (from ? "" : eo.start0 ?? "");
-    if (X.kind === "enum" && /^\s*-?\d+\s*$/.test(st)) X.n = parseInt(st, 10) - 1;
+    // (the last list at another depth: nothing to go on from, so a start= before the resume holds)
+    const on = from && from.fam === X.fam && from.depth === X.depth; if (on) X.n = from.n;
+    const NUM = /^\s*-?\d+\s*$/, st = eo.start ?? (on ? undefined : eo.start0), v = st === undefined || NUM.test(st) ? st : own.dflt;
+    if (X.kind === "enum" && v !== undefined) X.n = parseInt(v, 10) - 1;
     // (label*: the enclosing list's label first)
     const up = eo["label*"] === undefined ? null : this.lists.filter((x) => x.kind === "enum").at(-2), tpl = eo.label ?? eo["label*"];
     const upText = () => (!up ? "" : up.label ? up.label() : up.depth === 2 ? "(" + this.theOf(up) + ")" : this.theOf(up) + ".");
@@ -93,7 +96,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   // the list X ended: what a later resume reads (the options of a resume* are still those of the list it resumed, a resume*=series's its own)
   R.listEnd = function (X) {
     if (X.kind !== "enum" || !X.end) return;
-    const { own, all, of, from } = X.end, { res, of: _, series, ...opts } = own, end = { n: X.n, depth: X.depth, fam: X.fam }, last = this.listSt.last;
+    const { own, all, of, from } = X.end, { res, of: _, series, dflt, ...opts } = own, end = { n: X.n, depth: X.depth, fam: X.fam }, last = this.listSt.last;
     this.listSt = { ...this.listSt, last: { ...last, [X.fam]: { ...end, opts: all && !of ? last?.[X.fam]?.opts : opts } } };
     if (of) this.series.set(of, { ...end, opts: from?.opts });
     if (series && !res) this.series.set(series, { ...end, opts });
@@ -359,10 +362,12 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     // (what \setlist gives as start= or resume, by the lists it names, as the renderer keeps them: R.listOpts)
     const keep = (m, star, o, a) => {
       const ks = m.toks2str(o ?? []).split(",").map((x) => x.trim()).filter(Boolean), lv = ks.filter((k) => /^\d+$/.test(k)), nm = ks.filter((k) => !/^\d+$/.test(k));
-      const got = parts(a).map((p) => optOf(m, p)).filter(Boolean), start = got.findLast((x) => x.key === "start" && x.text), res = got.some((x) => x.key !== "start");
+      const got = parts(a).map((p) => optOf(m, p)).filter(Boolean), start = got.findLast((x) => x.key === "start" && x.text), res = got.findLast((x) => x.key !== "start");
+      // (which of the two comes last, and so has the last word: a resume 1, a start= 2)
+      const both = res && (start && got.indexOf(start) > got.indexOf(res) ? 2 : 1);
       for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) {
         if (start || !star) m.setS("sb:sls:" + k, start && meaning("data", { data: [...m.str2toks("start="), ...group(start.toks)] }), false);
-        if (res || !star) m.setS("sb:slr:" + k, res ? 1 : undefined, false);
+        if (res || !star || start) m.setS("sb:slr:" + k, both || (star && m.getS("sb:slr:" + k) ? 2 : undefined), false);
       }
     };
     M.setlArgs = function () {
@@ -386,8 +391,10 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
         // (the \setlist of the closest lists that gives one: this kind's level, the kind, the level of any list, all lists)
         let n = 0, k = 0; for (const g of this.groups) if (g.kind === "env") { if (isEnum(this, g.env) === f) n++; if (isEnum(this, g.env) || ITEMS.test(g.env) || this.getS("sb:nl:" + g.env)) k++; }
         const ks = ["", k, env, env + "," + n].map(String);
-        res ||= ks.some((k) => this.getS("sb:slr:" + k)); const x = ks.map((k) => this.getS("sb:sls:" + k)).findLast(Boolean);
-        if (x) { const y = optOf(this, x.data); start = startOf(this, { text: this.toks2str(y.toks), toks: y.toks }); if (res !== "resume*" && !/^[-+]?\d+\s*$/.test(this.toks2str(y.toks))) out[res ? "unshift" : "push"](this.str2toks("start=" + start)); }   // (before a resume, which has the last word if there is a list to go on from)
+        // (a start= after the last resume has the last word; one before it only if there is no list to go on from)
+        let x, weak = !!res; for (const k of ks) { const st = this.getS("sb:sls:" + k), re = this.getS("sb:slr:" + k); if (st) { x = st; weak = !!res; } if (re === 1) weak = true; }
+        res ||= weak;
+        if (x) { const y = optOf(this, x.data); start = startOf(this, { text: this.toks2str(y.toks), toks: y.toks }); if (!/^[-+]?\d+\s*$/.test(this.toks2str(y.toks))) out.push(this.str2toks((res ? "startdefault=" : "start=") + start)); }   // (after them: a short label is the first)
         else if (!res) this.ctrPut(c, 0);
       }
       if (res) this.ctrPut(c, null); else if (start !== undefined) {
