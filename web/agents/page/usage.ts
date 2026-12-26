@@ -2,7 +2,7 @@
 // only). A button beside the sidebar's Agents heading and a line in the box a click on a message's tokens opens
 // (agent-chat/use-box.ts) open the window (usage/view.ts), a file fetched when it's first opened.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden } from "../../workspace/hostlink/sign-out";
 import type { Turn } from "../usage/data";
 import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
@@ -53,7 +53,8 @@ if (typeof window !== "undefined" && uiNext()) {
   const row = () => { if (side.hidden && (ourHosts()?.length || !mine().next().done)) side.hidden = false; };
   hooks.start.push(() => { $("#side-agents .sec-h").after(side); row(); });
   hooks.sideRender.push(row);
-  onOurs.add(row);
+  // (out of sight for now, or for as long as nobody is signed in: the window and what it had of the hosts go)
+  onOurs.add(() => { if (hostsHidden()) { forgotten++; view?.gone(); } row(); });
   const changed = () => { row(); view?.changed(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) changed(); });

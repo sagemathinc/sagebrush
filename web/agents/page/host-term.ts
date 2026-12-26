@@ -19,7 +19,7 @@
 //   drawn by its own frame on another origin, which is told the look to draw itself in; its element is put in the panel
 //   once and never moved (an iframe that moves loads again, and its Linux with it), and out of sight it keeps its size.
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { HOST_TERMS, HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
+import { HOST_TERMS, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import type { Terminal } from "../../term/xterm-view";
 import { toast } from "./dom";
@@ -476,11 +476,12 @@ class Session {
   get reached() { return !!this.client; }
   /** Taken out of the page: one of this browser's own ends on the host (the shell goes on), unless another page still
    *  shows it; `stop`: it ends whoever shows it. Told also while it's being opened: then it never starts. */
-  drop(stop = false) {
-    const c = this.client;
+  /** `back`: only out of sight, to be joined again: it stays in the list, and its host is told nothing. */
+  drop(stop = false, back = false) {
+    const c = back ? null : this.client;
     if (!this.over && c) void c.call(stop ? "term.end" : "term.close", { id: this.id, ...(stop && this.run ? { run: this.run } : {}) }, ANSWER_MS).then((r) => { if (stop && !r.result) toast(`${this.record.name} didn't answer: the sign-in may go on there, 10 minutes at most.`, 5000); });
     this.over = true;
-    this.forget();
+    if (!back) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
     this.off();
     try { this.done?.(); } catch {}
@@ -611,8 +612,8 @@ function makeDock() {
   };
   /** `asked`: by the person, here: the keyboard goes to the one shown in its place. Else it stays where it is: what they go
    *  on typing, for the one that's gone say, isn't another shell's. */
-  const remove = (s: Session | Own, stop = false, asked = false) => {
-    if (s instanceof Own) s.drop(); else s.drop(stop);
+  const remove = (s: Session | Own, stop = false, asked = false, back = false) => {
+    if (s instanceof Own) s.drop(); else s.drop(stop, back);
     sessions.splice(sessions.indexOf(s), 1);
     const next = sessions.findLast((x) => !(x instanceof Own) || x.listed);
     if (shown === s) { shown = null; if (next && !root.hidden) show(next, asked); else if (!next) hideIt(); }
@@ -658,7 +659,8 @@ function makeDock() {
       // (hidden while it loaded: it stays so, and nothing is opened)
       if (hidden !== at) { try { done?.(); } catch {} return; }
       // (…or its host forgotten, signed out in another tab say: neither its name nor a terminal of it comes)
-      if (link.dropped) { wanted = undefined; hideIt(); try { done?.(); } catch {} return; }
+      // (…or it's only out of sight for now: shown again with its host)
+      if (link.dropped) { const w = hostsHidden() ? wanted : undefined; hideIt(); if (w) keepUp(wanted = w); try { done?.(); } catch {} return; }
       k.ensureXtermCss();
       if (!document.getElementById("ht-keys-css")) document.head.append(el("style", { id: "ht-keys-css", textContent: k.KEYS_CSS(".ht-keys") }));
       // (opened twice while it loaded)
@@ -676,6 +678,9 @@ function makeDock() {
     shows: (id: string) => !root.hidden && !!shown && shown.shell && shown.record?.id === id,
     hide: hideIt,
     // (a host forgotten, or signed out here: what it showed goes from the page)
+    /** Nobody is signed in here, or it isn't certain who is: out of sight and let go of, and the one that was shown is again
+     *  once that's known. Only a sign-out ends that. */
+    away: () => { const w = upNow() ?? wanted; for (const s of [...sessions]) if (s instanceof Session) remove(s, false, false, true); if (w) keepUp(wanted = w); },
     gone: () => { const now = new Set((ourHosts() ?? []).map((r) => r.id)); for (const s of [...sessions]) if (s.record && !now.has(s.record.id)) remove(s); },
     own(its: HTMLElement, o: OwnTerminal): OwnTab {
       const s = new Own(its, o);
@@ -755,7 +760,7 @@ if (typeof window !== "undefined" && uiNext()) {
     (document.getElementById("who") ?? document.body).after(b);
   });
   // (a reload: the one that was open is again, if it still runs there; never another in its place)
-  let asked = false;
+  let asked = false, away = false;
   const again = () => {
     const w = wanted, l = w && !asked && ourHosts();
     if (!w || !l) return;
@@ -764,9 +769,15 @@ if (typeof window !== "undefined" && uiNext()) {
     if (!r || (w.up !== "main" && !its)) { wanted = undefined; keepUp(null); return; }
     void theDock().open(r, its?.what ?? {}, its?.name ?? `Terminal on ${r.name}`, undefined, w.up, w);
   };
-  hooks.start.push(again); onOurs.add(again);
+  hooks.start.push(again); window.addEventListener(HOSTS_FORGOTTEN, () => { wanted = undefined; keepUp(null); });
   // (as the page starts it may not know yet whose the hosts are: nothing is forgotten for that)
-  const gone = () => { const now = ourHosts(); if (now) keep((l) => l.filter((x) => now.some((r) => r.id === x.host))); dock?.gone(); };
+  const gone = () => {
+    const now = ourHosts();
+    if (!now) { if (hostsHidden()) { away = true; dock?.away(); } return; }
+    if (away) away = asked = false;
+    keep((l) => l.filter((x) => now.some((r) => r.id === x.host))); dock?.gone();
+    again();
+  };
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, gone);
   onOurs.add(gone);
   // (in another tab too)

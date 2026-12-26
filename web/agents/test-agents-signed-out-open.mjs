@@ -1,0 +1,144 @@
+// ci: web-hosts.1 order=53 runner=bun chrome
+// What the person has open of a host as it isn't certain any more who is signed in, or nobody is (page/signed-out.ts), in
+// headless Chrome on the built page, with a real host (host/src/main.ts, stand-ins for its agents) and this test's answer
+// for who is signed in: the Usage window, a shell in the terminal panel, a file of the host in Home and a link to one of
+// its chats' messages in a chat of this browser's own. Out of sight and let go of in both cases, also as the person asks
+// for them then; not deleted; and there again, as they were, once it's the same account after all. Another account, said
+// twice: deleted.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-signed-out-open.mjs
+import "../own-home.mjs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { check } from "../../host/test/kit.mjs";
+import { startHost } from "../../host/src/main.ts";
+import { startServe } from "../test-port.mjs";
+import { browser } from "./a14-cases.mjs";
+
+const { ok, done } = check("agents-signed-out-open"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// (what the site answers: `next` once each, then `who`; null nobody, "?" no answer)
+let dist, who = "acct-1";
+const next = [];
+const says = (w) => w === null ? Response.json({ error: "sign in first" }, { status: 401 }) : w === "?" ? new Response("later", { status: 503 }) : Response.json({ account_id: w, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
+const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
+  const u = new URL(r.url);
+  if (u.pathname === "/api/share/me") return says(next.length ? next.shift() : who);
+  const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
+  for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
+  return new Response(a.body, { status: a.status, headers });
+} });
+const origin = `http://127.0.0.1:${site.port}`;
+const home = mkdtempSync(join(tmpdir(), "sb-signed-out-")), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+mkdirSync(join(home, "work"));
+writeFileSync(join(home, "plan.txt"), "kept words\n");
+Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), SHELL: "/bin/sh", PS1: "$ " });
+const H = startHost({ dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, port: 0 });
+
+const B = await browser({ plain: true });
+let said = "";
+const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch (e) { said = `${String(e?.message ?? e).slice(0, 200)} ${await P.ev(SHOWN).catch((x) => String(x))}`; return false; } };
+// (what a person, or a screen reader, finds in the page: its text, and the labels and fields of what isn't hidden)
+const SHOWN = `(document.body.innerText + " " + [...document.querySelectorAll("[title], [aria-label], textarea, input")].filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => [e.title, e.getAttribute("aria-label"), e.value].join(" ")).join(" "))`;
+const NAMES = String.raw`/lab box|first words|plan\.txt|kept words|here=42/`, NOTICE = `document.getElementById("signed-out")`;
+const WIN = `document.querySelector("dialog.win[open]")`, TERM = `document.querySelector("#host-term:not([hidden])")`, PEEK = `document.querySelector("#msg-peek:not([hidden])")`;
+const tab = async () => {
+  const P = await B.tab();
+  B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") void P.send("Page.handleJavaScriptDialog", { accept: true }); });
+  P.go = (q = "") => P.load(() => P.send("Page.navigate", { url: `${origin}/agents/?ui=next&speed=20${q}` }));
+  P.look = async () => { await sleep(5100); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); };
+  P.key = async (key, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: 13, modifiers, ...(type === "keyDown" && !modifiers ? { text: "\r" } : {}) }); };
+  P.click = async (expr) => (await seen(P, `!!(${expr})`)) && P.ev(`((${expr}).click(), true)`);
+  P.say = async (t) => { await seen(P, `!!document.querySelector("#editor textarea")`); await P.ev(`(document.querySelector("#editor textarea").focus(), true)`); await P.send("Input.insertText", { text: t }); await sleep(80); await P.key("Enter", 8); };
+  return P;
+};
+/** What this browser keeps of the host, by where: read, never written. */
+const kept = (P) => P.ev(`(async () => {
+  const names = (await indexedDB.databases()).map((d) => d.name), file = names.includes("sagebrush-place-files-v1") && await new Promise((r) => { const q = indexedDB.open("sagebrush-place-files-v1"); q.onerror = () => r(null); q.onsuccess = () => { const db = q.result, s = db.objectStoreNames[0], c = db.transaction(s).objectStore(s).count(); c.onsuccess = () => { db.close(); r(c.result > 0); }; }; });
+  const all = JSON.stringify({ ...localStorage });
+  return { hosts: JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length, chats: names.some((n) => /host-chats/.test(n)), key: names.some((n) => /host-device/.test(n)), file, list: /first words/.test(localStorage.getItem("sb-host-chat-lists-v1") ?? ""), names: /lab box|first words|plan\\.txt/.test(all) };
+})()`);
+const all = (k) => k.hosts === 1 && k.chats && k.key && k.file === true && k.list;
+const LOG = `document.querySelector("#log").innerText`, SIDE = `document.querySelector("#threads").innerText`;
+const ON = `!${NOTICE} && !!document.querySelector("#threads .thost .conn.on")`;
+const SHELL = `/here=42/.test(${TERM}?.innerText ?? "")`, FILE = `/kept words/.test([...document.querySelectorAll("#artifacts .pane-host:not([hidden])")].map((e) => e.innerText + [...e.querySelectorAll("textarea")].map((t) => t.value).join()).join())`;
+try {
+  // ---- a chat of the host's and one of this browser's own, which has a link to it
+  const L = await tab();
+  await L.go(); await L.ev(`(localStorage.setItem("sb-ui", "next"), true)`);
+  await L.go(); await L.say("a question of mine");
+  await seen(L, `document.querySelectorAll("#log .turn").length === 1`, 20_000);
+  await L.ev(`(window.__same = true)`);
+  const P = await tab();
+  await P.go(`&n=1#${H.transport.pairing().query}`);
+  await P.click(`document.querySelector("dialog[open] .sb-yes")`);
+  await seen(P, `/lab box/.test(${SIDE}) && ${ON}`, 15_000);
+  await seen(P, `/on lab box/.test(document.querySelector("#who").innerText)`);
+  await P.say("first words");
+  ok(await seen(P, `document.querySelectorAll("#log .turn").length === 1 && /first words/.test(${LOG}) && /first words/.test(${SIDE})`, 20_000), "(a host paired, a chat there, answered)", said);
+  await P.ev(`(navigator.clipboard.writeText = async (t) => { window.__copied = t; }, navigator.clipboard.write = async (l) => { window.__copied = await (await l[0].getType("text/plain")).text(); }, true)`);
+  await P.click(`document.querySelector("#log .user .link-msg")`);
+  await seen(P, `!!window.__copied`);
+  const at = new URL(await P.ev("window.__copied")).searchParams, address = `message:${at.get("chat")}/${at.get("msg")}`;
+  await L.send("Page.bringToFront");
+  await L.say(`see [that one](${address})`);
+  const LINK = `document.querySelector('#log .msg-link[data-message="${address}"]')`;
+  const point = async () => { await L.send("Page.bringToFront"); await L.ev(`(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), ${LINK}.blur(), ${LINK}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })), true)`); return seen(L, `!!${PEEK}`, 3000); };
+  ok(await seen(L, `!!${LINK}`, 20_000) && await point() && await seen(L, `/first words/.test(${PEEK}?.innerText ?? "")`, 5000), "(a link to its message in a chat of this browser's own: pointed at, it says the message)", said);
+
+  // ---- a shell in the panel, a file, the Usage window over them
+  await P.send("Page.bringToFront");
+  await P.click(`document.querySelector(".ht-open:not([hidden])")`);
+  await seen(P, `/\\$ *$/m.test(${TERM}?.innerText ?? "")`, 20_000);
+  await P.send("Input.insertText", { text: "echo here=$((6*7))" }); await P.key("Enter");
+  ok(await seen(P, SHELL), "(a shell of the host's in the terminal panel)", said);
+  const ROW = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place?.startsWith("machine:") && r.querySelector(".ft-name")?.textContent === "plan.txt")`;
+  await P.click(ROW);
+  ok(await seen(P, FILE), "(a file of it open)", said);
+  const usage = async (P) => { await P.ev(`(document.querySelector("#usage-btn").click(), true)`); return seen(P, `!!${WIN}`, 5000); };
+  await seen(P, `!document.querySelector("#usage-btn").hidden`);
+  ok(await usage(P) && await seen(P, `/lab box/.test(${WIN}?.innerText ?? "")`), "(the Usage window names it)", said);
+  await sleep(1500); // (what is kept of all that is written a moment later)
+  ok(all(await kept(P)), "(this browser keeps its chat, its key and the file)", await kept(P));
+
+  for (const state of ["asked", "out"]) {
+    const it = state === "asked" ? "it isn't certain who is signed in" : "nobody is signed in";
+    // (a page that would lose something stays: else it's loaded again once nobody is signed in)
+    await P.ev(`(window.__same = true, window.onbeforeunload ??= (e) => { e.preventDefault(); e.returnValue = ""; }, true)`);
+    if (!(await P.ev(`!!${WIN}`))) await usage(P);
+    if (state === "asked") { next.push("acct-2"); who = "?"; } else who = null;
+    await point();
+    await P.look();
+    const out = `!!${NOTICE} && !${NAMES}.test(${SHOWN})`;
+    ok(await seen(P, out, 8000) && await P.ev(`!${WIN} && !${TERM} && window.__same`), `${it}: the Usage window, the shell and the file are out of sight, with no load of the page`, [said, (await P.ev(`${SHOWN}.match(/.{0,60}(lab box|first words|plan\\.txt|kept words|here=42).{0,60}/gs)`))]);
+    ok(H.transport.connections() === 0 && all(await kept(P)), "…its connections are closed, and nothing is deleted", [H.transport.connections(), await kept(P)]);
+    ok(await usage(P) && (await sleep(800), await P.ev(out)), "…Usage opened then has nothing of the host", await P.ev(`${WIN}?.innerText`));
+    await P.click(`${WIN}.querySelector('[data-key="close"]')`);
+    await L.send("Page.bringToFront");
+    ok(await seen(L, `!!${NOTICE} && !/lab box|first words/.test(${SHOWN})`, 5000), "…nor does what the link says stay, in the other tab", said);
+    await point(); await sleep(600);
+    ok(await L.ev(`!/lab box|first words/.test(${SHOWN})`), "…nor is it said when it's pointed at then", await L.ev(`${PEEK}?.innerText`));
+    await L.ev(`(${LINK}.click(), true)`);
+    ok(await seen(L, `/hidden here until its account is signed in/.test(document.querySelector("#toast:not([hidden])")?.innerText ?? "")`, 5000), "…pressed: it says that the chat is hidden", said);
+
+    who = "acct-1";
+    await P.look();
+    ok(await seen(P, `${ON} && ${SHELL} && ${FILE} && window.__same === true`, 30_000), "the same account after all: the shell is in the panel as it was, and the file is open, with no load of the page", said);
+    ok(await usage(P) && await seen(P, `/lab box/.test(${WIN}?.innerText ?? "")`), "…Usage names the host", said);
+    await L.look();
+    ok(await seen(L, ON, 20_000) && await point() && await seen(L, `/first words/.test(${PEEK}?.innerText ?? "")`, 5000), "…and the link says its message", said);
+    ok(H.terms.list({ key: "" }).length === 1 && all(await kept(P)), "…the same shell, and no other", [H.terms.list({ key: "" }).length, await kept(P)]);
+    await L.ev(`(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
+  }
+
+  // ---- another account, and asked again it says so too
+  who = "acct-2";
+  await P.look();
+  ok(await seen(P, `!${NAMES}.test(${SHOWN})`, 8000) && await P.ev(`!${TERM} && !${WIN}`), "another account, said twice: nothing of the host is in the page", said);
+  let k; for (let i = 0; i < 50 && ((k = await kept(P)).hosts || k.chats || k.file || k.names); i++) await sleep(100);
+  ok(!k.hosts && !k.chats && !k.file && !k.names && H.transport.connections() === 0 && await P.ev(`!/plan\\.txt|machine:|"up"/.test(JSON.stringify({ ...sessionStorage }))`), "…its chat, its file and what was open of it are deleted", [k, await P.ev(`JSON.stringify({ ...sessionStorage }).slice(0, 600)`)]);
+  ok(!P.errors.length && !L.errors.length, "no page errors", [P.errors, L.errors]);
+} catch (e) { ok(false, `the test ran to its end: ${e?.stack ?? e}`); }
+finally { await B.close(); H.stop(); site.stop(true); dist?.kill("SIGKILL"); rmSync(home, { recursive: true, force: true }); }
+await done();
