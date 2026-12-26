@@ -712,6 +712,10 @@ def _checked_roots(new, eq, x, mine):
                 # (a root that isn't real, under an inequality with another variable too, 1/x >= abs(y) at x == I:
                 # kept with its condition, where Sage gives the root)
                 t = None
+            elif t and not v.variables() and c._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and _nonreal_proved(c.lhs() - c.rhs()):
+                # (I >= 0 is true in the order of the complex numbers, by the imaginary part; an x that was
+                # assumed to be at least 0 is real, though, and I is no root)
+                t = False if len(r.variables()) == 1 else None
             if t is False:
                 gone = True
             elif t is None and str(c) not in {str(k) for k in keep}:

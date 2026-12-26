@@ -271,7 +271,6 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   const cases: [string, string][] = [
     ["M := {* 1^^4, 2^^5 *};", "a^^n (a multiplicity in a multiset)"],
     ["x := 255; x: Hex;", "x: Hex (a printing level)"],
-    ["y := x where x is 10;", "where x is ... (a definition after an expression)"],
     ["x := eval \"1+1\";", "eval"],
     ["try x := 1; catch e x := 2; end try;", "try ... catch"],
     ["f := function(x, ...) return x; end function;", "... (a function with a variable number of arguments)"],
@@ -292,7 +291,33 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   assert.match(next, /a\^\^n \(a multiplicity in a multiset\) is not supported yet\n7\n$/);
   // a cell (no recovery: the kernel's) says it too
   const { magmaToPython, MagmaSyntaxError } = require("../src/magma");
-  assert.throws(() => magmaToPython("y := x where x is 10;\n", "<cell>"), (e: any) => e instanceof MagmaSyntaxError && /where x is \.\.\. \(a definition after an expression\) is not supported yet/.test(e.message));
+  assert.throws(() => magmaToPython("y := eval \"1\";\n", "<cell>"), (e: any) => e instanceof MagmaSyntaxError && /eval is not supported yet/.test(e.message));
+});
+
+test("E where x is V: its scope, one evaluation, and what is refused in words (magma-tests/test_stdin_where)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  const run = (input: string) => spawnSync(process.execPath, [cli, "--magma"], { input, encoding: "utf8" }).stdout as string;
+  // V evaluated once, before E, however many items read x; x is outside again after the statement
+  assert.equal(run('f := function(n) print "f"; return n; end function;\nx := 7;\n[x, x^2, x + 1 where x is f(3), x];\nx;\n'), "f\n[ 3, 9, 4, 7 ]\n7\n");
+  // in a comprehension's condition: once for each element, bound in the head and not in the set
+  assert.equal(run('f := function(n) print n; return n^2; end function;\ny := 3;\n[y : z in [1..y] | IsOdd(y) where y is f(z)];\n'), "1\n2\n3\n[ 1, 9 ]\n");
+  // the parameters of a procedure called with one variable twice (its references keep their own values)
+  // a value the call doesn't return: the name has none, and only reading it is an error
+  assert.match(run("y := 9;\ny where t, y is IsSquare(2);\n[y : i in [1..5] | t where t, y is IsSquare(i)];\ny;\n"), /Variable 'y' has not been initialized[^]*\[ 1, 2 \]\n9\n$/);
+  // (Magma: [ true, true ])
+  assert.match(run("[exists(w){z : z in [1..3] | z gt 1}, true where w is 5];\n"), /witness w inside where w is[^]*not\s+supported\s+yet\n/);
+  // a variable the statement changes is never the where's
+  assert.match(run("x := 7;\nx +:= 1 where x is 5;\nx;\n"), /not\s+supported\s+yet[^]*\n7\n$/);
+  assert.match(run("procedure p(~a, b) a := b; end procedure;\nz := 1;\np(~z, z where z is 4);\nz;\n"), /not\s+supported\s+yet[^]*\n1\n$/);
+  assert.equal(run("procedure p(~a, ~b) c := a + b where a is 10; b := c; end procedure;\nu := 1; v := 2;\np(~u, ~v); u, v;\np(~u, ~u); u;\n"), "1 12\n11\n");
+  // many of them, and an undeclared name after
+  assert.equal(run(`x${" where x is x + 1".repeat(30)} where x is 0;\n`), "30\n");
+  assert.match(run("m where m is 2;\nm;\n"), /^2\n\n>> m;\n {3}\^\nUser error: Identifier 'm' has not been declared or assigned\n$/);
+  // a function ... end function reading the name; one that doesn't is a value as any other
+  assert.equal(run("f(1) where f is function(a) return a + x; end function where x is 2;\n5;\n"), "3\n5\n");
+  assert.equal(run("f(1) where f is function(x) return x + 1; end function;\n"), "2\n");
 });
 
 test("finite fields: GF(p, n)'s arguments and Log's base, in Magma's words (CORR-581-1, CORR-581-5)", () => {
@@ -682,8 +707,8 @@ test("constructors name< ... > parse; those not implemented yet raise at run tim
 test("maps: rules, graphs, arrow pairs and preimages", () => {
   assert.match(py("f := map< A -> B | x :-> x^2 >;"), /_m\._map\("map", A, B, rule=lambda x: _m\._pow\(x, 2, \(1, 27\)\), inv=None, pos=\(1, 9\)\)/);
   assert.match(py("f := map< A -> B | x :-> x + 1, y :-> y - 1 >;"), /inv=lambda y: _m\._sub\(y, 1, \(1, 41\)\)/);
-  assert.match(py("f := pmap< A -> B | [ <1, 2> ] >;"), /_m\._map\("pmap", A, B, graph=_m\._seq\(\[_m\.MTuple\(\[1, 2\]\)\]/);
-  assert.match(py("f := map< A -> B | [ 1 -> 2, 3 -> 4 ] >;"), /graph=_m\._seq\(\[_m\.MTuple\(\[1, 2\]\), _m\.MTuple\(\[3, 4\]\)\]/);
+  assert.match(py("f := pmap< A -> B | [ <1, 2> ] >;"), /_m\._map\("pmap", A, B, pairs=\[_m\._seq\(\[_m\.MTuple\(\[1, 2\]\)\]/);
+  assert.match(py("f := map< A -> B | [ 1 -> 2, 3 -> 4 ] >;"), /pairs=\[_m\._seq\(\[_m\.MTuple\(\[1, 2\]\), _m\.MTuple\(\[3, 4\]\)\]/);
   assert.match(py("f := map< A -> B | 1 -> 2, 3 -> 4 >;"), /pairs=\[\(1, 2\), \(3, 4\)\]/);
   // hom< > by images of generators dispatches on the domain at run time.
   assert.match(py("h := hom< A -> B | [ 1, 2 ] >;"), /_m\._hom_images\(A, B, \[_m\._seq/);

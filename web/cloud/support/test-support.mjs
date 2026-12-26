@@ -346,6 +346,9 @@ try {
     reset();
     const ip = "192.0.2.200";
     const got = [];
+    // (Miniflare counts a limit within a minute of the clock: begun with 10 s of one left or more)
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 10_000) await sleep(left + 50);
     for (let i = 0; i < 4; i++) got.push((await send({ ip })).status);
     ok(JSON.stringify(got) === "[200,200,200,429]", `SUPPORT_IP: 3 a minute per IP, then 429 (${got})`);
     ok((await send({ ip: "192.0.2.201" })).status === 200, "another IP isn't affected");
