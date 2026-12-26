@@ -168,11 +168,6 @@
   "owner": "series rings",
   "reason": "LaurentSeriesRing with a count of 0 (Sage makes a ring that cannot print itself, L39): refused rather than guessed; not a cap"
  },
- "lib/_sage_series.py :: _residue_field :: raise NotImplementedError(\"a common ring of %s and %s is not available in sagebrush yet\" % (B, S)) #0": {
-  "class": "coverage",
-  "owner": "series rings",
-  "reason": "a common ring of residue fields that isn't available yet (an unsupported feature, not a cap)"
- },
  "lib/_sage_series.py :: _series_multiple :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (a, b)) #0": {
   "class": "none",
   "owner": "power series",

@@ -102,7 +102,7 @@ def describe(R):
             R = R.base_ring()
         else:
             break
-    if _c._kind(R) is None:
+    if _c._kind(R) is None and not is_quotient(R):
         raise _unsupported(R)
     layers, seen = [], set()
     for kind, names in reversed(out):
@@ -122,6 +122,130 @@ def _closed(layers):
     return max([i + 1 for i, (k, _) in enumerate(layers) if k == F], default=0)
 
 
+# ---- rings that have no common ring though their numbers do, and quotient rings
+
+def is_quotient(P):
+    """Whether P is a quotient K[v]/(f) of polynomials in one variable."""
+    return type(P).__name__ == "QuotientRing_" and hasattr(P, "_f")
+
+
+def _goes_into(R, T):
+    """Whether R lies in T by the names of the variables, their numbers aside: T has each variable of R, with
+    its kind or a larger one, and R has no fractions."""
+    kind = {n: k for k, names in describe(T)[1] for n in names}
+    return all(k != F and all(n in kind and (P, S, L).index(k) <= (P, S, L).index(kind[n]) for n in names) for k, names in describe(R)[1])
+
+
+def apart(R1, R2):
+    """Whether two rings have no common ring because of their numbers, as printed answers of Sage 10.10 have it.
+    The residue field k of a prime of a number field takes ZZ and Z/n, but no new ring over k is made for the two:
+    one of them must be the common ring, so ZZ[[t]] and k[[t]] meet, ZZ[[t]] and a number of k don't.  So it is
+    with the zero ring Z/1 and Z/n; beside ZZ there are new rings over Z/1, but none of polynomials in several
+    variables at once, and no field goes into it.
+
+    EXAMPLES::
+
+        sage: k = NumberField(QQ['w'].gen()^2 + 1, 'i').primes_above(5)[0].residue_field()
+        sage: t = ZZ['x'][['t']].gen(); 1 + 0*t == k(1), 1 + 0*GF(5)['x'][['t']].gen() == k(1), k(1) == 1 + 0*t
+        (False, True, False)
+        sage: 1 + 0*t == Zmod(1)(0), 1 + 0*Zmod(6)['x'][['t']].gen() == Zmod(1)(0)
+        (True, False)
+    """
+    a, b = _c._bottom(R1), _c._bottom(R2)
+    for R, k, Q, o in ((R1, a, R2, b), (R2, b, R1, a)):
+        field = type(k).__name__ == "ResidueField"
+        if not field and not (type(k).__name__ == "IntegerModRing_" and k.characteristic() == 1) or k is o:
+            continue
+        if is_quotient(o):
+            # (a field with p elements goes into K[v]/(f) by K)
+            K = o._R.base_ring()
+            return not (K is k or field and k.order() == k.characteristic() and _s._finite(K) and K.is_field() and _s._residue_ring(K, k))
+        if _s._residue_ring(k, o) in (None, False):
+            return True
+        if o is _s._sa().ZZ and not field:
+            return any(len(names) > 1 for _, names in describe(Q)[1])
+        if o is _s._sa().ZZ or type(o).__name__ == "IntegerModRing_" and not o._is_gf:
+            return not _goes_into(Q, R)
+    return False
+
+
+def by_numbers(R1, R2):
+    """What the numbers of two rings alone decide, found once for the two: "apart", "quotient" (by_quotient), or None."""
+    known = _s._facts(R1, R2)
+    if "numbers" not in known:
+        known["numbers"] = "apart" if apart(R1, R2) else "quotient" if by_quotient(R1, R2) else None
+    return known["numbers"]
+
+
+def by_quotient(R1, R2):
+    """Whether a quotient ring K[v]/(f) holds the numbers of one of the rings, and the rule for their common ring
+    is that of with_quotient: not for two elements of one ring, integers, and numbers of the coefficients."""
+    a, b = _c._bottom(R1), _c._bottom(R2)
+    if not (is_quotient(a) or is_quotient(b)) or _s._sa().SR in (a, b) or any(type(k).__name__ == "QuotientRing_" and not is_quotient(k) for k in (a, b)):
+        return False
+    return not any(_s._same_ring(R, Q) or Q is _s._sa().ZZ or _s._series_base(R) and _s._same_ring(R._base, Q) for R, Q in ((R1, R2), (R2, R1)))
+
+
+def with_quotient(R1, R2):
+    """(the descriptions of two rings of which one has the numbers Q = K[v]/(f), both over the common quotient
+    ring; the variable v).  The other ring goes there when it has the variable v, innermost: v goes to its class,
+    QQ['x'][['t']] and QQ['x']/(x^2 + 1) meet in the series over the quotient; and when it lies, by its variables,
+    in the ring over Q, which then only has its numbers extended.  A ring that has neither, QQ[['t']] beside a
+    number of Q, has no common ring with it.  Fractions in v alone don't go into Q.
+
+    rewritten from public sources: the universal property of the quotient ring, printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); i = QQ['x'].quotient(x^2 + 1, 'i').gen(); t = QQ['x'][['t']].gen(); x*t + i, 0*t + x^3 == -i
+        (i + i*t, True)
+        sage: try: QQ[['t']].gen() + i
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    a, b = describe(R1), describe(R2)
+    Q = a[0] if is_quotient(a[0]) else b[0]
+    v, f = str(Q._R.variable_name()), Q._f
+    K = Q._R.base_ring()
+    layers, other = [], None
+    for d, e in ((a, b), (b, a)):
+        if is_quotient(d[0]):
+            if v in _names_of(d[1]):
+                raise NoCommonRing("the name %s stands for two variables" % v)
+            if d[0] is not Q:
+                other = d[0]
+        elif v in _names_of(d[1]):
+            i = next(i for i, (_, names) in enumerate(d[1]) if v in names)
+            k, names = d[1][i]
+            if k != P or names[0] != v or any(j != P for j, _ in d[1][:i]) or i + 1 < len(d[1]) and d[1][i + 1][0] == F and not _names_of(d[1][:i]) + list(names[1:]):
+                raise NoCommonRing("the variable %s has no image in the quotient ring there" % v)
+            d = d[0], d[1][:i] + (((P, names[1:]),) if names[1:] else ()) + d[1][i + 1:]
+        elif not _goes_into(*(R1, R2) if d is a else (R2, R1)):
+            raise NoCommonRing("an element of the quotient ring is no number of the other ring")
+        layers.append(d[1])
+    c = other._R.base_ring() if other else a[0] if Q is b[0] else b[0]
+    try:
+        T = K if c is Q or type(c).__name__ == "ResidueField" and _s._residue_ring(K, c) else _c.common_ring(K, c)
+    except _c.Undecided:
+        T = None
+    if T is _s._sa().ZZ and any(k == F for d in (a, b) for k, _ in d[1]):
+        T = _s._sa().QQ
+    if T is None or _c._kind(T) == "inexact":
+        raise NoCommonRing("no quotient ring holds the numbers of both")
+    if T is not K:
+        A = _s._sa().PolynomialRing(T, v)
+        Q = A.quotient(A(_quotient_terms(f, K, T)), Q._name)
+    if other and not (str(other._R.variable_name()) == v and Q._f == Q._R(_quotient_terms(other._f, c, T))):
+        raise NoCommonRing("the quotient rings have other moduli")
+    return (Q, layers[0]), (Q, layers[1]), v
+
+
+def _quotient_terms(p, K, T):
+    """The coefficients over K of the polynomial p, in T."""
+    f = Levels((T, ()), 20)
+    return [c if K is T else f.number(c, 0) for c in p.list()]
+
+
 # ---- the common ring of two descriptions
 
 def _numbers(A, B, R1, R2):
@@ -132,7 +256,7 @@ def _numbers(A, B, R1, R2):
         T = None
     if T is None:
         raise NoCommonRing("no ring of numbers holds the coefficients of both")
-    if (involved(R1) or involved(R2)) and _c._kind(T) != "padic" and not T.is_integral_domain():
+    if (involved(R1) or involved(R2)) and _c._kind(T) != "padic" and not (T.is_field() if is_quotient(T) else T.is_integral_domain()):
         raise NoCommonRing("fractions need coefficients without zero divisors, and these meet over %r" % (T,))
     return T
 
@@ -313,8 +437,10 @@ class Levels:
     """The ring of a description: the rings of its layers from inside to outside, their generators by
     name, and the maps by name into them."""
 
-    def __init__(self, d, dp, rings=()):
+    def __init__(self, d, dp, rings=(), v=None):
+        # (v: the variable that goes to its class in the quotient ring of numbers)
         self.base, self.layers = d
+        self.v = v
         self.dp = dp
         R = self.base
         self.rings = [R]
@@ -352,6 +478,9 @@ class Levels:
             if k != F:
                 g.update(zip(names, [self.rings[i + 1].gen()] if len(names) == 1 else self.rings[i + 1].gens()))
             self.gens.append(g)
+        if v is not None:
+            for i, g in enumerate(self.gens):
+                g[v] = self.up(self.base.gen(), 0, i)
 
     def _layer(self, R, k, names, dp):
         sa = _s._sa()
@@ -381,8 +510,10 @@ class Levels:
 
     def level(self, names, fractions):
         """The innermost level that has these variables, and fractions if asked."""
+        if not fractions and set(names) == {self.v}:
+            return 0
         for i, (k, _) in enumerate(self.layers, 1):
-            if set(names) <= set(self.gens_names(i)) and (not fractions or k == F):
+            if set(names) - {self.v} <= set(self.gens_names(i)) and (not fractions or k == F):
                 return i
         return None
 
@@ -394,6 +525,11 @@ class Levels:
         sa = _s._sa()
         K = self.base
         A = _parent(c)
+        if is_quotient(K):
+            # (the class of a polynomial, or a number of its coefficients)
+            p = c._p.list() if type(c).__name__ == "QuotientElement" else [c]
+            f = Levels((K._R.base_ring(), ()), self.dp)
+            return self.up(K(K._R([f.number(e, 0) for e in p])), 0, j)
         if A is sa.QQ or A is sa.ZZ and not isinstance(c, int):
             c = sa.QQ(c)
             n, d = c.numerator(), c.denominator()
@@ -438,7 +574,7 @@ class Levels:
             # (the fractions are those of the coefficients alone, below the variables of R)
             i = self.level(_all_names(R), False)
         i = min(i, j)
-        if self.layers[i - 1] == (P, tuple(names)) and not fractions:
+        if i and self.layers[i - 1] == (P, tuple(names)) and not fractions:
             T = self.rings[i]
             terms = _terms(x, len(names))
             inner = {e: self.value(c, K, i - 1) for e, c in terms}
@@ -568,7 +704,9 @@ def _described(R1, R2, op):
 def _common(R1, R2, op=None):
     """(description, default precision) of the common ring of two rings; the default precision is the
     operand's whose ring it is, the left one's first, else the larger of the series rings in its variable."""
-    a, b = _described(R1, R2, op)
+    if by_numbers(R1, R2) == "apart":
+        raise NoCommonRing("their numbers have none that both rings go into")
+    a, b = with_quotient(R1, R2)[:2] if by_numbers(R1, R2) == "quotient" else _described(R1, R2, op)
     d = merge(a, b, R1, R2)
     names = _names_of(d[1])
     kinds = {n: k for k, ns in d[1] for n in ns}
@@ -605,6 +743,9 @@ def ours(f, o, op):
     A quotient over nested polynomials by one of the coefficients is done here too, as it needs the
     fractions of the divisor's variables alone: t/x over ZZ[x][y] those of ZZ[x]."""
     R, Q = f._R, _parent(o)
+    if Q is not None and not (op == "==" and type(o).__name__ == "RealIntervalElement"):
+        if by_numbers(R, Q):
+            return Q
     if Q is None or Q is _s._sa().SR or _c._bottom(R) is _s._sa().SR or _c.beside_quotient(R, Q) or op == "==" and type(o).__name__ == "RealIntervalElement":
         return None  # (symbolic expressions, intervals and quotients of polynomial rings have rules of their own)
     if not (involved(R) or involved(Q)):
@@ -637,7 +778,7 @@ def common_parent(R1, R2):
         if _nested(R) and _has_numbers(R, Q):
             return R
     d, dp = _common(R1, R2)
-    return Levels(d, dp, (R1, R2)).ring
+    return _levels(d, dp, R1, R2).ring
 
 
 def convert(x, R, M):
@@ -671,7 +812,10 @@ def _with_coefficients(op, a, b, R1, R2):
                 return None
             f = f._over(T)
             c = convert(o, Q, T)
-            x, y = (f, c) if f_left else (c, f)
+            if op == "*":
+                return f * c
+            # (on the left c is taken into the ring of f: c + f would be the same question again)
+            x, y = (f, c) if f_left else (_s.Series(f._R, 0, [c], None), f)
             return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y if op == "/" else x == y
     return None
 
@@ -687,10 +831,20 @@ def operate(op, a, b, R1, R2):
         if ("common", op) not in known:
             known["common", op] = _common(R1, R2, op)
         d, dp = known["common", op]
-        if op == "/":
+        if op == "/" and by_numbers(R1, R2) != "quotient":
             return _divide(a, b, R1, R2, d, dp)
-        M = _levels(d, dp, R1, R2)
-        x, y = M.image(a, R1), M.image(b, R2)
+        try:
+            M = _levels(d, dp, R1, R2)
+            x, y = M.image(a, R1), M.image(b, R2)
+        except NotImplementedError:
+            z = _equal_fractions(a, b, R1, R2, d, dp) if op == "==" and by_numbers(R1, R2) == "quotient" else None
+            if z is None:
+                raise
+            return z
+        if op == "/" and by_numbers(R1, R2) == "quotient" and not describe(R2)[1] and b:
+            # (a number of the quotient ring: its inverse is one, if it has any)
+            c = M.number(b, 0)
+            return times(M.series_of(x), M.up(1 / c, 0, len(M.layers) - 1))
     except (NoCommonRing, NoImage) as e:
         if op == "==":
             return False
@@ -702,7 +856,41 @@ def operate(op, a, b, R1, R2):
     if op == "*" and not (sx and sy):
         return times(x, y) if sx else times(y, x)
     x, y = M.series_of(x), M.series_of(y)
-    return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x == y
+    return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y if op == "/" else x == y
+
+
+def _equal_fractions(a, b, R1, R2, d, dp):
+    """a == b when the coefficients of one are fractions of polynomials over a quotient ring that this program does
+    not compute with: n/d == m/e as n*e == m*d in the ring of polynomials.  None for fractions elsewhere."""
+    v = with_quotient(R1, R2)[2]
+    layers = tuple(l for l in d[1] if l[0] != F)
+    if not layers or layers[-1][0] not in (S, L):
+        return None
+    M = Levels((d[0], layers), dp, (), v)
+    top = len(layers) - 1
+    sides, prec = [], None
+    for x, R in ((a, R1), (b, R2)):
+        series = isinstance(R, _s.SeriesRing_)
+        B = R._base if series else R
+        if series and str(R._name) != M.name or not series and M.name in _all_names(R) or involved(B.ring() if _c._is_fraction_field(B) else B):
+            return None
+        side = {}
+        for e, c in enumerate(x._c, x._v) if series else [(0, x)]:
+            if _c._is_fraction_field(B):
+                n, m = M.value(c.numerator(), B.ring(), top), M.value(c.denominator(), B.ring(), top)
+            else:
+                n, m = M.value(c, B, top), M.rings[top](1)
+            if not m:
+                raise NoImage("a denominator is zero in the quotient ring")
+            side[e] = n, m
+        sides.append(side)
+        prec = _s._minp(prec, x._prec) if series else prec
+    zero = M.rings[top](0), M.rings[top](1)
+    for e in set(sides[0]) | set(sides[1]):
+        (n, m), (p, q) = (side.get(e, zero) for side in sides)
+        if (prec is None or e < prec) and n * q != p * m:
+            return False
+    return True
 
 
 def _levels(d, dp, R1, R2):
@@ -710,7 +898,7 @@ def _levels(d, dp, R1, R2):
     known = _s._facts(R1, R2)
     key = "levels", d[0], d[1], dp
     if key not in known:
-        known[key] = Levels(d, dp, (R1, R2))
+        known[key] = Levels(d, dp, (), with_quotient(R1, R2)[2]) if by_numbers(R1, R2) == "quotient" else Levels(d, dp, (R1, R2))
     return known[key]
 
 

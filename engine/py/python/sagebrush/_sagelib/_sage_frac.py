@@ -263,6 +263,8 @@ def _pair(a, b, op, reverse=False):
         return a, None
     if type(b) is type(a) and (b._S is a._S if isinstance(a, QuotientElement) else b._num.parent() is a._num.parent()):
         return a, b
+    if isinstance(a, QuotientElement) and type(b).__name__ == "Series":
+        return a, None  # (its own operators decide)
     if isinstance(a, FractionFieldElement) and type(b).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
         R = a._num.parent()
         K, k = getattr(b, "_K", None) or b.parent(), R.base_ring()
@@ -2209,7 +2211,7 @@ class QuotientElement:
         self, o = _pair(self, o, "==")
         if o is None:
             # (a multivariate polynomial or fraction answers itself)
-            return NotImplemented if type(x).__name__ in ("MPolynomial", "MFraction") else False
+            return NotImplemented if type(x).__name__ in ("MPolynomial", "MFraction", "Series") else False
         return self._p == o._p
 
     def __ne__(self, o):

@@ -3114,8 +3114,12 @@ class FFMatrix:
         # (rows and columns each by an index, a slice or a list of indices, as Matrix.__getitem__; the
         # block's shape is checked before its indices are read, and kept when it has no rows)
         from _sage_matrix import _count, _select, _shape
+        asked = (i, len(self._rows)), (j, self._ncols)
+        _shape(*(len(k) if isinstance(k, range) else _count(k, n) for k, n in asked))
+        # (the entries of a range differ, and only -n, ..., n - 1 are indices: a longer one is not listed)
+        if any(isinstance(k, range) and len(k) > 2 * n for k, n in asked):
+            raise IndexError("matrix index out of range")
         i, j = (list(k) if isinstance(k, range) else k for k in (i, j))
-        _shape(_count(i, len(self._rows)), _count(j, self._ncols))
         rs, cs = _select(i, len(self._rows))[0], _select(j, self._ncols)[0]
         rows = self._rows
         return FFMatrix(self._base, [[rows[r][c] for c in cs] for r in rs], len(cs))

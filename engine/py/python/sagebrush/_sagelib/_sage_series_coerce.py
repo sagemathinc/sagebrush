@@ -14,7 +14,8 @@ from math import gcd, isqrt, lcm
 import _parents
 import _sage_series as _s
 
-_POLY_RINGS = ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact", "PolynomialRing_padic_")
+_POLY_RINGS = ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact", "PolynomialRing_padic_",
+               "_PolynomialRingOverRing")
 _REAL = ("_RealField", "RealField_", "RealDoubleField_")
 _INEXACT = _REAL + ("ComplexField_", "ComplexDoubleField_")
 
@@ -379,6 +380,12 @@ def target(R, o):
         return None  # (a symbolic expression, 3 too, is no element beside other coefficients, as Sage)
     if beside_quotient(B, P):
         return None
+    alone = _r.by_numbers(R, P)
+    if alone == "apart":
+        return None
+    if alone == "quotient":
+        T = _r.common_parent(R, P)
+        return (T._base, T._laurent) if _s._series_base(T) else None
     if _s._symbolic_base(B) and not _s._series_base(P):
         raise Undecided  # (every polynomial and fraction is a symbolic constant)
     if _r.involved(R) or _r.involved(P):
@@ -437,9 +444,9 @@ def target(R, o):
 
 
 def beside_quotient(B, P):
-    """Whether P is a quotient of a ring of polynomials, QQ['x']/(x^2 + 1), that is not the ring of numbers of
-    the coefficients B: series over B have no common ring with P then, not even series over QQ or ZZ, and a
-    constant of P is no number of B.
+    """Whether P is a quotient of a ring of polynomials, QQ['x']/(x^2 + 1), and the series over B have no common
+    ring with it: P is not the ring of numbers of B, and B has not the variable x (_sage_common_ring.by_quotient).
+    Then not even series over QQ or ZZ meet it, and a constant of P is no number of B.
 
     EXAMPLES::
 
@@ -449,7 +456,16 @@ def beside_quotient(B, P):
         ....: except TypeError: print("TypeError")
         TypeError
     """
-    return type(P).__name__ == "QuotientRing_" and not _s._same_ring(_bottom(B), P)
+    if type(P).__name__ != "QuotientRing_" or _s._same_ring(_bottom(B), P):
+        return False
+    import _sage_common_ring as _r
+    if not _r.is_quotient(P) or _bottom(B) is _s._sa().SR:
+        return True
+    try:
+        _r.with_quotient(B, P)
+        return False
+    except _r.NoCommonRing:
+        return True
 
 
 def interval_base(B, P, op):
@@ -580,8 +596,8 @@ def equal(f, o):
     try:
         t = target(f._R, o)
     except Undecided:
-        if _s._poly_base(f._R._base) and "finite" in (_bottom_kind(f._R), _bottom_kind(P)):
-            # (in the ring where they meet: 8 over ZZ['x'] is GF(5)(3))
+        if _s._poly_base(f._R._base) and ("finite" in (_bottom_kind(f._R), _bottom_kind(P)) or _is_poly_ring(P)):
+            # (in the ring where they meet: 8 over ZZ['x'] is GF(5)(3), and 1 over ZZ['x,y'] is not y/2)
             try:
                 T = f._poly_target(o, "==")
             except TypeError:

@@ -511,7 +511,7 @@ class SeriesRing_(_ParentMethods):
         # variable is called (a in QQ['a'][[x]], and x in QQ['x'][[x]]: Sage's a*x, x*x); another
         # polynomial in the series variable gives its coefficients, one in another variable is
         # converted by the base
-        if self._var_poly(x):
+        if self._var_poly(x) and hasattr(x, "list"):
             r = Series(self, 0, [self._coefficient(c) for c in x.list()], None)
             return r.add_bigoh(prec) if prec is not None else r
         if type(x).__name__ == "FractionFieldElement":
@@ -790,7 +790,7 @@ def _vector_ring(R, F, op=None):
     SR = _sa().SR
     if F is SR and _numbers_under(R) is not SR or isinstance(F, SeriesRing_) and SR in (F._base, R._base) and F._base is not R._base:
         return False  # (no vector of numbers or series becomes a symbolic one, as Sage)
-    if beside_quotient(R, F):
+    if beside_quotient(R, F) or _sage_common_ring.apart(R, F):
         return False
     p, q = _numbers_under(R), _numbers_under(F)
     # (QQ and GF(p), or residues of coprime characteristics)
@@ -1038,7 +1038,8 @@ def _residues(B):
 
 def _residue_field(B, S):
     """_residue_ring when one of the rings is the residue field of a prime of a number field: nothing but ZZ,
-    Z/n with p in n, and the field with p elements goes into it, as printed answers of Sage 10.10 have it."""
+    Z/n with p in n, and the field with p elements goes into it, and it goes into GF(p^k) when it has p elements,
+    as printed answers of Sage 10.10 have it."""
     ZZ = _sa().ZZ
     if ZZ in (B, S):
         return S if B is ZZ else B
@@ -1046,7 +1047,9 @@ def _residue_field(B, S):
     if not _finite(o) or type(o).__name__ == "ResidueField" or o.characteristic() % k.characteristic():
         return None
     if type(o).__name__ != "IntegerModRing_":
-        raise NotImplementedError("a common ring of %s and %s is not available in sagebrush yet" % (B, S))
+        # (a field with p elements goes into every field of characteristic p, in one way; the maps of a larger
+        # one into GF(q) are several, and Sage takes none)
+        return o if k.order() == k.characteristic() else None
     # (a residue field with p elements and GF(p) go into one another: the left operand's; Z/p goes into it)
     return B if getattr(k, "_is_gf", False) and o._is_gf else k
 

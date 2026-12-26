@@ -44,6 +44,11 @@
   "owner": "series rings",
   "reason": "a series beside elements of a kind of ring that this module doesn't know (an unsupported feature, not a cap)"
  },
+ "lib/_sage_common_ring.py :: operate :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "== of two fractions without a map into the common ring is decided by cross products; otherwise the refusal goes on"
+ },
  "lib/_sage_common_ring.py :: operate :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r' (%s)\" % (op, R1, R2, e)) from None #0": {
   "class": "none",
   "owner": "series rings",
