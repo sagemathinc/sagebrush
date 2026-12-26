@@ -1,4 +1,8 @@
 {
+ "lib/_sage_matrix_more.py :: _bracket :: raise NotImplementedError(\"Cannot bound this LLL parameter exactly. Use a real algebraic value.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_matrix_more.py :: _kwd_dims :: raise NotImplementedError(\"matrix(..., nrows=, ncols=) with these entries is not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -13,6 +17,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "an LLL parameter that is neither rational nor algebraic (pi/4) can't be compared exactly, so it is refused; not a cap"
+ },
+ "lib/_sage_matrix_more.py :: _parameters.sign :: raise NotImplementedError(\"Cannot certify this LLL bound. Use real algebraic parameters.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_matrix_more.py :: _sr_entry :: exact form for here is NotImplementedError.\"\"\" #0": {
   "class": "none",

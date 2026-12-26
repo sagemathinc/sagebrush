@@ -19,9 +19,13 @@ export function copyAddress(t: string) {
   void navigator.clipboard.writeText(t).then(() => toast(`Copied ${t}`, 2000), () => toast("Couldn't copy"));
 }
 
+const heads = new WeakMap<Element, () => void>();
+/** The heads on the page whose place may be called something else now, named again. */
+export const nameHeads = () => { for (const h of document.querySelectorAll(".place-head")) heads.get(h)?.(); };
 /** A file's head, as the prototype's: its name, "· place · folder", the ✎ Edit / View toggle (hidden until a view
- *  offers it), how it is (`status`), its own buttons, Copy address (its canonical address) and Reload (where given). */
-export function placeHead(o: { name: string; place: string; path: string; address: string | null; extra?: string; reload?: () => void }) {
+ *  offers it), how it is (`status`), its own buttons, Copy address (its canonical address) and Reload (where given).
+ *  `place`: what its place is called; a function where that may change (nameHeads). */
+export function placeHead(o: { name: string; place: string | (() => string); path: string; address: string | null; extra?: string; reload?: () => void }) {
   const head = el("div", "file-path place-head");
   const status = el("span", "saved");
   const toggle = Object.assign(el("button", "mode-toggle"), { type: "button", hidden: true }) as HTMLButtonElement;
@@ -33,11 +37,13 @@ export function placeHead(o: { name: string; place: string; path: string; addres
   reloadB.hidden = !o.reload;
   if (o.reload) reloadB.onclick = o.reload;
   const name = el("b", "place-name", o.name), where = el("span", "place-where");
-  const named = () => { where.textContent = ` · ${o.place} · ${folderOf(o.path)}${o.extra ? ` · ${o.extra}` : ""} `; };
+  const named = () => { where.textContent = ` · ${typeof o.place === "string" ? o.place : o.place()} · ${folderOf(o.path)}${o.extra ? ` · ${o.extra}` : ""} `; };
   named();
   /** its file has another name now */
   const moved = (path: string, address: string | null) => { o.path = path; o.address = address; name.textContent = path.split("/").pop() || path; named(); copyB.title = address ?? ""; copyB.hidden = !address; };
   head.append(name, where, toggle, " ", status, " ", copyB, " ", reloadB);
+  // (named again, where its place's name may have changed)
+  if (typeof o.place === "function") heads.set(head, named);
   return { head, moved, status, toggle, copyB, reloadB, say: (t: string) => { status.textContent = t; } };
 }
 /** A place's file's address, as shown and copied (null: the place has none). */

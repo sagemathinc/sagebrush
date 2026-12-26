@@ -1,0 +1,32 @@
+{
+ "engine/algo-kmeans-check/tests/refuses.rs :: accepts_and_refuses_fits :: no(Outcome { why: Why::Limit, ..good.clone() }, \"reason\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/tests/refuses.rs :: not_finite :: let (init, one) = ([0.1, 0.3], Rules { max_iter: 1, ..rules() }); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/tests/refuses.rs :: rules :: Rules { max_iter: 300, tol: 0.0, center: false, stop_on_equal_labels: false } #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/tests/refuses.rs :: subnormal_means :: let good = Outcome { labels: vec![0, 0, 1], inertia: 0.0, centers: vec![0.0, t(2)], iterations: 1, why: Why::Limit }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/tests/refuses.rs :: subnormal_means :: let one = Rules { max_iter: 1, ..rules() }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/tests/refuses.rs :: ties_weights_and_other_rules :: let one = Rules { max_iter: 1, ..rules() }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

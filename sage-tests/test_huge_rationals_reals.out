@@ -1,0 +1,39 @@
+RR*big 3.02953134610758e631305 Real Field with 53 bits of precision
+big*RR 3.02953134610758e631305 Real Field with 53 bits of precision
+RR*tiny 4.40112077086258e-631306 Real Field with 53 bits of precision
+RR+big 1.51476567305379e631305 Real Field with 53 bits of precision
+big+RR 1.51476567305379e631305 Real Field with 53 bits of precision
+RR+tiny 2.00000000000000 Real Field with 53 bits of precision
+RR/big 1.32033623125877e-631305 Real Field with 53 bits of precision
+big/RR 7.57382836526894e631304 Real Field with 53 bits of precision
+RR/tiny 9.08859403832273e631305 Real Field with 53 bits of precision
+RR^big +infinity Real Field with 53 bits of precision
+big^RR 2.29451504426210e1262610 Real Field with 53 bits of precision
+RR^tiny 1.00000000000000 Real Field with 53 bits of precision
+R100*big 3.0295313461075775399974397272e631305 Real Field with 100 bits of precision
+big*R100 3.0295313461075775399974397272e631305 Real Field with 100 bits of precision
+R100*tiny 4.4011207708625806664857995158e-631306 Real Field with 100 bits of precision
+R100+big 1.5147656730537887699987198636e631305 Real Field with 100 bits of precision
+big+R100 1.5147656730537887699987198636e631305 Real Field with 100 bits of precision
+R100+tiny 2.0000000000000000000000000000 Real Field with 100 bits of precision
+R100/big 1.3203362312587741999457398547e-631305 Real Field with 100 bits of precision
+big/R100 7.5738283652689438499935993180e631304 Real Field with 100 bits of precision
+R100/tiny 9.0885940383227326199923191816e631305 Real Field with 100 bits of precision
+R100^big +infinity Real Field with 100 bits of precision
+big^R100 2.2945150442620976937767994384e1262610 Real Field with 100 bits of precision
+R100^tiny 1.0000000000000000000000000000 Real Field with 100 bits of precision
+RDF*big +infinity Real Double Field
+big*RDF +infinity Real Double Field
+RDF*tiny 0.0 Real Double Field
+RDF+big +infinity Real Double Field
+big+RDF +infinity Real Double Field
+RDF+tiny 2.0 Real Double Field
+RDF/big 0.0 Real Double Field
+big/RDF +infinity Real Double Field
+RDF/tiny +infinity Real Double Field
+RDF^big +infinity Real Double Field
+big^RDF +infinity Real Double Field
+RDF^tiny 1.0 Real Double Field
+RR() 1.51476567305379e631305 Real Field with 53 bits of precision
+R100() 2.2005603854312903332428997579e-631306 Real Field with 100 bits of precision
+RDF() 0.0 Real Double Field

@@ -1,0 +1,27 @@
+{
+ "engine/algo-kmeans/tests/properties.rs ::  :: const EXACT: Options = Options { algorithm: Algorithm::Lloyd, max_iter: 300, tol: 0.0, center_columns: false, stop_on_equal_labels: false }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/properties.rs :: inertia_goes_down :: let f = run(&x, n, d, None, &init, k, &Options { max_iter: t, ..EXACT }); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/properties.rs :: magnitudes :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/properties.rs :: many_equally_far :: let f = kmeans(&dense(&x, 9000, 1), None, &[2.0, 50.0, 60.0, 70.0], 4, &Options { max_iter: 1, ..EXACT }, &mut { GO }).unwrap(); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/properties.rs :: tolerance_far_from_zero :: let stops = |x: &[f64], init: &[f64], tol: f64| [false, true].map(|center_columns| run(x, x.len(), 1, None, init, 2, &Options { tol, max_iter: 1, center_columns, ..EXACT }).stop == Stop::Tolerance); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}
