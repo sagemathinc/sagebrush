@@ -29,7 +29,7 @@ and runs on a runtime library with MATLAB's semantics:
     call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
   - **lib/_matlab_data.py** (lazy, its own chunk matlab-data: stubs in lib/_matlab.py
     import it on the first call): data analysis and signals (filter, conv2,
-    gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
+    xcorr, gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
     `'fill'` supplies the nonexisting elements, which take part in each
     window's statistic, count and variance, as movmean's page says (with
@@ -306,7 +306,16 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     - `./` and `.^` when the numerator or base is;
     - `*` for sparse times sparse or a scalar;
     - comparisons always;
-    - most elementwise functions, reductions and shape functions.
+    - most elementwise functions, reductions and shape functions, and
+      `diff`, `sortrows`, `mode`, `trapz`, `cumtrapz`, `bounds`, `cross`:
+      by the matrix they compute on. A sparse size, dimension, order or
+      spacing alone gives a full result;
+    - `hypot` when both operands are sparse, and `bsxfun(f, S, T)` what `f`
+      gives for them.
+  - `erf`, `erfc`, `erfcx`, `erfinv` and `erfcinv` refuse a sparse argument,
+    as their pages say ("x cannot be sparse").
+  - Assignment, deletion and concatenation follow the full matrix's rules
+    for sizes and classes.
 - **Other classes:** `Char` stores its character codes the same way.
   - **A deliberate difference:** a character outside the 16-bit range (an
     emoji, U+1F600) is one character: it counts once in `length`, `size` and

@@ -811,3 +811,6 @@ def readmatrix_(filename, *args):
                 M[i, j] = x
     # (an integer type has no NaN: those fields are 0, as converting NaN to an integer gives)
     return _out(M if otype in ("double", "single") else np.where(np.isnan(M), 0, M), otype)
+
+
+_m._lazy_loaded(__name__)
