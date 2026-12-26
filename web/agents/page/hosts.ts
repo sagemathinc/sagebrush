@@ -7,6 +7,7 @@
 //   this module runs, before anything else can read or report the URL.
 // - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
 //   terminal or panel, never from a message.
+import { browserName } from "../../workspace/browser-name";
 import { signInUrl } from "../../share-client/upload";
 import { knowOwner } from "../../workspace/account";
 import { askNote } from "../../workspace/hostlink/loopback";
@@ -340,14 +341,6 @@ function refused(message: string) {
   d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><p class="muted small">${esc(WARNING)}</p><div class="row"><button type="button" class="sb-close">Close</button></div>`;
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
   d.showModal();
-}
-
-/** A name the host lists this browser by (the person can tell their browsers apart in the host's device list). */
-function browserName(): string {
-  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
-  const os = /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${b} on ${os}` : b;
 }
 
 /** Whether this page offers a way to its hosts, and to add one (below): where the site has their installer (host-install.ts

@@ -7,14 +7,18 @@
 // newest entry.  Every
 // case runs twice: on the origin where notebooks' contents sync, and on one where only the list of them does.
 // What each condition does alone is test-sync-kept.mjs's.
+// And, there where contents sync, a notebook that an earlier build synced in the clear (its page here is this build's parts
+// put together without keys, /__earlier/): the built page sends it again encrypted, as a new document
+// (doc-sync.ts docOf; every other case of that is test-notebook-new-doc.mjs's).
 //   bun web/build.ts, then CHROME=chromium bun web/workspace/test-sync-first-visit.mjs [ONLY="untouched|run"]
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReferenceServer, SESSION_COOKIE } from "../sync-protocol/reference-server.ts";
 import { chainRoutes, turnOn } from "./ref-chain.mjs";
+import { docOf } from "./doc-sync.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.SITE ?? join(here, "..", "dist");
@@ -48,6 +52,45 @@ const ssl = spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes
 if (ssl.status !== 0) { console.log("FAIL openssl: " + ssl.stderr.slice(0, 300)); await cleanup(1); }
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 
+// ---- an earlier build's page, over the same data: its sync client and its notebooks' have no keys
+const src = join(tmp, "earlier"), from = (f) => J(join(here, f));
+mkdirSync(src);
+writeFileSync(join(src, "earlier.js"), `import * as W from ${from("index.ts")}; import { DocSync } from ${from("doc-sync.ts")}; import * as N from ${from("../notebook/journal.js")}; import * as H from ${from("../notebook/history.js")};
+W.SYNC_E2E_HOOK.client = (w, opts) => new W.SyncClient(w, { onIndex: W.confirmedIndex(w), ...opts });
+const E = (window.earlier = {}), stores = new Map();
+E.on = async () => {
+  const w = (E.w = await W.Workspace.open());
+  (E.o = W.SyncOwner.of(w)).start();
+  W.syncSection(w, document.body, { say() {}, fail() {}, usage: () => w.usage(), confirm: () => true, prompt: () => null });
+  return true;
+};
+// (sync is on: notebook ref's contents too)
+E.open = async (ref) => {
+  const w = E.w;
+  for (const k of ["notebooks", "boards"]) W.registerJournalWriter(k);
+  await w.activateJournal();
+  N.DOC_SYNC.on = true;
+  const { JournalStore } = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
+  const st = new JournalStore(w.main, await W.openHistoryDb(), ref, null, H);
+  await st.load();
+  stores.set(ref, st);
+  E.ds = new DocSync({ retryMs: 200 });
+  E.o.setDocs(E.ds);
+  E.ds.kick(ref);
+  return true;
+};
+E.edit = async (ref, code) => {
+  const rec = await new Promise((ok) => { const r = E.w.main.transaction("notebooks").objectStore("notebooks").get(ref); r.onsuccess = () => ok(r.result); });
+  const out = await stores.get(ref).save({ name: rec.name, mode: rec.mode, id: ref, cells: [{ id: rec.cells[0].id, code }], baseRev: rec.rev });
+  E.ds.kick(ref);
+  await E.ds.idle();
+  return typeof out === "string" ? out : !!out?.saved;
+};
+// (this build's marker taken back to the one that build wrote)
+E.leave = () => new Promise((ok) => { const tx = E.w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(W.PROTO_UNSEALED, W.PROTO_KEY); tx.oncomplete = () => ok(true); });`);
+const built = await Bun.build({ entrypoints: [join(src, "earlier.js")], outdir: join(src, "out"), target: "browser", format: "esm" });
+if (!built.success) { console.log("FAIL the earlier page's bundle: " + built.logs.join("\n").slice(0, 500)); await cleanup(1); }
+
 // ---- the server, and the front (a session's account socket refused while it is in `refused`)
 const ref = new ReferenceServer(), chain = chainRoutes(ref);
 const refused = new Set(), sockets = new Set(), accountOf = new Map();
@@ -74,6 +117,8 @@ front = Bun.serve({
     }
     if (p.startsWith("/api/") || p.startsWith("/auth/")) return Response.json({ error: "not here" }, { status: 404 });
     if (p === "/sw.js") return new Response("not here", { status: 404 });
+    if (p === "/__earlier/") return new Response(`<!doctype html><meta charset="utf-8"><body><script type="module" src="/__earlier/earlier.js"></script>`, { headers: { "content-type": "text/html" } });
+    if (p === "/__earlier/earlier.js") return new Response(Bun.file(join(src, "out", "earlier.js")), { headers: { "content-type": "text/javascript" } });
     let f = normalize(join(DIST, decodeURIComponent(p)));
     if (!f.startsWith(DIST)) return new Response("no", { status: 403 });
     if (p.endsWith("/")) f = join(f, "index.html");
@@ -117,6 +162,7 @@ class Browser {
     const target = await (await fetch(`http://127.0.0.1:${this.port}/json/new?about:blank`, { method: "PUT" })).json();
     const t = new Browser(this.name + "'s other tab", this.origin.slice(8));
     await t.attach(target.webSocketDebuggerUrl);
+    t.accounts = this.accounts;
     return t;
   }
   async attach(url) {
@@ -134,6 +180,9 @@ class Browser {
   async stop() {
     this.gone = true;
     try { this.ws?.close(); } catch {}
+    // (what was still asked of it gets no answer now: said at once, not after send()'s 30 s)
+    for (const answer of this.waiting?.values() ?? []) answer({ error: "the browser is closed" });
+    this.waiting?.clear();
     if (this.proc && this.proc.exitCode === null) {
       this.proc.kill("SIGTERM");
       await Promise.race([new Promise((r) => this.proc.once("exit", r)), sleep(5000)]);
@@ -164,17 +213,25 @@ const is = async (b, want) => { let now; const ok = await until(async () => { no
 const paths = async (b) => (await listed(b)).map(([p]) => p).sort();
 /** What the account holds: its notebooks by path (the confirmed list of a browser that has read all of the server's log,
  * null with none), and how many notebooks' contents. */
+// (never making the database, in a browser whose first visit is only now making it)
 const LIST = `new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result, tx = db.transaction(["meta", "syncIndex"]), meta = tx.objectStore("meta"); let cur, at, rows; meta.get("sync:current").onsuccess = (e) => { cur = e.target.result; if (!cur || cur.off) return; meta.get("sync:" + cur.ns + ":cursor").onsuccess = (e) => { at = e.target.result ?? 0; }; meta.get("sync:" + cur.ns + ":indexGen").onsuccess = (e) => { const ns = cur.ns + "#" + (e.target.result ?? 0); tx.objectStore("syncIndex").getAll().onsuccess = (e) => { rows = e.target.result.filter((x) => x.ns === ns && !x.gone && x.kind === "notebook").map((x) => x.path).sort(); }; }; }; tx.oncomplete = () => { db.close(); ok(rows ? { account: cur.ns.split(":")[0], at, rows } : null); }; }; })`;
 const held = async (account) => {
-  const s = ref.accounts.get(account), head = s?.ops.at(-1)?.seq ?? 0, docs = s?.docs.size ?? 0;
-  if (!head) return { notebooks: [], docs };
-  for (const b of browsers) {
-    const l = b.gone ? null : await b.ev(LIST).catch(() => null);
-    if (l?.account === s.hash && l.at === head) return { notebooks: l.rows, docs };
+  const s = ref.accounts.get(account), head = () => s?.ops.at(-1)?.seq ?? 0, docs = () => s?.docs.size ?? 0, silent = new Set();
+  // (asked of the browsers signed in to this account, all at once; one that says nothing for 5 s is named, not waited for)
+  const ask = async (b) => {
+    let said = false;
+    const l = await Promise.race([b.ev(LIST).catch(() => null).finally(() => { said = true; }), sleep(5000).then(() => { if (!said) silent.add(b.name); return null; })]);
+    if (l?.account !== s.hash || l.at !== head()) throw new Error("not this one");
+    return l.rows;
+  };
+  // (a change may have come this moment, which no browser has read yet: asked again, for 10 s; null only after that)
+  for (const t = Date.now(); head() && Date.now() - t < 10_000; await sleep(100)) {
+    const rows = await Promise.any(browsers.filter((b) => !b.gone && b.accounts?.has(account)).map(ask)).catch(() => null);
+    if (rows) return { notebooks: rows, docs: docs() };
   }
-  return { notebooks: null, docs };
+  return head() ? { notebooks: null, docs: docs(), silent: [...silent] } : { notebooks: [], docs: docs() };
 };
-const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(150)) if (await f()) return true; return false; };
+const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(150)) if (await f()) return true; console.log(`     (a wait of ${ms / 1000} s ended without it)`); return false; };
 
 let seq = 0;
 /** One case, on an account of its own; `k.browser()`: a new browser, signed in, its first visit made; `k.on(b)`: sync
@@ -188,6 +245,7 @@ async function scenario(name, contents, run) {
       const r = await b.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account_id: ${J(to)} }) }).then((r) => r.status)`);
       b.session = (await b.send("Network.getCookies", { urls: [b.origin + "/"] })).cookies?.find((c) => c.name === SESSION_COOKIE)?.value;
       accountOf.set(b.session, to);
+      (b.accounts ??= new Set()).add(to);
       return r === 204 && !!b.session;
     },
     async browser(id, mode = "python") {
@@ -379,8 +437,10 @@ const CASES = {
     const own = (await which(A))[WELCOME][0];
     // (File, Import of a file of its name: a notebook of its own, as ever)
     await A.ev(`(() => { const t = new DataTransfer(); t.items.add(new File([JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", language: "python" } }, cells: [{ id: "i1", cell_type: "code", source: "imported = 1", metadata: {}, outputs: [], execution_count: null }] })], "Welcome.ipynb")); const i = document.querySelector("#importinput"); i.files = t.files; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    k.say(await until(async () => (await held(k.account)).notebooks?.length === 1), `a Welcome.ipynb imported: it is in the account, alone (${J(await held(k.account))})`);
-    const now = await which(A), theirs = (await held(k.account)).notebooks[0];
+    // (the list that was seen is kept: read once more, there may be none, while the browser reads one more change)
+    let there;
+    k.say(await until(async () => (there = (await held(k.account)).notebooks)?.length === 1), `a Welcome.ipynb imported: it is in the account, alone (${J(there)})`);
+    const now = await which(A), theirs = there?.[0];
     k.say(Object.values(now).some(([r]) => r === own) && now[theirs] && now[theirs][0] !== own && Object.keys(now).length === 2, `the unchanged one still here, and not the one uploaded (${J(now)}, ${theirs})`);
     // (written over through the workspace, as an agent or a script does)
     const at = Object.keys(now).find((p) => now[p][0] === own);
@@ -413,6 +473,58 @@ const CASES = {
     await sleep(2500);
     await k.holds([SECOND, WELCOME], "restored after sync: both still in the account");
     k.say((await which(B))[SECOND]?.[0] === own, "and it is the same notebook here");
+  },
+  "synced in the clear before": async (k, contents) => {
+    if (!contents) return;
+    const OLD = "/Old.ipynb", A = await k.browser("A");
+    await A.ev(`window.sagebrush.workspace.create(${J(OLD)}, { content: { mode: "python", cells: [{ id: "c1", code: "one = 1" }] } }).then(() => 1)`);
+    const X = (await which(A))[OLD][0], docs = () => ref.accounts.get(k.account)?.docs, head = (id) => docs()?.get(id)?.head ?? 0, W = docOf(X);
+    // (the page left first, its last save made)
+    await sleep(1500);
+    await A.send("Page.navigate", { url: A.origin + "/__earlier/" });
+    k.say(await A.until(`!!window.earlier && earlier.on()`, 20_000), "(an earlier build's page)");
+    await A.until(click("button", "Turn on sync…"), 20_000);
+    const on = await A.until(`earlier.o.view().s.state === "synced"`, 30_000);
+    await A.ev(`earlier.open(${J(X)})`);
+    await until(() => head(X) >= 1);
+    const saved = [await A.ev(`earlier.edit(${J(X)}, "two = 2")`), await A.ev(`earlier.edit(${J(X)}, "three = 3")`)];
+    const clear = await until(() => head(X) >= 3);
+    const text = JSON.stringify((docs()?.get(X)?.batches ?? []).map((b) => new TextDecoder().decode(b.body)));
+    k.say(on && clear && J(saved) === "[true,true]" && text.includes("one = 1") && !docs().has(W), `(it synced the notebook in the clear: ${J({ on, saved, head: head(X) })})`);
+    const h = head(X);
+    await A.ev(`earlier.leave()`);
+    await A.go();
+    await k.on(A);
+    const went = await until(() => head(W) > 0, 30_000);
+    const line = `(document.querySelector("#wssidebar .fsync")?.textContent ?? "")`;
+    k.say(went && (await A.until(synced, 30_000)) && !/can't sync/.test(await A.ev(line)) && head(X) === h && J([...docs().keys()].sort()) === J([X, W].sort()), `turned on in this build's page: it went as a new document, the old one as it was, and it says Synced (${J({ line: await A.ev(line), W: head(W), docs: [...(docs()?.keys() ?? [])] })})`);
+    k.say(!JSON.stringify((docs()?.get(W)?.batches ?? []).map((b) => new TextDecoder().decode(b.body))).includes("one = 1"), "encrypted");
+    const open = async (b, text) => { await b.until(row(OLD), 20_000); await b.ev(`[...document.querySelectorAll("#wssidebar .frow[data-sel]")].find((r) => r.dataset.path === ${J(OLD)})?.click()`); return b.until(cell(text), 30_000); };
+    k.say(await open(A, "three = 3"), "it opens there with its text");
+    const B = await k.browser("B");
+    await k.on(B);
+    k.say(await open(B, "three = 3"), `and in another browser (${J(await listed(B))})`);
+    k.say((await type(B, 0, "four = 4")) && (await A.until(cell("four = 4"), 30_000)), "whose edit comes back to the first");
+    // (deleted for good, which an encrypted account's server isn't told, while the other browser is away with an edit of its own)
+    refused.add(B.session);
+    for (const ws of sockets) if (ws.data.session === B.session) ws.close(1001, "away (a test)");
+    await type(B, 0, "away = 5");
+    await sleep(2500);
+    for (const b of [A, B]) { await b.ev(`[...document.querySelectorAll("#wssidebar .frow[data-sel]")].find((r) => r.dataset.path === ${J(WELCOME)})?.click()`); await b.until(`!${cell("four = 4")} && !${cell("away = 5")}`, 20_000); }
+    const ops = () => ref.accounts.get(k.account).ops.length, was = ops();
+    await A.ev(`window.sagebrush.workspace.remove(${J(OLD)}).then(() => 1)`);
+    await A.ev(`document.querySelector("#wssidebar .fh button[aria-label=More]").click()`);
+    await A.until(click(".sbfmenu button", "Trash"), 5000);
+    k.say(await A.until(click("button", "Empty Trash…"), 10_000), "(Trash emptied)");
+    k.say((await until(() => ops() >= was + 2)) && (await k.settled(A)), "deleted for good in the first");
+    refused.delete(B.session);
+    await A.go(); await B.go();
+    await B.until(`!${row(OLD)}`, 30_000);
+    await sleep(4000);
+    const kept = (b) => b.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => { const db = r.result, g = db.transaction("history").objectStore("history").count(IDBKeyRange.bound([${J(X)}, ""], [${J(X + ":s\uffff")}, ""])); g.onsuccess = () => { db.close(); ok(g.result); }; }; })`);
+    const at = async (b) => ({ listed: await paths(b), versions: await kept(b), line: await b.ev(line) });
+    const [a, bb] = [await at(A), await at(B)];
+    k.say([a, bb].every((x) => J(x.listed) === J([WELCOME]) && x.versions === 0 && /^Synced/.test(x.line) && !/can't sync/.test(x.line)), `and back, the other browser doesn't bring it back, in either (${J([a, bb])})`);
   },
 };
 const jobs = [];

@@ -112,7 +112,7 @@ double roots [1, 1]
 zero roots [2, 1, 1]
 distinct doubles 2
 lift residues [v + 4]
-radical generators [v^2 - u, u*v - 1]
+radical generators [v^2 - u, u*v - 1, u^2 - v]
 sequence gap 0
 integer gap 0
 centered [a + 3, -a, a, a - 1, -3]
@@ -188,7 +188,7 @@ subfield lift u - 1
 extension lift TypeError Could not find a mapping of the passed element to this ring.
 foreign list ValueError Rings do not match up.
 constant parent Rational Field
-middle generator [u^2 - v, u*v^3 - u]
+middle generator [u^2 - v, v^4 - v, u*v^3 - u]
 imaginary point (1, True, True)
 named extension u*c - 1
 prime representation (u - 1, 0)

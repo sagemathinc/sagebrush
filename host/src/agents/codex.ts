@@ -15,7 +15,7 @@ import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts"
 import { heldFolder } from "./folder.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, endOf, steerReads, tailOf, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
@@ -318,6 +318,7 @@ export class CodexDriver {
    *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has
    *  nothing of what the conversation was given before). */
   turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string, handing?: (text: string) => string): Turn {
+    emit = thoughtsApart(emit);
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
@@ -394,6 +395,9 @@ export class CodexDriver {
       }
     };
     const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
+    // (Codex keeps the sign-in it has in memory, also when it's refused and the person has signed in with another account
+    //  since: its process ends with this turn, and the next one reads the sign-in there is)
+    const refused = () => { if (this.procs.get(chat) === mine) this.drop(chat); };
     const hooks: Hooks = {
       end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by),
       onNote(m) {
@@ -438,8 +442,10 @@ export class CodexDriver {
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
           lastError = String(pr.error.message);
           if (isLimitError(pr.error)) st.limited = true;
+          if (pr.error.codexErrorInfo === "unauthorized") refused();
         } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
           ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
+          if (pr.turn.error?.codexErrorInfo === "unauthorized") refused();
           settle();
         }
       },
