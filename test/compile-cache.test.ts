@@ -143,3 +143,69 @@ test("the embedded library: a damaged or cut cache entry is made again from the 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The library's modules share the compiled function of equal attribute and call sites (src/runtime/object.ts siteGet,
+// `library`); each site keeps a cache of its own, and an error at one is told at its own line.
+test("the embedded library: sites of one name keep their own caches, and an error in one names its own line", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sagebrush-cache-"));
+  try {
+    const { run } = embeddedRunner(dir);
+    const source = `class A:
+    x = 1
+    def m(self, a): return ('A', a)
+class B:
+    def __init__(self): self.x = 2
+    def m(self, a): return ('B', a, self.x)
+class C:
+    __slots__ = ()
+class D:
+    def m(self, a): raise KeyError(a)
+def get1(o): return o.x
+def get2(o): return o.x
+def call1(o):
+    return o.m(5)
+def call2(o):
+
+    return o.m(5)
+def set1(o):
+    o.x = 7; return o.x
+def set2(o):
+
+
+    o.x = 8; return o.x
+def two(o): return (o.x,
+                    o.nope)
+`;
+    const program = `
+import re, sys, traceback, inspect
+import {M} as p
+a, b, c, d = p.A(), p.B(), p.C(), p.D()
+for r in range(3):
+    print([p.get1(a), p.get2(b), p.get1(b), p.get2(a), p.call1(a), p.call2(b), p.call1(b), p.call2(a), p.set1(a), p.set2(b)])
+    del a.x
+    b.x = 2
+for f, o in [(p.get1, c), (p.get2, c), (p.call1, c), (p.call2, c), (p.call1, d), (p.call2, d), (p.set1, c), (p.set2, c), (p.two, a), (p.get2, None), (p.call2, 3)]:
+    for r in range(2):
+        try: f(o)
+        except Exception as e:
+            print(type(e).__name__, e, [(n, int(l), t) for l, n, t in re.findall(r'line (\\d+), in (\\w+)\\n +(.*)', traceback.format_exc())][-2:])
+print(inspect.signature(p.call1), p.get1.__name__, p.get1.__code__.co_name, p.B.m.__qualname__)
+`;
+    const files = { "_probe_sites.py": source };
+    const library = run(files, program.replace("{M}", "_probe_sites"));
+    assert.equal(library.stderr, "");
+    const lines = library.stdout.trim().split("\n");
+    assert.equal(lines.length, 3 + 22 + 1, library.stdout);
+    for (const l of lines.slice(0, 3)) assert.equal(l, "[1, 2, 2, 1, ('A', 5), ('B', 5, 2), ('B', 5, 2), ('A', 5), 7, 8]");
+    for (const [i, at] of [[0, "('get1', 11, "], [1, "('get2', 12, "], [2, "('call1', 14, "], [3, "('call2', 17, "], [4, "('call1', 14, "], [5, "('call2', 17, "], [6, "('set1', 19, "], [7, "('set2', 23, "], [8, "('two', 24, "], [9, "('get2', 12, "], [10, "('call2', 17, "]] as [number, string][])
+      for (const l of lines.slice(3 + 2 * i, 5 + 2 * i)) assert.ok(l.includes(at), `${at}: ${l}`);
+    assert.match(lines[3 + 8], /^KeyError 5 .*\('m', 10, /, "and the called method's line below it");
+    // (the same module as a person's file, whose sites are compiled one by one, and a later start: the same in every line)
+    assert.equal(run(files, program.replace("{M}", "_probe_sites")).stdout, library.stdout);
+    writeFileSync(join(dir, "own_sites.py"), source);
+    const own = run(files, `import sys; sys.path.insert(0, ${JSON.stringify(dir)})\n` + program.replace("{M}", "own_sites"));
+    assert.equal(own.stdout, library.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
