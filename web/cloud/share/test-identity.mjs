@@ -950,7 +950,7 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
 }
 
 // ---- 12. the second test review's cases: refresh answers without a usable token or with an unverifiable one, a lost
-// exchange connection, a remote page during an outage, a short refresh-token key, a malformed session id
+// exchange connection, a short refresh-token key, a malformed session id
 {
   const sess = (sid) => db.prepare("SELECT * FROM sessions WHERE provider_sid = ?1").bind(sid).first();
   const counts = async () => (await fetchSite(mf, "/__outbox")).json();
@@ -985,17 +985,6 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     const u0 = (await counts()).unknown;
     const s = await signIn("user_01DROP", "session_01DR", { drop: true });
     ok(s.cb.status === 503 && !s.session && (await counts()).unknown === u0 + 1, `Y3 the exchange answered nothing within its deadline: 503, its slot kept as sid-unknown (${s.cb.status})`);
-  }
-
-  // a remote page past the grace with WorkOS down: 503 "can't be checked", not a sign-in prompt
-  {
-    const s = await signIn("user_01REMOTE", "session_01RM");
-    await db.prepare("UPDATE sessions SET validated = ?2, expires = ?2 + 3600, refresh_failed = NULL WHERE provider_sid = ?1").bind("session_01RM", nowS() - 24 * 3600 - 10).run();
-    fake.refreshDown = true;
-    const r = await fetchSite(mf, "/remote/activate", { headers: { cookie: s.session } });
-    const text = await r.text();
-    fake.refreshDown = false;
-    ok(r.status === 503 && /be checked right now/.test(text) && !/Sign in to approve/.test(text), `Y4 a remote page past the grace with WorkOS down: 503, can't be checked, no sign-in prompt (${r.status})`);
   }
 
   // a refresh WorkOS answered, rotating the token, whose access token can't be verified (WorkOS's keys unreachable):

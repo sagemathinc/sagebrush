@@ -106,7 +106,7 @@ const WAYS_HELP = [
   ["In your browser", "Nothing to install: the agent runs inside this tab, sandboxed from your computer. It starts by itself the first time (about half a minute; you sign in once), then in seconds. It works on your Sagebrush files."],
   ["On your computer", "You install Claude Code or Codex and run Sagebrush's agent in a terminal each time you want it. It starts at once and can use your computer's files and programs, so it is less sandboxed. Harder to set up."],
 ];
-const ON_COMPUTER: Record<AgentId, string> = { claude: "/agents/connect/#chat", codex: "/remote/connect" };
+const ON_COMPUTER: Record<AgentId, string> = { claude: "/agents/connect/#chat", codex: "/agents/" };
 const PREAMBLE_MAX = 24000;
 
 /** The in-browser agents, their frame made at the first turn (or >_) that needs it. */
@@ -222,7 +222,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         const switching = !!opts.history && !!was && was !== aid;
         const carryBox = switching ? el("input", { type: "checkbox", checked: true }) : null;
         here.onclick = () => { setAgent(id, aid); if (switching) opts.carry?.(!!carryBox?.checked); close(aid); };
-        const there = el("a", { className: "lp-opt lp-link", href: ON_COMPUTER[aid] }, el("b", { textContent: `${a.short} on your computer` }), el("span", { textContent: aid === "claude" ? "Run Sagebrush's agent with Claude Code on your computer, and chat here." : "Run Sagebrush's agent with Codex on a computer you connect, and chat here." }));
+        const there = el("a", { className: "lp-opt lp-link", href: ON_COMPUTER[aid] }, el("b", { textContent: `${a.short} on your computer` }), el("span", { textContent: aid === "claude" ? "Run Sagebrush's agent with Claude Code on your computer, and chat here." : "Add your computer as a host on the Agents page, and use Codex there." }));
         const why = el("details", { className: "lp-why" }, el("summary", { textContent: "Which should I choose?" }), ...WAYS_HELP.map(([t, x]) => el("p", {}, el("b", { textContent: t + ": " }), x)));
         const back = el("button", { type: "button", textContent: "← Back" });
         back.onclick = step1;
