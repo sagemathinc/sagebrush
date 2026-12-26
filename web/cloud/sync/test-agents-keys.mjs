@@ -909,11 +909,11 @@ try {
       }
       await x.until(`asked.length > 0`, 40000).catch(async (e) => { throw new Error(`${lie}: ${J(await state())}: ${e.message}`); });
       await new Promise((r) => setTimeout(r, 4000)); // (what it might still ask for)
-      await x.until(`(${PLACE})?.text && !(${PLACE}).text.includes("opening…")`, 40000).catch(() => {}); // (a busy machine takes longer to say it)
+      await x.until(`(${PLACE})?.text && !(${PLACE}).text.includes("opening…")`, 40000).catch(async (e) => { throw new Error(`${lie}, still opening: ${J(await state())}: ${e.message}`); }); // (a busy machine takes longer to say it)
       seen[lie] = await state();
     }
     ok(theirs.keys.keys?.length > 0 && Object.values(seen).every((s) => s.bound === null && s.binding === null && s.file === "made here" && s.asked.join() === "GET /api/sync/v1/e2e/volume-key/V"), "x: named another account's volume, at once, for the one made here, or without a key: it asks for that one's key only, and this browser is made no copy of it", seen);
-    ok(/isn't sealed with your account's keys/.test(seen.here.line) && ["claim", "own"].every((l) => /couldn't sync/.test(seen[l].line)), "x: and it says so", seen);
+    ok(/isn't sealed with your account's keys/.test(seen.here.line) && ["claim", "own"].every((l) => /couldn't sync/.test(seen[l].line)) && /not syncing yet: open Sagebrush in a browser that has these files/.test(seen.bare.line), "x: and it says so", seen);
     await x.ev(`(localStorage.setItem("test-lie", "none"), true)`);
     await load(x, 7);
     await x.until(`!!localStorage.getItem("sagebrush-myfiles-bound")`, 60000).catch(() => {});
