@@ -53,6 +53,11 @@ export const boxPackage = (name, where) => (name === "tcolorbox" || name === "fr
 /** The packages a \usepackage line names that the preview neither draws nor ignores: a "package" problem each. */
 export function needsSaying(name) { return !SUPPORTED.has(name) && !HARMLESS.has(name); }
 
+/** Whether amsmath may be loaded with these: with it \nonumber takes an equation's number away, without it the number stays
+ * (pdflatex, each class named here and each package the preview knows). One not known counts as loading it. */
+export const mayLoadAms = (kind, names, opt) => kind === "pkg" ? names.some((n) => /^(amsmath|mathtools|newtxmath|(lua-)?unicode-math)$/.test(n) || needsSaying(n))
+  : !/^((ext)?(article|report|book)|letter|proc|scr(artcl|reprt|book)|memoir|IEEEtran|llncs|elsarticle|revtex4-[12]|achemso|mnras)$/.test(names) || /ams/.test(opt ?? "");
+
 /** Whether the problems need the names chunk to be made exact. */
 export function needsNames(problems) { return problems.some((p) => p.kind === "package" || p.kind === "command" || p.kind === "precommand"); }
 
