@@ -26,7 +26,7 @@ const watched = new Map<HostLink, () => void>();
 // ---- one more host for the windows: every host
 export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
-const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false };
+const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false, way: null, port: null, direct: null, left: new Set() };
 const BOARD = new Set(["post", "claim", "done", "decide"]);
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {

@@ -131,6 +131,14 @@ try {
   //  the file before the host's change)
   const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
   ok("HF-saved-said", await seen(`/^Saved/.test(${savedWord})`, 10000), "…and the page says so", await ev(savedWord));
+  // ---- the host's port learned, or another one: the page only notes it, and what's open stays
+  const FIELD = `document.querySelector('#artifacts textarea.lf-edit')`;
+  const newPort = (by) => ev(`(() => { const l = JSON.parse(localStorage.getItem("sb-hosts-v1")); for (const r of l) r.port += ${by}; localStorage.setItem("sb-hosts-v1", JSON.stringify(l)); window.dispatchEvent(new Event("sb-hosts-changed")); return true; })()`);
+  await ev(`(${FIELD}.stays = ${row("proj/")}.stays = true)`);
+  await newPort(1); await sleep(700);
+  const stays = await ev(`[${FIELD}?.stays === true, ${row("proj/")}?.stays === true, document.activeElement === ${FIELD}]`);
+  await newPort(-1); await sleep(300);
+  ok("HF-port", stays.every(Boolean), "another port of the host's own in its record: the open file's field, with its undo and the keyboard, and the tree stay as they are", stays);
   await send("Input.insertText", { text: " again" });
   writeFileSync(file, "# Notes\n\ntheirs");
   ok("HF-conflict-bar", await seen(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 10000), "a change made on the host while the person's text isn't saved: the bar asks");
