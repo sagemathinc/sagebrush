@@ -9,17 +9,18 @@ Nothing here computes a statistic.
   its joined.py gives it (helper(name)); until then, and for what no part writes, the call is NotSupported.
 """
 
+import itertools
 import math
 
 from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
-from .eval import (NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, Jump, LazyArg, NotSupported, RError, Sentence, Target,
-                   _alias_frames, _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _Literal, _LoopJump,
-                   _named, _Promise, _ReturnJump)
+from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, Jump, LazyArg, NotSupported, RError,
+                   Sentence, Target, _alias_frames, _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition,
+                   _Literal, _LoopJump, _named, _Promise, _ReturnJump)
 from .mem import reserve
-from .statjoin import QUANTILE_BYTES, as_double, has_class, sort_strings
+from .statjoin import QUANTILE_BYTES, as_double, has_class
 from .parts import FUNCTIONS, OPS, PARTS
-from .unused import spelled
+from .unused import spelled, unused_args
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
                      RVector, ShownCall, SpecialFrame, Sym, sym)
 
@@ -135,6 +136,64 @@ def _with(e, args):
     return _AliasCall(e.fn.name, args, e.alias, e.shown, e.formal) if isinstance(e, _AliasCall) else Lang(e.fn, args)
 
 
+def is_empty(v):
+    """Whether an argument was written empty, in the call or in the `...` it came through."""
+    return v is MISSING or v is EMPTY_DOT
+
+
+def match_empty(call, sig, name, options=None):
+    """args.match(), where an empty argument with a name takes no place: its formal goes to the next value without a
+    name, sample(5, size = , 3) (R 4.5.3).  That formal is then in the plan twice.  An empty one without a name keeps
+    its place."""
+    args = call.args
+    if not isinstance(sig, Closure) or not any(tag is not None and is_empty(v) for tag, v in args):
+        return match(call, sig, name, options)
+    formals = sig.formals
+    dots = DOTS in formals
+    # (the names first, with their errors; an empty argument's name counts there)
+    plan = match(call, sig if dots else Closure(*formals, DOTS), name, options)
+    held = {f for f, (tag, v) in zip(plan, args) if tag is not None and not is_empty(v)}
+    free = iter([f for f in formals[:formals.index(DOTS) if dots else None] if f not in held])
+    plan = [next(free, None) if tag is None else f for f, (tag, _) in zip(plan, args)]
+    if None in plan and not dots:
+        raise RError("unused " + unused_args([a for a, f in zip(args, plan) if f is None], options), call)
+    return plan
+
+
+class _Lacking(Callback):
+    """An empty argument that `...` took: R's error, in this call, whenever it is evaluated."""
+    __slots__ = ()
+
+    def __init__(self, call):
+        self.frame_call, self.frame_names = call, None
+
+    @property
+    def steps(self):
+        call = self.frame_call
+        err = RError("argument is missing, with no default", getattr(call, "written", call))
+        err.frames = _aliased(call, (getattr(call.fn, "name", "<Anonymous>"),)) if self.frame_names is None else ()
+        raise err
+
+
+def _emptied(args, plan, how, call):
+    """A call's arguments, each empty one as MISSING if it is a formal's or the function is given empty ones."""
+    return [((tag, MISSING if how.empty or f is not None else _Lacking(call)) if is_empty(v) else (tag, v))
+            for f, (tag, v) in zip(plan, args)]
+
+
+def _given_alone(args, how, keep):
+    """Matched arguments without the empty ones; keep: without those whose formal has a value too."""
+    return [args[j] for j in _given_places(args, how, keep)]
+
+
+def _given_places(args, how, keep):
+    """The places of _given_alone()'s arguments; args: also as (formal, argument)."""
+    args = [(name, v[1] if type(v) is tuple else v) for name, v in args]
+    held = {name for name, v in args if v is not MISSING}
+    formals = getattr(how.signature, "formals", ())
+    return [j for j, (name, v) in enumerate(args) if v is not MISSING or keep and not (name in held and name in formals)]
+
+
 def enter(sess, name, written, e, f, konts):
     """Start a call of a part's function (parts/): its own registration, joined.py, says what eval.py's sets of
     names say for base's."""
@@ -142,51 +201,71 @@ def enter(sess, name, written, e, f, konts):
     sig = how.signature
     if name in ("$", "@") and how.evaluated and len(e.args) == 2:
         e = _with(e, [e.args[0], (None, _field(e.args[1][1]))])
+    for _, v in e.args:
+        if v is MISSING or v is EMPTY_DOT:
+            some = True
+            break
+    else:
+        some = False
     try:
-        plan = [None] * len(e.args) if sig is None else match(e, sig, name)
-        if isinstance(sig, Closure) and not how.empty:
-            # (an empty argument is a missing one, R Language Definition, 4.3.3; one for `...` is refused)
-            if any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
+        plan = [None] * len(e.args) if sig is None else (match_empty if some else match)(e, sig, name, sess.options)
+        held = plan
+        if some:
+            # (an empty argument is a missing one, R Language Definition, 4.3.3: run() leaves it out, and a method, which
+            # matches the arguments anew, has it.  One for `...` is an error if it is evaluated)
+            if isinstance(sig, Closure):
+                e, held = _with(e, _emptied(e.args, plan, how, e)), [f for f, (_, v) in zip(plan, e.args) if not is_empty(v)]
+            elif how.empty:
+                e = _with(e, [(tag, MISSING if is_empty(v) else v) for tag, v in e.args])
+            elif any(v is MISSING for _, v in e.args):
                 raise NotSupported("an empty argument")
-            given = [j for j, (_, v) in enumerate(e.args) if v is not MISSING]
-            if len(given) < len(plan):
-                e = _with(e, [e.args[j] for j in given])
-                plan = [plan[j] for j in given]
-        elif not how.empty and any(v is MISSING for _, v in e.args):
-            raise NotSupported("an empty argument")
-        order = _order(sess, f, how, e, plan)
+        order = how.order and _order(sess, f, how, e, plan, None, _given_places(zip(plan, e.args), how, how.empty) if some else None)
         if sig is not None:
-            check_required(e, sig, plan)
+            check_required(e, sig, held)
     except RError as err:
+        if err.message.endswith(" is missing, with no default") and not err.frames:
+            err.frames = (name,)            # (R finds it inside the function: "Calls: h -> two")
         _as_method(e, err)
         _alias_frames(e, err)
         raise
     if not e.args:
         return sess._apply_now(f, e, [], konts)
     if not how.evaluated:
-        return sess._apply_now(f, written, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
+        return sess._apply_now(f, written, _named([(tag, _TaggedArg(v, tag)) for tag, v in e.args], plan), konts)
     if order is None:
-        order = list(range(len(e.args)))
-    elif not order:
+        order = list(range(len(e.args))) if how.order is None else _Turn(range(len(e.args)), None, len(e.args))
+    if not order:
         return sess._apply_now(f, e, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
+    # (the frame is one more thing that is open: a recursion through an argument, once it is deep, goes on without it)
+    if how.order is not None and isinstance(sig, Closure) and sess.depth * 10 < sess.options["expressions"]:
+        konts.append(order.frame(written))
+        for _, v in e.args:
+            if isinstance(v, _Lacking):
+                v.frame_call, v.frame_names = written, ()       # (that frame has the name)
     konts.append(("args", e, f, [], 1, plan, order))
     return "eval", sess._arg(e, order[0]), None
 
 
-def _order(sess, joined, how, call, plan, generic=None):
-    """What Function's `order` says of this call, None without one.  It, and what it calls later (Order.after), runs as a
-    part's function does: with the helpers, and its errors under the function's name."""
-    if how.order is None:
-        return None
+def _order(sess, joined, how, call, plan, generic=None, given=None):
+    """What Function's `order` says of this call.  It, and what it calls later (Order.after), runs as a part's function
+    does: with the helpers, and its errors under the function's name.  given: with an empty argument in the call, the
+    places of those the function is given; the order is asked for a call with these alone."""
+    whole, count = call, len(plan)
+    if given is not None:
+        plan = [plan[j] for j in given]
+        if len(call.args) == count:
+            call = _with(call, [call.args[j] for j in given])
 
     def asked(function, *args):
-        now = _began(view(sess), call, joined, generic)
+        now = _began(view(sess), whole, joined, generic)
         _RUNNING.append(now)
         try:
             return function(*args)
         except RError as err:
-            if generic is not None and err.call is call:
-                err.call, err.frames = _named_by_r(joined, generic, call)
+            if err.call is call:
+                err.call = whole
+                if generic is not None:
+                    err.call, err.frames = _named_by_r(joined, generic, whole)
             raise
         finally:
             now.ended = True
@@ -195,18 +274,59 @@ def _order(sess, joined, how, call, plan, generic=None):
     order = asked(how.order, call, plan)
     if isinstance(order, Order):
         order.asked = asked
-    return order
+    return None if order is None else _Turn(order, given, count)
+
+
+class _Turn(list):
+    """What the evaluator and _in_turn() follow: a Function's order, as places among all the call's arguments (given: those
+    it was asked for; the empty ones come after them).  frame(): the function's frame, for as long as they are evaluated."""
+
+    def __init__(self, order, given, count):
+        self.order, self.given, self.count, self.under = order, given, count, None
+        self.spread()
+
+    def spread(self):
+        self[:] = self.order if self.given is None else \
+            [self.given[j] for j in self.order] + [j for j in range(self.count) if j not in self.given]
+
+    def seen(self, i, value):
+        if isinstance(self.order, Order) and i <= len(self.order):
+            self.order.seen(i, value)
+            self.spread()
+        if i == len(self) and self.under is not None:
+            self.under.frame_call = None
+
+    def frame(self, call):
+        """An error or a warning in an argument is under this call, and its function on the line "Calls:" (R 4.5.3)."""
+        self.under = Callback(self, True, getattr(call, "written", call),
+                              _aliased(call, (getattr(call.fn, "name", "<Anonymous>"),)))
+        return "callback", self.under
+
+    def send(self, value):
+        raise StopIteration(value)
+
+    def close(self):
+        pass
 
 
 # (the calls that run now, innermost last: each a View of its session, and the call; run() makes them _Running)
 _RUNNING = []
 
 
+class _TaggedArg(LazyArg):
+    """An unevaluated argument with the name it has in the call, which may be part of its formal's, or None."""
+    __slots__ = ("tag",)
+
+    def __init__(self, expr, tag):
+        self.expr, self.tag = expr, tag
+
+
 class _Running(tuple):
     """A call in _RUNNING, with what R shows of it: joined and generic as run() has them; level, how many evaluations
-    ran when it began or went on; shown and names, once asked for, the call and its names on the line "Calls:"; ended:
-    whether the call is over, and with it the targets it made (jump_target); lost: a jump to somewhere further out that
-    was raised in it."""
+    ran when it began or went on; shown and names, once asked for, the call and its names on the line "Calls:";
+    given, its arguments in the call's order, as pairs (formal, value) and as run() got them, and their names there if
+    run() was told, or None while one of Rill's own functions works for it; ended: whether the call is over, and with it
+    the targets it made (jump_target); lost: a jump to somewhere further out that was raised in it."""
     ended, lost = False, None
 
     def passed(self, jump):
@@ -237,7 +357,7 @@ class _Running(tuple):
 
 def _began(seen, call, joined, generic):
     out = _Running((seen, call))
-    out.joined, out.generic, out.shown, out.level = joined, generic, UNFORCED, len(seen.rill.stacks)
+    out.joined, out.generic, out.shown, out.level, out.given = joined, generic, UNFORCED, len(seen.rill.stacks), None
     return out
 
 
@@ -398,7 +518,7 @@ def _in_turn(sess, call, args, generic, order):
         name, v = args[order[i]]
         out[order[i]] = name, v = name, _evaluated(sess, v.expr) if isinstance(v, LazyArg) else v
         i += 1
-        if isinstance(order, Order):
+        if isinstance(order, _Turn):
             order.seen(i, v)
     if i < len(args):
         lazy = _written(sess, call, args, generic)
@@ -406,14 +526,15 @@ def _in_turn(sess, call, args, generic, order):
     return out
 
 
-def run(joined, sess, call, args, generic=None, order=None):
+def run(joined, sess, call, args, generic=None, tags=None, empty=False, order=None):
     """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator.
-    generic: for a method, and for a replacement function in a replacement, the function that was called.
-    order: the order in which to evaluate the arguments here, of a function whose Function has one."""
+    generic: for a method, and for a replacement function in a replacement, the function that was called.  tags: the
+    arguments with their own names, where the call or the arguments don't have them.  empty: the function gets EMPTY whatever its
+    registration says; None: there is none among the arguments.  order: the order in which to evaluate the arguments
+    here, of a function whose Function has one."""
     how, function = spec(joined), found(joined)
     seen = view(sess)
-    if order is None:
-        args = _ordered(args, how.signature)
+    raw = args
     if how.expressions:
         args = [(name, _expression(v)) for name, v in args]
     elif not how.evaluated:
@@ -423,10 +544,17 @@ def run(joined, sess, call, args, generic=None, order=None):
     _RUNNING.append(now)
     try:
         if order is not None:
-            args = _ordered(_in_turn(seen.rill, call, args, generic, order), how.signature)
+            args = _in_turn(seen.rill, call, args, generic, order)
         if how.evaluated and how.order is not None:
             args = [(name, _promised(seen.rill, v) if isinstance(v, LazyArg) else v) for name, v in args]
-        elif how.evaluated:
+        now.given = args, raw, tags
+        if empty is not None:
+            for _, v in args:
+                if v is MISSING:
+                    args = _given_alone(args, how, empty or how.empty)
+                    break
+        args = _ordered(args, how.signature)
+        if how.evaluated and how.order is None:
             args = [(name, _evaluated(seen.rill, v.expr) if isinstance(v, LazyArg) else v) for name, v in args]
         result = function(seen, call, args, *extra)
         goes_on = hasattr(result, "send")
@@ -442,42 +570,80 @@ def run(joined, sess, call, args, generic=None, order=None):
     return _given(seen.rill, result)
 
 
-def _place_for_place(call, args):
-    """Whether each of these arguments is the one written at its place (none came through `...`)."""
-    return len(call.args) == len(args) and all(w is not sym(DOTS) for _, w in call.args)
-
-
 def as_called(call, args):
-    """The arguments a part's generic hands its method, which it got in the order of its formals, back in the call's."""
-    generic = FUNCTIONS.get(getattr(call.fn, "name", None))
-    sig = spec(generic).signature if generic is not None else None
-    if len(args) < 2 or not _place_for_place(call, args) or not isinstance(sig, Closure):
+    """Arguments the part's function that runs hands to a method, back in the order and with the names they have in its
+    own call: a method matches them anew (R Language Definition, 5.4).  One that isn't its own stays where it is."""
+    now = _RUNNING[-1] if _RUNNING else None
+    if getattr(now, "given", None) is None:
         return args
-    try:
-        plan = match(call, sig, generic.name)
-    except RError:
-        return args     # (a call the generic made up)
-    out = list(args)
-    for pair, (_, j) in zip(args, _ordered([(name, j) for j, name in enumerate(plan)], sig)):
-        out[j] = pair
-    return out
+    given, raw, tags = now.given
+    if tags is not None:
+        tags = [tag for tag, _ in tags]
+    else:
+        call = now[1].args
+        tags = [v.tag for _, v in raw] if raw and all(isinstance(v, _TaggedArg) for _, v in raw) else \
+            [tag for tag, _ in call] if len(call) == len(raw) else [name for name, _ in raw]
+    # (the same value under the same name; else the next of that name, a promise's value for the promise)
+    same, named = {}, {}
+    for j in range(len(given) - 1, -1, -1):
+        name, v = given[j]
+        same.setdefault((name, id(v)), []).append(j)
+        if v is not MISSING:
+            named.setdefault(name, []).append(j)
+    at, used = [], set()
+    for name, v in args:
+        held = same.get((name, id(v)))
+        at.append(held.pop() if held else None)
+    used.update(at)
+    out, last = [], -1
+    for i, (name, v) in enumerate(args):
+        j, held = at[i], named.get(name, [])
+        while j is None and held:
+            j = held.pop()
+            if j in used:
+                j = None
+        out.append(((last if j is None else j, i), (name if j is None else tags[j], v)))
+        used.add(j)
+        last = last if j is None else j
+    # (an empty argument the function wasn't given keeps its place there too)
+    out.extend(((j, 0), (tags[j], v)) for j, (_, v) in enumerate(given) if v is MISSING and j not in used)
+    return [pair for _, pair in sorted(out, key=lambda one: one[0])]
 
 
 def run_method(joined, sess, call, args):
     """A part's S3 method called with the arguments its generic's call was given, their names as that call has them:
     its value, or a Callback as run() gives it."""
     generic = getattr(call.fn, "name", None)
-    if _place_for_place(call, args):
-        args = [(name, v) for (name, _), (_, v) in zip(call.args, args)]
+    now = _RUNNING[-1] if _RUNNING else None
+    if isinstance(now, _Running) and now[0] is view(sess) and now.level == len(now[0].rill.stacks):
+        # (by a part's function itself, not the evaluator)
+        args = as_called(call, args)
+    elif len(call.args) == len(args):
+        # (an operator's operands go by their places, and so does what `[` and the like take a part of: R 4.5.3)
+        if generic in OPS:
+            args = [(None, v) for _, v in args]
+        else:
+            args = [(name, v) for (name, _), (_, v) in zip(call.args, args)]
+            if generic in _SUBSCRIPTS and args:
+                args[0] = None, args[0][1]
     elif generic in ("$", "@") and len(args) == 1 and len(call.args) == 2:
         # (x$name evaluates x alone, and its method gets the name as a string: R 4.5.3)
         args = args + [(None, _field(call.args[1][1]))]
     return run_matched(joined, sess, call, args, generic)
 
 
+_SUBSCRIPTS = frozenset("[ [[ [<- [[<-".split())
+
+
 class _Unwritten(_Literal):
     """A value whose expression isn't known: its Promise gives the value and refuses .expr."""
     __slots__ = ()
+
+
+def _each(call, args):
+    """Whether the call's arguments, as written, are these one by one: none was empty and left out."""
+    return len(call.args) == len(args) and all(w is not MISSING or v is MISSING
+                                               for (_, w), (_, v) in zip(call.args, args))
 
 
 def _written(sess, call, args, generic):
@@ -489,7 +655,7 @@ def _written(sess, call, args, generic):
     out = []
     for i, (name, v) in enumerate(args):
         if v is not MISSING and not isinstance(v, LazyArg):
-            w = call.args[i][1] if generic is not None and len(call.args) == len(args) else sym(DOTS)
+            w = call.args[i][1] if generic is not None and _each(call, args) else sym(DOTS)
             if generic in ("$", "@") and i:
                 w = _Literal(v)
             elif isinstance(w, _Literal) and i < dots:
@@ -504,28 +670,44 @@ def _written(sess, call, args, generic):
 def run_matched(joined, sess, call, args, generic=None):
     """A part's function or method for arguments as a call gives them (a replacement's, a method's), which it matches
     first: its value, or a Callback as run() gives it.  generic: the function that was called, a method's or itself."""
-    how = spec(joined)
+    how, tags, empty = spec(joined), None, None
     args = [(name, LazyArg(v.inner) if isinstance(v, Promise) else v) for name, v in args]
+    for _, v in args:
+        if v is MISSING or v is EMPTY_DOT:
+            # (a method of `[` and the like is given x[1, ]'s empty subscript, and one whose generic is given empty
+            # arguments)
+            own = FUNCTIONS.get(generic)
+            empty = own is None or generic in _SUBSCRIPTS or spec(own).empty
+            some = True
+            break
+    else:
+        some = False
     plan = [None] * len(args)
     if how.signature is not None:
         try:
-            plan = match(Lang(call.fn, args), how.signature, joined.name)
+            plan = (match_empty if some else match)(Lang(call.fn, args), how.signature, joined.name, sess.options)
         except RError as err:
             err.call = call
-            raise err if generic is None else _unmatched(joined, generic, call, args)
+            raise err if generic is None else _unmatched(sess, joined, generic, call, args)
+        held = plan
+        if some and not empty:
+            held = [f for f, (_, v) in zip(plan, args) if v is not MISSING]
+            args = [(tag, LazyArg(v) if isinstance(v, _Lacking) else v) for tag, v in _emptied(args, plan, how, call)]
         for name in getattr(how.signature, "required", ()):
-            if name not in plan:
+            if name not in held:
                 err = RError('argument "%s" is missing, with no default' % name, call)
                 if generic is not None:
                     err.call, err.frames = _named_by_r(joined, generic, call)
                 raise err
+        tags = args
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
-    order = _order(sess, joined, how, call, plan, generic)
+    order = how.order and _order(sess, joined, how, call, plan, generic,
+                                 _given_places(zip(plan, args), how, empty or how.empty) if some else None)
     if not how.evaluated:
         args, order = _written(sess, call, args, generic), None
     elif how.order is not None and order is None:
         order = range(len(args))
-    return run(joined, sess, call, args, generic, order)
+    return run(joined, sess, call, args, generic, tags, empty, order)
 
 
 # the functions whose method R 4.5.3 lists alone on the line "Calls:", without the generic: operators, and the groups
@@ -541,21 +723,21 @@ def _named_by_r(joined, generic, call):
     for tag, v in getattr(call, "written", call).args:
         # (what `...` brought is written as `...`)
         if not isinstance(v, _Promise):
-            args.append((tag, spelled(_expression(v))))
+            args.append((tag, _expression(v)))
         elif not args or args[-1][1] is not sym(DOTS):
             args.append((None, sym(DOTS)))
     alone = generic == joined.name or generic in _GROUPED or generic.endswith("<-")
-    return Lang(sym(joined.name), args), (joined.name,) if alone else _aliased(call, (generic, joined.name))
+    return Lang(sym(joined.name), spelled(args)), (joined.name,) if alone else _aliased(call, (generic, joined.name))
 
 
-def _unmatched(joined, generic, call, args):
+def _unmatched(sess, joined, generic, call, args):
     """The error of matching these arguments, which names them as R does: as the caller wrote them, and by its value
     what `...` or a function brought, and the name in x$name."""
     asked = [(tag, Lang(sym("alist"), []) if w is MISSING else
-              w if isinstance(w, (Sym, Lang)) and generic not in ("$", "@") else spelled(_expression(v)))
+              w if isinstance(w, (Sym, Lang)) and generic not in ("$", "@") else _expression(v))
              for (tag, v), (_, w) in zip(args, call.args)]
     try:
-        match(Lang(call.fn, asked), spec(joined).signature, joined.name)
+        match_empty(Lang(call.fn, asked), spec(joined).signature, joined.name, sess.options)
     except RError as err:
         err.call, frames = _named_by_r(joined, generic, call)
         err.frames = frames[:-1]
@@ -572,13 +754,14 @@ def _field(arg):
 
 # how many evaluations may stand inside one another where a part's function asks for a value outside the evaluator's loop
 # (Promise.value(), sess.apply(), a method it calls itself).  Each takes from the host's own stack, which
-# options(expressions) doesn't measure: the command line's engine held 250 to 270 of the plainest
-NESTED = 150
+# options(expressions) doesn't measure.  The command line's engine held 134 of the largest tried and 153 of the plainest
+# before it has compiled them (node --no-opt), as it may on a busy machine, and 300 to 680 after
+NESTED = 75
 
 
 def _evaluated(sess, expr, call=None):
     """The value of expr outside the evaluator's loop, under the part's functions that asked for it (_under); R's error
-    for an endless recursion past NESTED, never the host's (python3 has room for fewer)."""
+    for an endless recursion past NESTED, never the host's (python3's comes at a fixed depth)."""
     level, running, reserved = sess._eval_level, len(_RUNNING), mem._open[0]
     if level >= NESTED:
         raise RError(NESTED_TOO_DEEPLY)
@@ -605,9 +788,12 @@ def _evaluated(sess, expr, call=None):
         sess.asked.discard(level + 1)
 
 
-def settled(sess, callback, call=None):
-    """The value of a Callback outside the evaluator's loop; any other value as it is.  call: a method's."""
-    return _evaluated(sess, callback, call) if isinstance(callback, Callback) else callback
+def settled(sess, callback, call=None, own=False):
+    """The value of a Callback outside the evaluator's loop; any other value as it is.  call: a method's.  own: only
+    that of a part's generator."""
+    if isinstance(callback, Callback) and (not own or isinstance(callback.steps, _driven)):
+        return _evaluated(sess, callback, call)
+    return callback
 
 
 def _given(sess, result):
@@ -616,7 +802,7 @@ def _given(sess, result):
     result = result if shown else result.value
     sess.visible = shown and sess.visible
     if isinstance(result, RVector) and not isinstance(result.data, list) and not hasattr(result.data, "take"):
-        result.data = list(result.data)
+        result.data = _listed(result.data, result.type)
     return result
 
 
@@ -818,6 +1004,8 @@ def _expression(value):
         value = value.expr
     if isinstance(value, _Unwritten):
         raise NotSupported("the expression of this argument")
+    if isinstance(value, _Lacking):
+        raise NotSupported("an empty argument")
     return value.value if isinstance(value, _Literal) else value
 
 
@@ -873,7 +1061,7 @@ def new_env(parent=GLOBAL_ENV):
 
 def names_in(env):
     """The names in an environment, in the order they were made."""
-    return list(_bindings(env, "the names"))
+    return _listed(_bindings(env, "the names"))
 
 
 def lookup(env, name):
@@ -881,7 +1069,7 @@ def lookup(env, name):
     if name == DOTS and isinstance(env, REnv) and not isinstance(env.frame, SpecialFrame) and env.frame is not None:
         dots = env.frame.dots
         return None if dots is None else [(tag, _bound(v)) for tag, v in dots]
-    if isinstance(env, REnv) and isinstance(env.frame, SpecialFrame) and env is not EMPTY_ENV:
+    if isinstance(env, REnv) and isinstance(env.frame, SpecialFrame) and env not in (BASE_ENV, EMPTY_ENV):
         from .envs import own_binding
         return _bound(own_binding(_here()[0].rill, env, name))
     return _bound(_bindings(env, "a variable").get(name))
@@ -892,7 +1080,10 @@ binding = lookup
 
 def assign(env, name, value):
     _bindings(env, "a variable")
-    seen = _here()[0].rill
+    seen, call = _here()
+    seen = seen.rill
+    if env is EMPTY_ENV:
+        raise RError("cannot assign values in the empty environment", call)
     value = value.inner if isinstance(value, Promise) else value
     if env.frame is None and seen.scopes:
         raise NotSupported("setting a global variable inside with()")
@@ -913,7 +1104,7 @@ def unbind(env, name):
 def parent_of(env):
     """The next environment out: after the global one those of the search path, then base's, then the empty one."""
     if env is EMPTY_ENV:
-        raise NotSupported("the parent of this environment")
+        raise RError("the empty environment has no parent", _here()[1])
     if env is BASE_ENV:
         return EMPTY_ENV
     if env is GLOBAL_ENV or env.label is not None:
@@ -1036,7 +1227,7 @@ def is_function(v):
 def match_function(sess, value, env=None):
     """The function meant by a function, a name or a text, as match.fun() finds it from the call's environment."""
     seen, call = _here()
-    if env is not None and env is not _env(seen.rill.frame):
+    if env is not None and env.frame is not seen.rill.frame:
         raise NotSupported("a function looked for from another environment")
     if isinstance(value, Sym):
         value = RVector("character", [value.name])
@@ -1072,17 +1263,24 @@ def method_for(sess, generic, value):
 
 def _builtin(name, args, call=None):
     """Rill's own function `name` for these pairs, under the running call."""
-    seen, mine = _here()
+    seen, mine = now = _here()
     if name not in seen.builtins:
         raise NotSupported("%s()" % name)
-    result = seen.builtins[name](seen.rill, call or mine, args)
-    return settled(seen.rill, result)
+    given = getattr(now, "given", None)
+    if given is not None:
+        now.given = None        # (a method it calls gets these arguments, not the running function's)
+    try:
+        return settled(seen.rill, seen.builtins[name](seen.rill, call or mine, args))
+    finally:
+        if given is not None:
+            now.given = given
 
 
 # ---------------------------------------------------------------- the kind and the length of any value
 
 # what R 4.5.3's typeof() says of its functions, asked of each by name: "special" of these, "builtin" of the other
-# primitives (withdata.PRIMITIVES and these), "closure" of the rest.  Not known: those R wasn't asked about
+# primitives (withdata.PRIMITIVES and these), "closure" of the rest.  Not known: those R wasn't asked about, among
+# them every function of a package that is attached ("pkg::name")
 _SPECIAL = frozenset("""$ $<- && <- <<- = @ @<- UseMethod [ [<- [[ [[<- break call expression for function if
 log missing next on.exit quote rep repeat return round signif substitute switch while { || ~""".split())
 _BUILTIN = frozenset("""Arg Conj Mod acos acosh anyNA as.call as.environment asin asinh atan atanh attr<-
@@ -1101,7 +1299,7 @@ def _function_kind(name):
         return "special"
     if name in PRIMITIVES or name in _BUILTIN:
         return "builtin"
-    if name in _UNASKED or name in FUNCTIONS and isinstance(spec(FUNCTIONS[name]).signature, Primitive):
+    if name in _UNASKED or "::" in name or name in FUNCTIONS and isinstance(spec(FUNCTIONS[name]).signature, Primitive):
         raise NotSupported("the type of %s()" % name)
     return "closure"
 
@@ -1137,18 +1335,34 @@ def length_of(v):
 # ---------------------------------------------------------------- vectors and their classes
 
 def _made(type, data, attrs):
-    if not type_is_list(data):
-        with reserve(_length(data), type):
-            data = list(data)
-    return RVector(type, data, attrs)
+    return RVector(type, data if type_is_list(data) else _listed(data, type), attrs)
 
 
-def _length(values):
-    """How many values, 0 for what doesn't say (a generator)."""
-    try:
-        return len(values)
-    except TypeError:
-        return 0
+def _sized(values, type="list"):
+    """values as they are if they say how many they are; those of a generator or a map as a list, whose memory is
+    reserved step by step before it is taken."""
+    if hasattr(values, "__len__"):
+        return values
+    out, more = [], iter(values)
+    with mem.Held() as held:
+        while True:
+            # (as many again as there are, as a list grows)
+            step = max(16, len(out))
+            held.add(reserve(step, type))
+            full = len(out) + step
+            out.extend(itertools.islice(more, step))
+            if len(out) < full:
+                return out
+
+
+def _listed(values, type="list"):
+    """A list of its own of these values, its memory reserved while it is made."""
+    if not hasattr(values, "__len__"):
+        return _sized(values, type)
+    if len(values) < 16:
+        return list(values)
+    with reserve(len(values), type):
+        return list(values)
 
 
 def type_is_list(data):
@@ -1213,25 +1427,24 @@ def levels_of(value):
 
 def make_factor(codes, levels, ordered=False):
     from .factors import make
-    with reserve(_length(codes), "integer", (_length(levels), "list")):
+    codes, levels = _sized(codes, "integer"), _sized(levels, "character")
+    with reserve(len(codes), "integer", (len(levels), "list")):
         return make(list(codes), list(levels), ordered)
 
 
 def make_df(columns, names, row_names=None):
     """A data frame.  row_names: a vector, a list of strings or numbers, or None for the automatic ones."""
     from . import frames
-    columns = list(columns)
+    columns = _listed(columns)
     if row_names is None or row_names is NULL:
         if not columns:
             raise NotSupported("a data frame without columns and row names")
         with reserve(len(columns[0].data), "integer"):
             row_names = frames._auto_rows(len(columns[0].data))
     elif not isinstance(row_names, RVector):
-        with reserve(_length(row_names), "list"):
-            row_names = list(row_names)
+        row_names = _listed(row_names)
         row_names = RVector("character" if any(isinstance(r, str) for r in row_names) else "integer", row_names)
-    with reserve(_length(names), "list"):
-        return frames.make_df(columns, list(names), row_names)
+    return frames.make_df(columns, _listed(names), row_names)
 
 
 def is_shared(value):
@@ -1259,7 +1472,7 @@ def to_strings(value):
         from .factors import labels_of
         with reserve(len(value.data), "character", (len(attr(value, "levels") or ()), "list")):
             return labels_of(value)
-    return list(_builtin("as.character", [("x", value)]).data)
+    return _listed(_builtin("as.character", [("x", value)]).data)
 
 
 def read_double(text):
@@ -1282,7 +1495,7 @@ def common_type(vectors):
 
 def combine(values):
     """What unlist() gives for a list of plain vectors."""
-    return _builtin("unlist", [("x", RList(list(values)))])
+    return _builtin("unlist", [("x", RList(_listed(values)))])
 
 
 def value_key(value, i):
@@ -1294,16 +1507,22 @@ def value_key(value, i):
 def array_part(x, subscripts, drop=True):
     """x[i, j, ...] of a plain matrix or array: one subscript for each dimension, MISSING for an empty one; dimnames
     kept.  (An answer of extents 1 takes its name from the one dimension that has dimnames: observed, R 4.5.3)"""
-    from .access import _positions
     dim, held = attr(x, "dim"), attr(x, "dimnames")
     if not isinstance(x, (RVector, RList)) or dim is None or has_class(x, "factor"):
         raise NotSupported("part of this kind of value")
     extents = [int(e) for e in dim.data]
-    call = _here()[1]
+    call, subscripts = _here()[1], _sized(subscripts)
     if len(subscripts) != len(extents):
         raise RError("incorrect number of dimensions", call)
     labels = [NULL] * len(extents) if held is None else list(held.data)
-    taken = []
+    taken, held = [], mem.Held()
+    with held:
+        return _array_part(x, subscripts, drop, extents, held, labels, taken, call)
+
+
+def _array_part(x, subscripts, drop, extents, reserved, labels, taken, call):
+    from .access import _positions
+    held = attr(x, "dimnames")
     for sub, extent, label in zip(subscripts, extents, labels):
         if sub is MISSING or sub is None:
             taken.append(range(extent))
@@ -1315,20 +1534,28 @@ def array_part(x, subscripts, drop=True):
         if isinstance(sub, RVector) and sub.type in ("integer", "double") and \
                 any(e is not None and extent + 1 <= e < INF for e in sub.data):
             raise RError("subscript out of bounds", call)
+        # (the places, which a logical or negative subscript takes from all; a table of the names for text)
+        if isinstance(sub, RVector):
+            whole = sub.type == "character" or sub.type == "logical" or any(e is not None and e < 0 for e in sub.data)
+            reserved.add(mem.hold(mem.ELEMENT_BYTES["character" if sub.type == "character" else "integer"] *
+                                  (len(sub.data) + whole * extent)))
         along = RVector("integer", range(extent), None if label is NULL else {"names": label})
         places = _positions(sub, along, call)
         if any(p is not None and not 0 <= p < extent or p is None and sub.type == "character" for p in places):
             raise RError("subscript out of bounds", call)
         taken.append(places)
-    size = math.prod(len(t) for t in taken)
-    with reserve(size, "list" if isinstance(x, RList) else x.type, (size, "integer")):
-        at, step = [0], 1
-        for places, extent in zip(taken, extents):
-            offsets = [None if p is None else p * step for p in places]
-            at = [None if o is None or a is None else a + o for o in offsets for a in at]
-            step *= extent
-        missing = NULL if isinstance(x, RList) else None
-        data = [missing if a is None else x.data[a] for a in at]
+    # (an extent of 0 leaves nothing, but not before the dimensions in front of it have been counted out)
+    counts = list(itertools.accumulate((len(t) for t in taken), lambda a, b: a * b))
+    size = counts[-1]
+    reserved.add(reserve(size, "list" if isinstance(x, RList) else x.type, (max(counts), "integer"),
+                         (sum(len(t) for t, label in zip(taken, labels) if label is not NULL), "list")))
+    at, step = [0], 1
+    for places, extent in zip(taken, extents):
+        at = [None if o is None or a is None else a + o
+              for o in (None if p is None else p * step for p in places) for a in at]
+        step *= extent
+    missing = NULL if isinstance(x, RList) else None
+    data = [missing if a is None else x.data[a] for a in at]
     named = [label if label is NULL else RVector("character", [None if p is None else label.data[p] for p in places])
              for label, places in zip(labels, taken)]
     kept = [k for k, places in enumerate(taken) if len(places) != 1] if drop else list(range(len(taken)))
@@ -1356,13 +1583,14 @@ compare = arith
 
 def places(i, n, names=None):
     """The places (from 1) a subscript asks for in a plain vector of length n; None for NA or past the end."""
-    x = RVector("integer", list(range(1, n + 1)), None if names is None else {"names": chr_(list(names))})
-    return list(_builtin("[", [(None, x), (None, i)]).data)
+    with reserve(n, "integer"):
+        x = RVector("integer", list(range(1, n + 1)), None if names is None else {"names": chr_(_listed(names))})
+        return _listed(_builtin("[", [(None, x), (None, i)]).data)
 
 
 def take(value, places):
     """The values of a vector, factor, Date or time difference at these places (from 1), with names; None gives NA."""
-    places = list(places)
+    places = _sized(places, "integer")
     if not isinstance(value, RVector) or attr(value, "dim") is not None:
         raise NotSupported("some values of this kind of value")
     kept = {k: v for k, v in (value.attrs or {}).items() if k in ("levels", "class", "units", "tzone")}
@@ -1376,7 +1604,7 @@ def take(value, places):
 
 def take_rows(df, places):
     """The rows of a data frame at these places (from 1), with their row names."""
-    places = list(places)
+    places = _listed(places, "integer")
     if any(p is None for p in places):
         raise NotSupported("rows of a data frame at a missing place")
     return _builtin("[", [(None, df), (None, RVector("integer", places)), (None, MISSING),
@@ -1385,7 +1613,7 @@ def take_rows(df, places):
 
 def put(value, places, new):
     """value with the values of new at these places (from 1), in their common type, new repeated as needed."""
-    places = list(places)
+    places = _listed(places, "integer")
     if any(p is None for p in places):
         raise NotSupported("putting values at a missing place")
     return _builtin("[<-", [(None, value), (None, RVector("integer", places)), ("value", new)])
@@ -1395,16 +1623,23 @@ def factor_codes(sess, value, exclude=None):
     """(codes, levels) of a vector as factor() makes them."""
     given = [("x", value)] if exclude is None else [("x", value), ("exclude", exclude)]
     made = _builtin("factor", given)
-    return list(made.data), levels_of(made)
+    return _listed(made.data), levels_of(made)
+
+
+def sort_strings(strings):
+    """Strings (no NA) in sort()'s order, those the order doesn't tell apart as they came."""
+    from .statjoin import sort_strings
+    return sort_strings(_sized(strings, "character"))
 
 
 def sorted_unique(value):
     """The distinct values without missing ones, in R's order: a vector's or a factor's as strings, a Python list's as
     they are."""
     from .factors import _sorted_unique
-    plain, factor = isinstance(value, (list, tuple)), is_factor(value)
+    plain, factor = not isinstance(value, RVector), is_factor(value)
+    value = _sized(value, "double") if plain else value
     # (the distinct values, their places in a set and in a list, and for a vector their texts)
-    with reserve(_length(value) if plain else len(value.data), "double" if plain or factor else "character"):
+    with reserve(len(value) if plain else len(value.data), "double" if plain or factor else "character"):
         if plain:
             held = {v for v in value if v is not None and v == v}
             return sort_strings(list(held)) if any(isinstance(v, str) for v in held) else sorted(held)
@@ -1438,34 +1673,37 @@ def sort_order(sess, columns):
         # (the last key first, each pass leaving equal rows as the pass before it had them)
         now = column if out is None else take(column, out)
         by = _builtin("order", [(None, now)]).data
-        out = list(by) if out is None else [out[p - 1] for p in by]
+        with reserve(len(by), "list"):
+            out = list(by) if out is None else [out[p - 1] for p in by]
     return out
 
 
 def order_values(sess, x, decreasing=False):
     """The places (from 1) of the values in order, stable, NAs left out."""
-    return list(_builtin("order", [(None, x), ("na.last", RVector("logical", [None])),
+    return _listed(_builtin("order", [(None, x), ("na.last", RVector("logical", [None])),
                                    ("decreasing", RVector("logical", [bool(decreasing)]))]).data)
 
 
 def sorted_places(knots, values):
     """For each value, how many of the sorted knots aren't above it."""
     import bisect
-    with reserve(_length(values), "integer"):
+    knots, values = _sized(knots, "double"), _sized(values, "double")
+    with reserve(len(values), "integer"):
         return [None if v is None or v != v else bisect.bisect_right(knots, v) for v in values]
 
 
 def ranks(values):
     """Ranks from 1 of plain numbers without missing ones, ties sharing their mean."""
-    return [float(r) for r in _builtin("rank", [("x", dbl(values))]).data]
+    ranked = _builtin("rank", [("x", dbl(values))]).data
+    with reserve(len(ranked), "double"):
+        return [float(r) for r in ranked]
 
 
 # ---------------------------------------------------------------- numbers
 
 def exact_sum(values):
     """The sum of doubles rounded once."""
-    with reserve(_length(values), "list"):
-        values = list(values)
+    values = _listed(values)
     odd = [v for v in values if v != v or v in (INF, -INF)]
     if odd:
         return sum(odd)
@@ -1497,8 +1735,13 @@ def rounded(x, digits=0):
 
 def mean_and_var(values):
     """(mean, variance) of plain numbers, each rounded once."""
+    values = _sized(values, "double")
+    if len(values) > 1 and any(v is None or v != v or v in (INF, -INF) for v in values):
+        # (no fraction: what mean() and var() give for them)
+        x = dbl(values)
+        return _builtin("mean", [("x", x)]).data[0], _builtin("var", [("x", x)]).data[0]
     # (a fraction: its two whole numbers and itself)
-    with reserve(_length(values), "list", (4 * _length(values), "integer")):
+    with reserve(len(values), "list", (4 * len(values), "integer")):
         x = [_ratio(v) for v in values]
         if len(x) < 2:
             raise NotSupported("the variance of fewer than two numbers here")
@@ -1510,14 +1753,16 @@ def mean_and_var(values):
 def median_values(values):
     """The median of floats without NA or NaN; the mean of the two middle ones for an even number."""
     from .median import median
-    with reserve(_length(values), "double"):
+    values = _sized(values, "double")
+    with reserve(len(values), "double"):
         return float(median(_here()[0].rill, _here()[1], [("x", dbl(values))]).data[0])
 
 
 def quantile_values(values, probs, type=7):
     from .quantiles import quantile_values
+    values, probs = _sized(values, "double"), _sized(probs, "double")
     # (a copy, and a sorted one: statjoin.QUANTILE_BYTES)
-    with reserve(_length(probs), "double", (_length(values), "list"), extra_bytes=QUANTILE_BYTES * _length(values)):
+    with reserve(len(probs), "double", (len(values), "list"), extra_bytes=QUANTILE_BYTES * len(values)):
         return quantile_values(list(values), list(probs), type)
 
 
@@ -1581,6 +1826,7 @@ def qr_solve(columns, y):
     """(coefficients, residuals, rank, pivot) of the least-squares fit of y on these columns, by lm()'s Householder QR:
     coefficients in the order of the columns, None for one left out; pivot from 1."""
     from . import qr
+    columns, y = _sized(columns), _sized(y, "double")
     # (the decomposition's columns, and the effects and residuals)
     with reserve(len(y), "double", ((len(columns) + 2) * len(y), "double")):
         q = qr.decompose(columns, len(y))
@@ -1676,29 +1922,50 @@ def _scipen():
     return _RUNNING[-1][0].options["scipen"] if _RUNNING else None
 
 
+# the longest text the host makes: a JavaScript engine's largest string (V8's, 2**29 - 24 characters)
+LONGEST_TEXT = 2 ** 29 - 24
+
+
+def _digits(n, texts=0):
+    """The reservation for writing numbers with n digits, more than R's 22: the text and its copies while it is made
+    (3 bytes a digit measured in the CLI's engine), and what `texts` of them keep, which end in no zeros (a double has
+    767 digits at most)."""
+    if not n or n <= 22:
+        return mem.NOTHING
+    if n > LONGEST_TEXT:
+        import _memguard
+        refused = _memguard.memory_guard("A text of %d digits" % n, n, LONGEST_TEXT, "one text", fixed=True)
+        refused.r_bytes = n
+        raise refused
+    return reserve(0, "character", extra_bytes=4 * n + texts * min(n, 800))
+
+
 def format_numbers(values, digits=7):
     """Numbers in their common form with this many significant digits, padded to one width."""
     from .fmt import format_real
-    with reserve(_length(values), "character"):
+    values = _sized(values, "double")
+    with reserve(len(values), "character"), _digits(digits, len(values)):
         return format_real(list(values), digits, _scipen())
 
 
 def format_common(values):
     """Numbers as text in their common form with 15 digits at most, not padded."""
-    with reserve(_length(values), "character"):
+    values = _sized(values, "double")
+    with reserve(len(values), "character"):
         return [t.strip() for t in format_numbers(values, 15)]
 
 
 def numbers_as_text(values, digits):
     """Each number for itself, with up to this many significant digits."""
     from .fmt import format_real
-    with reserve(_length(values), "character"):
+    values = _sized(values, "double")
+    with reserve(len(values), "character"), _digits(digits, len(values)):
         return [str(v) if type(v) is int else format_real([v], digits, _scipen())[0] for v in values]
 
 
 def format_pval(p, digits=7, eps=2.220446049250313e-16):
     given = [("pv", dbl(p)), ("digits", RVector("integer", [digits])), ("eps", dbl([eps]))]
-    return list(_builtin("format.pval", given).data)
+    return _listed(_builtin("format.pval", given).data)
 
 
 def formatted(x, n):
@@ -1709,6 +1976,11 @@ def formatted(x, n):
 
 def exact_decimal(x, n):
     """(digits, exponent): |x| rounded once to n significant digits, half to even, as d.ddd times 10**exponent."""
+    if n > 1000:
+        # (counted; few digits cost no reservation)
+        with _digits(n):
+            mantissa, exponent = ("%.*e" % (n - 1, abs(x))).split("e")
+            return mantissa.replace(".", ""), int(exponent)
     mantissa, exponent = ("%.*e" % (n - 1, abs(x))).split("e")
     return mantissa.replace(".", ""), int(exponent)
 
@@ -1718,6 +1990,10 @@ significant_digits = exact_decimal
 
 def fixed_digits(x, places):
     """The exact value rounded once to this many places, without exponent."""
+    if places > 1000:
+        # (and up to 309 digits before the point)
+        with _digits(places + 309):
+            return "%.*f" % (places, x)
     return "%.*f" % (places, x)
 
 
@@ -1727,14 +2003,16 @@ def display_width(text):
 
 
 def column_widths(texts):
-    with reserve(_length(texts), "integer"):
+    texts = _sized(texts, "character")
+    with reserve(len(texts), "integer"):
         return [display_width(t) for t in texts]
 
 
 def make_names(names, unique=False):
     from .frames import make_name, make_unique
+    names = _sized(names, "character")
     # (unique: each name again, and its places in a set and a dict)
-    with reserve(_length(names), "character", (_length(names) if unique else 0, "character")):
+    with reserve(len(names), "character", (len(names) if unique else 0, "character")):
         out = [make_name(n) for n in names]
         return make_unique(out) if unique else out
 
@@ -1743,7 +2021,8 @@ def unique_names(names, sep="."):
     if sep != ".":
         raise NotSupported("make.unique() with another separator")
     from .frames import make_unique
-    with reserve(_length(names), "character"):
+    names = _sized(names, "character")
+    with reserve(len(names), "character"):
         return make_unique(list(names))
 
 

@@ -641,7 +641,7 @@ class Session:
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
                         if type(order) is not list:
-                            # (a part's function: adapt.Order)
+                            # (a part's function: adapt._Turn)
                             order.seen(i, val)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
@@ -857,8 +857,12 @@ class Session:
         formals = definition[0][1].items
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
+            for tag, a in actuals:
+                if a is MISSING and tag:
+                    from .adapt import match_empty
+                    match = match_empty
             try:
-                plan = match(matching_call, closure.signature, None)
+                plan = match(matching_call, closure.signature, None, self.options)
             except RError as err:
                 err.call = call
                 raise
@@ -1148,12 +1152,16 @@ class Session:
         self.depth -= 1
 
     def _call_context(self, err, konts):
+        # (one from an evaluation inside this one had its call, or none, found there)
+        fresh = err.scipen is None
         err.contextualized = True
-        err.scipen = self.options["scipen"]
+        if fresh:
+            err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
         running = self.frame.call if self.frame is not None else None
-        if err.call is None or getattr(running, "formal", None) is not None and err.call is running.shown:
+        if fresh and err.call is None or \
+                getattr(running, "formal", None) is not None and err.call is running.shown:
             err.call = running
         if getattr(err.call, "formal", None) is not None:
             # (a function a part was given and ran under a name: the name alone, in place of the call)
@@ -1289,7 +1297,8 @@ class Session:
             while isinstance(t, Lang):
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
-                levels.append(t)
+                a = self._expand_dots(t.args)
+                levels.append(t if a is t.args else Lang(t.fn, a))
                 t = t.args[0][1]
             if isinstance(t, Sym):
                 var = t.name
@@ -1522,7 +1531,7 @@ class Session:
         if name == "with" and self.frame is not None:
             raise NotSupported("with() called inside a user closure")
         written = e
-        args = self._expand_dots(e.args, builtin=True)
+        args = self._expand_dots(e.args, builtin=name != "[")
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
             e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
@@ -1548,7 +1557,7 @@ class Session:
         try:
             if sig is not None:
                 from .args import match
-                plan = match(e, sig, name)
+                plan = match(e, sig, name, self.options)
             check = self.preflight.get(name)
             if check is not None:
                 check(e, plan)

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,7 +61,7 @@ const CASES: [string, string][] = [
   ["clamp(cat('no'), 2, 3, 4)", "Error in clamp(cat(\"no\"), 2, 3, 4) : unused argument (4)\n"],
   ["clamp('a')", "Error in clamp(\"a\") : 'x' must be numeric\n"],
   ["clamp(factor('a'))", "Error: Sagebrush's R doesn't support clamp() of a factor yet\n"],
-  ["clamp(1, , 3); settings(a = 1, 2, b = 3); settings(1, )", "[1] 1\n[1] \"a\" \"\"  \"b\"\nError: Sagebrush's R doesn't support an empty argument yet\n"],
+  ["clamp(1, , 3); settings(a = 1, 2, b = 3); settings(1, )", "[1] 1\n[1] \"a\" \"\"  \"b\"\nError in settings(1, ) : argument is missing, with no default\n"],
   ["cell(1, , 2, ); cell(1)", "[1] 2\n[1] 0\n"],
   // (one whose arguments aren't evaluated: when it says so, as often as it says so, where the call stands)
   ["f <- function(n) written(n + 1, times = 2); f(3)", "evaluated n + 1\n[1] 4\n"],
@@ -176,10 +177,120 @@ const WIDE: [string, string][] = [
   ["quiet(1 + 1); (quiet(1 + 1)); loud(invisible(3)); loud(v <- 4); f <- function() quiet(1 + 1); f(); shows(quiet(1 + 1), 1 + 1)", "[1] 2\n[1] 3\n[1] 4\n[1] FALSE  TRUE  TRUE  TRUE\n"],
 ];
 
+// An empty argument with a name takes no place: its formal goes to the next value without a name.  One without a name keeps
+// its place.  (what R 4.5.3 gives for functions of a program with the formals of clamp(), order3() and holes())
+const EMPTY: [string, string][] = [
+  ["clamp(1:5, lo = , 3); clamp(1:5, lo = , 3, 4); clamp(1:5, lo = , , 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 4\n[1] 1 2 3 3 3\n"],
+  ["clamp(1:5, l = , 3); clamp(1:5, lo = , hi = , 3); clamp(lo = , 1:5, 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  // (the first, a required one; an error only where no value comes)
+  ["clamp(x = , 1:3); clamp(x = , lo = , 1:3, 2)", "[1] 1 2 3\n[1] 2 2 3\n"],
+  ["clamp(x = )", "Error in clamp(x = ) : argument \"x\" is missing, with no default\n"],
+  ["clamp(x = , lo = 3)", "Error in clamp(x = , lo = 3) : argument \"x\" is missing, with no default\n"],
+  // (the last, also after the values that fill all formals)
+  ["clamp(1:5, 3, hi = ); clamp(1:5, 2, 3, lo = )", "[1] 3 3 3 4 5\n[1] 2 2 3 3 3\n"],
+  // (after `...`: a formal there, which no value without a name reaches; and in a call that passes `...` on)
+  ["order3(1, b = , 2); order3(a = , 1, 2)", "[1] \"order3\" \"a=1\"    \"=2\"    \n[1] \"order3\" \"a=1\"    \"=2\"    \n"],
+  ["f <- function(...) clamp(..., lo = , 3); f(1:5); f <- function(...) clamp(lo = , ...); f(1:5, 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  // (through `...`)
+  ["f <- function(...) clamp(...); f(1:5, lo = , 3); f(1:5, , 3); f(x = , 1:3); f(1:5, 3, hi = )", "[1] 3 3 3 4 5\n[1] 1 2 3 3 3\n[1] 1 2 3\n[1] 3 3 3 4 5\n"],
+  ["f <- function(...) clamp(...); g <- function(...) f(...); g(1:5, lo = , 3); f <- function(x, ...) clamp(x, ...); f(1:5, lo = , 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  ["f <- function(...) order3(...); tryCatch(f(1, , 2), error = function(e) conditionMessage(e))", "[1] \"argument is missing, with no default\"\n"],
+  // (inside do.call())
+  ["do.call(clamp, list(clamp(1:5, lo = , 3), 4)); do.call(function(...) clamp(..., lo = , 3), list(1:5))", "[1] 4 4 4 4 5\n[1] 3 3 3 4 5\n"],
+  // (its name counts where names are matched)
+  ["clamp(1, lo = , lo = 2)", "Error in clamp(1, lo = , lo = 2) : \n  formal argument \"lo\" matched by multiple actual arguments\n"],
+  ["clamp(1, lo = , l = 2)", "Error in clamp(1, lo = , l = 2) : unused argument (l = 2)\n"],
+  ["clamp(cat(\"no\"), lo = , 2, 3, 4, 5)", "Error in clamp(cat(\"no\"), lo = , 2, 3, 4, 5) : unused arguments (4, 5)\n"],
+  // (a function that is given its empty arguments gets no second one for the same formal)
+  ["holes(x = , 1 + 1, 2); holes(1, , 3); holes(x = )", "[1] \"holes\"           \"x=promise 1 + 1\" \"=promise 2\"     \n[1] \"holes\"       \"x=promise 1\" \"=empty\"      \"=promise 3\" \n[1] \"holes\"   \"x=empty\"\n"],
+];
+
+test("an empty argument with a name leaves its place to the next value without one", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EMPTY.map(([src]) => src));
+    for (const [i, [src, want]] of EMPTY.entries()) assert.equal(got[i], want, src);
+  });
+});
+
 test("a part's generators as methods and replacement functions, and every kind of signature, argument and result", { timeout: 240000 }, () => {
   beside((run) => {
     const got = outputs(run, WIDE.map(([src]) => src));
     for (const [i, [src, want]] of WIDE.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// A method matches the arguments anew, in the order and with the names its generic's call has them, whatever the order of the
+// generic's formals: trio() and sends() ask for the method themselves, by promises and by values, pair() is dispatched by the
+// evaluator, trio.both hands on to the next one.  (R 4.5.3, the same functions written in R)
+const TAGS: [string, string][] = [
+  ["opens(q = 2, x = money(1)); opens(2, x = money(1)); opens(q = 2, x = coin(1)); opens(q = 2, r = 1 + 2, x = coin(1))", "[1] \"opens\" \"x=1\"   \"q=2\"  \n[1] \"opens\" \"x=1\"   \"=2\"   \n[1] \"opens\"             \"x=promise coin(1)\" \"q=promise 2\"      \n[1] \"opens\"             \"x=promise coin(1)\" \"q=promise 2\"      \n[4] \"r=promise 1 + 2\"  \n"],
+  ["trio(al = 2, be = 1 + 2, x = money(1)); trio(be = 2, 1 + 2, x = money(1)); trio(2, x = coin(1), 1 + 2); trio(q = 2, be = 3, x = coin(1))", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n[1] \"coin\"                \"beta=promise 2\"      \"x=promise coin(1)\"  \n[4] \"alpha=promise 1 + 2\"\n[1] \"coin\"              \"beta=promise 3\"    \"x=promise coin(1)\"\n[4] \"q=promise 2\"      \n"],
+  ["sends(al = 2, be = 1 + 2, x = money(1)); sends(q = 2, x = money(1)); sends(2, x = money(1), r = 3)", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\" \"x=1\"   \"q=2\"  \n[1] \"money\"  \"beta=2\" \"x=1\"    \"r=3\"   \n"],
+  ["pair(al = 2, be = 1 + 2, x = money(1)); pair(2, x = money(1)); pair(q = 2, x = coin(1), 1 + 2)", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\"  \"beta=2\" \"x=1\"   \n[1] \"coin\"               \"beta=promise 1 + 2\" \"x=promise coin(1)\" \n[4] \"q=promise 2\"       \n"],
+  ["f <- function(...) trio(...); f(be = 2, x = money(1)); f <- function(...) sends(be = 2, ...); f(q = 3, x = money(1)); f <- function(...) trio(..., x = coin(1)); f(2, q = 3)", "[1] \"money\"  \"beta=2\" \"x=1\"   \n[1] \"money\"  \"beta=2\" \"x=1\"    \"q=3\"   \n[1] \"coin\"              \"beta=promise 2\"    \"x=promise coin(1)\"\n[4] \"q=promise 3\"      \n"],
+  ["trio(5, x = rest(1), q = 6); trio(beta = 5, q = 7, x = rest(1), alpha = 6)", "[1] \"rest\" \"=5\"   \"x=1\"  \"q=6\" \n[1] \"rest\"    \"beta=5\"  \"q=7\"     \"x=1\"     \"alpha=6\"\n"],
+  ["trio(q = 2, x = both(1)); trio(2, x = both(1), al = 3)", "[1] \"money\" \"x=1\"   \"q=2\"  \n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n"],
+  ["do.call(trio, list(be = 2, x = money(1), 3)); do.call(pair, list(be = 2, x = money(1), 3))", "[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n"],
+  ["x <- money(1); trio(x, be = 2, 3) <- 9; x; x <- money(1); trio(x, 3, be = 2) <- 9; x; `trio<-`(value = 9, al = 2, x = money(1)); f <- function(...) { x <- money(1); trio(x, ...) <- 9; x }; f(al = 2, 3)", "[1] \"money\"   \"x=1\"     \"beta=2\"  \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"beta=2\"  \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"alpha=2\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"beta=3\"  \"alpha=2\" \"value=9\"\n"],
+  ["`+`(e2 = money(1), e1 = 2); `-`(e1 = money(1), e2 = 2); mean(tr = 2, x = money(1)); summary(a = 1 + 1, object = coin(1)); `[`(i = money(1), 2); `[<-`(i = money(1), 2, value = 3) -> v; plain(v)", "[1] \"Ops\"  \"e1=1\" \"e2=2\"\n[1] \"Ops\"  \"e1=1\" \"e2=2\"\n[1] \"mean\"   \"x=1\"    \"trim=2\"\n[1] \"summary\"                \"object=promise coin(1)\" \"a=promise 1 + 1\"       \n[1] \"[\"   \"x=1\" \"i=2\"\n[1] \"set\"     \"i=2\"     \"value=3\"\n"],
+  ["x <- 1:4; f <- function(...) { x[...] <- 9L; x }; f(2); f(-1); f()", "[1] 1 9 3 4\n[1] 1 9 9 9\n[1] 9 9 9 9\n"],
+];
+
+test("a method gets its arguments in the order and under the names the call has them", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, TAGS.map(([src]) => src));
+    for (const [i, [src, want]] of TAGS.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// A next, break or return() that leaves the program's functions through an argument runs what on.exit() left in each, once,
+// from the innermost out, whether the part asks by value(), by a generator or by both.  (R 4.5.3)
+const EXITS: [string, string][] = [
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) asked(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) loud(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) prim(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) asked(g(break)); c(i, n)", "[1] 1 1\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; f <- function() for (i in 1:3) asked(g(return(\"out\"))); f(); n", "[1] \"out\"\n[1] 1\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { on.exit(cat(\"f\\n\")); for (i in 1:2) asked(k(next)); i }; f()", "g\nk1\nk2\nk3\ng\nk1\nk2\nk3\nf\n[1] 2\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { on.exit(cat(\"f\\n\")); asked(k(return(7))); 8 }; f()", "g\nk1\nk2\nk3\nf\n[1] 7\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { for (i in 1:2) loud(k(asked(g(break)))); i }; f()", "g\ng\nk1\nk2\nk3\n[1] 1\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; f <- function(x) applied(function() g(x)); for (i in 1:2) f(next); i", "g\ng\n[1] 2\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; tryCatch(asked(k(stop(\"no\"))), error = function(e) \"caught\"); tryCatch(loud(k(stop(\"no\"))), error = function(e) \"caught\")", "g\nk1\nk2\nk3\n[1] \"caught\"\ng\nk1\nk2\nk3\n[1] \"caught\"\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); tryCatch(asked(x), error = function(e) cat(\"inner\\n\")); 5 }; asked(g(stop(\"no\")))", "inner\ng\n[1] 5\n"],
+  ["g <- function(x) { on.exit(return(\"R\")); x }; f <- function() { for (i in 1:2) { v <- asked(g(next)); print(v) }; \"end\" }; f()", "[1] \"R\"\n[1] \"R\"\n[1] \"end\"\n"],
+  ["g <- function(x) { on.exit(stop(\"late\")); x }; f <- function() for (i in 1:2) asked(g(next)); tryCatch(f(), error = function(e) cat(\"caught\", conditionMessage(e), \"\\n\"))", "caught late \n"],
+  ["g <- function(x) { on.exit(for (j in 1:3) { if (j == 2) break; cat(\"j\", j, \"\\n\") }); x }; for (i in 1:2) asked(g(next)); i", "j 1 \nj 1 \n[1] 2\n"],
+  ["g <- function(k) { on.exit(cat(\"g\", k, \"\\n\")); if (k > 0) asked(return(g(k - 1))); \"deep\" }; g(2)", "g 0 \ng 1 \ng 2 \n[1] \"deep\"\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; for (i in 1:2) rep(g(next), 2); f <- function() { mean(g(return(3))); 4 }; f()", "g\ng\ng\n[1] 3\n"],
+];
+
+test("on.exit() runs when a jump leaves through an argument of a part", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EXITS.map(([src]) => src));
+    for (const [i, [src, want]] of EXITS.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// An empty argument stays one on its way through `...` and to a method, where it keeps its place; one that `...` of the
+// function takes is an error only when it is evaluated.  (R 4.5.3; cell() counts the empty ones, holes() names them)
+const EMPTIES: [string, string][] = [
+  ["f <- function(...) cell(...); f(2, , 3); f(2, 3, ); g <- function(...) f(...); g(2, , 3, ); f <- function(x, ...) cell(x, ..., 5); f(2, , 3)", "[1] 1\n[1] 1\n[1] 2\n[1] 1\n"],
+  ["f <- function(...) holes(...); f(2, , 3); f(, 2); g <- function(...) f(..., 4); g(1, , 3)", "[1] \"holes\"       \"x=promise 2\" \"=empty\"      \"=promise 3\" \n[1] \"holes\"      \"x=empty\"    \"=promise 2\"\n[1] \"holes\"       \"x=promise 1\" \"=empty\"      \"=promise 3\"  \"=promise 4\" \n"],
+  ["trio(money(1), , 3); trio(money(1), 5, , 6); pair(money(1), , 3); trio(coin(1), , 3); f <- function(...) trio(...); g <- function(...) f(...); g(coin(1), , 3)", "[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"money\"  \"beta=1\" \"x=5\"    \"=6\"    \n[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"coin\"                 \"beta=promise coin(1)\" \"alpha=promise 3\"     \n[1] \"coin\"                 \"beta=promise coin(1)\" \"alpha=promise 3\"     \n"],
+  ["sends(money(1), alpha = , 3); trio(both(1), , 3); `trio<-`(money(1), , 3, value = 9); x <- money(1); trio(x, , 3) <- 9; x", "[1] \"money\"  \"beta=1\" \"x=3\"   \n[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"money\"   \"x=1\"     \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"alpha=3\" \"value=9\"\n"],
+  ["f <- function(...) missing(..2); f(1, , 3); f <- function(...) clamp(..., hi = 3); f(1:5, ); g <- function(a, b) c(missing(a), missing(b)); f <- function(...) g(...); f(, 2)", "[1] TRUE\n[1] 1 2 3 3 3\n[1]  TRUE FALSE\n"],
+  ["settings(1, )", "Error in settings(1, ) : argument is missing, with no default\n"],
+  ["settings(cat(\"one\\n\"), , cat(\"two\\n\"))", "one\nError in settings(cat(\"one\\n\"), , cat(\"two\\n\")) : \n  argument is missing, with no default\n"],
+  ["f <- function(...) settings(...); f(1, , 2)", "Error in settings(<object>, <object>, <object>) : \n  argument is missing, with no default\nCalls: f -> settings\n"],
+  ["f <- function(...) settings(..., ); f(1)", "Error in settings(<object>, ) : argument is missing, with no default\nCalls: f -> settings\n"],
+  ["tryCatch(settings(a = , 1), error = function(e) conditionMessage(e))", "[1] \"argument is missing, with no default\"\n"],
+  ["f <- function(...) { d <- data.frame(a = 1:3, b = 4:6); d[...] }; f(2, ); f(, 2)", "  a b\n2 2 5\n[1] 4 5 6\n"],
+];
+
+test("an empty argument keeps its mark through `...` and to a method", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EMPTIES.map(([src]) => src));
+    for (const [i, [src, want]] of EMPTIES.entries()) assert.equal(got[i], want, src);
   });
 });
 
@@ -188,6 +299,12 @@ test("a part's generators as methods and replacement functions, and every kind o
 // function without a name, which R calls as its caller's variable (f() for <Anonymous>); its warnings name no call.
 // First a break, a next or a return() in it: to the loop, or the function, it belongs to
 const JUMPS: [string, string][] = [
+  // (an evaluation that no part began is one no jump crosses, also after one that a part did; two levels; rep() isn't called)
+  ["with(list(z = 1), break)", "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval\n"],
+  ["lazily(1); with(list(z = 1), break)", "[1] \"x=1\"  \"True\"\nError in eval(substitute(expr), data, enclos = parent.frame()) : \n  no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval\n"],
+  ["for (i in 1:3) lazily(lazily(for (j in lazily(break)) 1))", "Error in lazily(break) : no loop for break/next, jumping to top level\nCalls: lazily -> lazily -> lazily\n"],
+  ["for (i in prim(rep(break))) 1", "Error: no loop for break/next, jumping to top level\n"],
+  ["for (i in asked(rep(break))) 1", "Error in asked(rep(break)) : no loop for break/next, jumping to top level\n"],
   ["for (i in 1:3) lazily(break); i", "[1] 1\n"],
   ["for (i in 1:3) lazily({ if (i == 2) next; cat(i, \"\\n\") })", "1 \n3 \n"],
   ["f <- function() { for (i in 1:3) lazily(if (i == 2) break); i }; f()", "[1] 2\n"],
@@ -230,6 +347,37 @@ const JUMPS: [string, string][] = [
 ];
 // the functions on the line "Calls:", and the call in an error and in a warning; a primitive's (prim()) isn't among them
 const NESTED: [string, string][] = [
+  // (an error or a warning in an argument handed on through the program's function, R 4.5.3 with asked <- function(v) v)
+  ["h <- function(z) asked(z); h(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(1 + nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(mean(nope))", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(c(1, nope))", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(nope$a)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h({ 5; nope })", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); for (i in 1:2) h(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); k <- function(...) h(...); k(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(h(nope))", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); u <- function(z) { a <- 1; h(z) }; u(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) asked(z); h(stop(\"no\"))", "Error in asked(z) : no\nCalls: h -> asked\n"],
+  ["h <- function(z) asked(z); h(as.integer(\"a\"))", "[1] NA\nWarning message:\nIn asked(z) : NAs introduced by coercion\n"],
+  ["h <- function(z) asked(z); h(sqrt(\"a\"))", "Error in sqrt(\"a\") : non-numeric argument to mathematical function\nCalls: h -> asked\n"],
+  ["h <- function(z) asked(z); tryCatch(h(nope), error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  ["h <- function(z) loud(z); h(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) loud(z); k <- function(...) h(...); k(nope)", "Error: object 'nope' not found\n"],
+  ["h <- function(z) loud(z); h(stop(\"no\"))", "Error in loud(z) : no\nCalls: h -> loud\n"],
+  ["h <- function(z) loud(z); h(as.integer(\"a\"))", "[1] NA\nWarning message:\nIn loud(z) : NAs introduced by coercion\n"],
+  // (under the program's function, called with sess.apply())
+  ["h <- function(z) applied(function() z); h(nope)", "Error: object 'nope' not found\n"],
+  // (a missing argument is found inside the function)
+  ["h <- function(z) z; h(clamp())", "Error in clamp() : argument \"x\" is missing, with no default\nCalls: h -> clamp\n"],
+  ["h <- function(z) z; g <- clamp; h(g(lo = 1)); g()", "Error in g(lo = 1) : argument \"x\" is missing, with no default\nCalls: h -> g\n"],
+  // (options(scipen) in what "unused argument" shows, and in the call)
+  ["options(scipen = 100); f <- function(x) x; f(1, 1e10)", "Error in f(1, 10000000000) : unused argument (10000000000)\n"],
+  ["options(scipen = -5); f <- function(x) x; f(1, 1000)", "Error in f(1e+00, 1e+03) : unused argument (1e+03)\n"],
+  ["options(scipen = 100); nlevels(1, 1e10)", "Error in nlevels(1, 10000000000) : unused argument (10000000000)\n"],
+  ["options(scipen = 100); clamp(1, 2, 3, 1e10)", "Error in clamp(1, 2, 3, 10000000000) : unused argument (10000000000)\n"],
+  ["options(scipen = 100); k <- function(...) mean(money(1), 1, ...); k(1e10)", "Error in mean.money(money(1), 1, ...) : unused argument (10000000000)\nCalls: k -> mean\n"],
+  ["h <- function(z) z; h(clamp(1, 2, 3, 4))", "Error in clamp(1, 2, 3, 4) : unused argument (4)\nCalls: h\n"],
   ["f <- function() asks(money(1), function() stop(\"no\")); f()", "Error in (function ()  : no\nCalls: f -> asks -> gen.money -> <Anonymous>\n"],
   ["f <- function(g) applied(g); f(function() stop(\"no\"))", "Error in (function ()  : no\nCalls: f -> applied -> <Anonymous>\n"],
   ["f <- function() lazily(as.integer(\"a\")); f()", "[1] \"x=None\" \"True\"  \nWarning message:\nIn lazily(as.integer(\"a\")) : NAs introduced by coercion\n"],
@@ -262,6 +410,18 @@ const NESTED: [string, string][] = [
   ["f <- function() opens(money(1), stop(\"no\")); f()", "Error in opens.money(money(1), stop(\"no\")) : no\nCalls: f -> opens -> opens.money\n"],
   ["f <- function() hands(money(1), stop(\"no\")); f()", "Error in opens.money(u, v) : no\nCalls: f -> hands -> opens -> opens.money\n"],
   ["f <- function() opens(both(1), stop(\"no\")); f()", "Error in opens.both(both(1), stop(\"no\")) : no\nCalls: f -> opens -> opens.both\n"],
+  // (options(scipen) is that of the moment the error was raised, handed on by what calls a function with "..."; the
+  // spelling of a call, a name that needs backticks and a range that isn't one near its end; a variable asked for by name)
+  ["options(scipen = 100); ifelse(TRUE, 1, 2, 1e10)", "Error in ifelse(TRUE, 1, 2, 10000000000) : unused argument (10000000000)\n"],
+  ["options(scipen = 100); tryCatch(aggregate(x ~ g, data.frame(x = 1:4, g = c(1, 1, 2, 2)), rev, 1e10), error = function(e) conditionMessage(e))", "[1] \"unused argument (10000000000)\"\n"],
+  ["options(scipen = 100); outer(1:2, 1:2, 'nlevels', 1e10)", "Error in FUN(X, Y, ...) : unused arguments (Y, 10000000000)\nCalls: outer\n"],
+  ["options(scipen = 100); f <- function(x) x; f(1, g(1e10, 2))", "Error in f(1, g(10000000000, 2)) : unused argument (g(10000000000, 2))\n"],
+  ["f <- function(x) x; f(1, `a b` = 2)", "Error in f(1, `a b` = 2) : unused argument (`a b` = 2)\n"],
+  ["f <- function(x) x; f(1, c(1, 2.5, 3, 4, 5, 6))", "Error in f(1, c(1, 2.5, 3, 4, 5, 6)) : \n  unused argument (c(1, 2.5, 3, 4, 5, 6))\n"],
+  ["f <- function(x) x; f(1, `a b`)", "Error in f(1, `a b`) : unused argument (`a b`)\n"],
+  ["h <- function(z) asked(z); h(mget(\"nope\"))", "Error: value for ‘nope’ not found\n"],
+  ["o <- function(x) { options(scipen = 20); on.exit(options(scipen = 0)); stop('in o') }; asked(o(100000))", "Error in o(100000) : in o\nCalls: asked -> o\n"],
+  ["f <- function(x) x; x <- 1:5000; x[4999] <- 7L; tryCatch(do.call(f, list(1, x)), error = function(e) substr(conditionMessage(e), 1, 40))", "[1] \"unused argument (c(1, 2, 3, 4, 5, 6, 7, \"\n"],
 ];
 // a method that takes its arguments unevaluated gets what the caller wrote (Rill's own functions evaluate it first), as
 // substitute() shows it in R; opens() is a generic that doesn't evaluate it
@@ -295,30 +455,66 @@ const MORE: [string, string][] = [
   ["x <- money(1); x$foo <- 3; plain(x)", "[1] \"set\"      \"name=foo\" \"value=3\" \n"],
   ["x <- 1; mark(x) <- \"a\"; suppressPackageStartupMessages(library(dplyr)); mark(x) <- \"b\"; x; summary(x)", "<a, b: 1>\n[1] \"a marked double of 1\"\n"],
   ["f <- function(n) if (n > 0) f(n - 1) else callers(); f(2); callers()", "[1] \"f(n - 1)\" \"f(n - 1)\" \"f(2)\"    \ncharacter(0)\n"],
-  ["f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; r <- f(120); f(200)", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
+  ["f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; r <- f(70); f(200)", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
   ["x <- money(1); f <- function() asks(x, f); f()", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
   ["f <- function() applied(f); tryCatch(f(), error = function(e) \"caught\")", "[1] \"caught\"\n"],
   ["do.call(nlevels, list(1, c(1L, 2L), 3))", "Error in nlevels(1, <vector>, 3) : unused arguments (1:2, 3)\nCalls: do.call\n"],
   ["sapply(1:2, nlevels, 1, k = 2)", "Error in FUN(X[[i]], ...) : unused arguments (1, k = 2)\nCalls: sapply -> lapply\n"],
   ["options(digits = 3); gen(money(1), 5)", "closed\nError: attempt to apply non-function\n"],
-  ["k <- function(...) mean(money(1), 1, ...); k(rep(\"a\", 300))", "Error in mean.money(money(1), 1, ...) : \n  unused argument (c(\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", ...))\nCalls: k -> mean\n"],
+  ["k <- function(...) mean(money(1), 1, ...); k(rep(\"a\", 300))", "Error in mean.money(money(1), 1, ...) : \n  unused argument (c(\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\"\n))\nCalls: k -> mean\n"],
   ["do.call(mean, list(money(1), 1, c(NA, 2), c(NA, 3L), NA_character_))", "Error in mean.money(1, 1, c(NA, 2), c(NA, 3L), NA_character_) : \n  unused arguments (c(NA, 2), c(NA, 3), NA)\nCalls: do.call -> <Anonymous>\n"],
 ];
+
+// (in this order and in one process: the engine has run some of what the last needs, and none of its regular expressions)
+const ENDLESS: [string, string][] = [
+  ["options(expressions = 60); f <- function() lazily(forces(f())); f()", ""],
+  ["f <- function() lazily(forces(f())); f()", ""],
+  ["f <- function() lazily(forces(f())); tryCatch(f(), error = function(e) 'caught')", "[1] \"caught\"\n"],
+  ["f <- function() applied(f); f()", ""],
+  ["f <- function() applied(function(x) sapply(1, function(q) f()), 1); f()", ""],
+  ["x <- money(1); f <- function() asks(x, f); f()", ""],
+];
+
+test("endless recursion through a part ends in R's error, one program after another", { timeout: 240000 }, () => {
+  beside((run) => {
+    assert.deepEqual(outputs(run, ENDLESS.map(([src]) => src)),
+      ENDLESS.map(([, want]) => want || "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"));
+  });
+});
+
+test("the most evaluations inside one another fit in the engine's stack before it has compiled anything", { timeout: 240000 }, () => {
+  beside((_, dir) => {
+    // (as on a busy machine, where the compiled code comes late.  At the bottom sort() needs a regular expression)
+    writeFileSync(join(dir, "program.py"), `import _rill
+rec = lambda body: "f <- function(n) if (n > 0) %s else length(sort(paste0('a', c(2, 1)))); r <- f(74); cat('holds\\\\n'); f(75)" % body
+for body in ("lazily(f(n - 1))", "lazily(forces(f(n - 1)))", "prim(f(n - 1))", "applied(function() f(n - 1))", "sort(c(1, prim(f(n - 1))))",
+             "length(sapply(1, function(i) lazily(f(n - 1))))", "Reduce(function(a, b) prim(f(n - 1)), 1:2)"):
+    out = []
+    _rill.reset()
+    s = _rill.session()
+    s.write_out, s.write_err = (lambda text: None if text.startswith(("x ", "None ")) else out.append(text)), out.append
+    _rill.run_cell(rec(body))
+    print("".join(out), end="")
+`);
+    const r = spawnSync(process.execPath, ["--no-opt", "--no-maglev", "--no-sparkplug", CLI, "program.py"], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.stdout, "holds\nError: evaluation nested too deeply: infinite recursion / options(expressions=)?\n".repeat(7));
+  });
+});
 
 test("a value asked for outside the evaluator's loop: its jumps, its line \"Calls:\", its warnings; what a method that takes its arguments unevaluated gets", { timeout: 240000 }, () => {
   beside((run) => {
     const rows = [...JUMPS, ...NESTED, ...WRITTEN, ...MORE];
     const got = outputs(run, rows.map(([src]) => src));
     for (const [i, [src, want]] of rows.entries()) assert.equal(got[i], want, src);
-    // (150 deep at most: adapt.NESTED.  python3 has room for fewer)
-    assert.deepEqual(outputs(run, ["length(f(149))", "length(f(150))"].map((x) => `f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; ${x}`)),
+    // (75 deep at most: adapt.NESTED)
+    assert.deepEqual(outputs(run, ["length(f(74))", "length(f(75))"].map((x) => `f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; ${x}`)),
       ["[1] 2\n", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"]);
   });
 });
 
 // a value -> how R 4.5.3 spells it in "unused argument (...)": where `...` brought it to a method, and where it is written in
-// an ordinary call.  (R writes a closure of its own, mean, with its code, and every element of a long vector: Rill the name,
-// and 200 elements with `...` after them.)
+// an ordinary call.  (R writes a closure of its own, mean, with its code: Rill the name.)
 const SPELLED: [string, string, string][] = [
   ["c(NA, 2)", "c(NA, 2)", "c(NA, 2)"],
   ["c(NA, \"a\")", "c(NA, \"a\")", "c(NA, \"a\")"],
@@ -401,7 +597,92 @@ const SPELLED: [string, string, string][] = [
   ["c(100000, 2.5)", "c(1e+05, 2.5)", "c(1e+05, 2.5)"],
   ["c(1e-300, 1)", "c(1e-300, 1)", "c(1e-300, 1)"],
   ["table(c(1, 1, 2))", "2:1", "table(c(1, 1, 2))"],
+  ["function(a = 5L, b) a + 2L", "function (a = 5, b) \na + 2", "function(a = 5, b) a + 2"],
+  ["1:100000", "1:100000", "1:1e+05"],
+  ["1:1000000", "1:1000000", "1:1e+06"],
+  ["100000:100003", "100000:100003", "1e+05:100003"],
+  ["300000:1", "300000:1", "3e+05:1"],
+  ["-100000:-99998", "-100000:-99998", "-1e+05:-99998"],
+  ["-3:100000", "-3:100000", "-3:1e+05"],
+  ["0:-100000", "0:-100000", "0:-1e+05"],
+  ["2147483646:2147483647", "2147483646:2147483647", "2147483646:2147483647"],
+  ["-2147483647:-2147483646", "-2147483647:-2147483646", "-2147483647:-2147483646"],
+  ["c(100000L, 100001L)", "100000:100001", "c(100000, 100001)"],
+  ["c(100000L, 5L)", "c(100000, 5)", "c(100000, 5)"],
+  ["100000L", "100000", "100000"],
+  ["-100000L", "-100000", "-100000"],
+  ["list(1:100000, 100000L)", "list(1:100000, 100000)", "list(1:1e+05, 100000)"],
+  ["2147483647L", "2147483647", "2147483647"],
 ];
+
+// `x` as this makes it -> R 4.5.3's message for f(1, x), as a value: its bytes, its lines, its SHA-256's first 16 digits.
+// (R keeps 8190 bytes of it: 8170 letters are the most that fit)
+const LONG: [string, number, number, string][] = [
+  ["x <- list(function(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65, a66, a67, a68, a69, a70, a71, a72, a73, a74, a75, a76, a77, a78, a79, a80, a81, a82, a83, a84, a85, a86, a87, a88, a89, a90, a91, a92, a93, a94, a95, a96, a97, a98, a99, a100, a101, a102, a103, a104, a105, a106, a107, a108, a109, a110) { a1 + 1L }, quote({ b }))", 617, 7, "4cf1091693a7f401"],
+  ["x <- list(1); for (i in 1:100) x <- list(x)", 630, 2, "8f24dd16cc0a90dc"],
+  ["x <- list(1); for (i in 1:2000) x <- list(x)", 8190, 17, "8ac95d50169bcd1a"],
+  ["x <- NULL; for (i in 1:3500) x <- list(value = i, rest = x)", 8190, 17, "dce9d8bc3cb6bb5e"],
+  ["x <- NULL; for (i in 1:300) x <- list(rest = x, value = i)", 3268, 7, "62196a539d76e1a2"],
+  ["y <- 1:200 + 0.5; x <- lapply(1:60, function(i) lapply(1:5, function(j) y))", 8190, 17, "1957331fc3bc0f67"],
+  ["x <- 1:4000 + 0.5", 8190, 17, "84ca8d899a31d50c"],
+  ["x <- rep(c(\"a\", NA), 1500)", 8190, 17, "282a1899c095a1af"],
+  ["x <- rep(\"ééééééé\", 300)", 5429, 11, "a55ec367a0078e64"],
+  ["x <- as.list(rep(\"ab\", 900))", 5472, 11, "089e705da365b99b"],
+  ["x <- lapply(1:300, function(i) list(\"a\", \"b\"))", 4895, 10, "3bb70d91336aec3e"],
+  ["x <- lapply(1:300, function(i) 1:2 + 0.5)", 3929, 8, "a1e86ea35f60c3e9"],
+  ["x <- lapply(1:60, function(i) quote({ a; b + 1L; { d; e } }))", 3202, 421, "1457655e7577c915"],
+  ["x <- lapply(1:400, function(i) function(x, y = 2L) if (x > 1L) y else x)", 8190, 195, "f689854a27ccc449"],
+  ["x <- lapply(1:300, function(i) quote(aaaaaaa + g(bbbbbb, cccc) * dddd))", 8190, 17, "50ea80626f5d938a"],
+  ["x <- paste(rep(\"a\", 8169), collapse = \"\")", 8189, 1, "403af2d54905838c"],
+  ["x <- paste(rep(\"a\", 8170), collapse = \"\")", 8190, 1, "c7f203e1249d9355"],
+  ["x <- paste(rep(\"a\", 8171), collapse = \"\")", 8190, 1, "0b117bcf6a2b986e"],
+  ["x <- paste(rep(\"a\", 8172), collapse = \"\")", 8190, 1, "9cf1113ff74e63e0"],
+  ["x <- paste(rep(\"é\", 4100), collapse = \"\")", 8190, 1, "e54d821713b9fc0d"],
+  ["x <- paste(c(\"a\", rep(\"é\", 4100)), collapse = \"\")", 8189, 1, "e8197c1c605e660b"],
+  ["x <- c(paste(rep(\"a\", 8160), collapse = \"\"), \"bbb\")", 8190, 2, "d5dbb4602060c240"],
+  ["x <- c(paste(rep(\"a\", 8164), collapse = \"\"), \"bbb\")", 8190, 2, "b0755fa6ee7c883c"],
+  ["x <- 100000L + 0:2000 * 2L", 8190, 17, "763e9fb2667ce86b"],
+];
+
+test("the message about an argument nothing takes ends where R's does, however deep, broad or long the value is", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, LONG.map(([x]) => `f <- function(x) x; ${x}; cat(tryCatch(do.call(f, list(1, x)), error = function(e) conditionMessage(e)))`));
+    for (const [i, [x, bytes, lines, sha]] of LONG.entries()) {
+      assert.deepEqual([Buffer.byteLength(got[i]), got[i].split("\n").length, createHash("sha256").update(got[i]).digest("hex").slice(0, 16)], [bytes, lines, sha], x + "\n" + got[i].slice(0, 200));
+    }
+    // (what isn't needed isn't looked at: 50,000 levels; 4e9 numbers, one vector many times over; 1,600 levels with 8,000
+    // values beside each.  And what is built is reserved, and given back)
+    const [text, open, peak, seconds] = JSON.parse(run(`import json, time
+from _rill import mem, unused
+from _rill.values import RList, RVector, sym, Lang
+deep = RList([])
+for _ in range(50000):
+    deep = RList([deep])
+numbers = RVector("integer", list(range(1, 200001)))
+broad = RList([RList([numbers] * 200)] * 200)
+beside = RList([])
+for _ in range(1600):
+    beside = RList([beside] + [numbers] * 8000)
+calls = sym("a")
+for _ in range(20000):
+    calls = Lang(sym("+"), [(None, calls), (None, calls)])
+peak, enter = [0], mem.Reservation.__enter__
+def entered(self):
+    result = enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return result
+mem.Reservation.__enter__ = entered
+start = time.time()
+sizes = [len(unused.unused_args([(None, v)])) for v in (deep, broad, beside, calls)] + [len(unused.unused_args([(None, broad)] * 5000))]
+names = [len(unused.spelled([("x", v)] * 5000)) for v in (deep, broad, beside)]
+print(json.dumps([[sizes, names], mem.open_bytes(), peak[0], time.time() - start]))
+`));
+    assert.deepEqual(text, [[8183, 8183, 8183, 8183, 8183], [2, 2, 2]]);
+    assert.equal(open, 0);
+    assert.ok(peak > 20000 * 800 && peak < 100e6, String(peak));
+    assert.ok(seconds < 30, String(seconds));
+  });
+});
 
 test("an argument nothing takes is spelled as R spells it, for a method and for an ordinary call", { timeout: 240000 }, () => {
   beside((run) => {
@@ -530,7 +811,7 @@ const ORDER: [string, string][] = [
   ["pick(s(\"x\"), s(\"by\", TRUE), s(\"to\", 0), s(\"d\"))", "by to [1] \"pick\"               \"x=promise s(\\\"x\\\")\" \"by=TRUE\"           \n[4] \"to=0\"               \"=promise s(\\\"d\\\")\" \n"],
   ["pick(s(\"x\"), s(\"by\", NULL), s(\"to\", 1), s(\"d\"), s(\"e\"))", "by d e x [1] \"pick\"                    \"x=x\"                    \n[3] \"by=RNull\"                \"to=promise s(\\\"to\\\", 1)\"\n[5] \"=d\"                      \"=e\"                     \n"],
   ["pick(s(\"x\"), s(\"by\", FALSE), s(\"to\", 1), s(\"d\"))", "by x to [1] \"pick\"              \"x=x\"               \"by=FALSE\"         \n[4] \"to=1\"              \"=promise s(\\\"d\\\")\"\n"],
-  ["f <- function() pick(s(\"x\"), s(\"by\"), s(\"to\", 1)); f()", "by Error in pick(s(\"x\"), s(\"by\"), s(\"to\", 1)) : 'by' is by\nCalls: f\n"],
+  ["f <- function() pick(s(\"x\"), s(\"by\"), s(\"to\", 1)); f()", "by Error in pick(s(\"x\"), s(\"by\"), s(\"to\", 1)) : 'by' is by\nCalls: f -> pick\n"],
   ["g <- pick; g(s(\"x\"), s(\"by\"))", "by Error in g(s(\"x\"), s(\"by\")) : 'by' is by\n"],
   ["tryCatch(pick(s(\"x\"), s(\"by\")), error = function(e) conditionMessage(e))", "by [1] \"'by' is by\"\n"],
   ["given(s(\"x\"), s(\"n\")); given(n = s(\"n\"), x = s(\"x\")); given(k = s(\"k\"), n = s(\"n\"), x = s(\"x\")); given(s(\"x\"))", "n x [1] \"given\" \"x=x\"   \"n=n\"  \nn x [1] \"given\" \"x=x\"   \"n=n\"  \nk n x [1] \"given\" \"x=x\"   \"n=n\"   \"k=k\"  \nx [1] \"given\" \"x=x\"  \n"],
@@ -539,8 +820,8 @@ const ORDER: [string, string][] = [
   ["checked(n = s(\"n\"))", "Error in checked(n = s(\"n\")) : argument \"x\" is missing, with no default\n"],
   ["early(s(\"x\"), s(\"n\"))", "Error in early(s(\"x\"), s(\"n\")) : 'n' without its name\n"],
   ["early(s(\"x\"), n = s(\"n\"))", "[1] \"early\"              \"x=promise s(\\\"x\\\")\" \"n=promise s(\\\"n\\\")\"\n"],
-  ["turned(s(\"x\"), stop(\"no\"), s(\"d\"), k = s(\"k\"))", "Error: no\n"],
-  ["turned(s(\"x\"), s(\"n\"), stop(\"no\"), k = s(\"k\"))", "n x Error: no\n"],
+  ["turned(s(\"x\"), stop(\"no\"), s(\"d\"), k = s(\"k\"))", "Error in turned(s(\"x\"), stop(\"no\"), s(\"d\"), k = s(\"k\")) : no\n"],
+  ["turned(s(\"x\"), s(\"n\"), stop(\"no\"), k = s(\"k\"))", "n x Error in turned(s(\"x\"), s(\"n\"), stop(\"no\"), k = s(\"k\")) : no\n"],
   ["f <- function(...) turned(...); f(s(\"x\"), s(\"n\"), k = s(\"k\"))", "n x k [1] \"turned\" \"x=x\"    \"n=n\"    \"k=k\"   \n"],
   ["f <- function(...) partly(...); f(s(\"x\"), s(\"n\"), s(\"d\"))", "d x [1] \"partly\"             \"x=x\"                \"n=promise s(\\\"n\\\")\"\n[4] \"k=d\"               \n"],
   ["opens(cash(1), s(\"a\"), s(\"b\", FALSE), s(\"d\"))", "b a [1] \"opens.cash\"        \"x=1\"               \"a=a\"              \n[4] \"b=FALSE\"           \"=promise s(\\\"d\\\")\"\n"],
@@ -563,7 +844,7 @@ const ORDER: [string, string][] = [
   ["f <- function(a, b) turned(a, b); f(s(\"a\"), s(\"b\"))", "b a [1] \"turned\" \"x=a\"    \"n=b\"   \n"],
   ["turned(s(\"x\")); turned()", "x [1] \"turned\" \"x=x\"   \nError in turned() : argument \"x\" is missing, with no default\n"],
   ["turned(s(\"x\"), , s(\"d\"))", "x d [1] \"turned\" \"x=x\"    \"=d\"    \n"],
-  ["formal(s(\"x\"), s(\"n\"), s(\"k\"), nn = )", "Error: Sagebrush's R doesn't support an empty argument yet\n"],
+  ["formal(s(\"x\"), s(\"n\"), s(\"k\"), nn = )", "x n k Error in formal(s(\"x\"), s(\"n\"), s(\"k\"), nn = ) : \n  argument is missing, with no default\n"],
   ["x <- 1; turned(x, x <- 5)", "[1] \"turned\" \"x=5\"    \"n=5\"   \n"],
   ["partly(x = 1, n = { never <- 1 }); exists(\"never\")", "[1] \"partly\"                         \"x=1\"                           \n[3] \"n=promise {\\n    never <- 1\\n}\"\n[1] FALSE\n"],
   ["options(digits = 3); tryCatch(partly(1, stop(\"never\")), error = function(e) \"no\")", "[1] \"partly\"                    \"x=1\"                      \n[3] \"n=promise stop(\\\"never\\\")\"\n"],
@@ -577,7 +858,7 @@ const ORDER: [string, string][] = [
   ["f <- function(...) opens(k = 5, ...); f(x = coin(2))", "[1] \"opens\"             \"x=promise coin(2)\" \"k=promise 5\"      \n"],
   ["f <- function(...) opens(k = 5, ...); f(money(2))", "[1] \"opens\" \"x=2\"   \"k=5\"  \n"],
   ["f <- function(...) opens(...); f(q=1, money(2))", "[1] \"opens\" \"x=2\"   \"q=1\"  \n"],
-  ["hands(a = 1, x = money(1))", "[1] \"opens\" \"x=1\"   \"=1\"   \n"],
+  ["hands(a = 1, x = money(1))", "[1] \"opens\" \"x=1\"   \"a=1\"  \n"],
   ["asks(g = 5, x = cash(1))", "[1] \"gen.cash\" \"x=1\"      \"g=5\"     \n"],
 ];
 
@@ -596,6 +877,147 @@ for src in ("pick(1, 'a')", "checked(1, 2)", "turned(1, stop('no'))", "opens(not
     _rill.run_cell(src)
     print(_rill.cell_failed(), len(adapt._RUNNING), mem.open_bytes(), s.depth, len(s.stacks), s.frame)
 `), "True 0 0 0 0 None\n".repeat(5));
+  });
+});
+
+// The order of evaluation together with empty arguments, a method's names, jumps, errors and generators.  These print what R
+// 4.5.3 prints for ordinary functions that evaluate their arguments in this order (None stands for its NA)
+const BOTH: [string, string][] = [
+  ["turned(x = , s(\"a\"), s(\"b\"))", "b a [1] \"turned\" \"x=a\"    \"n=b\"   \n"],
+  ["turned(s(\"x\"), n = , s(\"d\"), k = s(\"k\"))", "d x k [1] \"turned\" \"x=x\"    \"n=d\"    \"k=k\"   \n"],
+  ["turned(s(\"x\"), , s(\"d\"), k = s(\"k\"))", "x d k [1] \"turned\" \"x=x\"    \"=d\"     \"k=k\"   \n"],
+  ["turned(n = , s(\"x\"), s(\"d\"))", "d x [1] \"turned\" \"x=x\"    \"n=d\"   \n"],
+  ["turned(k = , s(\"x\"), s(\"n\"))", "n x [1] \"turned\" \"x=x\"    \"n=n\"   \n"],
+  ["turned(s(\"x\"), s(\"n\"), k = )", "n x [1] \"turned\" \"x=x\"    \"n=n\"   \n"],
+  ["turned(s(\"x\"), s(\"n\"), )", "n x Error in turned(s(\"x\"), s(\"n\"), ) : argument is missing, with no default\n"],
+  ["turned(s(\"x\"), s(\"n\"), , k = s(\"k\"))", "n x Error in turned(s(\"x\"), s(\"n\"), , k = s(\"k\")) : \n  argument is missing, with no default\n"],
+  ["turned(s(\"x\"), s(\"n\"), a = , k = s(\"k\"))", "n x Error in turned(s(\"x\"), s(\"n\"), a = , k = s(\"k\")) : \n  argument is missing, with no default\n"],
+  ["turned(s(\"x\"), s(\"n\"), s(\"d\"), , k = s(\"k\"))", "n x d Error in turned(s(\"x\"), s(\"n\"), s(\"d\"), , k = s(\"k\")) : \n  argument is missing, with no default\n"],
+  ["f <- function(...) turned(...); f(s(\"x\"), , s(\"d\"), k = s(\"k\"))", "x d k [1] \"turned\" \"x=x\"    \"=d\"     \"k=k\"   \n"],
+  ["f <- function(...) turned(...); f(s(\"x\"), n = , s(\"d\"))", "d x [1] \"turned\" \"x=x\"    \"n=d\"   \n"],
+  ["f <- function(...) turned(...); f(s(\"x\"), s(\"n\"), , k = s(\"k\"))", "n x Error in turned(...) : argument is missing, with no default\nCalls: f -> turned\n"],
+  ["f <- function(...) turned(...); f(s(\"x\"), s(\"n\"), k = )", "n x [1] \"turned\" \"x=x\"    \"n=n\"   \n"],
+  ["f <- function(...) turned(..., k = s(\"k\")); f(n = , s(\"x\"), s(\"d\"))", "d x k [1] \"turned\" \"x=x\"    \"n=d\"    \"k=k\"   \n"],
+  ["steps(s(\"x\"), , s(\"d\"), k = s(\"k\"))", "x d k [1] \"steps\"     \"x=x\"       \"=d\"        \"k=k later\"\n"],
+  ["steps(n = s(\"n\"), k = s(\"k\"), x = s(\"x\"), z = s(\"z\"))", "n x z k [1] \"steps\"     \"x=x\"       \"n=n\"       \"z=z\"       \"k=k later\"\n"],
+  ["steps(s(\"x\"), k = , s(\"n\"), s(\"d\"))", "n x d [1] \"steps\" \"x=x\"   \"n=n\"   \"=d\"   \n"],
+  ["steps(s(\"x\"), s(\"n\"), , k = s(\"k\"))", "n x Error in steps(s(\"x\"), s(\"n\"), , k = s(\"k\")) : \n  argument is missing, with no default\n"],
+  ["f <- function(...) steps(...); f(s(\"x\"), n = , s(\"d\"), k = s(\"k\"))", "d x k [1] \"steps\"     \"x=x\"       \"n=d\"       \"k=k later\"\n"],
+  ["steps(s(\"x\"), stop(\"no\"), k = s(\"k\"))", "Error in steps(s(\"x\"), stop(\"no\"), k = s(\"k\")) : no\n"],
+  ["f <- function() steps(s(\"x\"), s(\"n\"), k = stop(\"no\")); f()", "n x Error in steps(s(\"x\"), s(\"n\"), k = stop(\"no\")) : no\nCalls: f -> steps\n"],
+  ["sapply(1:2, steps, n = 5, k = 7)", "     [,1]        [,2]       \n[1,] \"steps\"     \"steps\"    \n[2,] \"x=1\"       \"x=2\"      \n[3,] \"n=5\"       \"n=5\"      \n[4,] \"k=7 later\" \"k=7 later\"\n"],
+  ["trio(beta = s(\"b\"), x = cash(1), alpha = s(\"a\"))", "a b [1] \"trio.cash\" \"beta=b\"    \"x=1\"       \"alpha=a\"  \n"],
+  ["trio(alpha = s(\"a\"), beta = s(\"b\"), cash(1))", "a b [1] \"trio.cash\" \"beta=b\"    \"x=1\"       \"alpha=a\"  \n"],
+  ["trio(cash(1), s(\"a\"), s(\"b\"))", "b a [1] \"trio.cash\" \"beta=1\"    \"x=a\"       \"alpha=b\"  \n"],
+  ["trio(al = s(\"a\"), cash(1), be = s(\"b\"), s(\"d\"))", "a b d [1] \"trio.cash\" \"beta=b\"    \"x=1\"       \"alpha=a\"   \"=d\"       \n"],
+  ["trio(x = cash(1), , s(\"b\"))", "b [1] \"trio.cash\" \"x=1\"       \"alpha=b\"  \n"],
+  ["trio(x = cash(1), alpha = , s(\"b\"))", "b [1] \"trio.cash\" \"beta=b\"    \"x=1\"      \n"],
+  ["trio(x = cash(1), s(\"b\"), alpha = s(\"a\"))", "a b [1] \"trio.cash\" \"beta=b\"    \"x=1\"       \"alpha=a\"  \n"],
+  ["f <- function(...) trio(...); f(beta = s(\"b\"), x = cash(1), alpha = s(\"a\"))", "a b [1] \"trio.cash\" \"beta=b\"    \"x=1\"       \"alpha=a\"  \n"],
+  ["f <- function(...) trio(...); f(x = cash(1), beta = , s(\"b\"), s(\"a\"))", "a b [1] \"trio.cash\" \"beta=b\"    \"x=1\"       \"alpha=a\"  \n"],
+  ["f <- function() trio(beta = sqrt(\"a\"), x = cash(1), alpha = s(\"a\")); f()", "a Error in sqrt(\"a\") : non-numeric argument to mathematical function\nCalls: f -> trio -> trio.cash\n"],
+  ["pair(beta = 2, x = cash(1), alpha = 3)", "[1] \"pair.cash\" \"beta=2\"    \"x=1\"       \"alpha=3\"  \n"],
+  ["pair(alpha = 3, beta = 2, x = cash(1), 4)", "[1] \"pair.cash\" \"beta=2\"    \"x=1\"       \"alpha=3\"   \"=4\"       \n"],
+  ["pair(x = cash(1), , 3)", "[1] \"pair.cash\" \"x=1\"       \"alpha=3\"  \n"],
+  ["x <- 1; turn(x, , s(\"j\")) <- s(\"v\"); x", "v j [1] \"turn<-\"  \"x=1\"     \"j=j\"     \"value=v\"\n"],
+  ["x <- 1; turn(x, i = , j = s(\"j\")) <- s(\"v\"); x", "v j [1] \"turn<-\"  \"x=1\"     \"j=j\"     \"value=v\"\n"],
+  ["x <- 1; turn(x, j = s(\"j\")) <- s(\"v\"); x", "v j [1] \"turn<-\"  \"x=1\"     \"j=j\"     \"value=v\"\n"],
+  ["x <- 1; turn(x, j = stop(\"no\")) <- s(\"v\"); x", "v Error: no\n"],
+  ["x <- cash(1); trio(x, beta = 2, alpha = 3) <- 4; x", "[1] \"trio<-.cash\" \"x=1\"         \"beta=2\"      \"alpha=3\"     \"value=4\"    \n"],
+  ["x <- cash(1); trio(x, 2, 3) <- 4; x", "[1] \"trio<-.cash\" \"x=1\"         \"beta=2\"      \"alpha=3\"     \"value=4\"    \n"],
+  ["x <- cash(1); trio(x, , 3) <- 4; x", "[1] \"trio<-.cash\" \"x=1\"         \"alpha=3\"     \"value=4\"    \n"],
+  ["`turn<-`(s(\"x\"), , s(\"j\"), value = s(\"v\"))", "v j x [1] \"turn<-\"  \"x=x\"     \"j=j\"     \"value=v\"\n"],
+  ["`turn<-`(value = s(\"v\"), s(\"x\"), j = s(\"j\"), i = )", "v j x [1] \"turn<-\"  \"x=x\"     \"j=j\"     \"value=v\"\n"],
+  ["s(\"a\") %by% s(\"b\")", "b a [1] \"by\"  \"a=a\" \"b=b\"\n"],
+  ["`%by%`(s(\"a\"), s(\"b\"))", "b a [1] \"by\"  \"a=a\" \"b=b\"\n"],
+  ["`%by%`(b = s(\"b\"), a = s(\"a\"))", "b a [1] \"by\"  \"a=a\" \"b=b\"\n"],
+  ["`%by%`(b = , s(\"a\"), s(\"b\"))", "b a [1] \"by\"  \"a=a\" \"b=b\"\n"],
+  ["s(\"a\") %by% stop(\"no\")", "Error in s(\"a\") %by% stop(\"no\") : no\n"],
+  ["f <- function() s(\"a\") %by% stop(\"no\"); f()", "Error in s(\"a\") %by% stop(\"no\") : no\nCalls: f -> %by%\n"],
+  ["f <- function() s(\"a\") %by% sqrt(\"z\"); f()", "Error in sqrt(\"z\") : non-numeric argument to mathematical function\nCalls: f -> %by%\n"],
+  ["f <- function() stop(\"no\") %by% s(\"b\"); f()", "b Error in stop(\"no\") %by% s(\"b\") : no\nCalls: f -> %by%\n"],
+  ["cash(1) + 2", "[1] \"Ops.cash\" \"e1=1\"     \"e2=2\"    \n"],
+  ["3 - cash(1)", "[1] \"Ops.cash\" \"e1=3\"     \"e2=1\"    \n"],
+  ["for (i in 1:3) turned(s(\"x\"), if (i == 2) break else s(\"n\"), k = s(\"k\")); i", "n x k [1] 2\n"],
+  ["for (i in 1:3) turned(if (i == 2) break else s(\"x\"), s(\"n\"), k = s(\"k\")); i", "n x k n [1] 2\n"],
+  ["for (i in 1:3) turned(if (i == 2) next else s(\"x\"), s(\"n\"), k = s(\"k\")); i", "n x k n n x k [1] 3\n"],
+  ["f <- function() { turned(return(7), s(\"n\")); 8 }; f()", "n [1] 7\n"],
+  ["for (i in 1:2) steps(if (i == 1) next else s(\"x\"), s(\"n\")); i", "n n x [1] 2\n"],
+  ["f <- function() { steps(return(7), s(\"n\")); 8 }; f()", "n [1] 7\n"],
+  ["for (i in 1:2) steps(s(\"x\"), s(\"n\"), k = next); i", "n x n x [1] 2\n"],
+  ["f <- function() { steps(s(\"x\"), k = return(7)); 8 }; f()", "x [1] 7\n"],
+  ["for (i in 1:3) turned(s(\"x\"), , break); i", "x [1] 1\n"],
+  ["for (i in 1:3) if (i > 1) s(\"a\") %by% break; i", "[1] 2\n"],
+  ["g <- function(x) { on.exit(cat(\"g \")); x }; for (i in 1:2) turned(g(next), s(\"n\"), , k = s(\"k\")); i", "n g n g [1] 2\n"],
+  ["g <- function(x) { on.exit(cat(\"g \")); x }; f <- function() { turned(g(return(\"out\")), s(\"n\")); 1 }; f()", "n g [1] \"out\"\n"],
+  ["x <- cash(1); for (i in 1:3) trio(beta = s(\"b\"), x = x, alpha = if (i == 2) break else s(\"a\")); i", "a b [1] 2\n"],
+  ["turned(stop(\"no\"), s(\"n\"), k = s(\"k\"))", "n Error in turned(stop(\"no\"), s(\"n\"), k = s(\"k\")) : no\n"],
+  ["f <- function() turned(stop(\"no\"), s(\"n\"), k = s(\"k\")); f()", "n Error in turned(stop(\"no\"), s(\"n\"), k = s(\"k\")) : no\nCalls: f -> turned\n"],
+  ["f <- function() turned(stop(\"no\"), , s(\"d\")); f()", "Error in turned(stop(\"no\"), , s(\"d\")) : no\nCalls: f -> turned\n"],
+  ["f <- function(...) turned(...); f(stop(\"no\"), s(\"n\"))", "n Error in turned(...) : no\nCalls: f -> turned\n"],
+  ["f <- function(...) turned(...); f(stop(\"no\"), , s(\"d\"))", "Error in turned(...) : no\nCalls: f -> turned\n"],
+  ["f <- function() turned(sqrt(\"a\"), s(\"n\")); f()", "n Error in sqrt(\"a\") : non-numeric argument to mathematical function\nCalls: f -> turned\n"],
+  ["f <- function() turned(nosuch, s(\"n\")); f()", "n Error in f() : object 'nosuch' not found\nCalls: f -> turned\n"],
+  ["f <- function() turned(nosuch(1), s(\"n\")); f()", "n Error in nosuch(1) : could not find function \"nosuch\"\nCalls: f -> turned\n"],
+  ["h <- function(x) stop(\"no\"); f <- function() turned(h(1), s(\"n\")); f()", "n Error in h(1) : no\nCalls: f -> turned -> h\n"],
+  ["g <- turned; g(stop(\"no\"), s(\"n\"))", "n Error in g(stop(\"no\"), s(\"n\")) : no\n"],
+  ["f <- function() { g <- turned; g(stop(\"no\"), s(\"n\")) }; f()", "n Error in g(stop(\"no\"), s(\"n\")) : no\nCalls: f -> g\n"],
+  ["f <- function() turned(turned(stop(\"no\"), s(\"m\")), s(\"n\")); f()", "n m Error in turned(stop(\"no\"), s(\"m\")) : no\nCalls: f -> turned -> turned\n"],
+  ["f <- function(a) turned(a, s(\"n\")); f(stop(\"no\"))", "n Error in turned(a, s(\"n\")) : no\nCalls: f -> turned\n"],
+  ["do.call(turned, list(1, 2, k = 3))", "[1] \"turned\" \"x=1\"    \"n=2\"    \"k=3\"   \n"],
+  ["f <- function() turned(s(\"x\"), s(\"n\"), a = , k = s(\"k\")); f()", "n x Error in turned(s(\"x\"), s(\"n\"), a = , k = s(\"k\")) : \n  argument is missing, with no default\nCalls: f -> turned\n"],
+  ["tryCatch(turned(stop(\"no\"), s(\"n\")), error = function(e) conditionMessage(e))", "n [1] \"no\"\n"],
+  ["f <- function() { tryCatch(turned(1, stop(\"a\")), error = function(e) cat(\"caught \")); turned(1, stop(\"b\")) }; f()", "caught Error in turned(1, stop(\"b\")) : b\nCalls: f -> turned\n"],
+  ["f <- function() turned(s(\"x\"), as.integer(\"a\")); f()", "x [1] \"turned\" \"x=x\"    \"n=None\"\nWarning message:\nIn turned(s(\"x\"), as.integer(\"a\")) : NAs introduced by coercion\n"],
+  ["turned(as.integer(\"a\"), s(\"n\"))", "n [1] \"turned\" \"x=None\" \"n=n\"   \nWarning message:\nIn turned(as.integer(\"a\"), s(\"n\")) : NAs introduced by coercion\n"],
+  ["f <- function() turned(1, 2, zz = stop(\"no\")); f()", "Error in turned(1, 2, zz = stop(\"no\")) : no\nCalls: f -> turned\n"],
+  ["set.seed(1); turned(runif(1), runif(1))", "[1] \"turned\"             \"x=0.37212389963679\" \"n=0.2655086631421\" \n"],
+  ["set.seed(1); turned(runif(1), , runif(1), k = runif(1))", "[1] \"turned\"              \"x=0.2655086631421\"   \"=0.37212389963679\"  \n[4] \"k=0.572853363351896\"\n"],
+];
+// These don't, or R's header wasn't to be had: what is required is asked for before anything is evaluated; the index
+// arguments of f(x, i) <- v are evaluated before the order is asked; `...` is named by its values; the names of a method's
+// frames are Rill's
+const BOTH_OWN: [string, string][] = [
+  ["turned(, s(\"n\"))", "Error in turned(, s(\"n\")) : argument \"x\" is missing, with no default\n"],
+  ["f <- function(...) turned(...); f(, s(\"n\"))", "Error in turned(, <object>) : argument \"x\" is missing, with no default\nCalls: f -> turned\n"],
+  ["trio(beta = s(\"b\"), x = cash(1), s(\"a\"), )", "a b Error in trio(beta = s(\"b\"), x = cash(1), s(\"a\"), ) : \n  argument is missing, with no default\nCalls: trio -> trio.cash -> trio\n"],
+  ["trio(beta = s(\"b\"), x = cash(1), alpha = stop(\"no\"))", "Error in trio.cash(beta = s(\"b\"), x = cash(1), alpha = stop(\"no\")) : no\nCalls: trio -> trio.cash\n"],
+  ["f <- function() trio(beta = stop(\"no\"), x = cash(1), alpha = s(\"a\")); f()", "a Error in trio.cash(beta = stop(\"no\"), x = cash(1), alpha = s(\"a\")) : no\nCalls: f -> trio -> trio.cash\n"],
+  ["x <- 1; turn(x, s(\"i\"), s(\"j\")) <- s(\"v\"); x", "v i j [1] \"turn<-\"             \"x=1\"                \"i=promise s(\\\"i\\\")\"\n[4] \"j=j\"                \"value=v\"           \n"],
+  ["x <- 1; turn(x, s(\"i\"), ) <- s(\"v\"); x", "v i [1] \"turn<-\"             \"x=1\"                \"i=promise s(\\\"i\\\")\"\n[4] \"value=v\"           \n"],
+  ["x <- 1; f <- function() { turn(x, j = stop(\"no\")) <- s(\"v\"); x }; f()", "v Error in f() : no\n"],
+  ["-cash(1)", "[1] \"Ops.cash\" \"e1=1\"    \n"],
+  ["sapply(1, turned, n = stop(\"no\"))", "Error in FUN(X[[i]], ...) : no\nCalls: sapply -> lapply -> FUN\n"],
+  // (a function, and a method of `[`, that is given its empty arguments)
+  ["marks(s(\"x\"), , s(\"d\"))", "d x [1] \"marks\"   \"x=x\"     \"n=empty\" \"=d\"     \n"],
+  ["marks(, s(\"n\"), , z = )", "n [1] \"marks\"   \"x=empty\" \"n=n\"     \"=empty\"  \"z=empty\"\n"],
+  ["marks(n = , s(\"x\"), s(\"n\"))", "n x [1] \"marks\" \"x=x\"   \"n=n\"  \n"],
+  ["f <- function(...) marks(..., k = s(\"k\")); f(, s(\"n\"), )", "n k [1] \"marks\"   \"x=empty\" \"n=n\"     \"=empty\"  \"k=k\"    \n"],
+  ["x <- cash(1); x[, s(\"j\")]", "j [1] \"[.cash\"  \"x=1\"     \"i=empty\" \"j=j\"    \n"],
+  ["x <- cash(1); x[2, ]", "[1] \"[.cash\"      \"x=1\"         \"i=promise 2\" \"j=empty\"    \n"],
+  ["x <- cash(1); x[, ]", "[1] \"[.cash\"  \"x=1\"     \"i=empty\" \"j=empty\"\n"],
+  ["x <- cash(1); x[j = 2, 3]", "[1] \"[.cash\"      \"x=1\"         \"i=promise 3\" \"j=2\"        \n"],
+  ["f <- function() pick(s(\"x\"), NULL, 2, , s(\"d\")); f()", "Error in pick(s(\"x\"), NULL, 2, , s(\"d\")) : \n  argument is missing, with no default\nCalls: f -> pick\n"],
+];
+
+test("an order of evaluation holds with empty arguments, for methods, replacements, operators and generators, and through jumps and errors", { timeout: 240000 }, () => {
+  beside((run) => {
+    const rows = [...BOTH, ...BOTH_OWN];
+    const got = outputs(run, rows.map(([src]) => SAYS + src));
+    for (const [i, [src, want]] of rows.entries()) assert.equal(got[i], want, src);
+    // (an argument's frame takes no depth from a deep recursion)
+    assert.deepEqual(outputs(run, ["f <- function(n) if (n > 0) { turned(1, f(n - 1)); n } else 0; f(1200)"]), ["[1] 1200\n"]);
+    // (nothing is left behind)
+    assert.equal(run(`from _rill import adapt, mem
+quiet = lambda text: None
+for src in ("turned(1, , stop('no'))", "f <- function() { turned(1, return(2)); 3 }; f(); stop('x')", "for (i in 1:2) steps(1, next, , k = 3); stop('x')", "1 %by% stop('no')"):
+    _rill.reset()
+    _rill.run_cell("suppressWarnings <- 1")
+    s = _rill.session()
+    s.write_out = s.write_err = quiet
+    _rill.run_cell(src)
+    print(_rill.cell_failed(), len(adapt._RUNNING), mem.open_bytes(), s.depth, len(s.stacks), s.frame)
+`), "True 0 0 0 0 None\n".repeat(4));
   });
 });
 
@@ -636,6 +1058,37 @@ test("whatever takes a function takes a part's, by name and by value", { timeout
   beside((run) => {
     const got = outputs(run, TAKEN.map(([src]) => src));
     for (const [i, [src, want]] of TAKEN.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// (functions of a part that yield, given to the callers of Rill's own; the last isn't a function that yields)
+const CALLED: [string, string][] = [
+  ["outer(1:2, 3:4, \"prim\")", "     [,1] [,2]\n[1,]    3    4\n[2,]    3    4\n"],
+  ["aggregate(1:2, list(1:2), loud)", "  Group.1 x\n1       1 1\n2       2 2\n"],
+  ["sapply(1:3, \"loud\"); lapply(1:2, quiet); vapply(1:2, \"prim\", 1); Map(\"prim\", 1:2, 3:4)", "[1] 1 2 3\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[1] 1 2\n[[1]]\n[1] 3\n\n[[2]]\n[1] 4\n\n"],
+  ["mapply(\"prim\", 1:2, 3:4); Reduce(\"prim\", 1:3); Filter(\"loud\", c(TRUE, FALSE)); do.call(\"prim\", list(1, 2)); apply(matrix(1:4, 2), 1, \"loud\")", "[1] 3 4\n[1] 3\n[1] TRUE\n[1] 2\n     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n"],
+  ["outer(1:2, 1:2, \"nope1\")", "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nope1' of mode 'function' was not found\nCalls: outer -> match.fun -> get\n"],
+];
+
+test("a part's function that asks for its arguments as it goes works wherever a function is called", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, CALLED.map(([src]) => src));
+    for (const [i, [src, want]] of CALLED.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// (finds() looks for a function from the environment it was given: at top level, in functions, closures and calls)
+const FOUND: [string, string][] = [
+  ["finds(\"sum\"); f <- function() finds(\"sum\"); f()", "[1] \"sum\"\n[1] \"sum\"\n"],
+  ["f <- function(sum) finds(\"sum\"); f(1); g <- function() { h <- function() finds(\"clamp\"); h() }; g(); local(finds(\"max\"))", "[1] \"sum\"\n[1] \"clamp\"\n[1] \"max\"\n"],
+  ["sapply(\"sum\", function(n) finds(n)); (function() lapply(\"sum\", finds))()", "  sum \n\"sum\" \n[[1]]\n[1] \"sum\"\n\n"],
+  ["f <- function() { nosuch <- 1; finds(\"nosuch\") }; f()", "Error in match.fun(FUN) : could not find function \"nosuch\"\nCalls: f\n"],
+];
+
+test("match_function() works in the environment a part was given", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, FOUND.map(([src]) => src));
+    for (const [i, [src, want]] of FOUND.entries()) assert.equal(got[i], want, src);
   });
 });
 
