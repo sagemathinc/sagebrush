@@ -9920,7 +9920,9 @@ class QuotientRingElement:
 
         sage: R.<x,y> = QQ[]; q = R.quotient(x^2 - y)(x); I + q, q*(2*I + 1)
         (xbar + I, (2*I + 1)*xbar)
-        sage: SR(2) + q
+        sage: I^2 + q, I^2*q, q == q + I^2 + 1
+        (xbar - 1, -xbar, True)
+        sage: SR.var('x') + q
         Traceback (most recent call last):
         ...
         TypeError: unsupported operand parent(s) for +: 'Symbolic Ring' and 'Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2 - y)'
@@ -9954,13 +9956,12 @@ class QuotientRingElement:
         t = False
         symbolic = type(o).__name__ == "Expression" and not self._Q._symbolic()
         if symbolic:
-            # (No expression meets a quotient but over SR. I, 2*I + 1 are
-            # expressions here, but in Sage elements of QQ(I), which do.)
-            K = _sa().QuadraticField(-1, "I")
+            # (No expression meets a quotient but over SR. I, 2*I + 1 and I^2
+            # are expressions here, but in Sage elements of QQ(I), which do;
+            # so SR(-1), the same expression as I^2, is taken too. Not 1.0*I.)
             try:
-                c = K(o)
-                if c not in _sa().QQ:
-                    o, symbolic = c, False
+                if o._s[:1] in ("n", "z"):
+                    o, symbolic = _sa().QuadraticField(-1, "I")(o), False
             except (TypeError, ValueError, ArithmeticError, NotImplementedError):
                 pass
         # (an element of the ring of coefficients is a constant here)

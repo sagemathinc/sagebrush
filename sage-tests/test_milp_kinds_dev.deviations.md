@@ -9,3 +9,7 @@ Each row differs from Sage 10.10 (Sage's output first). The reasons are in `desi
 - A fraction beside an element of a quotient by a prime ideal: Sage goes to the quotient's field of fractions, which is not available here: a TypeError.
 - `c + e` with e of QQ[c,d,e]: Sage gives a polynomial over the quotient ring. Those rings are not available here: a TypeError.
 - `solve` and `learn` of sage.sat.boolean_polynomials import, but Sagebrush has no SAT solver: calling them is a NotImplementedError that says so. In Sage they need an optional solver.
+- GLPK, an integer variable at most 4/3: Sage's GLPK refuses fractional bounds of integer variables. The optimum here, as with HiGHS and PPL in Sage.
+- GLPK, an integer variable at most 3 - 1/10^20: Sage answers 3, above the bound. 2 here.
+- A minimum given to a whole family in a copy: Sage changes the program that was copied. The copy is changed here.
+- `SR(2)`, `SR(-1)`, `SR(I)`, `sqrt(2)^2` beside an element of a quotient ring: a TypeError in Sage, where `I^2` is accepted as a number of QQ(I). `I^2` and `SR(-1)` are the same expression here, so all are accepted.

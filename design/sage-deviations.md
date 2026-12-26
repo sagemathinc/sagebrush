@@ -1331,6 +1331,9 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | solver PPL: `p.set_min(x, sqrt(2))`, `p.set_min(x, I)` | stored, and an error from `solve` | `TypeError`: PPL needs rational bounds |
 | solvers PPL and GLPK: `p.set_min(x, oo)` | stored; `solve` then fails or gives `inf` | `MIPSolverException`, as Sage has it with HiGHS |
 | solvers PPL and GLPK: `p.set_min(x, float('nan'))`, `p.set_max(x, float('nan'))` | stored | `MIPSolverException`, as Sage has it with HiGHS |
+| solver GLPK: an integer `x` with a fractional bound, `p.set_max(x, 4/3)` | `MIPSolverException` from `solve` | the optimum, `1.0`, as Sage has it with HiGHS and PPL |
+| solver GLPK: an integer `x`, `p.set_max(x, 3 - 1/10^20)` | `3.0`, above the bound | `2.0` |
+| `q = copy(p); q.set_min(x, 1)` with a whole family `x` of `p` | changes the minimum in `p`, and not in `q` | changes it in `q`, and not in `p` |
 
 `set_real(x)` sets the lower bound to 0, in Sage as here, although Sage's manual doesn't say so.
 
@@ -1347,5 +1350,6 @@ the coefficients, and a variable goes to the variable of the same name. With `q`
 | over RR, `a` of `RR[a,b]/(a^2)` plus `a` of `QQ[b,a]` | `abar + bbar`: the variables are matched by position | `2.00000000000000*abar` |
 | `cbar + c/d` in `QQ[c,d]/(c^2 - d)` | an element of the quotient's field of fractions | `TypeError`: not available here |
 | `cbar + e`, `e` of `QQ[c,d,e]` | a polynomial over the quotient ring | `TypeError`: not available here |
+| `SR(2) + q`, `SR(-1)*q`, `SR(I) + q`, `sqrt(2)^2 + q` | `TypeError`: SR has no map to the quotient; `I^2 + q` works, as `I^2` is in `QQ(I)` | the sum: `I^2` and `SR(-1)` are the same expression |
 
 Pinned by `sage-tests/test_milp_kinds_dev.sage`.

@@ -972,15 +972,26 @@ class MixedIntegerLinearProgram:
             if infinite:
                 return None
             if f is not None and not self._ppl:
-                return f  # (these solvers keep doubles: 1 + 1/10^20 is 1)
+                # Solved is the bound as given, 1/3, where its double excludes
+                # a point; shown is the double. What _norm rounds in a row (0.1,
+                # AA(1/3)) may stand for the double or for the rational: the
+                # wider bound of the two.
+                try:
+                    q = _frac(_sa().QQ(value))
+                except no:
+                    return f
+                if isinstance(value, (int, _F)):
+                    return q
+                return (min if lower else max)(q, _F(f)) if float(q) == f else f
         raise TypeError("a bound must be a %s number or None, not %r" % ("rational" if self._ppl else "real", value))
 
     def _kind(self, i):
         """Binary is no kind of its own: an integer variable with the bounds
-        0 and 1, however it got them."""
+        0 and 1 as shown, however it got them."""
         if self._types[i] == "real":
             return "real"
-        return "binary" if self._lo[i] == 0 and self._hi[i] == 1 else "integer"
+        lo, hi = (None if b is None else _number(b, self._ppl) for b in (self._lo[i], self._hi[i]))
+        return "binary" if lo == 0 and hi == 1 else "integer"
 
     def _changed(self, indices):
         if self._highs and indices:
@@ -1022,6 +1033,10 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_max(x[0], 3); p.get_max(x[0])
             3.0
             sage: p.set_max(x[0], 1 + 1/10^20); p.get_max(x[0])
+            1.0
+            sage: b = p.new_variable(binary=True); p.set_max(x[0], 1/3); p.get_max(x[0])
+            0.3333333333333333
+            sage: p.add_constraint(b[0] <= 3*x[0]); p.set_objective(6*x[0] - b[0]); p.add_constraint(3*x[0] <= 2*b[0]); p.solve()
             1.0
             sage: p.set_max(x[0], (1, 2))
             Traceback (most recent call last):

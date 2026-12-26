@@ -33,3 +33,11 @@ def refused(module, name):
         return e
 row("solve", lambda: refused("sage.sat.boolean_polynomials", "solve"))
 row("learn", lambda: refused("sage.sat.boolean_polynomials", "learn"))
+for r in (4/3, 3 - 1/10^20):
+    p = MixedIntegerLinearProgram(solver='GLPK'); x = p.new_variable(integer=True)[0]; p.set_max(x, r); p.set_objective(x)
+    row("GLPK, integer, at most %s" % r, p.solve)
+p = MixedIntegerLinearProgram(); x = p.new_variable(); x[0]; p2 = copy(p); p2.set_min(x, 1)
+row("a minimum of a family, set in a copy", lambda: (p.get_min(x[0]), p2.get_min(x[0])))
+S.<c,d> = QQ[]; q = S.quotient(c^2 - d)(c)
+for e in (SR(2), SR(-1), SR(I), sqrt(2)^2):
+    row("%s of SR beside a quotient" % e, lambda: (e + q, e*q))
