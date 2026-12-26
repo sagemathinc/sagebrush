@@ -5,9 +5,9 @@
 // never in argv, and Codex's thread, token use and rate limits.
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { ClaudeDriver, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { ClaudeDriver, findTranscript, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -66,7 +66,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok(readFileSync(mcpFile, "utf8").includes("secret-token-123") && (statSync(mcpFile).mode & 0o777) === 0o600 && (statSync(sysFile).mode & 0o777) === 0o600 && (statSync(join(mcpFile, "..")).mode & 0o777) === 0o700, "…they're in files only this user can read (0600, in a 0700 folder)");
   ok(!run1.sbNames.includes("SB_RELAY_TOKEN") && !run1.sbNames.includes("SAGEBRUSH_API_KEY") && run1.sbNames.includes("SB_HOST_NAME"), "the host's own secrets (its relay token, any SB_/SAGEBRUSH_ token or key) are not in the agent's environment; its other settings are", run1.sbNames);
   ok(argv.filter((x) => x === "--model").length === 1 && argv[argv.indexOf("--model") + 1] === "claude-opus-5-6", "no model chosen: Claude Code is still given an exact one, --model claude-opus-5-6 (never its own alias's choice)", argv);
-  ok(run1.cwd === cwd && run1.env.DISABLE_AUTOUPDATER === "1" && run1.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === "1" && argv.includes("--dangerously-skip-permissions") && argv.includes("--include-partial-messages"), "run in the working folder, its own updater and its own memory off, stream-json with partial messages");
+  ok(run1.cwd === realpathSync(cwd) && run1.env.DISABLE_AUTOUPDATER === "1" && run1.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === "1" && argv.includes("--dangerously-skip-permissions") && argv.includes("--include-partial-messages"), "run in the working folder, its own updater and its own memory off, stream-json with partial messages");
 
   // (the same process for the next turn; a model change restarts it on the same session, resumed)
   const b = collect();
@@ -545,6 +545,54 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const L2 = mkL(), cl = collect();
   ok((await within(L2.turn("l25", "b", "on a new account", cl.emit, { id: "second", configDir: join(home, "r2-cfgB") }).done)) === "completed" && own(cl, "stub reply to: on a new account"), "Claude Code: a long working folder resumed under a new account: the kept transcript is put back, and it resumes", cl.ev.find((e) => e.type === "turn_error"));
   L2.stopAll();
+  // (an account that has other long folders' transcripts, whose names begin alike and differ only in Claude Code's hash:
+  //  the conversation goes to its own, whichever is listed first)
+  {
+    const name = basename(dirname(findTranscript(sess.id, join(home, "r2-cfgA")))), cfg = join(home, "r2-cfgC"), kept = readFileSync(keptL, "utf8");
+    writeFileSync(`${keptL}.project`, name);
+    for (const h of ["0", "m", "zzzzzzzz"]) mkdirSync(join(cfg, "projects", `${name.slice(0, 200)}-${h}`), { recursive: true });
+    const L3 = mkL(), c = collect(), how = await within(L3.turn("l25", "c", "beside others", c.emit, { id: "third", configDir: cfg }).done), f = join(cfg, "projects", name, `${sess.id}.jsonl`);
+    L3.stopAll();
+    ok(how === "completed" && own(c, "stub reply to: beside others") && readFileSync(f, "utf8").startsWith(kept), "Claude Code: …also where that account has other long folders whose names begin alike", c.ev.find((e) => e.type === "turn_error"));
+    // (and once more there after a turn on another account: what was said meanwhile isn't left out)
+    const L4 = mkL(), d = collect(), e = collect();
+    await within(L4.turn("l25", "d", "meanwhile", d.emit, { id: "second", configDir: join(home, "r2-cfgB") }).done);
+    const longer = readFileSync(keptL, "utf8"), back = await within(L4.turn("l25", "e", "back again", e.emit, { id: "third", configDir: cfg }).done);
+    L4.stopAll();
+    ok(own(d, "stub reply to: meanwhile") && back === "completed" && own(e, "stub reply to: back again") && longer.length > kept.length && readFileSync(f, "utf8").startsWith(longer), "…and back on it after a turn on another account, it goes on with that turn too", [longer.length, kept.length, readFileSync(f, "utf8").length]);
+  }
+
+  // (a working folder reached through a link: Claude Code names its transcripts' folder by the real one)
+  {
+    const linked = join(home, "r2-linked"), keptK = join(home, "r2-kept-link.jsonl"), sk = { id: "00000000-0000-4000-b000-000000000026", started: false };
+    mkdirSync(join(home, "r2-real", "proj"), { recursive: true }); symlinkSync(join(home, "r2-real"), linked);
+    const K = new ClaudeDriver({ cwd: join(linked, "proj"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub", session: () => sk, started: () => { sk.started = true; }, onTranscript: (chat, f) => copyFileSync(f, keptK), kept: () => keptK });
+    const on = async (n, words) => { const c = collect(); return [await within(K.turn("l26", n, words, c.emit, { id: n, configDir: join(home, `r2-link-${n}`) }).done), c]; };
+    ok((await on("one", "hello"))[0] === "completed" && existsSync(keptK), "(a turn in a linked working folder on one account, its transcript kept)");
+    const [how, c] = await on("two", "on a new account");
+    ok(how === "completed" && own(c, "stub reply to: on a new account"), "Claude Code: a linked working folder: the conversation goes on under another account", c.ev.find((e) => e.type === "turn_error"));
+    K.stopAll();
+    // (one that an older host carried there under the path as given, and the host's own copy is gone: found, also where
+    //  the folder of them all can't be listed)
+    for (const [n, mode] of [["three", 0o700], ["four", 0o311]]) {
+      const projects = join(home, `r2-link-${n}`, "projects"), at = join(projects, join(linked, "proj").replace(/[^A-Za-z0-9]/g, "-"));
+      mkdirSync(at, { recursive: true }); copyFileSync(keptK, join(at, `${sk.id}.jsonl`)); chmodSync(projects, mode);
+      const G = new ClaudeDriver({ cwd: join(linked, "proj"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub", session: () => sk, started() {}, kept: () => undefined });
+      const c = collect(), how = await within(G.turn("l26", n, "carried before", c.emit, { id: n, configDir: join(home, `r2-link-${n}`) }).done);
+      G.stopAll(); chmodSync(projects, 0o700);
+      ok(how === "completed" && own(c, "stub reply to: carried before"), `Claude Code: a linked working folder, the conversation carried under its path as given (${mode === 0o700 ? "listed" : "not listed"}): it goes on`, c.ev.find((e) => e.type === "turn_error"));
+    }
+    // (the same, by a host that was ended before it noted that the conversation had started)
+    {
+      const cfg = join(home, "r2-link-five"), of = (path) => join(cfg, "projects", path.replace(/[^A-Za-z0-9]/g, "-"), `${sk.id}.jsonl`), at = of(join(linked, "proj")), said = '{"type":"user","message":{"role":"user","content":"apple"}}\n';
+      mkdirSync(join(at, ".."), { recursive: true }); writeFileSync(at, said);
+      const G = new ClaudeDriver({ cwd: join(linked, "proj"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub", session: () => ({ id: sk.id, started: false }), started() {}, kept: () => undefined });
+      const c = collect(), how = await within(G.turn("l26", "five", "not noted", c.emit, { id: "five", configDir: cfg }).done);
+      G.stopAll();
+      const now = of(realpathSync(join(linked, "proj")));
+      ok(how === "completed" && own(c, "stub reply to: not noted") && now !== at && existsSync(now) && readFileSync(now, "utf8").startsWith(said), "Claude Code: a linked working folder, its conversation under the path as given and its start not noted: it goes on with what was said", c.ev.find((e) => e.type === "turn_error"));
+    }
+  }
 
   // (item 26: the session lookup failing as a result is handled, and the session-start callback failing: the turn
   //  settles, and says what wasn't kept)
@@ -701,6 +749,8 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     session: (c) => ids.get(c) ?? (ids.set(c, { id: `00000000-0000-4000-9000-${String(ids.size).padStart(12, "0")}`, started: false }), ids.get(c)), started: (c) => { ids.get(c).started = true; },
   });
   const codex = (cwd) => new CodexDriver({ cwd, bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => threads.get(c), setThread: (c, t) => threads.set(c, t) });
+  // (what `setsid` does, which not every computer has)
+  const apart = join(home, "it's apart.mjs"); writeFileSync(apart, `import { spawn } from "node:child_process"; spawn(process.argv[2], process.argv.slice(3), { detached: true, stdio: "ignore" });`);
   for (const [name, make] of [["Claude Code", claude], ["Codex", codex]]) {
     // (0: not known, and never signalled: that would be this very test)
     const over = (f) => { const p = pid(f); if (p > 1) try { process.kill(p, "SIGKILL"); } catch {} };
@@ -708,7 +758,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     mkdirSync(cwd, { recursive: true });
     const D = make(cwd), acct = name === "Codex" ? [{ id: "st", configDir: join(home, "stop-cx") }] : [], turn = (id, text) => D.turn("s1", id, text, collect().emit, ...acct);
     ok((await within(turn("a", "shbg echo $$ > early; exec sleep 100").done)) === "completed" && await until(() => pid("early")), `${name}: a turn leaves a command running`);
-    const t = turn("b", "sh echo $$ > shell; sleep 100 & echo $! > child; setsid sh -c 'echo $$ > stay; exec sleep 100' & wait; echo went on > after");
+    const t = turn("b", `sh echo $$ > shell; sleep 100 & echo $! > child; ${[process.execPath, apart].map((x) => `'${x.replaceAll("'", `'\\''`)}'`).join(" ")} sh -c 'echo $$ > stay; exec sleep 100' & wait; echo went on > after`);
     await until(() => pid("child") && pid("stay")); const were = [pid("shell"), pid("child"), pid("stay")].every((p) => p > 1 && alive(p));
     t.interrupt();
     ok(were && await until(() => !alive(pid("shell")) && !alive(pid("child")), 5000) && !existsSync(join(cwd, "after")), `${name}: the next turn is stopped: its command has ended, with what that had started`, [were, pid("shell"), pid("child")].map((x) => (x > 1 ? alive(x) : x)));

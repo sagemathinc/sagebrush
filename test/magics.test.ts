@@ -436,7 +436,7 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
 
 test("notebook session: importing a module Sagebrush does not include says so, after the traceback", async () => {
   const s = await session();
-  const hint = /Sagebrush runs Python in this page, compiled to JavaScript: .*packages cannot be installed\. 'polars' is not included \(yet\)\.\n$/;
+  const hint = /Sagebrush runs a Python of its own, compiled to JavaScript: .*packages cannot be installed\. 'polars' is not included \(yet\)\.\n$/;
   const r = await s.run("import polars as pl");
   assert.ok(r.failed);
   assert.match(r.err, /^Traceback \(most recent call last\):\n/);

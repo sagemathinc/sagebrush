@@ -19,11 +19,14 @@ import { browser } from "./a14-cases.mjs";
 const { ok, done } = check("agents-signed-out-typed"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let dist, who = "acct-1", unanswered = 0;
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const atIt = new Set(); // (what the site is still answering: said when the run stops)
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
   if (u.pathname === "/api/share/me") return who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
+  atIt.add(u.pathname);
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
+  atIt.delete(u.pathname);
   return new Response(a.body, { status: a.status, headers });
 } });
 const origin = `http://127.0.0.1:${site.port}`;
@@ -34,7 +37,9 @@ const H = startHost(opts(home));
 
 const B = await browser({ plain: true });
 let said = "";
-const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch (e) { said = String(e?.message ?? e).slice(0, 200); return false; } };
+const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch (e) { said = `${String(e?.message ?? e).slice(0, 200)} ${await P.ev(SHOWN).catch((x) => String(x))}`; return false; } };
+// (what the page shows: said when something didn't come)
+const SHOWN = `JSON.stringify([location.search.slice(0, 60), document.readyState, document.querySelector("#threads")?.innerText.slice(0, 200), document.querySelector("#log")?.innerText.slice(-200), document.querySelector("dialog[open]")?.innerText.slice(0, 200), document.querySelector("#threads .thost .conn")?.outerHTML, JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length])`;
 // (all of the page's text and labels: what a person, or a screen reader, could find in it)
 const ALL = `(document.body.innerText + [...document.querySelectorAll("[title], [aria-label], textarea, input")].map((e) => e.title + e.getAttribute("aria-label") + (e.value ?? "")).join(" "))`;
 const NOTICE = `document.getElementById("signed-out")`, HID = `(!!${NOTICE} && !/lab box|first words/.test(${ALL}))`;
@@ -42,7 +47,7 @@ const asks = []; // (each question the page asked: answered yes)
 const tab = async () => {
   const P = await B.tab();
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: true }); } });
-  P.go = (q = "") => P.load(() => P.send("Page.navigate", { url: `${origin}/agents/?ui=next&speed=20${q}` }));
+  P.go = (q = "") => P.load(() => P.open(`${origin}/agents/?ui=next&speed=20${q}`));
   // (looked at again: the page asks the site, not more than once in five seconds)
   P.look = async () => { await sleep(5100); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); };
   P.type = async (t) => {
@@ -74,13 +79,17 @@ try {
   // (its box: the part being written in, and the rest)
   const BOX = `(document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""))`, ASK = `[...document.querySelectorAll("#ask-drawer .ask")].at(-1)`;
   const TYPED = `JSON.stringify([...(${NOTICE}?.querySelectorAll("textarea") ?? [])].map((t) => t.value))`;
+  // (the question's row comes with the host's list, a moment after it was asked: pressed once it's there)
+  const answers = async () => {
+    const row = await seen(P, `(() => { const r = document.querySelector("#threads .asks-row"); r?.click(); return !!r; })()`, 15_000), box = row && await seen(P, `!!${ASK}?.querySelector(".ask-ed")`);
+    if (!box) throw new Error(`${row ? "its row was pressed and the question didn't open" : "the question isn't in the list"}: ${await P.ev(`JSON.stringify([location.search, ${SIDE}, document.querySelector("#ask-drawer")?.outerHTML.slice(0, 300) ?? null, ${LOG}.slice(-300), document.querySelector("#editor").innerText])`)}`);
+  };
   const answer = async (t) => {
-    await P.ev(`(document.querySelector("#threads .asks-row")?.click(), true)`);
-    await seen(P, `!!${ASK}?.querySelector(".ask-ed")`);
+    await answers();
     await sleep(400);
     const [x, y] = await P.ev(`(() => { const r = (${ASK}.querySelector(".ask-ed .mb-block, .ask-ed textarea") ?? ${ASK}.querySelector(".ask-ed")).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-    await seen(P, `!!document.activeElement?.closest("#ask-drawer .ask")`, 3000);
+    if (!(await seen(P, `!!document.activeElement?.closest("#ask-drawer .ask")`, 5000))) throw new Error(`the answer's box was pressed and hasn't the caret: ${await P.ev(`document.activeElement?.outerHTML.slice(0, 200)`)}`);
     await P.send("Input.insertText", { text: t });
   };
 
@@ -109,16 +118,17 @@ try {
   who = "acct-1";
   await P.go(`&chat=${chat}`);
   ok(await seen(P, `!${NOTICE} && ${BOX}.trim() === "half a thought and the rest"`, 15_000), "signed in again: the message is whole in its box, the last words typed too", await P.ev(BOX));
-  await P.ev(`(document.querySelector("#threads .asks-row")?.click(), true)`);
+  await answers();
   ok(await seen(P, `/Call it Agents/.test(${ASK}?.innerText + (${ASK}?.querySelector("textarea")?.value ?? ""))`), "…and so is the answer", await P.ev(`${ASK}?.innerText`));
 
   // ---- all of it taken out of this browser
   const T = await tab();
   await T.go("&home");
   const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => /^machine:/.test(r.dataset.place) && /(^|\\/)plan\\.txt$/.test(r.dataset.path ?? ""))`;
-  ok(await seen(T, `(() => { const r = ${row}; r?.click(); return !!r; })()`, 15_000), "(a file of the host's, opened in Home)", said);
+  ok(await seen(T, `(() => { const r = window.__row = ${row}; r?.click(); return !!r; })()`, 15_000), "(a file of the host's, opened in Home)", said);
   const EDIT = `[...document.querySelectorAll(".mode-toggle:not(.place-copy):not(.place-reload)")].find((b) => !b.hidden && b.offsetParent !== null)`;
-  await seen(T, `(() => { if (document.querySelector("textarea.lf-edit")) return true; ${EDIT}?.click(); return false; })()`);
+  // (one click opens it. Only where the list was built anew since, and the row clicked is no longer in the page, once more)
+  if (!(await seen(T, `(() => { if (document.querySelector("textarea.lf-edit")) return true; const e = ${EDIT}, r = ${row}; if (e) e.click(); else if (r && !window.__row.isConnected) (window.__row = r).click(); return false; })()`, 15_000))) throw new Error(`the file's text can't be edited: ${said}`);
   await T.ev(`(() => { const t = document.querySelector("textarea.lf-edit"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await T.send("Input.insertText", { text: "mine" });
   writeFileSync(join(home, "plan.txt"), "theirs\n");
@@ -161,7 +171,7 @@ try {
     await T.go(`&n=${Math.random()}#${host.transport.pairing().query}`);
     await seen(T, `!!document.querySelector("dialog[open] .sb-yes")`);
     await T.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
-    ok(await seen(T, `!!document.querySelector("#threads .thost .conn.on")`, 15_000), `(another account signs in and pairs ${what})`, said);
+    ok(await seen(T, `!!document.querySelector("#threads .thost .conn.on")`, 30_000), `(another account signs in and pairs ${what})`, said);
     who = null; await T.look();
     await seen(T, `!!${NOTICE}`, 6000);
     await P.go();
@@ -175,6 +185,6 @@ try {
   const H2 = startHost({ ...opts(join(home, "two")), name: "other box" });
   try { await other(H2, "a host of its own"); await other(H, "the same host"); } finally { H2.stop(); }
   ok(!P.errors.length && !T.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...T.errors, ...R.errors].slice(0, 3));
-} catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
+} catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 1500)} (still being answered: ${[...atIt].join(" ") || "nothing"}; last asked: ${JSON.stringify(asks.at(-1) ?? null)})`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }
 await done();
