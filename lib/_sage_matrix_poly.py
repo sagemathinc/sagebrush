@@ -298,7 +298,7 @@ def _solve_over_one(f, op=None, left=False):
             if not (R is S or R is _sa().SR or S is _sa().SR):
                 P = _ffmat()._meet_ring(R, S)
                 if P is None:
-                    raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), b.parent()))
+                    raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (R, S))
                 self, b = (_in_ring(P, _plain_over(A)) for A in (self, b))
                 return type(self).solve_right.__wrapped__(self, b, check, extend=extend)
         return f(self, b, check, extend=extend)

@@ -344,6 +344,46 @@ def _pivot_vectors(F, rows, n):
     return V[:k]
 
 
+def _solve_inexact_side(M, b, S):
+    """M.solve_right(b, extend=False) for a vector b of polynomials over S,
+    where M or S is over a real or complex field: for one equation the last
+    variable that occurs is used, as Sage does; for more (where Sage raises
+    NotImplementedError) the solution over the fraction field, in polynomials
+    if it is one.  None if S isn't a ring of polynomials in one variable, or
+    has none in common with M.
+
+    TESTS::
+
+        sage: t = polygen(QQ, 't'); x = matrix(RR, [[2]]).solve_right(vector([t]), extend=False); x, x.base_ring()
+        ((0.500000000000000*t), Univariate Polynomial Ring in t over Real Field with 53 bits of precision)
+        sage: matrix(RR, [[0]]).solve_right(vector([t]), extend=False)
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+        sage: x = matrix(RR, [[1, 2], [3, 4]]).solve_right(vector([t, 1]), extend=False); x[0], x.base_ring()  # sagebrush only
+        (-2.00000000000000*t + 1.00000000000000, Univariate Polynomial Ring in t over Real Field with 53 bits of precision)
+    """
+    import _sage_ffmat
+    from _sage_frac import _FractionField
+    if isinstance(S, _FractionField) or not hasattr(S, "variable_name") or len(b) != M.nrows():
+        return None
+    P = _sage_ffmat._meet_ring(M.base_ring(), S)
+    if P is None:
+        return None
+    if M.nrows() == 1:
+        row, c, x = [P.base_ring()(a) for a in M.rows()[0]], P(b[0]), [P(0)] * M.ncols()
+        j = max((j for j, a in enumerate(row) if a), default=None)
+        if j is not None:
+            x[j] = c * (1 / row[j])
+        elif c:
+            raise ValueError("matrix equation has no solutions")
+        return _sa().vector(P, x)
+    x = M.solve_right(b)
+    if all(getattr(c, "_den", 1) == 1 for c in x):
+        return _sa().vector(P, [P(getattr(c, "_num", c)) for c in x])
+    return x
+
+
 def _solve_poly_side(M, b, check=True, extend=True):
     """M.solve_right(b, check) for a vector b of polynomials or fractions in
     one variable and exact numbers or residues, in the two cases that
@@ -351,9 +391,25 @@ def _solve_poly_side(M, b, check=True, extend=True):
     with extend=False, for a solution in polynomials.  None for all others.
     With b the sum of b_j*u^j over d, the solution is the sum of x_j*u^j over
     d for M*x_j = b_j; with extend=False and M and b over ZZ, each x_j is
-    integral.
+    integral, the one on the first independent columns if that is.  A matrix b
+    with extend=False is solved column by column.  With extend=False a system
+    without a solution is a ValueError whatever check is, as in Sage.
 
     TESTS::
+
+        sage: z = ZZ['z'].gen(); matrix(ZZ, [[1, 1]]).solve_right(vector([z]), extend=False)
+        (z, 0)
+        sage: matrix(ZZ, [[1, 2], [3, 4]]).solve_right(matrix([[z, 0], [3*z, 2]]), extend=False)
+        [ z  2]
+        [ 0 -1]
+        sage: matrix(GF(7), [[0]]).solve_right(vector([7*z]), extend=False)
+        (0)
+        sage: matrix(QQ, [[1], [1]]).solve_right(vector([z, 2*z]), check=False, extend=False)
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+        sage: matrix(RR, [[2, 2]]).solve_right(vector([z]), extend=False)
+        (0, 0.500000000000000*z)
 
         sage: R.<t> = QQ[]; matrix(AA, [[1, 2], [3, 1/3]]).solve_right(vector(R, [1, t]))
         (6/17*t - 1/17, -3/17*t + 9/17)
@@ -369,12 +425,21 @@ def _solve_poly_side(M, b, check=True, extend=True):
     import _sage_matrix as sm
     import _sage_ffmat
     from _sage_frac import _FractionField
+    if not extend and isinstance(b, sm.Matrix) and b.ncols() and b.nrows() == M.nrows():
+        S = b.base_ring()
+        xs = [_solve_poly_side(M, _sa().vector(S, [row[j] for row in b.rows()]), True, False) for j in range(b.ncols())]
+        if any(x is None for x in xs):
+            return None
+        from _sage_matrix_poly import _in_ring
+        return _in_ring(xs[0].base_ring(), sm._loose_matrix([[x[i] for x in xs] for i in range(M.ncols())], b.ncols()))
     if not isinstance(b, sm.Vector) or isinstance(b, sm.SeriesVector):
         return None
     sa, exact, closed = _sa(), ("ZZ", "QQ", "nf", "AA", "QQbar"), ("AA", "QQbar")
     R, S = M.base_ring(), _polynomials(b) or b.base_ring()
     if not extend:
-        exact += ("mod",)
+        exact, check = exact + ("mod",), True
+        if "num" in (_ring_class(R), _ring_class(getattr(S, "base_ring", lambda: None)())):
+            return _solve_inexact_side(M, b, S)
     if _ring_class(R) not in exact or not (sm._poly_base(S) or _sage_ffmat._poly_ring(S)):
         return None
     T = S.ring() if isinstance(S, _FractionField) else S
@@ -395,19 +460,29 @@ def _solve_poly_side(M, b, check=True, extend=True):
     integral = {"extend": False} if whole and R is sa.ZZ and C is sa.ZZ else {}
     if whole and not integral:
         from _sage_ffmat_more import _solve_ring
-        P = _solve_ring(R, C)
+        try:
+            P = _solve_ring(R, C)
+        except TypeError:
+            return None  # (the caller's refusal names the rings of polynomials)
         if not P.is_field():
             return None
         V = _pivot_vectors(P, M.rows(), M.ncols())
         if not V:
-            if check and any(nums):
+            if any(P(c) for p in parts for c in p):
                 raise ValueError("matrix equation has no solutions")
             return sa.vector(P[T.variable_name()], [0] * M.ncols())
         V = sa.matrix(P, V).transpose()
         MV = M * V
-        xs = [V * MV.solve_right(p, check) for p in parts]
+        xs = [V * MV.solve_right(p) for p in parts]
+    elif integral:
+        Q = M.change_ring(sa.QQ)
+        xs = [Q.solve_right(p) for p in parts]
+        if all(c.denominator() == 1 for x in xs for c in x):
+            xs = [sa.vector(sa.ZZ, list(x)) for x in xs]
+        else:
+            xs = [M.solve_right(p, **integral) for p in parts]
     else:
-        xs = [M.solve_right(p, check, **integral) for p in parts]
+        xs = [M.solve_right(p, check) for p in parts]
     A = xs[0].base_ring()[T.variable_name()]
     x = [A(list(cs)) for cs in zip(*xs)]
     if whole:
