@@ -237,6 +237,11 @@
   "owner": "Sage mode",
   "reason": "A form that isn't written yet: it refuses a kind of input, no size."
  },
+ "lib/sage_all.py :: _binomial_order :: except (TypeError, ValueError, OverflowError, NotImplementedError): # (the last: a real too close to 0 or too large) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a real that isn't a whole number, or is too large or too close to 0 for its exact value, is asked by its difference from n or by its type; refuses nothing itself"
+ },
  "lib/sage_all.py :: _c_long :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
   "class": "1",
   "disposition": {
@@ -363,6 +368,11 @@
   "class": "coverage",
   "owner": "number theory",
   "reason": "a factorial whose modulus lies at the end of the number type's exponents isn't available yet: a missing feature, no size bound on a computation"
+ },
+ "lib/sage_all.py :: _int_kind :: except (TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a real that isn't a whole number, or is too large or too close to 0 for its exact value, is asked by its difference from n or by its type; refuses nothing itself"
  },
  "lib/sage_all.py :: _interval_factorial :: raise NotImplementedError(\"the factorial of the interval %s is not available in Sagebrush yet\" % x) #0": {
   "class": "coverage",
