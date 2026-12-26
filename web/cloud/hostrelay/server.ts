@@ -74,8 +74,8 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     if (s === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
     if (s && accountAllowed(env, s.id)) {
       headers["x-hr-account"] = s.id;
-      // (only a self-hosted site ends a session's pipes, and only there does the object keep which session it was)
-      if (env.HOST_RELAY_SELF) headers["x-hr-session"] = s.session;
+      // (which session it was, by its token's hash: the pipe ends with it)
+      headers["x-hr-session"] = s.session;
     }
   }
   const q = leg === "accept" ? `?pipe=${url.searchParams.get("pipe")}` : "";
@@ -136,10 +136,29 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   return err(404, "not found");
 }
 
+/** What an account has open at the hosted relay ends now: the pipes these sessions of it admitted (signed out), or, without
+ *  `sessions`, all its hosts' registrations and all its pipes (disabled, deleted). Every host its tokens list is asked.
+ *  Best effort, a few seconds at most: one that isn't reached ends by itself within recheckMs (relay.ts). A self-hosted
+ *  site ends its own (HOST_RELAY_SELF). */
+export async function endHostRelay(env: ShareEnv, account: string, reason: string, sessions?: string[]): Promise<void> {
+  const { HOST_RELAY: ns, HOST_RELAY_SELF: self, SHARE_DB: db } = env as HostRelayServerEnv;
+  if (!ns || !db || self || sessions?.length === 0) return;
+  let failed = 0;
+  try {
+    const rows = await db.prepare("SELECT DISTINCT host FROM relay_token_hosts WHERE account_id = ?1").bind(account).all<{ host: string }>();
+    const body = JSON.stringify({ which: sessions ? { sessions } : { account }, reason });
+    await Promise.all(((rows as { results?: { host: string }[] }).results ?? []).filter((h) => ID_RE.test(h.host)).map((h) =>
+      ns.get(ns.idFromName(h.host)).fetch("https://relay/end", { method: "POST", body, headers: { "x-hr-id": h.host }, signal: AbortSignal.timeout(5000) }).catch(() => { failed++; })));
+  } catch (e) { if (!/no such table/i.test(String((e as Error)?.message))) failed++; }
+  if (failed) console.log(JSON.stringify({ code: "host_relay_end_failed", count: failed }));
+}
+
 /** An account's relay rows, for its deletion (share/server.ts's purge); nothing where migration 0023 isn't applied. */
 export async function purgeHostRelay(env: ShareEnv, account: string): Promise<void> {
   const db = env.SHARE_DB;
   if (!db) return;
+  // (what it has open first, while its hosts are still listed; the account is marked as being deleted, so none comes back)
+  await endHostRelay(env, account, "this account's data was deleted");
   try {
     await db.batch([
       db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1").bind(account),

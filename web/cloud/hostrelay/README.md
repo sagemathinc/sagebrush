@@ -72,6 +72,19 @@ the session is enough ("On a self-hosted site", below).
 
 TODO (issue to be filed: "Agents page: a relay token for a hosted relay on another origin"): not implemented here.
 
+## What ends an open pipe
+
+A pipe keeps what admitted it: the browser's session (its token's hash, sent to the object only) or the client's relay
+token, and the host's token. It ends, both sides, with 4403:
+- **at once** when that session signs out or the account signs out everywhere (`endHostRelay` in `server.ts`, called by
+  `web/cloud/share/server.ts`), and when either token is revoked. Other sessions' pipes and the host's own link stay. An
+  account that is disabled or deleted loses its hosts' links too, and its tokens admit nothing;
+- **within `recheckMs` (three minutes)** in any case: the object's alarm looks at that exact session or token again, also
+  for a pipe that only receives, or while the object sleeps. If the database can't be asked, the pipe goes on until it
+  could not be asked for `unsureMs` (ten minutes); then it ends with 4408, and the client may come again.
+
+A browser on the host's own computer that is connected to it directly doesn't pass here: the host ends that one.
+
 ## On a self-hosted site
 
 The portable server (`web/cloud/portable`) runs these same files on its own objects, at the same paths. It's off unless
@@ -79,9 +92,8 @@ the admin turns it on (`sagebrush-server relay on`; its RUNBOOK.md, section 14).
 - **`HOST_RELAY_SELF`** (`tokens.ts`), an object of the server's process that no Worker configuration can bind, decides
   who may use the relay, and ends what a sign-out, an account-wide change (a password reset, a disabled account) or
   `relay off` has to end.
-- **A pipe a session opened knows which session** (the hash of its token, sent to the object only there). The session is
-  looked at again just before the pipe opens, and by the object's alarm when it's due to end: gone, the pipe ends with
-  4403. On the hosted relay a session is checked once, at the connect.
+- **A session's end is known in the same process:** the session is looked at again just before a pipe opens, and by the
+  object's alarm when it's due to end; gone, the pipe ends with 4403.
 - **Sockets not admitted yet** are capped for the whole server (`RELAY_WAITING`, `RELAY_WAITING_PER`), since they share
   its memory, and a message over 2 MiB + 64 KiB is cut off at its first bytes.
 - **The page is told:** `GET /api/share/me` has `relay: "self"` there, and only there. Then the Agents page allows exactly
