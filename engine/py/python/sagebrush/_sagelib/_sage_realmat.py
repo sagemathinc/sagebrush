@@ -92,6 +92,8 @@ def _dyadic(x):
     """(m, e) with x = m 2^e exactly, or None for NaN and infinity."""
     if x.is_NaN() or x.is_infinity():
         return None
+    # (an element of RR past the doubles holds its value as a RealNumberMP)
+    x = getattr(x, "_mp", x)
     if type(x).__name__ == "RealNumberMP":
         return int(x._m), int(x._e)
     q = _F(x.exact_rational())
@@ -162,6 +164,22 @@ def _integer_rows(re, im):
         if im is not None:
             b.append(t[1])
     return es, a, b
+
+
+def _scaled_columns(re, im):
+    """(t, integers, integers or None): each row over its own power of 2, as
+    in _integer_rows, then each column j divided by 2^t[j], the largest power
+    that leaves integers m 2^e with e >= 0; all over one power of 2."""
+    both = re if im is None else [r + s for r, s in zip(re, im)]
+    k, t = len(re[0]), {}
+    lows = [min((e for m, e in r if m), default=0) for r in both]
+    for r, low in zip(both, lows):
+        for j, (m, e) in enumerate(r):
+            if m:
+                t[j % k] = min(t.get(j % k, e - low), e - low)
+    t = [t.get(j, 0) for j in range(k)]
+    _, out = _scaled([[(m, e - low - t[j % k]) if m else (0, 0) for j, (m, e) in enumerate(r)] for r, low in zip(both, lows)])
+    return t, [r[:k] for r in out], None if im is None else [r[k:] for r in out]
 
 
 def _bits(*tables):
@@ -364,21 +382,23 @@ def _satisfied(A, X, C, p):
                for u, v, w in zip(Y._rows, C._rows, Z._rows) for y, c, z in zip(u, v, w))
 
 
-def _exact_solution(F, a, b, c, d, k, check=True):
+def _exact_solution(F, a, b, c, d, k, t, check=True):
     """The basic solution of (a + b I) x = c + d I, k columns, rounded.  Its
-    pivots are the first independent columns."""
+    pivots are the first independent columns.  The columns of a, b and then
+    those of c, d have been divided by 2^t[j]: that keeps the pivots and
+    every term a_ij x_j, and x_ij is 2^(t[n + j] - t[i]) times the solution."""
     from _sage_matrix import Matrix
     QQ, m, n = _sa().QQ, len(a), len(a[0])
     _check_exact(min(m, n), _bits(a, b, c, d))
     if b is None and d is None:
         X = _checked(Matrix(QQ, a, n), Matrix(QQ, c, k), F.p, check)
-        return [[(_fraction(F, x), (0, 0)) for x in r] for r in X]
+        return [[(_fraction(F, x, t[n + j] - t[i]), (0, 0)) for j, x in enumerate(r)] for i, r in enumerate(X)]
     zero = [[0] * n for _ in a]
     rhs = []
     for r, s in zip(c, d or [[0] * k for _ in c]):
         rhs += [r, s]
     X = _checked(Matrix(QQ, _real_form(a, b or zero), 2 * n), Matrix(QQ, rhs, k), F.p, check)
-    return [[(_fraction(F, x), _fraction(F, y)) for x, y in zip(X[2 * i], X[2 * i + 1])] for i in range(n)]
+    return [[(_fraction(F, x, t[n + j] - t[i]), _fraction(F, y, t[n + j] - t[i])) for j, (x, y) in enumerate(zip(X[2 * i], X[2 * i + 1]))] for i in range(n)]
 
 
 def _fraction(F, x, shift=0):
@@ -649,8 +669,8 @@ class _Far:
         return self._exact_parts(_expansion([r[:self.n] for r in self.rows]), _Pair(one, _Terms([])) if self.complex else one)
 
     def solution(self):
-        """The rounded parts of the solutions, rows of pairs; None when the
-        matrix is singular or this isn't decided here."""
+        """The rounded parts of the solutions, rows of pairs; [] when the
+        matrix is singular, None when this isn't decided here."""
         n, done = self.n, {}
         k = len(self.rows[0]) - n
         for w in self._precisions():
@@ -677,7 +697,7 @@ class _Far:
             # (Cramer's rule)
             d = _expansion([r[:n] for r in self.rows])
             if d is None or not d:
-                return None
+                return []
             for i in range(n):
                 for j in range(k):
                     if None in done.get((i, j), (None,)):
@@ -784,6 +804,8 @@ def inverse(M):
         right = lambda one: [[one if i == j else (0, 0) for j in range(n)] for i in range(n)]
         join = lambda s, t: [r + q for r, q in zip(s, t)]
         out = _Far(F, join(re, right((1, 0))), None if im is None else join(im, right((0, 0)))).solution()
+        if out == []:
+            raise ZeroDivisionError("input matrix must be nonsingular")
         if out is not None:
             return FFMatrix(M._base, [[F.element(*t) for t in r] for r in out], n)
     es, a, b = _integer_rows(re, im)
@@ -888,12 +910,13 @@ def solve_right(M, B, check=True):
             im, d = im or nothing(n), d or nothing(k)
         re, im = [r + s for r, s in zip(re, c)], None if im is None else [r + s for r, s in zip(im, d)]
         out = _Far(F, re, im).solution() if m == n and _is_far(F, re, im) else None
-        if out is None:
+        if not out and m == n > _SMALL:
             _, a, b = _integer_rows(re, im)
-            out = _interval_solution(F, a, b, n) if m == n > _SMALL else None
-        if out is None:
+            out = _interval_solution(F, a, b, n)
+        if not out:
+            t, a, b = _scaled_columns(re, im)
             cols = lambda t, i, j: None if t is None else [r[i:j] for r in t]
-            out = _exact_solution(F, cols(a, 0, n), cols(b, 0, n), cols(a, n, n + k), cols(b, n, n + k), k, check)
+            out = _exact_solution(F, cols(a, 0, n), cols(b, 0, n), cols(a, n, n + k), cols(b, n, n + k), k, t, check)
     out = [[F.element(*t) for t in r] for r in out]
     return FFMatrix(P, out, k) if is_mat else FFVector(P, [r[0] for r in out])
 
@@ -1277,10 +1300,8 @@ class _Root:
                 if abs(c) <= r:
                     q = _F(0)
                 else:
-                    (m, k), (o, l) = F.ball(c - r, 0, s), F.ball(c + r, 0, s)
-                    low = min(k, l) - 1
-                    q = ((m << (k - low)) + (o << (l - low))) // 2
-                    q = q * _F(2) ** (low - e)
+                    m, k = _edge(F, c, r, s)
+                    q = m * _F(2) ** (k - e)
                 if self._on_line(part, q):
                     return F.round(q.numerator, q.denominator, e)
             first = False
