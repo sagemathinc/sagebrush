@@ -70,10 +70,7 @@ def _is_nf_polynomial(x):
     return m is not None and isinstance(x, m.Polynomial_nf)
 
 
-def _is_expression(x):
-    """Whether x is an element of the symbolic ring (_sage_expr, loaded on demand)."""
-    m = _sys.modules.get("_sage_expr")
-    return m is not None and isinstance(x, m.Expression)
+from _parents import _is_expression  # (whether x is an element of the symbolic ring, _sage_expr, loaded on demand)
 
 
 def _is_mpolynomial(x):

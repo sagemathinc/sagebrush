@@ -389,9 +389,10 @@ def construct(x, y, j, minimal_twist):
                 raise NotImplementedError("Cremona label %r: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet" % x)
             raise ValueError("unknown Cremona label %r" % x)
         return EllipticCurve_rational_field(by_label[lab][0], lab)
-    import _sage_expr
-    if any(isinstance(t, _sage_expr.Expression) and t._s in ("c+", "c-") for t in x):
+    from _parents import _is_expression
+    if any(_is_expression(t) and t._s in ("c+", "c-") for t in x):
         # (Sage's curve arithmetic meets oo*0 or oo - oo)
+        import _sage_expr
         raise _sage_expr.SignError("cannot multiply infinity by zero")
     for t in x:
         _rational_or_real(t, False)

@@ -560,7 +560,8 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
         ComplexPlot defined by a 20 x 40 data grid
     """
     from colorsys import hls_to_rgb
-    from _sage_expr import Expression, _is_symbolic_function
+    from _parents import _is_expression
+    from _sage_expr import _is_symbolic_function
     if contoured or tiled or cmap is not None:
         raise NotImplementedError("complex_plot supports the standard color wheel without contours or tiles")
     if len(x_range) != len(y_range):
@@ -577,7 +578,7 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
     if _is_symbolic_function(f):
         f = f._expr
     from _sage_rdf import CDF
-    symbolic = isinstance(f, Expression)
+    symbolic = _is_expression(f)
     F = f._complex_callable() if symbolic else f
     rate = float(dark_rate)
 

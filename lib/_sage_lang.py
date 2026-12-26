@@ -2265,11 +2265,11 @@ class SymbolicFunction:
         return self._expr._fast_callable(names if names is not None else [str(a) for a in self._args])
 
     def _wrap(self, r):
-        from _sage_expr import Expression
+        from _parents import _is_expression
         from _sage_matrix import Vector
-        if isinstance(r, Expression) and not r.is_relational():
+        if _is_expression(r) and not r.is_relational():
             return SymbolicFunction(r, self._args)
-        if isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
+        if isinstance(r, Vector) and all(_is_expression(e) for e in r):
             return SymbolicFunction(r, self._args)
         return r
 
@@ -2502,8 +2502,8 @@ class _Text:
 
 def _evaluate(e, subs):
     """e with the variables named in subs replaced (Sage evaluates)."""
-    from _sage_expr import Expression
-    if not isinstance(e, Expression):
+    from _parents import _is_expression
+    if not _is_expression(e):
         return e
     return e.subs(**subs)
 

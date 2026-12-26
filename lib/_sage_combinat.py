@@ -713,8 +713,8 @@ class Partition(_Element):
         return _Z((-1) ** (sum(self._p) - len(self._p)))
 
     def centralizer_size(self, t=0, q=0):
-        from _sage_expr import Expression
-        if self._p and isinstance(t, Expression) and t == q:
+        from _parents import _is_expression
+        if self._p and _is_expression(t) and t == q:
             # A constant may already make a denominator zero. Only cancel
             # symbolic factors that are defined at the given specialization.
             if t.is_constant() and any((1 - t ** part).is_zero() for part in self._p):

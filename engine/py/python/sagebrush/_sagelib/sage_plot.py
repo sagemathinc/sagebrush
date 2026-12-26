@@ -613,8 +613,8 @@ def _line_options(p, default_color="blue"):
 def _samples(f):
     """Whether plot() samples f itself (a symbolic expression: its plot()
     method calls plot()), rather than leaving the picture to f's plot()."""
-    from _sage_expr import Expression
-    return isinstance(f, Expression)
+    from _parents import _is_expression
+    return _is_expression(f)
 
 
 def _callable(f):

@@ -22,11 +22,6 @@ def _sa():
     return sage_all
 
 
-def _sage_expr_type():
-    import _sage_expr
-    return _sage_expr.Expression
-
-
 def digits_to_prec(d):
     """The precision Sage uses for d decimal digits: ceil((d + 1) log2 10).
 
@@ -1246,7 +1241,7 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
 
 
 import _parents
-from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
+from _parents import _is_expression, ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
@@ -2370,7 +2365,7 @@ class RealNumberMP:
             return _sa().RDF(self) ** n
         if R._prec > 53 and type(n) is float:
             return _cpow(float(self), n)
-        if isinstance(n, _sage_expr_type()):
+        if _is_expression(n):
             # (a symbolic exponent: the symbolic ring's power, as Sage:
             # RealField(100)(2)^x is 2.0000000000000000000000000000^x)
             return NotImplemented
@@ -5358,7 +5353,7 @@ class ComplexNumberMP:
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
             return False
-        if type(o).__name__ == "Expression" and isinstance(o, _sage_expr_type()):
+        if type(o).__name__ == "Expression" and _is_expression(o):
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal

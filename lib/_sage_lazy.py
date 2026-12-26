@@ -230,6 +230,8 @@ def session(ns):
     # (the index, which a first use reads: loaded with the session, not fetched then)
     import _sage_names  # noqa: F401
     hook = getattr(builtins, "__pyjs_lazy_namespace__", None)
+    # (the symbolic ring, which Sage code uses at once: x is defined)
+    sage_all._load_symbolic()
     names = tuple(sage_all.__all__)
     loaded = sage_all.__dict__
     for name in names:
