@@ -54,20 +54,27 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p
 /** What shows as nothing, or as a plain space, and isn't one: other white space, controls and the like, what Unicode says
  *  to draw as nothing (Hangul's fillers, variation selectors), and the blanks, fillers and joiners of single scripts */
 const UNSEEN = /[^\S ]|[\p{C}\p{Default_Ignorable_Code_Point}\u2800\u2D7F\u{1107F}\u{13441}\u{13442}\u{16FE4}\u{1D159}]/u, HARD = new RegExp(`^ | $| {2}|"|${UNSEEN.source}`, "u");
+/** Hebrew, Arabic and the other scripts written from right to left (the blocks Unicode's bidi rules keep for them) */
+const RTL = "\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF\\u{10800}-\\u{10FFF}\\u{1E800}-\\u{1EFFF}", RTL_WORD = `(?=[${RTL}])\\p{L}(?:(?=[${RTL}])\\p{L}|\\p{M})*`;
+const RTL_RUN = new RegExp(`${RTL_WORD}(?: ${RTL_WORD})*|[${RTL}]`, "gu");
+/** A name drawn in the order it's written: a browser moves digits and signs beside such a word to its other side, so that
+ *  an alef and a 1 look the same whichever is first. A left-to-right mark after each run of those words keeps what
+ *  follows after it; the words are drawn as ever. (A mark that's in the name itself is escaped: folderName) */
+const inOrder = (s: string) => s.replace(RTL_RUN, "$&\u200E");
 /** A folder's name so that no two look the same for what can't be seen in them: with anything like that in it, in quotes
  *  and escaped. So is an accent of its own where the letter has it built in too (two folders on Linux): what's shown is
  *  always in the composed form (NFC), and what isn't in the name is escaped. (Different letters that look alike, a Latin
  *  and a Cyrillic a, are shown as they are. Cut past FACT_MAX: such a request isn't shown) */
 const folderName = (v: unknown) => {
   const f = typeof v === "string" ? v : "";
-  if (!HARD.test(f) && f.normalize() === f) return f;
+  if (!HARD.test(f) && f.normalize() === f) return inOrder(f);
   let s = '"';
   for (const c of f) {
     if (s.length > FACT_MAX) break;
     const as = s + (/["\\]/.test(c) ? `\\${c}` : c);
     s = UNSEEN.test(c) || as.normalize() !== as ? `${s}\\u{${c.codePointAt(0)!.toString(16)}}` : as;
   }
-  return `${s}"`;
+  return inOrder(`${s}"`);
 };
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
