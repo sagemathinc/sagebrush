@@ -5,7 +5,7 @@
 //     each put together by a program of its own, and against the places the lines were really changed at;
 //   - a sync cut short right after it put a file together, and what is done to the file before the next one;
 //   - the page closed at each write to its storage and each change of a file, and an edit after it;
-//   - two browsers at random, on a volume in memory (a seed gives the same run every time): lines typed and deleted, cells
+//   - two browsers at random, their record as text and in IndexedDB, on a volume in memory (a seed gives the same run every time): lines typed and deleted, cells
 //     typed, run, added and removed, files deleted; a second tab, requests that fail before or after they were done, pages
 //     closed at any wait and opened again. At rest both have the same files, the volume's; every text a person typed and
 //     nobody deleted is in one of them; and in a file no copy was made of, nothing deleted is back;
@@ -15,11 +15,14 @@ import { VolumeSync, sha256 } from "./cloud-volume.ts";
 import { CloudError } from "./cloud-client.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { mergeBoth } from "./merge-both.ts";
+import { RecordStore } from "./record-store.ts";
+import { fakeIndexedDB, KeyRange } from "./fake-idb.mjs";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { mergeLines } from "./merge-lines.ts";
 import { mergeText } from "./review/merge3.ts";
 import { canonical } from "../board/doc.ts";
 
+globalThis.IDBKeyRange = KeyRange;
 const J = JSON.stringify, enc = new TextEncoder(), dec = new TextDecoder();
 let checks = 0, fails = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail === undefined ? "" : "  " + J(detail)?.slice(0, 900))); } };
@@ -206,7 +209,7 @@ function memClient() {
       const local = {
         async list() { const l = new Map(); for (const [p, b] of files) l.set(p, await sha256(b)); return l; },
         sha: is, async read(p) { return files.get(p); },
-        async write(p, b, expect) { if (live && meanwhile && dec.decode(b) === R) { files.set(p, enc.encode(meanwhile)); meanwhile = null; } if ((await is(p)) !== expect) return false; return change(() => (files.set(p, new Uint8Array(b)), true)); },
+        async write(p, b, expect) { if (live && !gone() && meanwhile && dec.decode(b) === R) { files.set(p, enc.encode(meanwhile)); meanwhile = null; } if ((await is(p)) !== expect) return false; return change(() => (files.set(p, new Uint8Array(b)), true)); },
         async remove(p, expect) { if ((await is(p)) !== expect) return false; return change(() => files.delete(p)); },
         async rename(from, to) { return change(() => { files.set(to, files.get(from)); files.delete(from); return "done"; }); },
       };
@@ -354,7 +357,7 @@ const BOOK = (p) => p.includes(".ipynb");
 const parts = (p, text) => (BOOK(p) ? fromFile("n.ipynb", text).cells.map((c) => [c.id, c.code]) : text.split("\n").filter(Boolean).map((l) => [l, l]));
 const whole = (p, list) => (BOOK(p) ? book(list.map(([id, code]) => cell(id, code))) : list.map(([, l]) => l + "\n").join(""));
 
-async function round(seed, count, { merge = mergeBoth, plant = null } = {}) {
+async function round(seed, count, { merge = mergeBoth, plant = null, rows = false } = {}) {
   let a = seed >>> 0;
   const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
@@ -425,9 +428,10 @@ async function round(seed, count, { merge = mergeBoth, plant = null } = {}) {
     // (closed at a write to its storage, before or after it: what runs on until the next wait changes nothing any more)
     const maybe = () => { if (!quiet && left > 0 && !t.dead && t.running && chance(closes)) { left--; count.closes++; count.stores++; log.push(`${d.name}'s tab is closed at its storage`); t.dead = true; } };
     const store = { ...d.store, set: (k, v) => { maybe(); if (!t.dead) d.store.set(k, v); maybe(); } };
+    const record = (key) => new RecordStore(key, null, d.idb.page({ gone: () => t.dead, full: () => { maybe(); if (t.dead) void closed(t); return false; } })); // (its writes never end then)
     const client = waits(t, { ...base }, ["head", "push", "putObject", "commit", "read"], "request");
     const f = merge && ((p, ...three) => { const r = merge(p, ...three); if (r) { count.merged++; log.push(`${d.name} puts ${p} together: ${parts(p, dec.decode(r)).map(([, x]) => x).join(" ")}`); } return r; });
-    t.sync = new VolumeSync(plant?.files ? plant.files(own, d) : own, { vid, client, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-" + d.name, store, now: () => ++clock, ...(f ? { merge: f } : {}) });
+    t.sync = new VolumeSync(plant?.files ? plant.files(own, d) : own, { vid, client, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-" + d.name, ...(rows ? { record } : { store }), now: () => ++clock, ...(f ? { merge: f } : {}) });
     return t;
   };
   const go = async (t) => {
@@ -439,7 +443,7 @@ async function round(seed, count, { merge = mergeBoth, plant = null } = {}) {
     return s;
   };
   for (const name of ["a", "b"]) {
-    const m = new Map(), d = { name, files: new Map(), were: new Set(), store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, tabs: [] };
+    const m = new Map(), d = { name, files: new Map(), were: new Set(), store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, idb: fakeIndexedDB(), tabs: [] };
     for (let i = chance(0.3) ? 2 : 1; i > 0; i--) d.tabs.push(await tab(d));
     devices.push(d);
   }
@@ -482,6 +486,11 @@ const run = async (first, rounds, o) => {
   if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
   ok(!wrong.length, `${wrong.length} of ${rounds} random rounds went wrong`);
   ok(rounds < 100 || Object.values(count).every((n) => n > 0), "every kind of event came up", count);
+  // (…with the record as the page keeps it, in IndexedDB)
+  const inRows = await run(first, rounds, { rows: true });
+  for (const w of inRows.wrong) console.log(`SEED=${w.seed}, in rows: ${w.what}\n  ${w.log.join("\n  ")}`);
+  ok(!inRows.wrong.length, "a random round with the record in IndexedDB went wrong");
+  ok(rounds < 100 || Object.values(inRows.count).every((n) => n > 0), "every kind of event came up there", inRows.count);
   if (rounds >= 100) {
     const without = (await run(first, rounds, { merge: null })).count;
     // (`run` with options ends at the first wrong round: without a merge, a round is never wrong)
