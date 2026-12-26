@@ -1659,6 +1659,8 @@ export class VolumeSync {
       const merged = new Map<string, string>();
       /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one; null: not to be had. */
       const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<Bytes | null> => {
+        // (contents that aren't here, of a file moved to this name: nothing to put together, both are kept)
+        if (isToken(now)) return null;
         const was = baseFiles[p];
         // (what both were made from has to be sure)
         const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(noLonger) : baseSnap;

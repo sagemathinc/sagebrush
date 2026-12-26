@@ -184,7 +184,7 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
 
 /** One random run; null, or what went wrong. `make`: a browser's workspace, as memWorkspace has it (an answer may take time). */
 export async function round(M, seed, count, make = (name, max) => memWorkspace(M, name, max)) {
-  const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, tokenOf } = M;
+  const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, tokenOf, mergeBoth } = M;
   let a = seed >>> 0;
   const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
@@ -394,7 +394,7 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
       count.moves = (count.moves ?? 0) + changes.filter((c) => c.from !== undefined).length;
       return edit(from, changes, ...rest);
     };
-    t.sync = new VolumeSync(files, { vid, client, repo, listOnly: only.includes(b.name), device: "dev-" + b.name, store: b.store, now: () => ++clock });
+    t.sync = new VolumeSync(files, { vid, client, repo, listOnly: only.includes(b.name), device: "dev-" + b.name, merge: mergeBoth, store: b.store, now: () => ++clock });
     return (b.tab = t);
   };
   const sync = async (b) => {
@@ -866,9 +866,23 @@ const CASES = {
     await a.sync(), await b.sync();
     return state({ s: "s", q: "q", "x/f": "new" });
   },
+  "a file that isn't here is moved to the name of one changed elsewhere, that one deleted here, and another is made": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    await b.ws.write("/y", enc.encode("three")), await b.sync();
+    await a.ws.remove("/y"), await a.ws.rename("/x", "/y"), await a.make("notes", "four");
+    await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "three", "y (conflict, dev-a)": "one", notes: "four" });
+  },
+  "…or that one moved aside": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    await b.ws.write("/y", enc.encode("three")), await b.sync();
+    await a.ws.rename("/y", "/z"), await a.ws.rename("/x", "/y"), await a.make("notes", "four");
+    await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "three", "y (conflict, dev-a)": "one", z: "two", notes: "four" });
+  },
 };
 async function one(M, f) {
-  const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles } = M;
+  const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, mergeBoth } = M;
   const client = memClient(CloudError), vid = await VolumeSync.create(client, mockCore, PASS);
   let clock = 1e12;
   const browser = async (name, o = {}, max = 0, most = 0) => {
@@ -876,7 +890,7 @@ async function one(M, f) {
     files.letGo = async (l) => l.map(({ path, sha, mark }) => ws.letGo("/" + path, sha, { vid, ...mark }));
     const repo = await VolumeSync.open(client, mockCore, vid, PASS), edit = repo.edit.bind(repo), b = { ws, files, own, map: m, most: Infinity };
     repo.edit = (from, changes, ...rest) => (changes.length > b.most ? Promise.reject(new CoreError("TooLarge", "split")) : edit(from, changes, ...rest));
-    b.again = () => { b.vs = new VolumeSync(files, { ...o, vid, client, repo, device: "dev-" + name, store, now: () => ++clock }); };
+    b.again = () => { b.vs = new VolumeSync(files, { ...o, vid, client, repo, device: "dev-" + name, merge: mergeBoth, store, now: () => ++clock }); };
     b.again();
     b.make = (p, text) => ws.create("/" + p, { content: enc.encode(text) });
     b.letGo = async (p) => { if ((await b.vs.letGo(new Map([[p, ws.entries.get("/" + p).sha256]])))[0] !== p) throw new Error(p + " stays"); };
