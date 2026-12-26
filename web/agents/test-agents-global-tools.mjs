@@ -195,7 +195,7 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   await P.copy.add(X.map((x) => said1(...x)), "hostA");
   const theirs = await O.copy.turn(async () => (await O.copy.makeAll([{ kind: "post", of: "t00000000e3", data: { post: id, title: "Signed", kind: "note", text: "Signed words" }, by: "person" }]))[0]);
   await P.copy.add([theirs.rec], "hostA");
-  const rows = [...P.copy.rows()].reverse(), Q = await browser({ db: { ...P.db, load: async () => ({ id: P.copy.me, rows }) }, key: P.key });
+  const rows = [...P.copy.rows()].reverse(), Q = await browser({ db: { ...P.db, load: async () => ({ ...(await P.db.load()), rows }) }, key: P.key });
   for (const [B, how] of [[P, "as they came"], [Q, "in another order"]]) {
     if (B === Q) { B.tools.forMessage("chat-1", "x"); B.tools.started("chat-1", true); }
     const m = B.tools.forMessage("chat-1", "x"), first = B.tools.forMessage("chat-2", "x"); B.tools.started("chat-2", false);

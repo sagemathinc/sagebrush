@@ -19,7 +19,7 @@ export async function openGlobal() {
   if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); else if (e.data?.went) heard([], e.data.went); };
   const copy = await openCopy({ db, signer: signKey, tell: (ids, went) => chan?.postMessage(went ? { went } : ids) });
   // (one after another, as they were told)
-  heard = (ids, went) => { last = last.then(async () => copy.heard(ids.length ? await db.get(ids) : [], went)).catch(() => {}); };
+  heard = (ids, went) => { last = last.then(async () => { const l = ids.length ? await db.get(ids) : []; copy.heard(l, ids, l.length < ids.length ? await db.went() : undefined, went); }).catch(() => {}); };
   for (const x of early) heard(...x);
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   return {

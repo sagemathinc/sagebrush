@@ -57,16 +57,21 @@ export function bridgeBoard(o: { global: Global; board: () => Board; me: () => S
     claimed.set(id, { rev: global.rev(), from: t, until: Math.min(...l.map((x) => x.until)), l });
     return l;
   }
-  const one = (id: string) => { for (const t of boardOf(global.of(id), now(), id).values()) adopt(t); };
-  const all = () => { for (const t of boardOf(global.all(), now()).values()) adopt(t); };
+  // (of one that went, this host's own board has more than what stays of its records)
+  const over = (id: string) => global.over(id) || !global.of(id).length;
+  const one = (id: string) => { if (!over(id)) for (const t of boardOf(global.of(id), now(), id).values()) adopt(t); };
+  const all = () => { for (const t of boardOf(global.all(), now()).values()) if (!over(t.id)) adopt(t); };
   return {
-    all, one, claims,
+    all, one, claims, /** a thread that went (global/store.ts, clear): a reply would come without what it answers */ over,
     /** once the board is open: what there is, and what comes */
     start() {
       all();
+      // (as its file here may lack something: a disk that was full. One whose start never came nobody could read here)
+      global.onLeave((id) => { for (const t of boardOf(global.of(id), now(), id).values()) { adopt(t); if (!o.board().leave(id, t.posts.map((p) => p.id))) throw new Error("this host's own board doesn't have all of it"); } });
       global.onChange((came) => { if (came.some((k) => k.rec.kind === "browser")) return all(); for (const id of new Set(came.filter((k) => k.rec.kind !== "note").map((k) => k.rec.of))) one(id); });
     },
     write(thread: string, records: GlobalWrite[], who: Author): boolean {
+      if (over(thread) && !records.some((r) => r.kind === "post" && r.data.title !== undefined)) return false;
       const me = o.me(), said: Said = { host: me.host, name: me.name, conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) };
       // (all of them or none: one refused by the limits leaves the thread as it was)
       if (!global.makeAll(thread, records, said)) return false;
