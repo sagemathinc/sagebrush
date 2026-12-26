@@ -82,8 +82,9 @@ ok(during && r?.unsent === true && !!r.closed && L.client === null && states.joi
 {
   const still = async (awake) => {
     const c = stand("direct"), t = performance.now(), way = connection(L), left = () => awake - (performance.now() - t);
-    // (as host-client.ts: true once the host answers, false after `ms`)
-    c.alive = async (ms, slow) => { const says = slow && setTimeout(slow, 3000); await sleep(Math.max(0, Math.min(ms, left()))); clearTimeout(says); return left() <= 0; };
+    // (as host-client.ts: true once the host answers, false after `ms`; which of them is known as it's asked, for a timer may
+    //  end a fraction of a millisecond early)
+    c.alive = async (ms, slow) => { const by = Math.max(0, left()), says = slow && setTimeout(slow, 3000); await sleep(Math.min(ms, by)); clearTimeout(says); return by <= ms; };
     c.silent = () => performance.now() - t;
     way.take(c, "direct", hello); L.record = { ...record };
     const quiet = [], look = () => quiet.push(L.quiet); L.tried.add(look);
