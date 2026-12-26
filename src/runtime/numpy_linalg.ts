@@ -3144,12 +3144,14 @@ newBuiltinModule("_nplinalg", (m) => {
     // takes hermitian=True to the eigenvalues instead: [nan] for [[nan]], and a NaN above the diagonal isn't read)
     const k = Math.min(r, c);
     const hasNaN = A.some(Number.isNaN);
-    if (hasNaN && (!hermitian || k > 2)) linalgError("SVD did not converge");
+    if (hasNaN && !hermitian) linalgError("SVD did not converge");
     let U: Float64Array, S: Float64Array, V: Float64Array;
-    if (k > 1 && (hasNaN || A.some((x) => x === Infinity || x === -Infinity))) {
-      // (an Inf, or a NaN with hermitian=True: NaN singular values and no error, as NumPy's; the iteration stopped with an
-      // error on some, and gave finite values for a NaN on the diagonal of a hermitian 2 x 2.  No vectors belong to
-      // them, so U and V are NaN, where LAPACK leaves columns of the identity and NumPy's pinv reads 0 from them)
+    const hasInf = () => A.some((x) => x === Infinity || x === -Infinity);
+    if (hermitian ? k === 2 && ((hasNaN && !computeUV) || hasInf()) : k > 1 && hasInf()) {
+      // (an Inf: NaN singular values and no error, as NumPy's; the iteration stopped with an error on some.  With
+      // hermitian=True only for 2 x 2, since NumPy's eigenvalues of a larger one mostly stop with an error too; the values
+      // alone of a 2 x 2 with a NaN were finite here.  No vectors belong to them, so U and V are NaN, where LAPACK
+      // leaves columns of the identity and NumPy's pinv reads 0 from them)
       [U, S, V] = [r * k, k, c * k].map((size) => new Float64Array(size).fill(NaN));
       if (computeUV && fullMatrices) {
         const nan = (n: number) => out(new Float64Array(n * n).fill(NaN), [n, n]);
