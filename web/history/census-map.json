@@ -313,7 +313,7 @@
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes deleted"
   },
-  "workspace/sync-outbox.ts|2|await inTx(this.w.ws, [\"outbox\", \"syncIndex\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-outbox.ts|1|await inTx(this.w.ws, [\"outbox\", \"adoptJournal\", \"syncIndex\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes deleted"
   },
