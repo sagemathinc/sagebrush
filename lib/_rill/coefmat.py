@@ -132,8 +132,8 @@ def format_pval(sess, call, args):
     pv = _arg(args, "pv")
     if pv is NULL:
         return RVector("character", [])
-    if has_class(pv, "Date") and all(e is None or e == e // 1 for e in pv.data):
-        # (R 4.5.3 cuts a part of a day off: refused)
+    if plain_days(pv) is not pv and has_class(pv, "Date") and all(e is None or abs(e) < 1e6 and e == e // 1 for e in pv.data):
+        # (R 4.5.3 cuts a part of a day off, and a day far beyond any calendar is NA: refused)
         pv = plain_days(pv)
     if not isinstance(pv, RVector) or pv.type not in ("logical",) + NUMERIC or (
             pv.attrs and not set(pv.attrs) <= {"names", "dim", "dimnames"}):
