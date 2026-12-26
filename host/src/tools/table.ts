@@ -22,6 +22,9 @@ export type ToolSpec = {
    *  program). [] says it reaches nothing beyond its conversation (ask_person and the like). Absent: never
    *  offered to an open model (a forgotten tag fails closed). Claude Code and Codex get every tool, whatever it says. */
   uses?: readonly string[];
+  /** tags only a part of the tool needs: it's offered without them, `told` leaves that part out for a conversation that
+   *  hasn't them, and its handler refuses that part there, whatever the agent was told */
+  partly?: readonly string[];
   /** what an open model is told of the tool in one conversation, when that depends on what it may reach there (absent:
    *  the description and schema above) */
   told?: (chat: string) => { description: string; inputSchema: Record<string, unknown> };
@@ -64,13 +67,14 @@ export class ToolTable {
   register(t: ToolSpec) {
     if (!TOOL_NAME_RE.test(t.name)) throw new Error(`a tool name must match ${TOOL_NAME_RE}: ${t.name}`);
     if (this.tools.has(t.name)) throw new Error(`the tool ${t.name} is registered twice`);
+    if (t.partly?.length && !t.told) throw new Error(`the tool ${t.name} needs ${t.partly.join(", ")} for a part of it: \`told\` says it without that part`);
     this.tools.set(t.name, t);
   }
   names() { return [...this.tools.keys()]; }
   /** what a tool uses (its tags); undefined: it says nothing (a strict allowlist never offers it) */
   uses(name: string): readonly string[] | undefined { return this.tools.get(name)?.uses; }
-  /** The tools tagged with one use, e.g. "gh": for a driver that must leave them out. */
-  using(what: string) { return [...this.tools.values()].filter((t) => t.uses?.includes(what)).map((t) => t.name); }
+  /** The tools that reach one thing, e.g. "gh", whole or in part. */
+  using(what: string) { return [...this.tools.values()].filter((t) => t.uses?.includes(what) || t.partly?.includes(what)).map((t) => t.name); }
   /** Each tool with what it reaches (`uses`), for an agent whose tools are filtered by it; as `chat`'s agent is told of
    *  it, if one is given. */
   withUses(chat?: string) { return [...this.tools.values()].map(({ name, description, inputSchema, uses, told }) => ({ name, ...(told && chat !== undefined ? told(chat) : { description, inputSchema }), uses: Array.isArray(uses) ? [...uses] : null })); }

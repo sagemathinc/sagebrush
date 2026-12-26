@@ -20,9 +20,13 @@ export type WatchReach = {
   /** how the conversation's agent names a file to watch: "host" (from the agents' folder), "read" (as its read tool
    *  takes it), or null: it can't watch files */
   files(chat: string): "host" | "read" | null;
+  /** whether the conversation's agent may watch pull requests and repositories */
+  github(chat: string): boolean;
 };
 /** An open model's folder and reaches, as its tools have them. */
-export type OpenReach = { cwd: string; strict: boolean; hostDir: string; allow: ReadonlySet<string> };
+export type OpenReach = { cwd: string; strict: boolean; hostDir: string; allow: ReadonlySet<string>;
+  /** this host lets no open model have more, whatever is chosen for it (--open-models-strict) */
+  locked?: boolean };
 export type WatchReachOptions = {
   /** the conversation's open models now (openmodel ids: the running turn's first, then the one chosen); null: it isn't
    *  on an open model */
@@ -32,18 +36,18 @@ export type WatchReachOptions = {
   /** the agents' folder (its real path), and a watch's path in it as a real path, or null (watches.ts) */
   work: string;
   hostPath: (p: string) => string | null;
-  /** the tags of the watch tool (tools/watch-tools.ts): a model without them has no watches of files or GitHub */
-  uses: readonly string[];
 };
 
 const GONE = "the open model this conversation uses isn't on this host any more";
-const OFF = "GitHub reads, which watches come with, are off for the model this conversation uses now";
+const OFF = 'watching pull requests and repositories needs "Read GitHub", which is off for the model this conversation uses now: the person can turn it on in this chat\'s "Agent and model…"';
+const LOCKED = "this host lets no open model read GitHub, so none can watch pull requests or repositories";
 const NOT_ITS = "the model this conversation uses now can't read that file";
 const inWork = (work: string, p: string) => p === work || p.startsWith(work.endsWith(sep) ? work : work + sep);
 
 export function watchReach(o: WatchReachOptions): WatchReach {
   const each = (chat: string) => o.models(chat)?.map((id) => o.reach(id)) ?? null;
-  const without = (r: OpenReach | null) => (!r ? GONE : o.uses.every((u) => r.allow.has(u)) ? null : OFF);
+  /** Why a model may not read GitHub now, or null. */
+  const noGithub = (r: OpenReach) => (r.allow.has("gh") ? null : r.locked ? LOCKED : OFF);
   /** Whether its read tool could read this file (a real or absolute path) now: null, or why not. */
   const unread = (r: OpenReach, abs: string): string | null => {
     try { pathFor(abs, r.cwd, r.strict, r.hostDir); return null; } catch (e) { return `${NOT_ITS} (${(e as Error).message.slice(0, 200)})`; }
@@ -52,11 +56,11 @@ export function watchReach(o: WatchReachOptions): WatchReach {
     why(chat, kind, path) {
       if (kind === "time") return null;
       for (const r of each(chat) ?? []) {
-        const off = without(r);
-        if (off) return off;
-        if (kind !== "file") continue;
+        if (!r) return GONE;
+        // (any kind but a file is GitHub's: one added later has no more than that, until it's said here)
+        if (kind !== "file") { const off = noGithub(r); if (off) return off; continue; }
         const abs = path === undefined ? null : o.hostPath(path);
-        const no = abs === null ? NOT_ITS : unread(r!, abs);
+        const no = abs === null ? NOT_ITS : unread(r, abs);
         if (no) return no;
       }
       return null;
@@ -66,7 +70,7 @@ export function watchReach(o: WatchReachOptions): WatchReach {
       if (!rs) return true;
       // (the name the file was opened by must still be its real one: a link put on the way since names another file)
       try { if (realpathSync(real) !== real) return false; } catch { return false; }
-      return rs.every((r) => without(r) === null && unread(r!, real) === null);
+      return rs.every((r) => r !== null && unread(r, real) === null);
     },
     path(chat, given) {
       const r = each(chat)?.[0];
@@ -84,9 +88,10 @@ export function watchReach(o: WatchReachOptions): WatchReach {
     files(chat) {
       const r = each(chat);
       if (!r) return "host";
-      if (!r[0] || r.some((x) => without(x) !== null)) return null;
+      if (!r[0] || r.some((x) => !x)) return null;
       if (!r[0].strict) return "host";
       try { return inWork(o.work, realpathSync(r[0].cwd)) ? "read" : null; } catch { return null; }
     },
+    github: (chat) => (each(chat) ?? []).every((r) => r !== null && noGithub(r) === null),
   };
 }

@@ -100,7 +100,7 @@ import { Checker } from "./checks/checks.ts";
 import { WakeBudget } from "./watches/budget.ts";
 import { openWatches, type Watches, type WatchesOptions } from "./watches/watches.ts";
 import { watchReach } from "./watches/reach.ts";
-import { registerWatchTools, WATCH_USES } from "./tools/watch-tools.ts";
+import { registerWatchTools } from "./tools/watch-tools.ts";
 import { registerSensorApprovalVerbs, registerSensorVerbs } from "./verbs/sensor.ts";
 import { openSensors, type Sensors } from "./sensors/sensors.ts";
 import { registerSensorTools } from "./tools/sensor-tools.ts";
@@ -221,7 +221,7 @@ export function startHost(o: HostOptions) {
   //  those whose every reach the person turned on for this model; none of them on a host that refuses all reaches. Its
   //  tools and its conversation's watches (watches/reach.ts) both go by this)
   const openReach = (m: ModelEntry, isStrict = strict(m)) => ({
-    cwd: isStrict ? omStrictWork : o.work, strict: isStrict, hostDir: o.dir,
+    cwd: isStrict ? omStrictWork : o.work, strict: isStrict, hostDir: o.dir, locked: hostStrict(),
     allow: new Set(hostStrict() ? [] : Object.entries(SWITCH_OF).filter(([, k]) => m[k] === true).map(([tag]) => tag)),
   });
   const server = o.server ?? defaultServer();
@@ -435,7 +435,7 @@ export function startHost(o: HostOptions) {
       try { const r = realpathSync(abs); return within(work, r) && !hidden.some((h) => within(h, r)) ? r : null; } catch { return abs; }
     };
     // (and only what the conversation's own agent may read now, for an open model)
-    const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
+    const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath });
     watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)

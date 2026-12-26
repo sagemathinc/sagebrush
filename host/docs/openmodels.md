@@ -73,6 +73,9 @@ person turns run on for a model.
 
   A tool meant for strict models says so with `uses: []`. A tool with no `uses` at all, or with a tag none of these
   name, is never offered to an open model (a forgotten tag fails closed); a call to a tool not offered is refused.
+  Where only a part of a tool needs a reach (`partly`), the tool is offered without it: `watch` for files its own read
+  tool can read and for reminders, and for pull requests and repositories with `ghReads`. The model isn't told of the
+  part it hasn't, and asking for it is refused with the name of the switch.
   Claude Code and Codex get every host tool, whatever its tags.
 - **Strict on this host (`--open-models-strict`, or `SB_OPEN_MODELS_STRICT=1`):** no open model on the host gets run
   or any of these reaches, whatever its choices (`models.list` says `strict: true`). Commands get a boundary of their own with the isolation

@@ -893,10 +893,27 @@ await part("a file watch's reach", async () => {
     appendFileSync(rc, "UNSAID since\n");
     ok(await said(id4, /what it saw isn't sent/) && !/UNSAID/.test(hostSaid(id4)) && !readFileSync(join(opts.dir, "watches", "watches.json"), "utf8").includes("UNSAID"), "a watch and a held wake, the model strict when the host starts again: no line of the file", hostSaid(id4));
 
-    // (the switch the watch tool comes with, turned off)
+    // ("Read GitHub" turned off: what's GitHub's ends, its file watches go on)
     W.models.set(wm.id, { ghReads: false });
-    appendFileSync(join(box, "log.txt"), "UNSAID own\n");
-    ok(await said(id, /are off for the model this conversation uses now/) && !/UNSAID/.test(hostSaid(id)) && W.watches.list(id).every((w) => w.state === "ended"), "GitHub reads off: the watches that came with them end, with a plain note", hostSaid(id));
+    appendFileSync(join(box, "log.txt"), "its own still\n");
+    ok(await said(id, /needs "Read GitHub", which is off for the model this conversation uses now/) && await said(id, /"its own still"/) && W.watches.list(id).every((w) => (w.state === "ended") === (w.kind === "pr")), "GitHub reads off: the pull request's watch ends, with a plain note, and its file's goes on", hostSaid(id));
+
+    // (a model with no switch on: what it's told of the tool, and what it gets when it asks for more)
+    {
+      const more = [{ kind: "file", path: "log.txt" }, { kind: "file", path: "~/.profile" }, { kind: "file", path: "link.txt" }, { kind: "pr", repo: "acme/app", number: 7 }, { kind: "repo", repo: "acme/app", events: ["push"] }].map((args) => ({ name: "watch", args })), all = [...more, { name: "watches", args: {} }];
+      script = (b) => { const n = b.messages.filter((x) => x.role === "tool").length; return b.messages.some((x) => /^watch more/.test(textOf(x.content))) && n < all.length ? { call: all[n] } : { text: "ok" }; };
+      const id6 = chat();
+      const none = await W.tools.call(id6, "watches", {});
+      W.chats.send(id6, { id: "w6", text: "watch more" });
+      ok(await until(() => finished(W.chats.get(id6)).length === 1, 20_000), "(a strict model with no switch on asks to watch)");
+      const last = seen.at(-1).body, got = last.messages.filter((x) => x.role === "tool").map((x) => textOf(x.content)), told = last.tools.map((x) => x.function), w = told.find((x) => x.name === "watch");
+      ok(w && w.parameters.properties.kind.description === "time or file" && !/\b(pr|repo|pull|GitHub)\b/i.test(JSON.stringify(w)), "no switch on: it's offered watch, for files and reminders, and told of no other kind", w);
+      ok(/^Watching: /.test(got[0]) && W.watches.list(id6).length === 1, "…a file in its folder is watched", got);
+      ok(got.slice(1, 3).every((x) => /Not watching: strict mode/.test(x)), "…one its read tool can't read isn't", got);
+      ok(got.slice(3, 5).every((x) => /Not watching: .*"Read GitHub"/.test(x)), "…a pull request or a repository isn't, and the switch is named", got);
+      ok(/watch sets one/.test(none.text) && told.some((x) => x.name === "watches") && /log\.txt/.test(got[5]), "…watches names only a tool that's there", [none.text, got[5]]);
+      ok(toolSpecs({ cwd: box, strict: () => true, chat: id6, table: W.tools }).some((t) => t.name === "watch") && !toolSpecs({ cwd: box, strict: () => true, chat: id6, table: W.tools }).some((t) => ["memory_read", "chat_read", "sensor_propose"].includes(t.name)), "…and no other tool behind a switch came with it");
+    }
 
     // (a wake, its host killed as the model's provider got its request: not asked again, and the person is told)
     const id5 = chat(), D5 = join(H2, ".state5"), asked = () => seen.filter((x) => /wake KILL/.test(textOf(lastUser(x.body)))).length;

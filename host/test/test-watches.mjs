@@ -639,7 +639,7 @@ await part("the assembled host", async () => {
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
-    ok(H.tools.uses("watch")?.join() === "gh" && ["unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
+    ok(["watch", "unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
     const wid = list.items[0].id;
     ok((await client.call("sensor.end", { id: wid })).result.ended === true && (await client.call("sensor.end", { id: "../x" })).error?.code === -32602, "sensor.end: the person ends any watch; a bad id refused");
     // (a wake delivered as the host's message, waiting for the next turn if one runs)
@@ -694,11 +694,12 @@ await part("a file watch's reach", async () => {
   const inside = (p) => within(real, p) && !within(realHost, p);
   // (the host's own file, there for what's refused below to be refused for its place, not for want of a file)
   writeFileSync(join(hostDir, "host-keys.json"), "SECRET of the host\n");
-  // (the conversation's model: strict, or with run on; with or without the watch tool's switch; or Claude Code)
-  const strict = { cwd: box, strict: true, hostDir, allow: new Set(["gh"]) }, open = { ...strict, cwd: real, strict: false, allow: new Set(["gh", "run"]) };
+  // (the conversation's model: strict, or with run on, each without "Read GitHub", which its file watches don't need;
+  //  with it; or Claude Code)
+  const strict = { cwd: box, strict: true, hostDir, allow: new Set() }, open = { ...strict, cwd: real, strict: false, allow: new Set(["run"]) }, reads = { ...strict, allow: new Set(["gh"]) };
   const setup = (name, first, extra = {}) => {
     const who = { now: first };
-    const reach = watchReach({ models: () => (who.now === "claude" ? null : ["m"]), reach: () => who.now, work: real, hostPath: paths, uses: ["gh"] });
+    const reach = watchReach({ models: () => (who.now === "claude" ? null : ["m"]), reach: () => who.now, work: real, hostPath: paths });
     return { who, reach, ...harness(name, { hostPath: paths, inside, reach, ...extra }) };
   };
   const all = (d) => d.map((x) => x.text).join("\n");
@@ -794,7 +795,7 @@ await part("a file watch's reach", async () => {
     ok(!all(delivered).includes("NOT-ITS") && /plain file/.test(ws.overview()[0].checked?.error ?? ""), "a link swapped in between the check and the open: what was opened is checked, and refused", ws.overview()[0].checked);
     ws.stop();
   }
-  for (const [what, to] of [["strict", strict], ["without its switch", { ...open, allow: new Set(["run"]) }], ["gone", null]]) {
+  for (const [what, to] of [["strict", strict], ["gone", null]]) {
     const f = file("top/live.log"), { ws, delivered, who } = setup(`reach-live-${what}`, open);
     ws.add("c1", { kind: "file", path: "/top/live.log" });
     who.now = to;
@@ -845,13 +846,37 @@ await part("a file watch's reach", async () => {
   {
     // (GitHub: with the switch as before; without it, ended the same way)
     gh({ prs: { 900: pr() } });
-    const { ws, delivered, who } = setup("reach-gh", strict);
+    const { ws, delivered, who } = setup("reach-gh", reads);
     ok(ws.add("c1", { kind: "pr", repo: "acme/app", number: 900 }).ok && await firstReads(ws), "a strict model with GitHub reads on: a PR watch armed");
     gh({ prs: { 900: pr({ headRefOid: "bbbbbbb2222222" }) } }); await ws.pollNow(); await settle();
     ok(/head moved/.test(all(delivered)), "…and it says what happens", all(delivered));
-    who.now = { ...strict, allow: new Set() };
+    file("box/on.log"); ws.add("c1", { kind: "file", path: "on.log" });
+    who.now = strict;
     gh({ prs: { 900: pr({ headRefOid: "ccccccc3333333", title: "UNSAID title" }) } }); await ws.pollNow(); await settle();
-    ok(!/UNSAID/.test(all(delivered)) && /GitHub reads, which watches come with, are off/.test(delivered.at(-1).text) && ws.list("c1")[0].state === "ended" && !/head moved/.test(ws.describe(ws.list("c1")[0])), "…GitHub reads turned off: it ends, saying so and nothing of the PR", all(delivered));
+    ok(!/UNSAID/.test(all(delivered)) && /needs "Read GitHub", which is off for the model/.test(delivered.at(-1).text) && ws.list("c1")[0].state === "ended" && !/head moved/.test(ws.describe(ws.list("c1")[0])), "…GitHub reads turned off: it ends, saying so and nothing of the PR", all(delivered));
+    appendFileSync(join(box, "on.log"), "still its own\n"); ws.tick(); await settle();
+    ok(/"still its own"/.test(all(delivered)) && ws.list("c1")[1].state === "armed", "…its file watch goes on", all(delivered));
+    ws.stop();
+  }
+  {
+    // (without "Read GitHub": nothing of GitHub is watched, however it's asked, and gh isn't run)
+    gh({ prs: { 900: pr() } });
+    const { ws, reach, who } = setup("reach-nogh", strict), before = ghCalls().length;
+    const asks = [{ kind: "pr", repo: "acme/app", number: 900 }, { kind: "pr" }, { kind: "repo", repo: "acme/app", events: ["push"] }, { kind: "pr", repo: "acme/app", number: 900, path: "a.log" }];
+    const no = asks.map((a) => ws.add("c1", a));
+    await ws.pollNow(); await settle();
+    ok(no.every((r) => !r.ok && /needs "Read GitHub", which is off.*the person can turn it on in this chat's "Agent and model…"/.test(r.why)) && !ws.list("c1").length && ghCalls().length === before, "without Read GitHub: a pull request or a repository isn't watched, and the switch is named", no);
+    who.now = open;
+    ok(!ws.add("c1", asks[0]).ok && !ws.github("c1") && ws.files("c1") === "host", "…nor with run on");
+    who.now = { ...strict, locked: true };
+    ok(/^this host lets no open model read GitHub/.test(ws.add("c1", asks[0]).why), "…on a host that lets no open model have it, no switch is promised", ws.add("c1", asks[0]));
+    // (a turn under way on a model that has it, the next on one that hasn't: both must)
+    const two = watchReach({ models: () => ["a", "b"], reach: (m) => (m === "a" ? reads : strict), work: real, hostPath: paths });
+    ok(!two.github("c1") && /Read GitHub/.test(two.why("c1", "pr")) && two.files("c1") === "read", "…nor while one of the conversation's two models hasn't it");
+    who.now = null;
+    ok(ws.files("c1") === null && !ws.github("c1") && !ws.add("c1", { kind: "file", path: "a.log" }).ok && !ws.add("c1", asks[0]).ok && !reach.opened("c1", join(box, "a.log")), "a model that's gone: neither files nor GitHub");
+    who.now = "claude";
+    ok(ws.github("c1") && ws.add("c1", asks[0]).ok, "Claude Code: a pull request, as before");
     ws.stop();
   }
   {

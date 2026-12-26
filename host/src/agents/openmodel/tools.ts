@@ -96,8 +96,8 @@ export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
   const allow = o.allow ?? new Set<string>();
   // (a tool that doesn't say what it reaches (no `uses`) is never offered: a forgotten tag fails closed)
   const host = (o.table?.withUses(o.chat) ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
-    const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
-    return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
+    const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[]; additionalProperties?: unknown };
+    return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description, ...(s.additionalProperties === true ? { loose: true } : {}) };
   });
   return [...FILE_TOOLS, ...(o.strict() ? [] : [RUN_TOOL]), ...host.filter((h) => !FILE_TOOLS.some((f) => f.name === h.name) && h.name !== "run")];
 }

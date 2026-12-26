@@ -18,7 +18,9 @@ import { CREDIT_LIMIT, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CRE
 import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
-export type ToolSpec = { name: string; args: Record<string, unknown>; required: string[]; doc: string };
+export type ToolSpec = { name: string; args: Record<string, unknown>; required: string[]; doc: string;
+  /** a call with other arguments than these comes to the tool too, which says what is wrong with it (else Pi refuses it) */
+  loose?: boolean };
 export type ToolOut = { text: string; isError?: boolean; /** why it ended, for its row, when its output doesn't begin with that */ why?: string };
 export type Tools = { call(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut> };
 /** One step of a run: a model turn's tool call (or its answer, tool "final"), and what it gave. */
@@ -190,7 +192,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   return spec;
 }
 
-const paramsOf = (t: ToolSpec) => ({ type: "object", properties: t.args, required: t.required, additionalProperties: false });
+const paramsOf = (t: ToolSpec) => ({ type: "object", properties: t.args, required: t.required, additionalProperties: t.loose === true });
 const textOf = (m: AssistantMessage) => m.content.filter((c): c is { type: "text"; text: string } => c.type === "text").map((c) => c.text).join("").trim();
 /** what a tool result gives the model at most (tools.ts keeps its outputs under it, their notes included) */
 const RESULT_MAX = 10_000;

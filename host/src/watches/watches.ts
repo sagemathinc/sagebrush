@@ -755,6 +755,8 @@ export function openWatches(o: WatchesOptions) {
       const live = armed().length + (o.others?.() ?? 0);
       if (live >= BACKSTOP) return { ok: false, why: `this host has ${BACKSTOP} watches and sensors, a backstop against a runaway agent (not a quota). End ones you no longer need (watches lists yours), or ask the person` };
       if (armed().filter((w) => w.chat === chat).length >= PER_CONVERSATION) return { ok: false, why: `this conversation has ${PER_CONVERSATION} live watches; end ones you no longer need (watches lists them)` };
+      // (GitHub its agent may not read: that is said first, not what else is amiss)
+      if (isObj(spec) && ((spec as any).kind === "pr" || (spec as any).kind === "repo")) { const no = o.reach?.why(chat, (spec as any).kind); if (no) return { ok: false, why: no }; }
       let given = spec;
       const names = hostNames(chat);
       if (names && isObj(spec) && (spec as any).kind === "file") {
@@ -804,6 +806,8 @@ export function openWatches(o: WatchesOptions) {
     },
     /** How a conversation's agent names a file to watch (reach.ts); null: it can't watch files. */
     files(chat: string) { return o.reach ? o.reach.files(chat) : ("host" as const); },
+    /** Whether a conversation's agent may watch pull requests and repositories (reach.ts). */
+    github(chat: string) { return o.reach?.github(chat) ?? true; },
     list(chat: string) { return st.watches.filter((w) => w.chat === chat); },
     describe,
     get(id: string) { return st.watches.find((w) => w.id === id) ?? null; },
