@@ -3,6 +3,7 @@
 // turn as the real ones do ("do:…", host/test/stubs); agents' tools are called as the tool endpoint calls them.
 //   bun host/test/test-turn-ended.mjs
 // ci: checks.1 order=62 runner=bun
+import { createHmac } from "node:crypto";
 import "../../web/own-home.mjs";
 import { webcrypto } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -271,7 +272,7 @@ await part("on two hosts", async () => {
   open("n"); await idle(W.B, w); W.again("B"); await W.up(); b = (await settled(W.A, boss, 2)).slice(1);
   ok(b.length === 1 && /the provider was overloaded/.test(b[0]), "that host restarts before it could say it: said once", b);
   // ---- the answer to it is lost, and this host restarts
-  let took = 0; lose = async (p) => { took++; if (took === 1) { W.B.peers.stop(); await new Promise(() => {}); } };
+  let took = 0; lose = async (p) => { took++; if (took === 1) { W.B.stop(); W.B.stop = () => {}; await new Promise(() => {}); } };
   await send(W.A, boss, "worker@big-server", "do:gate-o,network three"); await works(W.B, w); open("o"); await until(() => took === 1, 10_000);
   W.again("B"); await W.both(); W.again("A"); await W.both(); await until(() => took > 1, 25_000); b = (await settled(W.A, boss, 3)).slice(2);
   ok(took > 1 && b.length === 1 && /couldn't reach the provider/.test(b[0]), "the answer to that word gets lost, and both restart: it comes again, and is said once", [took, b]);
@@ -352,7 +353,7 @@ await part("a project's coordinator", async () => {
   const both = agent(W.B, "both", [P, "side"], "codex"), reader = agent(W.A, "reader", ["side"]), hers = agent(W.B, "hers", ["side"]), named = async (H, chat) => (await tool(H, chat, "list_agents")).split("\n").find((l) => l.startsWith("- @both")) ?? "";
   await send(W.B, aide, "both", "do:overloaded one"); await send(W.A, lead, "both@big-server", "do:overloaded two"); await until(() => ends(W.B, both).length === 2, 15_000); await idle(W.B, both);
   ok(await until(async () => { const l = await named(W.A, lead); return /hasn't answered/.test(l) && l.includes("@lead2@big-server (") && l.includes("@lead ("); }, 15_000, 500) && /@lead2 \(/.test(await named(W.B, aide)), "whose messages it hasn't answered, here and there", await named(W.A, lead));
-  ok(await until(async () => /stopped less than/.test(await named(W.A, reader)), 15_000, 500) && /stopped less than/.test(await named(W.B, hers)) && !/lead/.test(await named(W.A, reader) + await named(W.B, hers)) && !/lead/.test(JSON.stringify((await W.A.peers.call(W.B.transport.keys.id, "peer.agents", { tags: ["side"] })).result)), "…none that shares nothing with the one who asks, nor to that one's host", [await named(W.A, reader), await named(W.B, hers)]);
+  ok(await until(async () => /stopped less than/.test(await named(W.A, reader)), 15_000, 500) && /stopped less than/.test(await named(W.B, hers)) && !/lead/.test(await named(W.A, reader) + await named(W.B, hers)) && !/lead/.test(JSON.stringify((await W.A.peers.call(W.B.transport.keys.id, "peer.agents", { tags: [createHmac("sha256", W.A.peers.secret(W.B.transport.keys.id, "tags")).update("side").digest("hex").slice(0, 32)] })).result.agents)), "…none that shares nothing with the one who asks, nor to that one's host", [await named(W.A, reader), await named(W.B, hers)]);
   await sleep(3000);
   // ---- a bad hour: the provider is down, for twenty agents that wait for each other
   const team = Array.from({ length: 20 }, (_, i) => agent(W.A, `agent-${i}`, [P])), all = [lead, ...team], turns = () => all.reduce((s, x) => s + ends(W.A, x).length, 0), told = () => all.reduce((s, x) => s + notices(W.A, x).length, 0);
@@ -364,7 +365,8 @@ await part("a project's coordinator", async () => {
   ok(lines(W.A, quiet).length === 1 && ends(W.A, quiet).at(-1).kind === "overloaded" && !notices(W.A, lead).some((m) => /@quiet/.test(m.text)), "a turn that only had such a notice, and ended badly itself, causes no other", notices(W.A, lead).at(-1).text);
   const sent = told() - n0, ran = turns() - t0, per = Math.max(...team.map((x) => notices(W.A, x).length));
   console.log(`     a bad hour, 20 agents: ${sent} notices as messages (at most ${per} to one agent), ${ran} turns ended in all`);
-  ok(sent === 21 && per === 1 && team.every((x) => /the provider was overloaded/.test(lines(W.A, x).at(-1))) && all.every((x) => !W.A.chats.isRunning(x)) && await sleep(2500).then(() => told() - n0 === sent), "the provider down, 20 agents: what's said comes to an end by itself", [sent, ran, per]);
+  // (the coordinator's come together, or, where the twenty end far apart, in a few)
+  ok(sent >= 21 && sent <= 24 && per === 1 && team.every((x) => /the provider was overloaded/.test(lines(W.A, x).at(-1))) && all.every((x) => !W.A.chats.isRunning(x)) && await sleep(2500).then(() => told() - n0 === sent), "the provider down, 20 agents: what's said comes to an end by itself", [sent, ran, per]);
   // ---- the project is removed: its coordinator is nobody's
   rmSync(join(home, "down")); const rec = W.A.global.all().find((k) => k.rec.kind === "project").rec, l0 = lines(W.A, lead).length, last = agent(W.B, "last", [P], "codex"); await refuse(W.B, last); await settled(W.A, lead, l0 + 1); const l1 = lines(W.A, lead).length;
   person(W.A, a, "do:odd just before"); await until(() => ends(W.A, a).at(-1).kind === "unknown", 10_000);

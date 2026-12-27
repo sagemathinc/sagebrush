@@ -166,8 +166,8 @@ export function openEnds(o: EndsOptions) {
   }
 
   /** …and who of them has no answer. */
-  function owing(l: Asked[], end: { kind: EndKind | null }): State["owed"] {
-    const next = { ...st.owed };
+  function owing(l: Asked[], end: { kind: EndKind | null }, before = st.owed): State["owed"] {
+    const next = { ...before };
     for (const e of l) if (!e.answered && (end.kind || e.expects)) { const k = e.to ?? `${e.name}@${e.host}`; next[k] = [...(next[k] ?? []).filter((x) => now() - x.at < OUT_MS), { chat: e.chat, at: e.at }].slice(-OWES); }
     return next;
   }
@@ -199,7 +199,7 @@ export function openEnds(o: EndsOptions) {
     }
     for (const { end: its, mine, theirs } of turns.values()) {
       const end = its.kind === "filter" && its.turn === last && o.chats.isStuck(chat) ? { ...its, stuck: true as const } : its;
-      if (over(null, end)) owed = owing(mine, end);
+      if (over(null, end)) owed = owing(mine, end, owed);
       const l = tell(mine, { ...end, again: end.again?.at, who: mine[0]?.name ?? "", ...(end.kind ? {} : { reply: o.chats.lastReply(chat) }) }, end.again ? `${end.turn}:again` : end.turn);
       if (!l) again.add(chat);
       else { heard.set(end.turn, l); for (const e of mine) if (over(e, end)) gone.add(e.id); else told.set(e.id, end.kind!); }
