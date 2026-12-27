@@ -1,4 +1,5 @@
-// ci: web-sync.2 order=56 chrome
+// ci: web-sync.2 order=56 chrome -- notebook space shared agents board asleep again
+// ci: web-sync.2 order=57 chrome -- late before leaving
 // A page left open while who is signed in changes in another tab, through the real pages (the notebook page with its LaTeX
 // editor, a space, a shared collection, the Agents page, a board) in headless Chromium, with the share API in Miniflare (web/share/serve-dev.mjs):
 //   - with nothing unsaved it loads again, without the files of the account that left;
@@ -24,12 +25,13 @@ let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail).slice(0, 900) : "")); if (!c) failures++; };
 const D = await device();
 // (every question of a page or the browser, by its tab: one of the kind `stay` is told to stay, any other one yes)
-const asked = [];
+const asked = [], closing = new Set();
 let stay = "beforeunload";
 const tab = async (path, ready = "true", first) => {
   const P = await D.tab();
   D.handlers.add((m) => {
     if (m.sessionId !== P.sessionId || m.method !== "Page.javascriptDialogOpening") return;
+    if (closing.has(P)) return void P.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
     asked.push({ P, type: m.params.type, says: m.params.message });
     void P.send("Page.handleJavaScriptDialog", { accept: m.params.type !== stay }).catch(() => {});
   });
@@ -76,7 +78,8 @@ const L = await tab("/robots.txt");
 const hold = () => L.ev(`new Promise((held) => { void navigator.locks.request("sagebrush-workspace", () => new Promise((free) => { window.__free = free; held(true); })); })`);
 const free = () => L.ev(`(window.__free?.(), window.__free = null, true)`);
 const stayed = (P) => asked.some((d) => d.P === P && d.type === stay);
-const shut = async (P) => { const was = stay; stay = ""; await P.send("Page.close").catch(() => {}); stay = was; };
+// (what a tab being closed asks is told yes, and isn't one of the questions)
+const shut = async (P) => { closing.add(P); await P.send("Page.close").catch(() => {}); };
 
 const nbDoc = (code) => ({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, source: code, outputs: [] }] });
 const SPACE = { format: "sagebrush-space", version: 1, title: "Sketch", nodes: [{ id: "a", title: "One", kind: "note", text: "Initial", position2d: [0, 0] }, { id: "b", title: "Two", kind: "note", text: "Other", position2d: [10, 0] }], edges: [] };
