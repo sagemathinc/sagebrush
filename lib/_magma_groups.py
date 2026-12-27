@@ -734,6 +734,20 @@ def cyclic(n):
     return MPermGroup(n, [tuple(list(range(2, n + 1)) + [1])], n)
 
 
+def abelian(orders):
+    """AbelianGroup(GrpPerm, orders): a cycle of each order, on consecutive
+    points; [] and [1] are Sym(1), as Magma's, and [2] is Sym(2)."""
+    n, gens = sum(orders), []
+    if n < 2 or orders == [2]:
+        return _MSymGroup(max(n, 1))
+    a = 1
+    for d in orders:
+        if d > 1:
+            gens.append(tuple(range(1, a)) + tuple(range(a + 1, a + d)) + (a,) + tuple(range(a + d, n + 1)))
+        a += d
+    return MPermGroup(n, gens, _m._math.prod(orders))
+
+
 def _gset(points):
     return GSet(points, "indexed")
 
