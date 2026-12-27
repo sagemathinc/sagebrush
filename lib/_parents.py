@@ -284,7 +284,12 @@ def _layer(x):
     if _is_a(x, _FRACTIONS):
         n, d = x.numerator(), x.denominator()
         if n.degree() > 0 or d.degree() > 0:
-            return "other", None
+            if n.degree() < d.degree() and n or n.degree() > d.degree() or n.parent().ngens() > 1 or n.parent().base_ring().is_exact():
+                return "other", None
+            # (nothing cancels over inexact numbers: x/x is 1, 2*x/x is 2, 0/x is 0; in several variables
+            # Sage has x/x in no ring of numbers)
+            a, b = n.coefficients()[0] if n else 0, d.coefficients()[0]
+            return ("constant", a / b) if n * b == d * a else ("other", None)
         n, d = n.constant_coefficient(), d.constant_coefficient()
         if d == 1:
             return "constant", n
