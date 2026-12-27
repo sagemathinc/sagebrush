@@ -55,7 +55,7 @@
       }
     ],
     "differs": [
-      "Elements of extension fields, number fields and polynomial rings in one variable, vectors and multisets are not sorted yet."
+      "Refused: elements of a finite field given by a polynomial of the program's, of GF(3^n) with more than 2^20 elements, and of GF(p^n), p > 3, with more than 2^20 where a subfield other than GF(p) has at most 2^20; elements of orders."
     ],
     "status": "partial",
     "see_also": [
@@ -103,7 +103,7 @@
       }
     ],
     "differs": [
-      "Elements of extension fields, number fields and polynomial rings in one variable, vectors and multisets are not sorted yet.",
+      "Refused: elements of a finite field given by a polynomial of the program's, of GF(3^n) with more than 2^20 elements, and of GF(p^n), p > 3, with more than 2^20 where a subfield other than GF(p) has at most 2^20; elements of orders.",
       "Without a comparison function, equal elements keep their order in the permutation; Magma may exchange their places."
     ],
     "status": "partial",
@@ -127,7 +127,7 @@
       }
     ],
     "differs": [
-      "Elements of extension fields, number fields and polynomial rings in one variable, vectors and multisets are not sorted yet.",
+      "Refused: elements of a finite field given by a polynomial of the program's, of GF(3^n) with more than 2^20 elements, and of GF(p^n), p > 3, with more than 2^20 where a subfield other than GF(p) has at most 2^20; elements of orders.",
       "Entries of T at equal elements of S keep their order; Magma may exchange them, by no rule known."
     ],
     "status": "partial",

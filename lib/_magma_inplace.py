@@ -5,7 +5,10 @@ Rewritten from public sources: Magma 2.18's printed answers.  The merge sort is 
 4, ... elements merged pairwise, which takes at most n*ceil(log2 n) comparisons and ends whatever they answer.
 """
 
+import array
 import functools
+import operator
+import weakref
 
 import _magma as _m
 from _magma import (MList, MMap, MRange, MRec, MReal, MSeq, MSet, MTuple, MagmaError, RefK, _MFFMat, _MFFVec,
@@ -46,9 +49,123 @@ def _real_key(x):
     return (s, s * (n + x.e), s * (a << max(0, _m._bits(x.prec) - n)))
 
 
+def _top_down(coeffs):
+    """The key of a polynomial, or of a number field's element as a polynomial in the generator, from its coefficients,
+    constant first: by degree (0 before the constants), then by the coefficients from the leading one down."""
+    n = len(coeffs)
+    while n and not coeffs[n - 1]:
+        n -= 1
+    return (n,) + tuple(coeffs[n - 1::-1]) if n else (0,)
+
+
+def _by_coefficients(F):
+    """Whether Magma orders the field F, of more than 2^20 elements, as polynomials in its generator over GF(p): for
+    p = 2, and for p >= 5 when F has no subfield but GF(p) of at most 2^20 elements.  In the others it has an order of
+    which no rule is known."""
+    if F.p == 3:
+        return False
+    r = next(d for d in range(2, F.n + 1) if F.n % d == 0)
+    return F.p == 2 or F.p ** r > _m._FF_POWERS_MAX
+
+
+_LOGS = weakref.WeakKeyDictionary()  # (a field: how many logarithms were asked for, and the table of all of them)
+
+
+def _logarithms(F):
+    """The exponents of all the powers of F's generator w: at place sum c_i p^i the k with w^k = sum c_i w^i.  Each
+    power is w times the one before: its coefficients move up by one, and the top one, times w^n, comes back in."""
+    p, n, q = F.p, F.n, F.q
+    _m._heap_admit(8 * q, "The logarithms of a field of %d elements" % q)
+    back = [-int(c) % p for c in F.K.modulus().list()[:n]]  # (w^n in the lower powers)
+    table = array.array("i", bytes(4 * q))
+    if p == 2:
+        low, x = sum(c << i for i, c in enumerate(back)), 1
+        for k in range(q - 1):
+            table[x] = k
+            x <<= 1
+            if x >= q:
+                x ^= q ^ low
+        return table
+    if n == 2:
+        (b0, b1), x, y = back, 1, 0
+        for k in range(q - 1):
+            table[x + p * y] = k
+            x, y = y * b0 % p, (x + y * b1) % p
+        return table
+    v, places = [1] + [0] * (n - 1), [p ** i for i in range(n)]
+    terms = [(i, b) for i, b in enumerate(back) if b]
+    for k in range(q - 1):
+        table[sum(map(operator.mul, v, places))] = k
+        top = v.pop()
+        v.insert(0, 0)
+        if top:
+            for i, b in terms:
+                v[i] = (v[i] + top * b) % p
+    return table
+
+
+def _field_key(F, x):
+    """The key of an element x of the finite field F: a prime field's as an integer; else 0 first and then the powers of
+    the generator by exponent, up to 2^20 elements; by coefficients in some larger fields.  None where not known."""
+    if F.n == 1:
+        return int(x)
+    if F.explicit or F.free or not _m._ffsub.conway_ok(F.K):
+        return None  # (its generator needn't be Magma's)
+    if F.q <= _m._FF_POWERS_MAX:
+        if not x:
+            return -1
+        asked, table = _LOGS.get(F, (0, None))
+        if table is None and asked >= 64:
+            table = _logarithms(F)  # (one logarithm by itself takes up to 20 ms, the whole table a second or two)
+        _LOGS[F] = asked + 1, table
+        if table is None:
+            return _m._ff_key(x)
+        code = 0
+        for c in reversed(x.polynomial().list()):
+            code = code * F.p + int(c)
+        return table[code]
+    return _top_down([int(c) for c in x.polynomial().list()]) if _by_coefficients(F) else None
+
+
+def _element_key(x):
+    """(shape, key) of a polynomial in one variable over the integers, the rationals or a finite field, of a vector over
+    the first two, or of a number field's element; None for another."""
+    if isinstance(x, _sp.Polynomial):
+        if _m._desc(x) not in (("ZX",), ("QX",)):
+            return None
+        return ("p", id(x.parent())), _top_down(x.list())
+    if isinstance(x, _m._MFFPoly):
+        F, keys = x.R.F, []
+        for c in x.p.list():
+            k = _field_key(F, c)
+            if k is None:
+                return None
+            keys.append(k)
+        # (the leading coefficient isn't 0, whose key needn't be a false value)
+        return ("p", id(x.R)), (len(keys),) + tuple(reversed(keys))
+    if type(x) is _MVector:
+        return ("v", len(x)), tuple(x)
+    if isinstance(x, _m._MNFElt):
+        return ("k", id(x.parent())), _top_down(x.parent()._to_user(x._c))
+    return None
+
+
+def _multiset_key(x):
+    """(shape, key) of a multiset of numbers, strings or the like: its elements in their order, each with its number of
+    times, compared one after the other."""
+    shape, keys = None, []
+    for y in x.items:
+        p = _key(y)
+        if p is None or p[0] is not str and p[0][0] not in ("n", "q", "t"):
+            return None
+        shape = _meet(shape, p[0])
+        keys.append((p[1], x.keys[x._item_key(y)][1]))
+    return ("m", shape), tuple(sorted(keys))
+
+
 def _key(x):
-    """(shape, key) of an element made of numbers, strings, booleans and prime fields' elements: the keys of two
-    elements of one shape compare in Python as Magma compares the elements.  None for anything else."""
+    """(shape, key) of an element: the keys of two elements of one shape compare in Python as Magma's Sort compares the
+    elements.  None for one whose place in Magma's order isn't known here, or that has none."""
     t = type(x)
     if t is int or t is not bool and isinstance(x, _Fraction):
         return "n", x
@@ -70,8 +187,11 @@ def _key(x):
         return ("q", shape), tuple(keys)
     if _is_ff(x):
         F = _m._ffwrap(x.parent())
-        return (("f", F.p), int(x)) if F.n == 1 else None
-    return None
+        k = _field_key(F, x)
+        return None if k is None else (("f", id(F)), k)
+    if isinstance(x, MSet):
+        return _multiset_key(x) if x.kind == "multi" else None
+    return _element_key(x)
 
 
 def _meet(a, b):
@@ -80,7 +200,7 @@ def _meet(a, b):
         return b
     if b is None:
         return a
-    if type(a) is tuple and type(b) is tuple and a[0] == b[0] and a[0] in ("q", "t") and len(a) == len(b):
+    if type(a) is tuple and type(b) is tuple and a[0] == b[0] and a[0] in ("q", "t", "m") and len(a) == len(b):
         return (a[0],) + tuple(_meet(x, y) for x, y in zip(a[1:], b[1:]))
     raise _Clash
 
@@ -114,7 +234,7 @@ def _unordered(x):
         found = next((u for u in map(_unordered, x) if u is not None), None)
         return "universe" if found == "elt" else found
     if isinstance(x, MSet):
-        return "unknown" if x.kind == "multi" else "elt"
+        return "" if x.kind == "multi" else "elt"
     if isinstance(x, (MRec, MList, MMap, _MPerm, _MFinField)) or x is _QQ or _m._user_fn(x) or _dispatch_type(x) == "FldComElt":
         return "elt"
     if x is not _ZZ and (_m._is_struct(x) or _m._is_perm_group(x)):
@@ -162,11 +282,11 @@ def _sorted_positions(name, items, by_ref=True):
     if why and len(items) > 1:
         raise _arg_error(name, "Sort of these elements is not supported yet")
     n = len(items)
-    if n > 1 and isinstance(items[0], _m._MFFPoly):
-        raise _arg_error(name, "Sort of a polynomial over a finite field (or its ring) is not supported yet")
     keys = _keys(items)
     if keys is not None:
         return sorted(range(n), key=keys.__getitem__)
+    if n > 1 and isinstance(items[0], _m._MFFPoly):
+        raise _arg_error(name, "Sort of a polynomial over a finite field (or its ring) is not supported yet")
     _m._require_order(items, name)
     try:
         return sorted(range(n), key=functools.cmp_to_key(lambda i, j: _compare(items[i], items[j])))
