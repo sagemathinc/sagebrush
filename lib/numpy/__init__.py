@@ -7897,8 +7897,16 @@ def tile(A, reps):
             # (no copies: the axis is empty, as NumPy's tile gives)
             A = A[(slice(None),) * ax + (slice(0, 0),)]
         elif r != 1:
-            A = _of_dtype(concatenate([A] * r, axis=ax), A.dtype)
+            A = _of_dtype(_copies(A, r, ax), A.dtype)
     return A
+
+
+def _copies(a, n, axis):
+    """n copies of a after one another; many of them from copies of 64, not from a list as long as the result"""
+    if n <= 64:
+        return concatenate([a] * n, axis=axis)
+    q, m = divmod(n, 64)
+    return concatenate([_copies(a, q, axis)] * 64 + [a] * m, axis=axis)
 
 
 def flip(m, axis=None):
