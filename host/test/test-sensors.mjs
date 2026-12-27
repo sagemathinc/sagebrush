@@ -269,6 +269,27 @@ const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { r
 const killPid = (f) => { try { const pid = Number(readFileSync(f, "utf8").trim()); if (pid > 1) process.kill(pid, "SIGKILL"); } catch {} };
 const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.ok) throw new Error(p.why); const a = ss.approve(p.sensor.id, p.sensor.proposal.sha); if (!a.ok) throw new Error(a.why); return p.sensor; };
 {
+  const start = t, hour = 3_600_000;
+  t = Date.parse("2026-12-21T08:59:00Z");
+  const a = harness("hourly-clock");
+  const hourly = approved(a.ss, "c1", { kind: "prompt", title: "hourly", prompt: "check again", schedule: { kind: "interval", minutes: 60 } });
+  const daily = approved(a.ss, "c2", { kind: "prompt", title: "daily", prompt: "at noon", schedule: { kind: "daily", times: ["12:00"], timezone: "UTC" } });
+  const noon = daily.next;
+  t += 60_000; await due(a.ss);
+  a.ss.stop(); a.ws.stop();
+  t -= hour;
+  const b = harness("hourly-clock"), sensor = b.ss.get(hourly.id);
+  await due(b.ss);
+  ok(sensor.next === t + hour && b.ss.get(daily.id).next === noon && !b.delivered.length, "an hourly prompt after restart and a clock correction waits at most an hour, while noon stays noon", sensor.next);
+  t += hour; await due(b.ss); await due(b.ss);
+  ok(a.delivered.length === 1 && b.delivered.length === 1 && sensor.runs.length === 2, "an hour later the same clock reading is a new occurrence, delivered exactly once", b.delivered);
+  t -= 365 * 24 * hour; b.ss.tick();
+  ok(sensor.next === t + hour && b.ss.get(daily.id).next === noon - 365 * 24 * hour, "a large rollback restores the interval and the next approved calendar time", [sensor.next, b.ss.get(daily.id).next]);
+  b.ss.suspend(sensor.id); b.ss.resume(sensor.id);
+  ok(sensor.next === t + hour, "resuming keeps the interval in the corrected clock", sensor.next);
+  b.ss.stop(); b.ws.stop(); t = start;
+}
+{
   // (a process the script starts in a session of its own, holding its output: the run still ends as the script does)
   const { ws, ss } = harness("setsid");
   const pidf = join(work, "setsid.pid");

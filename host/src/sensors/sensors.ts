@@ -88,12 +88,14 @@ export type Sensor = {
   label?: { kind: Spec["kind"]; title: string };
   /** a run is owed (its time came; saved before it waits for a slot, so a restart still runs it, once) */
   due?: boolean;
+  /** Saved with the run it identifies. An interval can reach the same wall time again. */
+  wakeKey?: string;
   /** the last time of its schedule that came (the kind's minimum holds after it, a pause between included) */
   slot?: number;
   next: number | null; fails: number; runs: Run[]; fired: number[];
 };
 /** proposed: per conversation, when it proposed in the last day (the daily cap holds across restarts) */
-type State = { sensors: Sensor[]; proposed: Record<string, number[]> };
+type State = { seenAt?: number; sensors: Sensor[]; proposed: Record<string, number[]> };
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const isSensor = (s: any) => isObj(s) && /^s[0-9a-f]{8}$/.test(s.id) && typeof s.chat === "string" && ["pending", "active", "paused", "ended"].includes(s.state) && Array.isArray(s.runs) && Array.isArray(s.fired) && Number.isSafeInteger(s.fails) && (s.next === null || Number.isFinite(s.next));
 export const SENSORS_STATE: StateFormat<State> = {
@@ -102,7 +104,7 @@ export const SENSORS_STATE: StateFormat<State> = {
     if (!isObj(d) || !Array.isArray(d.sensors) || !d.sensors.every(isSensor)) throw new Error("sensors aren't a list of sensors");
     const proposed = d.proposed ?? {};
     if (!isObj(proposed) || !Object.values(proposed).every((l) => Array.isArray(l) && l.every((t) => Number.isFinite(t)))) throw new Error("proposed isn't lists of times");
-    return { sensors: d.sensors, proposed };
+    return { seenAt: Number.isFinite(d.seenAt) ? d.seenAt : undefined, sensors: d.sensors, proposed };
   },
 };
 
@@ -201,11 +203,34 @@ export function openSensors(o: SensorsOptions) {
     return hooks.get(interp)!;
   };
   let st: State = readState(path, SENSORS_STATE);
+  // Older prompts are identified by the next slot as it was when the run became due.
+  const keyOf = (s: Sensor) => s.wakeKey ?? createHash("sha256").update(`${s.id}\0${s.approved!.sha}\0${s.next}`).digest("hex").slice(0, 12);
+  function observe(state: State, t: number) {
+    const was = state.seenAt;
+    state.seenAt = t;
+    if (was === undefined || t >= was) return false;
+    for (const s of state.sensors) {
+      if (!s.approved || s.state === "ended") continue;
+      const plan = s.approved.schedule;
+      const period = plan.kind === "interval" && !plan.window && !plan.days ? plan.minutes * 60_000 : null;
+      // Keep a calendar slot already run when the clock crosses it again. A large
+      // correction can put an earlier, distinct approved slot between now and then.
+      if (s.slot !== undefined && s.slot > t && (period !== null || (nextRun(plan, t) ?? Infinity) < s.slot)) s.slot = t;
+      if (s.next === null || s.next <= t) continue;
+      const limit = period === null ? nextAllowed(s.approved, s.slot, t) : t + period;
+      if (limit !== null && s.next > limit) {
+        if (s.due && s.approved.kind === "prompt") s.wakeKey = keyOf(s);
+        s.next = limit;
+      }
+    }
+    return true;
+  }
   // (ended sensors kept a week for the person's view, at most keepEnded of them: the file never grows without end)
   const keep = (s: State): State => {
+    observe(s, now());
     const ended = s.sensors.filter((x) => x.state === "ended" && now() - (x.endedAt ?? x.runs.at(-1)?.at ?? x.created) < 7 * 86_400_000).slice(-LIMITS.keepEnded);
     const proposed = Object.fromEntries(Object.entries(s.proposed).map(([c, l]) => [c, l.filter((t) => now() - t < 86_400_000)] as const).filter(([, l]) => l.length));
-    return { sensors: s.sensors.filter((x) => x.state !== "ended" || ended.includes(x)), proposed };
+    return { seenAt: s.seenAt, sensors: s.sensors.filter((x) => x.state !== "ended" || ended.includes(x)), proposed };
   };
   const changed = () => { try { o.changed?.(); } catch {} };
   // (the person's and the agents' changes: made on a copy, written, then to the live objects (a run under way holds
@@ -295,7 +320,7 @@ export function openSensors(o: SensorsOptions) {
       // (a prompt's run is its wake: held on disk first, and only then no longer owed, so a host killed at any point
       //  still sends it. Killed between the two, it's owed and held: held or sent already under the same key, it isn't
       //  sent again. If it can't be saved, it stays owed and is tried again next tick)
-      const key = by ? randomBytes(6).toString("hex") : createHash("sha256").update(`${s.id}\0${sha}\0${s.next}`).digest("hex").slice(0, 12);
+      const key = by ? randomBytes(6).toString("hex") : keyOf(s);
       const held = wakeOf(s, `${by ? "a prompt the person approved, and ran now" : "a scheduled prompt the person approved"}:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key, v.spec);
       if (!held) { if (by) record(s, { at: t0, ms: 0, exit: null, woke: false, error: "its wake couldn't be saved", by }); return; }
       if (!by) s.due = false;
@@ -444,14 +469,17 @@ export function openSensors(o: SensorsOptions) {
   /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
    *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
-    if (stopped || o.watches.isPaused()) return;
+    if (stopped) return;
     const t = now();
+    if (observe(st, t)) { saveSoon(); changed(); }
+    if (o.watches.isPaused()) return;
     for (const s of st.sensors) {
       if (s.state !== "active" || !s.approved) continue;
       if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
       if (t < s.next) continue;
       const slot = s.next, next = nextAllowed(s.approved, slot, t);
-      try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; }); }
+      const wakeKey = s.approved.kind !== "prompt" ? undefined : s.due ? keyOf(s) : s.approved.schedule.kind === "interval" ? randomBytes(6).toString("hex") : undefined;
+      try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; y.wakeKey = wakeKey; }); }
       catch (e) { log(`[sensors] ${s.id}: its run waits: its next time couldn't be saved: ${(e as Error).message}`); }
     }
     for (const s of st.sensors) if (s.due && s.state === "active") enqueue(s);
