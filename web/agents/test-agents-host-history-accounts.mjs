@@ -82,6 +82,12 @@ async function cases(A, B) {
     await fresh(); await made("a", X, "a1"); await made("a", Y, "a at y"); await A.T.open("m", X); await A.T.opened("n", X); await A.T.type("m", "a2"); await A.T.type("n", "a3"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
     const two = await A.T.look(Y);
     ok("HA-rename-two", ["a1", "a2", "a3"].every((t) => has(two, t)) && !has(two, "a at y"), "one that is open twice as it's renamed: all of it is under its new name", two);
+    // (one of the second's is written once the first's history has moved)
+    await fresh(); await made("a", X, "a1"); await made("a", Y, "a at y"); await A.T.opened("m", X); await A.T.opened("n", X); await A.T.settled(); await A.T.hold();
+    await A.T.type("m", "a2"); for (const t of ["a3", "a4", "a5"]) { await sleep(5); await A.T.type("n", t); }
+    await sleep(5); await A.T.rename(X, Y); await A.T.free(); await A.T.settled(); await sleep(80);
+    const late = await A.T.look(Y);
+    ok("HA-rename-two-waited", ["a1", "a2", "a3", "a4", "a5"].every((t) => has(late, t)) && !has(late, "a at y"), "…and what was typed in them still waited to be written", late);
     await fresh(); await made("b", Y, "b at y"); await A.T.opened("m", X); await A.T.type("m", "b at x"); await A.T.account("a"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
     const oy = await looks("b", Y), ox = await A.T.look(X);
     ok("HA-rename-left-open", has(oy, "b at y") && !has(oy, "b at x") && has(ox, "b at x"), "renamed by another account than the one it was left open by: that one's two stay as they were", { oy, ox });
@@ -193,7 +199,10 @@ async function any(tabs, seed) {
   const say = (...a) => log.push(a.join(" "));
   /** a clear that waits takes what is written meanwhile too */
   let clears = [];
-  const settle = async () => { clears = []; if (held) { await held.T.free(); held = null; } for (let i = 0; i < 2; i++) { await tabs[0].T.settled(); await sleep(40); } };
+  /** …and a rename under way takes along what is typed meanwhile under the old name, in a tab that isn't told */
+  let going = [];
+  const along = (path) => { const l = new Set([path]); for (const [from, to] of going) if (l.has(from)) l.add(to); return l; };
+  const settle = async () => { const done = going.length; clears = []; if (held) { await held.T.free(); held = null; } for (let i = 0; i < 2; i++) { await tabs[0].T.settled(); await sleep(40); } going.splice(0, done); };
   const as = async (id, t = pick(tabs)) => {
     say("account", id); await t.T.account(id); who = id;
     // (a tab may read the storage a moment later)
@@ -208,7 +217,8 @@ async function any(tabs, seed) {
       const now = mine.filter(([, b]) => b.of === null || b.of === who), [k, b] = pick(now.length && rnd(5) ? now : mine), text = `t${n++}`;
       if (b.of === null) { b.of = who; ever.get(b.path).add(who); }
       say(tabs.indexOf(t), "type", k, b.path, text, b.of, who); await t.T.type(k, text);
-      texts.set(text, { of: b.of, late: b.of !== who, n: n - 1, k, paths: new Set([b.path]), t, maybe: clears.some((c) => c.path === b.path && (c.of === b.of || b.of === null)) }); ever.get(b.path).add(b.of);
+      const paths = along(b.path);
+      texts.set(text, { of: b.of, late: b.of !== who, n: n - 1, k, paths, t, maybe: clears.some((c) => paths.has(c.path) && (c.of === b.of || b.of === null)) }); ever.get(b.path).add(b.of);
       await sleep(2 + rnd(8));
     } else if (r < 77 && mine.length) { const [k] = pick(mine); say("close", k); await t.T.close(k); open.delete(k); }
     else if (r < 83) { if (held) { say("free"); await held.T.free(); held = null; } else { say("hold"); await t.T.hold(); held = t; } }
@@ -221,7 +231,7 @@ async function any(tabs, seed) {
     } else if (r < 92) {
       const from = pick(paths), theirs = paths.filter((p) => p !== from && !ever.get(p).has(who) && !ever.get(p).has(null)), to = rnd(3) && theirs.length ? pick(theirs) : `/p${names++}.ipynb`;
       // (in this tab one open of another account's stays as it is, and one that nobody told goes on under its old name)
-      say(tabs.indexOf(t), "rename", from, to, who); await t.T.rename(from, to);
+      say(tabs.indexOf(t), "rename", from, to, who); await t.T.rename(from, to); going.push([from, to]);
       if (!paths.includes(to)) { paths.push(to); ever.set(to, new Set()); }
       for (const w of ever.get(from)) ever.get(to).add(w);
       for (const x of texts.values()) if (x.paths.has(from)) x.paths.add(to);
