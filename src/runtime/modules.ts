@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, dictMeta, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
@@ -419,7 +419,7 @@ export function builtinName(b: any, k: string, G?: any): any {
   if (v === undefined) {
     const lazy = G === undefined ? undefined : G[NS_LAZY];
     if (lazy !== undefined) {
-      const w = lazyName(lazy, k);
+      const w = lazyName(G, k);
       if (w !== undefined) return w;
     }
     // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
@@ -459,9 +459,9 @@ export function nameLoad(G: any, b: any, k: string): any {
 // error, a domain that fails to import, is the load's own
 // (the session itself back: not one of its names; any exception, a KeyError included, is the domain's own and
 // propagates)
-export function lazyName(lazy: any, k: string): any {
-  const v = callObj(getattr(lazy, "_miss"), [k]);
-  return v === lazy ? undefined : v;
+export function lazyName(g: any, k: string): any {
+  const v = callObj(getattr(g[NS_LAZY], "_miss"), [k]);
+  return v === g[NS_LAZY] ? undefined : (dictMeta(globalsDict(g)).loads++, v);
 }
 // (the importing code's builtins' __import__, those it started with:
 // CPython's IMPORT_NAME, the frame's builtins)
@@ -533,7 +533,7 @@ export function importFrom(m: any, name: string): any {
   }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
-    const lv = lazyName(m[NS_LAZY], name);
+    const lv = lazyName(m, name);
     if (lv !== undefined) return lv;
   }
   // an attribute from the module's __getattr__ (PEP 562, or a module
