@@ -172,7 +172,7 @@ const missing = wanted.filter(p => !st.present.includes(p) || !st.verified.inclu
 ok(st.present.length === wanted.length && !missing.length, "B: every visible lazy file present and verified, missing: " + JSON.stringify(missing));
 const jit = pathsOf("mod-jit");
 ok(jit.length === 1 && itemUrls("modules").includes(jit[0]) && st.verified.includes(jit[0].slice(1)), "JIT compiler verified with Other Python modules");
-ok(st.present.includes("sagebrush-plotly.js"), "Plotly: explicit download all fetches the lazy renderer");
+ok(!st.present.some((p) => /plotly|sagebrush-pdf|networkx/.test(p)), "download all leaves out what is kept once used (web/test-kept-once.mjs)");
 
 // (the MyST documents item, the coordinator's ruling (a): download all fetched the renderer; removing the item removes
 // only it, and fetching it brings it back)
