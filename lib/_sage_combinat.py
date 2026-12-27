@@ -2576,7 +2576,8 @@ class Set_object_enumerated:
         if isinstance(other, (_InfiniteSet, _sa().Primes)):
             if _endless(other):
                 return False
-            other = _contents(other)
+            c = _contents(other)
+            other = iter(other) if c is None else c
         items = _walked(other)
         if items is None:
             return _set(other).issubset(self)
@@ -2682,22 +2683,28 @@ def _endless(s):
         return False
     if isinstance(s, _UnhashableSet):
         return not s.is_finite()
+    if not isinstance(s, _SetOperation):
+        return True
+    a, b = s._parent
     if isinstance(s, _SetUnion):
         # (an operand that isn't seen to be finite is no matter beside an infinite one)
-        a, b = s._parent
         return isinstance(a, _sa().Primes) or type(a) is _InfiniteSet or _endless(b) or _endless(a)
-    if isinstance(s, _SetOperation):
-        a, b = s._parent
-        if isinstance(s, _SetIntersection):
-            if any(isinstance(t, _UnhashableSet) and t.is_finite() for t in (a, b)):
-                return False
-        elif isinstance(s, _SetSymmetricDifference):
-            if _endless(a) != _endless(b):
-                return True
-        elif _endless(a) and not _endless(b):
-            return True
-        raise NotImplementedError("whether the %r is finite is not known" % (s,))
-    return True
+    if isinstance(s, _SetIntersection):
+        if _seen_finite(a) or _seen_finite(b):
+            return False
+    elif not _endless(a):
+        # (a difference, or a symmetric difference)
+        return isinstance(s, _SetSymmetricDifference) and _endless(b)
+    elif not _endless(b):
+        return True
+    raise NotImplementedError("whether the %r is finite is not known" % (s,))
+
+
+def _seen_finite(s):
+    try:
+        return not _endless(s)
+    except NotImplementedError:
+        return False
 
 
 def _infinite_op(cls, a, b):
@@ -2882,8 +2889,11 @@ class _SetOperation(_InfiniteSet):
         """The enumerated set that this is equal to; None when it is infinite."""
         c = _contents(self)
         if c is None and not _endless(self):
-            raise NotImplementedError("the elements of the %r cannot be listed" % (self,))
+            raise self._unlisted()
         return c
+
+    def _unlisted(self):
+        return TypeError("the elements of the %r cannot be listed" % (self,))
 
     def __eq__(self, other):
         # Finite sets are compared by their elements, infinite ones by the
@@ -2925,11 +2935,20 @@ class _SetOperation(_InfiniteSet):
 
     def list(self):
         c = _contents(self)
+        if c is None and _seen_finite(self):
+            raise self._unlisted()
         return _InfiniteSet.list(self) if c is None else c.list()
 
     def __getitem__(self, k):
         c = _contents(self)
+        if c is None and _seen_finite(self):
+            iter(self)  # (refuses what can't be listed)
         return _InfiniteSet.__getitem__(self, k) if c is None else c[k]
+
+    def rank(self, x):
+        if _seen_finite(self):
+            iter(self)  # (refuses what can't be listed)
+        return _InfiniteSet.rank(self, x)
 
     def last(self):
         return self.list()[-1]
@@ -2958,7 +2977,17 @@ class _SetIntersection(_SetOperation):
         if c is not None:
             return iter(c)
         a, b = self._parent
-        if isinstance(b, _UnhashableSet) or isinstance(a, _InfiniteSet) and not a._enumerated() and (not isinstance(b, _InfiniteSet) or b._enumerated()):
+        if _seen_finite(self):
+            for s, t in ((a, b), (b, a)):
+                if isinstance(s, _UnhashableSet) and s._by_elements() or isinstance(s, _SetOperation) and _seen_finite(s):
+                    try:
+                        return (v for v in s if v in t)
+                    except TypeError:  # (from iter(s))
+                        pass
+            # (0 is in Set(ZZ) and, as the zero vector, in Set(GF(2)^2), but
+            # no vector is in Set(ZZ): the elements of one side don't tell)
+            raise self._unlisted()
+        if isinstance(a, _InfiniteSet) and not a._enumerated() and (not isinstance(b, _InfiniteSet) or b._enumerated()):
             a, b = b, a  # (the common elements of QQ and ZZ, in the order of ZZ)
         return (v for v in a if v in b)
 
@@ -2992,7 +3021,8 @@ class _SetSymmetricDifference(_SetOperation):
 
     def __iter__(self):
         a, b = self._parent
-        return _it.chain((v for v in a if v not in b), (v for v in b if v not in a))
+        # (b's own iterator is asked for when a is through: never, behind an infinite one)
+        return _it.chain((v for v in a if v not in b), (v for t in (b,) for v in t if v not in a))
 
     def _enumerated(self):
         return _SetUnion._enumerated(self)
@@ -3030,6 +3060,10 @@ class _UnhashableSet:
 
     def __iter__(self):
         return iter(self._source)
+
+    def _by_elements(self):
+        """Whether a member is one that equals a listed element: not in a parent, which converts."""
+        return type(self._source) in (list, tuple)
 
     def cardinality(self):
         if hasattr(self._source, "cardinality"):

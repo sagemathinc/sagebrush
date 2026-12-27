@@ -87,3 +87,23 @@ F & P False False True TypeError True
 F + P False True True TypeError False
 F - P False True False TypeError True
 F ^ P False True False TypeError False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+[0] [0] 0 0 0 None 0 0 0 0 [0] [0] [0] 0 True [(0,0)] 1 1 True False True True True False
+[0] [0,7] 0 7 0 1 0 0 0 7 [0,7] [0,7] [0,7] 7 True [(0,0),(1,7)] 2 2 True False False True True True
+[7] [7] 7 7 None 0 7 7 7 7 [7] [7] [7] 7 True [(0,7)] 1 1 True False False True False True
+[7] 7 None 0 7 7 7 7 True [(0,7)] False True False True
+[7] 7 None 0 7 7 7 10 True [(0,7),(1,3)] False True False True
+[7] 7 None 0 7 7 7 7 True [(0,7)] False True False True
+1 1 1 False False
+0 0 0 True True
+1 1 1 True False
+TypeError TypeError TypeError True False
+0 0 0 True True
+['True', 'False', 'True', 'False', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['True', 'False', 'TypeError']

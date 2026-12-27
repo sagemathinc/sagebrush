@@ -6,4 +6,4 @@ Every line is Sagebrush's output; Sage's value follows. The reasons are in `desi
 - Line 4, the elements of a space of vectors, and whether there are any: Sage raises TypeError twice.
 - Line 5, `issubset` of an infinite set: Sage doesn't come to an end.
 - Line 6, a finite intersection of five elements: Sage lists 17, 3, 8, with 17 at position 0. The same elements here, in another order.
-- Line 7, `Set(Primes())` on the left: Sage raises TypeError. The number of elements of `Set(ZZ) & Set(GF(2)^2)` is refused here.
+- Line 7, `Set(Primes())` on the left: Sage raises TypeError twice. The number of elements of `Set(ZZ) & Set(GF(2)^2)` is refused with a TypeError in both.

@@ -279,11 +279,6 @@
   "owner": "Sage kernel",
   "reason": "the LaTeX sign of an intersection; refuses nothing"
  },
- "lib/_sage_combinat.py :: _SetOperation._known :: raise NotImplementedError(\"the elements of the %r cannot be listed\" % (self,)) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "A finite formal set whose finite operand is a vector space: its elements are not hashable here."
- },
  "lib/_sage_combinat.py :: _admit_depth :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -461,6 +456,11 @@
   },
   "owner": "Sage kernel",
   "reason": "Admit the size of the exact cardinality against a quarter of the heap before shifting."
+ },
+ "lib/_sage_combinat.py :: _seen_finite :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Not seen to be finite: the caller goes on as with any other formal set."
  },
  "lib/_sage_combinat.py :: _set :: raise NotImplementedError(\"set operations with infinite sets are not implemented\") #0": {
   "class": "coverage",
