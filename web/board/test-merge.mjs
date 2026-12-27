@@ -28,6 +28,27 @@ const BASE = {
   edges: [{ from: "a", to: "b" }],
 };
 
+// Insertions stay in the gap selected by each tab, however many precede the next old page.
+{
+  const pages = s => ({ pages: s.split(",").map(id => ({ id, nodes: [] })) });
+  for (const [base, a, b, want] of [["p,z", "p,t1,z", "p,z,t2", "p,t1,z,t2"], ["p,q", "p,t1,t2,q", "p,t3,q", "p,t1,t2,t3,q"]]) {
+    for (const [x, y] of [[a, b], [b, a]]) {
+      const { doc, conflicts } = merge3(pages(base), pages(x), pages(y));
+      check(!conflicts.length && doc.pages.map(p => p.id).join() === want, "pages added to " + base + " stay in their gaps in order: " + doc.pages.map(p => p.id));
+    }
+  }
+}
+{
+  const canvas = { nodes: [{ id: "n", text: "base" }] };
+  const add = (id, nodes) => ({ pages: [{ id: "page-1", title: "Page 1", nodes }, { id, nodes: [] }] });
+  for (const nodes of [[], [{ id: "n", text: "edited" }]]) {
+    const a = add("t1", canvas.nodes), b = add("t2", nodes);
+    for (const [x, y] of [[a, b], [b, a]]) {
+      const { doc, conflicts } = merge3(canvas, x, y);
+      check(!conflicts.length && doc.pages.length === 3 && doc.pages[0].nodes.length === nodes.length && doc.pages[0].nodes[0]?.text === nodes[0]?.text, "the promoted canvas keeps a concurrent " + (nodes.length ? "edit" : "deletion"));
+    }
+  }
+}
 // nothing changed: the same document
 {
   const { doc, conflicts } = merge3(BASE, copy(BASE), copy(BASE));

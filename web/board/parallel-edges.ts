@@ -40,6 +40,7 @@ export function alignParallelEdges(base: Index, a: Index, b: Index, canon: (x: u
         if (k !== changed && value === wanted) return;
         remaining.add(value);
       }
+      let last = -1;
       let to: string | undefined, vacant: string | undefined, subset = true;
       for (const k of keys) {
         const now = moved.get(k);
@@ -47,6 +48,7 @@ export function alignParallelEdges(base: Index, a: Index, b: Index, canon: (x: u
           if (vacant === undefined || Number(base.get(k)!.pos) < Number(base.get(vacant)!.pos)) vacant = k;
           continue;
         }
+        last = Math.max(last, Number(now.pos));
         const value = content(now);
         if (!remaining.delete(value)) subset = false;
         if (value === wanted) {
@@ -56,12 +58,15 @@ export function alignParallelEdges(base: Index, a: Index, b: Index, canon: (x: u
       }
       // A missing arrow was deleted only if all survivors are unchanged.
       if (to === undefined && subset) to = vacant;
-      if (to === undefined || to === changed) return;
+      if (to === undefined || (to === changed && moved.has(to))) return;
       const slot = moved.get(to) ?? base.get(to)!;
       const edit = { ...edited.get(changed)!, id: slot.id, pos: slot.pos };
       edited.set(changed, original);
       if (moved.has(to)) moved.set(to, edit);
       else {
+        // The vacant key follows all surviving arrows of this pair. If they
+        // moved past its old position, keep that order when numbering them again.
+        edit.pos = Math.max(Number(slot.pos), last + 1);
         base.set(to, { ...original, id: slot.id, pos: slot.pos });
         edited.set(to, edit);
       }

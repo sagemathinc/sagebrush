@@ -5,7 +5,8 @@
 // Where both changed one text that rule keeps one and gives the other to the person to choose. A history has no one to ask, so
 // texts are merged as in any history of these logs (tt-records.ts): by lines, or both are there. Pure code.
 import { createImmerDbCodec, type DocCodec } from "patchflow";
-import { boardMerge3 } from "../board/merge";
+import { alignParallelEdges } from "../board/parallel-edges";
+import { boardMerge3, canon } from "../board/merge";
 import { SCHEMA } from "../board/history";
 import { byKey, docOf, fields, recordsOf, same, type Codec, type Rec } from "./tt-records";
 
@@ -23,6 +24,9 @@ function merged(base: Rec[], a: Rec[], b: Rec[]): Iterable<Rec> {
   if ("refused" in r) r = boardMerge3(paged(base), paged(a), paged(b), o);
   // (records of a kind that rule doesn't know: all there are)
   const out = "refused" in r ? new Map([...byKey(a), ...byKey(b)]) : byKey(r.records), [B, A, C] = [base, a, b].map(byKey);
+  // Merge text at the same arrow keys as boardMerge3, or an edit can also
+  // be applied to the arrow now occupying its old slot.
+  alignParallelEdges(B, A, C, canon);
   for (const [k, to] of out) {
     const was = B.get(k), x = A.get(k), y = C.get(k);
     // (two edges added between the same notes: both are there, each as it was made)
