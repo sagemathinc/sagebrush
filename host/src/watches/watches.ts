@@ -81,6 +81,9 @@ type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; 
 type Sent = { id: string; lines: Held[]; lost?: number };
 /** the lines that begin with what they're about, in the host's own words */
 const OF_HOST = [ENDS, BOARD_WAKE, CLONE_WAKE];
+/** What a held line came from, for the budget: a watch's or a sensor's id, or a kind. */
+const sourceOf = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor) (\w+)/.exec(h.line)?.[1] ?? (/^\[job /.test(h.line) ? "jobs" : h.key.startsWith(ENDS) ? "turns" : h.key.startsWith(BOARD_WAKE) ? "board" : h.key.startsWith(CLONE_WAKE) ? "clones" : "other");
+const SOURCES: Record<string, string> = { jobs: "jobs that ended", turns: "news of other agents' turns", board: "posts on the message board", clones: "clones that were asked for", other: "other wakes" };
 /** What may go into a running turn: what a watch says, a reminder too, what became of other agents' turns, and what its sender says may. (What went into one already has a turn of its own.) */
 const joins = (h: Held) => (!!h.into || !!h.job || !!h.from || h.key.startsWith(ENDS)) && !h.fresh && !h.again;
 /** Of what's held, what goes into a running turn now: nothing goes past an earlier line of the same watch, sensor or job that waits, nor of the host's own about one thing (OF_HOST). */
@@ -452,7 +455,7 @@ export function openWatches(o: WatchesOptions) {
     const taken = [...(st.taken ?? []).filter((x) => now() - x.at < 2 * DAY), ...lines.filter((h) => h.once).map((h) => ({ key: h.key, at: now() }))].slice(-MAX_TAKEN);
     st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held, lost, sending, taken, sent: o.had && !gone ? { ...sent, [chat]: { id, lines, ...(lostN ? { lost: lostN } : {}) } } : sent };
     failing.delete(chat);
-    if (!gone) o.budget?.record(chat, id, st.goes?.[chat]?.at, lines.some((l) => l.from?.kind === "time"));
+    if (!gone) o.budget?.record(chat, id, st.goes?.[chat]?.at, lines.some((l) => l.from?.kind === "time"), lines.map(sourceOf));
   }
   /** What became of the messages on their way, or delivered, as far as their conversations know: one there that was still
    *  held (the host stopped before it noted that) is delivered; one whose agent had it is done with; one that never
@@ -960,6 +963,8 @@ export function openWatches(o: WatchesOptions) {
     },
     wake, wakeSaved, hasWake, shown, news, readOn,
     isPaused: () => st.paused,
+    /** A source of wakes in words (the budget's: sourceOf); null: a sensor's, or a watch that's gone. */
+    source(id: string): string | null { const w = st.watches.find((x) => x.id === id); return w ? `the watch ${id} (${what(w)})` : SOURCES[id] ?? null; },
     /** The person's pause of every wake on this host: held (listed), sent on resume. Written before it applies. */
     setPaused(on: boolean) {
       if (on === st.paused) return;

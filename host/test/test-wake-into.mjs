@@ -172,8 +172,8 @@ function open(name, hooks = {}) {
   const root = join(home, name), log = join(work, `${name}.log`);
   mkdirSync(root, { recursive: true });
   if (!existsSync(log)) writeFileSync(log, "");
-  const C = new Chats({ dir: join(root, "chats"), claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" }, codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [] }, folders: agentFolders({ work, home, hidden: () => [root] }), onEvent: (e) => hooks.event?.(root, e) });
-  const W = openWatches({ dir: join(root, "watches"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every, changed: () => hooks.changed?.(root),
+  const C = new Chats({ dir: join(root, "chats"), claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" }, codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [], onProcess: (pid, runs) => { if (runs) hooks.pid = pid; } }, folders: agentFolders({ work, home, hidden: () => [root] }), onEvent: (e) => hooks.event?.(root, e) });
+  const W = openWatches({ dir: join(root, "watches"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every, budget: hooks.budget?.(root, () => C, () => W), changed: () => hooks.changed?.(root),
     deliver: (c, id, text) => C.wake(c, { id, text }), takes: (c) => C.takesWake(c), into: (c, id, text) => C.wakeInto(c, { id, text }), had: (c, id) => C.had(c, id) });
   const h = { root, C, W, stop: () => { W.stop(); C.stopAll(); } };
   C.resume(); // (as a host does once it's up: what never ran before it ended runs now)
@@ -397,4 +397,52 @@ await part("asked for, and the host killed", async () => {
   b.stop();
 });
 rmSync(join(home, "cc"), { recursive: true, force: true });
+await part("the wake budget used up: told which watch used it", async () => {
+  // (each limit in words, to the person and to the agent, once a day)
+  let t = Date.parse("2026-12-27T00:00:00Z"); const said = [], file = join(home, "used.json"), costs = (c) => c === "paid";
+  const mk = () => new WakeBudget({ file, now: () => t, active: () => ["a", "b", "c", "d"], costs, notice: (c, x) => said.push(["person", c, x]), tell: (c, x) => said.push(["agent", c, x]), called: (k) => `the watch ${k} (new lines in "${k}.log")` });
+  let b = mk(); b.set({ daily: 40 });
+  const use = (c, k, n) => { for (let i = 0; i < n; i++) { t += 1000; b.record(c, `${c}${k}${t}`, t, false, k); } };
+  use("a", ["w1"], 25); use("a", ["w2", "w1"], 2); use("a", ["w2"], 3);
+  ok(b.most("a").source === "w1" && b.most("a").n === 27 && b.most("b") === null, "what had a part in the most of a conversation's wakes", b.most("a"));
+  ok(!b.room("a") && b.room("b") && said.length === 2 && said[0].join().startsWith("person,a,Its agent isn't woken by itself for now: this conversation used 30 wakes in 24 hours, 3× its share. Of this chat's 30, 27 came from the watch w1 (new lines in \"w1.log\"). Further wakes wait."), "its share used up: the person is told, and by which watch", said);
+  ok(/^\[From this host \(Sagebrush\): this conversation used 30 wakes in 24 hours, 3× its share, so nothing more wakes you by itself for now\. Of your 30, 27 came from the watch w1 /.test(said[1]?.[2]) && said[1][0] === "agent", "…and the agent", said[1]);
+  b.room("a"); b = mk(); b.room("a"); t += 3_600_000; b.room("a");
+  ok(said.length === 2 && b.most("a").n === 27, "…once, also after a restart", said.slice(2));
+  use("b", ["w3"], 10); b.room("b"); b.room("a");
+  ok(said.length === 6 && said.slice(2).every((x) => x[2].includes("this host's wake budget is used (40 of 40 in 24 hours)")) && /Of this chat's 10, 10 came from the watch w3/.test(said[2][2]), "the host's: each chat whose wakes wait is told, of its own watch", said.slice(2));
+  const at = t, l = `b${["w3"]}${t}`; b.record("b", l, t, false, ["w3"]); ok(b.most("b").n === 10 && b.used("b") === 10, "one said again isn't counted twice", [b.most("b"), at]);
+  t += 86_400_001; ok(b.room("a") && b.most("a") === null, "a day later there's room");
+  use("paid", ["w4"], 40); b.set({ daily: 1000 }); use("paid", ["w4"], 60);
+  const its = said.filter((x) => x[1] === "paid" && /limit of 100/.test(x[2]));
+  ok(its.length === 2 && /Of its 100, 100 came from the watch w4 .*Further wakes will wait/.test(its[0][2]) && its[1][0] === "agent" && /Of your 100, 100 came from/.test(its[1][2]), "a paid chat's own", its);
+  // (a file from before it was counted by source)
+  const f0 = join(home, "used0.json"), old = JSON.parse(readFileSync(file, "utf8")); for (const w of old.data.wakes) delete w.by; delete old.data.said; writeFileSync(f0, JSON.stringify(old)); said.length = 0;
+  const o = new WakeBudget({ file: f0, now: () => t, active: () => ["paid"], notice: (c, x) => said.push(x) }); o.set({ daily: 100 });
+  ok(!o.room("paid") && said.length === 1 && /isn't woken by itself for now: this host's wake budget is used \(100 of 100 in 24 hours\)\. Further wakes wait/.test(said[0]), "an older host's count: said without that", said);
+  // ---- with a conversation
+  const budget = (root, C, W) => { const x = new WakeBudget({ file: join(root, "budget.json"), active: () => ["c1"], notice: (c, m) => C().notice(c, m), tell: (c, m) => C().tellAgent(c, m), called: (k) => W().source(k) ?? k }); x.set({ daily: 1 }); return x; };
+  const words = (h, id) => h.wakes(id).filter((m) => m.id.startsWith("word-")), given = () => readFileSync(LOG, "utf8").split("\n").filter(Boolean).flatMap((l) => { const x = JSON.parse(l); return (x.turnStart ?? x.turnSteer)?.text ?? []; });
+  const known = (x) => given().filter((g) => g.includes("nothing more wakes you by itself") && g.includes(x)).length;
+  const h = open("used", { budget }), id = h.C.create("codex", "k").id;
+  h.watch(id); h.C.send(id, { id: "m1", text: "steps on" }); await until(() => h.C.takesWake(id)); await nap(300);
+  await h.says("one"); await until(() => h.states(id, h.wakes(id)[0]?.id).endsWith("read")); await h.says("two"); await until(() => { h.W.tick(); return words(h, id).length; }, 3000);
+  const notice = h.evs(id).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+  ok(notice.length === 1 && /Of this chat's 1, 1 came from the watch w[0-9a-f]{8} \(new lines in ".*used\.log"\)/.test(notice[0]) && words(h, id).length === 1 && words(h, id)[0].steer && h.W.held()[0]?.n === 1, "past it while the agent works: a line for the person, and the agent hears in that turn; the wake waits", [notice, words(h, id), h.W.held()]);
+  await h.idle(id); await nap(200);
+  ok(h.turns(id) === 1 && known("used.log") === 1 && h.states(id, words(h, id)[0]?.id) === "dispatching,delivered,read", "…it's read there, and wakes nobody", [h.turns(id), h.states(id, words(h, id)[0]?.id)]);
+  h.stop();
+  // (its program ends with the host: one that went on would take the word into its record yet)
+  let cut = false; const hooks = { budget, event: (root, e) => { if (!cut && e.method === "chat.receipt" && e.params.state === "dispatching" && e.params.id.startsWith("word-")) { cut = true; cpSync(root, join(home, "cut-after"), { recursive: true }); try { process.kill(hooks.pid, "SIGKILL"); } catch {} queueMicrotask(() => x.stop()); } } };
+  const x = open("cut", hooks), i3 = x.C.create("codex", "k").id; x.watch(i3); x.C.send(i3, { id: "m1", text: "steps on" }); await until(() => x.C.takesWake(i3)); await nap(300);
+  await x.says("one"); await until(() => x.states(i3, x.wakes(i3)[0]?.id).endsWith("read")); await x.says("two"); await until(() => cut, 5000);
+  const k = open("cut-after", { budget }); await k.idle(i3); const n0 = known("cut.log");
+  k.C.send(i3, { id: "m9", text: "go on" }); await k.idle(i3); const n1 = known("cut.log"); k.C.send(i3, { id: "m10", text: "and on" }); await k.idle(i3);
+  ok(cut && n0 === 0 && n1 === 1 && known("cut.log") === 1, "the host killed before the agent is known to have it: with its next turn, once", [cut, n0, n1, known("cut.log")]);
+  k.stop();
+  const q = open("used-idle", { budget }), i2 = q.C.create("codex", "k").id; q.watch(i2); await q.says("one"); await until(() => q.turns(i2) === 1); await q.idle(i2); await q.says("two"); await nap(200); q.W.tick();
+  ok(q.turns(i2) === 1 && !words(q, i2).length && q.evs(i2).some((e) => e.method === "chat.note" && /came from the watch w/.test(e.params.text)), "no turn running: it's kept for the next", q.turns(i2));
+  q.stop();
+});
+
 done();

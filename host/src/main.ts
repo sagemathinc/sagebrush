@@ -535,6 +535,8 @@ export function startHost(o: HostOptions) {
         return m?.provider === "openrouter" && !isFree(m);
       }) ?? false,
       notice: (chat, text) => ch.notice(chat, text),
+      tell: (chat, text) => ch.tellAgent(chat, text),
+      called: (id) => { const s = sensors?.get(id); return watches?.source(id) ?? (s ? `the sensor ${id} ${JSON.stringify(s.approved?.title ?? s.label?.title ?? "")}` : id.startsWith("w") ? `the watch ${id}` : id.startsWith("s") ? `the sensor ${id}` : id); },
       active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
       const abs = underWork(work, p, hidden);
