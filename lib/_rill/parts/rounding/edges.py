@@ -138,19 +138,21 @@ def _rounder(digits):
 
 # ---------------------------------------------------------------- signif
 
-FROM = [float(f'1e{p}') for p in range(-23, 24)]        # where each count of figures begins; S35
+FROM = [float(f'1e{p}') for p in range(-23, 24)]        # beside these the count of figures changes; S39
 
 
-def _decimal_digits(a):
-    """Shortest decimal of a finite double a > 0: digits as text, and the power of ten of the last."""
-    body, _, power = repr(a).partition('e')
-    whole, _, part = body.partition('.')
-    if part == '0':
-        part = ''
-    text = (whole + part).lstrip('0')
-    low = int(power or 0) - len(part)
-    short = text.rstrip('0')
-    return short, low + len(text) - len(short)
+def _first_figure(a):
+    """The place of the first figure of a finite double a > 0: 10^k <= a < 10^(k+1), exactly.  S37"""
+    first = math.floor(math.log10(a))
+    n, d = a.as_integer_ratio()
+
+    def reached(k):
+        return n >= 10 ** k * d if k >= 0 else n * 10 ** -k >= d
+    while not reached(first):
+        first -= 1
+    while reached(first + 1):
+        first += 1
+    return first
 
 
 def _signif_count(digits):
@@ -158,30 +160,11 @@ def _signif_count(digits):
     return nearest_whole(min(max(digits, 1.0), 22.0))
 
 
-def _at_place(x, places):
-    """The shortest decimal of a finite x to a number of places, a tie to the even figure, rounded once.  S33, S34"""
-    a = abs(x)
-    if a == 0:
-        return x
-    text, low = _decimal_digits(a)
-    if low + places >= 0:                               # it has no figure behind that place
-        return x
-    beyond = -low - places
-    if beyond > len(text):                              # less than a tenth of the place
-        return math.copysign(0.0, x)
-    unit = 10 ** beyond
-    k, rest = divmod(int(text), unit)
-    if 2 * rest > unit or 2 * rest == unit and k % 2:
-        k += 1
-    result = float(f'{k}e{-places}')
-    return math.copysign(result if result < INF else float(f'{k - 1}e{-places}'), x)        # S4
-
-
 def _signifier(digits):
-    """The rule of signif() for one value of digits.  S33"""
+    """The rule of signif() for one value of digits: round() at the place of the last figure wanted.  S37"""
     if digits is None or digits != digits:
         return _missing_digits(digits)
-    if digits >= 16.5:                                  # S8: no shortest decimal has more than 17 figures
+    if digits >= 16.5:                                  # S8: the nearest decimal of 17 figures reads back as x
         return lambda x: x
     last = _signif_count(digits) - 1
     floor, log10, copysign = math.floor, math.log10, math.copysign
@@ -190,7 +173,7 @@ def _signifier(digits):
         if x is None or x == 0 or x - x != 0:
             return x
         a = abs(x)
-        if 1e-22 <= a < 1e22:                           # S35
+        if 1e-22 <= a < 1e22:                           # S39
             first = floor(log10(a))
             if a < FROM[first + 23]:
                 first -= 1
@@ -207,8 +190,7 @@ def _signifier(digits):
                         if off > 0:
                             k += 1
                         return copysign(k / unit if places > 0 else k * unit, x)
-        text, low = _decimal_digits(a)
-        return _at_place(x, last + 1 - len(text) - low)
+        return _places_rule(last - _first_figure(a))(x)
     return rule
 
 
@@ -228,7 +210,7 @@ def rounded_complex(z, digits):
 
 
 def _signif_complex(z, digits):
-    """Both parts at the place where the larger one has its last figure wanted.  S11, S34"""
+    """Both parts at the place where the larger one has its last figure wanted, as round() does it.  S11, S38"""
     if z is None or digits is None:
         return None
     if digits != digits:
@@ -236,10 +218,8 @@ def _signif_complex(z, digits):
     size = max((abs(p) for p in (z.real, z.imag) if p - p == 0), default=0.0)
     if size == 0:
         return z
-    count = _signif_count(digits)
-    text, low = _decimal_digits(size)
-    places = count - (len(text) + low)
-    return complex(*[_at_place(p, places) if p - p == 0 else p for p in (z.real, z.imag)])
+    rule = _places_rule(_signif_count(digits) - 1 - _first_figure(size))
+    return complex(rule(z.real), rule(z.imag))
 
 
 def _finite(z):
@@ -1227,6 +1207,7 @@ def _frame_of(name, sess, call, frame, labels, pairs, rows):
     """The data frame of the results for each pair of columns.  M59 to M75, M95, M107 to M109"""
     offer, heights, names, columns = None, [], [], []
     for label, pair in zip(labels.data, pairs):
+        sess.refuse_own(name, pair)                                                 # M121
         if _method(pair[0]) == _method(pair[1]) == 'series':
             made = _two_series(name, sess, call, *pair, IN_FRAME)
         else:
@@ -1506,11 +1487,16 @@ def _operate(name, sess, call, a, b, texts=None):
 class _Held:
     """Stands in for the session while an operator works: an error or a refusal comes without warnings.  M105"""
 
-    def __init__(self, eps):
-        self.warnings, self.eps = [], eps
+    def __init__(self, sess, eps):
+        self.sess, self.warnings, self.eps = sess, [], eps
 
     def warn(self, message, call=None):
         self.warnings.append((message, call))
+
+    def refuse_own(self, name, values):
+        """A program's own method for a value that a column meets, or for the column.  M121"""
+        from ...operators import refuse_own
+        refuse_own(self.sess, 'Ops', name, values)
 
 
 def one_pair(name):
@@ -1535,7 +1521,7 @@ def _operator(name):
         if len(values) != 2:
             raise RError('this operator needs two operands', call)
         texts = _operand_texts(name, call) if any(getattr(v, 'attrs', None) for v in values) else None
-        held = _Held(sess.options.get('ts.eps', TS_EPS))
+        held = _Held(sess, sess.options.get('ts.eps', TS_EPS))
         result = _operate(name, held, call, *values, texts)
         for message, its_call in held.warnings:
             sess.warn(message, its_call)

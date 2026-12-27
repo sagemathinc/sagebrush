@@ -23,9 +23,8 @@ Ties before the point are looked at on the multiples themselves, then the winner
 Time O(n); memory O(n).
 
 ## 2. signif(x, digits)
-Digits go to the nearest whole, at least 1. Round 17: the shortest decimal that reads back as x is cut to the wanted number of figures, a tie to the even figure, and read as a double once (S33); from 17 digits on x stays (S8). For everyday sizes one multiplication or division gives the same where the
-value isn't close to a tie (S35), else the digits of `repr()` are used. A result is never infinite (S4).
-Complex: the place comes from the larger finite part, both are rounded there in the same way (S34).
+Digits go to the nearest whole, at least 1. `signif()` is `round()` to the place of the last figure wanted, by the same function (S37). The place comes from the exact size of x (`_first_figure`); from 17 digits on x stays (S8). For everyday sizes one multiplication or division gives the same where the value isn't close to a tie (S39). A result is never infinite (R6).
+Complex: the place comes from the larger finite part, both go through `round()` there (S38).
 
 Round 15: the definition compares its two distances as differences of doubles, which are exact by Sterbenz' lemma where the factor 2 holds (R55), and what is under a quarter of the place is a zero at once (R56).
 
@@ -89,6 +88,6 @@ A dim is read through `_extents`, which refuses anything but whole numbers.
 
 ## At the join
 - `lib/_rill/parts/rounding/joined.py` registers `round()` and `signif()`; the four operators come from `lib/_rill/operators.py`. `/` and `^` of plain real numbers are computed by `vector_ops.py`.
-- One number without attributes takes the rule kept from the last call with the same digits. `signif()` has a shorter way, S35.
+- One number without attributes takes the rule kept from the last call with the same digits. `signif()` has a shorter way, S39.
 - `fractions` is imported where it is needed; `decimal`, whose loading takes a quarter of a second on Rill's engine, isn't used any more.
 - **Memory.** The result is reserved by `edges.py`, what stands beside it by `lib/_rill/elementwise.py` as in `../arithmetic/DESIGN.md`; for a data frame the results of all columns. `test/rill-parts/peaks_operators.py` measures 130 calls: each stays below its reservation, and one byte less is refused before it runs.

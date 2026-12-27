@@ -36,7 +36,7 @@ for (const [where, all, counts] of [["engine", [], [4023, 2552, 11648, 44356, 24
 
 for (const where of ["engine", "python3"] as const) {
   test(`the shorter ways of the join and the general ones agree (${where})`, { timeout: 300000 }, async () => {
-    assert.equal(await run(where, "test_joined.py"), "the join: 55346 of 55346 pass\n");
+    assert.equal(await run(where, "test_joined.py"), "the join: 63338 of 63338 pass\n");
   });
 }
 
@@ -57,7 +57,7 @@ test("programs as a statistics course has them print what R 4.5.3 prints", { tim
   assert.deepEqual(printed("programs.json").map((out, i) => [cases[i][0], out]), cases);
 });
 
-test("where the rule is our own it holds: signif() at written ties, methods of the program's own, signs of zeros", { timeout: 120000 }, () => {
+test("where the rule is our own it holds: signif() by the help page, methods of the program's own, signs of zeros", { timeout: 120000 }, () => {
   // (a third entry is what R 4.5.3 prints: rill-tests/basis/rounding/DIFFERENCES.md)
   const cases = listed("ours.json");
   assert.deepEqual(printed("ours.json").map((out, i) => [cases[i][0], out]), cases.map((c) => c.slice(0, 2)));

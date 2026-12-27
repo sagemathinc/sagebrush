@@ -611,7 +611,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
 | Hexadecimal literals and text below the normal range | `0x1p-1074` | `0` | `4.940656e-324` (correctly rounded) |
 | `%%` and `%/%` of doubles: the exact remainder and floor, rounded once | `641.421 %/% 0.171`; `641.421 %% 0.171` | `3751`; `0` | `3750`; `0.171` |
-| `signif`: a 5 behind the last figure wanted goes to the even figure of the number as it is written | `signif(2.345, 3)` | `2.35` | `2.34` |
+| `signif`: a 5 behind the last figure wanted goes as in `round()`, as R's help page says | `signif(0.35, 1)` | `0.4` | `0.3` |
 | `signif` gives the double nearest to its decimal, at every size | `signif(1.380649e-23, 3) == 1.38e-23` | `FALSE` | `TRUE` |
 | `signif` with 17 or more digits: the number stays | `signif(2.5, 1e10)` | `2` | `2.5` |
 | `round` to hundred thousands and to some higher places: an exact tie goes to the even digit | `round(250000, -5)` | `3e+05` | `2e+05` |
