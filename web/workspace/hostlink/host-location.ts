@@ -93,7 +93,8 @@ export type HostLocationOptions = {
 };
 
 export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
-  let home: string | null = null;
+  // (`told`: as last said, kept while the host is away)
+  let home: string | null = null, told: readonly string[] = [];
   const listeners = new Set<() => void>();
   const tell = () => { for (const f of [...listeners]) { try { f(); } catch {} } };
   // (the folders listed, the last one last; those of open files, with who follows them; and those watched on this
@@ -163,11 +164,14 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     if (r.result === undefined) throw failure(r);
     return r.result as T;
   }
+  const clean = (h: string) => h.replace(/\/+$/, "") || "/";
   async function top(): Promise<string> {
     if (home !== null && conn.online()) return home;
-    const h = await call<{ home: string }>("fs.home", {});
+    const h = await call<{ home: string; real?: string }>("fs.home", {});
     if (typeof h?.home !== "string" || !h.home.startsWith("/")) throw new HostFileError("the host didn't say where its home folder is");
-    home = h.home.replace(/\/+$/, "") || "/";
+    home = clean(h.home);
+    // (`real`: where a home folder that is a link leads, by which an agent there may write its files' paths)
+    told = [...new Set([home, ...(typeof h.real === "string" && h.real.startsWith("/") ? [clean(h.real)] : [])])];
     return home;
   }
   const abs = async (given: string) => {
@@ -253,6 +257,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       backoff = RETRY_MIN_MS;
       // (a new connection has none of the old one's watches; told again once they're there, for what changed until then)
       home = null;
+      told = [];
       watched.clear();
       const mine = ++opened;
       void Promise.all([...wanted()].map(ask)).then(() => { if (!closed && mine === opened) tell(); askLater(); });
@@ -271,8 +276,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     return { path: p, kind: folder ? "folder" : "file", size: folder ? 0 : s.size, mtime_ms: s.mtime, version: version(s) };
   }
   /** a folder as the host lists it now, and watched */
-  async function listLive(dir: string): Promise<LocationEntry[]> {
-    const r = await call<{ entries: HostEntry[] }>("fs.list", { path: await abs(dir) });
+  async function listLive(dir: string, wanted?: string): Promise<LocationEntry[]> {
+    const r = await call<{ entries: HostEntry[]; truncated?: boolean }>("fs.list", { path: await abs(dir) });
     const at = listed.indexOf(dir);
     if (at >= 0) listed.splice(at, 1);
     listed.push(dir);
@@ -287,6 +292,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       const kind = e.kind === "dir" || e.target === "dir" ? "folder" : e.kind === "file" || e.target === "file" ? "file" : null;
       if (!kind) continue;
       out.push({ path: join(dir, e.name), kind, size: kind === "folder" ? 0 : e.size, mtime_ms: e.mtime, version: version(e) });
+    }
+    // A link may name an entry beyond the end of the listing.
+    if (r.truncated && wanted && (wanted.replace(/\/[^/]*$/, "") || "/") === dir && !out.some((e) => e.path === wanted)) {
+      try { out.push(await entryOf(wanted)); }
+      catch (e) { if ((e as HostFileError).reason !== "not_found") throw e; }
     }
     return out;
   }
@@ -336,6 +346,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     label: o.label,
     kind: "machine",
     place: { name: o.place },
+    homes: () => told,
+    async homesSoon() {
+      if (!told.length && conn.online()) try { await top(); } catch {}
+      return told;
+    },
     caps: { restore: true },
     trashDir: HOST_TRASH_DIR,
     // ("trash:/<id>/where/it/was")
@@ -365,7 +380,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       };
     },
 
-    async list(dir) {
+    async list(dir, wanted) {
       if (dir === HOST_TRASH_DIR) {
         await top(); // (its items are named by where they were, from the home folder: known first)
         const r = await call<{ items: TrashItem[] }>("fs.trashList", {});
@@ -373,7 +388,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       }
       const given = dir;
       dir = pathOf(given) ?? given;
-      return orCopy(() => listLive(dir), async () => {
+      return orCopy(() => listLive(dir, wanted), async () => {
         const es = pathOf(dir) === null ? null : await o.copy!.list(absIn(dir));
         if (!es) throw notSaved(dir);
         return es.map((e) => ({ path: join(dir, e.name), kind: e.dir ? "folder" as const : "file" as const, size: e.dir ? 0 : e.size, mtime_ms: e.mtime, version: e.version }));

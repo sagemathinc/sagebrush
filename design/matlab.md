@@ -1151,7 +1151,16 @@ The rest:
 - the random sparse matrices' exact places and values: `sprand`'s and
   `sprandn`'s follow MATLAB's documented behaviour, and `sprandsym`'s
   construction is Sagebrush's own (exactly the requested number of
-  nonzeros);
+  nonzeros). With `rc`, a diagonal matrix with the eigenvalues is turned in
+  random planes, the page's "random Jacobi rotations", until it is as full
+  as `density` asks (about); its angles, and how the eigenvalues between 1
+  and `rc` lie (evenly in their logarithms), are Sagebrush's own. With
+  `kind` 2 or 3 the matrix is a sum of outer products, one for each place,
+  shifted so that the condition number is 1/`rc`: exactly up to n = 500, and
+  about above that, as the page promises;
+- a single sparse matrix' sum is added in double and rounded once, the
+  single nearest to the exact sum; the full matrix' sum is added in single,
+  so the last digit can differ;
 - automatic histogram edges: MATLAB documents what its bins do but not how
   it picks "nice" edges, so Sagebrush's rules are its own (Scott's width
   rounded to Heckbert's nice numbers, 1, 2, 5 or 10 times a power of 10)
@@ -1209,7 +1218,19 @@ The rest:
   largest coefficient, finds none either. That attempt's point, and its
   direction when it is unbounded, must satisfy the rows as given to 1e-12 of
   the size of their terms, after a move into the bounds. A limit on the
-  iterations that the user sets is for both attempts;
+  iterations that the user sets is for both attempts. The answer
+  counts as proved when it satisfies the constraints as given and its
+  multipliers show that no point is cheaper. Where that fails, the rows, the
+  columns and the costs are divided by powers of 2 near the geometric middle
+  of their coefficients, since the tolerances are for coefficients near 1,
+  and the answer found then needs the same proof.
+  So a row of tiny coefficients counts as much as any other:
+  `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
+  -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its
+  absolute tolerance;
+- expm of a matrix of independent blocks is taken block by block. Where a
+  block of very large entries is tied to one of small ones, the small one's
+  result can still lose digits, as its size sets the number of squarings;
 - fminunc's first search starts with a step as long as the gradient. When
   the step it ends with is at least that long, or it finds none, and
   max(1, norm(x)) is shorter, the function is evaluated at that distance
