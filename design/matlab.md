@@ -205,6 +205,14 @@ built so far.
   numbers;
 - local functions anywhere in the file are defined before the script's
   statements run;
+- `feval` of a local or nested function's name: its page says to use a handle
+  for one "instead of the function name". So where another function has the
+  name too, `feval('std', x)` calls that one, and a warning on stderr says so
+  once for each name. No page says which of the two MATLAB calls. The other
+  functions that take a name refuse a nested function's and ask for its handle;
+- a handle to a built-in that takes a function's name as text (`f = @spfun`),
+  made in a function file, looks the name up as that file's code does,
+  wherever the handle is called (`in_file` in lib/_matlab_files.py);
 - **nested functions** (in a file whose functions end with `end`) are Python
   closures, defined first in their parent's body. A variable a nested
   function uses is shared, as a `nonlocal`, when a function it is nested in
@@ -636,6 +644,13 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   handles (`HandleObj` in lib/_matlab.py), with MATLAB's property names, so
   `h.LineWidth = 2`, `set(h, 'Color', 'r')`, `get(gca, 'XLim')`,
   `isgraphics` and handle arrays all work.
+- **Numbers for objects:** `get`, `set`, `findobj`, `isgraphics` and the
+  root's `CurrentFigure` take 0 for the root and n for the open figure whose
+  `Number` is n. Figure numbers are on the pages of `figure`, `close` and
+  `clf`. That 0 is the root is on no reference page we found; it comes from
+  two threads of MathWorks' forum, MATLAB Answers
+  [170419](https://www.mathworks.com/matlabcentral/answers/170419-i-did-not-find-in-the-documentation-what-is-the-meaning-of-set-0-what-does-0-signify)
+  and [2122296](https://www.mathworks.com/matlabcentral/answers/2122296-making-use-of-figure-numbers-is-discouraged-what-are-your-workarounds).
 - **When figures are drawn:** a figure is drawn when the program ends (or,
   in a notebook, the cell), if anything in it changed since it was last
   shown. `figure(n)`, `gcf`, `gca`, `clf`, `close`, `subplot`, `hold` and
