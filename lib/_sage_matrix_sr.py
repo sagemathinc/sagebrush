@@ -740,6 +740,22 @@ def _entries_ring(a):
     return R if callable(R) else None
 
 
+def _in_fractions(rows, a):
+    """The rows of an inverse or of a solution, computed from the entries of a, in the field of fractions of their ring
+    of series: 1 + q in the inverse of a matrix over QQ[['q']] is a Laurent series, and so are products with it.
+
+    EXAMPLES::
+
+        sage: q = QQ[['q']].gen(); A = matrix([[1 + q, 0], [0, 1]]); B = matrix([[q, 0], [0, 1]])
+        sage: (~A)[0, 0].parent(), B.is_invertible(), (~A*B).is_invertible(), A.solve_right(B).is_invertible()
+        (Laurent Series Ring in q over Rational Field, False, True, True)
+    """
+    from _sage_series import _frac, _series_base
+    R = _entries_ring(a) if _ffmat_loose(a) else None
+    F = _frac(R) if R is not None and _series_base(R) else R
+    return rows if F is R else [[F(x) for x in r] for r in rows]
+
+
 def _domain(B):
     """Whether B has no zero divisors, asked of the ring at its bottom: series and polynomials over a domain are one."""
     from _sage_series import _is_domain, _is_padic, _poly_base, _series_base
@@ -821,6 +837,15 @@ def is_invertible(a):
         return bool(d != 0)
     # (matrix([[q, 1/q], [0, 1]]) is one over Laurent series, though its determinant q is a power series)
     R = _entries_ring(a)
+    if R is None:
+        # (rings that don't add here, such as ZZ[['q']] and RIF: beside intervals 2 + q is
+        # the unit that it is over QQ; otherwise a non-unit of one ring may be a unit where they meet)
+        from _sage_series import _rational_base
+        P = [x.parent() for r in a._rows for x in r if hasattr(x, "parent")]
+        if any(type(K).__name__ == "RealIntervalField_" for K in P):
+            d = _rational_base(d.parent())(d) if hasattr(d, "parent") else d
+        elif not _unit(d):
+            raise NotImplementedError("whether this matrix is invertible can't be determined: its entries have no common ring in sagebrush yet")
     u = _unit(d if R is None else R(d))
     if u is None:
         raise NotImplementedError("whether this matrix is invertible can't be determined: its determinant is known to the precision of its entries only")
@@ -899,7 +924,7 @@ def _inverse_by_adjugate(a, n):
         X = [[adj[i][j] / d for j in range(n)] for i in range(n)]
     except (ZeroDivisionError, ValueError, ArithmeticError):
         raise ZeroDivisionError("input matrix must be nonsingular")
-    return _over(X, n, P)
+    return _over(X if P is not None else _in_fractions(X, a), n, P)
 
 
 def inverse(a):
@@ -919,7 +944,7 @@ def inverse(a):
     X = _la().inverse(rows, n, ctx)
     if X is None:
         raise ZeroDivisionError("input matrix must be nonsingular")
-    return _over(X, n, F)
+    return _over(X if F is not None else _in_fractions(X, a), n, F)
 
 
 def solve_right(a, B, check=True):
@@ -951,16 +976,17 @@ def solve_right(a, B, check=True):
         # that aren't known; the m1740 ruling)
         inv = _inverse_by_adjugate(a, n)._rows
         X = _over([[sum(inv[i][l] * rhs[l][j] for l in range(n)) for j in range(k)] for i in range(n)], k, None)
+        X = _over(_in_fractions(X._rows, _loose_matrix(joined, n + k)), k, None)
     else:
         rows, ctx = _entry_rows(joined, n + k) if F is None else _ring_rows(joined, F)
         X = _la().solutions([r[:n] for r in rows], m, n, [r[n:] for r in rows], k, ctx, check)
         if X is None:
             raise ValueError("matrix equation has no solutions")
-        X = _over(X, k, F)
+        X = _over(X if F is not None else _in_fractions(X, _loose_matrix(joined, n + k)), k, F)
     if not is_vec:
         return X
     w = Vector(r[0] for r in X._rows)
-    w._ring = _sa().SR if F is None else F
+    w._ring = F if F is not None else None if _ffmat_loose(X) else _sa().SR
     return w
 
 

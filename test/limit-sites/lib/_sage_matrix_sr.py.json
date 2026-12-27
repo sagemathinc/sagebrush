@@ -163,5 +163,10 @@
   "class": "coverage",
   "owner": "symbolic linear algebra",
   "reason": "what is known of the determinant doesn't tell whether it is a unit; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: is_invertible :: raise NotImplementedError(\"whether this matrix is invertible can't be determined: its entries have no common ring in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "a non-unit of one entry's ring may be a unit where the rings meet, and these rings don't add here; not a cap"
  }
 }

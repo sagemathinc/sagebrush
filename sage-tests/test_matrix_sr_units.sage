@@ -55,3 +55,24 @@ for B in [Zp(5), RIF]:
     t = B[['q']]['t'].gen()
     show("", lambda: [matrix([[f]]).is_invertible() for f in [t, t^0, 1 + t, 1 + 2*t]])
 w = LaurentSeriesRing(QQ, 'w').gen(); show("", lambda: matrix([[w^(2^60)]]).is_invertible())
+
+print("-- vectors over QQ beside series over ZZ")
+for e in [2 + Z.gen(), 2 + LaurentSeriesRing(ZZ, 'w').gen(), 2 + Z3.gen()]:
+    A = matrix([[e, 0], [0, 1]]); u = vector([e, 0])
+    for c in [QQ(1), QQ(0), 1/2, 1]:
+        v = vector(c.parent(), [1, 0]); o = c.parent()(1)
+        show((e, c.parent()), lambda: [matrix([r, [0, 1]]).is_invertible() for r in [vector([e, c]), A*v, v*A, u + v, v + u, u - v, v - u, u*o, o*u, u/o, -vector([e, c]), sum([u, v]), vector(list(A*v)), matrix([[e, c], [0, 1]]).row(0), column_matrix([[e, c], [0, 1]]).column(0)]])
+        show("rings", lambda: [(A*v).base_ring(), (v*A).base_ring(), (u*v).parent()])
+s = vector(Z, [2 + Z.gen(), 0]); v = vector(QQ, [1, 0]); I2 = identity_matrix(QQ, 2)
+show("in the free module", lambda: [matrix([r, [0, 1]]).is_invertible() for r in [s, s + v, v + s, s - v, v - s, s*QQ(1), QQ(1)*s, s*I2, I2*s, s + vector(QQ[['q']], [0, 1])]])
+
+print("-- intervals beside series, inverses and solutions over the fractions")
+for e in [2 + Z.gen(), 2 + LaurentSeriesRing(ZZ, 'w').gen(), 2 + Z.gen() + Z3.gen()]:
+    show(e, lambda: [matrix([[e, c], [0, 1]]).is_invertible() for c in [RIF(1), RIF(0), AA(1), AA(0)]])
+for e in [Z.gen(), Z3.gen(), QQ[['q']].gen(), GF(5)[['q']].gen(), QQ['x'][['q']].gen(), PowerSeriesRing(RR, 'q').gen(), Qp(5)[['q']].gen()]:
+    A = matrix([[e, 0], [0, 1]]); v = vector([e, 0])
+    for B in [matrix([[1, e], [0, 1]]), matrix([[1 + e, 0], [0, 1]]), matrix([[1 + e + e.parent()(0).add_bigoh(3), 0], [0, 1]])]:
+        show(e, lambda: [X.is_invertible() for X in [A, B, B^-1*A, A*B^-1, B.inverse()*A, B^-2*A, B^-1 + A, B.solve_right(A), A/B, B.adjugate()]])
+        show("vectors", lambda: [matrix([r, [0, 1]]).is_invertible() for r in [B^-1*v, v*B^-1, B.solve_right(v), B.solve_left(v)]])
+A = matrix([[1 + Z.gen(), Z.gen()], [0, 1]])
+show("powers", lambda: [A^-1 == A.inverse(), A^-1*A == 1, A^3 == A*A*A, A^-2*A^2 == 1, A^1 == A, A^0 == 1])
