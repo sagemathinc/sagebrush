@@ -1186,6 +1186,13 @@
    "new": "(self, x, y, *args=, where=, data=, **kw=)",
    "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
    "pr": 25667
+  },
+  {
+   "name": "sage_all.sqrt",
+   "old": "(x, prec=, extend=, all=)",
+   "new": "(x, *args=, **kwds=)",
+   "reason": "Sage 10.10's own sqrt signature, from the oracle's inspect.signature: (x, *args, **kwds). In Sage the second argument by position is extend for a residue, an element of a finite field or a p-adic number, and prec by keyword: sqrt(GF(7)(2), True) is 3, sqrt(GF(7)(2), prec=True) is 1.0, and only a signature that keeps the two apart can answer both. prec, extend and all are still taken by position and by keyword. Of 9,679 calls (55 numbers of all kinds, None, True, False and 20 by position and by keyword) 34 change, each from a wrong answer or an error to Sage's.",
+   "pr": 25761
   }
  ]
 }
