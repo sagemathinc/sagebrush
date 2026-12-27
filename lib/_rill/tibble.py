@@ -32,10 +32,10 @@ from .stats import round_digits, signif_digits
 
 def _signif(x, d):
     """R's signif(x, d) (its own rounding, not round()'s: signif(3.215, 3) is 3.22)."""
-    from .mathfn import _signif1
+    from .parts.rounding.edges import _signifier
     from .eval import NotSupported
     try:
-        return _signif1(x, d)
+        return _signifier(d)(x)
     except NotSupported:
         return signif_digits(x, d)
 

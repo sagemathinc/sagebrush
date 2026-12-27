@@ -1958,8 +1958,8 @@ def round_fraction(num, den):
 
 def rounded(x, digits=0):
     """round() of one number."""
-    from .mathfn import _round1
-    return _round1(x, digits)
+    from .parts.rounding.edges import _rounder
+    return _rounder(digits)(x)
 
 
 def mean_and_var(values):

@@ -1537,6 +1537,18 @@
   "import:bisect": {
    "decision": "internal",
    "why": "finds places in a sorted list (spread.py): computes on values only, no host effect"
+  },
+  "import:unicodedata": {
+   "decision": "internal",
+   "why": "the class of a character, for the column names of a data frame that an operator returns (parts/rounding/edges.py): computes on values only, no host effect"
+  },
+  "builtin:xor": {
+   "decision": "internal",
+   "why": "exclusive or of truth values: computes on R values only"
+  },
+  "builtin:sign": {
+   "decision": "internal",
+   "why": "the sign of each number: computes on R values only"
   }
  }
 }

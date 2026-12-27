@@ -65,6 +65,11 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
+  "rill-tests/access/test_1.R#power-complex-big-exponents": {
+   "class": "own-arithmetic",
+   "reason": "complex powers rounded once: R's parts of about 1e-11 beside 1 are rounding, the exact ones round to 0",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
   "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
    "class": "not-implemented",
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
@@ -89,16 +94,6 @@
    "class": "r-inexact",
    "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
    "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
-  },
-  "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
-   "class": "not-implemented",
-   "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
-   "sha256": "1a42f653b512d6a6396868032b295da9bf35e0b5c956b5947718159eafb994b0"
-  },
-  "rill-tests/arith/test_4.R#cx-pow-libm-17-digits": {
-   "class": "libm-rounding",
-   "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
-   "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
   },
   "rill-tests/closures/test_1.R#apply-zero-extent": {
    "class": "not-implemented",
@@ -665,6 +660,16 @@
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
+  "rill-tests/mat/test_4.R#inf-power-warning": {
+   "class": "own-words",
+   "reason": "the same values; the warning on (-Inf)^1e20 is in our own words",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/mat/test_4.R#outer-inf-power-warning": {
+   "class": "own-words",
+   "reason": "the same value; the warning on (-Inf)^1e20 is in our own words",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
    "reason": "Namespace resolution for qualified calls (A2).",
@@ -889,11 +894,6 @@
    "class": "not-implemented",
    "reason": "sort() of a table keeps it a table (A3: table methods; refused until checked)",
    "sha256": "68271ff45ab89e2c77a23b94bf8fec79924e1d5236ee2c990ef3230c6c73940f"
-  },
-  "rill-tests/table/test_3.R#tabarith-refused-longer": {
-   "class": "not-implemented",
-   "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
-   "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
   },
   "rill-tests/table/test_3.R#table-class-without-dim-arith": {
    "class": "not-implemented",
@@ -1339,6 +1339,151 @@
    "class": "own-arithmetic",
    "reason": "the mean of 1e20, 1 and -1e20: R's sum has lost the 1 and gives 0; ours is the exact mean, 1/3; another differs in digit 16",
    "sha256": "a112a8cf45c78a053e35d75f9ef20d682cdfe85a8c566c29819005df0270b5b6"
+  },
+  "rill-tests/arith/test_2.R#intdiv-extended-precision": {
+   "class": "own-arithmetic",
+   "reason": "1e-300 %% -1 is -1, the exact remainder rounded once, where R gives 0; the other values are the same",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63": {
+   "class": "own-arithmetic",
+   "reason": "a remainder of zero is +0, so 1/x is Inf where R has -Inf",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63-dividend-larger": {
+   "class": "own-arithmetic",
+   "reason": "%% is the exact remainder, rounded once; the recorded lines test R's own rounding of large quotients",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_2.R#mod-extended-ties-to-even": {
+   "class": "own-arithmetic",
+   "reason": "%% is the exact remainder, rounded once; R's last digits differ, at a large quotient and at quotients of 7,505 and 18,105",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy": {
+   "class": "own-arithmetic",
+   "reason": "%% is the exact remainder: 8.963187e-301 where R gives 0 with the same warning",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-div-inf": {
+   "class": "own-arithmetic",
+   "reason": "exact division: the real part stays in the doubles' range (-0.06293706), R's leaves it on the way and is NaN",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-div-overflow": {
+   "class": "own-arithmetic",
+   "reason": "exact division: 8.988466e+307 is in the doubles' range, R leaves it on the way and prints Inf",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-div-smith": {
+   "class": "own-arithmetic",
+   "reason": "exact division, rounded once: only digits past the seventh differ",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-inf": {
+   "class": "own-arithmetic",
+   "reason": "exact power: a zero part stays 0 beside one beyond the doubles' range, where R prints NaN",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-integer": {
+   "class": "own-arithmetic",
+   "reason": "exact power: a zero part stays 0 beside one beyond the doubles' range, where R prints NaN",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-precision": {
+   "class": "own-arithmetic",
+   "reason": "exact powers, rounded once: only digits past the seventh differ",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-whole-from-one": {
+   "class": "own-arithmetic",
+   "reason": "exact power: the small part is given beside one beyond the doubles' range, where R prints NaN",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-mul-annexg": {
+   "class": "refused",
+   "reason": "a complex product with an infinite operand and no defined part: no open rule fixes it",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-na-div-zero": {
+   "class": "refused",
+   "reason": "/ with a complex number that has one missing part: no source fixes the result",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-na-nan-divide": {
+   "class": "refused",
+   "reason": "/ with a complex number that has one missing part: no source fixes the result",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-na-nan-order": {
+   "class": "refused",
+   "reason": "complex arithmetic of NA with NaN: no open rule fixes the result",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-na-general": {
+   "class": "refused",
+   "reason": "^ with a complex number that has one missing part: no source fixes the result",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-one": {
+   "class": "refused",
+   "reason": "^ with a complex number that has one missing part: no source fixes the result",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/math/test_1.R#math-digits-beyond-integer-range": {
+   "class": "own-arithmetic",
+   "reason": "signif() with more than 22 digits leaves x as it is, as R does up to 2147483647 digits; from 2147483648 on R rounds to 1 digit",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/math/test_1.R#math-infinite-digits": {
+   "class": "own-arithmetic",
+   "reason": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/math/test_1.R#math-round-large-digits": {
+   "class": "own-arithmetic",
+   "reason": "round() takes the nearer multiple, at an exact tie the even one: round(5e307, -308) is 1e308, R gives 0; it reaches ordinary numbers too: round(250000, -5) is 2e+05, R gives 3e+05",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/math/test_1.R#math-round-scaling-underflow": {
+   "class": "own-arithmetic",
+   "reason": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/print/test_2.R#number-hex-fraction-large-exponent": {
+   "class": "own-arithmetic",
+   "reason": "hexadecimal numbers are exact below the normal range too: 1.112537e-308 where R reads 0",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/print/test_2.R#number-hex-range": {
+   "class": "own-arithmetic",
+   "reason": "hexadecimal numbers are exact below the normal range too: 5.562685e-309 where R reads 0",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_5.R#complex-after-warning-mod": {
+   "class": "own-words",
+   "reason": "the same error of %% for complex numbers; R shows before it a warning of the same call, which ours leaves out",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-mod-one-recycle": {
+   "class": "own-words",
+   "reason": "the same error of %% for complex numbers; R shows before it a warning of the same call, which ours leaves out",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-mod-warn": {
+   "class": "own-words",
+   "reason": "the same error of %% for complex numbers; R shows before it a warning of the same call, which ours leaves out",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-order-first": {
+   "class": "own-words",
+   "reason": "an error on both sides: a complex comparison with two faults, ours reports the lengths, R the complex values",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-order-warn": {
+   "class": "own-words",
+   "reason": "an error on both sides: a complex comparison with two faults, ours reports the lengths, R the complex values",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   }
  },
  "format": 1
