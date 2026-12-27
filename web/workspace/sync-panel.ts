@@ -419,9 +419,13 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const here = running;
     if (!on || !here) {
       const elsewhere = "Sync is on for your account, not in this browser.";
+      const older = () => { if (st.state === "active" && setup === "none" && st.used_bytes !== 0) sec.append(h("p", { className: "note", textContent: OLDER_BROWSERS })); };
       // (My files has this browser's files, so there is no sync to turn on here: where it is, instead)
       if (why === MY_FILES_REASON) sec.append(h("p", { className: "note" }, `${MY_FILES_REASON}. `, h("a", { href: "/agents/", textContent: "Open the Agents page" })));
-      else if (!offer) { if (on) line(elsewhere, "storage#sync"); }
+      else if (!offer) {
+        if (on) line(elsewhere, "storage#sync");
+        older();
+      }
       else if (setup === "asking") sec.append(h("p", { className: "note", textContent: "Checking sync…" }));
       else if (setup === "unknown") sec.append(h("p", { className: "note", textContent: "Can't check sync right now" }));
       else if (setup === "unavailable") line(`Sync is ${NOT_HERE}.`, "storage#sync");
@@ -432,7 +436,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       }
       else {
         sayOver(sec);
-        if (st.state === "active" && setup === "none" && st.used_bytes !== 0) sec.append(h("p", { className: "note", textContent: OLDER_BROWSERS }));
+        older();
         sec.append(btn("Turn on sync…", () => void (setup === "none" ? setUpOnce() : enableOnce())));
         line(setup === "here" && on ? elsewhere : SYNC_LINE, "storage#sync");
       }
