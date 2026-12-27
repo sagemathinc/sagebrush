@@ -4680,8 +4680,9 @@ def _asg(cur, path, i, v):
             cur.mset(arg, v)
         else:
             inner = cur.mget(arg)
-            nv = _asg(inner, path, i + 1, v)
-            if nv is not inner or type(nv) is np.ndarray or getattr(cur, "sets_parts", False):
+            whole = getattr(cur, "SET_WHOLE", False)
+            nv = _asg(cp(inner) if whole else inner, path, i + 1, v)
+            if whole or nv is not inner or type(nv) is np.ndarray or getattr(cur, "sets_parts", False):
                 cur.mset(arg, nv)
         return cur
     if kind == "f" and type(cur) is HandleArr:
