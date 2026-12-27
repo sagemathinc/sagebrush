@@ -18,3 +18,6 @@ x := 7^11833;
 d := Intseq(x, 10);
 print "ten thousand digits", #d, d[1], d[#d], &+d, Seqint(d, 10) eq x, #Intseq(x, 2), #Intseq(x, 1000);
 print "universe", Universe(Intseq(0, 2)), Append(Intseq(0, 2), 3);
+// zeros above the digits add nothing, however many and whatever the base
+b := 2^65536; print Seqint(Intseq(42, b, 32768), b), Seqint([0 : i in [1..100000]], b), Seqint([5, 1] cat [0 : i in [1..20000]], b) eq b + 5;
+print Seqint([1, 2, 3] cat [0 : i in [1..50000]]), Seqint(Intseq(b^3 + 7, b, 10000), b) eq b^3 + 7;

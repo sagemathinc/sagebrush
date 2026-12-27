@@ -691,25 +691,35 @@
   "owner": "Magma compatibility/finite fields",
   "reason": "the list in which one polynomial's embeddings count their shared work: it refuses nothing here"
  },
+ "lib/_magma.py :: _ffp_divided :: if m < n or _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, m, n): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "which route a polynomial operation takes, the engine's (lib/_sage_ff.py, with its own memory admission) or the Python arithmetic (_ffp_arith, memory admitted): it refuses nothing"
+ },
  "lib/_magma.py :: _ffp_engine :: def _ffp_engine(f, cap, *lens): #0": {
   "class": "none",
   "owner": "Magma compatibility/finite fields",
   "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
  },
- "lib/_magma.py :: _ffp_engine :: length at most cap), so that _FFPOLY_WORK, which bounds the Python #0": {
+ "lib/_magma.py :: _ffp_engine :: length at most cap); else the arithmetic is _ffp_arith's.\"\"\" #0": {
   "class": "none",
   "owner": "Magma compatibility/finite fields",
-  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
- },
- "lib/_magma.py :: _ffp_engine :: loops, does not apply: the engine's own limits and memory ledger do.\"\"\" #0": {
-  "class": "none",
-  "owner": "Magma compatibility/finite fields",
-  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+  "reason": "which route a polynomial operation takes, the engine's (lib/_sage_ff.py, with its own memory admission) or the Python arithmetic (_ffp_arith, memory admitted): it refuses nothing"
  },
  "lib/_magma.py :: _ffp_engine :: return isinstance(B, _sff.IntegerModRing_) and bool(_sff._engine_prime(B)) and max(lens) <= cap #0": {
   "class": "none",
   "owner": "Magma compatibility/finite fields",
   "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_euclid :: if _ffp_engine(f, _sff._ENGINE_POLY_GCD_MAX, _sff._flen(f), _sff._flen(g)): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "which route a polynomial operation takes, the engine's (lib/_sage_ff.py, with its own memory admission) or the Python arithmetic (_ffp_arith, memory admitted): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_power :: if _ffp_engine(p, _sff._ENGINE_POLY_MUL_MAX, ((n - 1) << (int(e).bit_length() - 1)) + 1): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "which route a polynomial operation takes, the engine's (lib/_sage_ff.py, with its own memory admission) or the Python arithmetic (_ffp_arith, memory admitted): it refuses nothing"
  },
  "lib/_magma.py :: _ffp_power :: if d > _COLLECT_MAX: #0": {
   "class": "2",
@@ -720,11 +730,6 @@
   },
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
- },
- "lib/_magma.py :: _ffp_power :: if not _ffp_engine(p, _sff._ENGINE_POLY_MUL_MAX, ((n - 1) << (int(e).bit_length() - 1)) + 1): #0": {
-  "class": "none",
-  "owner": "Magma compatibility/finite fields",
-  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py routes, with their own memory admission): it refuses nothing"
  },
  "lib/_magma.py :: _ffp_power :: raise MagmaError(\"a polynomial of degree more than %d is not supported yet\" % _COLLECT_MAX, \"'^'\", True, pos) #0": {
   "class": "2",
@@ -741,20 +746,15 @@
   "owner": "Magma compatibility",
   "reason": "re-raises an existing bound's refusal instead of masking it; the word is in a comment"
  },
- "lib/_magma.py :: _ffp_times :: if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, m, n): #0": {
+ "lib/_magma.py :: _ffp_times :: if not m or not n or _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, m, n): #0": {
   "class": "none",
   "owner": "Magma compatibility/finite fields",
-  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py routes, with their own memory admission): it refuses nothing"
+  "reason": "which route a polynomial operation takes, the engine's (lib/_sage_ff.py, with its own memory admission) or the Python arithmetic (_ffp_arith, memory admitted): it refuses nothing"
  },
  "lib/_magma.py :: _ffpoly_check :: raise MagmaError(\"Argument 1 (%d) is too large\" % b, where, True, pos) #0": {
   "class": "none",
   "owner": "Magma compatibility/finite fields",
   "reason": "Magma 2.18's own refusal of an exponent of 2^30 or more, in its words: Magma semantics, not a Sagebrush cap"
- },
- "lib/_magma.py :: _ffpoly_op :: if m >= n and not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, m, n): #0": {
-  "class": "none",
-  "owner": "Magma compatibility/finite fields",
-  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py routes, with their own memory admission): it refuses nothing"
  },
  "lib/_magma.py :: _ffvec_coerce :: budget = [_ffsub.WORK] #0": {
   "class": "none",

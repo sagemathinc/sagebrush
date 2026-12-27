@@ -66,6 +66,8 @@ TABLE = {
     "Subgroups": (["structures"], "The subgroups of G up to conjugacy, for counting with #."),
     "Ngens": (["structures"], "The number of generators of a permutation group or an abelian group."),
     "ConjugacyClasses": (["structures"], "The conjugacy classes of a symmetric group: tuples <order, length, representative>, printed as a table."),
+    "NumberOfClasses": (["structures"], "The number of conjugacy classes of a symmetric or an abelian group."),
+    "Nclasses": (["structures"], "The number of conjugacy classes of a symmetric or an abelian group: NumberOfClasses."),
     "IsIsomorphic": (["structures"], "Whether two quadratic fields, or the symmetric and dihedral groups, are isomorphic (the isomorphism itself is not given)."),
     "Identity": (["structures"], "The identity element of a group."),
     # structures and types
@@ -1137,6 +1139,12 @@ true""",
 5
 > ConjugacyClasses(G)[3];
 <2, 6, (1, 2)>""",
+    "NumberOfClasses": """\
+> NumberOfClasses(Sym(5));
+7""",
+    "Nclasses": """\
+> Nclasses(CyclicGroup(12));
+12""",
     "TraceOfFrobenius": """\
 > E := EllipticCurve([0, -1, 1, 0, 0]);
 > TraceOfFrobenius(E, 7);
@@ -1447,6 +1455,12 @@ SIGNATURES = {
     "ConjugacyClasses": {
         "GrpPerm": ("A symmetric group's conjugacy classes, one for each cycle type, by the order of their elements, then their length.",
                     "> #ConjugacyClasses(Sym(5));\n7"),
+    },
+    "NumberOfClasses": {
+        "GrpPerm": ("The number of conjugacy classes of a symmetric or an abelian group.", "> NumberOfClasses(Sym(5));\n7"),
+    },
+    "Nclasses": {
+        "GrpPerm": ("The number of conjugacy classes, as NumberOfClasses.", "> Nclasses(CyclicGroup(12));\n12"),
     },
     "Identity": {
         "GrpPerm": ("The identity permutation of a symmetric group.", "> Order(Identity(Sym(5)));\n1"),

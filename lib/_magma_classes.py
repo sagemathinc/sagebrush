@@ -252,6 +252,55 @@ class _MClasses(MSeq):
         return head + "\n" + "-" * len(head) + "\n" + "\n".join(blocks) + "\n"
 
 
+class _ClassCount(_m._ValueNotModelled):
+    """ConjugacyClasses(G) of an abelian group G whose classes Magma lists in an order, or with generators, not known
+    here: a sequence of which only the length, G's order (each element is its own class), is known.  Whatever shows an
+    entry, or depends on their order, is refused."""
+
+    _lazy_magma_type = _lazy_ext_type = "SeqEnum"
+    _count_only = True
+
+    def __init__(self, count, group):
+        _m._ValueNotModelled.__init__(self, "the order in which Magma lists the %d conjugacy classes of %s is not supported yet (their number is)"
+                                      % (count, group), "'ConjugacyClasses'")
+        self._count = count
+
+    def __len__(self):
+        return self._count
+
+    _magma_index = _magma_contains = __iter__ = __contains__ = __getitem__ = __setitem__ = __delitem__ = __reversed__ = \
+        __eq__ = __ne__ = __lt__ = __le__ = __gt__ = __ge__ = __hash__ = __add__ = __radd__ = __iadd__ = __copy__ = \
+        __deepcopy__ = _m._ValueNotModelled._refuse
+
+
+def _known(G, order):
+    """What Magma knows of G once it has its classes: the order, and whether G is all of Sym(n), of degree 1 or 2 too
+    (#G alone doesn't tell Magma that there)."""
+    G._order, G._symmetric = order, order == _math.factorial(G.n)
+
+
+def _is_abelian(gens):
+    """Whether the generators (images) commute with one another."""
+    return all(g[y - 1] == h[x - 1] for i, g in enumerate(gens) for h in gens[:i] for x, y in zip(g, h))
+
+
+def number_of_classes(G):
+    """The number of G's conjugacy classes: of Sym(n) the number of partitions of n (Dummit and Foote, 4.3), by
+    Euler's recurrence with the pentagonal numbers; of an abelian group its order."""
+    if not _m._is_sym(G):
+        C = conjugacy_classes(G, True)
+        if C is not None:
+            return C
+    p = [1]
+    for m in range(1, G.n + 1):
+        s, k = 0, 1
+        while (j := k * (3 * k - 1) // 2) <= m:
+            t = p[m - j] + (p[m - j - k] if j + k <= m else 0)
+            s, k = s + t if k % 2 else s - t, k + 1
+        p.append(s)
+    return p[G.n]
+
+
 def _classes_group(G):
     """The group the classes' representatives are in: the first variable's
     that holds a group equal to G (Magma's Sym(n) is one object: after G :=
@@ -453,9 +502,10 @@ def _first_of_order(m, elements):
     return first
 
 
-def _other_classes(G):
+def _other_classes(G, count):
     """The classes of a permutation group G that isn't given as Sym(n) or as a dihedral group: an _MClasses,
-    or None when G is all of Sym(n) (its classes follow below)."""
+    a _ClassCount where only their number is known, or None when G is all of Sym(n) (its classes follow below).
+    With count, their number instead."""
     import _magma_groups as _g
     _g.show_points(G)
     n = G.n
@@ -465,26 +515,33 @@ def _other_classes(G):
     if cyclic is None:
         # (Sym(n), n > 2, isn't abelian, and has odd permutations)
         if any(_MPerm(G, g)._sign() < 0 for g in gens) and _g.order(G) == _math.factorial(n):
+            _known(G, G._order)
             return None
-        raise MagmaError("ConjugacyClasses of a permutation group other than Sym(n) or a cyclic group is not supported yet", "'ConjugacyClasses'")
+        if _is_abelian(gens):
+            _known(G, _g.order(G))
+            return G._order if count else _ClassCount(G._order, "an abelian group that is not cyclic")
+        name = "NumberOfClasses" if count else "ConjugacyClasses"
+        raise MagmaError("%s of a permutation group other than Sym(n) or an abelian group is not supported yet" % name, "'%s'" % name)
     m, cycles, exps = cyclic
+    _known(G, m)
     if m > 1 and n == 2:
         return None
+    if count:
+        return m
     what = None
     if n == 3 and m == 3:
         # (Alt(3), whatever generates it: (1, 2, 3) first)
         cycles, exps = [[1, 2, 3]], [1]
     elif m > 2:
-        # (whose choice depends on the generators: a computed subgroup's are private)
-        _g._refuse_private(G)
-        if getattr(G, "own_gens", False):
-            what = "whose generators are Sagebrush's own choice (Stabilizer, DerivedSubgroup)"
+        # (whose choice depends on the generators)
+        if _g._private(G) or getattr(G, "own_gens", False):
+            what = "whose generators are Sagebrush's own choice"
     if m > _WALK_ORDER:
         what = "of order more than %d" % _WALK_ORDER
     elif n > _CHAIN_DEGREE and len(exps) > 1:
         what = "of degree more than %d with several generators" % _CHAIN_DEGREE
     if what:
-        raise MagmaError("ConjugacyClasses of a cyclic group %s is not supported yet" % what, "'ConjugacyClasses'")
+        return _ClassCount(m, "a cyclic group " + what)
     # (admitted before any class is made: measured in a Node heap, a class of n points keeps about 10 n + 3200
     # bytes, and as much again is in use while they are made)
     allow, each = _m._COLLECT_MAX * _m._COLLECT_COST, 2 * _CLASS_BYTES + 24 * n
@@ -497,15 +554,13 @@ def _other_classes(G):
     else:
         elements = _elements(m, _chain(m, exps, [(len(z), z[0]) for z in cycles])) if exps else [0]
     first = _first_of_order(m, elements)
-    if G._order is None:
-        G._order = m  # (Magma knows it from here on, and prints it)
     C = _MClasses([MTuple([d, 1, _MPerm(G, _power(n, cycles, first[d] * j))])
                    for d in sorted(first) for j in range(1, d + 1) if _math.gcd(j, d) == 1])
     C._G, C._classes_table = G, True
     return C
 
 
-def conjugacy_classes(G):
+def conjugacy_classes(G, count=False):
     """Sym(n)'s conjugacy classes, one for each cycle type, as Magma 2.18
     lists them: by the order of their elements, then by their length, then
     with the representative whose sequence of images is the larger first;
@@ -513,12 +568,14 @@ def conjugacy_classes(G):
     in turn.  (Checked against Magma for every n up to 30; the same rule
     for any n.)  A dihedral
     group's representatives are those of Magma's own algorithm, not
-    modelled (DihedralGroup(3) is Sym(3))."""
+    modelled (DihedralGroup(3) is Sym(3)).  With count, the number of a
+    group's classes that isn't Sym(n) (None when it is after all)."""
     if isinstance(G, _MDihedralGroup) and G.n != 3:
-        raise MagmaError("ConjugacyClasses of a dihedral group is not supported yet", "'ConjugacyClasses'")
+        name = "NumberOfClasses" if count else "ConjugacyClasses"
+        raise MagmaError("%s of a dihedral group is not supported yet" % name, "'%s'" % name)
     if not isinstance(G, (_MSymGroup, _MDihedralGroup)):
-        C = _other_classes(G)
-        if C is not None:
+        C = _other_classes(G, count)
+        if C is not None or count:
             return C
     n = G.n
     # (the classes are one collection, admitted before any is made by their
