@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -350,4 +350,23 @@ test("HDF5: H5I.get_file_id gives the identifier of the opening an object came f
     "H5F.close(i), disp([H5I.is_valid(f) H5I.get_ref(f)]), clear i, i = H5I.get_file_id(f); disp(H5I.get_ref(f)), clear i, disp(H5I.get_ref(f))",
     "H5F.close(f), disp(H5I.is_valid(f)), i = H5I.get_file_id(x); j = H5I.get_file_id(x); disp([i.identifier == j.identifier, i.identifier == g.identifier, H5I.get_ref(j)]), disp(H5D.read(x)')"]),
     "     1     2     2     1\n     1     1\n     2\n     1\n     0\n     1     0     2\n   1   2   3\n");
+});
+
+test("HDF5: an object with attributes has the Attribute Info message, which other programs take their number from", () => {
+  // (with no creation order; the heap and the index are none, as the attributes are in the header)
+  const none = Buffer.concat([Buffer.from([0x15, 18, 0, 0, 0, 0]), Buffer.alloc(16, 0xff)]);
+  const count = (b: Buffer, m: Buffer) => { let n = 0; for (let at = b.indexOf(m); at >= 0; at = b.indexOf(m, at + 1)) n++; return n; };
+  run([
+    "h5create('n.h5', '/lab/x', [2 2]); h5create('n.h5', '/lab/y', [2 2]);",
+    "h5writeatt('n.h5', '/', 'a', 1); h5writeatt('n.h5', '/', 'b', 1); h5writeatt('n.h5', '/lab', 'c', 1); h5writeatt('n.h5', '/lab/x', 'd', 1);",
+  ], {}, (dir) => assert.equal(count(readFileSync(join(dir, "n.h5")), none), 3));
+  // a file of libhdf5 (through h5py 3.16) that tracks the order in which attributes are made: b, a
+  const file = inflateSync(Buffer.from("eNrr9HBx4+WS4mLm4GCAgf9Q8B7KN4DSxqZyff4eLkFMPFuYlMAizOha0AEXEwMjSF5UhoEFpJ4Jp0oeZYiBTAw8IKVJDAJAB0Hc5AAUZICYAwQghYwIhYkYCplgjuJiQAE6wqcCAIRQQXg=", "base64"));
+  // (the number of the next one: it doesn't go back when attributes are deleted)
+  const info = (next: number) => Buffer.concat([Buffer.from([0, 3, next, 0]), Buffer.alloc(24, 0xff)]);
+  assert.equal(count(file, info(2)), 1);
+  assert.equal(run([
+    "h5writeatt('t.h5', '/', 'new', 3); i = h5info('t.h5'); disp({i.Attributes.Name})",
+    "f = H5F.open('t.h5', 'H5F_ACC_RDWR', 'H5P_DEFAULT'); H5A.delete(f, 'new'); H5A.delete(f, 'a'); H5A.delete(f, 'b'); clear f, h5writeatt('t.h5', '/', 'again', 4)",
+  ], { "t.h5": file }, (dir) => assert.ok(readFileSync(join(dir, "t.h5")).includes(info(4)))), "    {'a'}    {'b'}    {'new'}\n");
 });
