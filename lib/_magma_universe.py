@@ -283,6 +283,26 @@ def _typical(items):
     return MSet([_typical(ys)], xs[0].kind) if isinstance(xs[0], MSet) else MSeq([_typical(ys)])
 
 
+def _tells(x):
+    """Whether the value x says all of its universe by its first elements."""
+    while isinstance(x, (MSeq, MRange, MSet)):
+        if not len(x):
+            return False
+        x = x.a if isinstance(x, MRange) else next((y for y in (x.items if isinstance(x, MSet) else x) if y is not _UNDEF), None)
+    return all(_tells(y) for y in x) if isinstance(x, MTuple) else x is not None
+
+
+def telling(s, y, x):
+    """y, or where it doesn't say all of its universe a value like the elements of s that says as much as they do.
+    (y where x, which is to be made like it, has no elements to be made.)"""
+    if _tells(y) or not _tells(x):
+        return y
+    ys = s.items if isinstance(s, MSet) else s
+    # (the last one first: of many empty sets with {1}, {2}, ... put after them)
+    z = next((z for z in [*ys[-1:], *ys] if z is not _UNDEF and _tells(z)), None)
+    return z if z is not None else _typical([y, *ys])
+
+
 def _nested(items):
     """Sequences (or sets) in a collection: their elements' one universe.  A value held many times is read, and made,
     once."""

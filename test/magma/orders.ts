@@ -697,3 +697,39 @@ Runtime error in map application: Element is not in the domain of the map
 <RngOrdElt, RngOrd, [ 4, 1 ]>
 Rational Field
 `));
+
+test("empty sets of other universes in a collection: membership, assignment and Append go into its one universe (Magma 2.18-5)", () => same(`S := [{GF(2)|},{3,5}]; {3,5} in S; Index(S,{3,5}); {2} in S; {3,5} in {{GF(2)|},{3,5}};
+S := [{Integers()|},{GF(2)|}]; Include(~S[1],1); Include(~S[1],3); S[2] := {1,3}; S[1] eq S[2]; [#t : t in S];
+S := [{Integers()|},{1,3},{GF(2)|}]; Append(~S,{1,3}); S[2] eq S[4]; [#t : t in S];
+S := [{Integers()|},{1/2}]; T := S[1]; Include(~T,3); Universe(T);
+S := [{@Integers()|@},{@GF(2)|@}]; S[2] := {@5,7@}; S;
+S := [<{GF(2)|},1>,<{3,5},2>]; <{3,5},2> in S; Index(S,<{7},2>);
+S := [{{GF(2)|}},{{3,5}}]; {{3,5}} in S; S[1] := {{5,7}}; S[1] eq S[2];
+S := [[{}],[{GF(5)|}],[{7}]]; [{2}] in S; Append(~S,[{8}]); #S; [{3}] in S;
+P<x> := PolynomialRing(Integers()); K<a> := NumberField(x^2-5); O := MaximalOrder(K); g := O![4,1];
+S := [{},{g},{K|}]; Append(~S,{g}); [Type(Setseq(S[i])[1]) : i in [2,4]]; {g} in S;
+S := [{K|},{g}]; S[1] := {g}; Type(Setseq(S[1])[1]);
+`, `true
+2
+false
+true
+true
+[ 1, 1 ]
+true
+[ 0, 1, 0, 1 ]
+Rational Field
+[
+    {@ @},
+    {@ 1 @}
+]
+true
+2
+true
+true
+true
+4
+true
+[ FldNumElt, FldNumElt ]
+true
+FldNumElt
+`));
