@@ -251,3 +251,12 @@ test("categorical: a histogram's heights follow its data and normalization, and 
     ["[contains(x, 'read-only') contains(y, 'categorical') contains(z, 'not supported')]", "[true,true,true]"],
   ]);
 });
+
+test("categorical: a part of a histogram's data is set as the whole is; a refused change leaves everything", () => {
+  values(['h = histogram(categorical(["a" "a" "b"]));', 'h.Data(1) = "b"; v = h.Values; y = h.YData; same = isequal(h.Values, histcounts(h.Data));', "h.Data(end+1) = 'c'; w = h.Values; c = h.Categories;",
+    "try, h.Values(1) = 99; catch e, x = e.message; end; try, h.YData(2) = 5; catch, end; u = [h.Values(:)' h.YData(:)'];",
+    'g = histogram(categorical(["a" "a" "b"]), {\'b\'}); try, g.Categories = 42; catch e, z = e.message; end; k = g.Categories; n = g.Values; g.Categories{1} = \'a\'; m = g.Values; close all'], [
+    ["v", "[1,2]"], ["y(:)'", "[1,2]"], ["same", "true"], ["w", "[1,2,1]"], ["c", '["a","b","c"]'], ["u", "[1,2,1,1,2,1]"],
+    ["[contains(x, 'read-only') contains(z, 'Categories must be')]", "[true,true]"], ["k", '["b"]'], ["n", "1"], ["m", "2"],
+  ]);
+});
