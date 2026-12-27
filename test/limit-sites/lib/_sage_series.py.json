@@ -183,11 +183,6 @@
   "owner": "series rings",
   "reason": "an operation without a common ring here: the general rule by the names is tried next, or the refusal goes on"
  },
- "lib/_sage_series.py :: _beside_vector.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, *((Q, R) if reflected else (R, Q)))) #0": {
-  "class": "none",
-  "owner": "series rings",
-  "reason": "a TypeError for operands without a common ring (a coercion refusal, as Sage's); refuses nothing for size"
- },
  "lib/_sage_series.py :: _beside_vector.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, *((o.parent(), R) if reflected else (R, o.parent())))) #0": {
   "class": "none",
   "owner": "series rings",
