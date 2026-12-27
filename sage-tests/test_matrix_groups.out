@@ -1019,3 +1019,9 @@ TypeError
 ValueError
 TypeError
 Finite Field in z6 of size 2^6 Finite Field in z6 of size 3^6 Symplectic Group of degree 2 over Finite Field of size 3
+larger groups
+[False, False, True, False, False, False, False, True]
+[True, True, False, False, False, False, True, True]
+[51888, 12, 240, 312, 1260, 420, 60, 360]
+[True, True] [False, False] [True, True] 194472
+True True True True

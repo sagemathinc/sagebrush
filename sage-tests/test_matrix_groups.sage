@@ -181,3 +181,11 @@ show(lambda: MatrixGroup([[F(1),1,0]]), lambda: MatrixGroup([F(2)]), lambda: Mat
      lambda: MatrixGroup([[F(0),1,0,1]]), lambda: MatrixGroup([[F(1),1],[0,1]]), lambda: MatrixGroup([[]]), lambda: MatrixGroup([[GF(5)(1),1,0,1],[F(1),1,0,1]]), lambda: MatrixGroup(["1101"]),
      lambda: MatrixGroup(identity_matrix(F,2),[1,2]), lambda: MatrixGroup(identity_matrix(F9,2),identity_matrix(GF(81,"a"),2)))
 print(MatrixGroup(identity_matrix(GF(4),2),identity_matrix(GF(8),2)).base_ring(), MatrixGroup(identity_matrix(N9,2),identity_matrix(N27,2),identity_matrix(F,2)).base_ring(), Sp(2,3,True))
+
+print("larger groups")
+print([G.is_solvable() for G in (SL(2,73), SL(2,81), GL(2,3), GL(2,4), Sp(4,2), GL(8,3), Sp(6,9), GL(1,101))])
+print([G.is_perfect() for G in (SL(2,73), SL(2,81), SL(2,3), GL(2,2), GL(2,4), Sp(4,2), GL(5,2), Sp(4,3))])
+print([G.exponent() for G in (SL(2,47), SL(2,3), GL(2,9), SL(3,3), GL(3,4), GL(4,2), Sp(4,2), Sp(4,3))])
+P = [MatrixGroup(G.gens()) for G in (SL(2,4), SL(2,8), SL(2,73), GL(8,2))]
+print([G.is_simple() for G in P[:2]], [G.is_solvable() for G in P[2:]], [G.is_perfect() for G in P[2:]], P[2].exponent())
+print(SL(2,73).is_isomorphic(P[2]), identity_matrix(GF(81),2) in SL(2,GF(9)), GL(2,Zmod(3)).gen(0) in GL(2,3), GL(2,3).gen(0) in GL(2,Zmod(3)))

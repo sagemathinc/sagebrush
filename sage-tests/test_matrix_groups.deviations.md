@@ -39,7 +39,7 @@ Every line of test_matrix_groups.out is Sage 10.10's output and Sagebrush's. The
 
 ## Limits
 
-- `exponent` goes through all elements, 7 s for SL(2,43), and is refused for more than 100000. `is_solvable`, `is_perfect`, `is_isomorphic`, and `is_simple` of a `MatrixGroup`, use the action on at most 5000 rows. `MatrixGroup(SL(2,4).gens()).is_simple()` is a NotImplementedError; `SL(2,4).is_simple()` is True.
+- `is_solvable`, `is_perfect`, `is_simple` and `exponent` of GL, SL and Sp come from n and q, for every size; also of a `MatrixGroup` or subgroup that is all of GL or SL, which its order shows: 4 s for `MatrixGroup(GL(8,2).gens())`, 20 s for GL(7,3), 2 minutes for GL(8,3). For other groups they are computed, with no limit on the size: `exponent` goes through all elements, about 0.1 ms each, and the others use the permutations of the rows that the group moves. Those of a very large group can end in an error that the memory is not enough.
 - `SL(2,3) is SL(2,3)`, and the same for GL and Sp, holds for recently used groups: at least the last 2000. A group made again after more than that is equal to the first one but not identical to it.
 - Keeping every element of a group that is too large stops with a MemoryError when three quarters of the memory is in use.
 - `list(SL(2,503))`, with 127 million elements, did not end in 25 minutes. The center of `MatrixGroup(GL(2,101).gens())` runs through all 103 million elements and takes minutes; `GL(2,101).center()` is immediate.

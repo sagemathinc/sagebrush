@@ -1597,8 +1597,7 @@ class _MatrixParent:
             for g in gens:
                 w = _row_times(v, g, c.p)
                 if w not in place:
-                    if len(points) == 5000:
-                        raise NotImplementedError("the structure of a matrix group moving more than 5000 rows")
+                    _admit("The action of a matrix group", (len(points) + 1) * (300 + 16 * c.size + 80 * len(gens)))
                     points.append(w)
                     place[w] = len(points)
         return PermutationGroup([[place[_row_times(v, g, c.p)] for v in points] for g in gens])
@@ -1622,20 +1621,49 @@ class _MatrixParent:
             other = other._permutations()
         return self._permutations().is_isomorphic(other)
 
+    def _all_of(self):
+        """GL or SL of this degree and field where the group is all of it, or None."""
+        order = self.order()
+        for G in (SL(self._n, self._K), GL(self._n, self._K)):
+            if order == G.order() and (isinstance(G, GL) or all(g.matrix().det() == 1 for g in self.gens())):
+                return G
+        return None
+
     def is_solvable(self):
-        return self._permutations().is_solvable()
+        return (self._all_of() or self._permutations()).is_solvable()
 
     def is_perfect(self):
-        return self._permutations().is_perfect()
+        return (self._all_of() or self._permutations()).is_perfect()
 
     def is_simple(self):
         if self.is_abelian():
             from sage_all import is_prime
             return bool(is_prime(self.order()))
-        return self.center().order() == 1 and self._permutations().is_simple()
+        if not self.is_perfect():
+            return False
+        try:
+            return (self._all_of() or self._permutations()).is_simple()
+        except NotImplementedError:
+            # Simple means: every element but the identity generates the group with its conjugates.
+            return all(c.representative().is_one() or self._is_normal_closure(c.representative())
+                       for c in self.conjugacy_classes())
+
+    def _is_normal_closure(self, g):
+        """Whether g and its conjugates generate the group."""
+        gens, order = [g], self.order()
+        H = self.subgroup(gens)
+        for h in gens:
+            for s in self.gens():
+                if H.order() == order:
+                    return True
+                c = ~s * h * s
+                if c not in H:
+                    gens.append(c)
+                    H = self.subgroup(gens)
+        return H.order() == order
 
     def exponent(self):
-        """The least e > 0 with g^e = 1 for all g, from all elements.
+        """The least e > 0 with g^e = 1 for all g, from all elements if the group isn't all of GL or SL.
 
         EXAMPLES::
 
@@ -1643,8 +1671,9 @@ class _MatrixParent:
             (12, 24)
         """
         from sage_all import Integer
-        if self.order() > 100000:
-            raise NotImplementedError("the exponent of a matrix group with more than 100000 elements")
+        G = self._all_of()
+        if G is not None:
+            return G.exponent()
         chain = self._chain()
         e, one, p = 1, chain.c.one, chain.c.p
         for A in chain:
@@ -2235,14 +2264,48 @@ class _ClassicalGroup(_MatrixParent):
 
     an_element = _MatrixParent.one
 
+    # Which groups are solvable, perfect and simple: D. E. Taylor, The Geometry of
+    # the Classical Groups (1992).  SL(2,2), SL(2,3) and Sp(4,2) are the exceptions.
+    def is_solvable(self):
+        return self._n == 1 or self._n == 2 and self._K.order() <= 3
+
+    def is_perfect(self):
+        q = int(self._K.order())
+        if isinstance(self, GL) and q > 2:
+            return False
+        return self._n == 1 or not (self._n == 2 and q <= 3 or isinstance(self, Sp) and (self._n, q) == (4, 2))
+
     def is_simple(self):
-        # GL with a trivial center is SL over GF(2).  SL and Sp modulo their
-        # centers are simple, except for these solvable or small ones (D. E. Taylor,
-        # The Geometry of the Classical Groups, 1992).
         if self._n == 1:
             return super().is_simple()
-        small = self._K.order() == 2 and (self._n == 2 or isinstance(self, Sp) and self._n == 4)
-        return self.center().order() == 1 and not small
+        return self.is_perfect() and self.center().order() == 1
+
+    def exponent(self):
+        """The least e > 0 with g^e = 1 for all g, from n and q.
+
+        EXAMPLES::
+
+            sage: SL(2,3).exponent(), GL(2,3).exponent(), Sp(4,3).exponent()
+            (12, 24, 360)
+        """
+        from math import lcm
+        from sage_all import Integer
+        q, n, p = int(self._K.order()), self._n, int(self._K.characteristic())
+        _admit("Group exponent", n * n * q.bit_length())
+        # Elements of order prime to p lie in maximal tori: products of the groups of
+        # orders q^i - 1, for Sp also q^i + 1 (Malle and Testerman, Linear Algebraic
+        # Groups and Finite Groups of Lie Type, 2011, ch. 25).  In SL the torus of
+        # degree n has norm 1.  A unipotent block of size n has the least order p^k >= n.
+        if isinstance(self, Sp):
+            e = lcm(*[q ** (2 * i) - 1 if q % 2 == 0 else lcm(q ** i - 1, q ** i + 1) for i in range(1, n // 2 + 1)])
+        elif isinstance(self, SL):
+            e = lcm((q ** n - 1) // (q - 1), *[q ** i - 1 for i in range(1, n)])
+        else:
+            e = lcm(*[q ** i - 1 for i in range(1, n + 1)])
+        block = 1
+        while block < n:
+            block *= p
+        return Integer(e * block)
 
     def is_abelian(self):
         # GL and SL contain all transvections, Sp(n) contains SL(2): these do
