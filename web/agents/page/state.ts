@@ -68,7 +68,7 @@ export type HostAgents = {
   has(id: string): boolean;
   /** which hosts haven't said what chats they have, since the page opened: those being asked, and those that can't be
    *  reached; null: it isn't known yet whose the hosts are */
-  unheard(): { asked: string[]; away: string[] } | null;
+  unheard(): { asked: string[]; away: string[]; /** too old to let this browser in */ old: string[] } | null;
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
   /** a chat as this browser has it now, or keeps it (asks nothing of its host) */
@@ -138,7 +138,7 @@ export type HostAgents = {
   };
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; update?: string; chats: { id: string; title: string; tags?: string[]; /** when it was last written in (one not made yet: Infinity) */ updated: number; activeSince?: number; lastReply?: string; wakes?: string[]; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; /** it needs an update before this browser can use it */ old?: boolean; update?: string; chats: { id: string; title: string; tags?: string[]; /** when it was last written in (one not made yet: Infinity) */ updated: number; activeSince?: number; lastReply?: string; wakes?: string[]; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */

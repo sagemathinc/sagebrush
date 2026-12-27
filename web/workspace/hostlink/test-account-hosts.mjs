@@ -402,6 +402,19 @@ for (const own of [false, true]) {
   const sure = a.on(() => a.hosts.knownAt(b.id)); A.remove(b); const said = await a.on(() => a.hosts.removed(sure)); a.hosts.stop();
   ok(sure.join() === L[0].id && said.startsWith("met doesn't let it in any more. new may still know it from before. If it's listed under “Paired with” in that host's window, remove it there.") && /off isn't connected/.test(said) && /old needs an update/.test(said), "after a removal: a host that knew who it was doesn't let it in; one with browsers it can't tell apart may, and where to look", said);
 }
+// ---- whether there may be hosts that this browser hasn't been told of
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), told = (x) => x.on(() => x.hosts.untold);
+  await b.sync();
+  ok(told(b) === true, "no host here, and a browser that hasn't been opened since they tell each other: said");
+  await a.sync(); await b.sync();
+  ok(told(b) === false && told(a) === false, "…it was, and has none: known to be none", [told(a), told(b)]);
+  const h = machine({ name: "h" }), c = A.browser("c", { by: a }); await b.sync(); ok(told(b) === true, "…a new one of theirs may have some");
+  pair(b, h); await b.sync();
+  ok(told(b) === false, "a host here: nothing to wait for"); await c.sync();
+  A.remove(a); const d = account(), e = d.browser("e"); await e.sync();
+  ok(told(e) === false, "the person's only browser: nothing is said");
+}
 // ---- at random
 {
   let seed = Number(process.env.SEED ?? 1);

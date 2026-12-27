@@ -23,7 +23,9 @@ import editorCss from "../../mdedit/editor.css" with { type: "text" };
 
 export type ViewOptions = { memory: Memory; /** the key of the tab's storage for what's typed and not saved */ drafts: string;
   /** an agent's Markdown into an element: cleaned, no picture fetched, nothing of its own look */ markdown: (e: HTMLElement, text: string) => void;
-  /** the formulas in it (.math[data-tex]) drawn */ typeset: (e: Element) => void };
+  /** the formulas in it (.math[data-tex]) drawn */ typeset: (e: Element) => void;
+  /** what to say while the person's hosts may still have to come (page/missing.ts); "": nothing */ untold: () => string;
+  /** how a host is updated */ update: (host: string) => void };
 /** Words of the person's to keep: from a message of theirs, or none yet. */
 export type Fresh = { host: string; text: string };
 export type View = { open(where?: { host?: string; fresh?: Fresh; /** only what is for those agents */ scope?: string }): void; changed(): void; gone(): void; shown(): boolean };
@@ -411,10 +413,13 @@ export function mountMemory(o: ViewOptions): View {
   }
   /** Whether its notes are being read for the first time. */
   const reads = (h: Host) => h.on && !h.failed && h.has === undefined;
-  /** What a computer that can't show its notes says. (A close that gave no words has only a number, which says nothing.) */
-  const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on ? `${h.name} isn't connected${h.failed && !/^closed \(\d+\)$/.test(h.failed) ? ` (${h.failed})` : ""}.${h.has ? " Its notes are as they last were." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : reads(h) ? `Reading ${h.name}…` : null);
+  /** What a computer that can't show its notes says. (The page's own part of it, for every host: why it isn't open.) */
+  const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on && h.id === EVERY ? `${h.name} isn't connected${h.failed && !/^closed \(\d+\)$/.test(h.failed) ? ` (${h.failed})` : ""}.` : !h.on ? `${h.away}${h.has && h.notes.size ? " Its notes may be out of date." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : reads(h) ? `Reading ${h.name}…` : null);
   function body(): Kid[] {
-    const hosts = memory.all(), troubles = (quiet = false) => hosts.flatMap((h) => { const x = quiet && reads(h) ? null : trouble(h); return x ? [el("p", "mem-none", {}, x, h.on && h.failed && h.has !== false && button("Try again", `again ${h.id}`, () => { h.failed = undefined; void memory.load(h.id); draw(); }, "mem-again"))] : []; }), say = troubles();
+    const hosts = memory.all(), troubles = (quiet = false) => hosts.flatMap((h) => { const x = quiet && reads(h) ? null : trouble(h); return x ? [el("p", "mem-none", {}, x, h.on && h.failed && h.has !== false && button("Try again", `again ${h.id}`, () => { h.failed = undefined; void memory.load(h.id); draw(); }, "mem-again"), h.old && button("How to update", `update ${h.id}`, () => o.update(h.id), "mem-again"))] : []; }), say = troubles();
+    // (a browser's first look: some may be on hosts it hasn't been told of)
+    const untold = o.untold();
+    if (untold) say.unshift(el("p", "mem-none", {}, untold));
     const showMore = (n: number) => n > more && button(`Show more (${(n - more).toLocaleString("en")})`, "more", () => { more += SHOWN; draw(); });
     // (words begun, each with its computer; and new ones, for the computer shown)
     const begun = hosts.filter((h) => fresh(h.id)), next = only || (hosts.find((h) => h.on && h.has) ?? hosts[0])?.id || "";
@@ -449,7 +454,7 @@ export function mountMemory(o: ViewOptions): View {
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
       rest.length > 0 && el("section", "", {}, asks.length > 0 && el("h4", "", {}, "Kept"), ...rest.slice(0, more).map(({ h, n }) => row(h, n))),
       showMore(rest.length),
-      !all.length && hosts.some((h) => h.has) && el("p", "mem-none", {}, about && !query && !kind && !only ? "No notes for it yet. Its agents keep them as they work." : query || kind || only || about ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
+      !all.length && (query || kind || only || about ? hosts.some((h) => h.has) : !untold && hosts.every((h) => h.on && h.has !== undefined)) && el("p", "mem-none", {}, about && !query && !kind && !only ? "No notes for it yet. Its agents keep them as they work." : query || kind || only || about ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
       ...memory.foot(),
     ];
   }
@@ -483,7 +488,7 @@ export function mountMemory(o: ViewOptions): View {
   const win = makeWindow({
     label: "Memory",
     sig: () => { left(); return JSON.stringify([query, kind, only, about, old, opened, edits, log, said, more, freshOn, [...drafts].map(([k, d]) => [k, d.kind, d.scope, d.replaces]), [...busy], [...tags], Math.floor(Date.now() / 60_000), memory.extra().map((e) => e.textContent), upload.sig(),
-      memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.logFailed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version} ${n.shown ?? ""}`)])]); },
+      o.untold(), memory.all().map((h) => [h.id, h.name, h.on, h.away, h.has, h.failed, h.logFailed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version} ${n.shown ?? ""}`)])]); },
     title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; more = SHOWN; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : upload.on() ? ["Upload notes"] : ["Memory"]),
     body, said: () => said,
     drawn: (was) => {

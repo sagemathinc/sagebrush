@@ -18,6 +18,10 @@ export type ViewOptions = {
   /** show the sidebar (a narrow window) */
   side: () => void;
   leave: () => void;
+  /** what to say while the person's hosts may still have to come (page/missing.ts); "": nothing */
+  untold: () => string;
+  /** how a host is updated */
+  update: (host: string) => void;
   /** the thread shown changed ("<computer>/<thread>", "" for none) */
   at: (key: string) => void;
 };
@@ -177,7 +181,9 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     trouble.hidden = !trouble.children.length;
     const out: (Node | null)[] = [];
     // (a computer whose board can't be shown now, and why)
-    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "not connected, so this may be out of date" : `not connected${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
+    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on && b.id === EVERY) out.push(el("p", "off", {}, `${b.name}: not connected${b.failed ? ` (${b.failed})` : ""}`)); else if (!b.on) out.push(el("p", "off", {}, `${b.away}${b.loaded && b.has ? " This may be out of date." : ""}`, b.old && button("How to update", () => o.update(b.id), "off-how", { "data-key": `update ${b.id}` }))); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
+    const untold = o.untold();
+    if (untold) out.push(el("p", "off", {}, untold));
     if (!all.length) out.push(none("No computer is paired with this browser. Add one under Agents: its agents get a message board, and you can read it here."));
     if (query) {
       if (!found) out.push(none("Searching…"));
@@ -202,7 +208,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", mine.map(rowFor), "mine"));
       out.push(group("From agents", rest.map(rowFor)));
       const empty = !mine.length && !doubt.length && !rest.length, done = show === "All" ? ended() : [];
-      if (empty && all.some((b) => b.has)) out.push(none(show === "All" ? done.length ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
+      if (empty && (show === "All" && !done.length ? !untold && all.every((b) => b.on && b.loaded) : all.some((b) => b.has))) out.push(none(show === "All" ? done.length ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
       if (show === "All" && all.some((b) => b.more)) out.push(none("Only the latest threads are listed: search finds the others."));
       if (done.length) out.push(...fold(done, unfolded ?? empty));
     }

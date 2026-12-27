@@ -65,7 +65,7 @@ import { openBeside } from "./open-beside";
 import { mountNames } from "./host-names";
 import { forgetReads } from "./host-reads";
 import { movePane, paneShut } from "./pane-shut";
-import { hostState, stateMark } from "./host-state";
+import { hostState, needsUpdate, stateMark } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
 
@@ -1337,8 +1337,10 @@ if (uiNext()) hooks.headerRender.push((t) => drawLineOf(t.id));
 
 /** It was tried and isn't connected; not while an update restarts it, which waits for what runs. */
 const away = (l: Live) => !l.link.client && l.link.down !== undefined && !l.link.away;
-const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening ? "wait" : "off");
-const words = (l: Live) => (l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
+const stateOf = (l: Live): "on" | "wait" | "off" => (needsUpdate(l.link) ? "off" : l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening ? "wait" : "off");
+const words = (l: Live) => (needsUpdate(l.link) ? "needs an update" : l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
+/** What to say where it lists no chat: that there is none only once it has said so. */
+const noneOf = (l: Live) => l.link.no?.short ?? (l.link.client && l.listed ? undefined : l.link.away ? `${l.link.away[0].toUpperCase()}${l.link.away.slice(1)}…` : l.link.client || l.link.down === undefined ? "Connecting…" : "Offline: its chats show when it's back");
 
 /** A host's own window (host-page.ts), at `view`. */
 function panel(id: string, view?: HostView) {
@@ -1514,8 +1516,8 @@ const hostAgents: import("./state").HostAgents = {
   },
   places: () => searcher.places(toSearch),
   unheard() {
-    const l = ourHosts()?.filter((r) => !live.get(r.id)?.listed), away = (r: HostRecord) => { const k = live.get(r.id)?.link; return !!k && !k.client && !!k.down; };
-    return l ? { asked: l.filter((r) => !away(r)).map((r) => r.name).sort(), away: l.filter(away).map((r) => r.name).sort() } : null;
+    const l = ourHosts()?.filter((r) => !live.get(r.id)?.listed), away = (r: HostRecord) => { const k = live.get(r.id)?.link; return !!k && !k.client && !!k.down; }, old = (r: HostRecord) => { const k = live.get(r.id)?.link; return !!k && needsUpdate(k); };
+    return l ? { asked: l.filter((r) => !away(r)).map((r) => r.name).sort(), away: l.filter((r) => away(r) && !old(r)).map((r) => r.name).sort(), old: l.filter(old).map((r) => r.name).sort() } : null;
   },
   searched: () => searcher.closed(),
   keptHere: () => searcher.size(),
@@ -1562,7 +1564,7 @@ const hostAgents: import("./state").HostAgents = {
       const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
       const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, activeSince: c.activeSince, lastReply: c.lastReply, wakes: c.wakes, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, updated: Infinity, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
-      return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), none: l.link.no?.short, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
+      return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), none: noneOf(l), old: needsUpdate(l.link), update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
   },
   open: (id) => show(id),

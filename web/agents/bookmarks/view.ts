@@ -19,6 +19,8 @@ export type ViewOptions = {
   now: (m: Mark) => Now;
   go: (m: Mark) => void;
   projects: () => { id: string; name: string }[];
+  /** why some may not be here (page/missing.ts); none: all are */
+  missing: () => { text: string; do?: true; how?: () => void }[];
   /** what they opened; off: nothing is noted in this browser. remove: one thing, or (null) all of it, on every device */
   history: { all: () => Seen[] | null; off: () => boolean; /** why something isn't kept, in words; "": all is */ trouble: () => string; setOff: (on: boolean) => void; remove: (to: string | null) => Promise<void> };
   /** the tab shown: "" the bookmarks, "history" */
@@ -138,7 +140,8 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     const q = search.value.trim(), its = pick(all, names), other = q ? pick<Mark>(his ? marks : onceADay(seen), names).length : 0;
     for (const b of tabs) { const is = b.dataset.tab === tab; b.setAttribute("aria-selected", String(is)); b.tabIndex = is ? 0 : -1; }
     // (drawn anew only where something of it changed: a list that is read or pressed stays as it is)
-    const sig = JSON.stringify([tab, its.slice(0, most).map(({ m, n }) => [m.to, m.at, n, m.project && names.get(m.project), on.has(m.to), his ? dayName(m.at) : ago(m.at)]), its.length, q, other, his && [o.history.off(), o.history.trouble(), seen.length > 0]]);
+    const miss = o.missing().filter((x) => x.do || !all.length);
+    const sig = JSON.stringify([tab, its.slice(0, most).map(({ m, n }) => [m.to, m.at, n, m.project && names.get(m.project), on.has(m.to), his ? dayName(m.at) : ago(m.at)]), its.length, q, other, his && [o.history.off(), o.history.trouble(), seen.length > 0], miss.map((x) => x.text)]);
     if (!fresh && sig === drawn) return;
     drawn = sig;
     const at = document.activeElement as HTMLElement | null, had = at && list.contains(at) ? (["to", "mark"] as const).map((k) => [k, at.dataset[k]] as const).find(([, v]) => v) : undefined;
@@ -151,9 +154,12 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
       out.push(line(m as Seen, n));
     }
     list.replaceChildren(...out);
-    if (!its.length) list.append(el("p", "k-none", {}, narrowed ? (his ? "Nothing you opened fits that." : "No bookmark fits that.") : his ? (o.history.off() ? "Nothing is noted here." : "Nothing yet. The chats and files you open are listed here.") : "Nothing yet. Press the bookmark icon at a message or a notebook's cell, or at the top of a chat, a file or a whiteboard, and it's here."));
+    const lines = miss.map((x) => { const p = el("p", its.length ? "k-none k-miss" : "k-none", {}, x.text); if (x.how) { const b = el("button", "k-more", { type: "button" }, "How to update"); b.onclick = x.how; p.append(" ", b); } return p; });
+    if (!its.length && (narrowed || !lines.length || (his && o.history.off()))) list.append(el("p", "k-none", {}, narrowed ? (his ? "Nothing you opened fits that." : "No bookmark fits that.") : his ? (o.history.off() ? "Nothing is noted here." : "Nothing yet. The chats and files you open are listed here.") : "Nothing yet. Press the bookmark icon at a message or a notebook's cell, or at the top of a chat, a file or a whiteboard, and it's here."));
     if (its.length > most) { const b = el("button", "k-more", { type: "button" }, `Show more (${its.length - most})`); b.onclick = () => { most += SHOWN; draw(); }; list.append(b); }
     if (other) { const b = el("button", "k-more", { type: "button" }, `${other} in ${his ? "Bookmarks" : "History"}`); b.onclick = () => to(his ? "" : "history", true); list.append(b); }
+    // (what may still come, and what they can do for it)
+    if (!narrowed && !(his && o.history.off())) list.append(...lines);
     says.textContent = narrowed ? `${its.length} found` : "";
     feet(his, seen.length > 0);
     if (had) [...list.querySelectorAll<HTMLElement>(`[data-${had[0]}]`)].find((e) => e.dataset[had[0]] === had[1])?.focus({ preventScroll: true });

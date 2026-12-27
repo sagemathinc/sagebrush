@@ -38,4 +38,6 @@ body.side-hidden #marks-page .k-side { display: inline-grid; }
 #marks-page .k-gone .k-w { opacity: .6; }
 #marks-page .k-e > .mark-b { margin-top: 7px; }
 #marks-page .k-none { color: var(--muted); padding: 22px 10px; margin: 0; }
+#marks-page .k-none .k-more { padding: 0; }
+#marks-page .k-miss { padding: 12px 10px; font-size: 13.5px; }
 #marks-page .k-more { border: 0; background: none; color: var(--accent2); padding: 12px 10px; text-decoration: underline; text-underline-offset: 2px; }
