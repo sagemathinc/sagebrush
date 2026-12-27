@@ -376,7 +376,9 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   output (`0:0.1:0.5` holds exactly 0.3); its tolerance and middle element
   are Sagebrush's and need not be MATLAB's. **`linspace`** follows its
   documentation: the spacing (x2 - x1)/(n - 1), both ends included. Up to
-  4096 points each is the exact point rounded once; from there on each is within one
+  4096 points each is the exact point rounded once, computed in whole numbers; with a
+  single and a double end it is rounded once to single, and neither end before that.
+  From there on each is within one
   spacing of the doubles at the larger end, so a point near 0 between ends of
   either sign has fewer correct digits of its own. The points are symmetric for
   opposite ends and the same in reverse order for exchanged ones. With an
@@ -1187,9 +1189,17 @@ The rest:
   a complex value being an error and the messages other than the
   converged one. PlotFcns is refused;
 - lsqnonneg's likewise: a variable enters when its multiplier exceeds TolX,
-  which must be positive; a set of variables seen before is not tried again,
-  so the method ends; an iteration is an accepted outer step, and there is no
-  limit on them unless MaxIter is set. Display 'iter', which its page does not
+  which must be positive; without TolX the bound for column j is the page's
+  default with that column in place of C, times norm(d) if that is below 1, so a
+  small column beside a large one, or a small d, isn't lost. The columns and d are
+  scaled by powers of two. Where rounding could change a decision, the same method
+  runs in exact fractions, up to 400000 multiplications. A message with "up to
+  rounding" says that a better fit exists only within what rounding of the data can do,
+  that it can't be held in doubles, or that the problem is too large for the exact
+  way; exitflag 0 also means that the solution is too large to be given
+  accurately, or that a column couldn't be used in double precision. An
+  iteration is an accepted outer step, and there is no limit on them unless
+  MaxIter is set. Display 'iter', which its page does not
   list, is refused;
 - quad's own rules (lib/_matlab_quadrature.py): the first three pieces are cut at
   the golden ratio, so that short periods do not fall in step with the points
@@ -1247,9 +1257,15 @@ The rest:
   RelativeTolerance*abs(q)) reads for each element: a large component does
   not hide a small one's error (Octave's integral too gets the small one
   right);
+- with single limits or waypoints the integrand of quad, integral, quadgk,
+  integral2 and integral3 gets double points all the same (our rule: the pages
+  don't say which class it gets), and the result is rounded to single at the end,
+  quadgk's bound with that rounding added. quadgk then has its page's
+  tolerances for single, integral its page's only ones. An end such as
+  `single(4.84)` is a little above 4.84, so 1/sqrt(4.84-x) has a small imaginary part;
 - integral's and quadgk's own rules: x = t/(1-t^2) for (-Inf, Inf); waypoints
   only add samples to those of the call without them (each is a place around
-  which the points are dense), and those outside the interval are passed over;
+  which the points are dense, alike on both sides), and those outside the interval are passed over;
   a piece whose points are closer than 100 eps is not halved, and a warning comes
   only if the total then misses the tolerance; a piece with at most 256 doubles
   inside (between a limit and a waypoint next to it, for example) is sampled at each of
@@ -1264,10 +1280,15 @@ The rest:
   integrals use the same tolerances, and their warnings are reported
   once. Waypoints, complex integrands and limits, and a Method that is
   not text are refused;
-- `normest`'s start and its count: it is the power method with the documented
-  stopping rule. The page gives neither the starting vector nor what is counted:
-  here the start is fixed, so a result repeats, and the count is that of the
-  products with S in the loop. For the page's `clement(7)` it is 8, where the
+- `normest`'s start, its stop and its count: it is the power method. The page gives
+  neither the starting vector nor what is counted. Up to a smaller size of 32 all
+  unit vectors are iterated at once by squaring S'*S, until the result is within tol
+  of the norm for any matrix, which is proven; the count is that of the squarings
+  and the last product. Above that, two fixed vectors are iterated together, a
+  fresh one is added when the estimate stands still, and the loop ends only after
+  some more such steps: no proof, and a matrix with nearly equal largest singular
+  values can end a little low; the count is that of the products with S. A result
+  repeats. The count is Sagebrush's own. For the page's `clement(7)` it is 8, where the
   page prints 11. The estimate is never above the norm but for rounding; one stopped
   early by a loose tolerance can differ from MATLAB's.
 - Data far from 1, or of very different sizes: where a square, a sum, a

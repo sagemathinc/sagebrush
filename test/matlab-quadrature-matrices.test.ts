@@ -43,8 +43,31 @@ test("integral and quadgk: exact integrals, with singular ends, infinite ranges 
     "abs(integral(@(x) (x > 0 & x < 1e-18)*1e18, -Inf, Inf, 'Waypoints', [0 1e-18]) - 1) < 1e-9",
     // (a waypoint far away, or outside the interval, hides nothing)
     "abs(integral(@(x) exp(-x.^2), -Inf, Inf, 'Waypoints', 1e3) - sqrt(pi)) < 2e-6", "abs(integral(@log, 0, 1, 'Waypoints', [-3 .5 7]) + 1) < 1e-6",
+    // (a narrow peak at a waypoint is seen on both sides, with a second waypoint beside it or alone: sqrt(pi)*erf(50000))
+    "abs(quadgk(@(x) exp(-((x-.5)/1e-5).^2)/1e-5, 0, 1, 'Waypoints', [.5 .50001]) - 1.772453850905516) < 1e-8",
+    "abs(integral(@(x) exp(-((x-.5)/1e-5).^2)/1e-5, 0, 1, 'Waypoints', [.5 .50001]) - 1.772453850905516) < 1e-8",
+    "abs(quadgk(@(x) exp(-((x-.5)/1e-5).^2)/1e-5, 0, 1, 'Waypoints', .5) - 1.772453850905516) < 1e-8",
+    "abs(integral(@(x) exp(-((x-.5)/1e-5).^2)/1e-5, 0, 1, 'Waypoints', .5) - 1.772453850905516) < 1e-8",
+    // (waypoints whose distance is past the largest double)
+    "quadgk(@(x) zeros(size(x)), -Inf, Inf, 'Waypoints', [-1e308 1e308]) == 0",
     // (values and intervals near the largest double)
     "abs(integral(@(x) 0*x + 1e-308/3, -1.5e308, 1.5e308) - 1) < 1e-12", "abs(integral(@(x) realmax*sin(x), 0, 5)/realmax - (1 - cos(5))) < 1e-6"]);
+});
+
+test("single limits: the integrand gets double points, the result is single", () => {
+  // (720 and 4.4 exactly; single(4.84) is above 4.84 by 1.53e-7, over which the integral is -7.81e-4i. Single points lost
+  // both: NaN, and 4.40196 with a warning)
+  holds(["f = @(x) x.^6.*exp(-x); g = @(x) 1./sqrt(4.84 - x); s = single(0); t = single(4.84);",
+    "lastwarn(''); a = integral(f, s, Inf); b = integral(g, s, t); [c, e] = quadgk(f, s, Inf); d = quad(g, s, t); w = lastwarn;",
+    "z = @(x) isa(x, 'double') + 0*x; k = {integral(z, s, 1), quadgk(z, 0, single(1)), quadgk(z, 0, 1, 'Waypoints', single(.5)), quad(z, s, 1), integral2(@(x, y) z(x).*z(y), s, 1, 0, 1), integral(@(x) z(x), s, 1, 'ArrayValued', true), integral(z, s, 1, 'Vectorized', false)};",
+    // (tolerances below single's rounding: of double values, reached at once; of single ones, an end with one warning)
+    "lastwarn(''); [p, r] = quadgk(@(x) sin(x), s, 1, 'AbsTol', 1e-13, 'RelTol', 0); [u, v] = quadgk(@(x) sin(x), s, 1, 'AbsTol', 0, 'RelTol', 1e-14); y = lastwarn;",
+    "[q, h] = quadgk(@(x) single(sin(x)), s, 1, 'AbsTol', 1e-13, 'RelTol', 0);"], [
+    "a == 720 && isa(a, 'single') && isempty(w)", "isa(b, 'single') && abs(b - (4.4 - 7.81e-4i)) < 1e-5", "abs(c - 720) <= e && isa(c, 'single') && isa(e, 'single') && e < .08",
+    "abs(d - 4.4) < 1e-3", "cellfun(@(v) v == 1 && isa(v, 'single'), k)", "isa(p, 'single') && abs(double(p) - (1 - cos(1))) <= r && r < 1e-7 && isempty(y) && abs(double(u) - (1 - cos(1))) <= v",
+    "abs(double(q) - (1 - cos(1))) <= h && h < 1e-5"]);
+  // (oscillating integrands: no warning, right to the tolerances and one rounding to single)
+  holds(["lastwarn(''); ok = true; for k = [1:12 20 35 60], for b = [1 5 10], v = (1 - cos(k*b))/k; q = integral(@(x) sin(k*x), single(0), single(b)); [r, e] = quadgk(@(x) sin(k*x), single(0), single(b)); ok = ok && isa(q, 'single') && abs(double(q) - v) < 1e-7 && abs(double(r) - v) <= max(1e-5, 1e-4*abs(v)); end, end; w = lastwarn;"], ["ok", "isempty(w)"]);
 });
 
 test("quadgk's warnings: an oscillating tail, a pole, NaN; its bound is not below the error of sin(x)/x", () => {
@@ -77,6 +100,9 @@ test("ode45 and ode23: exact solutions within the tolerances, requested times, e
       "abs(y - [cos(t) -sin(t)]) < 1e-6", "isequal(u, [2; 1; 0]) && all(abs(v - (4*exp(u.^2 - 4) - 1)) < 1e-2)",
       "abs(te - sqrt(20/9.8)) < 1e-9 && ie == 1 && p(end) == te && abs(ye(1)) < 1e-9", "abs(d - exp(-[0 .7 1.3 2])) < 1e-7", "abs(dp + exp(-[0 .7 1.3 2])) < 1e-4",
       "h >= 0 & abs(h - max(1 - g/2, 0).^2) < 1e-2"]);
+  // (an event in the first step from t = 0 in single)
+  for (const s of ["ode45", "ode23"])
+    holds([`o = odeset('InitialStep', 1e-7, 'Events', @(t,y) deal(t - 2e-8, 0, 1)); [t, y, te] = ${s}(@(t,y) 1, single([0 1e-6]), 0, o);`], ["numel(te) == 1 && abs(double(te) - 2e-8) < 1e-13"]);
   refuses([["ode45(@(t,y) y, [0 1], 1, odeset('RelTol', -1))", /RelTol|positive/], ["ode45(@(t,y) y, [0 0], 1)", /tspan|time/i],
     ["ode45(@(t,y) y, [0 1], 1, odeset('MinStep', 1))", /MinStep/]]);
 });
@@ -88,6 +114,9 @@ test("linspace: the exact points rounded, many points, symmetry, infinite ends",
     "abs(y - (4000*k - 1300*99999/1)./(99999*1000)) <= 3*eps(2.7)", "isequal(fliplr(y), linspace(2.7, -1.3, 1e5))", "diff(y) > 0",
     "isequal(linspace(-1, 1, 20001), -fliplr(linspace(-1, 1, 20001))) && any(linspace(-1, 1, 20001) == 0)",
     "isequaln(linspace(0, Inf, 4), [0 Inf Inf Inf]) && isequaln(linspace(Inf, -Inf, 3), [Inf NaN -Inf])", "isa(linspace(single(0), 1, 3), 'single')",
+    // (a single end and a double one: only the points are rounded, once; and exact points of ends of very different sizes)
+    "isequal(linspace(single(-1), 1 + 2^-24, 3), single([-1 2^-25 1]))", "isequal(linspace(single(0), 4e38, 5), single([0 1e38 2e38 3e38 Inf]))",
+    "getfield(linspace(1 + eps, -1e-35, 5), {2}) == 0.7500000000000001", "isequal(linspace(1 + 2^-24, single(-1), 3), single([1 2^-25 -1]))",
     "abs(linspace(1+2i, 10+10i, 8) - [1+2i 2.2857+3.1429i 3.5714+4.2857i 4.8571+5.4286i 6.1429+6.5714i 7.4286+7.7143i 8.7143+8.8571i 10+10i]) < 1e-4"]);
 });
 
@@ -98,13 +127,16 @@ test("magic, invhilb and few-point splines: the pages' squares, exact inverses",
     // (the integers of invhilb(12) are exact in double: their product with the scaled Hilbert matrix is too)
     "sum(sum(invhilb(12))) == 144", "abs(spline([0 1 3], [0 1 9], [.5 2]) - [.25 4]) < 1e-14", "abs(spline([1 3], [2 6], 2) - 4) < 1e-14",
     "abs(spline([0 1], [0 0 1 3], .5) - .125) < 1e-14"]);
-  refuses([["magic(-1)", /negative/], ["invhilb(2.5)", /integer/]]);
+  refuses([["spline(1, 2, 3)", /^spline: at least two/], ["spline([1 2], [2 Inf], 3)", /^spline: .*finite/], ["magic(-1)", /negative/], ["invhilb(2.5)", /integer/]]);
 });
 
 test("del2, corrcoef and normest: the pages' numbers and exact values", () => {
   holds(["[X, Y] = meshgrid((0:5)*.5, 0:4); A = [.5377 -1.3077 NaN; 1.8339 -.4336 3.0349; -2.2588 NaN .7254; .8622 3.5784 -.0631; .3188 2.7694 .7147];",
     "R = corrcoef(A, 'Rows', 'complete'); S = corrcoef(A, 'Rows', 'pairwise'); [T, P, L, U] = corrcoef([1 2 3 4 5 6]', [2 1 4 3 6 5]');", "k = 1:6; c = sqrt(k.*fliplr(k)); [e, n] = normest(diag(c, 1) + diag(c, -1));"], [
-    "4*del2([1 3 6 10 16 18 29]) == [1 1 1 2 -4 9 22]", "abs(del2(X.^3 + 2*Y.^3, .5, 1) - (6*X + 12*Y)/4) < 1e-12", "abs(4*del2([0 1 16], [0 1 4]) - 2) < 1e-14",
+    "4*del2([1 3 6 10 16 18 29]) == [1 1 1 2 -4 9 22]", "4*del2(2^52 + [0 0 1 3 6]) == [1 1 1 1 1]",
+    // (S'*S = [4 4 0; 4 4 0; 0 0 4], whose largest eigenvalue is 8)
+    "abs(normest([1 1 1; -1 -1 1; -1 -1 1; 1 1 1])/sqrt(8) - 1) < 1e-6", "abs(normest(sparse([1 1 1; -1 -1 1; -1 -1 1; 1 1 1]))/sqrt(8) - 1) < 1e-6",
+    "abs(normest([3 -1; -1 3; -1 3; 3 -1]) - 5.65685424949238) < 1e-13", "abs(normest(sparse([3 -1; -1 3; -1 3; 3 -1])) - 5.65685424949238) < 1e-13", "abs(del2(X.^3 + 2*Y.^3, .5, 1) - (6*X + 12*Y)/4) < 1e-12", "abs(4*del2([0 1 16], [0 1 4]) - 2) < 1e-14",
     "abs([R(1,2) R(1,3) R(2,3)] - [-.8506 .8222 -.9987]) < 1e-4", "abs([S(1,2) S(1,3) S(2,3)] - [-.3388 .4649 -.9987]) < 1e-4",
     // (29/35 from the integers; the p-value for 4 degrees of freedom is 1 - (3 r - r^3)/2)
     "abs(T(1,2) - 29/35) < 1e-15 && abs(P(1,2) - (1 - (3*29/35 - (29/35)^3)/2)) < 1e-14 && L(1,2) < T(1,2) && U(1,2) > T(1,2)",
@@ -125,5 +157,8 @@ test("lsqnonneg: the least squares over x >= 0 by its conditions", () => {
     // (the page's example: x = [0; 0.6929])
     "all(abs(x - [0; .6929]) < 1e-4) && f == 1 && abs(r - norm(C*x - d)^2) < 1e-14 && isequal(res, d - C*x) && l(1) < 0", "ok",
     "isequal(lsqnonneg(eye(3), [1; -2; 3]), [1; 0; 3])", "abs(lsqnonneg([1 1; 1 1 + 1e-9]*1e10, [1; 1])'*[1; 1] - 1e-10) < 1e-18"]);
+  // (columns that only differ far below their size, and a column near the largest double: exact solutions)
+  holds(["C = [1 -1; 0 2^-47]; [x, r, s, f] = lsqnonneg(C, [1; 10]);"], ["isequal(x, [10*2^47 + 1; 10*2^47]) && r == 0 && isequal(s, [0; 0]) && f == 1",
+    "lsqnonneg(1e308*[1; 1], [1; 1]) == 1e-308", "abs(lsqnonneg([1 0; 0 1e-20], [1; 1])'./[1 1e20] - 1) < 1e-14"]);
   refuses([["lsqnonneg(eye(2), [1; 2], optimset('TolX', 0))", /positive|TolX/]]);
 });

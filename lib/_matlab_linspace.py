@@ -25,7 +25,8 @@ def _is_single(*arrays):
 
 def _to_single(a):
     a = np.asarray(a)
-    return a.astype(np.complex64 if np.iscomplexobj(a) else np.float32)
+    with np.errstate(over="ignore"):             # Inf beyond the range of single
+        return a.astype(np.complex64 if np.iscomplexobj(a) else np.float32)
 
 
 def _floating(a, name):
@@ -90,14 +91,52 @@ def _whole_product(a, k):
     return p, t
 
 
-def _spaced(a, b, n):
-    """n >= 3 points from a to b: the quick way for many points and ends of
-    moderate size, the careful way otherwise."""
-    if n > 4096 and 1e-200 < max(abs(a), abs(b)) < 1e200:
+def _spaced(a, b, n, single=False):
+    """n >= 3 points from a to b: rounded correctly up to 4096 points, the
+    quick way beyond, the careful way there for ends of extreme size."""
+    if not math.isfinite(a) or not math.isfinite(b):
+        # the limit of (1-t)*a + t*b for 0 < t < 1 does not depend on t
+        inner = math.nan if math.isnan(a) or math.isnan(b) or a == -b \
+            else (a if math.isinf(a) else b)
+        y = np.full(n, inner)
+        y[0], y[-1] = a, b
+        return y
+    if a == b:
+        return np.full(n, a)
+    if n <= 4096:
+        return _spaced_exact(a, b, n, single)
+    y = None
+    if 1e-200 < max(abs(a), abs(b)) < 1e200:
         y = _spaced_quick(a, b, n)
-        if y is not None:
-            return y
-    return _spaced_careful(a, b, n)
+    return _spaced_careful(a, b, n) if y is None else y
+
+
+def _spaced_exact(a, b, n, single):
+    """a + k*(b-a)/N for k = 0..N, N = n-1, each rounded once.
+
+    With a = A/D and b = B/D in integers, element k is (A*N + k*(B-A))/(D*N),
+    and Python divides integers with correct rounding (ties to even).  For
+    single the doubles returned are such that rounding them to single gives
+    what one rounding of the exact value gives: near the middle between two
+    singles, an inexact y with an even last bit is moved one unit towards the
+    exact value.  Its last bit is then odd, so it is not the middle itself, and
+    it is on the same side of the middle as the exact value.
+    """
+    (A, p), (B, q) = a.as_integer_ratio(), b.as_integer_ratio()
+    D, N = max(p, q), n - 1                      # p and q are powers of 2
+    A, B = A * (D // p) * N, B * (D // q) * N
+    D *= N
+    step = (B - A) // N
+    y = np.array([v / D for v in range(A, B + (1 if step > 0 else -1), step)])
+    if single:
+        up, down = np.nextafter(y, math.inf), np.nextafter(y, -math.inf)
+        for k in np.flatnonzero(_to_single(up) != _to_single(down)).tolist():
+            r, s = y[k].item().as_integer_ratio()
+            side = (A + k * step) * s - r * D    # the sign of exact minus y
+            if side and int(math.frexp(y[k])[0] * 2.0 ** 53) % 2 == 0:
+                y[k] = up[k] if side > 0 else down[k]
+    y[0], y[-1] = a, b
+    return y
 
 
 def _spaced_quick(a, b, n):
@@ -134,29 +173,22 @@ def _spaced_quick(a, b, n):
 
 
 def _spaced_careful(a, b, n):
-    """a + k*(b-a)/N for k = 0..N, N = n-1, each rounded nearly correctly."""
+    """a + k*(b-a)/N for k = 0..N, N = n-1, each rounded nearly correctly.
+    a and b are finite and differ."""
     N = float(n - 1)
     k = np.arange(n, dtype=float)
     top = max(abs(a), abs(b))
-    if not math.isfinite(a) or not math.isfinite(b):
-        # the limit of (1-t)*a + t*b for 0 < t < 1 does not depend on t
-        inner = math.nan if math.isnan(a) or math.isnan(b) or a == -b \
-            else (a if math.isinf(a) else b)
-        y = np.full(n, inner)
-    elif top == 0:
-        y = np.zeros(n)
-    else:
-        e = math.frexp(top)[1]
-        # The numerator a*(N-k) + b*k as an unevaluated sum of two doubles.
-        product = _whole_product if n <= 2 ** 26 else _two_product
-        p, dp = product(float(_ldexp(a, -e)), N - k)
-        q, dq = product(float(_ldexp(b, -e)), k)
-        s, ds = _two_sum(p, q)
-        high, low = _two_sum(s, ds + (dp + dq))
-        y = high / N
-        back, dback = _two_product(y, N)
-        y = y + (((high - back) - dback) + low) / N
-        y = np.clip(_ldexp(y, e), min(a, b), max(a, b))
+    e = math.frexp(top)[1]
+    # The numerator a*(N-k) + b*k as an unevaluated sum of two doubles.
+    product = _whole_product if n <= 2 ** 26 else _two_product
+    p, dp = product(float(_ldexp(a, -e)), N - k)
+    q, dq = product(float(_ldexp(b, -e)), k)
+    s, ds = _two_sum(p, q)
+    high, low = _two_sum(s, ds + (dp + dq))
+    y = high / N
+    back, dback = _two_product(y, N)
+    y = y + (((high - back) - dback) + low) / N
+    y = np.clip(_ldexp(y, e), min(a, b), max(a, b))
     y[0], y[-1] = a, b
     return y
 
@@ -169,6 +201,11 @@ def linspace(x1, x2, n=100):
     n <= 0 an empty 1-by-0 array, n = NaN gives NaN.  With an infinite or NaN
     end the inner points are the limit of (1-t)*x1 + t*x2, 0 < t < 1: the
     infinity, or NaN between opposite infinities and next to a NaN.
+
+    Up to 4096 points every element is the exact value rounded once, to double,
+    or to single if an end is single (the ends themselves are used unrounded).
+    Beyond, the error is at most 1 ulp of the larger end in double, and single
+    results are those doubles rounded.
     """
     ends = []
     for x, name in ((x1, "x1"), (x2, "x2")):
@@ -198,9 +235,9 @@ def linspace(x1, x2, n=100):
         else:
             if is_complex:
                 y = np.empty(count, dtype=complex)
-                y.real = _spaced(float(a.real), float(b.real), count)
-                y.imag = _spaced(float(a.imag), float(b.imag), count)
+                y.real = _spaced(float(a.real), float(b.real), count, single)
+                y.imag = _spaced(float(a.imag), float(b.imag), count, single)
             else:
-                y = _spaced(float(a), float(b), count)
+                y = _spaced(float(a), float(b), count, single)
     y = y.reshape(1, -1)
     return _to_single(y) if single else y

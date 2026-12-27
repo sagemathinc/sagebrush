@@ -156,7 +156,7 @@ def _second_difference_wide(u, s):
     low, mid, high = (_wide_at(u, slice(i, n - 2 + i)) for i in range(3))
     if s.size == 1:
         h = _wide(s[0])
-        inner = _wide_sum(_wide_sum(low, high), _wide_times(_wide(2.0), mid), -1.0)
+        inner = _wide_sum(_wide_sum(high, mid, -1.0), _wide_sum(mid, low, -1.0), -1.0)
         inner = _wide_over(_wide_over(inner, h), h)
         left = right = _wide(1.0)
     else:
@@ -241,8 +241,10 @@ def _second_difference(u, s, near=None, across=None):
     if s.size == 1:
         h = s[0]
         if n > 2:
-            inner = u[2:] + u[:-2]
-            inner -= 2 * u[1:-1]
+            # Neighbours first: exact when they are within a factor 2 of each
+            # other (Sterbenz), so a large common offset is not rounded in.
+            steps = u[1:] - u[:-1]
+            inner = steps[1:] - steps[:-1]
             if h != 1:
                 inner = inner / h
                 inner /= h
@@ -757,6 +759,137 @@ def _rotated_diagonal(m, n, sigma, target, source):
 
 # --------------------------------------------------------------- normest
 
+def _start_weights(m):
+    """Two vectors of m fixed weights, w and v; the iteration starts from S'*w
+    and S'*v.
+
+    w(k) = exp(frac(k*sqrt(7))) and v(k) = exp(frac(k*sqrt(15))) - 17/10.  The
+    exponents are distinct algebraic numbers, so by the theorem of Lindemann and
+    Weierstrass their exponentials (and 1) satisfy no linear relation with
+    algebraic coefficients.  A matrix of integers, or of any algebraic numbers,
+    has algebraic singular vectors: none is orthogonal to w or to v, whatever
+    the pattern.  w is positive, which suits a nonnegative S; v has both signs.
+    The roots 7 and 15 were chosen by trial, over matrices of -1, 0 and 1.
+    """
+    k = np.arange(1.0, m + 1)
+    return np.exp(k * math.sqrt(7) % 1.0), np.exp(k * math.sqrt(15) % 1.0) - 1.7
+
+
+def _fresh_weights(m, j):
+    """The j-th further start, of the same kind, from another root."""
+    d = (11, 14, 2, 5, 19, 22, 3, 13)[j % 8]
+    return np.exp(np.arange(1.0, m + 1) * math.sqrt(d) % 1.0) - 1.7
+
+
+#: Up to this smaller size normest iterates all unit vectors at once.
+_ALL_STARTS = 32
+
+
+def _power_of_all(B, tol):
+    """(x, steps): a unit vector x with x'*B*x >= (1 - t)^2 * norm(B), t = max(tol, 1e-13),
+    up to rounding, for a positive semidefinite p-by-p matrix B.
+
+    The columns of B^q are the power iterates of all unit vectors; x is the
+    longest one, normalised.  Take norm(B) = 1 and let l(j) be the eigenvalues,
+    v(j) the eigenvectors.  Column i has squared length
+    sum l(j)^(2q) |v(j)(i)|^2; these add up to at least 1 over i, so the longest
+    has at least 1/p.  For it 1 - x'*B*x is at most
+    p * sum (1 - l(j)) l(j)^(2q) |v(j)(i)|^2 <= p * max (1-l) l^(2q) <= p/(2 e q).
+    This holds whatever the matrix.  Squaring doubles q in each step; it ends
+    when that bound is reached, or when squaring changes nothing any more
+    (every l^q is then 0 or 1).
+    """
+    q, steps = 1.0, 0
+    P = B / np.linalg.norm(B)
+    t = min(max(tol, 1e-13), 1.0)
+    need = len(B) / (2 * math.e * t * (2 - t))   # makes p/(2 e q) <= 1 - (1-t)^2
+    while q < need:
+        Q = P @ P
+        Q = Q / np.linalg.norm(Q)
+        q, steps = 2 * q, steps + 1
+        still = float(np.abs(Q - P).max()) < 1e-15
+        P = Q
+        if still:
+            break
+    lengths = [float(np.linalg.norm(P[:, i])) for i in range(len(P))]
+    i = lengths.index(max(lengths))
+    return P[:, i] / lengths[i], steps
+
+
+def _orthonormal_pair(x, y):
+    """The two vectors made orthonormal, x kept in direction; y becomes 0 if
+    nothing of it is left, which does no harm."""
+    x = x / np.linalg.norm(x)
+    for _ in range(2):                           # the second round removes rounding
+        size = np.linalg.norm(y)
+        if size == 0:
+            return x, y
+        y = y / size
+        y = y - x * np.vdot(x, y)
+    size = np.linalg.norm(y)
+    return x, (y / size if size > 0.5 else y * 0)
+
+
+def _longest_first(p, q):
+    """[p q] times the unitary 2-by-2 matrix that makes the first column as
+    long as possible: the eigenvectors of [p q]'*[p q] = [a b; b' d]."""
+    a, d, b = float(np.vdot(p, p).real), float(np.vdot(q, q).real), np.vdot(p, q).item()
+    half = (a - d) / 2
+    root = math.hypot(half, abs(b))
+    if root == 0:
+        return p, q
+    # From (l - d) h = b' g or (l - a) g = b h, whichever has no cancellation.
+    g, h = (half + root, b.conjugate()) if half >= 0 else (b, root - half)
+    size = math.hypot(abs(g), abs(h))
+    g, h = g / size, h / size
+    return p * g + q * h, q * g.conjugate() - p * h.conjugate()
+
+
+def _power_of_two(times, adjoint, m, row2, tol):
+    """(estimate, count) by iterating two orthonormal vectors.
+
+    One still step proves nothing: the part along the top singular vector may
+    just be too small to show.  So at a standstill a fresh start is added to
+    the second vector, and the iteration goes on for max(3, count/4) steps.  A
+    step that rises by more than tol in that time starts all this over."""
+    w, v = _start_weights(m)
+    x, z = adjoint(w), adjoint(v)
+    if not x.any():                              # only rounding could do this
+        x = adjoint((np.arange(m) == row2.argmax()).astype(float))
+    previous, count, fresh, left = -1.0, 0, 0, None
+    while True:
+        x, z = _orthonormal_pair(x, z)
+        # y is S times the best combination of x and z, y2 the rest
+        y, y2 = _longest_first(times(x), times(z))
+        count += 1
+        estimate = float(np.linalg.norm(y))
+        # In exact arithmetic the estimates never fall, so a fall is rounding.
+        still = previous >= 0 and estimate - previous <= tol * estimate
+        previous = max(previous, estimate)
+        join = still and left is None
+        if not still:
+            left = None
+        elif left is None:
+            left = max(3, count // 4)
+        else:
+            left -= 1
+            if left == 0:
+                break
+        x, z = adjoint(y), adjoint(y2)
+        if not x.any():
+            break
+        if join:
+            z = _join(z, adjoint(_fresh_weights(m, fresh)))
+            fresh += 1
+    return previous, count
+
+
+def _join(z, new):
+    """The sum of the two directions, each at length 1."""
+    a, b = np.linalg.norm(z), np.linalg.norm(new)
+    return (z / a if a else z) + (new / b if b else new)
+
+
 def normest(S, tol=1e-6):
     """(estimate, count) of the 2-norm by power iteration with S and S':
     https://www.mathworks.com/help/matlab/ref/normest.html
@@ -764,8 +897,17 @@ def normest(S, tol=1e-6):
     Each estimate is norm(S*x) for a unit x, hence at most norm(S) up to
     rounding.  The estimates never fall: with y = S*x/norm(S*x) and
     z = S'*y/norm(S'*y), norm(S*z) >= y'*S*z = norm(S'*y) >= y'*S*x = norm(S*x).
+    Two orthonormal vectors are iterated together, x being the best combination
+    of them: a single start that is nearly orthogonal to the dominant singular
+    vector would let two estimates agree at a smaller singular value.
     S is a dense matrix or a Sparse.  count is the number of products with S.
     An infinite entry gives Inf, a NaN gives NaN.
+
+    If the smaller size is at most 32, the iteration runs from all unit vectors
+    at once, and the estimate is within tol (relative) of the norm, proven in
+    _power_of_all.  For larger matrices, when the estimate stands still a new
+    independent start joins, and the iteration ends only after several more
+    still steps.  That is no proof: the estimate can then still be too low.
     """
     t = np.asarray(tol)
     if t.size != 1 or t.dtype.kind not in "biuf" or not float(t.reshape(-1)[0]) >= 0:
@@ -821,26 +963,20 @@ def normest(S, tol=1e-6):
         square = M * M if not np.iscomplexobj(M) else np.abs(M) ** 2
         row2, col2 = square.sum(axis=1), square.sum(axis=0)
 
-    # Start: S' * w with fixed, unequal, positive weights w (a Weyl sequence).
-    x = adjoint(0.5 + np.arange(1, m + 1) * ((math.sqrt(5) - 1) / 2) % 1.0)
-    if not x.any():                              # the weights cancelled exactly
-        x = adjoint((np.arange(m) == row2.argmax()).astype(float))
-    x = x / np.linalg.norm(x)
-    previous, count = -1.0, 0
-    while True:
-        y = times(x)
+    small = min(m, n)
+    if small <= _ALL_STARTS:
+        first, second = (times, adjoint) if n <= m else (adjoint, times)
+        if isinstance(S, Sparse):
+            B = np.stack([second(first((np.arange(small) == i).astype(float)))
+                          for i in range(small)], axis=1)
+        else:
+            B = MH @ M if n <= m else M @ MH
+        x, count = _power_of_all(B, tol)
+        best = float(np.linalg.norm(first(x)))
         count += 1
-        estimate = float(np.linalg.norm(y))
-        # In exact arithmetic the estimates never fall, so a fall is rounding.
-        if previous >= 0 and estimate - previous <= tol * estimate:
-            break
-        previous = estimate
-        x = adjoint(y)
-        size = np.linalg.norm(x)
-        if size == 0:
-            break
-        x = x / size
-    best = max(estimate, previous, math.sqrt(row2.max()), math.sqrt(col2.max()))
+    else:
+        best, count = _power_of_two(times, adjoint, m, row2, tol)
+    best = max(best, math.sqrt(row2.max()), math.sqrt(col2.max()))
     return give(_ldexp(best, e), count)
 
 

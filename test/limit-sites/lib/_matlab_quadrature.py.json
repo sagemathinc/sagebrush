@@ -44,6 +44,11 @@
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
  },
+ "lib/_matlab_quadrature.py :: _Integral.evaluate :: x = np.minimum(np.maximum(x, -top), top) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
+ },
  "lib/_matlab_quadrature.py :: _Integral.rough :: self.trust = np.where(self.inner, _WARY, np.minimum(np.maximum(more * more / 2, 1.0), _WARY)) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -109,7 +114,7 @@
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
  },
- "lib/_matlab_quadrature.py :: _real_mesh :: cap = _place(kind, gap / 2) #0": {
+ "lib/_matlab_quadrature.py :: _real_mesh :: cap = _place(kind, half) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"

@@ -978,6 +978,19 @@ def _limit_arg(v, solver):
     return _m._arr(v).reshape(-1)[0]
 
 
+def _double_points(*vs):
+    """limits or an array of waypoints as doubles, and whether one of them was single: the integrand gets double points
+    for single limits too (our rule: the pages don't say), so its values near an end or in a far tail keep their digits"""
+    single = any(_m.class_(_number_value(v) if np.ndim(v) == 0 else _m._box(v)) == "single" for v in vs)
+    return [v.astype(np.complex128 if np.iscomplexobj(v) else np.float64) for v in map(np.asarray, vs)], single
+
+
+def _in_single(q):
+    """a result (a number or an array) rounded to single"""
+    with np.errstate(over="ignore", under="ignore"):
+        return np.asarray(q).astype(np.complex64 if np.iscomplexobj(q) else np.float32)[()]
+
+
 def _number_value(q):
     """a result of one element"""
     return _m._box(np.array([[q]]))
@@ -997,7 +1010,7 @@ def quad_(nargout, fun, *args):
     if len(args) > 4:
         raise _err("Too many input arguments.")
     f = _m._fn_arg(fun)
-    a, b = (_limit_arg(v, "quad") for v in args[:2])
+    (a, b), single = _double_points(*(_limit_arg(v, "quad") for v in args[:2]))
     tol = None
     if len(args) > 2 and not _is_empty(args[2]):
         tol = args[2]
@@ -1015,14 +1028,15 @@ def quad_(nargout, fun, *args):
     def show(count, left, length, q):
         _m._write("%8d %16.10g %16.8e %16.10g\n" % (count, complex(left).real, complex(length).real, complex(q).real))
     trace = show if len(args) > 3 and not _is_empty(args[3]) and _m._logical_val(args[3]) else None
-    r = _quadrature("quad", quadrature.simpson, values, a, b, tol, trace)
+    r = _quadrature("quad", quadrature.simpson, values, a[()], b[()], tol, trace)
+    q = _number_value(_in_single(r.q) if single else r.q)
     if r.status == "evaluations":
         _m.warning_("quad: stopped after %d function evaluations; the result may miss the tolerance." % r.fcnt)
     elif r.status == "minstep":
         _m.warning_("quad: some subintervals are as short as the numbers there allow; the result may miss the tolerance.")
     elif r.status == "nonfinite":
         _m.warning_("quad: the integrand is Inf or NaN inside the interval.")
-    return _number_value(r.q) if nargout <= 1 else [_number_value(r.q), float(r.fcnt)][:nargout]
+    return q if nargout <= 1 else [q, float(r.fcnt)][:nargout]
 
 
 def _flag_opt(o, name, default, solver):
@@ -1089,9 +1103,6 @@ def _integrate(nargout, solver, fun, a, b, opts):
     names.update({"arrayvalued": "ArrayValued", "vectorized": "Vectorized"} if solver == "integral" else
                  {"maxintervalcount": "MaxIntervalCount"})
     o = _name_values(solver, opts, names)
-    # (quadgk's page has defaults by class, which None asks for; integral's has these two only)
-    atol = _number_opt(o, "AbsTol", 1e-10 if solver == "integral" else None, solver)
-    rtol = _number_opt(o, "RelTol", 1e-6 if solver == "integral" else None, solver)
     maxcount = _number_opt(o, "MaxIntervalCount", 650, solver)
     arrayvalued = _flag_opt(o, "ArrayValued", False, solver)
     vectorized = _flag_opt(o, "Vectorized", True, solver)
@@ -1104,6 +1115,14 @@ def _integrate(nargout, solver, fun, a, b, opts):
         ways = np.array(_m._arr(w)).reshape(-1)
         if not np.all(np.isfinite(ways)):
             raise _err("%s: Waypoints must be finite." % solver)
+    (a, b, ways), single = _double_points(a, b, ways)
+    # (quadgk's page has defaults by class, and a least RelTol of 100 eps of the result's; None: by the class of the
+    # integrand's values. integral's page has these two only)
+    by_class = solver == "quadgk"
+    atol = _number_opt(o, "AbsTol", 1e-10 if not by_class else 1e-5 if single else None, solver)
+    rtol = _number_opt(o, "RelTol", 1e-6 if not by_class else 1e-4 if single else None, solver)
+    if by_class and single and rtol > 0:
+        rtol = max(rtol, 100 * 2.0 ** -23)
 
     def one(x):
         r = _m._call(f, [_number_value(x)])
@@ -1128,19 +1147,24 @@ def _integrate(nargout, solver, fun, a, b, opts):
     def each(x):
         return np.array([one(v).reshape(-1)[0] for v in x])
     try:
-        r = _quadrature(solver, quadrature.gauss_kronrod, one if arrayvalued else many if vectorized else each, a, b, atol,
-                        rtol, ways, maxcount, arrayvalued)
+        r = _quadrature(solver, quadrature.gauss_kronrod, one if arrayvalued else many if vectorized else each, a[()], b[()],
+                        atol, rtol, ways, maxcount, arrayvalued)
     except _EmptyValue as e:
         return np.zeros(e.args[0]) if nargout <= 1 else [np.zeros(e.args[0]), 0.0]
     _quality(solver, r, maxcount, _m.warning_)
-    q = _m._box(np.array(r.q)) if arrayvalued else _number_value(r.q)
+    v = _in_single(r.q) if single else r.q
+    q = _m._box(np.array(v)) if arrayvalued else _number_value(v)
     if nargout <= 1:
         return q
     e = r.errbnd
-    if r.q.dtype in (np.float32, np.complex64) and np.isfinite(r.q):
+    if v.dtype in (np.float32, np.complex64):
         # (the sum is made in double: a single result is off by its own rounding too, our rule)
-        z = complex(r.q)
-        e = np.float32(e + _math.hypot(*(_math.ldexp(1.0, max(_math.frexp(v)[1], -125) - 25) for v in (z.real, z.imag) if v)))
+        z = complex(v)
+        if np.isfinite(v):
+            e = e + _math.hypot(*(_math.ldexp(1.0, max(_math.frexp(t)[1], -125) - 25) for t in (z.real, z.imag) if t))
+        elif np.isfinite(r.q):
+            e = _math.inf
+        e = np.float32(e)
     return [q, _number_value(e)][:nargout]
 
 

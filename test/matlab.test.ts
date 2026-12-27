@@ -514,14 +514,14 @@ test("normest, the power method for the 2-norm with MATLAB's documented stopping
   const { tmpdir } = require("node:os");
   const dir = mkdtempSync(join(tmpdir(), "normest-"));
   writeFileSync(join(dir, "t.m"), [
-    "[n, c] = normest(diag([10 1]), 1); fprintf('%.15g %d\\n', n, c);",
+    "[n, c] = normest(diag([10 1]), 1); fprintf('%.15g %d\\n', n, c >= 1);",
     "d = sqrt((1:6).*(6:-1:1)); S = diag(d,1) + diag(d,-1); fprintf('%.4f\\n', normest(S));",
     "fprintf('%.4f\\n', normest(sparse(1:5,1:5,1:5))); rng default; S = rand(1000); fprintf('%.4f\\n', normest(S, 1e-4));",
     "fprintf('%.6f %.4f %.4f\\n', normest([1 2i; 3 4]), normest(sparse([1 -1; 1 -1])), normest(zeros(3)));",
   ].join("\n") + "\n");
   const out = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", join(dir, "t.m")], { encoding: "utf8", timeout: 120000 });
-  // (the start and the count are Sagebrush's own; the norm is 10)
-  assert.deepEqual(out.trim().split("\n"), ["10 2", "6.0000", "5.0000", "500.4856", "5.305935 2.0000 0.0000"]);
+  // (the start and the count are Sagebrush's own, and no number of it is asked for; the norm is 10)
+  assert.deepEqual(out.trim().split("\n"), ["10 1", "6.0000", "5.0000", "500.4856", "5.305935 2.0000 0.0000"]);
 });
 
 test("histcounts, histogram and discretize take only edges that are fully determined; automatic edges are refused", () => {

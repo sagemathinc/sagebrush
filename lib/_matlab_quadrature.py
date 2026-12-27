@@ -38,6 +38,7 @@ _MIN_INTERVALS = 10     # [S] section 5: at least 10 subintervals, 150 samples
 _CLOSE = 100            # [S] section 6: arguments closer than 100 eps, relatively
 _EPS, _EPS1 = 2.0 ** -52, 2.0 ** -23        # double, single
 _INF = float('inf')
+_LARGEST, _LARGEST1 = (2 - _EPS) * 2.0 ** 1023, (2 - _EPS1) * 2.0 ** 127
 
 # q: scalar, or array of f's shape with arrayvalued; errbnd: sum of the
 # subintervals' |K15 - G7|; status: 'converged', 'intervals', 'minstep',
@@ -120,6 +121,11 @@ _THIN = 1e-300          # lengths below this are themselves rounded (denormal)
 _WARY = 32.0            # weight of what an unresolved end may hide
 
 
+def _top(single):
+    """The class's largest number, and from where on a mesh must heed it."""
+    return (_LARGEST1, 1e30) if single else (_LARGEST, _BIG)
+
+
 def _gap_up(x, single):
     """The distance from x to the next larger number of the class."""
     m, e = math.frexp(abs(x))
@@ -134,7 +140,8 @@ def _between(p, q, single):
     """The class's numbers strictly between p < q, or None if more than _FEW."""
     if q - p > (_FEW + 2) * _gap_up(max(abs(p), abs(q)), single):
         return None
-    x = float(np.float32(p)) if single else p
+    # A limit below the least single would become -Inf, and stay there.
+    x = max(float(np.float32(p)), -_LARGEST1) if single else p
     out = []
     while x < q:
         if x > p:
@@ -187,7 +194,8 @@ def _maps(cells, kind, mult=1.0):
     keeps its relative accuracy.  _SQUARE, half-infinite: [S] section 4.2's
     x = c + u^2 with u = t/(1-t).  _POLE, whole line: x = c + t/(1-t^2) (own
     derivation: odd, smooth, increasing, with the simple pole of u at the
-    infinite end).
+    infinite end).  The first factor of dx is at most the distance from c, the
+    second of the size of 1, so that neither overflows before x does.
     """
     half = cells[:, 1:2]
     if cells.dtype.kind == 'c':
@@ -203,9 +211,9 @@ def _maps(cells, kind, mult=1.0):
     t, r = far + turn, (1.0 - far) - turn
     if kind == _SQUARE:
         u = t / r
-        return cells[:, 3:4] + cells[:, 4:5] * (u * u), 2.0 * u / r, half / r
+        return cells[:, 3:4] + cells[:, 4:5] * (u * u), u / r, 2.0 * half / r
     den = r * (1.0 + t)
-    return cells[:, 3:4] + cells[:, 4:5] * (t / den), (1.0 + t * t) / den, half / den
+    return cells[:, 3:4] + cells[:, 4:5] * (t / den), 0.5 * (1.0 + t * t) / den, 2.0 * half / den
 
 
 def _piece(p, q, mult, more=0.0):
@@ -227,7 +235,7 @@ def _place(kind, d):
         return u / (1 + u), 1 / (1 + u)
     q = math.hypot(1.0, 2 * d)
     if q == np.inf:
-        return 1.0, 0.0
+        return 1.0, 0.5 / d                      # d (1-t^2) = t, t -> 1
     return 2 * d / (1 + q), (1 + 1 / (q + 2 * d)) / (1 + q)
 
 
@@ -251,6 +259,22 @@ def _graded(short, limit):
     return out
 
 
+def _half(p, q):
+    """Half the distance from p to q, also if the distance overflows."""
+    return (q - p) / 2 if q - p < _INF else q / 2 - p / 2
+
+
+def _mirrored(short, w, single):
+    """Whether a waypoint's longer side is to begin with a piece as long as its
+    shorter side, short (own rule).
+
+    The samples next to the waypoint w then lie alike on both sides, and what is
+    seen of a peak at w on one side is seen on the other.  Not if short holds a few
+    numbers only: _graded's first piece already reaches the numbers next to w.
+    """
+    return short > 2 * _FEW * _gap_up(w, single)
+
+
 def _place_back(kind, t):
     return (t / (1 - t)) ** 2 if kind == _SQUARE else t / (1 - t * t)
 
@@ -260,9 +284,10 @@ def _real_mesh(a, b, way, mult, tiny=None, single=False):
 
     Own rule, so that a waypoint can only add samples: at every place the
     samples are at least as dense as without waypoints.
-    Finite: the cells without waypoints stay.  A cell with waypoints inside is
-    cut there, and each piece gets the cubic map of its own in two halves, so
-    that the samples crowd at the waypoints too.
+    Finite: the cells without waypoints stay.  A cell with waypoints inside or at
+    an edge is cut there, and each piece gets the cubic map of its own in two
+    halves, so that the samples crowd at the waypoints too, on both sides.  A
+    piece next to a much shorter one is graded (_graded), also across an edge.
     Infinite: one map per piece would crowd all samples around the waypoint,
     at a scale of 1, and jump over what lies around 0 or the finite end.  So
     the centre of the map without waypoints stays a centre, each waypoint is one
@@ -274,7 +299,7 @@ def _real_mesh(a, b, way, mult, tiny=None, single=False):
     in one peak at that distance.  That cell is therefore cut at the distance
     of the farthest centre, or at its end if it has one, and at each 100th part.
     tiny: a list that gets the pieces with few numbers inside, instead of cells:
-    (left, right, correction of the length, numbers inside).
+    (left, right, correction of the length, numbers inside); see _Integral.direct.
     """
     rows = []
 
@@ -293,27 +318,37 @@ def _real_mesh(a, b, way, mult, tiny=None, single=False):
         left, right = _piece(a, b, mult)
         v = [k / n for k in range(n + 1)]
         far = [left[1] * (s * s * (3 - s) / 4) * mult for s in v]
-        cells = ([(k, a + far[k], a + far[k + 1], v[k], v[k + 1], left) for k in range(n)]
-                 + [(k, b - far[k + 1], b - far[k], v[k], v[k + 1], right) for k in range(n)])
-        for k, x0, x1, v0, v1, numbers in cells:
-            inside = [w for w in way if x0 < w < x1]
-            if not inside:
-                add(v0, v1, numbers)
+        edges = [a + d for d in far] + [b - d for d in far[-2::-1]]
+        for k in range(1, 2 * n) if way else ():
+            # An edge that is a waypoint but for its rounding becomes the waypoint.
+            w = min(way, key=lambda w: abs(w - edges[k]))
+            if abs(w - edges[k]) <= 2 * _gap_up(w, single) and edges[k - 1] < w < edges[k + 1]:
+                edges[k] = w
+        points = sorted({*edges, *way})
+        size = [q / mult - p / mult for p, q in zip(points, points[1:])]
+        cuts = set(points)
+        for i, p in enumerate(points[1:-1] if way else ()):
+            for short, long, side, end in ((size[i], size[i + 1], mult, points[i + 2]),
+                                           (size[i + 1], size[i], -mult, points[i])):
+                steps = _graded(short, long / 2)
+                # Beyond the middle a cut could cross that of a waypoint at the end.
+                if p in way and _mirrored(short * mult, p, single) and short < (
+                        long / 2 if end in way else long / 1.01):
+                    steps.append(short)
+                cuts.update(p + side * g for g in steps)
+        cuts = sorted(cuts)
+        for k in (*range(n), *range(2 * n - 1, n - 1, -1)):
+            x0, x1 = edges[k], edges[k + 1]
+            j, numbers = (k, left) if k < n else (2 * n - 1 - k, right)
+            points = [x for x in cuts if x0 <= x <= x1]
+            if len(points) < 2 or len(points) == 2 and x0 not in way and x1 not in way:
+                add(v[j], v[j + 1], numbers)
                 continue
-            points = [x0, *inside, x1]
-            size = [q / mult - p / mult for p, q in zip(points, points[1:])]
-            cuts = set(points)
-            for i, (p, q) in enumerate(zip(points, points[1:])):
-                if i > 0:
-                    cuts.update(p + g * mult for g in _graded(size[i - 1], size[i] / 2))
-                if i + 1 < len(size):
-                    cuts.update(q - g * mult for g in _graded(size[i + 1], size[i] / 2))
-            points = sorted(cuts)
             # The neighbours end at the exact edges, x0 and x1 are rounded.  In
             # an interval of a few numbers that would be a gap; so the first
             # and the last piece take the difference into their lengths.
-            origin = a if numbers is left else b
-            true0, true1 = ((far[k], far[k + 1]) if numbers is left else (-far[k + 1], -far[k]))
+            origin = a if k < n else b
+            true0, true1 = (far[j], far[j + 1]) if k < n else (-far[j + 1], -far[j])
             first = (x0 / mult - origin / mult) - true0 / mult
             last = true1 / mult - (x1 / mult - origin / mult)
             for i, (p, q) in enumerate(zip(points, points[1:])):
@@ -322,35 +357,58 @@ def _real_mesh(a, b, way, mult, tiny=None, single=False):
                     continue
                 for ends in _piece(p, q, mult, more):
                     add(0.0, 1.0, ends)
-        # A waypoint may fall on a cell's edge: then nothing is to be cut.
         return _CUBIC, rows
     whole = a == -_INF and b == _INF
     kind = _POLE if whole else _SQUARE
     if not whole:
         n = _MIN_INTERVALS
-    centres = sorted({0.0 if whole else a if a > -_INF else b, *way})
+    centres = {0.0 if whole else a if a > -_INF else b, *way}
+    # Own rule: with a centre near the largest number the cells end there, as no
+    # sample can lie beyond; tiny gets the point, for the doubt that leaves.
+    top, big = _top(single)
+    big = max(map(abs, centres)) > big
+    if big:
+        if a < 0.0 < b:
+            centres.add(0.0)                     # no distance then overflows
+        if tiny is not None:
+            tiny += [(e, e, _INF, []) for e, end in ((-top, a), (top, b)) if abs(end) == _INF]
+    centres = sorted(centres)
     first, last = _place_back(kind, 1 / n), _place_back(kind, 1 - 1 / n)
     for i, c in enumerate(centres):
-        before = c - centres[i - 1] if i else (_INF if a == -_INF else None)
+        before = _half(centres[i - 1], c) if i else (_INF if a == -_INF else None)
         skip = 0.0                               # the side whose piece is tiny
         if i and shut:
             skip = -1.0
         shut = i + 1 < len(centres) and few(c, centres[i + 1])
-        after = (centres[i + 1] - c if i + 1 < len(centres)
+        after = (_half(c, centres[i + 1]) if i + 1 < len(centres)
                  else (_INF if b == _INF else None))
-        for side, gap, other in ((-1.0, before, after), (1.0, after, before)):
-            if gap is None or side == skip or (shut and side > 0):
+        for side, half, other in ((-1.0, before, after), (1.0, after, before)):
+            if half is None or side == skip or (shut and side > 0):
                 continue
-            cap = _place(kind, gap / 2)
+            if big and half == _INF:
+                half = top - side * c
+                if half <= 0.0 or few(*sorted((c, side * top))):
+                    continue
+            cap = _place(kind, half)
             marks = [(k / n, (n - k) / n) for k in range(n)]
             if other is not None:
-                marks += [_place(kind, d) for d in _graded(other, first)]
+                near = _graded(2 * other, first)
+                if other < half / 2 and _mirrored(2 * other, c, single):
+                    near += [other, 2 * other]   # and as far as the neighbour
+                if kind == _POLE and 20 * other < first:
+                    near.append(20 * other)      # here the nodes don't crowd: 10, not 100
+                if kind == _POLE and c in way and min(other, half) * 2 * _GRADE >= first and (
+                        first / _GRADE > 5e7 * (_EPS1 if single else _EPS) * abs(c)):
+                    # Own rule: this map does not crowd at its centre, as the
+                    # others do; one cell a hundredth as long does it here.
+                    near.append(first / _GRADE)
+                marks += [_place(kind, d) for d in near]
             if len(centres) > 1:
-                d = max(c - centres[0], centres[-1] - c) if gap == _INF else gap / 2
+                d = max(c - centres[0], centres[-1] - c) if half == _INF else half
                 # Next to a neighbour so close that nodes soon differ by a few
                 # numbers only, cells cannot be halved later; there they are
                 # made fine enough at once for dx, which f multiplies.
-                grade = 2.0 if gap / 2 < 1e-8 * abs(c) else _GRADE
+                grade = 2.0 if half < 1e-8 * abs(c) else _GRADE
                 while d > last:
                     marks.append(_place(kind, d))
                     d /= grade
@@ -402,14 +460,16 @@ _meshes = {}            # meshes with waypoints, by limits and waypoints
 def _mesh(a, b, way, mult, single=False):
     """The first cells, and the pieces with few numbers inside."""
     if not way:
-        return _with_shares(_real_mesh(a, b, way, mult)[1]), []
+        tiny = []
+        rows = _real_mesh(a, b, way, mult, tiny, single)[1]
+        return _with_shares(rows) if rows else None, tiny
     key = (a, b, single, *way)
     if key not in _meshes:
         if len(_meshes) >= 32:
             _meshes.clear()
         tiny = []
         rows = _real_mesh(a, b, way, mult, tiny, single)[1]
-        _meshes[key] = _with_shares(rows), tiny
+        _meshes[key] = _with_shares(rows) if rows else None, tiny
     return _meshes[key]
 
 
@@ -481,7 +541,8 @@ def gauss_kronrod(f, a, b, abstol=None, reltol=None, waypoints=(),
         # [Q]: points for the initial mesh.  The limits alone fix the value on
         # the real line, so the order means nothing, and a point outside the
         # interval has no place in its mesh and is passed over.
-        way = sorted({w for w in way if a < w < b})
+        way = sorted({w for w in way if a < w < b
+                      and not (single and abs(w) > _LARGEST1)})      # Inf in single
     if a > -_INF and b < _INF:
         ends = max(abs(a), abs(b))
         shortest = b - a
@@ -545,6 +606,8 @@ class _Integral:
     def reach(self, ends):
         self.ends, self.shortest = ends, 1.0
         self.scaled = ends > 1e100
+        if ends > _BIG:
+            self.lengths = 64                    # room for sums of lengths
         self.many = self.many or self.scaled
         self.tight = ends > (0.1 if self.single else 1e8)
 
@@ -656,6 +719,11 @@ class _Integral:
 
     def evaluate(self, cells):
         x, j1, j2 = _maps(cells, self.kind, self.mult)
+        if self.kind != _CUBIC and self.ends > _top(self.cast)[1]:
+            # The outermost node may be rounded beyond the largest number.
+            top = _top(self.cast)[0]
+            x = np.minimum(np.maximum(x, -top), top)
+            j1 = np.minimum(j1, _LARGEST)
         if self.cast:
             x = x.astype(np.complex64 if x.dtype.kind == 'c' else np.float32)
         if x.dtype.kind != 'c':
@@ -677,7 +745,7 @@ class _Integral:
         if self.may_be_close(self.width):
             # How far rounding moves a node, beside its distance from the
             # piece's end, where f may be singular (used in rough).
-            away = np.abs(x - cells[:, 3:4])
+            away = np.minimum(np.abs(x - cells[:, 3:4]), _LARGEST)
             unit = np.maximum((_EPS1 if self.cast else _EPS) * 2.0 ** np.floor(np.log2(np.abs(x))), 2.0 ** (-149 if self.cast else -1074))
             self.moved = np.where(away > unit, unit / away, 1.0)
             step = np.minimum(np.abs(x[:, 1:] - x[:, :-1]), away[:, :-1])
@@ -778,6 +846,9 @@ class _Integral:
         from it, or _WARY times the largest value if f is infinite at an end.
         more is None: a piece that has cells, but whose length is of denormal size,
         so that dx is rounded to multiples of 2^-1074: only the doubt from that.
+        more is Inf: p = q is the largest number, where an infinite range was cut
+        off.  Beyond it a function that falls like x^-2 has the integral q f(q);
+        doubt: twice that, no value.
         Leaves (sum, doubt, exponent) per piece in extra; returns False if f is
         not finite inside.
         """
@@ -791,6 +862,10 @@ class _Integral:
         for (p, q, more, inside), part in zip(tiny, points):
             v = values[at:at + len(part)]
             at += len(part)
+            if more == _INF:
+                fine = fine and bool(np.isfinite(v).all())
+                self.extra.append((0.0 * v[0], np.abs(v).max(0), _exponent(p) + 1))
+                continue
             if more is None:
                 fine = fine and bool(np.isfinite(v).all())
                 self.extra.append((0.0 * v[0], 64 * np.abs(v).max(0), -1074))

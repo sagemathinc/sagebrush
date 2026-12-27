@@ -229,8 +229,8 @@ def _uncancelled(e, d, g):
 
 def _spacing(t, single):
     """The distance from |t| to the next number of the class."""
-    if single:
-        return 2.0 ** (max(math.frexp(t)[1], -125) - 24)
+    if single:                                   # frexp(0) has the exponent 0
+        return 2.0 ** (max(math.frexp(t)[1], -125) - 24) if t else 2.0 ** -149
     return math.ulp(t)
 
 

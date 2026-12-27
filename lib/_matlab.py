@@ -6819,7 +6819,8 @@ def linspace_(a, b, n=100.0):
     x1, x2 = _farr(a).reshape(-1)[0], _farr(b).reshape(-1)[0]
     cplx = isinstance(x1, complex) or isinstance(x2, complex)
     if single:
-        x1, x2 = (np.complex64(x) if isinstance(x, complex) else np.float32(x) for x in (x1, x2))
+        # (each end in its own class: a double beside a single isn't rounded, the points are)
+        x1, x2 = ((np.complex64(x) if isinstance(x, complex) else np.float32(x)) if class_(v) == "single" else x for x, v in ((x1, a), (x2, b)))
     # (admitted first: the steps, the points and the class's copy; where the points are taken as exact sums, near the ends
     # of the double range, also the products' and sums' parts)
     tops = [max(abs(float(u)), abs(float(v))) for u, v in ((x1.real, x2.real), (x1.imag, x2.imag)) if u or v]
@@ -14223,7 +14224,12 @@ def _spline_slopes(x, y, dense=None):
     n = len(x)
     if n < 4:
         import _matlab_matrices
-        return _matlab_matrices.few_slopes(x, y)
+        if n < 2:
+            raise _err("spline: at least two sample points are required.")
+        try:
+            return _matlab_matrices.few_slopes(x, y)
+        except _matlab_matrices.MatrixFunctionError as e:
+            raise type(e)(str(e).replace("spline_few", "spline"))
     h = [x[k + 1] - x[k] for k in range(n - 1)]
     delta = [(y[k + 1] - y[k]) / h[k] for k in range(n - 1)]
     if not isinstance(delta[0], np.ndarray) and delta.count(delta[0]) == n - 1:
