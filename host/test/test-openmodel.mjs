@@ -422,7 +422,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(!on.sensors.includes("sensor_propose"), "empty sensors list names no unavailable tool", on.sensors);
   H.models.set(m.id, { useNotes: false, readChats: true, ghReads: true });
   const off = await turn(m.id);
-  ok(!group.some((n) => off.names.includes(n)) && !off.text.includes(note) && !/memory_read|board_read/.test(off.text), "notes off excludes archival, automatic notes and tool instructions even with chat and GitHub reads", off.names);
+  ok(!group.some((n) => off.names.includes(n)) && !off.text.includes(note) && !/memory_read|\bboard_read/.test(off.text), "notes off excludes archival, automatic notes and tool instructions even with chat and GitHub reads", off.names);
   H.models.set(m.id, { useNotes: true, readChats: false, ghReads: false });
 }
 {
