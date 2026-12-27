@@ -306,7 +306,8 @@ def polynomial_pair(a, b, op):
             return b._pair(a)[::-1]
         if poly and P.variable_name() != Q.variable_name():
             raise TypeError
-        if isinstance(a, PolynomialInexact) and isinstance(b, (Polynomial, PolynomialInexact, int, model._Fraction, float, complex)):
+        if isinstance(a, PolynomialInexact) and (isinstance(b, (Polynomial, PolynomialInexact, int, model._Fraction, float, complex))
+                                                 or type(b).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "ComplexDoubleElement")):
             pair = a._operands(b, False)
             if pair is not None:
                 return pair

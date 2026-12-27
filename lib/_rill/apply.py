@@ -4,7 +4,7 @@ import math
 
 from . import mem
 from .args import Closure, match
-from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
+from .eval import Callback, NotSupported, RError, _Element, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, lgl, sym
 
@@ -54,6 +54,8 @@ def _flag(args, name, default, call):
 
 
 def _invoke(target, args, extra=(), shown=None):
+    if shown is FUN_CALL and not isinstance(args[0][1], _Promise) and args[0][1] is not MISSING:
+        args = [(None, _Element(args[0][1]))]
     return Callback.call(target, [*args, *extra], shown)
 
 

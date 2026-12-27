@@ -1149,6 +1149,9 @@ class PolynomialInexact:
         if len(self._c) <= 1:
             return PolynomialInexact(R, [self._c[0] ** n] if self._c else [])
         _admit((len(self._c) - 1) * n + 1, "A power of degree %d of a polynomial" % ((len(self._c) - 1) * n))
+        if self._c[-1] == 1 and not any(self._c[:-1]) and not any(map(_negative_zero, self._c)):
+            # (t^d: no rounding, no zero with a sign, and no product of long lists of zeros)
+            return PolynomialInexact(R, [R._base(0)] * ((len(self._c) - 1) * n) + [R._base(1)])
         r, b = None, self
         while n:
             if n & 1:
@@ -1372,7 +1375,9 @@ class PolynomialInexact:
             # including exact zeroes, after rounding, not before solving.
             import numpy as np
             counts = {}
-            for z in np.roots([complex(c) for c in reversed(self._c)]).tolist():
+            # (Sagebrush's np.roots refines the roots; another NumPy's, under CPython, gives the eigenvalues itself)
+            companion = getattr(np, "_companion_roots", np.roots)
+            for z in companion([complex(c) for c in reversed(self._c)]).tolist():
                 z = complex(z)
                 counts[z] = counts.get(z, 0) + 1
             order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))
@@ -1559,6 +1564,12 @@ def _sub(a, b):
     return PolynomialInexact(a._ring, c)
 
 
+def _negative_zero(c):
+    """Whether c, a real or complex number, has -0.0 as its real or imaginary part."""
+    import math
+    return any(not x and math.copysign(1.0, float(x)) < 0 for x in (c.real(), c.imag()))
+
+
 def _mul(a, b):
     """The product, as Sage's: coefficient k is the sum over i ascending of a_i b_(k-i),
     from its first term."""
@@ -1702,6 +1713,9 @@ def lift(p, other):
         P = t.parent(other)
         if not _known(type(P), _LIFT_FIELDS):
             return None
+        if _rounding(P) != "RNDN":
+            # (a field that rounds up, down or to zero rounds the coefficients so too)
+            return PolynomialRing_inexact(P, p.variable_name())(p)
         s = _info(P)
     else:
         return None

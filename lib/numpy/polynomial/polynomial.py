@@ -281,12 +281,11 @@ def polyroots(c):
     if len(c) == 2:
         return np.array([-c[0] / c[1]])
 
-    m = polycompanion(c)
-    r = np.linalg.eigvals(m)
+    r = np._poly_roots(c[::-1], lambda: np.linalg.eigvals(polycompanion(c)))
     r.sort()
 
     # backwards compat: return real values if possible
-    r = np._to_real_if_imag_zero(r, m)
+    r = np._to_real_if_imag_zero(r, c)
     return r
 
 
