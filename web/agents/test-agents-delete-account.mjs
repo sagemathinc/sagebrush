@@ -5,7 +5,10 @@
 //   - it says what goes, what stays and that it can't be undone, and its button works only once the phrase is typed;
 //   - a sign-in that isn't recent: nothing is deleted, a link confirms it in a new tab, and the same dialog goes on;
 //   - deleted: this browser forgets its hosts and keys, and the page loads again signed out once the person has read it;
-//   - refused, another account signed in, signed out, no answer: said as it is, and nothing of this browser's goes;
+//   - refused, another account signed in, signed out, no answer, or one that isn't the site's own: said as it is, and
+//     nothing of this browser's goes;
+//   - notes or board posts that are in this browser only, or a browser that can't tell: asked first, and no means that
+//     neither the site nor this browser deletes anything;
 //   - Cancel, Escape, or a page whose edits aren't saved: the site isn't asked.
 //   CHROME=google-chrome bun web/agents/test-agents-delete-account.mjs        (SHOTS=dir: also the dialog as PNGs)
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +17,8 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
 import * as W from "./page/delete-account.ts";
+import { DELETE_MAYBE_ONLY_HERE_QUESTION, DELETE_ONLY_HERE_QUESTION } from "../workspace/account.ts";
+import { GLOBAL_DB } from "../workspace/hostlink/sign-out.ts";
 
 const { ok, done } = check("agents-delete-account"), here = import.meta.dirname, J = JSON.stringify;
 const dir = mkdtempSync(join(tmpdir(), "sb-delete-")), entry = join(dir, "entry.ts");
@@ -30,7 +35,7 @@ window.dlg = () => document.querySelector("dialog.sbacct-dlg[open]");
 window.button = (t) => [...document.querySelectorAll("button")].find((b) => b.textContent === t && b.getClientRects().length);
 window.ready = true;</script></body></html>`;
 
-let me = "acct-1", offered = true, answer = null, asked = [], drop = false;
+let me = "acct-1", offered = true, answer = null, asked = [], drop = false, page = null;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const u = new URL(r.url);
   if (u.pathname === "/e.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
@@ -38,7 +43,8 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   if (u.pathname === W.DELETE_URL) {
     asked.push({ method: r.method, body: await r.json() });
     if (drop) return new Response("<h1>gateway</h1>", { status: 502 });
-    const [status, body] = answer ?? [200, { ok: true }];
+    if (page) return page();
+    const [status, body] = answer ?? [200, { ok: true, request_id: "r-1" }];
     if (status === 200) me = null;
     return Response.json(body, { status });
   }
@@ -48,7 +54,7 @@ const site = `http://127.0.0.1:${server.port}`, ITEM = "Delete account…";
 const B = await browser();
 try {
   const P = await B.tab();
-  const open = async (q = "") => { me = "acct-1"; asked = []; answer = null; drop = false; await P.send("Page.navigate", { url: `${site}/agents/${q}` }); await P.until(`window.ready === true && location.search === ${J(q)}`, 10000); };
+  const open = async (q = "") => { me = "acct-1"; asked = []; answer = null; drop = false; page = null; await P.send("Page.navigate", { url: `${site}/agents/${q}` }); await P.until(`window.ready === true && location.search === ${J(q)}`, 10000); };
   const menu = async () => { await P.ev(`(document.querySelector(".sbacct-btn").click(), true)`); return P.ev(`[...document.querySelectorAll(".sbacct-menu button")].map((b) => b.textContent)`); };
   const dialog = async () => { await menu(); await P.ev(`(button(${J(ITEM)}).click(), true)`); await P.until(`!!dlg()`); };
   const look = () => P.ev(`dlg() && ({ text: dlg().innerText, off: !!button(${J(W.TITLE)})?.disabled, focus: document.activeElement?.tagName + " " + (document.activeElement?.textContent ?? ""), link: [...dlg().querySelectorAll("a")].filter((a) => a.getClientRects().length).map((a) => a.getAttribute("href") + " " + a.target), fits: dlg().getBoundingClientRect().bottom <= innerHeight && dlg().getBoundingClientRect().top >= 0 })`);
@@ -58,6 +64,11 @@ try {
   // (this browser paired with a host: its record, the device key's database and the site keys')
   const pair = () => P.ev(`(async () => { localStorage.setItem("sb-hosts-v1", '[{"id":"h"}]'); for (const n of ["sagebrush-host-device-v1", "sagebrush-site-key-v1"]) await new Promise((r) => { const q = indexedDB.open(n); q.onsuccess = () => { q.result.close(); r(); }; }); return true; })()`);
   const paired = () => P.ev(`(async () => { const n = (await indexedDB.databases()).map((d) => d.name); return [localStorage.getItem("sb-hosts-v1") !== null, n.includes("sagebrush-host-device-v1"), n.includes("sagebrush-site-key-v1")]; })()`);
+  // (a note or a post in this browser's copy of what all agents share, web/agents/global/copy.ts: on a host already or not)
+  const note = (there) => P.ev(`(async () => { const db = await new Promise((y, n) => { const q = indexedDB.open(${J(GLOBAL_DB)}); q.onupgradeneeded = () => { q.result.createObjectStore("records", { keyPath: "id" }); q.result.createObjectStore("meta"); }; q.onsuccess = () => y(q.result); q.onerror = () => n(q.error); }); await new Promise((y, n) => { const t = db.transaction("records", "readwrite"); t.objectStore("records").put({ id: "n1", rec: { kind: "note", data: { text: "only here" } }, ...(${!!there} ? { there: 1 } : {}) }); t.oncomplete = y; t.onerror = () => n(t.error); }); db.close(); return true; })()`);
+  const noted = () => P.ev(`(async () => { if (!(await indexedDB.databases()).some((d) => d.name === ${J(GLOBAL_DB)})) return null; const db = await new Promise((y) => { const q = indexedDB.open(${J(GLOBAL_DB)}); q.onsuccess = () => y(q.result); }); const n = await new Promise((y) => { const q = db.transaction("records").objectStore("records").count(); q.onsuccess = () => y(q.result); }); db.close(); return n; })()`);
+  // (the browser's own question answered here: what was asked)
+  const answers = (yes) => P.ev(`(T.asked = [], window.confirm = (t) => { T.asked.push(t); return ${yes}; }, true)`);
   const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, name + ".png"), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   await P.send("Page.enable");
 
@@ -99,19 +110,44 @@ try {
   drop = true; await press();
   ok(await says(W.UNKNOWN), "no answer from the site: it isn't known, and says that");
   drop = false;
-  ok(J(await paired()) === J([true, true, true]) && (await P.ev(`T.left === T.stayed && T.left === 5`)), "nothing of this browser's went, and the page was put back each time", await P.ev(`T`));
+  // (a page of something else than the site, whatever its status, is no answer)
+  for (const [what, r] of [["a page with 200", () => new Response("<h1>Welcome</h1>", { headers: { "content-type": "text/html" } })], ["a redirect to a page", () => Response.redirect(site + "/agents/", 303)], ["JSON with 200 that isn't the site's", () => Response.json({ status: "ok" })], ["an empty 204", () => new Response(null, { status: 204 })],
+    ["a page with 401", () => new Response("<h1>Sign in to the network</h1>", { status: 401 })], ["a page with 403", () => new Response("<h1>Blocked</h1>", { status: 403 })], ["a page with 409", () => new Response("no", { status: 409 })]]) {
+    page = r; await P.ev(`(dlg().querySelector("[role=status]").textContent = "", true)`); await press();
+    ok(await says(W.UNKNOWN) && !!(await P.ev(`!!button("Cancel")`)), `${what}: it isn't known, and says that`);
+  }
+  page = null;
+  ok(J(await paired()) === J([true, true, true]) && (await P.ev(`T.left === T.stayed && T.left === 12`)), "nothing of this browser's went, and the page was put back each time", await P.ev(`T`));
   asked = []; await P.ev(`(T.save = false, true)`); await press();
   ok(await says(W.EDITS) && !asked.length, "edits that aren't saved: the site isn't asked");
   await P.ev(`(T.save = true)`);
 
+  // ---- notes and board posts that are in this browser only
+  answer = null; asked = []; await note(false); await answers(false); await press();
+  ok(await says(W.KEPT) && J(await P.ev(`T.asked`)) === J([DELETE_ONLY_HERE_QUESTION]) && !asked.length, "a note no host has: asked about it first, and no: the site isn't asked", { asked, said: await P.ev(`T.asked`) });
+  ok((await noted()) === 1 && J(await paired()) === J([true, true, true]) && !(await look()).off, "…and the note is still here, as is all else, and the dialog", await noted());
+  // (its database doesn't open: held by a change of version that never ends)
+  await P.ev(`(async () => { window.realOpen = IDBFactory.prototype.open; IDBFactory.prototype.open = function (n, ...v) { if (n !== ${J(GLOBAL_DB)}) return realOpen.call(this, n, ...v); return {}; }; return true; })()`);
+  await answers(false); await press();
+  ok(await says(W.KEPT) && J(await P.ev(`T.asked`)) === J([DELETE_MAYBE_ONLY_HERE_QUESTION]) && !asked.length, "a browser that can't tell: asked too, and no: the site isn't asked", await P.ev(`T.asked`));
+  await P.ev(`(IDBFactory.prototype.open = realOpen, true)`);
+  // (yes, and the site refuses: the note stays)
+  answer = [403, { error: "x" }]; await answers(true); await press();
+  ok(await says(W.REFUSED) && asked.length === 1 && (await noted()) === 1, "yes, but the site refuses: the note stays", await noted());
+
   // ---- deleted
-  answer = null; await P.ev(`(window.before = true)`); await press();
-  ok(await says(W.DONE), "deleted: says so");
+  answer = null; await P.ev(`(window.before = true)`); await answers(true); await press();
+  ok(await says(W.DONE) && (await P.ev(`T.asked.length`)) === 1, "yes, and deleted: says so");
+  ok((await noted()) === null, "…and the note went with it, as was said", await noted());
   ok(J(await paired()) === J([false, false, false]) && (await P.ev(`window.before === true && !button("Cancel") && document.activeElement === button("Done")`)), "this browser forgot its hosts and keys, and the page waits to be read", await paired());
   await shot("delete-done");
   await P.ev(`(button("Done").click(), true)`);
   await P.until(`window.ready === true && !window.before && !!document.querySelector("a.sbacct-in")`, 10000);
   ok(true, "Done: the page loads again, signed out");
+
+  // (what hosts have already isn't asked about)
+  await open(); await note(true); await answers(false); await dialog(); await type(W.PHRASE); await press();
+  ok(await says(W.DONE) && (await P.ev(`T.asked.length`)) === 0 && (await noted()) === null, "notes that a host has: nothing is asked", await P.ev(`T.asked`));
 
   // ---- a phone
   await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: true });

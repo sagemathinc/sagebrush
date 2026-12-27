@@ -21,7 +21,8 @@
 //   DELETE /api/share/collections/<id> delete a collection and its files
 //   POST /api/share/delete-everything  {confirm: "delete"}: all of yours
 //   POST /api/share/delete-account     {confirm: "delete my account", account}: the account itself and all it has here,
-//                                      with WorkOS only and after a sign-in of the last minutes (deleteAccount)
+//                                      with WorkOS only, where CLOUD_DELETES is "1", and after a sign-in of the last
+//                                      minutes (deleteAccount)
 //
 // At the signer origin (signer-session-gate-d1.md), only through the site's SignerGate (web/cloud/keys/signer-gate.ts),
 // under its context (SignerContext), and only with WorkOS:
@@ -127,6 +128,8 @@ export interface ShareEnv {
   /** the exact issuer this environment's WorkOS tokens carry, established independently */
   WORKOS_ISSUER?: string;
   WORKOS_API_KEY?: string;
+  /** "1": the files stored for an account are deleted with it (sync/volume.ts), and so a person can delete their account */
+  CLOUD_DELETES?: string;
   /** "1", in DEV only: the account menu offers "Sign out everywhere…" (the route itself is WorkOS mode's, whatever this is) */
   SIGN_OUT_EVERYWHERE?: string;
   /** tests only: WorkOS's API origin */
@@ -1818,27 +1821,44 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
         ]
       : []),
     ...grantsPurge(db, account, h, t),
+    // (the admin page's log keeps its visits, as it keeps the accounts an admin looked at: by hash)
+    ...(admin ? [db.prepare("UPDATE admin_views SET admin_id = ?2 WHERE admin_id = ?1").bind(account, h)] : []),
     // (its identities' addresses, once the class lists above have been cleared of them; the identities themselves go last,
     // endSignIns)
     ...(admin ? [db.prepare("UPDATE identities SET email = NULL WHERE account_id = ?1").bind(account)] : []),
   ];
 }
 
+/** What the log says a deletion waits for at the sign-in service (endSignIns), and what a person has to do about it. */
+const SIGN_IN_WAITS = {
+  config: "This site's WorkOS configuration is incomplete (AUTH_ENV, AUTH_ORIGIN, WORKOS_CLIENT_ID, WORKOS_ISSUER, WORKOS_API_KEY, REFRESH_KEYS, SESSION_KEY). Set what is missing: the next daily job then ends the deletion.",
+  other_service: "This sign-in record is from another sign-in service than the one configured now, so this site can't delete the person there, and waits until somebody does. By hand: find the record (SELECT identity_id, issuer, subject FROM identities WHERE account_id IN (SELECT account_id FROM accounts WHERE deleting IS NOT NULL)), delete that user at the service its issuer names, then delete that row of identities: the next daily job then ends the deletion.",
+  no_answer: "WorkOS didn't confirm that the person's user there is deleted. The next daily job asks again. If this line comes every day, look at the API key and at WorkOS's status.",
+} as const;
+const signInWaits = (why: keyof typeof SIGN_IN_WAITS, more: { issuer?: string } = {}) => console.log(JSON.stringify({ code: "account_deletion_waits", for: "sign_in", why, ...more, todo: SIGN_IN_WAITS[why] }));
+
 /**
  * The last of a deleted account: its sign-in identities, each first at WorkOS (the person's user there, in this site's
  * environment, with its sessions), then its row here, with what was still to be revoked for them.  Whether none is left.
  * WorkOS not answering, or this site's key missing, leaves the identity, whose account can't sign in, and the purge
- * unfinished: the next scheduled job asks again.  Only with WorkOS: a self-hosted site's identities are its own command's
- * to delete.
+ * unfinished: the next scheduled job asks again, and the log says each time what is waited for and, where asking again
+ * won't end it, what a person has to do (never whose it is).  Only with WorkOS: a self-hosted site's identities are its
+ * own command's to delete.
  */
 async function endSignIns(env: ShareEnv, account: string): Promise<boolean> {
   const db = env.SHARE_DB!, c = workosConfig(env);
-  if (!c) return false;
+  const all = (await db.prepare("SELECT identity_id, issuer, subject FROM identities WHERE account_id = ?1").bind(account).all<{ identity_id: string; issuer: string; subject: string }>()).results;
+  if (!c) {
+    if (all.length) signInWaits("config");
+    return !all.length;
+  }
   let left = false;
-  for (const i of (await db.prepare("SELECT identity_id, issuer, subject FROM identities WHERE account_id = ?1").bind(account).all<{ identity_id: string; issuer: string; subject: string }>()).results) {
-    if (i.issuer !== c.issuer || (await deleteUser(c, i.subject)) !== "gone") {
+  for (const i of all) {
+    const other = i.issuer !== c.issuer;
+    if (other || (await deleteUser(c, i.subject)) !== "gone") {
       left = true;
-      console.log(JSON.stringify({ code: "account_deletion_waits", for: "sign_in" }));
+      if (other) signInWaits("other_service", { issuer: i.issuer });
+      else signInWaits("no_answer");
       continue;
     }
     await db.batch([
@@ -1953,6 +1973,8 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         db.prepare("DELETE FROM reservations WHERE account_id = ?1").bind(r.account_id),
         // (while a sign-in identity still names it, its row stays, marked as being deleted, and its deletion isn't done)
         db.prepare("DELETE FROM accounts WHERE account_id = ?1 AND EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2) AND NOT EXISTS (SELECT 1 FROM identities WHERE account_id = ?1)").bind(r.account_id, h),
+        // (what was still to be revoked for it: endSignIns removes that with the last identity, but one removed by hand)
+        ...(workosMode(env) ? [db.prepare("DELETE FROM revoke_outbox WHERE account_id = ?1 AND EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2) AND NOT EXISTS (SELECT 1 FROM identities WHERE account_id = ?1)").bind(r.account_id, h)] : []),
         db.prepare("UPDATE accounts SET deleting = NULL WHERE account_id = ?1 AND NOT EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2)").bind(r.account_id, h),
         db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(r.account_id),
         // (other holders' claims on the budget, last: each holder's own data went before this batch)
@@ -1998,6 +2020,9 @@ async function startPurge(env: ShareEnv, ctx: Ctx, account: string, rid: string,
   return "accepted";
 }
 
+/** Whether a person can delete their account here: with WorkOS sign-in, and only where the files the site stores for an
+ * account are deleted with it (CLOUD_DELETES, sync/volume.ts): elsewhere a deletion would be begun and never end. */
+const deletable = (env: ShareEnv) => workosMode(env) && env.CLOUD_DELETES === "1";
 /** What the person types, and the page sends, to delete their account */
 export const DELETE_ACCOUNT_PHRASE = "delete my account";
 /**
@@ -2294,7 +2319,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
     // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
     const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(workosMode(env) ? { delete_account: true } : {}) });
+    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
@@ -2338,6 +2363,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     return json({ ok: true, request_id: rid }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
   if (p === "/api/share/delete-account" && m === "POST" && workosMode(env)) {
+    if (!deletable(env)) return err(403, "accounts can't be deleted on this site yet: nothing was deleted, and your account is as it was");
     if (!freshCovers(r.reauthMs)) return freshRefusal();
     return deleteAccount(req, env, ctx, who);
   }

@@ -148,6 +148,7 @@ async function outbound(req) {
   }
   // (a user deleted: 204; again, or never there, WorkOS's own 404)
   const user = /^\/user_management\/users\/(user_\w+)$/.exec(u.pathname);
+  if (user && req.method === "GET") return fake.deletedUsers.includes(user[1]) ? Response.json({ message: `User not found: '${user[1]}'.`, code: "entity_not_found", entity_id: user[1] }, { status: 404 }) : Response.json({ id: user[1] });
   if (user && req.method === "DELETE") {
     if (fake.deleteDown) return new Response("down", { status: 503 });
     if (req.headers.get("authorization") !== `Bearer ${API_KEY}`) return new Response("no", { status: 401 });
@@ -160,7 +161,7 @@ async function outbound(req) {
 
 const script = execFileSync("bun", ["build", join(here, "test-identity-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const REFRESH_KEYS = `v1:${randomBytes(32).toString("base64")}`;
-const bindings = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: CLIENT, WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: API_KEY, WORKOS_API: WORKOS, REFRESH_KEYS, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test" };
+const bindings = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: CLIENT, WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: API_KEY, WORKOS_API: WORKOS, REFRESH_KEYS, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", CLOUD_DELETES: "1" };
 const worker = (b) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: b, outboundService: outbound }] }));
 const without = (k) => Object.fromEntries(Object.entries(bindings).filter(([n]) => n !== k));
 const mf = worker(bindings);

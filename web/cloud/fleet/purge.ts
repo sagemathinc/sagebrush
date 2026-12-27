@@ -9,8 +9,12 @@
 import type { D1, D1Stmt } from "../share/server.ts";
 
 const FLEET = "(SELECT fleet FROM fleet_accounts WHERE account = ?1)";
-/** the fleet's hosts: those it has certified, and those whose pairing this account claimed */
-const HOSTS = `SELECT host FROM fleet_hosts WHERE fleet = ${FLEET} UNION SELECT host FROM fleet_pairings WHERE fleet = ${FLEET} OR claim_account = ?1`;
+/** the pairings that are its own: those made into its fleet, and those this account claimed that led into no fleet, their
+ *  host in none either. (A claim says only that the account asked: a host of another fleet, and its pairing, are that one's.
+ *  "IS NOT": an account without a fleet has NULL here, and every fleet is another's) */
+const OWN = `(p.fleet = ${FLEET} OR (p.claim_account = ?1 AND p.fleet IS NULL AND NOT EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = p.host AND h.fleet IS NOT ${FLEET})))`;
+/** the fleet's hosts: those it has certified, and those of its own pairings */
+const HOSTS = `SELECT host FROM fleet_hosts WHERE fleet = ${FLEET} UNION SELECT p.host FROM fleet_pairings p WHERE ${OWN} AND NOT EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = p.host AND h.fleet IS NOT ${FLEET})`;
 /** the agents it has, and had */
 const AGENTS = `SELECT agent FROM fleet_agents WHERE fleet = ${FLEET} UNION SELECT agent FROM fleet_retired_agents WHERE fleet = ${FLEET}`;
 /** Rows found through the lists above, so before the tables those read */
@@ -20,8 +24,11 @@ const FOUND = [
   `DELETE FROM lease_clock WHERE agent IN (${AGENTS})`,
   `DELETE FROM lease_pending WHERE agent IN (${AGENTS})`,
   "DELETE FROM fleet_pairing_approvals WHERE account = ?1",
-  `DELETE FROM fleet_pairings WHERE fleet = ${FLEET} OR claim_account = ?1`,
-  "DELETE FROM fleet_bucket_hits WHERE key IN ('pair-lookup:' || ?1, 'pair-approve:' || ?1)",
+  `DELETE FROM fleet_pairings AS p WHERE ${OWN}`,
+  // (another fleet's pairing stays, without this account's name)
+  "UPDATE fleet_pairings SET claim = NULL, claim_account = NULL, claim_until_ms = NULL WHERE claim_account = ?1",
+  // (the counts kept under the account's id: pairing.ts, person.ts)
+  "DELETE FROM fleet_bucket_hits WHERE key IN ('pair-lookup:' || ?1, 'pair-approve:' || ?1, 'fleet-read:' || ?1)",
 ];
 /** Tables keyed by the fleet itself */
 const BY_FLEET = [

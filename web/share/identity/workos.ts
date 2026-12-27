@@ -305,9 +305,22 @@ export async function revokeSession(c: WorkosConfig, sid: string, f: Fetch = def
 }
 
 /**
- * Delete a WorkOS user for good, in this client's environment: "gone" on WorkOS's success, or when it answers that it has
- * no such user (a repeat of a deletion whose answer was lost).  Anything else, a 404 that isn't WorkOS's own answer
- * included, is for the caller to retry.
+ * Whether a 404's body says that WorkOS has no such user.  Its API description gives a 404 only a `message` in words
+ * ("Organization not found: 'org_…'." for an organization) and names the code `entity_not_found` for what isn't there; so
+ * that code, about nothing else than this user, or that message with this user's id.  Any other 404 ("Route not found", a
+ * proxy's page) says nothing about the user.
+ */
+function saysNoUser(j: unknown, subject: string): boolean {
+  if (!j || typeof j !== "object" || Array.isArray(j)) return false;
+  const e = j as { code?: unknown; entity_id?: unknown; message?: unknown };
+  if (e.entity_id !== undefined && e.entity_id !== subject) return false;
+  return e.code === "entity_not_found" || (typeof e.message === "string" && new RegExp(`^User not found: ['"\`]?${subject}['"\`]?\\.?$`, "i").test(e.message.trim()));
+}
+
+/**
+ * Delete a WorkOS user for good, in this client's environment: "gone" on WorkOS's success; or, where it answers 404 (a
+ * repeat of a deletion whose answer was lost), once WorkOS, asked for that user, says that it has none.  Anything else is
+ * for the caller to retry.
  */
 export async function deleteUser(c: WorkosConfig, subject: string, f: Fetch = defaultFetch): Promise<"gone" | "failed"> {
   if (!SUBJECT.test(subject)) return "failed";
@@ -319,8 +332,8 @@ export async function deleteUser(c: WorkosConfig, subject: string, f: Fetch = de
     });
     if (r.ok) return "gone";
     if (r.status !== 404) return "failed";
-    const j = await boundedJson(r, BODY_MAX_BYTES);
-    return !!j && typeof j === "object" && !Array.isArray(j) ? "gone" : "failed";
+    const g = await f(`${api(c)}/user_management/users/${subject}`, { headers: { authorization: `Bearer ${c.apiKey}` }, signal: AbortSignal.timeout(DEADLINE_MS) });
+    return g.status === 404 && saysNoUser(await boundedJson(g, BODY_MAX_BYTES), subject) ? "gone" : "failed";
   } catch {
     return "failed";
   }
