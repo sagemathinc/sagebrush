@@ -17,6 +17,10 @@ test("an artist's zorder: None given or set, the attribute assigned, set_zorder'
   assert.deepEqual(run(join(TEST, "mpl_zorder_set_cases.py")), readFileSync(join(TEST, "mpl_zorder_set_cases.out"), "utf8").trimEnd().split("\n"));
 });
 
+test("a 3-D line above the legend and the titles covers them, the collections at the zorder computed from their depth, in a PNG and an SVG; a figure's title under its legend at one zorder; zorder = None", () => {
+  assert.deepEqual(run(join(TEST, "mpl_zorder_3d_cases.py")), readFileSync(join(TEST, "mpl_zorder_3d_cases.out"), "utf8").trimEnd().split("\n"));
+});
+
 test("an SVG has that order too: an image and filled contours before the line plotted before them, the unclipped text last", () => {
   const got = run("-c", [
     "import io, re, matplotlib.pyplot as plt",

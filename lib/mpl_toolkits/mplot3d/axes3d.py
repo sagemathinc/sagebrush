@@ -86,18 +86,31 @@ def _gray_css(rgba):
 
 
 class _Scene(Primitive):
-    """The whole 3-D Axes, drawn in its 2-D view: unclipped, as Matplotlib's 3-D labels reach past the box."""
+    """The 3-D Axes, drawn in its 2-D view: unclipped, as Matplotlib's 3-D labels reach past the box. order: its
+    _draw_order, if known; alone: its panes, grid and axes without its artists, primitives of their own then (_Solid)."""
     kind = "scene3d"
 
-    def __init__(self, ax):
-        super().__init__(clip=False)
-        self.ax = ax
+    def __init__(self, ax, order=None, alone=False):
+        super().__init__(clip=False, **({"zorder": -math.inf} if alone else {}))
+        self.ax, self._order, self._alone = ax, order, alone
 
     def svg(self, P):
-        return self.ax._svg3d(P)
+        return self.ax._svg3d(P, self._order, self._alone)
 
     def describe(self):
         return self.ax._describe3d()
+
+
+class _Solid(Primitive):
+    """An artist of a 3-D Axes by itself, at the zorder it is drawn at among the titles and the legend."""
+    kind = "solid3d"
+
+    def __init__(self, ax, art, z):
+        super().__init__(clip=False, zorder=z)
+        self.ax, self.art = ax, art
+
+    def svg(self, P):
+        return self.art._svg(self.ax, P)
 
 
 class Axes3D(Axes):
@@ -974,7 +987,13 @@ class Axes3D(Axes):
         o.update({"exact": True, "axes": False, "frame": False, "margins": 0, "autoscale": None,
                   "plot_ranges": False,
                   "xmin": _VIEW[0], "xmax": _VIEW[1], "ymin": _VIEW[0], "ymax": _VIEW[1]})
-        p.primitives = [_Scene(self)]
+        # (an artist above a title or the legend: each drawn by itself, those among them by zorder, as Matplotlib's)
+        order = self._draw_order()
+        p.primitives = [_Scene(self, order)]
+        others = (o.get("title_z") or [3] if o.get("title") else []) + (
+            [o.get("legend_z", 5)] if o.get("legend") is not False else [])
+        if others and any(z > min(others) for z, _ in order):
+            p.primitives = [_Scene(self, order, True)] + [_Solid(self, art, z) for z, art in order]
         o["undrawn_prims"] = []
         return p
 
@@ -984,7 +1003,7 @@ class Axes3D(Axes):
         return (sq.x0, 1 - sq.y1, sq.width, sq.height)
 
     # drawing
-    def _svg3d(self, P):
+    def _svg3d(self, P, order=None, alone=False):
         M = self._projection()
         lims = self._lims6()
         mins, maxs, tc, highs = _proj.coord_info(M, lims)
@@ -1113,23 +1132,33 @@ class Axes3D(Axes):
         if not self._axis3don:
             out, texts = [], []
         out += [t.svg(P) for t in texts]
-        for art in self._draw_order():
-            out.append(art._svg(self, P))
+        if order is None:
+            order = self._draw_order()
+        if self.computed_zorder:
+            for z, art in order:
+                if art.zorder != z:
+                    art.zorder = z
+        if not alone:
+            out += [art._svg(self, P) for _, art in order]
         return "<g>%s</g>" % "".join(out)
 
     def _draw_order(self):
-        """The artists in the order they are drawn, as Matplotlib's computed_zorder: the collections (surfaces,
-        wireframes, scatters) far to near by their nearest point, each given a zorder from one above the axes' (2.5
-        by default) up; then all by zorder, the lines' 2, in the order they were added."""
+        """[(zorder, artist)] in the order they are drawn, as Matplotlib's computed_zorder: the collections (surfaces,
+        wireframes, scatters) far to near by their nearest point, each at a zorder from one above the axes' (2.5
+        by default) up, its own once drawn; then all by zorder, the lines' 2, in the order they were added."""
         below = rcParams.get("axes.axisbelow", "line")
         z = (0.5 if below is True else 1.5 if below == "line" else 2.5) + 1
         # (the visible collections; a hidden one keeps its zorder, as Matplotlib's)
         keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d) if not isinstance(art, Line3D)
                  and getattr(art, "get_visible", lambda: True)()]
+        at = {}
         if self.computed_zorder:
-            for i, (_, _, art) in enumerate(sorted(keyed, key=lambda e: e[0], reverse=True)):
-                art._zorder = z + i
-        return sorted(self._art3d, key=lambda art: art.get_zorder())
+            at = {k: z + i for i, (_, k, _) in enumerate(sorted(keyed, key=lambda e: e[0], reverse=True))}
+        order = [(at.get(k, art.zorder), art) for k, art in enumerate(self._art3d)]
+        if any(z is None for z, _ in order):
+            from _graphics import _none_ordered
+            _none_ordered()
+        return sorted(order, key=lambda e: e[0])
 
     def _describe3d(self):
         from _graphics import _short

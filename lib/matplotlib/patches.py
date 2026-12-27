@@ -1152,7 +1152,7 @@ class FancyArrowPatch(Patch):
             for _ in range(2):
                 warnings.warn("invalid value encountered in scalar divide", RuntimeWarning, stacklevel=2)
         t = self._text()
-        t.options["zorder"] = self.zorder
+        t.options["zorder"] = self._zorder_kept()
         t.options["clip"] = self._clip_on  # (clipped to the Axes unless clip_on=False, as a patch is)
         t.options["hidden"] = not self._visible
         self._legend_options(t.options)

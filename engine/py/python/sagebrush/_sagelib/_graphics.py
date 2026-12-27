@@ -786,11 +786,21 @@ _Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "pat
               "segments": 2, "axline": 2, "text": 3}
 
 
+class NoZorder:
+    """an artist's zorder set to None (matplotlib's artist.zorder = None): the one it has, which no drawing can order"""
+
+
+def _none_ordered():
+    raise TypeError("'<' not supported between instances of 'float' and 'NoneType'")
+
+
 def _z_of(p):
     # (_z_line: a line's markers alone, or errorbar's data line, at a line's zorder and not its kind's; contourf's picture
     # at a patch's)
     z = p.options.get("zorder")
-    return z if z is not None else getattr(p, "_z_line", None) or _Z_DEFAULT.get(p.kind, 2)
+    if z is not None:
+        return None if z is NoZorder else z
+    return getattr(p, "_z_line", None) or _Z_DEFAULT.get(p.kind, 2)
 
 
 def _z_order(prims, always=False):
@@ -4402,11 +4412,12 @@ class Panel:
         if o.get("title"):
             parts.append('"%s"' % (plain(o["title"]) + ("\n" + plain(o["subtitle"][0]) if o.get("subtitle") else "")))
         shown = []
-        for p in self.primitives[:8]:
+        prims = [p for p in self.primitives if p.kind != "solid3d"]  # (a 3-D Axes' scene describes those)
+        for p in prims[:8]:
             d, lab = p.describe(), p.kind == "text" and getattr(p, "string", None) or p.legend()
             shown.append(d.replace('"%s"' % lab, '"%s"' % plain(lab), 1) if lab and o.get("markup") else d)
-        if len(self.primitives) > 8:
-            shown.append("%d more" % (len(self.primitives) - 8))
+        if len(prims) > 8:
+            shown.append("%d more" % (len(prims) - 8))
         parts.append(", ".join(shown) if shown else "empty")
         xl = (" (%s)" % plain(o["xlabel"])) if o.get("xlabel") else ""
         yl = (" (%s)" % plain(o["ylabel"])) if o.get("ylabel") else ""
@@ -4533,7 +4544,8 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
             panel._mirror = (False, False)
         if panel.options.get("panel_hidden"):
             continue  # (a matplotlib Axes not visible: laid out, for a twin drawn in its place, and not drawn)
-        body.append((panel.options.get("panel_z", 0), s))
+        # (at one zorder the plots, the figure's title, its legends: matplotlib's order)
+        body.append((panel.options.get("panel_z", 0), bool(panel.options.get("overlay")), s))
         if panel.options.get("overlay"):
             continue  # (a figure's legend (Figure.legend), over the plots: not a plot of its own)
         # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
@@ -4550,9 +4562,9 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
             _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
             markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold"))
         roomy = title_z is None or title_z == 3 and not any(p.options.get("exact") for p, _ in panels)
-        body.append((-math.inf if roomy and not title_own else math.inf if title_z is None else title_z, text))
+        body.append((-math.inf if roomy and not title_own else math.inf if title_z is None else title_z, False, text))
     # (drawn in the order of matplotlib's zorders (panel_z), in the order given where they are equal)
-    body = [s for _, s in sorted(body, key=lambda b: b[0])]
+    body = [s for _, _, s in sorted(body, key=lambda b: b[:2])]
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
     body = "".join(body)

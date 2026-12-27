@@ -3290,11 +3290,11 @@ def _by_zorder(p):
     levels = sorted({s["zorder"] for s in styles}) if styles else ()
     import copy
     if len(levels) < 2:
-        from _graphics import _z_of
+        from _graphics import NoZorder, _z_of
         if levels and levels[0] != _z_of(p):
             # (all of them at one since: drawn there, among the others)
             p = copy.copy(p)
-            p.options = dict(p.options, zorder=levels[0])
+            p.options = dict(p.options, zorder=NoZorder if levels[0] is None else levels[0])
         return [p]
     parts = []
     for z in levels:

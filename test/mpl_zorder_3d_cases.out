@@ -1,0 +1,213 @@
+plot
+plot | legend | PNG legend, SVG legend, 2
+plot set 10 | legend | PNG plot, SVG plot, 10
+plot level=4 | legend | PNG legend, SVG legend, 4
+plot assigned 10 | legend | PNG plot, SVG plot, 10
+plot assigned 5 | legend | PNG legend, SVG legend, 5
+plot assigned 3 | legend | PNG legend, SVG legend, 3
+plot set -1 | legend | PNG legend, SVG legend, -1
+plot zorder=10 | legend | PNG plot, SVG plot, 10
+plot zorder=10 | legend, computed_zorder=False | PNG plot, SVG plot, 10
+plot | legend, computed_zorder=False | PNG legend, SVG legend, 2
+plot set 10 | legend, computed_zorder=False | PNG plot, SVG plot, 10
+plot assigned 5 | legend, computed_zorder=False | PNG legend, SVG legend, 5
+plot | legend at 1 | PNG plot, SVG plot, 2
+plot set 10 | legend at 12 | PNG legend, SVG legend, 10
+plot | title | PNG title, SVG title, 2
+plot set 10 | title | PNG plot, SVG plot, 10
+plot level=4 | title | PNG plot, SVG plot, 4
+plot assigned 10 | title | PNG plot, SVG plot, 10
+plot assigned 5 | title | PNG plot, SVG plot, 5
+plot assigned 3 | title | PNG title, SVG title, 3
+plot set -1 | title | PNG title, SVG title, -1
+plot zorder=10 | title | PNG plot, SVG plot, 10
+plot zorder=10 | title, computed_zorder=False | PNG plot, SVG plot, 10
+plot | title, computed_zorder=False | PNG title, SVG title, 2
+plot set 10 | title, computed_zorder=False | PNG plot, SVG plot, 10
+plot assigned 5 | title, computed_zorder=False | PNG plot, SVG plot, 5
+plot | title at 1 | PNG plot, SVG plot, 2
+plot set 10 | title at 12 | PNG title, SVG title, 10
+marker
+marker | legend | PNG legend, SVG legend, 2
+marker set 10 | legend | PNG marker, SVG marker, 10
+marker level=4 | legend | PNG legend, SVG legend, 4
+marker assigned 10 | legend | PNG marker, SVG marker, 10
+marker assigned 5 | legend | PNG legend, SVG legend, 5
+marker assigned 3 | legend | PNG legend, SVG legend, 3
+marker set -1 | legend | PNG legend, SVG legend, -1
+marker zorder=10 | legend | PNG marker, SVG marker, 10
+marker zorder=10 | legend, computed_zorder=False | PNG marker, SVG marker, 10
+marker | legend, computed_zorder=False | PNG legend, SVG legend, 2
+marker set 10 | legend, computed_zorder=False | PNG marker, SVG marker, 10
+marker assigned 5 | legend, computed_zorder=False | PNG legend, SVG legend, 5
+marker | legend at 1 | PNG marker, SVG marker, 2
+marker set 10 | legend at 12 | PNG legend, SVG legend, 10
+marker | title | PNG title, SVG title, 2
+marker set 10 | title | PNG marker, SVG marker, 10
+marker level=4 | title | PNG marker, SVG marker, 4
+marker assigned 10 | title | PNG marker, SVG marker, 10
+marker assigned 5 | title | PNG marker, SVG marker, 5
+marker assigned 3 | title | PNG title, SVG title, 3
+marker set -1 | title | PNG title, SVG title, -1
+marker zorder=10 | title | PNG marker, SVG marker, 10
+marker zorder=10 | title, computed_zorder=False | PNG marker, SVG marker, 10
+marker | title, computed_zorder=False | PNG title, SVG title, 2
+marker set 10 | title, computed_zorder=False | PNG marker, SVG marker, 10
+marker assigned 5 | title, computed_zorder=False | PNG marker, SVG marker, 5
+marker | title at 1 | PNG marker, SVG marker, 2
+marker set 10 | title at 12 | PNG title, SVG title, 10
+scatter
+scatter | legend | PNG legend, SVG legend, 2.5
+scatter set 10 | legend | PNG legend, SVG legend, 2.5
+scatter level=4 | legend | PNG legend, SVG legend, 2.5
+scatter assigned 10 | legend | PNG legend, SVG legend, 2.5
+scatter assigned 5 | legend | PNG legend, SVG legend, 2.5
+scatter assigned 3 | legend | PNG legend, SVG legend, 2.5
+scatter set -1 | legend | PNG legend, SVG legend, 2.5
+scatter zorder=10 | legend | PNG legend, SVG legend, 2.5
+scatter zorder=10 | legend, computed_zorder=False | PNG scatter, SVG scatter, 10
+scatter | legend, computed_zorder=False | PNG legend, SVG legend, 1
+scatter set 10 | legend, computed_zorder=False | PNG scatter, SVG scatter, 10
+scatter assigned 5 | legend, computed_zorder=False | PNG legend, SVG legend, 5
+scatter | legend at 1 | PNG scatter, SVG scatter, 2.5
+scatter set 10 | legend at 12 | PNG legend, SVG legend, 2.5
+scatter | title | PNG title, SVG title, 2.5
+scatter set 10 | title | PNG title, SVG title, 2.5
+scatter level=4 | title | PNG title, SVG title, 2.5
+scatter assigned 10 | title | PNG title, SVG title, 2.5
+scatter assigned 5 | title | PNG title, SVG title, 2.5
+scatter assigned 3 | title | PNG title, SVG title, 2.5
+scatter set -1 | title | PNG title, SVG title, 2.5
+scatter zorder=10 | title | PNG title, SVG title, 2.5
+scatter zorder=10 | title, computed_zorder=False | PNG scatter, SVG scatter, 10
+scatter | title, computed_zorder=False | PNG title, SVG title, 1
+scatter set 10 | title, computed_zorder=False | PNG scatter, SVG scatter, 10
+scatter assigned 5 | title, computed_zorder=False | PNG scatter, SVG scatter, 5
+scatter | title at 1 | PNG scatter, SVG scatter, 2.5
+scatter set 10 | title at 12 | PNG title, SVG title, 2.5
+plot_surface
+plot_surface | legend | PNG legend, SVG legend, 2.5
+plot_surface set 10 | legend | PNG legend, SVG legend, 2.5
+plot_surface level=4 | legend | PNG legend, SVG legend, 2.5
+plot_surface assigned 10 | legend | PNG legend, SVG legend, 2.5
+plot_surface assigned 5 | legend | PNG legend, SVG legend, 2.5
+plot_surface assigned 3 | legend | PNG legend, SVG legend, 2.5
+plot_surface set -1 | legend | PNG legend, SVG legend, 2.5
+plot_surface | legend, computed_zorder=False | PNG legend, SVG legend, 1
+plot_surface set 10 | legend, computed_zorder=False | PNG plot_surface, SVG plot_surface, 10
+plot_surface assigned 5 | legend, computed_zorder=False | PNG legend, SVG legend, 5
+plot_surface | legend at 1 | PNG plot_surface, SVG plot_surface, 2.5
+plot_surface set 10 | legend at 12 | PNG legend, SVG legend, 2.5
+plot_surface | title | PNG title, SVG title, 2.5
+plot_surface set 10 | title | PNG title, SVG title, 2.5
+plot_surface level=4 | title | PNG title, SVG title, 2.5
+plot_surface assigned 10 | title | PNG title, SVG title, 2.5
+plot_surface assigned 5 | title | PNG title, SVG title, 2.5
+plot_surface assigned 3 | title | PNG title, SVG title, 2.5
+plot_surface set -1 | title | PNG title, SVG title, 2.5
+plot_surface | title, computed_zorder=False | PNG title, SVG title, 1
+plot_surface set 10 | title, computed_zorder=False | PNG plot_surface, SVG plot_surface, 10
+plot_surface assigned 5 | title, computed_zorder=False | PNG plot_surface, SVG plot_surface, 5
+plot_surface | title at 1 | PNG plot_surface, SVG plot_surface, 2.5
+plot_surface set 10 | title at 12 | PNG title, SVG title, 2.5
+plot_wireframe
+plot_wireframe | legend | PNG legend, SVG legend, 2.5
+plot_wireframe set 10 | legend | PNG legend, SVG legend, 2.5
+plot_wireframe level=4 | legend | PNG legend, SVG legend, 2.5
+plot_wireframe assigned 10 | legend | PNG legend, SVG legend, 2.5
+plot_wireframe assigned 5 | legend | PNG legend, SVG legend, 2.5
+plot_wireframe assigned 3 | legend | PNG legend, SVG legend, 2.5
+plot_wireframe set -1 | legend | PNG legend, SVG legend, 2.5
+plot_wireframe | legend, computed_zorder=False | PNG legend, SVG legend, 2
+plot_wireframe set 10 | legend, computed_zorder=False | PNG plot_wireframe, SVG plot_wireframe, 10
+plot_wireframe assigned 5 | legend, computed_zorder=False | PNG legend, SVG legend, 5
+plot_wireframe | legend at 1 | PNG plot_wireframe, SVG plot_wireframe, 2.5
+plot_wireframe set 10 | legend at 12 | PNG legend, SVG legend, 2.5
+plot_wireframe | title | PNG title, SVG title, 2.5
+plot_wireframe set 10 | title | PNG title, SVG title, 2.5
+plot_wireframe level=4 | title | PNG title, SVG title, 2.5
+plot_wireframe assigned 10 | title | PNG title, SVG title, 2.5
+plot_wireframe assigned 5 | title | PNG title, SVG title, 2.5
+plot_wireframe assigned 3 | title | PNG title, SVG title, 2.5
+plot_wireframe set -1 | title | PNG title, SVG title, 2.5
+plot_wireframe | title, computed_zorder=False | PNG title, SVG title, 2
+plot_wireframe set 10 | title, computed_zorder=False | PNG plot_wireframe, SVG plot_wireframe, 10
+plot_wireframe assigned 5 | title, computed_zorder=False | PNG plot_wireframe, SVG plot_wireframe, 5
+plot_wireframe | title at 1 | PNG plot_wireframe, SVG plot_wireframe, 2.5
+plot_wireframe set 10 | title at 12 | PNG title, SVG title, 2.5
+2 scatters
+2 scatters | legend | PNG legend, SVG legend, 3.5
+2 scatters set 10 | legend | PNG legend, SVG legend, 3.5
+2 scatters | legend, computed_zorder=False | PNG legend, SVG legend, 1
+2 scatters set 10 | legend, computed_zorder=False | PNG 2 scatters, SVG 2 scatters, 10
+2 scatters assigned 5 | legend, computed_zorder=False | PNG legend, SVG legend, 5
+2 scatters | legend at 1 | PNG 2 scatters, SVG 2 scatters, 3.5
+2 scatters set 10 | legend at 12 | PNG legend, SVG legend, 3.5
+2 scatters | title | PNG 2 scatters, SVG 2 scatters, 3.5
+2 scatters set 10 | title | PNG 2 scatters, SVG 2 scatters, 3.5
+2 scatters | title, computed_zorder=False | PNG title, SVG title, 1
+2 scatters set 10 | title, computed_zorder=False | PNG 2 scatters, SVG 2 scatters, 10
+2 scatters assigned 5 | title, computed_zorder=False | PNG 2 scatters, SVG 2 scatters, 5
+2 scatters | title at 1 | PNG 2 scatters, SVG 2 scatters, 3.5
+2 scatters set 10 | title at 12 | PNG title, SVG title, 3.5
+3 scatters
+3 scatters | legend | PNG legend, SVG legend, 4.5
+3 scatters set 10 | legend | PNG legend, SVG legend, 4.5
+3 scatters | legend, computed_zorder=False | PNG legend, SVG legend, 1
+3 scatters set 10 | legend, computed_zorder=False | PNG 3 scatters, SVG 3 scatters, 10
+3 scatters assigned 5 | legend, computed_zorder=False | PNG legend, SVG legend, 5
+3 scatters | legend at 1 | PNG 3 scatters, SVG 3 scatters, 4.5
+3 scatters set 10 | legend at 12 | PNG legend, SVG legend, 4.5
+3 scatters | title | PNG 3 scatters, SVG 3 scatters, 4.5
+3 scatters set 10 | title | PNG 3 scatters, SVG 3 scatters, 4.5
+3 scatters | title, computed_zorder=False | PNG title, SVG title, 1
+3 scatters set 10 | title, computed_zorder=False | PNG 3 scatters, SVG 3 scatters, 10
+3 scatters assigned 5 | title, computed_zorder=False | PNG 3 scatters, SVG 3 scatters, 5
+3 scatters | title at 1 | PNG 3 scatters, SVG 3 scatters, 4.5
+3 scatters set 10 | title at 12 | PNG title, SVG title, 4.5
+4 scatters
+4 scatters | legend | PNG 4 scatters, SVG 4 scatters, 5.5
+4 scatters set 10 | legend | PNG 4 scatters, SVG 4 scatters, 5.5
+4 scatters | legend, computed_zorder=False | PNG legend, SVG legend, 1
+4 scatters set 10 | legend, computed_zorder=False | PNG 4 scatters, SVG 4 scatters, 10
+4 scatters assigned 5 | legend, computed_zorder=False | PNG legend, SVG legend, 5
+4 scatters | legend at 1 | PNG 4 scatters, SVG 4 scatters, 5.5
+4 scatters set 10 | legend at 12 | PNG legend, SVG legend, 5.5
+4 scatters | title | PNG 4 scatters, SVG 4 scatters, 5.5
+4 scatters set 10 | title | PNG 4 scatters, SVG 4 scatters, 5.5
+4 scatters | title, computed_zorder=False | PNG title, SVG title, 1
+4 scatters set 10 | title, computed_zorder=False | PNG 4 scatters, SVG 4 scatters, 10
+4 scatters assigned 5 | title, computed_zorder=False | PNG 4 scatters, SVG 4 scatters, 5
+4 scatters | title at 1 | PNG 4 scatters, SVG 4 scatters, 5.5
+4 scatters set 10 | title at 12 | PNG title, SVG title, 5.5
+all of them, and drawn again
+line scatter title legend
+scatter title legend line | line 10 scatter 2.5
+scatter title legend line | line 10 scatter 2.5
+scatter title legend line | line 10 scatter 2.5
+title legend line scatter | line 10 scatter 10
+line title legend scatter | line 2 scatter 10
+line legend scatter title | line 2 scatter 10
+scatter line legend title | line 2 scatter 0
+legend scatter title
+a figure's title and legend
+None None | PNG legend SVG legend
+5 None | PNG legend SVG legend
+6 None | PNG title SVG title
+4 None | PNG legend SVG legend
+5 5 | PNG legend SVG legend
+3 3 | PNG legend SVG legend
+None 3 | PNG legend SVG legend
+None 2 | PNG title SVG title
+zorder = None: what it has then, whether it is drawn, set_zorder(None) after it
+line None None TypeError 2
+scatter None None TypeError 0
+image None None TypeError 0
+Rectangle None None TypeError 1
+text None None TypeError 3
+title None None TypeError 3
+legend None None TypeError 5
+contourf None None TypeError 0
+3-D line None None TypeError 2
+the classes' own
+Line2D 2 Rectangle 1 Circle 1 FancyArrowPatch 1 Text 3 LineCollection 0 PathCollection 0 Legend 5 Table 0 Line3D 2 Line3DCollection 0 Path3DCollection 0 Poly3DCollection 0

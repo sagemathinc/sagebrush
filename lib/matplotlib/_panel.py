@@ -3,7 +3,7 @@ restyled (tick_params), minor or of several lines, axis labels beside them, axes
 import math
 
 from _graphics import (_BOLD, _esc, _fill, _fmt, _mathdefault_svg, _mpl_log_format, _rich, _strip_tags, _tick_angle,
-                       _ytick_turned, _anchor, _inside, _z_of, Panel as _Panel)
+                       _ytick_turned, _anchor, _inside, _z_of, _none_ordered, Panel as _Panel)
 
 
 class Panel(_Panel):
@@ -32,6 +32,8 @@ class Panel(_Panel):
         level, shown = o.get("grid_level") or 0.5, o.get("axes", True)
         titles = (o.get("title_z") or [3]) if o.get("title") else []
         legend = [o.get("legend_z", 5)] if o.get("legend") is not False else []
+        if None in titles or None in legend or given and any(_z_of(p) is None for p in prims):
+            _none_ordered()
         labels = [a for a in "xy" if shown and o.get(a + "label")]
         # (a frame wider than usual shows what is drawn over its inner half; ticks or their labels inside the plot area)
         wide = o.get("frame_width", 0.8) > 1.2
