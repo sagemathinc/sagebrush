@@ -155,7 +155,7 @@ for (const agent of ["claude", "codex"]) {
   ok(/^it can't be removed now: which messages from other hosts it had/.test(no) && C.get(id) && C.became(id, C.get(id).after(0, 9)[0].params.id) === "had", "which messages it had can't be written down: it isn't removed yet, and that's said", no);
   dies = true; C.remove(id); M.stop(); C.stopAll();
   const D = open(dir), N = openMessages({ dir: mdir, chats: D, others });
-  ok(/^start/.test(got.state) && N.became(other, { id: "am-1", to: "tests" })?.state === "started" && N.became(other, { id: "am-2", to: "tests" }) === null && !N.handleFree("tests"), "a conversation is removed and the host killed as it goes: which messages it had is still known", [got, N.became(other, { id: "am-1", to: "tests" })]);
+  ok(/^start/.test(got.state) && N.became(other, { id: "am-1", to: "tests" })?.state === "started" && N.became(other, { id: "am-2", to: "tests" }) === null && !N.handleFree("tests", ["t"]), "a conversation is removed and the host killed as it goes: which messages it had is still known", [got, N.became(other, { id: "am-1", to: "tests" })]);
   N.stop(); D.stopAll();
 }
 // ================= what waited here while the host was off is looked at again before its agent is given it
