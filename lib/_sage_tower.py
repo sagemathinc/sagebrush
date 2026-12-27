@@ -517,7 +517,7 @@ class _TowerPolynomial:
         EXAMPLES::
 
             sage: t = QQ['s']['x'].gen(); z = QQ['s','x']['y','z'].gen(1); t - 1/(z + 1), (z + z)/t, t*z/t == z
-            ((x*z + x - 1)/(z + 1), 2*z/x, True)
+            ((x*z + (x - 1))/(z + 1), 2*z/x, True)
         """
         try:
             t = self._paired(other, op)

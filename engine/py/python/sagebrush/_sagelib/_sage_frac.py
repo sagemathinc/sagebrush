@@ -423,7 +423,7 @@ def _pair(a, b, op, reverse=False):
     EXAMPLES::
 
         sage: t = QQ['s']['x'].gen(); y = QQ['x,y'].gen(1); 1/t + y, y/(1/t), (1/t)/(1/y) == y/t
-        ((x*y + 1)/x, x*y, True)
+        (y + 1/x, x*y, True)
     """
     if type(a) is FractionFieldElement:
         if type(b) is FractionFieldElement and b._num.parent() is a._num.parent():
