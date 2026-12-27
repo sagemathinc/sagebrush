@@ -57,5 +57,10 @@ test("randi and randperm: ends, large ranges, classes and empty sizes", () => {
     "isequal(randi([4 4], 2, 3), 4*ones(2, 3))", "isa(randi([-3 3], 2, 'int8'), 'int8') && isa(randn(2, 'single'), 'single')",
     "isequal(size(randn(0, 3)), [0 3])",
   ]);
+  // (above 2^32 values: whole-number arithmetic on MT19937's words, worked out by a reviewer apart from this code; the sixth
+  // number of the first row is drawn twice)
+  holds(["rng(265); a = randi([-2^53 2^53], 1, 6); rng(1); b = randi(3*2^31, 1, 4);"], [
+    "isequal(a, [394926760417453 3486301386364398 -6819161838987404 -8646791259051671 5103514381064263 -6448652419569745])",
+    "isequal(b, [2686643769 4640655188 736895 1947762738])"]);
   refuses([["randperm(-1)", /nonnegative/], ["randperm(3, 4)", /K must be/], ["randi([2 1])", /imin <= imax/], ["randi(2^60)", /not supported/]]);
 });
