@@ -60,6 +60,8 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   const limit = (await ev(`document.querySelector("#log .turn-error").textContent`)).replace(/\s/g, " "), when = await ev(`new Date(${ends * 1000}).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })`);
   ok("FL-limit", limit === `Claude Code's usage limit is reached. It resets ${when.replace(/\s/g, " ")}.`, "a usage limit reached: until when", { limit, when });
   await shot("limit");
+  // (the buttons are there once the host's list says how the turn ended)
+  await seen(`!!document.querySelector('#log [data-retry="other"]')`);
   // (a real press: the page takes no other)
   const [x, y] = await ev(`(() => { const b = document.querySelector('#log [data-retry="other"]'); b?.scrollIntoView({ block: "center" }); const r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : [0, 0]; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
