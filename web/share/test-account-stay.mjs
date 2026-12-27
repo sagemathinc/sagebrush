@@ -66,8 +66,12 @@ const signedIn = () => S.ev(`localStorage.getItem("sagebrush-signed-in") ?? ""`)
 let was = null;
 /** `who` signed in on the site from now (null: nobody), read by the other tab's page as it loads. */
 const as = async (who) => {
-  await S.ev(`fetch("/auth/logout", { method: "POST" }).then((r) => r.status)`);
-  if (who) await S.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: ${J(J({ token: "dev-token", account_id: who }))} }).then((r) => r.status)`);
+  // (asked of the site by a page with nothing of ours in it: that tab's own may load again in the middle of it, as it hears
+  //  of a change, and the sign-in with it)
+  const post = (path, body) => L.ev(`fetch(${J(path)}, { method: "POST"${body ? `, headers: { "content-type": "application/json" }, body: ${J(J(body))}` : ""} }).then((r) => r.status)`);
+  await post("/auth/logout");
+  const got = who ? await post("/auth/dev", { token: "dev-token", account_id: who }) : 200;
+  if (got !== 200) throw new Error(`the site didn't sign in: ${got}`);
   const before = await signedIn();
   // (read as a page loads, once: a page whose question to the site ran out of time on a busy machine is loaded again)
   const read = who ? `(localStorage.getItem("sagebrush-signed-in") ?? "") !== "" && (${J(was === who)} || localStorage.getItem("sagebrush-signed-in") !== ${J(before)})` : `(localStorage.getItem("sagebrush-signed-in") ?? "") === ""`;
