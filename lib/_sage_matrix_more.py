@@ -440,6 +440,89 @@ def solve_integral(M, columns):
     return out
 
 
+def solve_in_polynomials(M, B, R):
+    """X over the ring R of polynomials with M X = B, all three over R;
+    ValueError when there is none.
+
+    The solution over the fractions is taken if it lies in R, and is the only
+    one when M has full column rank.  Otherwise, for one variable over a
+    field, the echelon form of the transpose by division with remainder
+    gives a solution or shows that there is none.
+
+    EXAMPLES::
+
+        sage: t = polygen(QQ, 't'); x = matrix([[t, t^2 + 1]]).solve_right(vector([1]), extend=False)
+        sage: t*x[0] + (t^2 + 1)*x[1], x.base_ring()
+        (1, Univariate Polynomial Ring in t over Rational Field)
+        sage: matrix([[t]]).solve_right(vector([1]), extend=False)
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+    """
+    from _sage_matrix import Matrix, Vector, _in_ring, _loose_matrix, _shape
+    refused = ValueError("matrix equation has no solutions")
+    vec = not isinstance(B, Matrix)
+
+    def inside(x):
+        d = x.denominator() if hasattr(x, "_den") else 1
+        if d == 1:
+            return R(x._num if hasattr(x, "_den") else x)
+        q, r = x._num.quo_rem(x._den)
+        return None if r else R(q)
+
+    def answer(rows, k):
+        if vec:
+            return _in_ring(R, Vector([r[0] for r in rows]))
+        return _in_ring(R, _loose_matrix(rows, k))
+
+    X = type(M).solve_right.__wrapped__(M, B, True)
+    k = 1 if vec else B.ncols()
+    try:
+        rows = [[inside(x) for x in ([r] if vec else r)] for r in (list.__iter__(X) if vec else X._rows)]
+    except (ArithmeticError, NotImplementedError, TypeError, ValueError):
+        raise NotImplementedError("solve_right(extend=False) over %r is not available for this matrix in sagebrush yet" % (R,)) from None
+    if not any(x is None for r in rows for x in r):
+        return answer(rows, k)
+    m, n = M.nrows(), M.ncols()
+    if not R.base_ring().is_exact():
+        raise NotImplementedError("solve_right(extend=False) over %r is not available for this matrix in sagebrush yet" % (R,))
+    if int(M.rank()) == n:
+        raise refused
+    if type(R).__name__ == "MPolynomialRing_" or not (hasattr(R, "variable_name") and R.base_ring().is_field()):
+        raise NotImplementedError("solve_right(extend=False) over %r with several solutions over the fractions is not available in sagebrush yet" % (R,))
+    _shape(n, m + n)
+    h = [[R(M._rows[i][j]) for i in range(m)] + [R(int(j == t)) for t in range(n)] for j in range(n)]
+    r, piv = 0, []
+    for i in range(m):
+        while True:
+            left = sorted((k for k in range(r, n) if h[k][i]), key=lambda k: h[k][i].degree())
+            if not left:
+                break
+            h[r], h[left[0]] = h[left[0]], h[r]
+            if len(left) == 1:
+                piv.append(i)
+                r += 1
+                break
+            for k in range(r + 1, n):
+                if h[k][i]:
+                    q = h[k][i].quo_rem(h[r][i])[0]
+                    h[k] = [x - q * y for x, y in zip(h[k], h[r])]
+    cols = []
+    for j in range(1 if vec else B.ncols()):
+        b = [R(x) for x in (list.__iter__(B) if vec else [s[j] for s in B._rows])]
+        x = [R(0)] * n
+        for p, row in zip(piv, h):
+            q, left = b[p].quo_rem(row[p])
+            if left:
+                raise refused
+            b = [u - q * v for u, v in zip(b, row)]
+            x = [u + q * v for u, v in zip(x, row[m:])]
+        if any(b):
+            raise refused
+        cols.append(x)
+    return answer([[c[i] for c in cols] for i in range(n)], len(cols))
+
+
 def _clear_pair(a, b, k):
     """Clear b[k] with a determinant-one operation on two rows or columns."""
     q, r = b[k].quo_rem(a[k])

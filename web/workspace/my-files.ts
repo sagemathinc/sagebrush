@@ -176,6 +176,10 @@ export type MyFilesView = {
   line: string;
   message?: string;
   quota?: boolean;
+  /** `message` says that the account may send or keep no more in Cloud */
+  full?: boolean;
+  /** of what the account may keep in Cloud, so many percent are used: said from 80 on */
+  stored?: number;
   vid?: string;
 };
 
@@ -233,7 +237,7 @@ const LOCKED: Record<Need, string> = {
 };
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "over" | "lost">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "over" | "lost" | "full" | "stored">): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -246,10 +250,11 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
     case "syncing": s = v.pending > 0 ? `saving ${plural(v.pending, "change")} to Cloud…` : "checking Cloud…"; break;
     case "waiting": s = waiting; break;
     case "saved": s = "saved"; break;
-    case "error": s = v.quota ? `this browser's storage is full: nothing was lost; free some space${waiting ? ` · ${waiting}` : ""}` : `couldn't sync: ${v.message ?? "unknown error"}${waiting ? ` · ${waiting}` : ""}`; break;
+    case "error": s = v.quota ? `this browser's storage is full: nothing was lost; free some space${waiting ? ` · ${waiting}` : ""}` : v.full ? `${v.message}${waiting ? ` · ${waiting}` : ""}` : `couldn't sync: ${v.message ?? "unknown error"}${waiting ? ` · ${waiting}` : ""}`; break;
     case "missing": s = "My files is missing in Cloud: every file is kept here, nothing is synced"; break;
     case "compaction": s = `Cloud needs tidying before more changes go up: your files are kept here${waiting ? ` · ${waiting}` : ""}`; break;
   }
+  if (v.stored && v.stored >= 80 && !v.full) s += ` · Cloud is ${v.stored} % full`;
   if (v.conflicts.length) s += ` · conflict: both versions kept (${v.conflicts.length === 1 ? nameOf(v.conflicts[0]) : plural(v.conflicts.length, "copy", "copies")})`;
   if (v.tooLarge?.length) s += ` · kept only here, too large for Cloud (over 64 MiB): ${v.tooLarge.length === 1 ? nameOf(v.tooLarge[0]) : plural(v.tooLarge.length, "file")}`;
   if (v.unread?.length) s += ` · only in Cloud, can't be opened here: ${v.unread.length === 1 ? nameOf(v.unread[0]) : plural(v.unread.length, "file")}`;
@@ -1036,7 +1041,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
+      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, ...(hv?.quota ? { quota: true } : { quota: undefined }), full: hv?.full, stored: hv?.stored });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -1048,7 +1053,7 @@ export class MyFiles {
       //  list each time. What was wrong stays said until a sync gets through)
       case "pulling": this.askedAt = Date.now(); // (and on, as pushing)
       case "pushing":
-        if (now === "starting" || now === "locked" || now === "syncing" || (this.view.pending > 0 && (s.state === "pushing" || now === "saved" || now === "waiting"))) this.set({ state: "syncing", message: undefined, quota: undefined });
+        if (now === "starting" || now === "locked" || now === "syncing" || (this.view.pending > 0 && (s.state === "pushing" || now === "saved" || now === "waiting"))) this.set({ state: "syncing", message: undefined, quota: undefined, full: undefined });
         break;
       case "idle":
         this.at = s.generation;
@@ -1059,7 +1064,7 @@ export class MyFiles {
         else this.told = null;
         if (s.conflicts.length) this.addConflicts(s.conflicts);
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost });
+        this.set({ state: "saved", message: undefined, quota: undefined, full: undefined, stored: s.stored && Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)), unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         this.pastNow(this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);
@@ -1070,7 +1075,7 @@ export class MyFiles {
         // (not one of the account's browsers any more, perhaps: its own keys say)
         if (s.access) { this.sync.setRepo(null); this.kick(0); break; }
         const offline = !this.online() || /fetch|network|Failed to fetch|NetworkError|Load failed/i.test(s.message);
-        this.set(offline ? { state: "offline" } : { state: "error", message: s.message, ...(s.quota ? { quota: true } : { quota: undefined }) });
+        this.set(offline ? { state: "offline" } : { state: "error", message: s.message, full: s.full, ...(s.quota ? { quota: true } : { quota: undefined }) });
         break;
       }
       case "volume-missing": this.set({ state: "missing" }); break;

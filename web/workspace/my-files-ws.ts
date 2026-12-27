@@ -193,6 +193,16 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     for (const x of [p, ...made]) held.set(up(x), (held.get(up(x)) ?? 0) + 1);
     return true;
   };
+  /** when each file in Trash was put there, by its identity; as read since the last listing */
+  let binned: Promise<Map<string, number>> | null = null;
+  const inTrash = async () => {
+    const all = await ws.list(TRASH, { recursive: true }), tops = new Map(all.flatMap((e) => (e.trashed ? [[e.path, e.trashed.at] as const] : []))), out = new Map<string, number>();
+    for (const e of all) {
+      const next = e.path.indexOf("/", TRASH.length + 1), at = tops.get(next < 0 ? e.path : e.path.slice(0, next));
+      if (e.kind !== "folder" && at !== undefined) out.set(identOf(e), at);
+    }
+    return out;
+  };
   /** Refused for how many are here, in all or in a folder: not for what it is. */
   const full = (x: unknown) => { const c = (x as { current?: { folderFull?: unknown; workspaceFull?: unknown } } | null)?.current; return codeOf(x) === "limit" && !!(c?.folderFull || c?.workspaceFull); };
   // (the folders a path needs, made first: a pulled file may be the first in its folder here. False if something else has
@@ -227,10 +237,11 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const unless = (f: Promise<unknown>) => f.then(() => true, (x) => { if (changed(x)) return false; throw x; });
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
-    async list(skipped, _others, apart, marks, empty) {
+    async list(skipped, _others, apart, idents, marks, empty) {
       const out = new Map<string, string>();
       const all = await ws.list("/", { recursive: true, trash: !!marks });
       const entries = marks ? all.filter((e) => !within(e.path, TRASH)) : all;
+      binned = null; // (what is gone from these went before Trash is read)
       if (empty) {
         for (const e of entries) if (e.kind === "folder") empty.add(relOf(e.path)!);
         // (one taken off already, the folders it is in are too)
@@ -254,6 +265,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         const s = await shaOf(e);
         if (s === null) { skipped?.add(rel); continue; }
         out.set(rel, s);
+        idents?.set(rel, identOf(e));
       }
       // (those in Trash as they were at that same moment: one put back while two listings were read would be in neither)
       if (marks) for (const e of all) if (within(e.path, TRASH) && e.cloud?.vid === o.scope && ours(e)) marks.push({ id: identOf(e), path: e.path, trashed: true, mark: e.cloud });
@@ -307,15 +319,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const p = abs(rel.normalize("NFC"));
       try { return normPath(p) !== p || within(p, TRASH) || DRIVE_FOLDER.test(p.slice(1)); } catch { return true; }
     },
-    async foreign(rel) {
+    async foreign(rel, idents = []) {
       if (!o.away || !(await o.away(null))) return false;
       const e = await statFile(rel);
       if (e) return o.away(e.updated);
-      // (removed: when it, or a folder it was in, was put in Trash; not in Trash any more: when isn't known)
-      const p = at(rel);
-      let when: number | null = null;
-      for (const x of await ws.list(TRASH)) if (x.trashed && within(p, x.trashed.from)) when = Math.max(when ?? 0, x.trashed.at);
-      return o.away(when);
+      // (removed: when that file, by itself or in a folder, was put in Trash. Not there, as when it was renamed, or Trash
+      //  emptied since: when isn't known. What else had its name says nothing)
+      const bin = await (binned ??= inTrash()), at = idents.map((id) => bin.get(id)).find((x) => x !== undefined);
+      return o.away(at ?? null);
     },
     // (by the identity of the entry whose contents these are: one put there meanwhile is left as it was)
     async disown(rel, sha) {
@@ -331,7 +342,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     ident: (rel) => newIdent(kindOf(at(rel))),
     async which(rel, idents) {
       const e = await statFile(rel), ident = e && identOf(e);
-      return ident && idents.includes(ident) ? ident : null;
+      return ident && (!idents || idents.includes(ident)) ? ident : null;
     },
     async adopt(rel, idents) {
       const e = await statFile(rel), ident = e && identOf(e);
@@ -443,6 +454,40 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (codeOf(x) === "exists") return "taken";
         throw x;
       }
+    },
+    async removeFolder(folder, files) {
+      here();
+      const f = await ws.stat(at(folder));
+      if (f?.kind !== "folder") return false;
+      // (each as it is now, if its contents are those: that revision is what may go)
+      // (null: a folder in it holds none of `files`, and the volume says nothing of that one: somebody made it here)
+      const theirs = new Set<string>();
+      for (const p of files.keys()) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) theirs.add(p.slice(0, i));
+      const inIt = async () => {
+        const all = await ws.list(f.path, { recursive: true });
+        return all.every((e) => e.kind !== "folder" || theirs.has(relOf(e.path) ?? "")) ? all.filter((e) => e.kind !== "folder") : null;
+      };
+      const l = await inIt(), ours = await owned(l ?? []);
+      if (l?.length !== files.size) return false;
+      const was = new Map<string, ReturnType<typeof asRead> & { rev: number }>();
+      for (const e of l) {
+        const rel = relOf(e.path), sha = rel === null ? undefined : files.get(rel), r = sha === undefined || e.remote || e.missing || !ours(e) ? null : await still(rel!, e, sha);
+        if (!r) return false;
+        was.set(e.path, r);
+      }
+      // (asked again as it goes, holding the lock that every change of them waits for)
+      const same = async () => {
+        const now = await inIt();
+        if (now?.length !== was.size) return false;
+        for (const e of now) {
+          const w = was.get(e.path);
+          if (!w || e.kind !== w.kind || e.ref !== w.ref || e.fid !== w.fid || e.created !== w.created || (e.kind === "file" ? e.rev ?? 0 : ((await ws.contents(e)) as { rev?: number } | undefined)?.rev ?? 0) !== w.rev) return false;
+        }
+        return true;
+      };
+      // (Trash can't take it whole: too deep there, or its name with " (2)" too long. Refused before anything moved: its
+      //  files then go one by one)
+      return unless(ws.remove(f.path, asRead(f), undefined, { still: same })).catch((x) => { if (["invalid", "limit"].includes(codeOf(x) ?? "")) return false; throw x; });
     },
     async rename(from, to, expect) {
       here();

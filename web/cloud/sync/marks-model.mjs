@@ -806,7 +806,7 @@ const CASES = {
     await d.ws.mkdir("/x (conflict, dev-d)/f"), await d.make("x/f", "mine");
     // (as cloud-volume-ws.ts, which doesn't say which folders are empty)
     const { list } = d.files;
-    d.files.list = (skipped, others, apart, marks) => list(skipped, others, apart, marks);
+    d.files.list = (skipped, others, apart, idents, marks) => list(skipped, others, apart, idents, marks);
     await d.sync(), await a.sync(), await b.sync();
     return state({ x: "x", "x (conflict, dev-d 2)/f": "mine" });
   },

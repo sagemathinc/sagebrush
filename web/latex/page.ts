@@ -12,7 +12,7 @@ import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
 import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
-import { AutoSaver, type SaveState } from "./autosave";
+import { AutoSaver, errorText, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
 import { type Token } from "./gate";
@@ -817,7 +817,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         say(left ? `Renamed; ${left} file${left === 1 ? "" : "s"} beside it kept ${left === 1 ? "its" : "their"} old name` : "Renamed");
         return true;
       } catch (err: any) {
-        say(err?.code === "exists" ? `Not renamed: there is already a "${name}" here` : err?.code === "conflict" ? "Not renamed: this file was moved or replaced meanwhile" : "Not renamed: " + String(err?.message ?? err).slice(0, 200));
+        say(err?.code === "exists" ? `Not renamed: there is already a "${name}" here` : err?.code === "conflict" ? "Not renamed: this file was moved or replaced meanwhile" : "Not renamed: " + errorText(err));
         return false;
       }
     };
@@ -914,7 +914,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const cloud = r.remote ? `; ${r.remote} file${r.remote === 1 ? " the code names is" : "s the code names are"} only in the cloud, not given to Sage` : "";
       say(`Ran ${ran < items.length ? ran + " of " : ""}${items.length} ${what()}${items.length === 1 ? "" : "s"} in ${(r.ms / 1000).toFixed(1)} s` + (bad ? `; ${bad} failed` : "") + cloud);
     } catch (err) {
-      if (current()) say(String((err as Error)?.message ?? err).slice(0, 200));
+      if (current()) say(errorText(err));
     } finally { life.signal.removeEventListener("abort", stop); if (live()) runIdle(); else running = false; }
   };
   // Shift+Enter runs, as Run does (William, Nov 3: "make 'shift+enter' run the code"), in the source and in Present. A
@@ -1112,7 +1112,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  its last write is under way it says so, rather than leaving an older state shown: a slow close write read as a
   //  failure (#551's DB3 follow-up))
   const closingSaid = () => { if (saver && saver.state.k !== "saved" && saver.state.k !== "readonly") { saveState.classList.remove("failed"); saveState.textContent = "Saving before switching…"; } };
-  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
+  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver?.pending, hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
   mine = current;
   // (the test build only: the page test tells this workspace an op as sync's view would; elsewhere this folds away)
   if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) { (globalThis as any).__sbTexWs = host.ws; (globalThis as any).__sbTexActor = () => actor; (globalThis as any).__sbTexSession = () => sageSession; }
@@ -1145,7 +1145,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         throw other ? new Error("another file is at this path now") : err;
       }
       savedText = text; docRev = w.rev ?? 0;
-      void cm?.saved(snap);
+      const anchored = cm?.saved(snap);
+      // (the test build only: the page test can wait until this save's anchors are written; elsewhere this folds away)
+      if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) (globalThis as any).__sbTexAnchored = anchored;
       if (path !== where.path && !renamingTitle) showName(path);
       return "saved";
     } finally { saving = false; if (again && live()) void check(); }
@@ -1163,7 +1165,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // written and the bar asks (William, Nov 3: "a critical thing to get right"). One check at a time, each reading
   // the file's bytes, fid and revision together (readUpTo, under the workspace's lock); one asked for meanwhile, or
   // during a Save or a choice in the bar (Keep mine, Use theirs), runs after it.
-  let checking = false, again = false, acting = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
+  // (acting: a choice in the bar below under way, until it ends, for who waits to close: autosave.ts settle)
+  let acting: Promise<void> | null = null, acted = () => {};
+  let checking = false, again = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
   let conflict: { fid: string; rev: number; theirs: boolean; by: string } | null = null;
   // (who changed it, a label only: the one actor among this file's ops since the last check, "elsewhere" once there
   //  is a second (one string, however many ops wait); this tab's own Save's ops are its own)
@@ -1233,7 +1237,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       try { r = await host.ws.readUpTo(at.path, EDIT_MAX); } catch (err) {
         if (!live()) return;
         if ((err as any)?.code === "missing") { onItsWay(take()); return; }
-        say("This file was changed elsewhere and can't be read here now: " + String((err as Error)?.message ?? err).slice(0, 160)); return;
+        say("This file was changed elsewhere and can't be read here now: " + errorText(err)); return;
       }
       if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexCheckRead?.("after");
       const by = take();
@@ -1258,14 +1262,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by });
     } finally { checking = false; if (again && live()) void check(); }
   };
-  const barBusy = (b: boolean) => { acting = b; keepMine.disabled = useTheirs.disabled = b; };
+  const barBusy = (b = true) => { keepMine.disabled = useTheirs.disabled = b; if (b) acting = new Promise((r) => (acted = r)); };
+  const barDone = () => { acting = null; if (live()) { barBusy(false); if (again) void check(); } acted(); };
   // Keep mine: this text, written over exactly the revision the bar shows (its fid and rev, taken at the click);
   // a later change makes it a conflict again, nothing written, the bar shown for that one
   keepMine.onclick = async () => {
     const c = conflict;
     if (!c || acting || saving || !saveable) return;
     const t = src.value, g = saver?.gen, snap = cm?.snapshot(), bytes = encodeText(t, eol);
-    barBusy(true); say("saving…");
+    barBusy(); say("saving…");
     try {
       const at = await host.ws.pathOfFile(c.fid);
       if (!at.ok) { if (live()) say("Not saved: this file isn't here any more"); return; }
@@ -1280,15 +1285,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     } catch (err) {
       if (!live()) return;
       if ((err as any)?.code === "conflict") { say("Not saved: it was changed again; choose again"); again = true; }
-      else say("Not saved: " + String((err as Error)?.message ?? err).slice(0, 200));
-    } finally { if (live()) { barBusy(false); if (again) void check(); } }
+      else say("Not saved: " + errorText(err));
+    } finally { barDone(); }
   };
   // Use theirs: this text first kept as a new file beside it, "name (mine).tex" (else "(mine 2)", … "(mine 20)",
   // made, never written over); only then, and only if nothing was typed meanwhile, their text read and put here
   useTheirs.onclick = async () => {
     if (!conflict || acting || saving) return;
     const t = src.value, e0 = edits;
-    barBusy(true); say("keeping your text as a copy…");
+    barBusy(); say("keeping your text as a copy…");
     let made = "";
     try {
       const at = await host.ws.pathOfFile(host.fid);
@@ -1315,8 +1320,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       install(j.o.text, r.entry.rev ?? 0, j.o.eol, j.ok, j.why);
       say(`Your text is in ${kept}`);
     } catch (err) {
-      if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + String((err as Error)?.message ?? err).slice(0, 160));
-    } finally { if (live()) { barBusy(false); if (again) void check(); } }
+      if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + errorText(err));
+    } finally { barDone(); }
   };
 
   // ---- saving as you type (autosave.ts; plan U8 r6): each edit durable at once in this editor's own draft
@@ -1337,7 +1342,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       text: () => src.value,
       dirty: isDirty,
       rev: () => docRev,
-      blocked: () => !!conflict || acting,
+      blocked: () => !!(conflict || acting),
+      acting: () => acting,
       adopt: (t) => { E.setText(t); edits++; },
       stale: () => showBar({ fid: host.fid, rev: docRev, theirs: true, by: "elsewhere" }),
       readOnly: (ro) => { roSaver = ro; src.readOnly = ro || held; },
