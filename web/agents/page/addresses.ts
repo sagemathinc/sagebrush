@@ -11,7 +11,7 @@ import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tre
 import { highlightMarkdown } from "../../notebook/highlight.js";
 import { chipify, chipHtml, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
 import { mountAtMenu, type AtFile } from "../at-menu";
-import { toast } from "./dom";
+import { CLOSE_MENUS, toast } from "./dom";
 import { filesTree } from "./files";
 import { paneOf } from "./home";
 import { hooks } from "./hooks";
@@ -195,6 +195,7 @@ function start() {
     label: chipPlaces.label,
     folder: (a: Address) => folderText(a, chipPlaces),
   });
+  addEventListener(CLOSE_MENUS, () => atMenu?.shut());
 }
 if (uiNext()) {
   hooks.composerExtras.push(start);
