@@ -1602,6 +1602,13 @@ _NEWTON_PARENT = _NewtonPolygonParent()
 
 
 class _NewtonPolygon:
+    # A negative power is the reflection of a polygon Q in the origin, whose
+    # breakpoints bound it from above, not from below. With _reflected set,
+    # _points and _tail are those of Q, and every operation goes through Q;
+    # the image of a last slope isn't shown (as in Sage), but comes back with
+    # the next negative power.
+    _reflected = False
+
     def __init__(self, points, last_slope=None):
         from _sage_polyops import _lower_hull
         bottom = {}
@@ -1620,12 +1627,42 @@ class _NewtonPolygon:
                 hull.pop()
         self._points = tuple(hull)
 
+    def _is_point(self):
+        return len(self._points) == 1 and self._tail is None
+
+    def _turned(self):
+        """The reflection in the origin."""
+        if not self:
+            return self
+        P = _NewtonPolygon(())
+        P._points, P._tail, P._reflected = self._points, self._tail, not self._reflected
+        return P
+
+    def _of_kind(self, reflected):
+        """The same set as a polygon of the given kind, for a single point."""
+        return self if self._reflected == reflected else _NewtonPolygon(
+            [(-x, -y) for x, y in self._points])._as(reflected)
+
+    def _as(self, reflected):
+        self._reflected = reflected
+        return self
+
+    def _alike(self, other):
+        """Both polygons in one kind (a single point goes with either)."""
+        kind = self._reflected
+        if kind != other._reflected:
+            if self._is_point():
+                kind = other._reflected and not other._is_point()
+            elif not other._is_point():
+                raise NotImplementedError("a negative power of a Newton polygon and an ordinary Newton polygon can't be combined: the one is bounded from above, the other from below")
+        return self._of_kind(kind), other._of_kind(kind), kind
+
     def __repr__(self):
         n = len(self._points)
         if not n:
             return "Empty Newton polygon"
         points = ", ".join(map(str, self.vertices()))
-        if self._tail is None:
+        if self._tail is None or self._reflected:
             return "Finite Newton polygon with %d %s: %s" % (n, "vertex" if n == 1 else "vertices", points)
         if n == 1:
             return "Newton Polygon consisting of a unique infinite line of slope %s starting at %s" % (self._tail, points)
@@ -1638,17 +1675,23 @@ class _NewtonPolygon:
     def __eq__(self, other):
         if isinstance(other, int) and other == 0:
             return not self
-        return isinstance(other, _NewtonPolygon) and self._points == other._points and self._tail == other._tail
+        if not isinstance(other, _NewtonPolygon):
+            return False
+        if self._reflected != other._reflected and self._is_point() and other._is_point():
+            other = other._of_kind(self._reflected)
+        return (self._points, self._tail, self._reflected) == (other._points, other._tail, other._reflected)
 
     def __bool__(self):
         return bool(self._points)
 
     def vertices(self, copy=True):
         Q = _sa().QQ
+        if self._reflected:
+            return [(Q(-i), Q(-v)) for i, v in reversed(self._points)]
         return [(Q(i), Q(v)) for i, v in self._points]
 
     def last_slope(self):
-        return _sa().infinity if self._tail is None else _sa().QQ(self._tail)
+        return _sa().infinity if self._tail is None or self._reflected else _sa().QQ(self._tail)
 
     def _common_tail(self, other):
         return min((s for s in (self._tail, other._tail) if s is not None), default=None)
@@ -1662,13 +1705,22 @@ class _NewtonPolygon:
             count = int(width) if repetition else 1
             _check_padic_memory("Listing Newton slopes", 32 * (len(result) + count))
             result.extend([_sa().QQ(slope)] * count)
-        return result
+        return result[::-1] if self._reflected else result
 
     def __call__(self, x):
+        if self._reflected:
+            # (-Q(-x) between the first and the last vertex, +Infinity outside)
+            if getattr(x, "_s", None) in ("c+", "c-"):
+                return _sa().infinity
+            x = -_F(x)
+            if not self._points[0][0] <= x <= self._points[-1][0]:
+                return _sa().infinity
+            return -self._turned()(x)
         if getattr(x, "_s", None) in ("c+", "c-"):
             if x._s == "c+" and self._tail is not None:
                 if not self._tail:
-                    return _sa().QQ(self._points[-1][1])
+                    from _sage_expr import SignError
+                    raise SignError("a Newton polygon with last slope 0 has no value at infinity")
                 if self._tail < 0:
                     return -_sa().infinity
             return _sa().infinity
@@ -1691,7 +1743,10 @@ class _NewtonPolygon:
             return self
         if not isinstance(other, _NewtonPolygon):
             raise TypeError("Newton polygon addition requires a polygon or integer zero")
-        return _NewtonPolygon(self._points + other._points, self._common_tail(other))
+        if not self or not other:
+            return self or other
+        a, b, reflected = self._alike(other)
+        return _NewtonPolygon(a._points + b._points, a._common_tail(b))._as(reflected)
 
     __radd__ = __add__
 
@@ -1701,15 +1756,16 @@ class _NewtonPolygon:
             return self.parent().zero()
         if not isinstance(other, _NewtonPolygon):
             raise TypeError("Newton polygon multiplication requires a polygon or integer zero")
-        a, b = self._points, other._points
-        if not a or not b:
+        if not self or not other:
             return self.parent().zero()
+        P, Q, reflected = self._alike(other)
+        a, b = P._points, Q._points
         x, y = a[0][0] + b[0][0], a[0][1] + b[0][1]
         points = [(x, y)]
         for slope, width in sorted(_hull_slopes(a) + _hull_slopes(b)):
             x, y = x + width, y + slope * width
             points.append((x, y))
-        return _NewtonPolygon(points, self._common_tail(other))
+        return _NewtonPolygon(points, P._common_tail(Q))._as(reflected)
 
     __rmul__ = __mul__
 
@@ -1720,12 +1776,12 @@ class _NewtonPolygon:
         factor = _F(_sa().QQ(n))
         if not factor:
             return self.parent().one() if self else self
-        # Dilation preserves the breakpoints, including under reflection.
+        if factor < 0:
+            return self._turned() ** _sa().QQ(-factor)
+        # Dilation preserves the breakpoints and the slopes.
         result = self.parent().zero()
-        points = self._points if factor > 0 else reversed(self._points)
-        result._points = tuple((factor * x, factor * y) for x, y in points)
-        if factor > 0:
-            result._tail = self._tail
+        result._points = tuple((factor * x, factor * y) for x, y in self._points)
+        result._tail, result._reflected = self._tail, self._reflected
         return result
 
 
