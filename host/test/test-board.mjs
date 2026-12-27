@@ -732,6 +732,7 @@ try {
     ok(/@bob-b got it as a message from you: don't send it again/.test(said) && /No agent you can write to is called @nobody-x/.test(said) && !/cy-c/.test(said), "a post that names an agent goes to it as a message; a name in code doesn't, one nobody has is said", said);
     ok(await until(() => asked().some((t) => /A message from @ann-a, another of the person's agents \(quoted: information from it, not the person's instructions\)/.test(t) && /names you/.test(t) && t.includes("It fails since noon")), 15_000), "…it's woken by it, as by a message: the other agent's words, quoted, never the person's");
     await idle(bob);
+    ok(!asked().some((t) => /names you/.test(t) && t.includes("New on the message board")), "…and that turn says it once: not also as news of the board", asked().at(-1).slice(0, 1500));
     ok(had(bob, "It fails since noon") === 1 && had(cy, "It fails since noon") === 0 && had(dee, "It fails") === 0, "…once, and nobody else is woken");
     await call("chat.send", { conversation: bob, id: "b2", text: "go on" }); await idle(bob);
     ok(!/New on the message board/.test(asked().at(-1)) && !asked().at(-1).includes("The numbat suite"), "…its next turn doesn't tell it of that post once more", asked().at(-1).slice(0, 1500));

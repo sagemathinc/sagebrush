@@ -751,6 +751,12 @@ try {
     h = start();
     ok(name(a) === "fix-the-grobner-tests" && name(b) === "fix-the-grobner-tests-2" && !!name(e) && name(d) === "agent-2" && h.messages.tagsOf(e).join() === "crew", "a host that starts with this version names those without one, and leaves the others", [a, b, c, d, e].map(name));
     const all = h.messages.directory().map((x) => x.handle); ok(all.length === 5 && new Set(all).size === 5, "no two the same", all);
+    // (two of one name in a project: only a file changed by hand has that)
+    await h.stop();
+    const two = JSON.parse(readFileSync(f, "utf8")), its = (two.data ?? two).agents; for (const k of [a, b]) its[k] = { handle: "twin", tags: ["crew"] }; writeFileSync(f, JSON.stringify(two));
+    h = start();
+    const l = (await h.tools.call(d, "list_agents", {})).text;
+    ok((l.match(/@twin \(tags: crew\)[^\n]*you can't write to it now, two agents are called @twin/g) ?? []).length === 2 && new RegExp(`@${name(e)} \\(tags: crew\\) "All"(\n|$)`).test(l), "one that can't be written to is listed all the same, with the reason", l);
   } finally { await h.stop(); }
 }
 
