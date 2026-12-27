@@ -4,6 +4,7 @@ complex64 with a float64 or an int64 go by the ufunc, which says False for any N
 import itertools
 import operator
 import warnings
+from enum import IntEnum
 
 import numpy as np
 
@@ -58,3 +59,39 @@ with np.errstate(all="raise"):
     print(answer(lambda: np.complex128(nan) < np.complex128(1)), answer(lambda: np.complex64(complex(1, nan)) < 1), answer(lambda: np.less(np.complex128(nan), 1)))
 print(np.complex128(0).__lt__(complex(1, nan)), sorted([np.complex128(complex(2, nan)), np.complex128(1), np.complex64(3)]),
       max(np.complex128(0), np.complex128(complex(1, nan))))
+
+print("== classes made from numbers, and a complex64's overflow")
+
+
+class Whole(IntEnum):
+    ONE = 1
+
+
+class I(int):
+    pass
+
+
+class F(float):
+    pass
+
+
+class C(complex):
+    pass
+
+
+class Z(np.complex128):
+    def __complex__(self):
+        return -1 + 0j
+
+
+class S(np.complex64):
+    pass
+
+
+LEFT = [np.complex128(0), np.complex128(complex(2, nan)), np.complex64(0), np.complex64(complex(2, nan)), Z(3), Z(complex(1, nan)), S(1), S(complex(3, nan))]
+RIGHT = LEFT + [Whole.ONE, I(1), F(1.5), C(1, nan), C(2), 1, True, complex(1, nan), 1e40, -1e40, 1e-40, complex(1e40, nan), complex(0, 1e40), 10**30, inf, 3.4028235677973366e+38, 2.0**-150]
+for mode in ("warn", "raise"):
+    with np.errstate(all=mode):
+        for i, x in enumerate(LEFT):
+            for j, y in enumerate(RIGHT):
+                print(mode, type(x).__name__, i, type(y).__name__, j, *(answer(lambda: o(a, b)) for o in (operator.lt, operator.ge) for a, b in ((x, y), (y, x))), sep=" | ")

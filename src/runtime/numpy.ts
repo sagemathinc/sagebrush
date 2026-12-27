@@ -12366,7 +12366,12 @@ newBuiltinModule("_numpy", (m) => {
   // np.bool_'s own operators are its array's)
   const complexOrder = (op: string, x: any, y: any): boolean => {
     if (op === "equal" || op === "not_equal") return false;
-    const kinds = [x, y].map((v) => (v instanceof NDArray ? (v.ndim === 0 && isComputed(v) ? v.dt.kind : undefined) : pyScalar(v, true)?.kind));
+    const kinds = [x, y].map((v) => {
+      if (v instanceof NDArray) return v.ndim === 0 && isComputed(v) ? v.dt.kind : undefined;
+      const w = pyScalar(v, true);
+      // (a class made from int, float or complex, an IntEnum's member too, is unknown to it: the ufunc's)
+      return w !== null && (w.dt !== null || [T.bool, T.int, T.float, T.complex].includes(Obj.typeOf(v))) ? w.kind : undefined;
+    });
     return kinds.includes("c") && !kinds.includes(undefined) && !(typeof x !== "boolean" && pyScalar(x, true)?.dt === D.bool);
   };
   const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null, inLoop = false): any => {

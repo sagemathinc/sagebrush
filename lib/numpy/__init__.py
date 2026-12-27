@@ -361,7 +361,13 @@ def _complex_scalar_order(op, x, y):
     dt = result_type(x, y)
     if dt not in [v.dtype for v in (x, y) if isinstance(v, (generic, ndarray))]:
         return _complex_order(op, x, y)
-    a, b = (_builtins.complex(complex64(v) if dt == complex64 else v) for v in (x, y))
+    if dt == complex64:
+        # (a Python number in single precision, as each side is read)
+        for v in (x, y):
+            if type(v) in (_builtins.float, _builtins.complex):
+                _fp_report("cast", over=_narrow_flags(asarray([v.real, v.imag]))[0])
+    # (the numbers' own values, whatever a subclass's __complex__ says)
+    a, b = (asarray(v).astype(dt).astype(complex128)[()] for v in (x, y))
     f = _LOOP_CMP[op]
     return bool_(f(a.imag, b.imag) if a.real == b.real else f(a.real, b.real))
 
