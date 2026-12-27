@@ -103,6 +103,8 @@ class MagmaError(Exception):
         self.blank = blank
         self.pos = pos  # (line, col) of the failing operation, if known
 
+    no_return = 0  # (_no_return's: 2, 1 once it has left its function, 0 when its call has taken it)
+
 
 class _Refusal(MagmaError):
     """An unmodelled value prevented a decision. Propagate
@@ -142,6 +144,7 @@ _LOST = set()  # the top-level variables that had a value in the running stateme
 def _here(line, col):
     global _cat_credit
     _pos[0], _pos[1] = line, col
+    del _pos[2:]  # (the time statements that an error ended)
     # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
     # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
     del _CYCLE_CTX[:]
@@ -204,6 +207,7 @@ def _fninfo(f, label, line, names, procedure, opts=None):
     f._mframe = (label, line, _src[1], params)
     f._mparams = tuple(("~" if r else "") + m for m, _, r in params)
     f._mproc = procedure
+    f._mcount = -2 if procedure else len(params)  # (what _call compares with a call's: -2, always looked at)
     if opts is not None:
         # (the parameters it declares, Python names: a call's others are refused before it starts, _kw_check)
         f._mopts = frozenset(opts.split(",")) if opts else frozenset()
@@ -285,6 +289,10 @@ def _frame(e, f, loc, pos):
     loc = _refs_back(e, params, loc)
     if isinstance(e, _UserError) and e.at is None:
         return
+    if getattr(e, "no_return", 0):
+        e.no_return -= 1
+        if e.no_return:
+            return  # (the function it left: Magma lists the call no more)
     values = [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params]
     _frame_put(e, label, line, lines, [(m, _UNASSIGNED if v is _NOVAL else v) for m, v in values], pos)
 
@@ -319,11 +327,11 @@ def _ref_delete(name):
 
 def _refs_given(e, refs, to):
     """After an error in a procedure called with references: the variables they are, to = (the top level's globals or
-    None, a name or None for each), given what the call left in them (_refs_back)."""
+    None, the call's place, a name or None for each), given what the call left in them (_refs_back)."""
     back, g = getattr(e, "_mback", None), to[0]
     if not back:
         return
-    got = {py: back[i] for i, py in zip(refs, to[1:]) if py is not None and i in back}
+    got = {py: back[i] for i, py in zip(refs, to[2:]) if py is not None and i in back}
     e._mback = {}
     if g is None:
         e._mpend = got  # (the function's that called: its handler or its try takes them)
@@ -4006,7 +4014,10 @@ def _loop_restore(g, name, saved):
     s = g.get("_magma_session")
     if v is _NOVAL:
         g.pop(name, None)
+        lost = name in _LOST
         _forget(g, name)
+        if not lost:
+            _LOST.discard(name)  # (undeclared again: the loop's variable was never the statement's)
         return
     g[name] = v
     if isinstance(s, dict):
@@ -7463,10 +7474,21 @@ def _card(s, pos=None):
 # result (8 bytes a slot on Node), with room for list growth and GC.
 _FIELD_REF_BYTES = 8
 _CAT_SLOT_BYTES = 6 * _FIELD_REF_BYTES
-# V8 ends the process a few MB before its heap's limit (seen with 94.5 of
-# 96 MB live). A loop of cat:= whose results are saved goes on filling the
-# heap after the reading, so it leaves these last megabytes free.
-_CAT_RESERVE = 4 << 20
+# V8 ends the process some MB before its heap's limit, once collections near
+# it free little (seen with 90.3 of 96 MiB live). A loop of cat:= whose
+# results are saved goes on filling the heap after the reading, so it leaves
+# these last megabytes free: more in a larger heap, whose collections take
+# longer. Such loops were ended at 96 MiB with 4 MiB left free (13 of 96
+# runs), not with 8 (480 runs); at 4288 MiB with 16 (3 of 31), not with 32 or
+# 64 (59 runs).
+_CAT_RESERVE = 8 << 20
+
+
+def _cat_reserve():
+    import _capacity
+    return max(_CAT_RESERVE, _capacity.heap_figure() // 64)
+
+
 # What an element that a growing cat:= converts takes, kept in the result:
 # 280 to 490 bytes measured in GF(4), GF(3^10) and GF(2^20), 60 in GF(p).
 _CAT_MADE_BYTES = 512
@@ -7493,7 +7515,7 @@ def _admit_field_cat(n, replacing=None, made=0):
     # when the need more than doubles or the remaining space runs out.
     # In a growing cat:= the previous result is replaced: keep its peak
     # reserved and charge the new elements, not all the old slots again.
-    reserve = 0 if replacing is None else _CAT_RESERVE
+    reserve = 0 if replacing is None else _cat_reserve()
     last_n = 0 if replacing is None else n
     if _cat_credit is not None:
         twice, left, last, saved = _cat_credit
@@ -7516,7 +7538,7 @@ def _admit_field_cat(n, replacing=None, made=0):
             # reserve is given out: saved copies were measured to take up to
             # twice their charge, and the next reading, one for each half
             # used, sees what they took.
-            left = _CAT_RESERVE + (left - _CAT_RESERVE) // 2 + n * _FIELD_REF_BYTES - made * _CAT_MADE_BYTES
+            left = reserve + (left - reserve) // 2 + n * _FIELD_REF_BYTES - made * _CAT_MADE_BYTES
         _cat_credit = 2 * need, left, last_n, None
 
 
@@ -9497,15 +9519,44 @@ def _printf(fmt, *args):
     _sys.stdout.write(_sprintf(fmt, *args))
 
 
-def _time_start():
+def _time_start(shown=True):
     import time
-    _pos.append(time.time())
+    _pos.append(time.time() if shown else None)
 
 
 def _time_end():
     import time
-    t = time.time() - _pos.pop()
-    _sys.stdout.write("Time: %.3f\n" % t)
+    start = _pos.pop()
+    if start is not None:
+        _sys.stdout.write("Time: %.3f\n" % (time.time() - start))
+
+
+def _time_left(n, value):
+    """The value of a return inside n time or vtime statements of its function, which end with it."""
+    for _ in range(n):
+        _time_end()
+    return value
+
+
+def _verbose(word, flag, level=1):
+    """Whether vprint, vprintf or vtime (the word) prints: whether the flag's level is at least this one."""
+    import _magma_verbose
+    return _magma_verbose.shown(word, flag, level)
+
+
+def SetVerbose(*args):
+    import _magma_verbose
+    return _magma_verbose.SetVerbose(*args)
+
+
+def GetVerbose(*args):
+    import _magma_verbose
+    return _magma_verbose.GetVerbose(*args)
+
+
+def IsVerbose(*args):
+    import _magma_verbose
+    return _magma_verbose.IsVerbose(*args)
 
 
 # ------------------------------------------------------------------ structures
@@ -10917,6 +10968,19 @@ class _MPolyVariable:
 _REFCALL = [None]
 
 
+def _ref_check(prog, n, refs, at):
+    """A procedure statement with ~ arguments (at the places refs, of n), checked as Magma checks it before the program
+    starts: their count, then from the last to the first whether each is a reference where prog declares one.  (Not in
+    _refcall itself, which stays on the stack in a recursion.)"""
+    if n != len(prog._mparams):
+        raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (n, len(prog._mparams)),
+                         "procedure call", False, at)
+    for i in reversed(range(n)):
+        if (i in refs) != (i in getattr(prog, "_mrefs", ())):
+            raise MagmaError("Argument %d must be a %s" % (i + 1, "value (not a variable reference)" if i in refs else "variable reference (use ~)"),
+                             "procedure call", False, at)
+
+
 def _refcall(*args, **kw):
     """f(*args) called as a procedure statement, the arguments at refs by
     reference: _refcall(f, refs, *args, **kw), f and refs taken from args so
@@ -10938,9 +11002,8 @@ def _refcall(*args, **kw):
     try:
         prog = _program_of(f)
         if _user_fn(prog):
-            for i in refs:
-                if i not in getattr(prog, "_mrefs", ()) and i < len(prog._mparams):
-                    raise MagmaError("Argument %d must be a value (not a variable reference)" % (i + 1), "procedure call", False, at)
+            at = at or to and to[1]
+            _ref_check(prog, len(args), refs, at)
         elif any(a is _UNASSIGNED for a in args):
             # (an intrinsic given a variable without a value)
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
@@ -13036,9 +13099,11 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt Append Center ChangeRing CharacteristicPolynomial Coefficient Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
-    "Exp FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
-    "NthPrime Pi Precision PrimesInInterval PrimesUpTo "
+    "SetVerbose GetVerbose IsVerbose "
+    "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
+    "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
+    "NthPrime PrimesInInterval PrimesUpTo "
+    "Coefficient Exp Pi Precision "
     "Abs DivisorSigma Floor Gamma0 IsPrime Seqint "
     "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
@@ -13047,9 +13112,6 @@ _CALL_POS_NAMES = frozenset((
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField IsSquare IsUnit Sqrt"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
-
-
-_BARE = [False]  # (_call_bare is about to call _call: a procedure may be called)
 
 
 def _call(*args, **kw):
@@ -13067,12 +13129,11 @@ def _call(*args, **kw):
     # function's can meet a parameter of the call's, f(1 : line := 6))
     pos, f, args = (args[0], args[1]), args[2], args[3:]
     bare, _BARE[0] = _BARE[0], False
+    _BARE[1] = bare
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
-    if kw:
+    if kw and (bare or not getattr(_program_of(f), "_mproc", False)):  # (a procedure where a value is needed: said first)
         _kw_check(f, len(args), kw, pos, False)
-    if not bare and getattr(_program_of(f) if type(f) in (_Cell, _CellCall) else f, "_mproc", False):
-        raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
     if type(f) is _Cell and f.value is None:
         raise MagmaError(_UNRESOLVED, None, True, pos)
     if isinstance(f, _IsoNotModelled):
@@ -13081,6 +13142,9 @@ def _call(*args, **kw):
         if len(args) == 1 and not kw:
             raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_ext_type(args[0]), _ext_type(f)), None, True, pos)
         raise MagmaError("Attempting to call something that is not callable", None, True, pos)
+    n = getattr(f, "_mcount", -1)
+    if n != len(args) and (n != -1 or isinstance(f, (_Cell, _CellCall))) and _user_fn(_program_of(f)):
+        _program_call(_program_of(f), len(args), pos, bare)
     _CALLPOS.append((pos, getattr(f, "__name__", None)))
     try:
         # (a func< >: its lambda called here, not through its wrapper (_func), and its frame put by this handler, so a
@@ -13091,6 +13155,8 @@ def _call(*args, **kw):
             # (a coercion map's, its inverse's and an inclusion's application error is said at the call's "(", as
             # Magma's)
             e.pos = e.pos or pos
+        elif e.no_return:
+            e.pos, e.no_return = pos, 0
         _call_frame(f, e, args, kw)
         raise
     except Exception as e:
@@ -13131,7 +13197,29 @@ def _call_bare(*args, **kw):
         raise
 
 
-_PARAM_ERRORS = ("Parameter '", "No parameters are possible", "Number of arguments (")
+_PARAM_ERRORS = ("Parameter '", "No parameters are possible", "Number of arguments (", "No return statement", "Argument ")
+_BARE = [False, False]  # whether the call that _call is about to make is a whole statement (_call_bare); and the last one it made
+
+
+def _program_call(f, n, pos, bare):
+    """A call of the program's own f with n arguments, checked as Magma checks it before the program starts: their
+    count, a procedure called where a value is needed, and a value where the procedure takes a reference (bare: the
+    call is a whole statement)."""
+    if f._mproc and not bare:
+        raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
+    if n != len(f._mparams):
+        raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (n, len(f._mparams)), None, True, pos)
+    refs = getattr(f, "_mrefs", None)
+    if refs:
+        raise MagmaError("Argument %d must be a variable reference (use ~)" % (max(refs) + 1), None, True, pos)
+
+
+def _no_return():
+    """The end of a function reached without a return: the error of the call (its place: _call's, or the statement's),
+    not of the function's body."""
+    e = MagmaError("No return statement executed in user-defined function", None, True)
+    e.no_return = 2
+    raise e
 
 
 def _located(name):
@@ -19849,7 +19937,7 @@ def _identity(G):
 # intrinsics have no signature for them: every intrinsic refuses a string
 # or a boolean argument with Magma's error, except in the positions listed
 # here (None: any position).  Checked against Magma.
-_STR_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
+_STR_ARGS = {"Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
@@ -19860,7 +19948,7 @@ _STR_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Pare
 _INT_ARGS = {"Factorial": {0}, "Binomial": {0, 1}, "IsEven": {0}, "IsOdd": {0}, "Factorization": {0}, "Factorisation": {0},
              "Divisors": {0}, "PrimeDivisors": {0}, "NumberOfDivisors": {0}, "NextPrime": {0},
              "PreviousPrime": {0}, "IsProbablePrime": {0}, "Isqrt": {0}, "Fibonacci": {0}, "PrimesUpTo": {0}}
-_BOOL_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
+_BOOL_ARGS = {"SetVerbose": {1}, "Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
               "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2}, "Index": {1}, "Position": {1}}
 
 
