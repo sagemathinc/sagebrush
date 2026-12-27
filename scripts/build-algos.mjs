@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { packAlgos } from "./algos-archive.mjs";
-import { madeAreas } from "./packs.mjs";
+import { madeAreas } from "./packs-areas.mjs";
 import { installWasm, remappedRustflags, stripCustomSections, relaunchUnderTargetLock } from "./install-engine-wasm.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");

@@ -4,7 +4,7 @@
 // wins / error_indicator" discipline maps onto exceptions directly.
 
 import * as T from "./tokens.gen";
-import { TokState, RawToken, type ParseWarning, decodeBytes, E_OK, E_DONE, E_EOF, E_TOKEN, E_DEDENT, E_TABSPACE, E_TOODEEP, E_LINECONT, E_ERROR } from "./lexer";
+import { TokState, RawToken, type SageSyntax, type ParseWarning, decodeBytes, E_OK, E_DONE, E_EOF, E_TOKEN, E_DEDENT, E_TABSPACE, E_TOODEEP, E_LINECONT, E_ERROR } from "./lexer";
 
 export class Token {
   type: number;
@@ -52,6 +52,9 @@ export class PegenError extends Error {
   }
 }
 
+/** Thrown by an action of the second pass: no message of Python's fits, so the plain "invalid syntax" stands. */
+export class GiveUp extends Error {}
+
 export const CURRENT_POS = -5;
 
 /** _PyPegen_byte_offset_to_character_offset: col is a 1-based byte offset into line. */
@@ -92,7 +95,7 @@ export abstract class BaseParser {
   /** sys.get_int_max_str_digits() (0: no limit), which CPython's parser applies to a decimal int literal. */
   int_max_str_digits: number;
 
-  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; featureVersion?: number; bareEnd?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; syntax?: SageSyntax; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; featureVersion?: number; bareEnd?: boolean } = {}) {
     this.tok = new TokState(source, opts);
     this.warn = opts.warn ?? null;
     this.interactive = !!opts.interactive;
@@ -358,8 +361,8 @@ export abstract class BaseParser {
       try {
         this.start(mode);
       } catch (e) {
-        if (!(e instanceof PegenError)) throw e;
-        err = e;
+        if (e instanceof PegenError) err = e;
+        else if (!(e instanceof GiveUp)) throw e;
       }
       if (err === null) {
         // (a source that ended inside a token or a bracket has its answer; the plain "invalid syntax" has not)
