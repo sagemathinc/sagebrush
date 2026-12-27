@@ -155,8 +155,9 @@ function fakeCodex(chat) {
 // (an agent signed in unless the test lists it in globalThis.__signedOut)
 const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
 // (the kernel's worker, started as the SDK starts it: from a blob: URL of its text; dial: one connection to the address the
-//  kernel was given, or another one; its events come back to F.net)
-const WORKER = "let ws; onmessage = ({ data: m }) => { if (m.send) return ws.send(new TextEncoder().encode(m.send)); if (m.close) return ws.close(); const n = m.n; ws = new WebSocket(m.url); ws.binaryType = 'arraybuffer'; ws.onopen = () => postMessage({ n, open: ws.readyState }); ws.onmessage = (e) => postMessage({ n, got: new TextDecoder().decode(e.data) }); ws.onclose = (e) => postMessage({ n, closed: e.code, state: ws.readyState }); };";
+//  kernel was given, or another one; its events come back to F.net. at: what the guest does as soon as it is open (a
+//  text to send, "close"), or before that ("early": a send, "early close"))
+const WORKER = "let ws; onmessage = ({ data: m }) => { if (m.send) return ws.send(new TextEncoder().encode(m.send)); if (m.close) return ws.close(); const { n, at } = m; ws = new WebSocket(m.url); ws.binaryType = 'arraybuffer'; ws.onopen = () => { postMessage({ n, open: ws.readyState }); if (at === 'close') { ws.close(); postMessage({ n, closing: ws.readyState }); } else if (at && !at.startsWith('early')) ws.send(new TextEncoder().encode(at)); }; ws.onerror = () => postMessage({ n, error: ws.readyState }); if (at === 'early') try { ws.send(new Uint8Array(1)); postMessage({ n, sent: 1 }); } catch (e) { postMessage({ n, threw: e.name }); } if (at === 'early close') { ws.close(); postMessage({ n, closing: ws.readyState }); } ws.onmessage = (e) => postMessage({ n, got: new TextDecoder().decode(e.data) }); ws.onclose = (e) => postMessage({ n, closed: e.code, state: ws.readyState }); };";
 F.net = []; F.dials = 0;
 export async function createKernel(opts) {
   // (a start the test holds back until it says)
@@ -165,7 +166,7 @@ export async function createKernel(opts) {
   if (!globalThis.__noWorker) {
     const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), w = new Worker(url);
     w.onmessage = (e) => F.net.push(e.data);
-    F.dial = (to = opts.net.backend.servers[0]) => { w.postMessage({ n: ++F.dials, url: to }); return F.dials; };
+    F.dial = (to, at) => { w.postMessage({ n: ++F.dials, url: to ?? opts.net.backend.servers[0], at }); return F.dials; };
     F.tell = (m) => w.postMessage(m);
   }
   return {
@@ -234,12 +235,13 @@ document.body.append(__h.sibling);
 // (the site's token route: the tokens made so far, and what it answers)
 const site = { made: 0, answer: (a) => a };
 // (the relay: each connection's address and subprotocols, in order; what it does with the next ones, "take" (its first
-//  packet, then every message sent back) or a code to close with before that)
+//  packet, then every message sent back) a code to close with before that, or "refuse" (HTTP 503, no WebSocket))
 const relay = { got: [], open: [], next: [], always: null };
 const relayServer = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req, server) {
   const u = new URL(req.url), offered = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   relay.got.push({ url: u.pathname + u.search, offered, origin: req.headers.get("origin") });
   const act = relay.next.shift() ?? relay.always ?? "take";
+  if (act === "refuse") return new Response("busy", { status: 503 });
   if (server.upgrade(req, { data: { act }, headers: offered.includes("sagebrush-wisp.v1") ? { "sec-websocket-protocol": "sagebrush-wisp.v1" } : {} })) return;
   return new Response("no", { status: 400 });
 }, websocket: {
@@ -680,7 +682,7 @@ try {
     await turn(id, "n1", "", "wait");
     const line = () => evalIn(X, "document.getElementById('net').textContent");
     return { X, line,
-      dial: (to) => evalIn(X, `__fake.dial(${to ? JSON.stringify(to) : ""})`),
+      dial: (to, at) => evalIn(X, `__fake.dial(${to ? JSON.stringify(to) : "undefined"}, ${JSON.stringify(at) ?? "undefined"})`),
       net: async (k) => JSON.parse(await evalIn(X, `JSON.stringify(__fake.net.filter((m) => m.n === ${k}).map(({ n, ...m }) => m))`)),
       saw: (k, key) => until(() => evalIn(X, `__fake.net.some((m) => m.n === ${k} && ${JSON.stringify(key)} in m)`), 9000) };
   };
@@ -711,7 +713,36 @@ try {
   relay.got.length = 0; relay.always = 4503;
   k = await N.dial();
   ok(await N.saw(k, "closed") && relay.got.length === 5 && (await N.net(k)).at(-1).closed === 4503, "it goes on restarting: given up after five, and said to the guest", relay.got.length);
-  relay.always = null;
+  // (a guest that sends, or closes, as soon as it is open or before: as with the browser's own WebSocket)
+  const is = async (k, want) => JSON.stringify(await N.net(k)) === JSON.stringify(want);
+  relay.always = null; relay.got.length = 0; relay.next = [4503, 4503];
+  k = await N.dial(null, "sent at once");
+  ok(await until(() => is(k, [{ open: 1 }, { got: "first" }, { got: "sent at once" }]), 9000) && relay.got.length === 3, "sent as soon as it is open, the relay restarting: the relay the guest is let through to has it", [await N.net(k), relay.got.length]);
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
+  relay.got.length = 0; relay.always = 4503;
+  k = await N.dial(null, "sent at once");
+  ok(await N.saw(k, "closed") && await is(k, [{ closed: 4503, state: 3 }]), "  ...and one that never lets it through: never open, nothing sent", await N.net(k));
+  relay.always = null; relay.got.length = 0; relay.next = [4503];
+  k = await N.dial(null, "close");
+  ok(await N.saw(k, "closed") && (await N.net(k)).findIndex((m) => m.closing === 2) === 1 && !(await N.net(k)).some((m) => m.error) && relay.got.length === 2, "closed as soon as it is open: closing (2), then closed", await N.net(k));
+  for (const [what, always, wait] of [["before the first dial", null, 0], ["while it waits to dial again", 4503, 1]]) {
+    relay.got.length = 0; relay.always = always;
+    k = await N.dial(null, wait ? undefined : "early close");
+    if (wait) { await until(async () => relay.got.length === 2); await sleep(100); await evalIn(N.X, "__fake.tell({ close: true }); true"); }
+    ok(await N.saw(k, "closed") && await is(k, [...(wait ? [] : [{ closing: 2 }]), { error: 3 }, { closed: 1006, state: 3 }]), `closed ${what}: an error, then closed (1006)`, await N.net(k));
+    const n = relay.got.length;
+    await sleep(1500);
+    ok(n === (wait ? 2 : 0) && relay.got.length === n && (await N.net(k)).at(-1).closed === 1006, "  ...and no connection is made after that", relay.got.length);
+  }
+  relay.always = null; relay.got.length = 0;
+  k = await N.dial(null, "early");
+  ok(await N.saw(k, "got") && await is(k, [{ threw: "InvalidStateError" }, { open: 1 }, { got: "first" }]), "sent before it is open: refused with InvalidStateError, as the browser's own does", await N.net(k));
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
+  relay.got.length = 0; relay.next = ["refuse"];
+  k = await N.dial();
+  ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, { closed: 1006, state: 3 }]) && relay.got.length === 1, "the relay refuses the WebSocket (HTTP 503): an error, then closed (1006), not dialled again", await N.net(k));
   // (any other address in that worker is the browser's own business: here to the relay's address, by hand)
   relay.got.length = 0;
   k = await N.dial(`${RELAY}/other`);

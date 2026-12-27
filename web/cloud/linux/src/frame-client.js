@@ -401,7 +401,9 @@ function endLinux() {
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
  * that gets its address and token from the page at each dial. While the relay says it is restarting (4503) before it has
- * taken the connection, it dials again, each time with a new token. Self-contained: it goes there as text.
+ * taken the connection, it dials again, each time with a new token. The relay speaks first, at once: its first
+ * packet makes this one open. For the rest it does what the browser's own does (its states, its events and their
+ * order). Self-contained: it goes there as text.
  */
 function relaySocket(name, nowhere) {
   const Real = globalThis.WebSocket, ch = new BroadcastChannel(name), asked = new Map();
@@ -409,25 +411,43 @@ function relaySocket(name, nowhere) {
   ch.onmessage = ({ data: m }) => { const f = asked.get(m.to); asked.delete(m.to); f?.(m); };
   const ask = () => new Promise((r) => { const id = `${++n}-${Math.random()}`; asked.set(id, r); ch.postMessage({ ask: id }); });
   class RelaySocket {
-    #ws = null; #over = false; #taken = false;
+    #ws = null; #state = 0; #failed = false; #again = 0;
     binaryType = "arraybuffer"; onopen = null; onmessage = null; onclose = null; onerror = null;
     constructor() { void this.#dial(0); }
-    get readyState() { return this.#over ? 3 : this.#ws?.readyState === 1 ? 1 : 0; }
+    get readyState() { return this.#state; }
     get bufferedAmount() { return this.#ws?.bufferedAmount ?? 0; }
-    send(b) { this.#ws?.send(b); }
-    close() { if (this.#ws) this.#ws.close(); else this.#end({ code: 1000 }); }
-    #end(e, said = false) { if (this.#over) return; this.#over = true; if (!said) ch.postMessage({ down: e.code || 1006 }); this.onclose?.(e); }
+    send(b) {
+      if (!this.#state) throw new DOMException("Still in CONNECTING state.", "InvalidStateError");
+      this.#ws?.send(b);
+    }
+    close(...why) {
+      if (this.#state > 1) return;
+      if (this.#ws) this.#ws.close(...why);
+      else { clearTimeout(this.#again); setTimeout(() => this.#none()); }
+      this.#state = 2;
+    }
+    #none(said) { this.#failed = true; this.#end(new CloseEvent("close", { code: 1006 }), said); }
+    #end(e, said = false) {
+      if (this.#state === 3) return;
+      this.#state = 3;
+      if (!said) ch.postMessage({ down: e.code });
+      if (this.#failed) this.onerror?.(new Event("error"));
+      this.onclose?.(e);
+    }
     async #dial(tries) {
       const to = await ask();
-      if (this.#over) return;
-      if (to.no) return this.#end({ code: 1006 }, true);
+      if (this.#state) return;
+      if (to.no) return this.#none(true);
       const ws = (this.#ws = new Real(to.url, to.protocols));
       ws.binaryType = "arraybuffer";
-      ws.onopen = (e) => { if (!tries) this.onopen?.(e); };
-      ws.onmessage = (e) => { if (!this.#taken) { this.#taken = true; ch.postMessage({ up: true }); } this.onmessage?.(e); };
+      ws.onmessage = (e) => {
+        if (!this.#state) { this.#state = 1; ch.postMessage({ up: true }); this.onopen?.(new Event("open")); }
+        this.onmessage?.(e);
+      };
+      ws.onerror = () => { this.#failed = true; };
       ws.onclose = (e) => {
         this.#ws = null;
-        if (e.code === 4503 && !this.#taken && !this.#over && tries < 4) setTimeout(() => { if (!this.#over) void this.#dial(tries + 1); }, 300 * 2 ** tries);
+        if (e.code === 4503 && !this.#state && tries < 4) this.#again = setTimeout(() => void this.#dial(tries + 1), 300 * 2 ** tries);
         else this.#end(e);
       };
     }
