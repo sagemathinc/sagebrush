@@ -500,6 +500,22 @@ def _apart(p, q):
     return not (a <= b or b <= a)
 
 
+def _cancels(a, b):
+    """Whether a - b is 0: how == compares two of which neither ring has the other. False where they have no common one.
+
+    EXAMPLES::
+
+        sage: y = QQ['x,z']['y'].gen(); Y = Frac(QQ['z,w'])['y'].gen(); 1/y + Y - Y == 1/y, 1/y == Y, 1/y == 1/QQ['s']['y'].gen()
+        (True, False, False)
+    """
+    if type(b).__name__ not in _MEET:
+        return False
+    try:
+        return not a - b
+    except (TypeError, ValueError, NotImplementedError):
+        return False
+
+
 def _converted(a, b):
     """The fraction a of nested polynomials and b, a polynomial or fraction in some of a's variables, both in a's
     field, by the names of the variables; None where b has another variable, or a coefficient that a's numbers don't
@@ -702,8 +718,9 @@ def _paired(a, b, op, reverse=False):
             if kind(T._inner.base_ring()) in ("real", "complex") and kind(a._num.parent()._inner.base_ring()) not in ("real", "complex"):
                 return _beside_real(a, b if type(b).__name__ == "PolynomialInexact" else m, op, reverse)
         elif type(b).__name__ in _MEET:
-            # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed)
-            return n / a._den._pair(b, op)[0], m
+            # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed;
+            # if that has two of one name, b is read in a's field)
+            return _sys.modules["_sage_mpoly"]._twice(n) and _converted(a, b) or (n / a._den._pair(b, op)[0], m)
     if _tower(a) or _tower(b):
         # (a fraction and a nested polynomial: that one's own arithmetic)
         return a, None if isinstance(a, FractionFieldElement) and type(b).__name__ == "_TowerPolynomial" and not _tower(a) else a._coerce(b)
@@ -1682,29 +1699,38 @@ class FractionFieldElement:
             except TypeError:
                 return False
             if t:
-                return t[0]._c == t[1]._c
-            if type(o).__name__ == "MFraction":
-                return self._flat_fraction() == o
-            if type(o).__name__ == "_TowerPolynomial" and self._num.parent() != o.parent():
-                if o.parent()._symbolic:
+                a, b = t
+                return a._c == b._c if type(a) is type(b) and hasattr(a, "_c") and a.parent() == b.parent() else _cancels(self, o)
+            m = type(o).__name__ == "MFraction"
+            if m or type(o).__name__ == "_TowerPolynomial" and self._num.parent() != o.parent():
+                if not m and o.parent()._symbolic:
                     return False
-                return self._flat_fraction() == o._flat_value()
+                try:
+                    if self._flat_fraction() == (o if m else o._flat_value()):
+                        return True
+                except (TypeError, ValueError, NotImplementedError):  # (these two have no flat ring)
+                    pass
+                return _cancels(self, o)
         if isinstance(o, _sa()._Expr) and self._num.base_ring() is not _sa().SR:
             f = self._symbolic(o)
             return f is not None and bool(f == o)  # (None: they meet nowhere)
         try:
             a, b = _pair(self, o, "==")
         except TypeError:
-            return False  # (no common parent)
-        if b is None and _tower(self) and type(o).__name__ == "_TowerPolynomial":
-            return False  # (its own == asks this one)
+            return (_tower(self) or _tower(o)) and _cancels(self, o)  # (no common parent)
+        if b is None and _tower(self) and type(o).__name__ in _MEET:
+            return _cancels(self, o)
         self, o = a, b
         if type(o) is not FractionFieldElement:
             return NotImplemented if o is None else self == o
         try:
             return self._num * o._den == o._num * self._den
-        except TypeError:
-            return False
+        except (TypeError, NotImplementedError) as e:
+            if _tower(self) or _tower(o):
+                return _cancels(self, o)
+            if isinstance(e, TypeError):
+                return False
+            raise
 
     def _symbolic(self, o):
         """self in SR, to compare with the expression o; None where it isn't

@@ -1758,7 +1758,11 @@ def _fraction_ring(names, inner, C, a, b, left, kind):
 def _over_fraction_field(T, L, S):
     """Whether the _regrouped_ring T of L and S is one like QQ(s, x, y)[z]."""
     p = _nested(T.base_ring())
-    return bool(p and set(_own_names(p[0])) & set((L if _nested(L._base) else S)._names))
+    if not p or not set(_own_names(p[0])) & set((L if _nested(L._base) else S)._names):
+        return False
+    if set(_own_names(p[0])) & set(_own_names(T)):
+        raise TypeError("the names of the variables of %r don't tell them apart" % (T,))
+    return p[1]
 
 
 def _over_fractions(T, n, d, fraction):

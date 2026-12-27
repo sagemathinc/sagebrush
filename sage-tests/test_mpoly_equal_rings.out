@@ -1,0 +1,57 @@
+# a sum that leaves an element of another ring
+(1/y, 0)
+True True False False True True
+True True False False True True
+False False True True False False
+(1/y, 0)
+True True False False True True
+True True False False True True
+False False True True False False
+(1/y, 0)
+True True False False True True
+True True False False True True
+False False True True False False
+0
+True True False False True True
+False False True True False False
+0
+True True False False True True
+False False True True False False
+# no common ring
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+False False True True False False
+# the same variables, grouped otherwise
+True True False False True True
+True True False False True True
+False False True True False False
+True True False False True True
+True True False False True True
+False False True True False False
+True True False False True True
+True True False False True True
+False False True True False False
+# a number of the other ring
+False False True True False False
+True True False False True True
+True True False False True True
+((5*w + 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+((5*w - 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+((5*w + 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+((-5*w + 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+(5/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+(1/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
