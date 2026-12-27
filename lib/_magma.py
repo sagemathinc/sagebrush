@@ -1349,7 +1349,7 @@ class MSet:
         of _items were)."""
         items, n = self._items, self._plain
         if n < len(items):
-            if not all(_by_value(x) or x is _GONE for x in (_itertools.islice(items, n, None) if n else items)):
+            if not all(_by_value(x) or x is _GONE for x in (items[n:] if n else items)):
                 return False
             self._plain = len(items)
         return True
