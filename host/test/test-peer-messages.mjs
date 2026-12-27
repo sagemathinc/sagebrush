@@ -172,6 +172,11 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(M.held().length === 5 && calls.filter(([, m]) => m === "peer.message").length === 1, "one that can't take what's held for it now is asked with the first of them only", calls.map((c) => c[1]));
   answer = { result: { state: "delivered" } }; calls = []; await M.met("a".repeat(26));
   ok(!M.held().length && calls.filter(([, m]) => m === "peer.message").map(([, , p]) => p.text).join() === "text d,text e,text f,text g,text h", "…and once it can, they go in their order", calls.map((c) => c[2].text));
+  // A delivery before a clock correction can't be a recent retry forever.
+  t -= 3_600_000; calls = [];
+  const fresh = await M.send(me, "them@studio-aaaa", "text h"), retry = await M.send(me, "them@studio-aaaa", "text h");
+  ok(calls.filter(([, m]) => m === "peer.message").length === 1 && !/already/.test(fresh) && /already/.test(retry), "after the sender's clock goes back the same text goes again, and its immediate retry goes only once", [fresh, retry]);
+  t += 3_600_000;
   // (the same one again and again, from one agent and then another: each is one of that host's)
   t += 120_000;
   const same = []; for (let i = 0; i < HOST_MINUTE + 5; i++) same.push(M.receive("c".repeat(26), { id: `s${i}`, from: `again-${Math.floor(i / 10)}`, tags: ["x"], to: "me1", text: "the same" }));

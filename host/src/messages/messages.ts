@@ -160,7 +160,7 @@ export function openMessages(o: MessagesOptions) {
         if (ms?.state === "queued" || (!ms && !o.chats.get(v.to) && o.chats.exists(v.to))) continue;
         if (ms?.state === "started") { s = { ...v, state: "delivered", at: ms.at ?? t }; sends.set(k, s); }
       }
-      if (s.state !== "delivered" || ms?.state === "dropped" || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
+      if (s.state !== "delivered" || ms?.state === "dropped" || t < s.at || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
     }
   };
   const keepRates = () => {
