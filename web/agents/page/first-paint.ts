@@ -389,7 +389,7 @@ function chatShape(above: number) {
   math = false;
   const entries = current().entries;
   for (const e of log.children as unknown as HTMLElement[]) {
-    if (e.id === "log-tools" || e.id === "empty" || e.hidden) continue;
+    if (e.id === "log-tools" || e.id === "empty" || e.id === "bare" || e.hidden) continue;
     const b = e.getBoundingClientRect();
     if (!b.height) continue;
     if (!e.matches(".user, .turn, .marker")) return null;

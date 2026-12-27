@@ -262,7 +262,11 @@ export function renderThread() {
     left = []; off = 0;
     renderedThread = thread.id;
   }
-  $("#empty").hidden = thread.entries.length > 0;
+  // (a host's chat whose words aren't here yet is no new one)
+  const bare = thread.entries.length || instead ? null : hostAgents?.bare(thread.id) ?? null, why = $("#bare");
+  if (why.textContent !== (bare ?? "")) why.textContent = bare ?? "";
+  why.hidden = !bare;
+  $("#empty").hidden = thread.entries.length > 0 || bare !== null;
   // (an addition's: a part of the chat, so nothing over it speaks of the whole)
   $("#log-tools").hidden = instead || thread.entries.length === 0;
   // (#1792: everything the chat has made, to open again, even with the pane closed)
