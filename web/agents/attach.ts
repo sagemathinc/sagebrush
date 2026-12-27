@@ -52,7 +52,7 @@ export interface AttachHost {
   composer: HTMLElement;
   /** the chat the composer is for, as the paste or drop happens */
   conversation(): string;
-  /** create a file only if its path is free (Workspace.createByPerson), or null with no workspace: a data file's bytes,
+  /** create a file only if its path is free (Workspace.create), or null with no workspace: a data file's bytes,
    *  or a notebook's or board's document (as the Files section's upload gives the workspace) */
   create: ((path: string, content: Uint8Array | object) => Promise<unknown>) | null;
   /** add a line to that chat's draft (the composer's, if it still shows that chat) */

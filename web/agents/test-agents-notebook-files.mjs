@@ -184,6 +184,16 @@ try {
   const py = await P.ev(`[...document.querySelectorAll('iframe[src*="runner/"]')].every((f) => f.getAttribute("sandbox") === "allow-scripts")`);
   ok("NF-frame-sandbox", py, "every one of them is sandboxed, scripts alone allowed");
 
+  // ---- one whose entry doesn't say who made it, as one that came by sync
+  const unmark = (path) => P.ev(`(async () => { let had = 0; for (const { name } of await indexedDB.databases()) { const d = await new Promise((r, n) => { const q = indexedDB.open(name); q.onsuccess = () => r(q.result); q.onerror = () => n(q.error); }); if (d.objectStoreNames.contains("entries")) await new Promise((r) => { const tx = d.transaction("entries", "readwrite"), st = tx.objectStore("entries"), g = st.get(${J(path)}); g.onsuccess = () => { if (g.result) { had++; delete g.result.made; st.put(g.result); } }; tx.oncomplete = r; tx.onabort = r; }); d.close(); } return had; })()`);
+  await put("/proj/synced.ipynb", nb(`print(open("moved.csv").read())`, `2`));
+  const had = await unmark("/proj/synced.ipynb");
+  await open("/proj/synced.ipynb", 2);
+  await begin(0);
+  const un0 = await ask(); await idle();
+  ok("NF-unmarked", had === 1 && (await made("/proj/synced.ipynb")) === null && /trying to read moved\.csv in \/proj/.test(un0 ?? "") && /FileNotFoundError/.test(await out(0)), "its entry doesn't say who made it: asked first too", [had, un0, await out(0)]);
+  await press("Don't allow");
+
   // ---- a notebook of another place, and the Console
   await P.ev(`(() => { const bytes = new TextEncoder().encode(${J(nb("print(6 * 7)"))}), subs = new Set();
     const loc = { id: "machine:test", label: "Test machine", kind: "machine", caps: {}, place: { name: "testbox" }, writable: () => true, status: () => "online", onChange: (f) => (subs.add(f), () => subs.delete(f)),
@@ -194,7 +204,7 @@ try {
   const far = await run(0);
   ok("NF-place", far === "42", "a notebook of another place runs", far);
   await P.ev(`([...document.querySelectorAll('[data-nb="console"]')].at(-1).click(), true)`);
-  const con = await P.until(`document.querySelectorAll('iframe[src*="runner/"]').length === 5`, 20000).then(() => true, () => false);
+  const con = await P.until(`document.querySelectorAll('iframe[src*="runner/"]').length === 6`, 20000).then(() => true, () => false);
   const workers = await P.ev(`window.__workers.filter((u) => /sagebrush-worker/.test(u))`);
   ok("NF-sealed", con && !workers.length, "each notebook and the Console in a runner's frame, none in a worker of the page", { con, frames: await P.ev(`document.querySelectorAll('iframe[src*="runner/"]').length`), workers });
   ok("NF-errors", !P.errors.length, "no error in the page", P.errors);
@@ -208,6 +218,11 @@ try {
   ok("NF-unsafe", /can't run "theirs\.ipynb" safely/.test(un ?? "") && !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)), "no frame: one from elsewhere is asked about, not run in the page", un);
   await press("Don't run it"); await idle();
   ok("NF-unsafe-no", !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)) && /can't start the sealed frame/.test(await out(1)), "…no: it isn't, and it says why", await out(1));
+  await open("/proj/synced.ipynb", 2);
+  await begin(0);
+  const un2 = await ask();
+  ok("NF-unsafe-unmarked", /can't run "synced\.ipynb" safely/.test(un2 ?? "") && !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)), "nor one whose entry doesn't say who made it", un2);
+  await press("Don't run it"); await idle();
   await open("/proj/mine.ipynb", 7);
   const own = await run(4);
   ok("NF-own", own === "changed outside", "the person's own runs all the same", own);

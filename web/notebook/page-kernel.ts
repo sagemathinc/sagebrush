@@ -373,8 +373,8 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
   const files = o.files ?? null, ref = files?.ref ?? "", hub = files ? sharedOf(files.ws) : null;
   const P = ref ? perms() : null;
   let gen = 0, epoch = 0, cap: Tree = P ? P.writeTrees(ref) : ["/"], sent: Tree = [], disposed = false, last: object | null = null;
-  // (one whose entry says it came from elsewhere starts without files, and may read those the person lets it. Asked anew
-  //  at each start; till it's known, as from elsewhere)
+  // (only one its entry says the person made here has the files at once: one from elsewhere, or whose entry doesn't say (come
+  //  by sync, or from before it was kept), starts without, and may read those the person lets it. Asked anew at each start)
   let own = !ref;
   const gens = new WeakMap<object, number>(), ceilings = new Map<number, Tree>(), onceAt = new Map<string, number>();
   const unpinned = new WeakMap<object, string>();
@@ -518,7 +518,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
         w.postMessage({ fsAskable: true });
         const at = await files.ws.pathOf("notebook", ref).catch(() => undefined), entry = at ? await files.ws.stat(at).catch(() => null) : null;
         if (w !== k.worker) return;
-        own = !!entry && entry.made !== "elsewhere";
+        own = entry?.made === "person";
         if (!own) w.postMessage({ filesWithheld: true });
         w.postMessage({ startDir: at ? folderOf(at) : "/" });
       }
@@ -636,7 +636,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       write.textContent = all ? "Don't allow file changes" : "Allow file changes anywhere";
     };
     // (till its entry is read, at its first Run, it isn't known whose it is)
-    void (async () => { if (!k.worker) { const at = await files!.ws.pathOf("notebook", ref).catch(() => undefined), e = at ? await files!.ws.stat(at).catch(() => null) : null; own = !!e && e.made !== "elsewhere"; } show(); })();
+    void (async () => { if (!k.worker) { const at = await files!.ws.pathOf("notebook", ref).catch(() => undefined), e = at ? await files!.ws.stat(at).catch(() => null) : null; own = e?.made === "person"; } show(); })();
     const off = P!.onChange((r: string) => { if (r === ref) show(); });
     d.addEventListener("close", () => { off(); d.remove(); }, { once: true });
     show();

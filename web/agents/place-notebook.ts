@@ -413,7 +413,7 @@ export function mountPlaceNotebook(o: {
     const k: any = (kernel = new mod.WorkerKernel({
       createWorker: () => {
         // (its file is from another place: whose it is, isn't known here)
-        if (!onHost) return mod.sealedWorker({ site: SITE.href, name: "sagebrush-place-notebook", key: o.address || o.path, title: () => name, own: () => false, shown: () => alive && !!o.box.offsetParent });
+        if (!onHost) return mod.sealedWorker({ site: SITE.href, name: "sagebrush-place-notebook", key: `${loc.id}\0${o.path}`, title: () => name, own: () => false, shown: () => alive && !!o.box.offsetParent });
         if (kernelSays) { kernelSays = ""; chrome.unwarn(); }
         const here = { label: "Run in this browser", run: () => runOn(false) };
         const w: HostKernelWorker = new HostKernelWorker({ place: host!, path: o.path, ...(took ? { took } : {}), status: (t) => { if (alive && onHost) chrome.status(t); },
