@@ -984,3 +984,29 @@ Steps 1 to 6 don't depend on sync. Step 1 includes `window.sagebrush.workspace` 
 - "Free space used by old copies" is offered, never automatic;
 - the File menu as in §3;
 - sync entirely on Cloudflare, built to scale.
+
+## My files: which account a change is of
+
+A browser's files can be one account's copy of its My files (`web/workspace/my-files-bind.ts`). Only that account's changes go
+to its Cloud; what can't be told is kept in this browser, held back, and asked about ("Move them to Cloud").
+
+- **When.** `web/workspace/signed-in.ts` keeps who was signed in here from when to when, as the pages read it. A change made in
+  another account's time is not the files' account's. The list is bounded, but nothing drops off it: two times that follow each
+  other become one, and one that covers two accounts is nobody's own.
+- **Seen to.** Once a copy has everything in Cloud, the other accounts' times that ended by then no longer count *for that
+  copy*: noted with it (`myfiles-past:<vid>`), never in the shared list.
+- **A page that stays open.** Each page keeps, from before it opens the files, which account was in last and the number of that
+  change (`accountsSeen`). Once another account has been in (`othersSince`), whoever is in by then, the page writes nothing
+  more: asked before the workspace's lock, with it, and in the change's own transaction (a notebook's and a board's contents
+  have one of their own, which asks; their entry's then only notes what is written). It says so, and what is typed in it
+  is still there to be copied. The same account, signed out and in again, is no change; nor is the first one a page reads, if it
+  is the files' own. Room is kept in the browser's storage for this (`sagebrush-signed-in-room`), so it's written also when
+  that is full.
+- **What a page keeps outside the files.** A board's pending copy, the LaTeX editor's draft, the text of a file open beside a
+  chat and TimeTravel's versions would be taken for the files' account's own by the next page. So none is written on such a
+  page either; one from before the change of account stays as it is. While the files are closed, boards made and examples
+  changed are kept apart, as notebooks are (`sagebrush-signed-out-board:`), and what is typed in a notebook then comes along
+  only if no other account has been in since its page began, or since nobody was signed in (`typed-kept.ts`).
+- **What isn't known.** All this goes by what the pages here have read. An account that was signed in and out again without any
+  page having had an answer who it is leaves no trace, and what was typed meanwhile in a page already open counts as the files'
+  account's.

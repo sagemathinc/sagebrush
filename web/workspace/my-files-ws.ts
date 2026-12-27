@@ -57,7 +57,7 @@ export type MyFilesOptions = {
   adopt?: (e: Entry) => Promise<void>;
   /** whether another account was signed in here at that time (null: not known when): what was changed then isn't the
    *  bound account's change */
-  away?: (at: number | null) => boolean;
+  away?: (at: number | null) => Promise<boolean>;
   /** a file of the bound account's, changed under another: held back from now on */
   disown?: (e: Entry) => Promise<void>;
   /** where the aliases and the unreadable documents are kept (the page's localStorage by default) */
@@ -246,7 +246,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       try { return normPath(p) !== p || within(p, TRASH) || DRIVE_FOLDER.test(p.slice(1)); } catch { return true; }
     },
     async foreign(rel) {
-      if (!o.away || !o.away(null)) return false;
+      if (!o.away || !(await o.away(null))) return false;
       const e = await statFile(rel);
       if (e) return o.away(e.updated);
       // (removed: when it, or a folder it was in, was put in Trash; not in Trash any more: when isn't known)
