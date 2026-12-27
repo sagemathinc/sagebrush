@@ -731,10 +731,12 @@ try {
     // (the status's popover: what the banner said; the status opens it, Escape and a click elsewhere close it)
     await fresh(1400);
     const pop = () => ev(`(() => { const w = document.querySelector('#who'), i = document.querySelector('#who-info'); return { shown: !i.hidden && i.getBoundingClientRect().height > 0, expanded: w.getAttribute('aria-expanded'), text: i.textContent, focus: document.activeElement === w, below: i.getBoundingClientRect().top >= document.querySelector('.top').getBoundingClientRect().bottom }; })()`);
+    // (once the page knows that nobody answers but the preview: until then it says only where the chats are)
+    await until(`/^This chat is /.test(document.querySelector('#who-info').textContent)`, 15000);
     const p0 = await pop();
     await ev(`(document.querySelector('#who').click(), true)`);
     const p1 = await pop();
-    ok("M-popover-open", !p0.shown && p0.expanded === "false" && p1.shown && p1.expanded === "true" && p1.below && /^Chats are kept in this browser only\.Connect /.test(p1.text), "the status opens its popover, under the top bar: where the chats are kept, and the ways to an agent", { p0, p1 });
+    ok("M-popover-open", !p0.shown && p0.expanded === "false" && p1.shown && p1.expanded === "true" && p1.below && /^This chat is a scripted demo\. Chats are kept in this browser only\.Connect /.test(p1.text), "the status opens its popover, under the top bar: the scripted preview, where the chats are kept, and the ways to an agent", { p0, p1 });
     // (the chevron: always there, pointing down at rest and up while open, and still there when the status's children
     //  are replaced, as whoText replaces them)
     const chev = () => ev(`(() => { const a = getComputedStyle(document.querySelector('#who'), '::after'); return { content: a.content, w: a.width, border: a.borderRightWidth, transform: a.transform }; })()`);
