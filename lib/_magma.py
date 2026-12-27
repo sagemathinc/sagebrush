@@ -13095,6 +13095,7 @@ def Sqrt(x):
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
     "SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove Exclude "
+    "CodeToString ContinuedFraction Convergents Cputime ExactQuotient Ilog Ilog2 IsPower Iroot JacobiSymbol KroneckerSymbol LegendreSymbol Modorder Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RestrictedPartitions Rotate Split StringToCode Subsequences Substring "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
@@ -17935,6 +17936,22 @@ def Strings(*args):
 def IsDefined(*args):
     import _magma_assoc
     return _magma_assoc.IsDefined(*args)
+
+
+def _everyday(name):
+    """The intrinsic `name` of lib/_magma_everyday.py, which is loaded at the first call of one of them."""
+    def intrinsic(*args):
+        import _magma_everyday
+        return getattr(_magma_everyday, name)(*args)
+    intrinsic.__name__ = intrinsic.__qualname__ = name
+    return intrinsic
+
+
+for _name in """CodeToString ContinuedFraction Convergents Cputime ExactQuotient Ilog Ilog2 IsPower Iroot JacobiSymbol KroneckerSymbol LegendreSymbol Modorder
+Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RestrictedPartitions
+Rotate Split StringToCode Subsequences Substring""".split():
+    globals()[_name] = _everyday(_name)
+del _name
 def BlockMatrix(m, n, Q):
     import _magma_matrix
     return _magma_matrix.BlockMatrix(m, n, Q)
@@ -18925,6 +18942,8 @@ for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf", "Polynomial"):
 for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup", "Regulator", "UnitRank", "Decomposition"):
     _FF_SIGS[_n] = lambda a: False
 _FF_SIGS["AssociativeArray"] = lambda a: len(a) == 1 and isinstance(a[0], _MFinField)
+for _n in ("ExactQuotient", "IsPower"):
+    _FF_SIGS[_n] = lambda a: any(isinstance(x, _MFFPoly) or _is_ff(x) for x in a)
 _FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 for _n in ("BaseRing", "CoefficientRing"):
     _FF_SIGS[_n] = lambda a: len(a) == 1 and isinstance(a[0], (_MFFPolyRing, _MFFPoly, _MFFMat, _MFFMatSpace, _MFFVecSpace))
@@ -19960,7 +19979,7 @@ def _identity(G):
 # intrinsics have no signature for them: every intrinsic refuses a string
 # or a boolean argument with Magma's error, except in the positions listed
 # here (None: any position).  Checked against Magma.
-_STR_ARGS = {"IsDefined": {1}, "Remove": {1}, "Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
+_STR_ARGS = {"Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": {1}, "Remove": {1}, "Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},

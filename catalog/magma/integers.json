@@ -592,10 +592,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> n, <RngIntElt> m) -> RngIntElt",
     "summary": "The Legendre symbol (n/m) for an odd prime m.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "LegendreSymbol(2, 7); LegendreSymbol(3, 7);",
+        "expected": "1\n-1\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "Modexp(n, (m - 1) div 2, m), which is 1, 0, or m - 1 where the symbol is -1; or legendre_symbol(n, m) in Sage mode",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -606,10 +610,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> n, <RngIntElt> m) -> RngIntElt",
     "summary": "The Jacobi symbol (n/m) for an odd positive m.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "JacobiSymbol(5, 21);",
+        "expected": "1\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "jacobi_symbol(n, m) in Sage mode; in Magma mode, the product over <p, e> in Factorization(m) of the Legendre symbols (n/p)^e, each from Modexp(n, (p - 1) div 2, p)",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -620,10 +628,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> n, <RngIntElt> m) -> RngIntElt",
     "summary": "The Kronecker symbol (n/m).",
-    "examples": [],
+    "examples": [
+      {
+        "code": "KroneckerSymbol(5, 2);",
+        "expected": "-1\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "kronecker_symbol(n, m) in Sage mode",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -634,10 +646,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> m) -> RngIntElt",
     "summary": "The least primitive root modulo m, or 0 when there is none.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "PrimitiveRoot(191); PrimitiveRoot(8);",
+        "expected": "19\n0\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "PrimitiveElement(GF(p)) for a prime p (an element of GF(p); its integer value with IntegerRing()!x); or primitive_root(m) in Sage mode",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -676,10 +692,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> n) -> RngIntElt",
     "summary": "The number of partitions of n.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "NumberOfPartitions(20);",
+        "expected": "627\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "a short Magma function by Euler's pentagonal number recurrence",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -690,10 +710,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> a, <RngIntElt> n) -> RngIntElt",
     "summary": "The integer part of the n-th root of a.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "Iroot(30, 3);",
+        "expected": "3\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "Floor(RealField(30)!a ^ (1/n)) for moderate a, checked by raising to the n-th power; Isqrt for n = 2",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -704,10 +728,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> b, <RngIntElt> n) -> RngIntElt",
     "summary": "The integer part of the logarithm of n to the base b.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "Ilog(10, 999);",
+        "expected": "2\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "#Intseq(n, b) - 1 for n >= 1",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"

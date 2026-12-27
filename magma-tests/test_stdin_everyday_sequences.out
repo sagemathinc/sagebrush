@@ -1,0 +1,197 @@
+[ 1, 2, 3 ]
+[ 2, 3, 1 ]
+[ 2, 3, 1 ]
+[]
+[ 3, 4, 1, 2 ]
+
+>> Rotate("abc",1);
+         ^
+Runtime error in 'Rotate': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+[ 3, 1, 2 ]
+
+>> Partition([1,2,3,4,5],2);
+            ^
+Runtime error in 'Partition': Argument 2 must be a divisor of sequence length
+
+[
+    [ 1, 2 ],
+    [ 3, 4, 5 ]
+]
+
+>> Partition([1,2,3,4,5],[2,2]);
+            ^
+Runtime error in 'Partition': Illegal sequence 2
+
+
+>> Partition([1,2,3,4],0);
+            ^
+Runtime error in 'Partition': Argument 2 must be > 0
+
+
+>> Partition([1,2,3,4],[1,0,3]);
+            ^
+Runtime error in 'Partition': Illegal sequence 2
+
+
+>> Partition([1,2,3,4],-1);
+            ^
+Runtime error in 'Partition': Argument 2 must be > 0
+
+
+>> Partition([],2);
+            ^
+Runtime error in 'Partition': Sequence argument 1 must be non-empty
+
+{
+    []
+}
+
+>> Subsequences({1,2},-1);
+               ^
+Runtime error in 'Subsequences': Argument 2 (-1) should be >= 0
+
+27
+SetEnum
+true
+{}
+[ a, b, c ]
+[ a, b, c ]
+[ a, b c ]
+[]
+[ , a ]
+[ abc ]
+[ abc ]
+2
+ello
+
+>> Substring("hello",2,10); Substring("hello",6,1);
+                                     ^
+Runtime error in 'Substring': Argument 2 (6) should be in the range [1 .. 5]
+
+
+>> Substring("hello",0,1);
+            ^
+Runtime error in 'Substring': Argument 2 (0) should be in the range [1 .. 5]
+
+
+
+>> Substring("hello",2,-1);
+            ^
+Runtime error in 'Substring': Argument 3 (-1) should be >= 0
+
+
+>> Substring("hello",7,1);
+            ^
+Runtime error in 'Substring': Argument 2 (7) should be in the range [1 .. 5]
+
+97
+
+>> StringToCode("");
+               ^
+Runtime error in 'StringToCode': Argument 1 is not non-empty
+
+
+>> CodeToString(256);
+               ^
+Runtime error in 'CodeToString': Value for code number (256) should be in the 
+range [1..255]
+
+
+>> CodeToString(-1);
+               ^
+Runtime error in 'CodeToString': Value for code number (-1) should be in the 
+range [1..255]
+
+AB
+
+>> CodeToString(0);
+               ^
+Runtime error in 'CodeToString': Value for code number (0) should be in the 
+range [1..255]
+
+1125899906842624
+2*x
+2*x
+
+>> ExactQuotient(4*x^2,2*x); ExactQuotient(x^2,x^3);
+                                          ^
+Runtime error in 'ExactQuotient': Argument 1 is not exactly divisible by 
+argument 2
+
+
+>> R<x> := PolynomialRing(Integers()); ExactQuotient(x^2,R!0);
+                                                    ^
+Runtime error in 'ExactQuotient': Division by zero
+
+x + 1
+
+>> ExactQuotient(x^2,x-1);
+                ^
+Runtime error in 'ExactQuotient': Argument 1 is not exactly divisible by 
+argument 2
+
+1/2*x + 1/2
+[
+    [ 1 .. 2 ],
+    [ 3 .. 4 ],
+    [ 5 .. 6 ]
+]
+[
+    [ 2 .. 6 by 2 ],
+    [ 8 .. 12 by 2 ]
+]
+[
+    [ 1 ],
+    [ 2 .. 6 ]
+]
+SeqEnum
+[
+    [ 5 ]
+]
+[
+    [ 1 ],
+    [ 2 ],
+    [ 3 ],
+    [ 4 ]
+]
+[
+    [ 1 ],
+    [ 2 ]
+]
+[
+    [ 6 .. 5 by -1 ],
+    [ 4 .. 1 by -1 ]
+]
+[
+    [ 1 .. 6 ]
+]
+[
+    [ 7, 2 ],
+    [ 3 .. 6 ]
+]
+true
+4
+[ 1 .. 5 ]
+[ 1 .. 5 ]
+[ 4, 5, 1, 2, 3 ]
+[ 4 ]
+
+>> IsPower(GF(7)!2);
+          ^
+Runtime error in 'IsPower': Bad argument types
+Argument types given: FldFinElt
+
+
+>> IsPower(2.5);
+          ^
+Runtime error in 'IsPower': Bad argument types
+Argument types given: FldReElt
+
+
+>> P<x> := PolynomialRing(Integers()); IsPower(x^2);
+                                              ^
+Runtime error in 'IsPower': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
