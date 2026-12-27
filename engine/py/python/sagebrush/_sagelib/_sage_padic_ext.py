@@ -1999,6 +1999,11 @@ class Polynomial_padic:
                 raise TypeError("wrong number of arguments: 1 variable, %d values" % len(x))
             return self(x[0]) if x else self
         x = _point(self._R, x)
+        if self._c and self._c[-1] is not None and self._c[-1]._x.is_exact_zero():
+            n = len(self._c)
+            while n and (self._c[n - 1] is None or self._c[n - 1]._x.is_exact_zero()):
+                n -= 1
+            return Polynomial_padic(self._R, self._c[:n])(x)
         if len(self._c) < 2:
             c = self._c[0] if self._c else self._R._base(0)
             if type(x) is int or x is None or parent_of(x) is self._R._base:

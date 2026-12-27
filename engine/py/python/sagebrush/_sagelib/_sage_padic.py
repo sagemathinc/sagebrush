@@ -556,7 +556,8 @@ class pAdicGeneric_:
     def __contains__(self, x):
         if type(x).__name__ in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
             try:
-                return bool(self(x) == x)
+                y = self(x)
+                return y._x.is_zero() and not y._x.is_exact_zero() and y._x.v < 0 or bool(y == x)  # (O(p^-1) is 0 there)
             except (TypeError, ValueError, ArithmeticError):
                 return False
         return not _is_real(x) and _member(self, x)

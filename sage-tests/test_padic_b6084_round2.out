@@ -198,10 +198,10 @@ PL.gen()-PL.gen() => O(5^4)*z
 PL(1)-1 => O(5^4)
 s*PL.gen()-PL.gen()*s => O(5^4)*z
 L(1/5)*PL.gen() => (5^-1 + O(5^3))*z
-z==PL.gen() => False
-PS(1)==L(1) => False
-PS(1)==L(1,2) => False
-PS(1)==E(1) => False
+z==PL.gen() => True
+PS(1)==L(1) => True
+PS(1)==L(1,2) => True
+PS(1)==E(1) => True
 PS(1)==K3(1) => False
 L(1) in PS => False
 s in PS => False

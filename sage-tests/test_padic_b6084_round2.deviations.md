@@ -4,8 +4,14 @@ Lines of `test_padic_b6084_round2.out` that are Sagebrush's; every other line is
 
 A result keeps the precision that its input has, and an element of an extension that lies in the ground field converts to it (`design/sage-deviations.md`, "p-adic zeros keep their precision").
 
+The first four lines: both sides have the same digits in their common ring, and their difference is 0; equal digits are equal, whichever side stands first. Sage says False of two exact power series over different rings, and True of the same ones with an O-term.
+
 | Line | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
+| 201 | `z==PL.gen() => False` | `z==PL.gen() => True` |
+| 202 | `PS(1)==L(1) => False` | `PS(1)==L(1) => True` |
+| 203 | `PS(1)==L(1,2) => False` | `PS(1)==L(1,2) => True` |
+| 204 | `PS(1)==E(1) => False` | `PS(1)==E(1) => True` |
 | 505 | `B(W(0,3)) => 0` | `B(W(0,3)) => O(3^2)` |
 | 506 | `B(w^2) => NotImplementedError` | `B(w^2) => 3 + O(3^5)` |
 | 507 | `W(3) in B => NotImplementedError` | `W(3) in B => True` |

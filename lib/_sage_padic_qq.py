@@ -1127,6 +1127,10 @@ class UnramifiedExtensionElement:
         if type(o).__name__ in ("Polynomial", "Polynomial_padic", "MPolynomial"):
             from _sage_padic_ext import constant_value
             o = constant_value(o, self._parent)
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (its own comparison decides)
+        if type(o).__name__ == "pAdicCappedRelativeElement" and o._x.is_zero() and not o._x.is_exact_zero() and o._x.v < 0:
+            o = o.parent().fraction_field()(o)  # (Zp's own O(p^-1))
         try:
             t = self._coerce(o)
         except TypeError:
@@ -1137,7 +1141,8 @@ class UnramifiedExtensionElement:
         return _add(R, a._x, _neg(R, b._x)).is_zero()
 
     def __ne__(self, o):
-        return not self.__eq__(o)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # (as Sage's elements of unramified extensions: unhashable)

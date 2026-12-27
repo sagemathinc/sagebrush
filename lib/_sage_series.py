@@ -243,7 +243,7 @@ class SeriesRing_(_ParentMethods):
             # (a number of the base RR['a']: a coefficient over it times the number's
             # inverse, as Sage's series over RR['a'] divided by RR(1.5))
             return a / b[0]
-        if _series_base(self._base):
+        if _series_base(self._base) or _is_extension(self._base) and not self._base._field:
             return self._base(a / b)
         return a / b
 
@@ -545,8 +545,8 @@ class SeriesRing_(_ParentMethods):
     def __contains__(self, x):
         if _foreign_symbol(x, self._base):
             return False  # (a symbolic q converts, but is not equal to the series q)
-        if type(x).__name__ in _PADIC[1:] and not _is_extension(self._base):
-            return False  # (one of an extension of Qp converts, but has no common parent with a series over Qp)
+        if not self._laurent and not _is_extension(self._base) and (_is_extension(x._R._base) if isinstance(x, Series) else type(x).__name__ in _PADIC[1:]):
+            return False  # (as Sage: an extension's elements and series convert, but none is in a power series ring over ZZ, QQ, Zp or Qp)
         return _series_member(self, x)
 
 
@@ -851,7 +851,8 @@ def _extension_base(B, o):
     """The extension of Zp or Qp over which a series over B meets o, one of the extension's
     elements or a series over it, for B ZZ, QQ, Zp or Qp; else None.  Zp or Qp with more
     digits than the extension's ground ring does not meet it, and two extensions don't meet
-    (as in Sage, a TypeError).
+    (as in Sage, a TypeError).  For B the ring of integers of an extension, the extension's
+    field when o is of that or of Qp.
 
     EXAMPLES::
 
@@ -863,23 +864,35 @@ def _extension_base(B, o):
         sage: try: PowerSeriesRing(Qp(5, 6), 'z').gen() + s
         ....: except TypeError: print('refused')
         refused
+        sage: B = Qp(5, 4); Z = Zq(25, 4, names='u'); b = PowerSeriesRing(Z, 'z').gen()
+        sage: (b + B(1)).base_ring() is Z.fraction_field(), (PowerSeriesRing(Zp(5, 4), 'z')(5)/(1 + b)).base_ring() is Z
+        (True, True)
     """
     if isinstance(o, Series):
         L = o._R._base
-    elif type(o).__name__ in _PADIC[1:]:
+    elif type(o).__name__ in _PADIC:
         L = o.parent()
     else:
         return None
-    if L is B or not _is_extension(L):
+    if L is B or not (_is_extension(B) or _is_extension(L)):
         return None
-    sa, G = _sa(), L.ground_ring()
-    if B is sa.ZZ or B is sa.QQ:
-        return L if B is sa.ZZ else L.fraction_field()
-    if _is_padic(B):
-        if B.prime() == L.prime() and B.precision_cap() <= G.precision_cap():
-            return L.fraction_field() if B._field else L
-    elif not _is_extension(B) or type(B).__name__[:10] == type(L).__name__[:10]:
-        return None  # (one ramified and one unramified extension don't meet; two of a kind convert or don't)
+    if _is_extension(B) and _is_extension(L):
+        if type(B).__name__[:10] == type(L).__name__[:10]:
+            return L if L is _frac(B) else None  # (two of a kind convert or don't)
+    else:
+        sa = _sa()
+        E, G = (L, B) if _is_extension(L) else (B, L)
+        if G is sa.ZZ or G is sa.QQ:
+            T = E if G is sa.ZZ else _frac(E)
+            return None if T is B else T
+        if not _is_padic(G):
+            return None
+        # (Zp of any precision coerces into the field; Sage has no common ring for the others of more digits, but a
+        # number of G converts, as it always did here)
+        fits = B is E or G.precision_cap() <= E.ground_ring().precision_cap() or E._field and not G._field and isinstance(o, Series)
+        if G.prime() == E.prime() and fits:
+            T = _frac(E) if G._field else E
+            return None if T is B else T
     raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (B, L))
 
 
@@ -901,7 +914,7 @@ def _frac(B):
     sa = _sa()
     if B is sa.ZZ:
         return sa.QQ
-    if _is_padic(B) and not B._field:
+    if (_is_padic(B) or _is_extension(B)) and not B._field:
         return B.fraction_field()
     if _poly_base(B):
         # (a ring without one, as polynomials over a number field here: itself; its units
@@ -991,7 +1004,7 @@ def _is_unit(c, B):
     """Whether the coefficient c is a unit of the base B."""
     if B is _sa().ZZ:
         return c == 1 or c == -1
-    if _is_padic(B):
+    if _is_padic(B) or _is_extension(B):
         return not c.is_zero() and (B._field or c.valuation() == 0)
     if _poly_base(B) or type(B).__name__.startswith(("PolynomialRing", "MPolynomialRing")):
         # (over an inexact field too: a + 1 in RR['a'] was taken for a unit, and the division never ended)
@@ -1011,6 +1024,8 @@ def _exact_quo(x, c, B):
         if x.valuation() < c.valuation():
             return None
         return B(x / c)
+    if _is_extension(B):
+        return None if x.valuation() < c.valuation() else B(x / c)
     if _poly_base(B):
         try:
             q, r = x.quo_rem(c)
@@ -1801,7 +1816,7 @@ class Series:
                     raise TypeError("unsupported operand parent(s): '%r' and 'Rational Field'" % (self._R,))
                 return T, self._R._laurent
             # (an element of QQ, integral or not, moves ZZ to QQ and Zp to Qp)
-            return (_frac(B), self._R._laurent) if rational and (B is _sa().ZZ or _is_padic(B)) else None
+            return (_frac(B), self._R._laurent) if rational and (B is _sa().ZZ or _is_padic(B) or _is_extension(B)) else None
         if isinstance(o, int) or (isinstance(o, Series) and o._R._base is B and o._R._laurent == self._R._laurent):
             return None
         from _sage_series_coerce import Undecided, scalar_kind, target
@@ -2182,7 +2197,7 @@ class Series:
         B = self._R._base
         L = _extension_base(B, o)
         if L is not None:
-            return self._over(L.fraction_field()).__truediv__(o)
+            return self._over(L if isinstance(o, Series) else L.fraction_field()).__truediv__(o)
         if type(o).__name__ == "MFraction" and B in (_sa().ZZ, _sa().QQ):
             return NotImplemented  # (as _coerce)
         if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
@@ -2393,7 +2408,7 @@ class Series:
                 if _series_base(B):
                     return self._over(_frac(B)) / g._over(_frac(B))
                 # (Sage's refusals: over ZZ, and over Zp)
-                if _is_padic(B):
+                if _is_padic(B) or _is_extension(B):
                     raise ValueError("negative valuation")
                 if type(B).__name__ == "PolynomialRing_ff_":
                     raise ValueError("not integral")  # (Sage, over GF(p)[a])
@@ -2762,8 +2777,11 @@ class Series:
         if type(o).__name__ in ("_TowerPolynomial", "_SeriesPolynomial"):
             return o.__eq__(self)
         try:
-            if _extension_base(self._R._base, o) is not None:
-                return False  # (as Sage: a series over Qp is unequal to one over an extension)
+            if isinstance(o, Series) and _is_extension(self._R._base) and not _is_extension(o._R._base):
+                return o == self  # (one rule for both orders)
+            L = _extension_base(self._R._base, o)
+            if L is not None:
+                return self._over(L) == o  # (in the common ring; Sage finds two exact power series unequal there)
             T = self._residue_target(o)
         except TypeError:
             return False
