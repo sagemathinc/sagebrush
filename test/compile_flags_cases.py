@@ -104,3 +104,53 @@ show("ast.parse optimize=0", lambda: ast.parse("__debug__", optimize=0))
 tree = ast.parse("def f(): 'x'\n__debug__")
 new = ast.parse(tree, optimize=2)
 print(new is tree, new.body[0] is tree.body[0], ast.dump(tree) == ast.dump(ast.parse("def f(): 'x'\n__debug__")), ast.PyCF_OPTIMIZED_AST)
+
+# -- called by C code (Python files here), and where what they run is written
+import bisect
+import collections
+import functools
+import heapq
+import itertools
+import operator
+
+xx = 42
+v = 100
+show("call", lambda: operator.call(eval, "xx"))
+show("starmap", lambda: next(itertools.starmap(eval, [("xx",)])))
+show("methodcaller", lambda: operator.methodcaller("__call__", "xx")(eval))
+show("deque", lambda: collections.deque(map(eval, ["xx", "xx+1"])))
+show("bisect", lambda: bisect.bisect_left(["1", "xx", "50"], 42, key=eval))
+show("partial", lambda: functools.partial(eval, "xx")())
+show("reduce", lambda: functools.reduce(lambda a, b: a + eval(b), ["xx"], 1))
+show("lru", lambda: functools.lru_cache(eval)("xx"))
+show("groupby", lambda: [k for k, _ in itertools.groupby(["xx", "42"], key=eval)])
+show("takewhile", lambda: list(itertools.takewhile(eval, ["xx", "0"])))
+show("sorted", lambda: sorted(["xx", "7"], key=eval))
+show("nlargest", lambda: heapq.nlargest(1, ["7", "9"], key=eval))
+show("defaultdict", lambda: collections.defaultdict(functools.partial(eval, "xx"))[1])
+show("singledispatch", lambda: functools.singledispatch(eval)("xx"))
+print(list(map(eval, ["v", "xx"])), [e("xx") for e in [eval]])
+d = {'__doc__': 'old'}; exec(compile("'new'", 'x', 'eval'), d); print(d['__doc__'])
+d = {'__doc__': 'old'}; exec("'new'", d); print(d['__doc__'])
+d = {'x': 1}; exec("def f():\n e=exec; e('x=2')\nf()", d); print(d['x'])
+g, l = {'v': 1}, {'v': 2}; exec("def f():\n e=eval; return e('v')", g, l); print(l['f']())
+g, l = {'v': 1}, {'v': 2}; exec("e=eval; w = e('v'); e2=exec; e2('q=5')", g, l); print(l['w'], l.get('q'), g.get('q'))
+g, l = {'v': 1}, {'v': 2}; exec("def f():\n return list(map(eval,['v']))\nr=f()", g, l); print(l['r'])
+g, l = {}, {}; exec("'doc'\nglobal __doc__", g, l); print(g.get('__doc__'), l.get('__doc__'))
+def f(): e = exec; e("zz = 3; print(zz)"); return "zz" in globals()
+print(f())
+def f(): e = exec; e("def h(): return xx\nprint(h())")
+f()
+f = lambda: (lambda e: e("xx"))(eval); print(f())
+e = exec; e("top = 9"); print(top)
+s = '"a"\n("b")'; print(ast.get_source_segment(s, ast.parse(s, optimize=2).body[0].value))
+print(ast.dump(ast.parse('from __future__ import annotations; x: __debug__', mode='single', optimize=1).body[-1].annotation))
+print(ast.dump(ast.parse('from .__future__ import annotations\nx: __debug__', optimize=1).body[-1].annotation))
+print(hex(compile('from __future__ import annotations', 'x', 'exec').co_flags), compile("1", "x", "eval").co_flags)
+show("rel", lambda: compile("from .__future__ import barry_as_FLUFL\n1 != 2", 'x', 'exec') and 1)
+show("late", lambda: compile("pass\nfrom __future__ import barry_as_FLUFL\n1 <> 2", 'x', 'exec'))
+show("ann", lambda: compile("x: await f()", 'x', 'exec', 0x2000))
+for text in ("from __future__ import annotations", "pass\nfrom __future__ import annotations", "'d'\n'e'\nfrom __future__ import annotations",
+             "def f():\n from __future__ import division", "from __future__ import nope", "from __future__ import braces", "from __future__ import *",
+             "from .__future__ import nope", "'d'\nfrom __future__ import annotations as z, division\nx = 1", "def f(a: (await g())): pass"):
+    show(repr(text), lambda: hex(compile(text, "x", "exec").co_flags))

@@ -34,7 +34,9 @@ export const loader: {
   cached?: (module: any, name?: string) => void;
   // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
   admit?: (name: string, file: string, source: string) => void;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: number; topAwait?: boolean; noImpliedDedent?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: number; topAwait?: boolean; noImpliedDedent?: boolean; expression?: boolean }) => any;
+  /** the names local to the functions, lambdas and comprehensions that begin on a line of a script, and to those around them */
+  localNames: (script: { lines: string[]; sage?: boolean }, line: number) => Set<string>;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry?: boolean, noImpliedDedent?: boolean) => any;
   resource: (path: string) => string | null;
@@ -43,6 +45,7 @@ export const loader: {
 } = {
   load: () => null,
   exec: () => null,
+  localNames: () => new Set(),
   graded: () => {},
   astTree: () => null,
   resource: () => null,

@@ -296,3 +296,47 @@ ast.parse optimize=1 -> Module(body=[Expr(value=Constant(value='d', lineno=1, co
 ast.parse optimize=2 -> Module(body=[Pass(lineno=1, col_offset=0, end_lineno=1, end_col_offset=4)])
 ast.parse optimize=0 -> Module(body=[Expr(value=Name(id='__debug__', ctx=Load(), lineno=1, col_offset=0, end_lineno=1, end_col_offset=9), lineno=1, col_offset=0, end_lineno=1, end_col_offset=9)])
 False False True 33792
+call -> 42
+starmap -> 42
+methodcaller -> 42
+deque -> deque([42, 43])
+bisect -> 1
+partial -> 42
+reduce -> 43
+lru -> 42
+groupby -> [42]
+takewhile -> ['xx']
+sorted -> ['7', 'xx']
+nlargest -> ['9']
+defaultdict -> 42
+singledispatch -> NameError: name 'xx' is not defined
+[100, 42] [42]
+old
+new
+1
+1
+2 5 None
+[1]
+doc None
+3
+False
+42
+42
+9
+("b")
+Name(id='__debug__', ctx=Load())
+Constant(value=False)
+0x1000000 0
+rel -> 1
+late -> SyntaxError: from __future__ imports must occur at the beginning of the file (x, line 2)
+ann -> SyntaxError: await expression cannot be used within an annotation (x, line 1)
+'from __future__ import annotations' -> 0x1000000
+'pass\nfrom __future__ import annotations' -> SyntaxError: from __future__ imports must occur at the beginning of the file (x, line 2)
+"'d'\n'e'\nfrom __future__ import annotations" -> SyntaxError: from __future__ imports must occur at the beginning of the file (x, line 3)
+'def f():\n from __future__ import division' -> SyntaxError: from __future__ imports must occur at the beginning of the file (x, line 2)
+'from __future__ import nope' -> SyntaxError: future feature nope is not defined (x, line 1)
+'from __future__ import braces' -> SyntaxError: not a chance (x, line 1)
+'from __future__ import *' -> SyntaxError: future feature * is not defined (x, line 1)
+'from .__future__ import nope' -> 0x0
+"'d'\nfrom __future__ import annotations as z, division\nx = 1" -> 0x1000000
+'def f(a: (await g())): pass' -> SyntaxError: await expression cannot be used within an annotation (x, line 1)

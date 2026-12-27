@@ -315,7 +315,7 @@ export function _PyPegen_nonparen_genexp_in_call(p: P, args: any, comprehensions
 }
 
 export function _PyPegen_checked_future_import(p: P, module: string, names: any[], level: number, l: number, c: number, el: number, ec: number, _a: any): any {
-  if (module === "__future__" && names.some((a) => a.name === "barry_as_FLUFL")) p.barry = true;
+  if (module === "__future__" && !level && names.some((a) => a.name === "barry_as_FLUFL")) p.barry = true;
   return AST._PyAST_ImportFrom(module, names, level, l, c, el, ec, null);
 }
 

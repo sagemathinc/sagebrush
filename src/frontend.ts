@@ -64,6 +64,8 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 const FUTURE: Record<string, number> = { barry_as_FLUFL: 0x400000, annotations: 0x1000000 };
 export const CO_FUTURE_BARRY_AS_BDFL = FUTURE.barry_as_FLUFL, CO_FUTURE_ANNOTATIONS = FUTURE.annotations;
 
+const FEATURES = new Set(["nested_scopes", "generators", "division", "absolute_import", "with_statement", "print_function", "unicode_literals", "generator_stop", ...Object.keys(FUTURE)]);
+
 /** opts.future: the __future__ features that hold from the start (compile()'s flags, or its caller's code's). */
 /** opts.topAwait: compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT, refused as not supported where the code needs it. */
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
@@ -85,6 +87,13 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" | 
   const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
   c.future = opts.future ?? 0;
   c.topAwait = !!opts.topAwait;
+  // (where a future import may stand: first, but for the docstring and other such imports)
+  if (mode !== "eval") {
+    for (const [i, s] of tree.body.entries()) {
+      if (s._type === "ImportFrom" && s.module === "__future__" && !s.level) c.futureImports.add(s);
+      else if (i > 0 || !c.docstring(tree)) break;
+    }
+  }
   if (mode === "eval") return { body: [{ k: "Expr", line: tree.body.lineno, value: c.expr(tree.body) }], lines, future: c.future };
   // (single mode has no docstring: a string first is an expression to display)
   const doc = !opts.interactive && c.docstring(tree) ? tree.body[0].value.value : undefined;
@@ -234,12 +243,24 @@ class Convert {
   // `from __future__ import annotations`: an annotation is then the str of
   // its source, as CPython's ast_unparse writes it, never evaluated
   future = 0;
+  futureImports = new Set<any>();
+  private refuse(n: any, message: string): never {
+    throw new PySyntaxError(message, this.filename, n.lineno, this.lines[n.lineno - 1] ?? "", n.col_offset + 1, n.end_lineno, n.end_col_offset + 1);
+  }
   get futureAnnotations(): boolean {
     return (this.future & CO_FUTURE_ANNOTATIONS) !== 0;
   }
   annot(n: any): A.Expr {
-    if (!this.futureAnnotations) return this.expr(n);
     this.checkStringized(n, strScope("annot", null));
+    if (!this.futureAnnotations) {
+      const top = this.topAwait;
+      this.topAwait = false;
+      try {
+        return this.expr(n);
+      } finally {
+        this.topAwait = top;
+      }
+    }
     let v: string;
     try {
       v = unparse(n);
@@ -508,8 +529,12 @@ class Convert {
       case "ImportFrom":
         // (a future import changes the compiler: annotations is honoured, as strings, and barry_as_FLUFL, by the
         // parser; the others are Python 3's behaviour already)
-        if (s.module === "__future__") {
-          for (const a of s.names) this.future |= Object.hasOwn(FUTURE, a.name) ? FUTURE[a.name] : 0;
+        if (s.module === "__future__" && !s.level) {
+          if (!this.futureImports.has(s)) this.refuse(s, "from __future__ imports must occur at the beginning of the file");
+          for (const a of s.names) {
+            if (!FEATURES.has(a.name)) this.refuse(a, a.name === "braces" ? "not a chance" : `future feature ${a.name} is not defined`);
+            this.future |= Object.hasOwn(FUTURE, a.name) ? FUTURE[a.name] : 0;
+          }
           return null;
         }
         return { k: "ImportFrom", line, module: s.module ?? "", level: s.level ?? 0, names: s.names.map((a: any) => ({ name: a.name, asname: a.asname ? this.m(a.asname) : this.m(a.name) !== a.name ? this.m(a.name) : null })) };
@@ -840,6 +865,7 @@ class Convert {
 
   comp(e: any, kind: "list" | "set" | "gen" | "dict"): A.Expr {
     const generators = e.generators.map((g: any) => {
+      if (g.is_async && this.topAwait && !this.inAsync && kind !== "gen") this.noAwait(e, "'async for'");
       if (g.is_async) this.unsupported(e, "async comprehensions");
       return { target: this.expr(g.target), iter: this.expr(g.iter), ifs: g.ifs.map((x: any) => this.expr(x)) };
     });

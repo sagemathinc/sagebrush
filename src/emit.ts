@@ -1784,7 +1784,7 @@ export class Emitter {
       this.w(`return ${this.ex((body[0] as Extract<A.Stmt, { k: "Expr" }>).value)};`);
     } else {
       // (its docstring first; a library module's is not in its code: src/compile.ts stripDocstrings, lib/_pyjs_doctest.py)
-      if (doc !== undefined && !this.library) this.w(`$g.__doc__ = ${q(cleanDoc(doc))};`);
+      if (doc !== undefined && !this.library) this.w(`${this.fn.scope.globals.has("__doc__") ? "$G" : "$g"}.__doc__ = ${q(cleanDoc(doc))};`);
       // (a module's annotated names, as CPython 3.14's: its __annotate__
       // first, and __conditional_annotations__, the indexes of those
       // executed, read when __annotate__ is called)

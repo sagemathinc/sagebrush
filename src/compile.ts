@@ -11,7 +11,7 @@ import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
-import { analyze, SyntaxErr } from "./scope";
+import { analyze, Scope, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo } from "./runtime/index";
@@ -68,6 +68,8 @@ export interface CompileOptions {
   topAwait?: boolean;
   /** compile()'s PyCF_DONT_IMPLY_DEDENT: single mode's source must end its own blocks */
   noImpliedDedent?: boolean;
+  /** the source is an expression's (exec of a code object compiled to eval): a string there is no docstring */
+  expression?: boolean;
   /** functions with loops may be compiled without a marker (src/jit/auto.ts) */
   auto?: boolean;
   /** its functions know their script: a person's code, whose cells define a name again and again */
@@ -110,7 +112,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future, single ? undefined : mod.doc);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future, single || opts.expression ? undefined : mod.doc);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -532,7 +534,7 @@ export function execModule(source: Source, filename: string, name: string, isPac
   }
   // (its lines: read when a traceback, a warning or the loop compiler asks for them)
   let lines: string[] | undefined;
-  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true, stamped: compiled.stamped, future: compiled.future ?? 0 };
+  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true, get library() { return libRelPath(filename); }, stamped: compiled.stamped, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
   const fn = script.runInThisContext();
   try {
@@ -680,7 +682,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && inCellMagicBody(incompleteCell(e, src, copts), copts)) || e);
     throw e;
   }
-  if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
+  if (mode === "check" || mode === "check-eval" || mode === "check-single") return compiled.future ?? 0;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
   const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
@@ -689,6 +691,29 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
 
 // importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
 // a mounted package, by its virtual path, its text, or null; a virtual directory's entries, or null if none is there
+// (parsed once for a script: only a call of exec or eval by another name in a function asks)
+const scopesOf = new WeakMap<object, Scope | null>();
+R.loader.localNames = (script: { lines: string[]; sage?: boolean }, line: number): Set<string> => {
+  let top = scopesOf.get(script);
+  if (top === undefined) {
+    try {
+      top = analyze(parse(script.lines.join("\n"), "", "exec", { sage: script.sage }));
+    } catch {
+      top = null; // (an expression over several lines, eval's own, say)
+    }
+    scopesOf.set(script, top);
+  }
+  const names = new Set<string>();
+  const visit = (s: Scope, around: Scope[]) => {
+    for (const [node, c] of s.children) {
+      const all = c.kind === "class" ? around : [...around, c];
+      if ((node as { line?: number }).line === line) for (const t of all) for (const set of [t.bound, t.params, t.iterVars]) for (const n of set) if (!t.globals.has(n)) names.add(n);
+      visit(c, all);
+    }
+  };
+  if (top !== null) visit(top, []);
+  return names;
+};
 R.loader.resource = (p: string): string | null => {
   if (!isVirtual(p)) return null;
   const m = mounted.get(p);

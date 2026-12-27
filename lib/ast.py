@@ -475,9 +475,9 @@ def _preprocess(tree, optimize, optimized, future):
     one constant. (Iteratively, as _build.)"""
     if type(tree) is FunctionType:
         return tree
-    if not future & _CO_FUTURE_ANNOTATIONS and type(tree) is Module:
+    if not future & _CO_FUTURE_ANNOTATIONS and type(tree) in (Module, Interactive):
         for s in tree.body:
-            if type(s) is ImportFrom and s.module == "__future__" and any(a.name == "annotations" for a in s.names):
+            if type(s) is ImportFrom and s.module == "__future__" and not s.level and any(a.name == "annotations" for a in s.names):
                 future |= _CO_FUTURE_ANNOTATIONS
     # (every node before its children; an annotation that is a string's text stays as it is written)
     order = [tree]
@@ -510,7 +510,7 @@ def _preprocess(tree, optimize, optimized, future):
             elif _is_docstring(node.body):
                 # (the string that is first now is no docstring)
                 text = node.body[0].value
-                node.body[0].value = copy_location(JoinedStr([text]), text)
+                node.body[0].value = copy_location(JoinedStr([text]), node.body[0])
     return tree
 
 

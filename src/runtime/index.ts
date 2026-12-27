@@ -575,9 +575,7 @@ function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?
     // and its storage behind them, as LOAD_NAME's globals, CORR-FBF-2)
     return Obj.typeOf(globals) === T.dict ? ns : layered(mappingNamespace(globals), ns);
   }
-  // (called by another name, or by map: the globals of the code that calls, found on the stack; a function's locals
-  // can't be found there, so its names are its globals')
-  if (g === null || g === undefined) g = callerFrame()?.info.globals?.deref();
+  if (g === null || g === undefined) g = callerNamespace(fn);
   if (g === null || g === undefined) g = Obj.dictGet(M.sysModules, "__main__") ?? Ty.newModule("__main__");
   // (explicit locals over the real globals: an exec inside exec's top level
   // reads its locals, then the globals, never the outer locals, CORR-C0F-3)
@@ -719,6 +717,7 @@ export class CodeObject {
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
 Ty.getset(codeType, "co_filename", (c) => c.filenameObj ?? c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
+Ty.getset(codeType, "co_flags", (c) => (c.mode === "frame" ? raise(T.NotImplementedError, "co_flags of a frame's code object is not supported yet") : c.future));
 
 function sourceOf(src: any, fn: string, filename = "<string>"): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
@@ -751,7 +750,7 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
   // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
-  M.loader.exec(withoutMark(text, src, filename), ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, ...compiledAs(src, future) });
+  M.loader.exec(withoutMark(text, src, filename), ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, expression: src instanceof CodeObject && src.mode === "eval", ...compiledAs(src, future) });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
@@ -819,11 +818,11 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const text = withoutMark(sourceOf(src, "compile", filename)[0], src, filename);
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future, ...how });
+  const own = M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future, ...how });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
   code.optimize = src instanceof CodeObject && optimize < 0 ? src.optimize : optimize;
-  code.future = future | (src instanceof CodeObject ? src.future : 0);
+  code.future = own | future | (src instanceof CodeObject ? src.future : 0);
   if (filenameObj !== filename) code.filenameObj = filenameObj;
   return code;
 }
@@ -1489,6 +1488,8 @@ export interface ScriptInfo {
   module?: boolean;
   /** Its functions know that they are from it ($src): it is not searched for one that does not. */
   stamped?: boolean;
+  /** a library module's path in lib/ */
+  readonly library?: string | null;
   /** what compile() was given: what optimize leaves out of the code (an assert) is no part of its functions */
   optimize?: number;
   /** its code's __future__ features (src/frontend.ts), which the code it compiles inherits: callerFuture */
@@ -1748,7 +1749,7 @@ function capture(fn: string): Capture {
 // The code that calls compile, exec or eval here, CPython's current frame: the innermost Python frame, whatever calls
 // them for it (map, a sort's key, functools.partial, C code in CPython). Null on an engine whose frames can't be
 // verified (Safari, Bun: a frame that returned a call is gone).
-function callerFrame(): Frame | null {
+function callerFrame(comps?: Frame[]): Frame | null {
   if (!engineVerified()) return null;
   const saved = frameState.captureLimit;
   try {
@@ -1757,9 +1758,12 @@ function callerFrame(): Frame | null {
       frameState.captureLimit = limit;
       const found = withSites((sites) => {
         if (!isCallSites(sites)) return undefined;
+        if (comps !== undefined) comps.length = 0;
         for (const cs of sites) {
           const [f] = pyFrames([cs]);
-          if (f !== undefined && !f.file.endsWith("/functools.py")) return f;
+          if (f === undefined || (f.kind === undefined && String(cs.getFunctionName() ?? "") === "") || inC(f)) continue;
+          if (f.kind !== "listcomp" && f.kind !== "setcomp" && f.kind !== "dictcomp") return f;
+          comps?.push(f); // (part of the frame it is written in)
         }
         return sites.length < limit ? undefined : null;
       }, false);
@@ -1769,6 +1773,49 @@ function callerFrame(): Frame | null {
   } finally {
     frameState.captureLimit = saved;
   }
+}
+// Whether a frame is of the library's Python for what is C code in CPython, which has no frame there: all of
+// itertools, operator and bisect, and some functions of three modules more.
+const C_FILES = new Map<string, Set<string> | null>([
+  ["itertools.py", null], ["operator.py", null], ["_operator.py", null], ["bisect.py", null],
+  ["functools.py", new Set(["partial", "_partial_new", "reduce", "cmp_to_key", "_lru_cache_wrapper", "_make_key"])],
+  ["heapq.py", new Set(["heappush", "heappop", "heapify", "heapreplace", "heappushpop", "_siftdown", "_siftup"])],
+  ["collections/__init__.py", new Set(["deque", "defaultdict", "OrderedDict", "_count_elements"])],
+]);
+function inC(f: Frame): boolean {
+  const part = C_FILES.get(f.info.library ?? "");
+  if (!part) return part === null;
+  // (the def or class at the top level that the line is in)
+  for (let i = f.line - 1; i >= 0; i--) {
+    const m = /^(?:def|class)\s+(\w+)/.exec(f.info.lines[i] ?? "");
+    if (m !== null) return part.has(m[1]);
+  }
+  return false;
+}
+// The namespace of the code that calls exec or eval by another name, or by map: a module's own; in a function, as
+// CPython's snapshot of its locals, a new one over its globals. The locals themselves can't be found on the stack, so
+// their names are refused, never read from the globals; so is a class body, whose namespace can't be found either.
+function callerNamespace(fn: string): any {
+  const comps: Frame[] = [];
+  const f = callerFrame(comps), ns = f?.info.globals?.deref();
+  if (!f || ns === undefined) return undefined;
+  const at = f.first ?? f.line;
+  const module = f.kind === "module";
+  if (!module && f.kind === undefined && new RegExp(`(?:^|[;:])\\s*class\\s+${f.name.replace(/\W/g, "")}\\b`).test(f.info.lines[at - 1] ?? "")) {
+    raise(T.NotImplementedError, `${fn} called by another name in a class body is not supported yet: pass globals() and locals()`);
+  }
+  const hidden = new Set<string>();
+  for (const line of [...(module ? [] : [at]), ...comps.map((c) => c.first ?? c.line)]) for (const k of M.loader.localNames(f.info, line)) hidden.add(k);
+  const own = module ? ns : layered(Obj.namespaceOf(new Obj.PyDict()), Obj.realGlobals(ns));
+  if (!hidden.size) return own;
+  const check = (k: any) => {
+    if (hidden.has(k)) raise(T.NotImplementedError, `${fn} called by another name can't read the caller's local variable '${k}' yet: pass globals() and locals()`);
+  };
+  return new Proxy(own, {
+    get: (t, k) => (check(k), Reflect.get(t, k)),
+    has: (t, k) => (check(k), Reflect.has(t, k)),
+    set: (t, k, v) => (hidden.delete(k as string), Reflect.set(t, k, v)),
+  });
 }
 // The caller's __future__ features (their CO_ flags), which what is compiled here inherits, CPython's
 // PyEval_MergeCompilerFlags. Looked for only once code with such an import, or compiled with such a flag, has run;
