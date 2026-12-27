@@ -97,6 +97,9 @@ export class AutoSaver {
     const why = this.io.shut?.();
     if (why) { this.putting = Promise.resolve(false); this.fail(why); return; }
     this.draftError = undefined;
+    // An undo to the saved text retires the previous draft even if storage is full. A write
+    // or conflict choice in progress may change that baseline, so keep drafting through it.
+    if (!this.writing && !this.ui.blocked() && !this.ui.dirty()) { this.settled(g); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => {
       if (g !== this.gen || !this.ui.dirty()) return;
