@@ -122,9 +122,12 @@ export interface BoardTimeTravel {
   record(d: BoardDoc, base: BoardDoc | { noVersions: true }): unknown;
   /** the history's head as a board, the base of a catch-up to a newer one (none: no versions yet) */
   docOfHead?(): BoardDoc | { noVersions: true };
+  /** those that are read; how many there are before them (none said: 0), and those too, back to number `n` */
   versions(): Version[];
   /** who made a version, an agent's (history.ts; the versions' own `meta`) */
   metaOf?(time: string): unknown;
+  earlier?(): number;
+  back?(n: number): Promise<unknown>;
   docAt(time: string): BoardDoc;
   on(f: () => void): () => void;
   close?(): void;
@@ -2793,6 +2796,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   on(window, "pagehide", recordPending);
   on(document, "visibilitychange", () => { if (document.visibilityState === "hidden") recordPending(); });
   // (the history of the document shown, its versions recorded; another shown meanwhile: its)
+  const wholeHistory = async () => { const h = await currentHistory(); await h?.back?.(0); return h; };
   async function currentHistory(): Promise<BoardTimeTravel | null> {
     for (;;) {
       const g = historyGen, h = await recordNow();
@@ -2805,7 +2809,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const slider = $("ttslider") as HTMLInputElement;
   // (`ttSince`: the board changed elsewhere since the bar was opened)
   let ttSince = false, ttPage: { at: number; id: string } | null = null;
-  let all: Everywhere<BoardDoc> | null = null, ttAt: { time: string; end: boolean } | null = null;
+  // (`ttTo`: the number the slider was moved to, until that version is here; this browser's own alone, without `all`)
+  let all: Everywhere<BoardDoc> | null = null, ttAt: { time: string; end: boolean } | null = null, ttTo: number | null = null;
   async function openTimeTravel() {
     const g = historyGen;
     const h = await recordNow();
@@ -2821,26 +2826,32 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (code is shown, not run: the live outputs are the board's as it is now)
     liveCode = board.code;
     board.setCode(null);
-    ttAt = null;
+    ttAt = ttTo = null;
     ttSince = false;
-    slider.max = slider.value = String(h.versions().length - 1);
     ttUpdate();
     slider.focus();
     // (the other browsers' come to it: this one's are there at once)
     const more = await host.everywhere?.(docId, h, () => { if (!$("tt").hidden) ttUpdate(); }).catch((e) => { console.warn("board: TimeTravel:", e); return null; });
     if (g !== historyGen || destroyed || $("tt").hidden || all) return more?.close();
     all = more ?? null;
+    // (moved meanwhile)
+    if (all && ttTo !== null) { const v = all.goTo(ttTo); if (v) ttAt = { time: v.time, end: slider.value === slider.max }; ttTo = null; }
     ttUpdate();
   }
   function ttUpdate() {
     const vs: (Version & { where?: string; same?: string[] })[] = (all ?? boardHistory)?.versions() ?? [];
     // (the one shown stays, whatever came before it; the newest, if that was it)
+    // (the earlier ones come as the slider is moved to them: web/timetravel/everywhere.ts)
+    const before = (all ? all.earlier : boardHistory?.earlier?.()) ?? 0, gone = all ? all.arrived() : ttTo === null ? undefined : ttTo < before ? null : vs[ttTo - before];
+    slider.max = String(Math.max(0, before + vs.length - 1));
+    if (gone === null) { $("ttwhen").textContent = "Loading earlier versions…"; ($("ttrevert") as HTMLButtonElement).disabled = true; return; }
+    ttTo = null;
+    if (gone) ttAt = { time: gone.time, end: gone.time === vs.at(-1)?.time };
     const at = !ttAt || ttAt.end ? vs.length - 1 : vs.findIndex((x) => x.time === ttAt!.time || x.same?.includes(ttAt!.time)), i = at < 0 ? vs.length - 1 : at, v = vs[i];
-    slider.max = String(Math.max(0, vs.length - 1));
-    slider.value = String(i);
+    slider.value = String(before + i);
     if (!v) return;
     ttAt = { time: v.time, end: i === vs.length - 1 };
-    $("ttwhen").textContent = [`Version ${i + 1} of ${vs.length}`, new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), v.where, versionLine(vs.map((x) => x.meta), i), ttSince && i < vs.length - 1 ? "the board has changed meanwhile" : "", all?.words].filter(Boolean).join(" · ");
+    $("ttwhen").textContent = [`Version ${(before + i + 1).toLocaleString()} of ${(before + vs.length).toLocaleString()}`, new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), v.where, versionLine(vs.map((x) => x.meta), i), ttSince && i < vs.length - 1 ? "the board has changed meanwhile" : "", all?.words].filter(Boolean).join(" · ");
     const d = (all ?? boardHistory!).docAt(v.time);
     ($("ttrevert") as HTMLButtonElement).disabled = i === vs.length - 1 || !d;
     // (another browser's: on its way, or not to be read)
@@ -2868,7 +2879,21 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (now) redraw().catch(fail);
   }
   let ttFrame = 0;
-  slider.oninput = () => { const v = ((all ?? boardHistory)?.versions() ?? [])[Number(slider.value)]; if (v) ttAt = { time: v.time, end: slider.value === slider.max }; if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); }); };
+  /** This browser's own read back to where the slider was moved (it may have been moved again since, or the history opened anew). */
+  function ttBack() {
+    const h = boardHistory, n = ttTo;
+    if (n === null || n >= (h?.earlier?.() ?? 0)) return;
+    void h!.back!(n).then(() => { if ($("tt").hidden || h !== boardHistory || all) return; ttBack(); ttUpdate(); }).catch((e) => { ttTo = null; ttUpdate(); fail(e); });
+  }
+  slider.oninput = () => {
+    const n = Number(slider.value), v = all?.goTo(n);
+    if (v) ttAt = { time: v.time, end: slider.value === slider.max };
+    else if (!all) {
+      ttTo = n;
+      ttBack();
+    }
+    if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); });
+  };
   $("timetravel").onclick = () => (host.timeTravel ? host.timeTravel() : openTimeTravel());
   $("ttclose").onclick = () => closeTimeTravel();
   $("ttrevert").onclick = async () => {
@@ -3008,9 +3033,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       /** Turn Edit mode on or off. */
       editing: (on: boolean) => editor.setOn(on),
       /** TimeTravel: the versions kept in this browser, oldest first ({index, ms}). */
-      versions: async () => (await currentHistory())?.versions().map(({ index, ms }) => ({ index, ms })) ?? [],
+      versions: async () => (await wholeHistory())?.versions().map(({ index, ms }) => ({ index, ms })) ?? [],
       /** The board at version i (a document, as load() takes it). */
-      version: async (i: number) => { const h = await currentHistory(), v = h?.versions()[i]; return v ? h!.docAt(v.time) : null; },
+      version: async (i: number) => { const h = await wholeHistory(), v = h?.versions()[i]; return v ? h!.docAt(v.time) : null; },
     },
   };
 }

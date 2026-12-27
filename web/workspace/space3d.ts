@@ -264,7 +264,18 @@ export type SpaceFiles = {
   /** absent: they can be */
   canWrite?(): boolean;
 };
+/** What keeps a shown space's versions (TimeTravel): told of its file's text, as it was opened, saved here, or came from
+ *  elsewhere; `another`: another file is there now, under its name. */
+export type SpaceVersions = { opened(text: string): void; typed(text: string): void; came(text: string): void; another(text: string): void };
 export type SpaceHost = {
+  /** The file's text as it is now; null: not here. */
+  text: () => string | null;
+  /** This browser's file's identity. */
+  fid: () => string | undefined;
+  /** Whether a version can be put back now, or why not. */
+  can: () => true | string;
+  /** An older text made the file's, the object selected now still selected if it's in it. */
+  put: (text: string) => Promise<void>;
   dirty: () => boolean;
   /** Whether anything here isn't in the file: edits in the view, or the last selection. */
   unsaved: () => boolean;
@@ -282,9 +293,10 @@ export type SpaceHost = {
 // (the pane's layout for it, added to the page once, by this chunk: the page itself carries nothing of the 3D view)
 const PANE_CSS = `#artifacts .pane-body:has(> .space-host:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; }
 #artifacts .pane-body > .space-host:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.space-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: #0e1116; }`;
+.space-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: #0e1116; }
+.space-frame[hidden] { display: none; }`;
 /** `own`: the file's head as the page draws every file's, and where in it how the file is goes. */
-export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: { head: HTMLElement; status: HTMLElement } | null): SpaceHost {
+export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: { head: HTMLElement; status: HTMLElement } | null, kept?: SpaceVersions): SpaceHost {
   if (!document.getElementById("sb-space3d-css")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-space3d-css", textContent: PANE_CSS }));
   const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
   const head = own?.head ?? mk("div", "file-path", path + " "), saved = own?.status ?? mk("span", "saved");
@@ -293,10 +305,10 @@ export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: 
   frame.className = "space-frame";
   el.replaceChildren(head, frame);
   el.classList.add("space-host");
-  let alive = true, ready = false, rev = -1, fid: string | undefined, text = "", space: Record<string, unknown> | null = null, shown = "";
+  let alive = true, ready = false, large = false, rev = -1, fid: string | undefined, text = "", space: Record<string, unknown> | null = null, shown = "";
   // A generation identifies the body the frame saw. Selection writes alone advance the
   // workspace revision without invalidating an edit of that body.
-  let generation = 0, writing = false;
+  let generation = 0, writing = false, begun = false;
   const say = (s: string) => { if (alive) saved.textContent = s; };
   // (the space without its selection: what the viewer is sent again only when it changes)
   const body = (s: Record<string, unknown>) => JSON.stringify({ ...s, selected: undefined });
@@ -311,14 +323,19 @@ export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: 
     try { r = await readCapped(ws, path, LIMITS.bytes); } catch (err) {
       if ((err as { code?: string }).code !== "limit") throw err;
       space = null;
+      large = true;
       return say(`Too large to show (over ${LIMITS.bytes / 2 ** 20} MiB)`);
     }
     const now = r.entry.rev ?? -1;
     if (!alive || writing || (now === rev && fid === r.entry.fid)) return;
+    const how = !begun ? "opened" : fid !== r.entry.fid ? "another" : "came";
     if (fid !== r.entry.fid) shown = "";
     rev = now;
     fid = r.entry.fid;
     text = decode(r.content);
+    begun = true;
+    large = false;
+    kept?.[how](text);
     try {
       const s = JSON.parse(text);
       if (!s || typeof s !== "object" || Array.isArray(s)) throw new Error("it isn't an object");
@@ -375,7 +392,19 @@ export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: 
     }
   };
   const viewUnsaved = () => !!(frame.contentWindow as any)?.space3d?.unsaved;
-  let saving: Promise<void> = Promise.resolve(); // (the view's own Save, under way)
+  let saving: Promise<void> = Promise.resolve(); // (the view's own Save, or a version put back, under way)
+  /** The space written over the revision read, with this object selected. */
+  const store = async (next: Record<string, unknown>, sel: unknown, was?: string) => {
+    next.selected = typeof sel === "string" && (next.nodes as { id?: unknown }[] | undefined)?.some((n) => n.id === sel) ? sel : null;
+    const value = was !== undefined && next.selected === (JSON.parse(was).selected ?? null) ? was : JSON.stringify(checkSpace(next));
+    const r = await ws.write(path, value, { base: rev, fid });
+    rev = r.rev;
+    fid = r.entry.fid;
+    text = value;
+    space = next;
+    say("Saved");
+    kept?.typed(value);
+  };
   const onMessage = (e: MessageEvent) => {
     const m = e.data;
     if (e.source !== frame.contentWindow || e.origin !== location.origin || m?.version !== 1) return;
@@ -395,16 +424,8 @@ export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: 
         try {
           const next = checkSpace(m.space);
           if (!Array.isArray(next.nodes)) throw new Error("Missing objects");
-          const sel = space?.selected;
-          next.selected = sel && next.nodes.some((n) => n.id === sel) ? sel : null;
-          const value = JSON.stringify(checkSpace(next));
-          const r = await ws.write(path, value, { base: rev, fid });
-          rev = r.rev;
-          fid = r.entry.fid;
-          text = value;
-          space = next;
+          await store(next, space?.selected);
           shown = body(next);
-          say("Saved");
           reply();
         } catch (err) {
           reply((err as Error).message);
@@ -432,6 +453,31 @@ export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: 
       return !writing && !picked && !viewUnsaved();
     },
     copy: () => text,
+    text: () => (begun && !large ? text : null),
+    fid: () => fid,
+    can: () => (ws.canWrite?.() === false || rev < 0 ? "This file can't be changed here right now." : viewUnsaved() ? "Save or undo your changes in the 3D view first." : true),
+    async put(was) {
+      while (writing) await saving;
+      const next = checkSpace(JSON.parse(was));
+      clearTimeout(timer);
+      const go = (async () => {
+        try {
+          for (let left = 2; ; left--) try {
+            writing = true;
+            return await store({ ...next }, picked ? want : space?.selected, was);
+          } catch (e) {
+            // (changed elsewhere meanwhile: what was put there is a version before this one)
+            writing = false;
+            if ((e as { code?: string }).code !== "conflict" || !left) throw e;
+            await reread();
+          }
+        } finally { writing = false; }
+      })();
+      saving = go.catch(() => {});
+      await go;
+      send();
+      void writePicked();
+    },
     dispose: async () => {
       alive = false;
       clearTimeout(timer);

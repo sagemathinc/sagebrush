@@ -2,23 +2,19 @@
 // /sagebrush-latex-timetravel.js for the LaTeX editor).
 import { IdbPatchStore, onHistoryRefused, openBoardHistoryDb, openHistoryDb } from "../notebook/stores.js";
 import { TextLog, type HistoryModule } from "./log";
-import type { By, TextHistoryOptions } from "./text-history";
+import type { Bundle, By, Kept, TextHistoryOptions } from "./text-history";
 
 export { moreMenu } from "./menu";
 export { ownHistory } from "./own-files";
 
-export type Kept = {
-  typed(text: string, base: string): Promise<void>;
-  came(text: string, base: string, by: By): Promise<void>;
-  show(on: boolean, text: string): Promise<void>;
-  close(): Promise<void>;
-};
+type Is<T extends Bundle> = T;
+export type This = Is<typeof import("./main")>;
 const SITE = new URL(/\/agents\/[^/]*$/.test(import.meta.url) ? "../" : "./", import.meta.url);
 
 export async function keep(key: string, o: TextHistoryOptions, show: (on: boolean) => unknown): Promise<Kept> {
   const shows = () => import(/* @vite-ignore */ new URL("sagebrush-tt.js", SITE).href) as Promise<typeof import("./view")>;
   // (a board's: in the board page's own database, as it keeps them)
-  const [mod, db, form] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href) as Promise<HistoryModule>, o.board ? openBoardHistoryDb() : openHistoryDb(), o.board ? shows().then((m) => m.BOARD) : undefined]);
+  const [mod, db, form] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href) as Promise<HistoryModule>, o.board ? openBoardHistoryDb() : openHistoryDb(), o.board || o.space ? shows().then((m) => (o.board ? m.BOARD : m.SPACE)) : undefined]);
   let why = db ? "" : "TimeTravel needs this browser's storage, which is not available here.";
   // (what a refused version says, while TimeTravel is shown: notebook/stores.js)
   const off = onHistoryRefused((w: string) => { why = w; view?.draw(); });
