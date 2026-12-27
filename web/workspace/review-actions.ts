@@ -118,11 +118,14 @@ export async function resumeAccepting(host: PersonHost, at: { fid: string; name:
   for (const p of a.paths) {
     if (a.done.includes(p)) continue;
     const main = await readOrNull(host, p);
-    if (!sameIdentity(identity(main), a.pre[p])) {
+    // (no document of a file the commit has, or none that can be read: the branch's history is damaged, and it's never
+    // taken for a deletion)
+    const same = sameIdentity(identity(main), a.pre[p]), full = same ? await store.fullAt(a.head, rel(p)).catch(() => null) : null;
+    if (!same || (!full && a.files[p]?.hash !== "")) {
       await host.putBranchReview(at.fid, at.name, { ...cur, seq: cur.seq + 1, accepting: undefined, updated: Date.now() }, cur.seq);
-      throw fail(REVIEW_TEXT.mainChanged(p));
+      throw fail(REVIEW_TEXT[same ? "branchChanged" : "mainChanged"](p));
     }
-    todo.push({ path: p, main, full: await store.fullAt(a.head, rel(p)) });
+    todo.push({ path: p, main, full });
   }
   const state = await apply(host, at, cur, todo);
   return record(host, store.name, at, state, a.files, a.note, a.status);
