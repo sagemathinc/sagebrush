@@ -25,6 +25,10 @@ export const CASES = [
   ["", "$\\begin{array}{cc}\\m&\\m\\\\\\hline\\m&\\relax\\m\\end{array}\\begin{matrix}\\m&{\\m}\\end{matrix}$", "=TTTMTM"],
   ["", "\\DeclareRobustCommand{\\r}{\\ifmmode M\\else T\\fi}\\newcommand{\\o}[1][]{\\ifmmode M\\else T\\fi}$\\begin{array}{cc}\\r&\\o\\\\\\o[x]&\\r\\end{array}$", "=MMMM"],
   ["", "\\[\\begin{aligned}\\m&\\m\\end{aligned}\\begin{cases}\\m&\\m\\end{cases}\\]$x_{\\substack{\\m\\\\ \\m}}$", "=TTTTTT"],
+  // (\ensuremath is robust, and \protect doesn't expand: each ends the start of a cell)
+  ["\\newcommand{\\e}{\\ensuremath{\\m}}", "\\begin{align*}\\e&\\e\\\\\\e&=\\e\\end{align*}\\begin{gather*}\\e\\\\\\e\\end{gather*}\\e", "=MMMMMMM"],
+  ["\\newcommand{\\e}{\\ensuremath{\\m}}", "$\\begin{array}{cc}\\e&\\m\\\\\\m&\\e\\end{array}\\begin{pmatrix}\\e&\\e\\end{pmatrix}\\begin{cases}\\e&\\e\\end{cases}$", "=MTTMMMMM"],
+  ["", "\\begin{align*}\\protect\\m&\\protect\\m\\\\\\m&\\protect\\m\\end{align*}", "=MTMM"],   // (read column by column)
   ["", "\\begin{gather*}1\\m\\\\1\\m\\end{gather*}\\m\\begin{multline*}1\\m\\\\1\\m\\end{multline*}\\m", "1M 1M T 1M 1M T"],
   ["", "\\begin{eqnarray*}1\\m&=&1\\m\\end{eqnarray*}\\m\\begin{displaymath}\\m\\end{displaymath}\\m\\begin{math}\\m\\end{math}\\m", "1M = 1M T M TM T"],
   ["", "\\begin{alignat*}{2}1\\m&=1\\m\\end{alignat*}\\m\\begin{flalign*}1\\m&=1\\m\\end{flalign*}\\m", "1M = 1M T 1M = 1M T"],

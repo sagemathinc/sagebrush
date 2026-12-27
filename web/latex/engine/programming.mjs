@@ -164,7 +164,8 @@ function mathMode(M) {
     for (; args-- && i < to; pass()) if (this.ev[i]?.k === "o") { let d = 0; do { const x = this.ev[i++]; d += x?.k === "o" ? 1 : x?.k === "c" ? -1 : 0; } while (i < to && d); }
     return i >= to;
   };
-  for (const f of ["callMacro", "callLMacro"]) { const call = M[f]; M[f] = function (cs, m) { if (m.prot || m.robust || m.dflt != null) this.cellIn = { g: this.groups.at(-1), n: this.ev.length }; return call.call(this, cs, m); }; }
+  M.inCell = function () { this.cellIn = { g: this.groups.at(-1), n: this.ev.length }; };
+  for (const f of ["callMacro", "callLMacro"]) { const call = M[f]; M[f] = function (cs, m) { if (m.prot || m.robust || m.dflt != null) this.inCell(); return call.call(this, cs, m); }; }
   // (\tag*{...}: the star is no argument)
   M.starTag = function (g) { const { e, i, n } = this.argsBefore(g); return e === other("*") && !n && nameOf(this, this.ev[i - 1] ?? null) === "tag"; };
   M.inMath = function (k = this.groups.length) {
@@ -195,9 +196,11 @@ function mathPrims(P) {
   P.mathToks.set(P.csTok("hyperref"), "label");
   for (const [n, k] of TEXT) if (!k && !/^([hv]|reflect)box$|stack|cell|head/.test(n)) P.mathToks.set(P.csTok(n), "text");
   P.xprim("ifmmode", function () { this.condResult(this.inMath() && !this.cellStart()); }, true);
+  P.prim("protect", function () { this.inCell(); });
   // \ensuremath: in a formula, its argument alone, in braces where it is a command's; in text, a formula (the spaces: no
   // $$ with a $ of the argument's). Half typed, no } before the paragraph's end: as it stands, for the renderer
   P.prim("ensuremath", function (t) {
+    this.inCell();
     let a; try { a = this.readArgShortRaw(); } catch (e) { if (e.text === undefined) throw e; this.put(t); this.pushList(this.tokenizeString(e.text)); return; }
     if (!this.inMath()) { this.pushList([MATH, SPACE_TOK, ...a, SPACE_TOK, MATH]); return; }
     let s = this.ev.slice(-99).map((e) => (e.k ? { o: "{", c: "}" }[e.k] ?? "" : this.toks2str([e]))).join("");
