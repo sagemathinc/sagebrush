@@ -9458,6 +9458,7 @@ class Figure:
             row, col = min(nrows - 1, int(round(fy * nrows))), min(ncols - 1, int(round(fx * ncols)))
             # (the box render_frame gives it)
             w, h = fw * width - 8, fh * (height - top) - 4
+            p._fig = (width, height)
             m = p.margins(fx * width + 4, top + fy * (height - top) + 2, w, h)
             cells.append((p, (nrows, ncols, row, col), m, (w, h)))
         cols, rows = {}, {}

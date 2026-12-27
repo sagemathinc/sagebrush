@@ -39,6 +39,7 @@ class Panel(_Panel):
         high = self._tick_height(s, ts, rot, bold)
         if va == "center_baseline":
             # (the anchor below the box's top, the turned one's too, by half of what is above the last line's baseline)
+            h = self._tick_height(s, ts, 0, bold) - (0.05 * ts if rot else 0)
             low = ((h if mode == "anchor" else high) - (h - 0.24 * ts)) / 2
         if mode == "anchor":
             x, y = side * w, up * h - low
@@ -47,10 +48,18 @@ class Panel(_Panel):
             x, y = side * (w * abs(c) + h * abs(n)), up * high - low
         return x, y * out
 
+    @staticmethod
+    def _letters(place, ts, rot):
+        # (a turned label's text is drawn by the middle of its letters ("central"), 0.086 of its size below the middle of
+        # matplotlib's box: how far right and down the page to draw one of va='center_baseline' for it to be there)
+        d, t = 0.086 * ts if rot and place[1] == "center_baseline" else 0.0, math.radians(rot)
+        return -d * math.sin(t), -d * math.cos(t)
+
     def _x_label_svg(self, s, x, y, ts, rot, bold, kind, more=""):
         """an x tick label below its anchor (x, y), as its place (_placed) has it"""
-        dx, dy = self._placed(s, ts, rot, bold, self.options["x%s_place" % kind], True)
-        return self._tick_text(s, x + dx, y + dy + (0 if rot else 0.8 * ts - self._tick_height(s, ts, 0, bold) / 2), ts, rot, bold, more)
+        place = self.options["x%s_place" % kind]
+        (dx, dy), (lx, ly) = self._placed(s, ts, rot, bold, place, True), self._letters(place, ts, rot)
+        return self._tick_text(s, x + dx + lx, y + dy + ly + (0 if rot else 0.8 * ts - self._tick_height(s, ts, 0, bold) / 2), ts, rot, bold, more)
 
     def _tick_reach(self, a, kind="major"):
         # (tick_geo, matplotlib's tick_params length, width, direction and pad: how far out of the plot area axis a's
@@ -180,9 +189,9 @@ class Panel(_Panel):
         place = self.options.get("xtick_place" if kind == "major" else "xminor_place")
         if place:
             bold = self.options.get("xtick_weight" if kind == "major" else "xminor_weight") == "bold"
-            dx, dy = self._placed(s, ts, rot, bold, place, False)
-            y = P.top - far - dy
-            return self._tick_text(s, x + dx, y if rot else y + 0.8 * ts - self._tick_height(s, ts, 0, bold) / 2, ts, rot, bold, more)
+            (dx, dy), (lx, ly) = self._placed(s, ts, rot, bold, place, False), self._letters(place, ts, rot)
+            y = P.top - far - dy + ly
+            return self._tick_text(s, x + dx + lx, y if rot else y + 0.8 * ts - self._tick_height(s, ts, 0, bold) / 2, ts, rot, bold, more)
         if rot:
             t = math.radians(rot)
             bold = self.options.get("xtick_weight" if kind == "major" else "xminor_weight") == "bold"
@@ -191,18 +200,21 @@ class Panel(_Panel):
             return self._tick_text(s, x, cy, ts, rot, bold, more)
         return self._tick_text(s, x, P.top - far - 0.24 * ts - self._more_lines(s, ts), ts, 0, False, more)
 
-    def _top_labels_room(self, xt, minor=(), upright=False):
+    def _top_labels_room(self, xt, minor=(), upright=False, real=False):
         """the height above the plot area x tick labels drawn above it take (labeltop, major and minor), as drawn, or as if
-        upright: 0 for none"""
+        upright: 0 for none; real: of those of va='center_baseline', which reach into it, what is above it"""
         o = self.options
         room = 0
-        for on, labs, rot, heavy, far, ts in (
+        for on, labs, rot, heavy, far, ts, place in (
                 (o.get("xtick_labels_top"), [s for _, s in xt], o.get("xtick_rotation"), o.get("xtick_weight") == "bold", self._xtick_top(self._font("x", "tick")),
-                 self._font("x", "tick")),
+                 self._font("x", "tick"), o.get("xtick_place")),
                 (o.get("xminor_labels_top"), [s for _, s in minor if s], o.get("xminor_rotation"), o.get("xminor_weight") == "bold",
-                 self._xtick_top(self._font("x", "minor"), "minor"), self._font("x", "minor"))):
+                 self._xtick_top(self._font("x", "minor"), "minor"), self._font("x", "minor"), o.get("xminor_place"))):
             rot = float(rot or 0) % 360
             if not on or not labs or not math.isfinite(rot):
+                continue
+            if real and place and place[1:] == ("center_baseline", "default"):
+                room = max(room, max(far + self._placed(s, ts, rot, heavy, place, False)[1] + self._tick_height(s, ts, rot, heavy) / 2 for s in labs))
                 continue
             t = math.radians(0 if upright else rot)
             w, more = max(self._label_width(s, ts, heavy) for s in labs), max(self._more_lines(s, ts, heavy) for s in labs)
@@ -362,7 +374,7 @@ class Panel(_Panel):
         if o.get("xminor_labels_top") and o.get("xminor"):
             majors = getattr(self, "_majors", {}).get("x") or [v for v, _ in xt]
             minor = self._minor_labels("x", majors, P.xlo, P.xhi, P.xlog)
-        room = self._top_labels_room(xt, minor)
+        room = self._top_labels_room(xt, minor, real=True)
         return room - 0.3 * self._font("x", "tick") if room else 0
 
     def _turned_margins(self, guess, base, top, bottom, w, h):
@@ -378,7 +390,11 @@ class Panel(_Panel):
             if o.get("xtick_labels_top") or o.get("xminor_labels_top"):
                 minor = self._minor_labels("x", [v for v, _ in xt], *view) if o.get("xminor_labels_top") and o.get("xminor") else []
                 above = self._top_labels_room(xt, minor, True)
-                more = max(0.0, self._top_labels_room(xt, minor) - above)
+                full, real = self._top_labels_room(xt, minor), self._top_labels_room(xt, minor, real=True)
+                if real < full:  # (what is above the plot, or more, up to matplotlib's margin there, 0.12 of the figure)
+                    full = max(real, min(full, 0.12 * self._fig[1] - top))
+                    above = min(above, full)
+                more = max(0.0, full - above)
             most = max(0.0, (h - top - above - bottom) / 2)
             part = min(1.0, most / (extra + more)) if extra + more > 0 else 1.0
             self._top_room = above + more * part
@@ -386,6 +402,11 @@ class Panel(_Panel):
                 bottom += extra * part
                 guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         return bottom, guess
+
+    def _x_inside(self):
+        # (whether x tick labels may reach into the plot area, by va= or rotation_mode=: drawn at the ticks' zorder then)
+        o = self.options
+        return any(q and (q[1] is not None or q[2] != "default") for q in (o.get("xtick_place"), o.get("xminor_place")))
 
     def _more_ticks(self, P, xt, yt, frame, ax_x, ax_y, out, tick, ytick, labels, ylabels):
         o = self.options
@@ -501,16 +522,16 @@ class Panel(_Panel):
             ylabels.append('<text x="%s" y="%s" text-anchor="%s"%s>%s</text>' % (
                 _fmt(P.left + P.w if right_y else P.left), _fmt(P.top - ys * 0.4), "end" if right_y else "start",
                 self._own("y", "offset_weight", "offset"), offs["y"]))
-        if not apart:
+        if not apart and getattr(self, "_marks_over", None) is None:
             return False
+        to = out if getattr(self, "_marks_over", None) is None else self._marks_over
         for a, tk in (("x", tick), ("y", ytick)):
             for kind, d in (("major", tk), ("minor", minors[a])):
                 if d:
                     g, usual = geo.get((a, kind)), 0.8 if kind == "major" else 0.6
-                    to = out if getattr(self, "_marks_over", None) is None else self._marks_over
                     to.append('<path d="%s" stroke="%s" stroke-width="%s"/>' % (
                         "".join(d), _esc(self._tick_color(a, kind, "mark") or "currentColor"),
                         "0.8" if g is None or g[1] == usual else _fmt(g[1] * 100 / 72)))
         for a, lb, size in (("x", labels, ts), ("y", ylabels, ys)):
-            out.append('<g font-size="%s"%s%s>%s</g>' % (_fmt(size), _BOLD if o.get(a + "tick_weight") == "bold" else "", _fill(self._tick_color(a, "major", "label")), "".join(lb)))
+            (to if a == "x" and self._x_inside() else out).append('<g font-size="%s"%s%s>%s</g>' % (_fmt(size), _BOLD if o.get(a + "tick_weight") == "bold" else "", _fill(self._tick_color(a, "major", "label")), "".join(lb)))
         return True
