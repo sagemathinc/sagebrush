@@ -15,7 +15,7 @@
 //
 // See web/notebook/README.md.
 import css from "./notebook.css" with { type: "text" };
-import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
+import { blockDirections, render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { cocalcBlobUrl, loadRemotePicture, safeHtml, safeImage } from "../safe-html.ts";
 import { fetchEditor, mdWanted } from "../mdedit/option.ts";
@@ -3809,6 +3809,7 @@ export function createNotebook(root, opts = {}) {
     // (a MyST notebook's index read first, an empty cell too: a cleared cell's targets and headings go from it)
     const mystHook = mystFor(cell);
     cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystHook }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
+    blockDirections(cell.md);
     cell.el.classList.add("rendered");
     if (cell.md.querySelector(".math")) typesetMath(cell.md);
     schedule();

@@ -1,5 +1,6 @@
 // The Agents page (web/agents/page.ts): a workspace file in the pane, a .tex in the LaTeX editor's frame, and (the next
 // UI) the Files tree in the sidebar.
+import { blockDirections } from "../../markdown";
 import { BlockEditor } from "../../board/blocks";
 import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -184,7 +185,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         // (the next UI: as in every other place, read, and written in after ✎ Edit, as the person last left it)
         const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
         let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
-        const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); };
+        const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); blockDirections(view); typeset(view); };
         const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
         view.className = "doc board-text place-view";
         fileLinks(box, () => locations().find((l) => l.id === "browser"), path);

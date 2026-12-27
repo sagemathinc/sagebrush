@@ -114,6 +114,13 @@ function trimLines(tokens: Token[], ids = false, after = false): boolean {
   return after;
 }
 
+/** Give each block the same direction as it will have in the Markdown editor. Leave explicit HTML directions alone. */
+export function blockDirections(root: HTMLElement) {
+  for (const el of root.querySelectorAll<HTMLElement>("p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, li, th, td")) {
+    if (!el.closest('[dir]:not([dir="auto"])')) el.dir = "auto";
+  }
+}
+
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: !!opts.lines });
   // (the equations of the text being read, out of Marked's way (markdown-scan.ts), and put back: `written` in what isn't
