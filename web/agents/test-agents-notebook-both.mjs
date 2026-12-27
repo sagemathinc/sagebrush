@@ -6,6 +6,7 @@
 //   CHROME=google-chrome bun web/agents/test-agents-notebook-both.mjs
 import "../own-home.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { file, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
 
 const wait = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) { const r = await Promise.resolve().then(f).catch(() => null); if (r) return r; } return null; };
@@ -61,7 +62,7 @@ await suite(async (A) => {
   Object.assign(x, { execution_count: 78, outputs: [{ output_type: "stream", name: "stdout", text: ["x is theirs\n"] }] }); g.cells.find((c) => c.id === "first").source = "x = 42";
   writeFileSync(file, JSON.stringify(g));
   const reload = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`;
-  const asked = await B.seen(`!!${reload}`, 10000); if (asked) await B.press(reload);
+  const asked = await B.seen(`!!${reload}`, 10000); await sleep(1500); if (asked) await B.press(reload);
   await shows(B, "x = 42"); await sleep(800);
   const d = await versions(B); await shut(B);
   ok("NB-reload", asked && /^x = 42$/m.test(d[0].code) && !/given up/.test(d[0].code), "the file's taken in place of what was typed: the version is what the file has", { asked, v: d.slice(0, 2) });
@@ -73,6 +74,18 @@ await suite(async (A) => {
   await typed(C, "typed in C"); await shows(A, "typed in C"); await typed(A, "typed after C"); await shows(C, "typed after C"); await sleep(1000);
   const e = await versions(C), f = await versions(A), once = (v, w) => v.code.split(w).length === 2;
   ok("NB-tabs", [e, f].every((l) => once(l[0], "# typed in C\n") && once(l[0], "# typed after C\n")) && e.length === many + 2 && f.length === many + 2, "two tabs of one browser: what's typed in one is one version, in both", { many, e: e.map((v) => v.line), f: f.map((v) => v.line), top: e[0].code });
+  // (…also while what's typed in one is on its way to the file, and a program changes that meanwhile)
+  await shut(C); await shut(A);
+  const call = VerbTable.prototype.call, held = [];
+  VerbTable.prototype.call = async function (name, ...a) { if (name === "fs.write") await new Promise((go) => held.push(go)); return call.call(this, name, ...a); };
+  await A.ev(`(() => { const t = ${cell}.querySelector("textarea"); t.focus(); t.setSelectionRange(0, 0); return true; })()`);
+  await A.send("Input.insertText", { text: "# on its way\n" }); await wait(() => held.length); await sleep(500);
+  const k = JSON.parse(readFileSync(file, "utf8")); k.cells.find((c) => c.id === "first").source = "x = 43"; writeFileSync(file, JSON.stringify(k));
+  await shows(C, "x = 43"); await sleep(500);
+  VerbTable.prototype.call = call; for (const go of held.splice(0)) go();
+  await inFile("on its way"); await shows(C, "on its way"); await sleep(1000);
+  const w = await versions(C), i = w.findLastIndex((v) => /on its way/.test(v.code));
+  ok("NB-on-its-way", i >= 0 && w.slice(0, i + 1).every((v) => once(v, "# on its way\n")) && /^x = 43$/m.test(w[0].code) && /# typed in C\n/.test(w[0].code), "…and what's on its way to the file as a program changes that stays in every version from then on", w.map((v) => [v.line, v.code.slice(0, 90)]));
   ok("NB-quiet", ![A, B, C].flatMap((P) => P.exceptions).length, "nothing thrown in the pages", [A, B, C].map((P) => P.exceptions));
 });
 /** (the version shown is the oldest now) */
