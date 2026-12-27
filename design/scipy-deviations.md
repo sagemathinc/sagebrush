@@ -193,3 +193,16 @@ Proof. With $a = 2^{-1074}$ and $m = a/2$ the only term is $a\log(a/m) = a\log 2
 Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026.
+
+## `sqrtm` of a diagonal matrix with $-\infty$
+
+| Input (`scipy.linalg`) | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `sqrtm(np.diag([4., 0., -np.inf]))` | `nan+nanj` at `[0, 2]` | `np.diag([2, 0, inf*1j])`, `[0, 2]` being 0 |
+| `sqrtm(np.diag([4., 1., -np.inf]))` | `nan+nanj` at `[0, 2]` | `np.diag([2, 1, inf*1j])` |
+
+Proof. The square root of a diagonal matrix is the diagonal matrix of the entries' roots. SciPy gives exactly that for `np.diag([4., 0., np.inf])`, `np.diag([4., -np.inf])` and `np.diag([-np.inf, 4., 9.])`; the NaN comes from its recurrence for the entries above the diagonal, where a zero is multiplied by the infinite root. The same holds for each matrix of a stack.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.

@@ -584,8 +584,9 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         raise RuntimeError("A sequence of modes is not supported for non-separable footprints")
     _budget(fp.size, 128 + 32 * fp.ndim)
     cval = _filter_cval(a, out, cval)
-    held = True
-    if kind != "generic" and _mode(mode) == "constant":
+    held = True  # (whether the image's integer type can hold the border's value)
+    constant = _mode(mode) == "constant"
+    if kind != "generic" and constant:
         # SciPy fills the border in the input's type here (not in the
         # separable filters), a boolean one's as a byte. A value the type
         # cannot hold is undefined in C: it stays as it is.
@@ -610,10 +611,19 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
     r = None
     # (a height can be NaN too, or make one: inf - inf)
     has_nan = structure is not None and not np.isfinite(structure).all() or a.dtype.kind == "f" and bool(np.isnan(v).any())
-    whole = rest = None
-    if structure is not None and a.dtype.kind != "f" and held:
+    has_nan = has_nan or not held and not _m.isfinite(cval)
+
+    def better(r, part):
+        if has_nan:
+            # A NaN never replaces a value nor is replaced.
+            return np.where(part > r if kind == "max" else part < r, part, r)
+        return np.maximum(r, part) if kind == "max" else np.minimum(r, part)
+    whole = rest = border = None
+    if structure is not None and a.dtype.kind != "f":
         whole = a.astype(np.uint8) if a.dtype.kind == "b" else a
-        whole = _windows(whole, fp.shape, axes, origin, mode, whole.dtype.type(int(cval)))
+        whole = _windows(whole, fp.shape, axes, origin, mode, whole.dtype.type(int(cval) if constant and held else 0))
+        if not held:
+            border = _windows(np.zeros(a.shape, dtype=bool), fp.shape, axes, origin, mode, True)
     windows = []
     for i, active in enumerate(fp.ravel().tolist()):
         if active:
@@ -630,7 +640,9 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
                     # NaN height has no such value and stays as it is.
                     if whole is not None and _m.isfinite(height):
                         part = _raised(_view(whole, a.shape, axes, pos), height)
-                        rest = part if rest is None else (np.maximum if kind == "max" else np.minimum)(rest, part)
+                        if border is not None:
+                            part = np.where(_view(border, a.shape, axes, pos), cval + height, part.astype(float))
+                        rest = part if rest is None else better(rest, part)
                         continue
                     if a.dtype == np.float32:
                         height = np.float64(np.float32(height))
@@ -638,21 +650,11 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
                     if a.dtype == np.float32:
                         part = part.astype(np.float32).astype(float)
             if kind in ("min", "max"):
-                if r is None:
-                    r = part
-                elif has_nan:
-                    # A NaN never replaces a value nor is replaced.
-                    r = np.where(part > r if kind == "max" else part < r, part, r)
-                else:
-                    r = np.maximum(r, part) if kind == "max" else np.minimum(r, part)
+                r = part if r is None else better(r, part)
             else:
                 windows.append(part)
     if rest is not None:
-        rest = rest.astype(float)
-        if has_nan:
-            r = np.where(rest > r if kind == "max" else rest < r, rest, r)
-        else:
-            r = np.maximum(r, rest) if kind == "max" else np.minimum(r, rest)
+        r = better(r, rest.astype(float))
     if windows and a.size:
         # Bound the stacked temporary by the available heap. Work in
         # raster order so stateful callbacks see a consistent sequence.

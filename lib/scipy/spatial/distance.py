@@ -177,14 +177,16 @@ def jensenshannon(p, q, base=None, *, axis=0, keepdims=False):
     m = (p + q) / 2
     # The smallest double has no half: SciPy's infinite terms, here scaled.
     lost = ((m == 0) & (p + q > 0)).any()
+    dtype = m.dtype
     if lost:
-        p, q = p * 2.**600, q * 2.**600
+        p, q = p.astype(float) * 2.**600, q.astype(float) * 2.**600
         m = (p + q) / 2
     js = (np.sum(rel_entr(p, m), axis=axis, keepdims=keepdims)
           + np.sum(rel_entr(q, m), axis=axis, keepdims=keepdims))
     if base is not None:
         js = js / np.log(base)
-    return np.sqrt(js / 2) * (2.**-300 if lost else 1)
+    r = np.sqrt(js / 2)
+    return (r * 2.**-300).astype(dtype) if lost else r
 
 
 def hamming(u, v, w=None):

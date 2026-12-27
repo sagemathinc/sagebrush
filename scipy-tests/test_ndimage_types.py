@@ -83,3 +83,14 @@ for a in ([5., 7, 1, 4], [5., 7, 1, np.nan], [np.inf, 1, -np.inf, 3]):
 for c in (0, 1, 2.5, 200.9):
     for f in (nd.minimum_filter, nd.maximum_filter):
         show(f"{f.__name__} bool {c}", lambda: f(np.array([False, True]), footprint=[1, 1, 0], mode="constant", cval=c, output=float))
+# (a border value the type can't hold leaves the points that don't touch the border alone; without a constant border it is unused)
+for d in (np.uint8, np.uint16, np.uint32, np.uint64, bool):
+    for s in ([0, 1, 0], [0, -1, 0], [2, 0, 1]):
+        for f in (nd.grey_erosion, nd.grey_dilation):
+            a = np.array([10, 3, 255, 0, 10] if d is not np.uint64 else [10, 3, 255, 4, 10], d)
+            if d is np.uint64 and f is nd.grey_erosion and s[0]:
+                continue
+            for c in (-1, 1e10, np.nan):
+                if d is not np.uint64:
+                    show(f"{f.__name__} {d.__name__} {s} {c} inner", lambda: f(a, structure=s, mode="constant", cval=c)[1:-1])
+                show(f"{f.__name__} {d.__name__} {s} {c} reflect", lambda: f(a, structure=s, cval=c))

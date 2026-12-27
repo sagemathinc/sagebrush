@@ -78,8 +78,9 @@ def _real(a):
     elif a.dtype.kind in "US":
         raise TypeError("scipy.stats distributions take numbers, not text (dtype %s)" % (a.dtype,))
     elif a.dtype.kind == "O":
-        # (each element by the same rules)
-        a = np.array([float(_real(v)) for v in a.reshape(-1).tolist()], dtype=float).reshape(a.shape)
+        # (each element by the same rules; a Fraction or Decimal is an object by itself)
+        a = np.array([float(v if np.asarray(v).dtype.kind == "O" else _real(v)) for v in a.reshape(-1).tolist()],
+                     dtype=float).reshape(a.shape)
     return np.asarray(a, dtype=float)
 
 

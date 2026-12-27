@@ -1,5 +1,7 @@
 """Distributions given text, fits whose data don't suit the fixed parameters, and sums between two bounds."""
 import warnings
+from decimal import Decimal
+from fractions import Fraction
 
 import numpy as np
 from scipy import stats
@@ -9,7 +11,8 @@ warnings.simplefilter("ignore")
 
 def show(name, f):
     try:
-        print(name, "%.12g" % f())
+        r = f()
+        print(name, *["%.12g" % v for v in (r if isinstance(r, tuple) else (r,))])
     except Exception as e:
         # (SciPy's classes for these are its own: the public or built-in ones they are)
         kinds = [k.__name__ for k in type(e).__mro__ if k in (TypeError, ValueError, RuntimeError, stats.FitError)]
@@ -49,3 +52,6 @@ for x in ("1", np.array(["1"]), np.array(["1"], object)):
                     ("binom support", lambda: stats.binom.support(x, .5)), ("binom interval", lambda: stats.binom.interval(x, 3, .5)),
                     ("ppf", lambda: stats.norm.ppf(x)), ("moment", lambda: stats.gamma.moment(2, x)), ("pmf", lambda: stats.binom.pmf(x, 3, .5))):
         show(f"text {name} {kind}", f)
+
+for x in (Fraction(1, 2), Decimal("0.5"), np.array(Fraction(1, 2), object)):
+    show("exact support", lambda: stats.binom.support(10, x))

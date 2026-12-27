@@ -308,6 +308,9 @@ assert nd.minimum_filter(a, footprint=[1, 1, 0], output=float, **constant).tolis
 assert nd.minimum_filter(a, size=2, output=float, **constant).tolist() == [-1, 5]
 for d in (np.uint8, np.uint64):
     assert nd.grey_dilation(d([10, 20, 30]), structure=[0, 0, 1], **constant).tolist() == [20, 30, 30]
+image = np.uint8([[10, 20, 30], [40, 255, 60], [70, 80, 90]])
+for c in (-1, 300, np.inf, np.nan):
+    assert nd.grey_dilation(image, structure=[[0, 0, 0], [0, 1, 0], [0, 0, 0]], mode="constant", cval=c)[1, 1] == 90
 for d in (np.int32, np.int64):
     assert nd.grey_erosion(d([10, 20, 30]), structure=[0, 0, -np.inf]).tolist() == [10, 10, 20]
 `);
@@ -321,6 +324,8 @@ from scipy.spatial import distance as D
 want = 1.3085492146388467e-162
 for got in (D.pdist([[5e-324, 1], [0, 1]], "jensenshannon")[0], D.cdist([[0, 1]], [[5e-324, 1]], "jensenshannon")[0, 0], D.jensenshannon([5e-324, 1], [0, 1])):
     assert abs(got / want - 1) < 1e-14, got
+r = D.jensenshannon(np.float32([[1e-45, 1], [1, 0]]), np.float32([[0, 1], [0, 1]]), axis=1)
+assert r.dtype == np.float32 and abs(r[1] - math.sqrt(math.log(2))) < 1e-6 and 0 < r[0] < 1e-22
 assert abs(D.jensenshannon([5e-324, 1], [0, 1], base=2) / (want / math.sqrt(math.log(2))) - 1) < 1e-14
 line = [[0.], [1.], [2.]]
 for unit in (1, 1e200, 1.7e307 / 2):
@@ -333,5 +338,17 @@ assert np.allclose(D.cdist(y[:2], y, "mahalanobis"), D.cdist(x[:2], x, "mahalano
 assert np.allclose(D.pdist([[0., 1], [1e200, 3], [2e200, -1]], "mahalanobis"), 2, rtol=1e-12)
 for lost in (np.nan, np.inf):
     assert np.isnan(D.pdist([[0.], [lost], [2.]], "mahalanobis")).all()
+`);
+});
+
+test("sqrtm of a diagonal matrix with -inf is the diagonal of the roots", () => {
+  run(`
+import numpy as np
+from scipy.linalg import sqrtm
+for d, roots in (([4., 0., -np.inf], [2, 0, complex(0, np.inf)]), ([4., 1., -np.inf], [2, 1, complex(0, np.inf)])):
+    for r in (sqrtm(np.diag(d)), sqrtm(np.stack([np.eye(3), np.diag(d)]))[1]):
+        for i in range(3):
+            for j in range(3):
+                assert complex(r[i, j]) == (roots[i] if i == j else 0), (d, r)
 `);
 });
