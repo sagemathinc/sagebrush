@@ -419,14 +419,14 @@ export class Chats {
     // (each event as it's written, as when it's read back: what's open is always what the log says)
     let ready = false;
     const qs = new Questions(() => { if (ready && this.logs.get(l.meta.id) === l) this.o.onList?.(); });
-    const ends = new Endings(), theirs = new TheirTurns(), turns = new TurnEnds(this.times.soon), activity = new Activity(l.meta.created);
+    const ends = new Endings(), theirs = new TheirTurns(), turnEnds = new TurnEnds(this.times.soon), activity = new Activity(l.meta.created);
     this.activity.set(l, activity);
-    if (!made) { for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) { qs.apply(e); ends.apply(e); theirs.apply(e); turns.apply(e); activity.apply(e); } ends.over(); }
+    if (!made) { for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) { qs.apply(e); ends.apply(e); theirs.apply(e); turnEnds.apply(e); activity.apply(e); } ends.over(); }
     this.questions.set(l.meta.id, qs);
     this.endings.set(l.meta.id, ends);
-    this.turnEnds.set(l.meta.id, turns);
+    this.turnEnds.set(l.meta.id, turnEnds);
     this.theirs.set(l.meta.id, theirs);
-    l.onEvent = (e) => { ends.apply(e); theirs.apply(e); if (turns.apply(e)) this.saysEnded(l); this.setTimer(l.meta.id); activity.apply(e); if (!this.applied) qs.apply(e); this.o.onEvent?.(e); };
+    l.onEvent = (e) => { ends.apply(e); theirs.apply(e); if (turnEnds.apply(e)) this.saysEnded(l); this.setTimer(l.meta.id); activity.apply(e); if (!this.applied) qs.apply(e); this.o.onEvent?.(e); };
     l.onCloseError = (e) => this.o.log?.(`[chats] ${l.meta.id}: the log's chunk didn't close (${e.message}): it closes later`);
     this.logs.set(l.meta.id, l);
     this.arriving.delete(l.meta.id);

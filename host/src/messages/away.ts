@@ -155,11 +155,11 @@ export function openAway(c: Core, others: Others | undefined) {
     back.delete(m.id); soon.delete(m.id);
     if ("ok" in r) { tell(m.id, r); return true; }
     log(`[messages] ${m.id} from @${m.from} to ${at} ${how}: ${r.no}`);
-    if (line) say(m.id, false); else { said(() => c.ends?.gone(m.id)); tell(m.id, r); }
+    if (line) say(m.id, false); else { beside(() => c.ends?.gone(m.id)); tell(m.id, r); }
     return true;
   }
   /** Something that's kept beside a message. What can't be kept now changes nothing for the message. */
-  const said = (f: () => void) => { try { f(); } catch (e) { log(`[messages] ${(e as Error).message}`); } };
+  const beside = (f: () => void) => { try { f(); } catch (e) { log(`[messages] ${(e as Error).message}`); } };
   /** The person is told of one that's over, and its sender (ends.ts), and then it's gone. again: they may have been. */
   function say(id: string, again: boolean) {
     const m = c.state().held.find((x) => x.id === id && x.over);
@@ -313,8 +313,8 @@ export function openAway(c: Core, others: Others | undefined) {
         (t as any).unref?.();
         ends.set(m.id, (x) => { clearTimeout(t); done(x); });
       });
-      try { c.noted(m, wants); c.commit({ ...st, held: [...st.held, m] }); } catch (e) { said(() => c.ends?.gone(m.id)); back.delete(m.id); tell(m.id, { later: "" }); return `Not sent: it couldn't be held (${(e as Error).message}).`; }
-      g.count(); said(() => c.ends?.answered(fromConversation, { host: id, name: handle }));
+      try { c.noted(m, wants); c.commit({ ...st, held: [...st.held, m] }); } catch (e) { beside(() => c.ends?.gone(m.id)); back.delete(m.id); tell(m.id, { later: "" }); return `Not sent: it couldn't be held (${(e as Error).message}).`; }
+      g.count(); beside(() => c.ends?.answered(fromConversation, { host: id, name: handle }));
       return m;
     });
     if (typeof m === "string") return m;
@@ -400,9 +400,9 @@ export function openAway(c: Core, others: Others | undefined) {
     }
     if (who.hears) try { c.ends?.took({ id, host, orig: p.id, from: p.from, chat: to }); } catch (e) { log(`[messages] one from ${from} couldn't be written down: ${(e as Error).message}`); return { later: "failed" }; }
     const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to });
-    if (!r.ok) { if (who.hears) said(() => c.ends?.untook(id)); log(`[messages] one from ${from} couldn't be given to @${p.to}: ${r.why}`); return { later: "failed" }; }
+    if (!r.ok) { if (who.hears) beside(() => c.ends?.untook(id)); log(`[messages] one from ${from} couldn't be given to @${p.to}: ${r.why}`); return { later: "failed" }; }
     count();
-    if (who.hears) said(() => c.ends?.paid(`${p.from}@${host}`, to));
+    if (who.hears) beside(() => c.ends?.paid(`${p.from}@${host}`, to));
     return became(host, p) ?? { later: "failed" };
   }
 
