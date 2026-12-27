@@ -69,7 +69,7 @@ try {
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`${r.exceptionDetails.exception?.description ?? JSON.stringify(r.exceptionDetails)}\n  in: ${expression}`); return r.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   const shots = process.env.SHOTS ?? "";
@@ -126,7 +126,8 @@ try {
     return true;
   })()`);
   const row = (name, loc = "machine:test") => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === ${JSON.stringify(loc)} && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${JSON.stringify(name)})`;
-  const press = (sel) => ev(`(${sel}.click(), true)`);
+  // (the list may be drawn again at this moment: the row is waited for)
+  const press = async (sel) => { await until(`!!${sel}`, 10000); return ev(`(${sel}.click(), true)`); };
   const dbl = (sel) => ev(`(${sel}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })), true)`);
   const shown = `[...document.querySelectorAll('#artifacts .pane-host')].find((h) => !h.hidden)`;
   const tabs = () => ev(`[...document.querySelectorAll('#artifacts .pane-head [data-tab]')].map((t) => ({ title: t.textContent.trim(), on: t.classList.contains('on'), preview: t.classList.contains('preview') }))`);
@@ -186,7 +187,7 @@ try {
       const said = new Promise((r) => addEventListener("message", function f(e) { if (e.data?.id !== id) return; removeEventListener("message", f); r(e.data.value); }));
       parent.postMessage({ t: "place", fid, id, op: ${JSON.stringify(op)}, path: "/code.py", ...(${more}) }, location.origin);
       const v = await said; return v.bytes ? { text: new TextDecoder().decode(v.bytes), etag: v.etag } : v; })()` });
-    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300));
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? JSON.stringify(r.exceptionDetails));
     return r.result.value;
   };
   const old = await asks("read");
@@ -509,6 +510,8 @@ try {
   // (its machine away: the space as it was last read here, only to look at; back: read again, and edited)
   await ev(`(document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/Room.space.json"]').click(), true)`);
   await until(`!${shown}?.querySelector('.space-frame')`, 5000).catch(() => {});
+  // (the view shows a file that's there again before the Files list does; a list of a machine that's away stays as it is)
+  await until(`!!${row("Room.space.json")}`, 10000);
   await ev(`(window.__testLoc.go(true), window.__wrote = window.__testLoc.writes, true)`);
   await press(row("Room.space.json"));
   const D = `${shown}?.querySelector('.space-frame')?.contentDocument`, tool = (c) => ev(`(${D}.querySelector('[data-c="${c}"]').click(), true)`);
