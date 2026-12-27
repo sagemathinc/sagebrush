@@ -506,7 +506,7 @@ def bell_number(n):
 # --------------------------------------------------------------- partitions
 
 def _order(op):
-    # (lexicographic, against a list too, as Sage's; a tuple or a number has no order with it)
+    # (lexicographic order of the entries, against a list too; a tuple or a number has no order with it)
     def compare(self, other):
         a, b = (x._p if isinstance(x, Partition) else x._l if isinstance(x, Permutation) else x for x in (self, other))
         return op(a, b) if isinstance(b, list) else NotImplemented
@@ -1436,15 +1436,14 @@ class _IntegerListsParent(_FiniteFamily, metaclass=_ParentType):
         if (isinstance(self, Compositions) and bounds) or getattr(self, "_slope_bounds", False):
             # Integer list constraints identify a fixed length with equal
             # bounds and omit the default minimum part and length.
-            bounds = bounds.copy()
+            # As in Sage, so do bounds that bound nothing, such as an infinite one.
+            bounds = getattr(self, "_binding", bounds).copy()
             if "length" in bounds:
                 bounds["min_length"] = bounds["max_length"] = bounds.pop("length")
             if bounds.get("min_length") == 0:
                 del bounds["min_length"]
             if bounds.get("min_part") == 1:
                 del bounds["min_part"]
-            if "min_slope" in bounds:
-                bounds["min_slope"] = bounds["min_slope"] or 0  # (None is 0)
             return type(self), self._n, "constrained", frozenset(bounds.items())
         return type(self), self._n, frozenset(bounds.items())
 
@@ -1930,31 +1929,39 @@ class Compositions(_IntegerListsParent):
         if not _is_int(n):
             raise ValueError("n must be an integer")
         self._n = _nonneg(n)
-        self._bounds = {key: _int(v) for key, v in (
-            ("length", length), ("min_part", min_part), ("max_part", max_part),
-            ("min_length", min_length), ("max_length", max_length), ("max_slope", max_slope)
-        ) if v is not None}
-        self._min_slope = None
+        # _bounds: as given, for the text. _binding: those that bound something, for the lists and for equality.
+        self._bounds, self._binding = {}, {}
+        for key, v in (("length", length), ("min_part", min_part), ("max_part", max_part), ("min_length", min_length),
+                       ("max_length", max_length), ("max_slope", max_slope)):
+            if v is not None:
+                self._bound(key, v)
         if min_slope is not _NOT_GIVEN:
-            # (None is a slope of 0, and -Infinity no bound, as in Sage)
-            self._bounds["min_slope"] = min_slope
+            self._bound("min_slope", 0 if min_slope is None else min_slope)
             if min_slope is None:
-                self._min_slope = 0
-            elif min_slope not in (-_sa().oo, float("-inf")):
-                if min_slope == _sa().oo:
-                    raise TypeError("min_slope=%s is not an integer" % min_slope)
-                self._bounds["min_slope"] = self._min_slope = _int(min_slope)
+                self._bounds["min_slope"] = None  # (a slope of 0, as in Sage)
         if self._bounds:
-            self._min = self._bounds.get("min_part", 1)
+            self._min = self._binding.get("min_part", 1)
             if self._min == 0:
                 raise ValueError("setting min_part=0 is not allowed for Compositions")
             if self._min < 0:
                 raise NotImplementedError("strictly negative min_part")
-            self._max = self._bounds.get("max_part", self._n)
-            self._lo = self._bounds.get("length", self._bounds.get("min_length", 0))
-            self._hi = self._bounds.get("length", self._bounds.get("max_length", self._n))
-            self._slope = self._bounds.get("max_slope")
+            self._max = self._binding.get("max_part", self._n)
+            self._lo = self._binding.get("length", self._binding.get("min_length", 0))
+            self._hi = self._binding.get("length", self._binding.get("max_length", self._n))
+            self._slope = self._binding.get("max_slope")
+            self._min_slope = self._binding.get("min_slope")
             self.cardinality = self._cardinality_from_iterator
+
+    def _bound(self, key, v):
+        """Take a bound: Infinity is none for a greatest value, -Infinity none for a least one."""
+        if isinstance(v, float) and v in (float("inf"), float("-inf")) or v == _sa().oo or v == -_sa().oo:
+            if key == "length" or key.startswith("min") != (v < 0):
+                raise TypeError("%s=%s is not an integer" % (key, v))
+            self._bounds[key] = v
+            if key == "min_part":
+                self._binding[key] = -1  # (refused, as every negative one)
+        else:
+            self._bounds[key] = self._binding[key] = _int(v)
 
     def __repr__(self):
         if self._bounds:

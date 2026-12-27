@@ -46,13 +46,14 @@ unrank after a slice
    ValueError
    ValueError
 ordered set partitions
-   [{1}, {2, 3, 4, 16}]
-   [[{1}, {2, 3, 4, 16}], [{2}, {1, 3, 4, 16}], [{3}, {1, 2, 4, 16}], [{4}, {1, 2, 3, 16}], [{16}, {1, 2, 3, 4}]]
-   [{16}, {1, 2, 3, 4}]
-   [[{14, 15, 16, 17}, {18}], [{14, 15, 16, 18}, {17}], [{14, 15, 17, 18}, {16}]]
-   [[32, 1, 2, 3, 4, 5], [100, 200, 300, 400, 500], [1, 33, 9, 17, 25]]
-   [[130, 2, 34, 66, 98], [1, 33, 65, 129, 41, 9, 17], [14, 15, 16, 17, 18, 19], [3, 35, 67, 99, 131]]
-   [[{16}, {1, 2}], [{1}, {2, 16}], [{2}, {1, 16}]]
+   [[[1], [2, 3, 4, 16]], [[2], [1, 3, 4, 16]], [[3], [1, 2, 4, 16]], [[4], [1, 2, 3, 16]], [[16], [1, 2, 3, 4]]]
+   [[[14], [15, 16, 17, 18]], [[14, 15], [16, 17, 18]], [[14, 15, 16], [17, 18]]]
+   [[[1], [2, 16]], [[2], [1, 16]], [[16], [1, 2]]]
+   [True, True]
+   [True, True, True, True, True]
+   [True, True, False, False]
+   True
+   [{1, 2, 16}]
    [[{1}, {2}, {3}], [{1}, {3}, {2}], [{2}, {1}, {3}], [{3}, {1}, {2}], [{2}, {3}, {1}], [{3}, {2}, {1}], [{1}, {2, 3}], [{2}, {1, 3}], [{3}, {1, 2}], [{1, 2}, {3}], [{1, 3}, {2}], [{2, 3}, {1}], [{1, 2, 3}]]
 power sums
    True
@@ -119,7 +120,6 @@ ordered partitions of Python's sets
    [[{8}, {1}], [{1}, {8}]]
    [{1}, {2}, {3}]
    [[400, 100, 501, 200, 300], [33, 1, 17, 9, 26], [34, 2, 18, 10, 27], [1, 2, 3, 4, 20]]
-   [{1}, {2, 3, 4, 22}]
 set partitions of tuples and texts
    [(True, False, True, False, False)]
    [(True, False, True, False, False), (True, False, True, False, False), (True, False, True, False, False), (True, False, True, False, False)]
@@ -167,3 +167,31 @@ exponents of power sums
    ValueError
    ValueError
    ValueError
+bounds given at their defaults
+   (True, True, 1, True)
+   (True, True, 1, True)
+   (True, True, 1, True)
+   (True, True, 1, True)
+   [(True, True, 1, True), (True, True, 1, True), (True, True, 1, True), (True, True, 1, True)]
+   [(True, True, 1, True), (True, True, 1, True), (True, True, 1, True), (True, True, 1, True), (True, True, 1, True)]
+   [(True, True, 1, True), (True, True, 1, True), (True, True, 1, True), (True, True, 1, True), (True, True, 1, True)]
+   [(False, None, 2, False), (False, None, 2, False)]
+   (False, None, 2, False)
+   (False, None, 2, False)
+   [(False, None, 2, False), (False, None, 2, False), (False, None, 2, False), (False, None, 2, False)]
+   (True, True, 1, True)
+   (True, True, 1, True)
+   (False, None, 2, False)
+   (True, True, 1, True)
+infinite bounds
+   [Compositions of the integer 4 satisfying constraints max_slope=+Infinity, Compositions of the integer 4 satisfying constraints max_part=+Infinity, Compositions of the integer 4 satisfying constraints max_length=+Infinity, Compositions of the integer 4 satisfying constraints length=2, min_slope=-Infinity]
+   [True, True, True, True, True, True]
+   [[2, 1, 1], [1, 2, 1], [1, 1, 2], [1, 1, 1, 1]]
+   [True, True, True]
+   8
+   8
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   NotImplementedError

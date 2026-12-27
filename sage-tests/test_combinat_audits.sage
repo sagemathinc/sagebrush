@@ -47,11 +47,15 @@ show("unrank after a slice",
 O = OrderedSetPartitions
 def order(L):
     return [list(x[0])[0] for x in O(L, [1, len(L) - 1])]
+# (nobody states an order for the partitions of a list: only their set is compared; for 1, ..., n the manual shows it)
+def blocks(P):
+    return sorted([sorted(b) for b in x] for x in P)
 show("ordered set partitions",
-     lambda: O([1,2,3,4,16], [1,4]).first(), lambda: O([1,2,3,4,16], [1,4]).list(), lambda: O([1,2,3,4,16], [1,4]).last(),
-     lambda: O([14,15,16,17,18], 2).list()[:3], lambda: [order(L) for L in ([1,2,3,4,5,32], [100,200,300,400,500], [25,33,1,9,17])],
-     lambda: [order(L) for L in ([130,98,66,34,2], [41,33,1,9,17,65,129], range(14,20), Set([131,99,67,35,3]))],
-     lambda: O([1,2,16], [1,2]).list(), lambda: O(3).list())
+     lambda: blocks(O([1,2,3,4,16], [1,4])), lambda: blocks(O([14,15,16,17,18], 2))[:3], lambda: blocks(O([1,2,16], [1,2]).list()),
+     lambda: [O(L, k).cardinality() == len(O(L, k).list()) for L, k in (([1,2,3,4,16], [1,4]), ([14,15,16,17,18], 2))],
+     lambda: [sorted(order(L)) == sorted(L) for L in ([1,2,3,4,5,32], [100,200,300,400,500], [25,33,1,9,17], [130,98,66,34,2], Set([131,99,67,35,3]))],
+     lambda: [x in O([1,2,3,4,16], [1,4]) for x in ([{16},{1,2,3,4}], [{1},{2,3,4,16}], [{1,2},{3,4,16}], [{1,2,3,4},{16}])],
+     lambda: O([16,4,3,2,1], [1,4]) == O([1,2,3,4,16], [1,4]), lambda: O([1,2,16]).last(), lambda: O(3).list())
 
 Sym = SymmetricFunctions(QQ); p = Sym.powersum()
 show("power sums",
@@ -101,9 +105,10 @@ show("ranks after a slice",
      lambda: after(SetPartitions([47,48,49]), slice(0, 2), 2.0, 1/2, 2, -1), lambda: after(OrderedSetPartitions([50,51,52]), slice(0, 2), 2.0, -1),
      lambda: after(Combinations([53,54,55]), slice(None, 2, 1), -1), lambda: after(Permutations([56,57,58]), slice(None, -1), -1))
 
+# (in the order in which Python lists the set)
 show("ordered partitions of Python's sets",
      lambda: O({1,2,3,4,48}, [1,4]).first(), lambda: O({1,8}, [1,1]).list(), lambda: O({3,1,2}).first(),
-     lambda: [order(L) for L in ({100,200,300,400,501}, {33,1,9,17,26}, frozenset({34,2,10,18,27}), Set({1,2,3,4,20}))], lambda: O((1,2,3,4,22), [1,4]).first())
+     lambda: [order(L) for L in ({100,200,300,400,501}, {33,1,9,17,26}, frozenset({34,2,10,18,27}), Set({1,2,3,4,20}))])
 
 def orders(L, M):
     return [(a < b, a > b, a <= b, a >= b, a == b) for a in SetPartitions(L) for b in SetPartitions(M)]
@@ -129,3 +134,24 @@ show("exponents of power sums",
      lambda: p[1]^2.0, lambda: p[1]^QQ(2), lambda: p[1]^(1/2), lambda: p(2)^2.0, lambda: p[1]^"2", lambda: p[1]^None,
      lambda: (p[1]^int(2), p[1]^True, p[1]^Mod(2,5), p[1]^GF(5)(2)),
      lambda: (p(2)^-2, p(2)^-1, p(2/3)^-3, p(1)^-1, p(2)^0, p(0)^0), lambda: p(0)^-1, lambda: p[1]^-2, lambda: (p[1]+1)^-1)
+
+# a bound at its own default is no bound: neither for == nor for hash; a finite one that excludes nothing is one
+def same(A, B):
+    return (A == B, hash(A) == hash(B) if A == B else None, len({A, B}), B.first().parent() == A)
+W = Compositions
+show("bounds given at their defaults",
+     lambda: same(W(4, length=2), W(4, length=2, min_slope=-Infinity)), lambda: same(W(4, length=2), W(4, length=2, max_slope=Infinity)),
+     lambda: same(W(4, length=2), W(4, length=2, min_slope=-Infinity, max_slope=Infinity)), lambda: same(W(4, length=2), W(4, length=2, min_slope=float('-inf'))),
+     lambda: [same(W(4, length=2), W(4, length=2, **k)) for k in ({'min_part':1}, {'max_part':Infinity}, {'min_length':0}, {'max_length':Infinity})],
+     lambda: [same(W(4, max_part=2), W(4, max_part=2, **k)) for k in ({'min_length':0}, {'max_length':Infinity}, {'min_part':1}, {'min_slope':-Infinity}, {'max_slope':Infinity})],
+     lambda: [same(W(4, min_part=1), W(4, **k)) for k in ({'min_length':0}, {'min_slope':-Infinity}, {'max_slope':Infinity}, {'max_part':Infinity}, {'max_length':Infinity})],
+     lambda: [same(W(4, length=2), W(4, length=2, max_part=k)) for k in (3, 4)], lambda: same(W(4, max_part=2), W(4, max_part=2, max_length=4)),
+     lambda: same(W(4, max_part=2), W(4, max_part=2, min_length=1)), lambda: [same(W(4), W(4, **k)) for k in ({'min_part':1}, {'min_slope':-Infinity}, {'max_part':Infinity}, {'max_part':4})],
+     lambda: same(W(4, min_slope=0), W(4, min_slope=0, max_slope=Infinity)), lambda: same(W(4, max_slope=0), W(4, max_slope=0, min_slope=-Infinity)),
+     lambda: same(W(4, min_slope=-3), W(4, min_slope=-Infinity)), lambda: same(W(4, length=2), W(4, min_length=2, max_length=2)))
+show("infinite bounds",
+     lambda: [W(4, **k) for k in ({'max_slope':Infinity}, {'max_part':Infinity}, {'max_length':Infinity}, {'length':2, 'min_slope':-Infinity})],
+     lambda: [W(4, **{k: v}).list() == W(4, min_part=1).list() for k in ('max_slope', 'max_part', 'max_length') for v in (Infinity, float('inf'))],
+     lambda: W(4, max_part=Infinity, min_length=3).list(), lambda: [[3,1] in W(4, **{k: Infinity}) for k in ('max_slope', 'max_part', 'max_length')],
+     lambda: W(4, max_slope=Infinity).cardinality(), lambda: W(4, min_length=-Infinity).cardinality(),
+     lambda: W(4, length=Infinity), lambda: W(4, min_length=Infinity), lambda: W(4, max_slope=-Infinity).list(), lambda: W(4, max_part=-Infinity).list(), lambda: W(4, min_part=-Infinity).list())

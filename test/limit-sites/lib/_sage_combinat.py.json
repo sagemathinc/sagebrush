@@ -19,12 +19,12 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Compositions.__init__ :: (\"length\", length), (\"min_part\", min_part), (\"max_part\", max_part), #0": {
+ "lib/_sage_combinat.py :: Compositions.__init__ :: for key, v in ((\"length\", length), (\"min_part\", min_part), (\"max_part\", max_part), (\"min_length\", min_length), #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Compositions.__init__ :: (\"min_length\", min_length), (\"max_length\", max_length), (\"max_slope\", max_slope) #0": {
+ "lib/_sage_combinat.py :: Compositions.__init__ :: (\"max_length\", max_length), (\"max_slope\", max_slope)): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
@@ -44,17 +44,17 @@
   "owner": "Sage kernel",
   "reason": "Only positive parts are supported for these integer lists."
  },
- "lib/_sage_combinat.py :: Compositions.__init__ :: self._hi = self._bounds.get(\"length\", self._bounds.get(\"max_length\", self._n)) #0": {
+ "lib/_sage_combinat.py :: Compositions.__init__ :: self._hi = self._binding.get(\"length\", self._binding.get(\"max_length\", self._n)) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Compositions.__init__ :: self._max = self._bounds.get(\"max_part\", self._n) #0": {
+ "lib/_sage_combinat.py :: Compositions.__init__ :: self._max = self._binding.get(\"max_part\", self._n) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Compositions.__init__ :: self._slope = self._bounds.get(\"max_slope\") #0": {
+ "lib/_sage_combinat.py :: Compositions.__init__ :: self._slope = self._binding.get(\"max_slope\") #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."

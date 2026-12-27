@@ -8,7 +8,7 @@ from _sage_combinat import (
     _IndexedFamily, _ListElement, _Z, _admit_depth, _arrangements, _binom, _constraints,
     _int, _integer_lists, _is_int, _key, _nonneg, _sa, Compositions as _Compositions,
     Partition as _Partition, Partitions as _Partitions, Poset as _Poset,
-    Set_object_enumerated as _Set, _collect_set, _occupied,
+    Set_object_enumerated as _Set,
     bell_number as _bell, stirling_number2 as _stirling,
 )
 from _sage_enumerated import _Enumerated, _admit_list
@@ -159,7 +159,8 @@ class _SetPartition(_Element):
             return other._entries
         return NotImplemented
 
-    # (lexicographic by the sorted blocks: < between two sets is inclusion; 1 and (1,) have no order)
+    # (lexicographic order: a set partition is the list of its blocks, by their least elements, and a block the list of
+    # its elements in increasing order; < between two sets would be inclusion. 1 and (1,) have no order)
     def _rows(self):
         return [sorted(block, key=_label) for block in self]
 
@@ -196,19 +197,8 @@ class SetPartitions(_Family):
             if s.cardinality() is _sa().oo:
                 raise ValueError("the ground set must be finite")
             _admit_list(int(s.cardinality()))
-        a_set = isinstance(s, (set, frozenset))
-        if self._ordered and not a_set and not isinstance(s, range):
-            s = list(s)
         self._ground = _Set(s)
-        if not self._ordered:
-            self._items = sorted(self._ground, key=_label)
-        elif a_set:
-            self._items = list(self._ground)
-        else:
-            # (a list: in the order of a set filled with the elements one by one, as in Sage: the ground set, a copy of
-            # such a set, can have another. Texts and symbols, whose hashes change from run to run: sorted)
-            slots, _, named = _collect_set(s)
-            self._items = list(self._ground if named is not None else _occupied(slots))
+        self._items = list(self._ground) if self._ordered else sorted(self._ground, key=_label)
         self._n = len(self._items)
         self._sizes = None
         if isinstance(k, (list, tuple)):

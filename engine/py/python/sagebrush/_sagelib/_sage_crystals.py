@@ -57,7 +57,7 @@ class Tableau:
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
-    # (lexicographic by the rows, as Sage's)
+    # (lexicographic order: a tableau is the list of its rows, a row the list of its entries)
     def __lt__(self, other):
         return self._rows < other._rows if isinstance(other, Tableau) else NotImplemented
 
