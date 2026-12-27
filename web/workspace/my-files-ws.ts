@@ -233,7 +233,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const entries = marks ? all.filter((e) => !within(e.path, TRASH)) : all;
       if (empty) {
         for (const e of entries) if (e.kind === "folder") empty.add(relOf(e.path)!);
-        for (const e of entries) empty.delete(up(e.path).slice(1).normalize("NFC"));
+        // (one taken off already, the folders it is in are too)
+        for (const e of entries) if (e.kind !== "folder") for (let d = up(e.path); d !== "/" && empty.delete(relOf(d)!); d = up(d));
       }
       last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
@@ -435,7 +436,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const p = at(from), e = await ws.stat(p);
       if (e?.kind !== "folder") return "changed";
       try {
-        const moved = await ws.rename(p, at(to), { expect: asRead(e), still: async () => !(await ws.list(p)).length });
+        const moved = await ws.rename(p, at(to), { expect: asRead(e), still: async () => (await ws.list(p, { recursive: true })).every((x) => x.kind === "folder") });
         return moved ? "done" : "changed";
       } catch (x) {
         if (changed(x)) return "changed";

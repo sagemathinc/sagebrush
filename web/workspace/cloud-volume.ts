@@ -37,7 +37,8 @@ export interface Files {
    *  is there but isn't synced (a notebook, a board) in `others`, and those of files that aren't the volume's (`owned`)
    *  in `apart`. A file of the volume's listed here without its contents has its mark's token for a SHA-256
    *  (cloud-marks.ts), here and wherever one is given or taken below; `marks`: every entry with a mark, those in Trash too.
-   *  `empty`: local empty folders, which have no entry in the volume but may have to make way for a file */
+   *  `empty`: folders here with no file in them, nor in any folder of theirs, which have no entry in the volume but may
+   *  have to make way for a file */
   list(skipped?: Set<string>, others?: Set<string>, apart?: Set<string>, marks?: Marked[], empty?: Set<string>): Promise<Map<string, string>>;
   /** each of `files` listed here without its contents, if what is at its path is still `now` (null: nothing), which it takes
    *  the place of: only another such file, never contents. Whether each was. Absent: this device holds every file whole */
@@ -101,7 +102,7 @@ export interface Files {
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
    *  is at `to` */
   rename(from: string, to: string, expect?: string): Promise<"done" | "changed" | "taken">;
-  /** Move a folder only if it is still empty. */
+  /** Move a folder only if there is still no file in it. */
   renameEmpty?(from: string, to: string): Promise<"done" | "changed" | "taken">;
   /** called after any change under the folder (to sync soon); returns its unsubscribe */
   watch?(f: () => void): () => void;
@@ -1691,6 +1692,7 @@ export class VolumeSync {
           if (await packed(dir)) throw new Full(dir);
           const copy = copyName(dir);
           if (!copy) throw new NoRoom(dir);
+          this.noted([copy]); // (before it is moved, and again after: as for `aside`)
           const moved = await this.files.renameEmpty(dir, copy);
           if (moved === "changed") throw new Moved();
           if (moved === "taken") { used.add(copy); return false; }

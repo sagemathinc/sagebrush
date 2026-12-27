@@ -241,6 +241,15 @@ try {
   await b.until(`view().conflicts.includes(${J(copy)})`, 5000).catch(() => {});
   const moved = await b.ev(`ws.stat("/" + ${J(copy)}).then((e) => e?.fid)`), state = await b.ev(`view()`);
   ok(folder && moved === folder && state.conflicts.includes(copy) && (await b.ev(`text("/local")`)) === "from a", "6: an empty folder whose name Cloud took is kept beside the file and named", { folder, moved, state });
+  // (…so is one with nothing in it but folders)
+  const inner = await b.ev(`ws.mkdir("/plans").then(() => ws.mkdir("/plans/next")).then((e) => e.fid)`);
+  await a.ev(`put("/plans", "of a")`);
+  await flush(a);
+  await b.until(`at("/plans").then((e) => e?.remote)`, 30000);
+  await flush(b);
+  await b.until(`view().conflicts.includes("plans (conflict, dev-b)")`, 5000).catch(() => {});
+  const nested = { inner: await b.ev(`ws.stat("/plans (conflict, dev-b)/next").then((e) => e?.fid)`), text: await b.ev(`text("/plans")`), conflicts: await b.ev(`view().conflicts`) };
+  ok(inner && nested.inner === inner && nested.text === "of a" && nested.conflicts.includes("plans (conflict, dev-b)"), "6: …so is one with nothing in it but folders", nested);
 
   const errors = tabs.flatMap((P) => P.errors).filter((e) => !/Failed to fetch|NetworkError|net::/.test(e));
   ok(errors.length === 0, "no page exceptions", errors.slice(0, 3));
