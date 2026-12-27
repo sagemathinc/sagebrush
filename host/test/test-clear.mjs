@@ -152,6 +152,7 @@ try {
   ok(!/build is red/.test(p7) && /disk is full/.test(p7), "after a restart too: of what a sensor left, only what came after the clear", p7);
   ok(!/chocolate/.test(p2), "after a restart too: nothing of the question", p2);
   ok(!/From this host/.test(p4), "…nor that the person stopped a turn that its agent knows nothing of", p4);
+  n = threads().length;
   await say(d.id, "fresh words"); await ends(d.id, 3);
   ok(threads().slice(n).join() === "thread/start" && H.chats.get(d.id).meta.thread !== thread, "after a restart too: its next message begins a new thread", threads().slice(n));
   await say(c.id, "after all that"); await until(() => kinds(c.id).at(-1) === "turn_finished" && !H.chats.isRunning(c.id));
