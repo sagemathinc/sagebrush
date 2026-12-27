@@ -48,7 +48,7 @@ export function storedIn(raw: Use, newId: () => string, gate: Gate = OPEN): Db &
     }),
     setBack: (ms) => use(true, async (s) => { s.meta.put(Math.max(ms, await backIn(s)), "back"); }),
     put: (rows, now, known) => use(true, async (s) => {
-      const { lived } = await lifeIn(s, now), of = [...new Set(rows.map((r) => r.rec.of))], ofThreads = new Set(rows.filter((r) => inThread(r.rec)).map((r) => r.rec.of)), rev = await revOf(s, "went"), rev1 = await revOf(s, "gone"), out: { gone?: Went; letGo?: Room; had: Row[] } = { had: [] }, again: string[] = [];
+      const { lived } = await lifeIn(s, now), ofThreads = new Set(rows.filter((r) => inThread(r.rec)).map((r) => r.rec.of)), rev = await revOf(s, "went"), rev1 = await revOf(s, "gone"), out: { gone?: Went; letGo?: Room; had: Row[] } = { had: [] }, again: string[] = [];
       // (a thread that went is here again: all of it, also where another tab let it go and this one doesn't know)
       if (ofThreads.size && (known.back.length || rev !== known.gone)) {
         const g = await goneIn(s), back = [...ofThreads].filter((x) => g.back(x));
@@ -57,7 +57,10 @@ export function storedIn(raw: Use, newId: () => string, gate: Gate = OPEN): Db &
       }
       // (…and so with what went to make room)
       if (known.wanted.length || rev1 !== known.letGo) {
-        const l = await letGoIn(s), back = [...new Set([...of, ...known.wanted])].filter((x) => (known.wanted.includes(x) || !known.some(x)) && l.back(x));
+        // Another tab may already have let go of this very update. Only a different version brings the rest back.
+        const l = await letGoIn(s), news = new Set(rows.filter((r) => !l.has(r.id)).map((r) => r.rec.of));
+        const back = [...news].filter((x) => (known.wanted.includes(x) || !known.some(x)) && l.back(x));
+        rows = rows.filter((r) => !l.has(r.id));
         again.push(...back);
         out.letGo = { list: l.list(), rev: back.length ? keep(s, "gone", l, rev1, known.letGo) : rev1 === known.letGo ? rev1 : -1 };
       }
