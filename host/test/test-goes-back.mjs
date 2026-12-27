@@ -195,6 +195,23 @@ await part("Stop, a run of its own, and other ends", async () => {
   C.stopAll();
 });
 
+for (const agent of ["claude", "codex"]) await part(`${agent}: what was done between two refusals`, async () => {
+  const C = open("between"), c = make(C, agent);
+  await turn(C, c, "remember pear"); await turn(C, c, "do:filter one");
+  const k = ends(C, c).length; say(C, c, "do:step,gate-never x"); await until(() => evs(C, c).some((e) => e.params.event?.type === "tool_call_finished"), 15_000);
+  C.interrupt(c); await until(() => ends(C, c).length > k && !C.isRunning(c)); await turn(C, c, "do:filter two"); await settled(C, c);
+  ok(ends(C, c).map((e) => e.kind ?? e.outcome).join() === "completed,filter,stopped,filter" && !evs(C, c, "chat.back").length && its(C, c).stopped?.back, "refused, then a turn that did something till the person stopped it, then refused: not twice in a row, so it doesn't go back over that by itself", [ends(C, c), evs(C, c, "chat.back")]);
+  C.stopAll();
+});
+
+await part("a command after a refusal", async () => {
+  const C = open("command"), c = make(C, "claude");
+  await turn(C, c, "remember pear"); const good = C.get(c).meta.places.at(-1).turn; await turn(C, c, "do:filter one");
+  const k = ends(C, c).length; C.send(c, { id: "cmd", text: "/compact", command: true }); await until(() => ends(C, c).length > k && !C.isRunning(c), 15_000);
+  ok(ends(C, c).at(-1).outcome === "completed" && C.get(c).meta.places.at(-1).turn === good, "its end is no place to go back to: what was refused is still in there", C.get(c).meta.places);
+  C.stopAll();
+});
+
 await part("a program that can't", async () => {
   for (const [agent, how, why] of [["claude", "1", /this version of Claude Code can't go back/], ["codex", "none", /this version of Codex can't go back/], ["codex", "whole", /this version of Codex can't go back/]]) {
     const C = open(`cant-${agent}-${how}`), c = make(C, agent);

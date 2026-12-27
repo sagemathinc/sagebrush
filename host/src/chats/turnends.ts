@@ -156,7 +156,7 @@ export class TurnEnds {
       else if (!kind || kind === "unknown" || n.steps) this.refused = 0;
       if (!this.refused) this.saidHeld = false;
       if (kind === "filter") this.inRow++; else if (!kind || kind === "unknown") this.inRow = 0;
-      if (!n.aside) { if (kind === "filter") this.row.push(turn); else if (!kind || kind === "unknown") this.row = []; if (!kind) this.back = false; }
+      if (!n.aside) { if (kind === "filter") this.row = n.steps ? [turn] : [...this.row, turn]; else if (!kind || kind === "unknown" || n.steps) this.row = []; if (!kind) this.back = false; }
       return true;
     }
     return false;

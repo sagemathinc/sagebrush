@@ -2230,7 +2230,8 @@ export class Chats {
   /** Where its agent's context stood as this turn ended well. */
   private keepPlace(l: ConversationLog, turn: string, event: Record<string, unknown>, spot?: Spot) {
     const m = l.meta;
-    if (event.outcome !== "completed" || !spot) return;
+    // (a command after a refusal, say: what was refused is still in there)
+    if (event.outcome !== "completed" || !spot || this.turnEnds.get(m.id)?.refusals.length) return;
     // (another agent's, which the chat may be given back to, stands)
     const rest = { ...m };
     if (m.agent === "claude") delete rest.from;
