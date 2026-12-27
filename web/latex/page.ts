@@ -1145,7 +1145,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         throw other ? new Error("another file is at this path now") : err;
       }
       savedText = text; docRev = w.rev ?? 0;
-      void cm?.saved(snap);
+      const anchored = cm?.saved(snap);
+      // (the test build only: the page test can wait until this save's anchors are written; elsewhere this folds away)
+      if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) (globalThis as any).__sbTexAnchored = anchored;
       if (path !== where.path && !renamingTitle) showName(path);
       return "saved";
     } finally { saving = false; if (again && live()) void check(); }
