@@ -1026,13 +1026,16 @@ async function unsealed7() {
   const d = await ownerOf(w, srv).checkOld();
   check(!d.old && d.unsealed && (await isForgotten(w)), "UNSEALED7 then the site offers it: started over: " + J(d));
 }
-/** UNSEALED9: a browser that never synced, for an account whose files were synced before they were encrypted: where those
- * files are is said, above "Turn on sync…"; not where the account has no such files, nor in a browser that has them. */
+/** UNSEALED9: an account without keys that has something on the server, maybe files synced before they were encrypted: where
+ * those are is said, above "Turn on sync…", also in a browser that synced something (another account's, it may be); not where
+ * the account has nothing there, or is only being registered. */
 async function unsealed9() {
-  for (const [what, state, used] of [["files from before", "active", false], ["no files", "off", false], ["a browser that synced them", "active", true]]) {
+  const active = { state: "active", generation: 1, limit_bytes: 1000 };
+  for (const [what, status, said, used] of [["something there", { ...active, used_bytes: 10 }, true], ["how much isn't known", { state: "active", generation: 1 }, true], ["nothing there", { ...active, used_bytes: 0 }, false],
+    ["being registered", { ...active, state: "registering", used_bytes: 0 }, false], ["sync off", { state: "off" }, false], ["a browser that synced", { ...active, used_bytes: 10 }, true, true], ["…turned off since", { ...active, used_bytes: 10 }, true, "off"]]) {
     await dropHistory();
-    const w = await fresh(), srv = fakeServer({ available: true, state, ...(state === "active" ? { generation: 1 } : {}) });
-    if (used) await usedUnsealed(w);
+    const w = await fresh(), srv = fakeServer({ available: true, ...status });
+    if (used) await usedUnsealed(w, used !== "off");
     const o = ownerOf(w, srv), el = document.body.appendChild(document.createElement("div"));
     await o.reconcile();
     // (the account's keys as the page reads them: none yet)
@@ -1041,7 +1044,7 @@ async function unsealed9() {
     const sec = W.syncSection(w, el, hostOf(w), { fetch: srv.fetch });
     try {
       await until(() => buttons(el).includes("Turn on sync…") && el.textContent.includes("encrypted in this browser before they're sent"), 3000);
-      check(buttons(el).includes("Turn on sync…") && el.textContent.includes("encrypted in this browser before they're sent") && el.textContent.includes(W.OLDER_BROWSERS) === (what === "files from before"), `UNSEALED9 ${what}: ` + J(el.innerText));
+      check(buttons(el).includes("Turn on sync…") && el.textContent.includes("encrypted in this browser before they're sent") && el.textContent.includes(W.OLDER_BROWSERS) === said, `UNSEALED9 ${what}: ` + J(el.innerText));
     } finally { W.SYNC_E2E_HOOK.client = client; }
     sec.dispose();
     el.remove();

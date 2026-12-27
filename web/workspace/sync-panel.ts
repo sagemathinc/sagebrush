@@ -186,8 +186,11 @@ export type SectionHost = { say(text: string): void; fail(e: unknown): void; usa
 
 /** What sync is, under the button that turns it on. */
 export const SYNC_LINE = "Sync your files and notebooks between your own devices. They're encrypted in this browser before they're sent, so the server can't read them.";
-/** In a browser that never synced, for an account whose files were synced before they were encrypted: that sync starts over. */
-export const OLDER_BROWSERS = "Files you synced before sync was encrypted are in your older browsers. To have them here too, open one of those and turn sync on there.";
+/** What Delete my synced data deletes. (No amount: the plan's counts what the account shares too, which stays.) */
+const SYNCED = "your synced files and notebooks, with their history, from the server, for all your browsers";
+/** For an account with no keys yet that has something on the server: maybe files synced before they were encrypted, which start
+ * over. (True in any browser: what is there may be only what the account shares, and what this one synced another account's.) */
+export const OLDER_BROWSERS = "If you synced files before sync was encrypted, they are in the browsers you used then. To have them everywhere, turn sync on in one of those first.";
 /** Whether sync is set up for the account, as the panel last read its key chain: `none`, no keys yet; `here`, this
  * browser has keys for it; `elsewhere`, only other devices do; `unavailable`, the site has no encrypted sync. */
 type Setup = "asking" | "unavailable" | "none" | "here" | "elsewhere" | "withheld" | "unknown";
@@ -412,7 +415,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       }
       else {
         sayOver(sec);
-        if (on && setup === "none" && !v.s.used && !startedOver()) sec.append(h("p", { className: "note", textContent: OLDER_BROWSERS }));
+        if (st.state === "active" && setup === "none" && st.used_bytes !== 0) sec.append(h("p", { className: "note", textContent: OLDER_BROWSERS }));
         sec.append(btn("Turn on sync…", () => void (setup === "none" ? setUpOnce() : enableOnce())));
         line(setup === "here" && on ? elsewhere : SYNC_LINE, "storage#sync");
       }
@@ -438,13 +441,11 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
         d.textContent = `Try again in ${Math.ceil((retryAt - Date.now()) / 1000)} s`;
       }
       // (apart from what turns sync on, and said for itself: it isn't the way to turn it off)
-      const box = h("div", { className: "sync-delete" }, h("p", { className: "note", textContent: `On the server, for all your browsers: ${kept(st)}.` }), d);
+      const box = h("div", { className: "sync-delete" }, h("p", { className: "note", textContent: `Deletes ${SYNCED}. Your browsers' own copies stay.` }), d);
       box.style.marginTop = "1.5em";
       sec.append(box);
     }
   }
-  /** What sync keeps on the server for the account, in words. */
-  const kept = (st: Status) => (st.used_bytes ? `${fmt(st.used_bytes)} of files and notebooks` : "your synced files and notebooks");
 
   /** The details of draw `gen`, into its own container: after each await, nothing is done unless that draw is still
    * the newest, the panel open, and the lifecycle the one it read (no stale, duplicate or late blocks); a failed read
@@ -648,9 +649,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const st = last?.status, account = last?.account;
     if (!st || !account || !st.generation || Date.now() < retryAt) return;
     const mark = await readLife(w);
-    // (what is on the server alone goes for good: where this browser doesn't have all of it, that is said)
-    const all = owner.view().s.state === "synced";
-    const typed = promptFn(`Delete your synced data? This deletes everything sync keeps on the server for your account, for all your browsers: ${kept(st)}. It can't be undone. This browser's own copy stays.${all ? "" : " This browser isn't in sync now, so it may not have everything: what no browser of yours has is lost. Look in your other browsers first."}\n\nType "delete" to confirm.`);
+    // (what is on the server alone goes for good. Said in every browser: none knows for sure that it has everything)
+    const typed = promptFn(`Delete your synced data? This deletes ${SYNCED}. It can't be undone. Your browsers' own copies stay, but this browser may not have everything: what none of your browsers has is lost. Look in the others first.\n\nType "delete" to confirm.`);
     if (typed !== "delete") return;
     const generation = st.generation;
     let r: Response;

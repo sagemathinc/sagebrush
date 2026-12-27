@@ -5070,9 +5070,9 @@ async function s5Delete() {
   const no = { prompt: "nope" };
   r = await run([], "", no);
   check(r.srv.deletes.length === 0, "delete: not typed \"delete\": nothing sent");
-  check(/for all your browsers: 10 B of/.test(no.asked) && /can't be undone/.test(no.asked) && /isn't in sync now.*Look in your other browsers first/.test(no.asked), "delete: the question says how much goes, that it's for good, and, in a browser that isn't in sync, that it may not have everything: " + no.asked);
+  check(/deletes your synced files and notebooks, with their history, from the server, for all your browsers\./.test(no.asked) && /can't be undone/.test(no.asked) && /this browser may not have everything.*is lost.*Look in the others first/.test(no.asked) && !/\d/.test(no.asked), "delete: the question says what goes, that it's for good, and that this browser may not have everything; no amount, for the plan's counts what is shared too: " + no.asked);
   const own = r.el.querySelector(".sync-delete");
-  check(!!own && [...own.querySelectorAll("button")].length === 1 && /On the server, for all your browsers: 10 B of/.test(own.textContent) && !/Turn on/.test(own.textContent), "delete: a part of its own, with what is there: " + own?.textContent);
+  check(!!own && [...own.querySelectorAll("button")].length === 1 && /Deletes your synced files and notebooks/.test(own.textContent) && !/\d|Turn on/.test(own.textContent), "delete: a part of its own, with what it deletes: " + own?.textContent);
   r.s.dispose();
   // (429: the button off for the clamped wait, then back; never a POST by itself)
   r = await run([{ status: 429, body: { retry_after: 5000 } }]);
