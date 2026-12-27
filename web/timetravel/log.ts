@@ -40,8 +40,16 @@ export class TextLog {
   /** nothing was kept by this page yet: what the file had when it was opened may be newer than the last version */
   private fresh = true;
   /** `form`: none, a text */
-  constructor(mod: HistoryModule, private store: unknown, private form: Form = TEXT) {
-    this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(form.schema));
+  constructor(mod: HistoryModule, store: object, private form: Form = TEXT) {
+    // A clear in another tab makes PatchHistory reopen the store. Queue that reload with our
+    // edits so none runs while there is no document, and close waits for the reload too.
+    const ordered = new Proxy(store, { get: (target, key) => {
+      const value = Reflect.get(target, key);
+      if (typeof value !== "function") return value;
+      if (key === "onClear") return (reload: () => Promise<void>) => value.call(target, () => this.run(reload));
+      return value.bind(target);
+    } });
+    this.h = new mod.PatchHistory(ordered, mod.createImmerDbCodec(form.schema));
   }
   async init() { await this.h.init(); return this; }
   on(f: () => void) { return this.h.on(f); }

@@ -24,6 +24,23 @@ const open = (s) => new TextLog({ PatchHistory, createImmerDbCodec }, s.tab()).i
 const texts = (l) => l.versions().map((v) => l.textAt(v.time));
 const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", place: "this browser", person: null };
 {
+  const s = shelf(), tab = s.tab();
+  let clear;
+  tab.onClear = (f) => { clear = f; return () => {}; };
+  const log = await new TextLog({ PatchHistory, createImmerDbCodec }, tab).init();
+  log.begin("base", null); log.typed("before", "base");
+  // Another tab clears history. Receive a file change while this tab is reading back the reset.
+  const gate = Promise.withResolvers(), read = tab.loadInitial;
+  tab.loadInitial = async () => { await gate.promise; return read(); };
+  await tab.clear();
+  const clearing = clear();
+  log.came("after", { elsewhere: true });
+  gate.resolve(); await clearing; await log.close();
+  const reloaded = await open(s);
+  ok("TL-change-during-clear", reloaded.head() === "after", "a change received while another tab clears history is kept", texts(reloaded));
+  await reloaded.close();
+}
+{
   const s = shelf(), tab = s.tab(), append = tab.append.bind(tab);
   let full = false;
   tab.append = (env) => full || append(env); // accepted now, possibly refused when the transaction ends
