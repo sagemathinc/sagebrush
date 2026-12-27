@@ -69,19 +69,47 @@ function paintChip(c: HTMLElement, p: ChipPlaces) {
 /** Every chip under `root` repainted (a place came or went). */
 export function paintChips(root: ParentNode, p: ChipPlaces) { for (const c of root.querySelectorAll<HTMLElement>(".sb-chip")) paintChip(c, p); }
 
+/** A tool row's line is cut at one of these lengths: an address that ends there may be the beginning of a longer one. */
+const CUTS = new Set([120, 160, 200, 300]);
+/** Whether an address that ends at `end` of a tool row's line `s` may be cut short. */
+const maybeCut = (s: string, end: number) => { const rest = s.slice(end).trim(); return /(?:…|\.\.\.)$/.test(s.slice(0, end)) || /^(?:…|\.\.\.)/.test(rest) || (!rest && (CUTS.has(s.length) || CUTS.has(s.length - (s.lastIndexOf(" → ") + 3)))); };
+/** What follows a text up to white space, where the page draws it apart: bold, a link, a formula. (Not past the end of
+ *  something with one word in it: the address is all of that.) */
+function goesOn(t: Text): string {
+  let s = "", n: Node = t;
+  for (;;) {
+    while (!n.nextSibling) {
+      const e = n.parentElement;
+      if (!e?.matches(INLINE) || /^\S*$/.test(e.textContent ?? "")) return s;
+      n = e;
+    }
+    n = n.nextSibling;
+    if (n instanceof Element && !n.matches(INLINE)) return n.matches(".math, .katex, .sb-chip, img, code") ? `${s}x` : s;
+    const [word] = /^\S*/.exec(n.textContent ?? "")!;
+    s += word;
+    if (word.length < (n.textContent ?? "").length) return s;
+  }
+}
+const INLINE = "em, strong, b, i, u, s, del, ins, sub, sup, mark, a, span:not(.math, .katex, .sb-chip)";
+/** The addresses in a text of the page. */
+function addressesIn(t: Text, p: ChipPlaces) {
+  const s = t.nodeValue ?? "", row = t.parentElement?.closest("summary") ? t.parentElement.closest("code")?.textContent : undefined;
+  return findAddresses(s, p.known, goesOn(t)).filter((h) => row === undefined || !maybeCut(row, row.lastIndexOf(s) + h.end));
+}
+
 /** The addresses in `root`'s text made chips: in its text, and an inline code whose whole text is one (not in a code
  *  block, a link, or a chip). Run again over the same nodes, it changes nothing more. */
 export function chipify(root: ParentNode, p: ChipPlaces) {
   for (const code of [...root.querySelectorAll("code")]) {
     if (code.closest("pre, a, .sb-chip")) continue;
     const s = code.textContent ?? "", a = parseKnown(s, p.known);
-    if (a) code.replaceWith(chipFor(a, p, s));
+    if (a && !(code.closest("summary") && maybeCut(s, s.length))) code.replaceWith(chipFor(a, p, s));
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest(SKIP) || !MAYBE.test(n.nodeValue ?? "") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
   const texts: Text[] = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n as Text);
   for (const t of texts) {
-    const s = t.nodeValue ?? "", hits = findAddresses(s, p.known);
+    const s = t.nodeValue ?? "", hits = addressesIn(t, p);
     if (!hits.length) continue;
     const frag = document.createDocumentFragment();
     let at = 0;
@@ -145,7 +173,7 @@ export function markAddresses(escaped: string, p: ChipPlaces): string {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) if (MAYBE.test(n.nodeValue ?? "")) texts.push(n as Text);
   let marked = false;
   for (const node of texts) {
-    const s = node.nodeValue ?? "", hits = inlineCode(node) ? wholeAddress(s, p) : findAddresses(s, p.known);
+    const s = node.nodeValue ?? "", hits = inlineCode(node) ? wholeAddress(s, p) : addressesIn(node, p);
     if (!hits.length) continue;
     marked = true;
     const frag = document.createDocumentFragment();
@@ -165,18 +193,14 @@ function texOf(m: HTMLElement): string {
   const beside = (n: Node | null, last: boolean) => (n instanceof Element && n.matches(MATH) ? "$" : (last ? n?.textContent?.slice(-1) : n?.textContent?.[0]) ?? "");
   return tex.includes("$") || /[\w$\\]/.test(beside(m.previousSibling, true)) || /[\w$]/.test(beside(m.nextSibling, false)) ? `\\(${tex}\\)` : `$${tex}$`;
 }
-/** The selection without a formula at either end of it that nothing is selected of, and with the whole of one that
- *  something is, and the whole of an address it begins or ends in; and its formulas. */
+/** The selection without a formula or an address at either end of it that nothing is selected of, and with the whole of
+ *  one that something is; and its formulas. */
 function withFormulas(s: Selection): { range: Range; math: HTMLElement[] } {
-  const was = s.getRangeAt(0), r = was.cloneRange(), from = elementAt(r.startContainer)?.closest(MATH), to = elementAt(r.endContainer)?.closest(MATH);
+  const was = s.getRangeAt(0), r = was.cloneRange(), WHOLE = `${MATH}, .sb-chip`, from = elementAt(r.startContainer)?.closest(WHOLE), to = elementAt(r.endContainer)?.closest(WHOLE);
   const some = (m: Element) => { const x = document.createRange(); x.selectNodeContents(m); if (m === from) x.setStart(was.startContainer, was.startOffset); if (m === to) x.setEnd(was.endContainer, was.endOffset); return x.toString() !== ""; };
   const start = !!from && some(from), end = !!to && some(to);
   if (from) if (start) r.setStartBefore(from); else r.setStartAfter(from);
   if (to && (to !== from || end)) if (end) r.setEndAfter(to); else r.setEndBefore(to);
-  // (an address either end is in: all of it, as in a copy without formulas)
-  const chip = (n: Node) => elementAt(n)?.closest(".sb-chip"), first = chip(r.startContainer), last = chip(r.endContainer);
-  if (first) r.setStartBefore(first);
-  if (last) r.setEndAfter(last);
   return { range: r, math: r.collapsed ? [] : [...(elementAt(r.commonAncestorContainer)?.querySelectorAll<HTMLElement>(MATH) ?? [])].filter((m) => r.intersectsNode(m)) };
 }
 /** Copying a selection with chips or formulas in it: each chip as its canonical text; each formula, whole if any of it is
@@ -191,7 +215,7 @@ export function installChipCopy() {
     if (whole) { e.preventDefault(); e.clipboardData.setData("text/plain", whole.dataset.addr ?? ""); return; }
     const { range, math } = withFormulas(s);
     if (math.length) return copyDrawn(s, range, math);
-    const frag = r.cloneContents();
+    const frag = range.cloneContents();
     const chips = frag.querySelectorAll<HTMLElement>(".sb-chip");
     if (!chips.length) return;
     for (const c of chips) c.replaceWith(c.dataset.addr ?? "");

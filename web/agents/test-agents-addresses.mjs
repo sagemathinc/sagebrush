@@ -37,7 +37,19 @@ const ok = (id, cond, msg, detail) => {
   ok("FZ-empty", rankFiles("", first, all).map((x) => x.text).join() === "browser:/a/open.md,browser:/r/recent.md", "nothing typed: the open file, then the recent one; each once");
   ok("FZ-typed", rankFiles("pla", first, all).map((x) => x.text).join() === "browser:/z/plan.md", "typed: only what matches", rankFiles("pla", first, all).map((x) => x.text));
   const pln = rankFiles("pln", [f("browser:/plans/x.md", "open")], [f("browser:/plan-old/y.md"), f("browser:/notes/plan.md")]).map((x) => x.text);
+  ok("FZ-emoji", fuzzyScore("🔥", "browser:/😄🤥.txt") === null && fuzzyScore("🔥", "browser:/a🔥.txt") !== null && fuzzyScore("😄🔥", "browser:/😄-🔥.txt") !== null, "an emoji matches itself, never halves of two others");
   ok("FZ-name", pln[0] === "browser:/notes/plan.md", "letters in order in a file's name over the same ones in a folder, that file open or not", pln);
+}
+
+// ---- an address in Markdown (markdown.ts, verbatim): its *s and _s its own; Markdown around it as ever
+{
+  const { render } = await import("../markdown.ts"), text = await import("../workspace/address-text.ts");
+  const p = (s) => render(s, { texParens: true, lines: true, verbatim: text.addressEnd }).trim().replace(/^<p>|<\/p>$/g, "");
+  for (const [s, want] of [
+    ["see sb://browser/ab**c** now", "see sb://browser/ab**c** now"], ["sb://browser/__init__.py", "sb://browser/__init__.py"], ["browser:/a/__init__.py, **b**", "browser:/a/__init__.py, <strong>b</strong>"],
+    ["**sb://browser/ab**", "<strong>sb://browser/ab</strong>"], ["**browser:/a.md**: *x*", "<strong>browser:/a.md</strong>: <em>x</em>"], ["*see browser:/a.md*", "<em>see browser:/a.md</em>"],
+    ["`browser:/__a__`", "<code>browser:/__a__</code>"], ["browser:/a\\_b\\_.md", "browser:/a_b_.md"], ["browser:/www.a.com/x", "browser:/www.a.com/x"], ["a*b*c __d__", "a<em>b</em>c <strong>d</strong>"],
+  ]) ok("MD-verbatim", p(s) === want, JSON.stringify(s), p(s));
 }
 
 // ---- addresses in text, apart from the page (address-text.ts)
@@ -47,6 +59,10 @@ const ok = (id, cond, msg, detail) => {
   ok("AD-linelike", !parseKnown("sb://browser/plan.md%3A10", known) && parseKnown("sb://browser/plan.md#L10", known)?.lines?.[0] === 10 && !found("sb://browser/plan.md%3A10").length, "a file named plan.md:10 is no address (written out, it's a line of plan.md); a line reference is one");
   ok("AD-url", !parseKnown("browser://foo/bar", known) && !found("see browser://foo/bar").length && found("see browser:/foo/bar.").join() === "browser:/foo/bar", "browser://… is a URL, never an address");
   const as = (t) => written?.(t);
+  ok("AD-apostrophe", found("sb://browser/a'b and 'sb://browser/x.md', 'sb://browser/c'd.md'.").join("|") === "sb://browser/a'b|sb://browser/x.md|sb://browser/c'd.md", "a link's apostrophe is its own; those around it aren't", found("sb://browser/a'b and 'sb://browser/x.md', 'sb://browser/c'd.md'."));
+  ok("AD-shorter", !["browser:/a'b", "browser:/a\"b", "browser:/a<b", "sb://browser/a'", "testbox:~:12x", "testbox:~.old"].some((s) => found(s).length) && found('{"path":"browser:/a.md","n":1} <browser:/b.md> "browser:/c.md"').join("|") === "browser:/a.md|browser:/b.md|browser:/c.md", "an address that can't be read whole is none, never the shorter one it begins with; one in quotes is what's in them", ["browser:/a'b", "browser:/a\"b", "browser:/a<b", "sb://browser/a'", "testbox:~:12x", "testbox:~.old"].flatMap(found));
+  ok("AD-scheme", parseKnown("SB://browser/x", known)?.path === "/x" && found("see SB://browser/x").join() === "SB://browser/x", "a link's scheme in capitals");
+  ok("AD-home-line", found("testbox:~:1 and testbox:~:2-3, testbox:~.").join("|") === "testbox:~:1|testbox:~:2-3|testbox:~", "a home folder's address with a line", found("testbox:~:1 and testbox:~:2-3, testbox:~."));
   ok("AD-paren", found("See (browser:/example(1).md) and (browser:/a.md), browser:/f(2)/x(3).txt.").join("|") === "browser:/example(1).md|browser:/a.md|browser:/f(2)/x(3).txt", "a sentence's closing parenthesis isn't the address's; the path's own are", found("See (browser:/example(1).md) and (browser:/a.md), browser:/f(2)/x(3).txt."));
   ok("WR-plain", ["browser:/notes/plan.md", "browser:/a_b/fit_2 (1).py".replace(" ", "-"), "testbox:/home/u/été.py"].every((t) => as(t) === t), "an ordinary address is written as it is");
   ok("WR-code", ["browser:/my notes.md", "browser:/note.md'bak", "browser:/__init__.py", "browser:/a*b*.md", "browser:/end.", "browser:/$x$.md", "browser:/a&amp;b.md", "testbox:~/x.py"].every((t) => as(t) === "`" + t + "`") && as("browser:/a`b.md") === "`` browser:/a`b.md ``", "one that wouldn't be read back whole, or that Markdown would draw as something else, as inline code");
@@ -483,6 +499,61 @@ try {
   ok("CH-ambiguous", badge, "…and a chip of theirs says ambiguous, not offline", await ev(`${box}?.outerHTML`));
   await clearField();
   ok("ODD-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  // ==== addresses that Markdown, a cut or a name could make another's; copy
+  {
+    const long = "browser:/" + "d".repeat(100) + "/" + "e".repeat(300 - 9 - 101 - 5) + "/x.md";
+    const threads = { current: "c5", threads: [{ id: "c5", title: "Whole", applied_seq: 4, artifacts: [], entries: [
+      { kind: "user", id: "u1", text: "Read these", mode: "sent", time: 1 },
+      turn("T1", "Links sb://browser/a'b and sb://browser/ab**c** and sb://browser/__init__.py and SB://browser/x.txt and *so browser:/q*r end.", { c1: { call: "c1", tool: "file", name: "Read", summary: long, status: "ok", output: "" }, c2: { call: "c2", tool: "terminal", name: "Ran command", summary: "cat browser:/x.t… → ended", status: "ok", output: "" }, c3: { call: "c3", tool: "file", name: "Read", summary: "browser:/x.txt", status: "ok", output: "" } }),
+      turn("T2", "see browser:/x.txt then"),
+    ] }] };
+    await fresh({ threads });
+    await browserFiles({ "/a": "short", "/a'b": "whole", "/ab": "short", "/ab**c**": "whole", "/__init__.py": "x = 1\n", "/x.txt": "x\n", "/moving-one.md": "m\n" });
+    await maybe(`document.querySelectorAll('#log .turn .msg .sb-chip').length >= 5`, 10000);
+    const inT1 = await ev(`[...document.querySelectorAll('#log .turn')[0].querySelectorAll('.msg .sb-chip')].map((c) => c.dataset.addr)`);
+    ok("CH-whole", inT1.join("|") === "browser:/a'b|browser:/ab**c**|browser:/__init__.py|browser:/x.txt", "links with an apostrophe, *s and _s are chips of the files they name; one that emphasis cuts is none", inT1);
+    ok("CH-cut", (await ev(`[...document.querySelectorAll('#log .turn')[0].querySelectorAll('details.tool summary .sb-chip')].map((c) => c.dataset.addr).join()`)) === "browser:/x.txt" && (await ev(`document.querySelectorAll('#log .turn')[0].querySelector('details.tool summary').textContent.includes('/x.md')`)), "an address a tool's row may have cut short stays text; a whole one is a chip");
+
+    // ---- copy: a selection that ends at a chip, with nothing of it in it, or that holds some of it
+    const copied = (from, to) => ev(`(() => { const m = [...document.querySelectorAll('#log .turn .msg')].find((x) => x.textContent.startsWith("see ")), c = m.querySelector('.sb-chip'), before = c.previousSibling, name = c.querySelector('.chip-name').firstChild, after = c.nextSibling;
+      const at = { before: [before, 0], chip: [c, 0], end: [c, c.childNodes.length], name: [name, 1], after: [after, 5] };
+      getSelection().setBaseAndExtent(...at[${JSON.stringify(from)}], ...at[${JSON.stringify(to)}]);
+      let got = null; const d = new DataTransfer(), e = new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: d }); before.parentElement.dispatchEvent(e); got = e.defaultPrevented ? d.getData("text/plain") : "own:" + getSelection().toString(); getSelection().removeAllRanges(); return got; })()`);
+    const cut = [await copied("before", "chip"), await copied("before", "name"), await copied("end", "after"), await copied("name", "after"), await copied("before", "after")].map((x) => x.replace("own:", ""));
+    ok("COPY-ends", cut.join("|") === "see |see browser:/x.txt| then|browser:/x.txt then|see browser:/x.txt then", "a chip nothing is selected of isn't copied; one some of which is, whole", cut);
+
+    // ---- the @ menu: a file renamed elsewhere while it's open
+    await say("see @moving");
+    await until(`!!${row("browser:/moving-one.md")}`, 8000);
+    await ev(`${REG}.get('browser').rename("/moving-one.md", "/moving-two.md").then(() => true)`);
+    const followed = await maybe(`!!${row("browser:/moving-two.md")} && !${row("browser:/moving-one.md")}`, 6000);
+    await key("Tab", 0, "Tab", 9);
+    await sleep(100);
+    ok("AT-open-renamed", followed && (await fieldText()) === "see browser:/moving-two.md ", "a file renamed elsewhere while the menu is open: its new name is what's offered, and written in", { followed, text: await fieldText() });
+    await clearField();
+    ok("WHOLE-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  }
+
+  // ==== @ as the very first key: the new editor takes the box's place while the menu is open, and the menu is its
+  {
+    const md = "document.querySelector('#editor .me')";
+    for (const [how, pick, done] of [["click", null, true], ["Enter", ["Enter", 0, "Enter", 13], true], ["Escape", ["Escape", 0, "Escape", 27], false], ["Tab, the Markdown shown", ["Tab", 0, "Tab", 9], true]]) {
+      await fresh({ query: "&ui=next&chat&editor=new" });
+      if (/Markdown/.test(how)) await ev(`(localStorage.setItem("sb-md-source", "1"), true)`);
+      await browserFiles({ "/plan.md": "x\n" });
+      await ev(`(localStorage.setItem("sb-files-recent-v1", '["browser:/plan.md"]'), true)`);
+      await ev(`(document.querySelector('#editor textarea') ?? (document.querySelector('#editor .mb-block').click(), document.querySelector('#editor textarea'))).focus()`);
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "@", code: "Digit2", text: "@", modifiers: 8, windowsVirtualKeyCode: 50 });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "@", code: "Digit2", modifiers: 8, windowsVirtualKeyCode: 50 });
+      const swapped = await maybe(`!!${md} && !document.querySelector('#editor .mb')`, 10000);
+      const there = await maybe(`!!${row("browser:/plan.md")}`, 8000);
+      if (pick) await key(...pick); else if (there) await click(row("browser:/plan.md"));
+      await sleep(300);
+      const now = await ev(`({ menu: !!document.querySelector('.at-menu'), text: (document.querySelector('#editor textarea')?.value ?? document.querySelector('#editor').textContent).replace(/\\u200b/g, '').trim() })`);
+      ok(`AT-first-${how}`, swapped && there && !now.menu && (done ? now.text === "browser:/plan.md" : now.text === "@") && !exceptions.length, `@ as the first key, then ${how}: the menu is the editor's that took the box's place`, { swapped, there, now, exceptions: exceptions.slice(0, 2) });
+    }
+  }
 
   // ==== Escape in the @ menu while a turn runs: the menu closes, the turn goes on; a second Escape (the menu closed)
   //      stops it, as before
