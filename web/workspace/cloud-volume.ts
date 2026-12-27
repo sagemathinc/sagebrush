@@ -494,6 +494,8 @@ class Journal {
   identFor(p: string): string | undefined {
     return this.expected.get(p)?.ident;
   }
+  /** Whether the sync may have put this at p itself. */
+  wrote(p: string, sha: string): boolean { return !!this.made.get(p)?.includes(sha); }
   /** what a file the sync put at p, that the base hasn't, was made as, or may have been; null: it put none there */
   madeAs(p: string): string[] | null {
     const as = this.as.get(p), l = as === undefined ? this.idents.get(p) : [as];
@@ -2133,8 +2135,8 @@ export class VolumeSync {
         delete unread[p];
         if (ours.has(p)) continue; // (changed here, removed there: ours is pushed again)
         // (removed by a commit of ours that no answer came for, and that isn't found among the last ones: here now, it was
-        //  put back since, and is the person's)
-        if (local.has(p) && journal.sent.some((c) => c.on === (base?.snapshot ?? null) && c.files[p] === null)) { ours.set(p, local.get(p)!); continue; }
+        //  put back since, and is the person's; unless this sync put it back itself, where nobody was to have deleted it)
+        if (local.has(p) && !journal.wrote(p, local.get(p)!) && journal.sent.some((c) => c.on === (base?.snapshot ?? null) && c.files[p] === null)) { ours.set(p, local.get(p)!); continue; }
         // (one listed without its contents has nothing to put in Trash: it goes, once the record is without it)
         if (isToken(local.get(p))) { drop.push(p); continue; }
         const was = known(p).filter((x) => x !== null);

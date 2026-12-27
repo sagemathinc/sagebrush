@@ -481,6 +481,37 @@ export const KINDS = ["made", "written", "refused", "deleted", "deleted, not her
 
 /** What a random run comes to too rarely: each on its own. */
 const CASES = {
+  "a file that isn't here is deleted by the files' own account, another one signed in before": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    a.own.away = (t) => t === null;
+    await a.ws.remove("/x"); await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "two" });
+  },
+  "…or its folder is": async ({ a, b, state }) => {
+    await a.make("f/x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("f/x");
+    a.own.away = (t) => t === null;
+    await a.ws.remove("/f"); await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "two" });
+  },
+  "…deleted while the other account is in, it stays": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    a.own.away = (t) => true;
+    await a.ws.remove("/x"); a.own.away = (t) => t === null || t !== undefined; await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ x: "one", y: "two" });
+  },
+  "…deleted by nobody knows whom, from Trash too, it stays": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    a.own.away = (t) => t === null;
+    await a.ws.remove("/x"); await a.ws.emptyTrash(); await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ x: "one", y: "two" });
+  },
+  "…or it was fetched again, then deleted": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    const e = a.ws.entries.get("/x"); await a.ws.install(e.ident, e.cloud, enc.encode("one"));
+    a.own.away = (t) => t === null;
+    await a.ws.remove("/x"); await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "two" });
+  },
   "a file that isn't here is moved, and its old name sent in another push": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.sync(), await a.letGo("x");
     await a.ws.rename("/x", "/y"), await a.make("z", "two");
@@ -1063,7 +1094,7 @@ async function one(M, f) {
   const client = memClient(CloudError), vid = await VolumeSync.create(client, mockCore, PASS);
   let clock = 1e12;
   const browser = async (name, o = {}, max = 0, most = 0) => {
-    const m = new Map(), store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, ws = memWorkspace(M, name, max, most), own = {}, files = myFilesFiles(ws, { scope: vid, store, owned: async (l) => (own.owned ? own.owned(l) : () => true), adopt: (e) => own.adopt?.(e) });
+    const m = new Map(), store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, ws = memWorkspace(M, name, max, most), own = {}, files = myFilesFiles(ws, { scope: vid, store, owned: async (l) => (own.owned ? own.owned(l) : () => true), adopt: (e) => own.adopt?.(e), away: async (at) => own.away?.(at) ?? false });
     files.letGo = async (l) => l.map(({ path, sha, mark }) => ws.letGo("/" + path, sha, { vid, ...mark }));
     const repo = await VolumeSync.open(client, mockCore, vid, PASS), edit = repo.edit.bind(repo), b = { ws, files, own, map: m, most: Infinity };
     repo.edit = (from, changes, ...rest) => (changes.length > b.most ? Promise.reject(new CoreError("TooLarge", "split")) : edit(from, changes, ...rest));

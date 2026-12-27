@@ -4643,6 +4643,8 @@ try {
       const w = await races(first + i, count);
       if (w) wrong.push(w);
     }
+    // (one that went wrong once: a file was back that had been deleted while a sync's own writes weren't answered)
+    if (!process.env.SEED) for (const seed of [1700000179]) { const w = await races(seed, count); if (w) wrong.push(w); }
     console.log(`races: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - started) / 1000).toFixed(1)} s: ${JSON.stringify(count)}`);
     for (const w of wrong.slice(0, 5)) console.log(`races: SEED=${w.seed} ROUNDS=1 ${JSON.stringify(w.settings)}: ${w.what}`);
     if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
