@@ -9,7 +9,7 @@ import type { FileLocation, LocationEntry } from "../../workspace/locations";
 import { oneTab, openLocationFile } from "./location-file";
 import { mountFilesTree } from "./files";
 import { lockedWords } from "./locked";
-import { filesLocked, SIGNED_IN_EVENT } from "../../workspace/signed-in";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
@@ -87,15 +87,22 @@ export function mountSideSplit() {
 let sideFiles: ReturnType<typeof mountBrowser> | null = null;
 /** The sidebar's files drawn again (a file made elsewhere, Home's New), once they're mounted. */
 export const refreshSideFiles = () => sideFiles?.refresh() ?? Promise.resolve();
-/** The files here are an account's, and it isn't signed in (workspace/signed-in.ts): said in their place, with the way back. */
-export function showLocked(on: boolean) {
+let openAgain = () => {}, hears = false;
+/** The files here are an account's, and it isn't signed in (workspace/signed-in.ts): said in their place, with the way back
+ *  (`open`: lockedWords'). */
+export function showLocked(on: boolean, open: () => void) {
   const box = $("#side-files-body");
   box.classList.toggle("locked", on);
   box.querySelector(".files-locked")?.remove();
   if (!on) return;
-  box.append(lockedWords());
-  // (said anew once the page has read who is signed in here)
-  addEventListener(SIGNED_IN_EVENT, () => { if (filesLocked()) box.querySelector(".files-locked")?.replaceWith(lockedWords()); });
+  openAgain = open;
+  box.append(lockedWords(open));
+  if (hears) return;
+  hears = true;
+  // (said anew once this page has read who is signed in here, or another tab has)
+  const anew = () => box.querySelector(".files-locked")?.replaceWith(lockedWords(openAgain));
+  addEventListener(SIGNED_IN_EVENT, anew);
+  addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY) anew(); });
 }
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;

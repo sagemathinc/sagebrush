@@ -95,7 +95,7 @@ import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
-import { othersHere, OTHERS_WHY } from "../workspace/signed-in";
+import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/usage";
@@ -557,10 +557,11 @@ async function openWorkspace(again = false): Promise<boolean> {
   $("#review").hidden = true;
   if (workspace) { stopReviewButton?.(); stopReviewButton = showWhenBranches(workspace, $("#review")); }
   // (an account's files, and it isn't signed in here: said where the files would be; nothing went wrong)
-  // (the next UI. The classic one has no Files beside the chat: it says so here)
-  const inFiles = locked && uiNext();
+  // (the next UI. The classic one has no Files beside the chat: it says so here; so does each once another account has been in
+  //  since this page was loaded, and its own is in again)
+  const inFiles = locked && uiNext() && filesLocked();
   $("#ws-error").hidden = !!workspace || inFiles;
-  showLocked(inFiles);
+  showLocked(inFiles, () => $("#ws-retry").click());
   // (the sentence once, then the error's own words in the muted details; a failed [Retry] says so anew, and the same
   // text is cleared first, so role=alert announces it again)
   const msg = workspace || inFiles ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
