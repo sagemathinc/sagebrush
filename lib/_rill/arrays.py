@@ -27,7 +27,7 @@ import itertools
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, plain
 
 MAX_PRINT = 100000
 
@@ -106,12 +106,12 @@ def _dimnames(dn, dims, call):
             # (an empty entry is NULL: array(1:4, c(2, 2), dimnames = list(character(0), NULL)), list() too)
             entries.append(NULL)
             continue
-        if not isinstance(d, RVector) or d.attrs or d.type not in ("character", "integer", "double", "logical"):
+        if not isinstance(d, RVector) or not plain(d) or d.type not in ("character", "integer", "double", "logical"):
             raise NotSupported("array(dimnames =) of this kind of value")
         if len(d.data) != dims[k]:
             raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
         if d.type == "character":
-            entries.append(d)
+            entries.append(RVector("character", d.data) if d.attrs else d)
         else:
             from .base import coerce
             entries.append(RVector("character", coerce(d, "character")))

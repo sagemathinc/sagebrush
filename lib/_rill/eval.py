@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, head_of, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -21,7 +21,15 @@ LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
 # global i alone, and exists("x") sees data's x); Rill evaluates it over the global environment
 DATA_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "for", "while", "repeat", "assign", "rm", "exists", "ls", "get",
                               "get0", "mget", "environment", "local", "eval", "evalq"))
-CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
+CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0, "(": 1, "&&": 2, "||": 2, "<-": 2, "<<-": 2,
+                 "=": 2}
+# base's operators and replacement functions, and a few functions without a signature (FORMALS), with the numbers of
+# arguments each is run with (_miscounted has the others)
+OPERATOR_ARITY = {**dict.fromkeys(("+", "-"), (1, 2)), "!": (1,),
+                  **dict.fromkeys(("[", "nrow", "ncol", "head", "tail"), range(1, 1 << 62)),
+                  **dict.fromkeys(("[<-", "[[<-"), range(2, 1 << 62)), "$<-": (3,),
+                  **dict.fromkeys(("*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "%*%", "%in%",
+                                   "names<-", "dim<-"), (2,))}
 # the calls _enter evaluates as syntax, which R looks up like any other function: a user's function of one of these
 # names is called instead (R 4.5.3: f <- function() { return <- function(x) 42; return(1); 2 }; f() is 2), and a
 # binding that isn't a function is skipped (return <- 5 leaves return(1) alone).  Session.shadowed holds the ones
@@ -509,7 +517,9 @@ class Session:
                         elif isinstance(e, Sym):
                             val = self._lookup(e.name)
                             if val is MISSING:
-                                raise _missing_error(e.name)
+                                from .rare import empty_subscript
+                                if not empty_subscript(self, konts):
+                                    raise _missing_error(e.name)
                             if isinstance(val, _Promise):
                                 expr = val
                             else:
@@ -688,6 +698,13 @@ class Session:
                         self._store(name, val, superassign)
                         self.visible = False
                     elif kind == "paren":
+                        _, e, i = k
+                        if i < len(e.args):
+                            konts.append(("paren", e, i + 1))
+                            expr, mode = e.args[i][1], "eval"
+                            continue
+                        if i > 1:
+                            _miscounted(self, "(", e, e.args, 1)
                         self.visible = True
                     elif kind == "brace":
                         _, e, i = k
@@ -1292,6 +1309,7 @@ class Session:
         if st is None:
             levels, t = [], e.args[0][1]
             while isinstance(t, Lang):
+                t = named_head(t)
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
                 a = self._expand_dots(t.args, name=t.fn.name)
@@ -1299,10 +1317,10 @@ class Session:
                 t = t.args[0][1]
             if isinstance(t, Sym):
                 var = t.name
-            elif isinstance(t, RVector) and t.type == "character" and len(t.data) == 1:
-                var = t.data[0]
             else:
-                raise RError("invalid (do_set) left-hand side to assignment", e)
+                # (a string is no variable here, R 4.5.3: "x"[1] <- 9 stops, though "x" <- 9 assigns)
+                raise RError("invalid (NULL) left side of assignment" if t is NULL else
+                             "target of assignment expands to non-language object", e)
             setters = []
             for k, lv in enumerate(levels):
                 if lv.fn.name == "$" and (k or len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
@@ -1385,6 +1403,10 @@ class Session:
                 target.fn.name + "<-" * (len(args) > len(target.args)) in self.s3_generics:
             from .dispatch import replacing
             return replacing(self, f, target, e, args)
+        # (the call to count is `names<-`(x, 1, value = "a"), not the assignment _apply sees)
+        name = target.fn.name + "<-"
+        if len(args) > len(target.args) and len(args) not in OPERATOR_ARITY.get(name, (len(args),)):
+            args = _miscounted(self, name, e, args, OPERATOR_ARITY[name][-1])
         return self._apply(f, e, args)
 
     def _repl_next(self, st):
@@ -1415,7 +1437,10 @@ class Session:
             raise RError(NESTED_TOO_DEEPLY)
         fn = e.fn
         if not isinstance(fn, Sym):
-            if isinstance(fn, Lang) and isinstance(fn.fn, Sym) and fn.fn.name in ("::", ":::"):
+            e = named_head(e)
+            fn = e.fn
+        if not isinstance(fn, Sym):
+            if head_of(fn) in ("::", ":::"):
                 raise NotSupported("namespace-qualified calls")
             konts.append(("call_head", e))
             return "eval", fn, None
@@ -1448,10 +1473,8 @@ class Session:
                 raise RError("no function to return from, jumping to top level")
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
-        if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
-            n = len(args)
-            raise RError("%d argument%s passed to '%s' which requires %d" %
-                         (n, "" if n == 1 else "s", name, CONTROL_ARITY[name]), e)
+        if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name] and (name != "(" or not args):
+            _miscounted(self, name, e, args, CONTROL_ARITY[name])
         if name in ("if", "for", "while", "repeat"):
             if name == "for":
                 if not isinstance(args[0][1], Sym):
@@ -1508,7 +1531,7 @@ class Session:
             konts.append(("assign", e, tname, name == "<<-"))
             return "eval", args[1][1], None
         if name == "(":
-            konts.append(("paren", e))
+            konts.append(("paren", e, 1))
             return "eval", args[0][1], None
         if name == "{":
             if not args:
@@ -1538,9 +1561,17 @@ class Session:
             return enter(self, name, written, e, f, konts)
         if name == "$":
             if len(args) != 2:
-                raise NotSupported("$ with these arguments")
+                _miscounted(self, name, e, args, 2)
             konts.append(("dollar", e, f))
             return "eval", args[0][1], None
+        if name == "$<-" and len(args) == 3 and f is self.builtins.get("$<-"):
+            # (`$<-`(x, a, 1) called by its name: a is the name as it is written, never a variable's value, R 4.5.3)
+            w = args[1][1]
+            written_name = _dollar_name(w.value if isinstance(w, _Literal) else w)    # (do.call() gives values)
+            if written_name is None:
+                raise NotSupported("$<- with this kind of name")
+            args = [args[0], (args[1][0], chr_([written_name])), args[2]]
+            e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         # (a call's shape is checked before any argument is evaluated, so neither R's matching error nor a
         # refusal follows an argument's effect: design §9, rill-tests/args/)
         # (`:` evaluates its arguments in order and stops at an empty one, then checks their count: R 4.5.3,
@@ -1733,6 +1764,9 @@ class Session:
             v = apply_method(self, name, e, args)
             if v is not None:
                 return v
+        counts = OPERATOR_ARITY.get(name)
+        if counts is not None and len(args) not in counts:
+            args = _miscounted(self, name, e, args, counts[-1] if type(counts) is tuple else None)
         # (a part's function reads tables and arrays itself: base's checks don't stand before it)
         joined = getattr(f, "joined", False)
         if not joined and len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
@@ -1749,12 +1783,14 @@ class Session:
         for _, v in () if joined else args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e, v)
+                if not _reads_arrays(self, f, e, args):
+                    _table_checked(self, f, e, v)
             elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
-                _array_checked(self, f, e)
+                if not _reads_arrays(self, f, e, args):
+                    _array_checked(self, f, e)
         before = len(self.warnings)
         # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN(X, Y, ...) among them:
         # while its body runs, _context_call leaves them call-less for it)
@@ -1789,6 +1825,18 @@ class Session:
         if which == "x":
             raise RError("invalid 'x' type in 'x %s y'" % op, call)
         raise NotSupported("this type as the second operand of %s" % op)
+
+
+def named_head(e):
+    """e as it is called: a string before the bracket is the function's name ("["(x, 1) is x[1], and the constant
+    NA_character_ the name NA, R 4.5.3).  The tree keeps the string: quote("f"(1))[[1]] is "f"."""
+    return Lang(sym(head_of(e)), e.args, e.attrs) if isinstance(e.fn, RVector) and e.fn.type == "character" else e
+
+
+def _miscounted(sess, name, call, args, needed):
+    """An operator called with a number of arguments it isn't run with (rare.py)."""
+    from .rare import miscounted
+    return miscounted(sess, name, call, args, needed)
 
 
 def _any_class(args):
@@ -2003,6 +2051,15 @@ def is_language(v):
 
 def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
+
+
+def _reads_arrays(sess, f, e, args):
+    """Whether x[...] takes tables and arrays, as x or as a subscript: base's `[` does for an atomic x without a class
+    of its own code (access.index and the part one-index), and for NULL.  A step of an assignment (e is its call) doesn't."""
+    x = args[0][1] if args else None
+    return ((x is NULL or type(x) is RVector) and f is sess.builtins.get("[") and
+            not (isinstance(e.fn, Sym) and e.fn.name in ("<-", "<<-", "=")) and
+            not any(has_class(x, c) for c in ("factor", "Date", "difftime")))
 
 
 def _table_checked(sess, f, e, v):

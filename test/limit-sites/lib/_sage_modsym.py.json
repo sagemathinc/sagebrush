@@ -207,6 +207,11 @@
   "owner": "modular symbols/runtime memory",
   "reason": "the modular symbols' working-storage admission: each computation's containers charged against a quarter of the heap figure, refused through the memory guard (LIMITS L1)"
  },
+ "lib/_sage_modsym.py :: _Cusp :: TypeError: unsupported operand type(s) for +: 'Series' and '_Cusp' #0": {
+  "class": "none",
+  "owner": "modular symbols/runtime memory",
+  "reason": "a cusp is in no ring: Sage refuses the sum with a TypeError too"
+ },
  "lib/_sage_modsym.py :: _ModularSymbolsSubspace._eigenvalues :: raise NotImplementedError(\"character q-expansions and matrices in higher cuspidal dimension\") #0": {
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
