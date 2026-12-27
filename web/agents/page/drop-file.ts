@@ -6,10 +6,9 @@
 // browser's own drag, so one drag may end in either. Without a mouse: "Open beside an agent…" in the file's menu.
 import type { TreeAddr } from "../../workspace/files-tree";
 import { edgeSpeed } from "../../notebook/pointer-drag.js";
-import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
 import { filesTree } from "./files";
-import { fileMode, showChat } from "./home";
+import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { dialog } from "./projects";
 import { session, state } from "./session";
@@ -24,7 +23,7 @@ const OPENS_MS = 700, SCROLLS_MS = 250;
 
 /** The chat `id` opened, with these files beside it, the last one shown. */
 export async function openBesideAgent(id: string, files: TreeAddr[]) {
-  leaveBoard(id === state.current && !fileMode);
+  leavePlaces(id === state.current && !fileMode);
   await (hostAgents?.has(id) ? hostAgents.open(id) : showChat(id));
   // (the person stayed where they were: something there couldn't be saved, or a cell runs)
   if (state.current !== id || fileMode) return;
