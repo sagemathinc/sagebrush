@@ -138,6 +138,17 @@ await row("H-37 versions poll counts each outside change once, also while asking
     [0, "outside", cells, chars, "outside Sagebrush (author unknown)"]));
   assert.ok(!("author" in t.sealed()[0]));
 });
+await row("typed right before the history is cleared, not in it yet: forgotten with it; typed after: kept", async () => {
+  const t = await setup();
+  t.edit("a");
+  assert.ok(t.input.rec);
+  t.store.recorder.clearedNow();
+  assert.equal(t.input.rec, null);
+  t.input.flush();
+  assert.deepEqual(t.events(), []);
+  t.edit("b"); t.input.flush();
+  assert.ok(t.events().length > 0);
+});
 await row("H-37 old files without cell ids and an outputs-only save", async () => {
   const legacy = (code, count) => JSON.stringify({ cells: [code, "same"].map((source) =>
     ({ cell_type: "code", source, execution_count: count, outputs: [] })) });
