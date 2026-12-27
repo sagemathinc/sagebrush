@@ -1,7 +1,7 @@
 //! The subproblems: the quadratic program of the SQP method and that of the restoration phase.
 
 use crate::linalg::{axpy, dot, equations, inf, less_jt, mul};
-use crate::{Bounds, Cancel, Counts, Error, Side};
+use crate::{Bounds, Cancel, Counts, Error, Nlp, Side};
 use nu_qp_active_set as qp;
 
 /// Function values and derivatives at a point.
@@ -215,7 +215,7 @@ impl<'a> Frame<'a> {
 
     /// The restoration subproblem: minimises sum t + d'Wd/2, t_i >= the violation of the linearised constraint i. A constraint that no d in
     /// the trust region violates is left out. `bend` is subtracted from the constraints' bounds.
-    pub fn relieve(&self, w: &[f64], bend: Option<&[f64]>, counts: &mut Counts, cancel: Cancel) -> Result<Option<Relief>, Error> {
+    pub fn relieve(&self, w: &[f64], bend: Option<&[f64]>, nlp: &mut dyn Nlp, counts: &mut Counts, cancel: Cancel) -> Result<Option<Relief>, Error> {
         let (n, m) = (self.n(), self.rl.len());
         let shift = |v: &[f64]| -> Vec<f64> { v.iter().enumerate().map(|(i, a)| a - bend.map_or(0.0, |b| b[i])).collect() };
         let (rl, ru) = (shift(&self.rl), shift(&self.ru));
@@ -223,6 +223,10 @@ impl<'a> Frame<'a> {
         let reach = |i: usize| -> f64 { row(i).iter().zip(self.lo.iter().zip(&self.hi)).map(|(a, (l, u))| a.abs() * u.max(-l)).sum::<f64>() * (1.0 + 1e-10) };
         let used: Vec<usize> = (0..m).filter(|&i| !(reach(i) <= (-rl[i]).min(ru[i]))).collect();
         let big = n + used.len();
+        let sides = used.iter().map(|&i| usize::from(rl[i].is_finite()) + usize::from(ru[i].is_finite())).sum();
+        if !nlp.room(big, sides) {
+            return Err(Error::Cancelled);
+        }
         let mut h = vec![0.0; big * big];
         for i in 0..n {
             h[i * big..][..n].copy_from_slice(&w[i * n..][..n]);
@@ -232,7 +236,6 @@ impl<'a> Frame<'a> {
         let (mut l, mut u, mut x0) = (self.lo.clone(), self.hi.clone(), vec![0.0; big]);
         l.resize(big, 0.0);
         u.resize(big, f64::INFINITY);
-        let sides = used.iter().map(|&i| usize::from(rl[i].is_finite()) + usize::from(ru[i].is_finite())).sum();
         let mut a = Vec::with_capacity(sides * big);
         let (mut cl, mut cu, mut from) = (Vec::with_capacity(sides), Vec::with_capacity(sides), Vec::with_capacity(sides));
         for (k, &i) in used.iter().enumerate() {

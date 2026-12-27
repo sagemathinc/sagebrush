@@ -1,0 +1,137 @@
+{
+ "lib/_sage_polyconv.py :: _all_hold :: if g[-1] and -limit <= v <= limit: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _all_hold :: limit = _slack(row, scale)[0] #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _cone :: kinds = maximal(zero) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the name of a function (the maximal sets of a family); refuses nothing"
+ },
+ "lib/_sage_polyconv.py :: _convert_float :: kinds = maximal(zero) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the name of a function (the maximal sets of a family); refuses nothing"
+ },
+ "lib/_sage_polyconv.py :: _eliminate :: for limit in (20, 33, None): # well-conditioned ones first, else as typed #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _eliminate :: if limit is not None and top << limit < max(size[:dim]): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _finish :: top = maximal([z for z in zero if z != full]) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the name of a function (the maximal sets of a family); refuses nothing"
+ },
+ "lib/_sage_polyconv.py :: _given :: top = maximal([z for z in zero if z != full]) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the name of a function (the maximal sets of a family); refuses nothing"
+ },
+ "lib/_sage_polyconv.py :: _pivots :: for limit in (Fraction(1, 10 ** 6), 0): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _pivots :: if abs(rows[k][c]) <= limit * tops[k]: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _proposal :: good = maximal(found) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the name of a function (the maximal sets of a family); refuses nothing"
+ },
+ "lib/_sage_polyconv.py :: _proposal :: limits = [max(tol, 16 * e) for e in noise] #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _proposal.seen :: if v < -limits[i]: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _proposal.seen :: if v <= limits[i]: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _steady :: for limit in (1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _steady :: tries.append(_basis(rows, [i for v, i in values if v <= limit], n, 1e-9)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _tolerant :: \"\"\"convert for a pointed cone of full dimension, |a.y| <= limits[i] counting as 0 #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _tolerant :: count as 0 is less than GAP limits.\"\"\" #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _tolerant :: def _tolerant(rows, first, n, limits): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _tolerant :: good = maximal(one) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the name of a function (the maximal sets of a family); refuses nothing"
+ },
+ "lib/_sage_polyconv.py :: _tolerant :: no value came within the limit of 0 but by construction; close: a value that doesn't #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _tolerant :: tol = limits[i] * RAY #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: _tolerant :: tol = limits[i] * RAY #1": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: maximal :: def maximal(sets): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the name of a function (the maximal sets of a family); refuses nothing"
+ },
+ "lib/_sage_polyconv.py :: sign :: limit = at_point * gen[-1] #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: sign :: limit = max(min(SLACK * longest, SLACK * max(map(abs, row[:-1])) * max(map(abs, gen))), #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ },
+ "lib/_sage_polyconv.py :: sign :: return 0 if abs(v) <= limit else 1 if v > 0 else -1 #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a rounding tolerance for RDF rows, or the largest entry it is measured against; refuses nothing for size"
+ }
+}

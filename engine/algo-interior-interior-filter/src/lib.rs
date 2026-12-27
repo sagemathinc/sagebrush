@@ -199,6 +199,17 @@ pub struct IterInfo {
     pub mu: f64,
     pub step: f64,
     pub restoration: bool,
+    /// if [`Hooks::wants_state`], and not in the restoration phase
+    pub state: Option<State>,
+}
+
+/// The multipliers and the derivatives at an iterate, as [`Solution`] has them at the end.
+#[derive(Debug, Clone, PartialEq)]
+pub struct State {
+    pub y: Vec<f64>,
+    pub z: Vec<f64>,
+    pub grad: Vec<f64>,
+    pub jac: Vec<f64>,
 }
 
 /// The cancel check (true: give up, `Error::Cancelled`) and the callback (true: stop, `Status::Stopped`).
@@ -207,6 +218,10 @@ pub trait Hooks {
         false
     }
     fn iterate(&mut self, _info: &IterInfo) -> bool {
+        false
+    }
+    /// Whether `iterate` looks at [`IterInfo::state`].
+    fn wants_state(&self) -> bool {
         false
     }
 }
@@ -245,6 +260,9 @@ impl Hooks for Watch<'_> {
         }
         self.last.clone_from(&info.x);
         self.user.iterate(info)
+    }
+    fn wants_state(&self) -> bool {
+        self.user.wants_state()
     }
 }
 

@@ -380,6 +380,13 @@ test("fmincon: bounds, linear and nonlinear constraints, own gradients, multipli
     // (nothing is asked outside the bounds, by the differences neither)
     "[x, f] = fmincon(@(x) x*log(x) + 0/(x > 0), 1, [], [], [], [], 1e-3, 5, [], o); fprintf('%.4f %.4f\\n', x, f)",
     "try, fmincon(@(x) [x; x], 1, 1, 2), catch e, disp(e.identifier), end",
+    // (a function with too few outputs is an error, and not a constraint less: MATLAB's error for a call with too many outputs)
+    "own = optimoptions(o, 'SpecifyObjectiveGradient', true);",
+    "for t = {@() fmincon(@(x) sum(x.^2), [0 0], [], [], [], [], [], [], @(x) x - 1, o), @() fmincon(@(x) norm(x), [1; 1], [], [], [], [], [], [], [], own)}",
+    "  try, t{1}(), catch e, disp([e.identifier ' ' e.message]), end",
+    "end",
+    // 3 variables and 10000 constraints: the least-norm quadratic above sin(5 t) (as SciPy 1.18.1's SLSQP finds it)
+    "t = linspace(0, 1, 10000)'; [~, f, k] = fmincon(@(x) sum(x.^2), [3; 0; 0], [], [], [], [], [], [], @(x) deal(sin(5*t) - x(1) - x(2)*t - x(3)*t.^2, []), o); fprintf('%.4f %d\\n', f, k)",
     "fmincon(@(x) (x - 1)^2, 0, 1, 2);",
     "function [f, g] = total(x)",
     "f = x(1) + x(2); if nargout > 1, g = [1; 1]; end",
@@ -395,7 +402,8 @@ test("fmincon: bounds, linear and nonlinear constraints, own gradients, multipli
     "eqlin,eqnonlin,ineqlin,lower,upper,ineqnonlin",
     "iterations,funcCount,constrviolation,stepsize,algorithm,firstorderopt,cgiterations,message,bestfeasible",
     "-1.0000 -1.0000 -2.0000 1.0000 0.5000 0.0000  ", "    -2", "    -3", "     0", "1 [0 0] -2", "0.3679 -0.3679",
-    "optimlib:fmincon:NonScalarObj", "", "Local minimum found that satisfies the constraints.", "",
+    "optimlib:fmincon:NonScalarObj", "MATLAB:TooManyOutputs Too many output arguments.", "MATLAB:TooManyOutputs Too many output arguments.", "0.9061 1",
+    "", "Local minimum found that satisfies the constraints.", "",
     "Optimization completed because the objective function is non-decreasing in ",
     "feasible directions, to within the value of the optimality tolerance,",
     "and constraints are satisfied to within the value of the constraint tolerance.", "", "<stopping criteria details>", "",

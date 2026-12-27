@@ -109,7 +109,7 @@ def _put_in(block, y0, N):
 
 
 def _least(a):
-    return float(np.linalg.eigvalsh(a)[0])
+    return float(np.linalg.eigvalsh(a)[0]) if len(a) else np.inf
 
 
 def _value(block, y):
@@ -229,7 +229,8 @@ def solve(b, rows, tolerance, most):
         raise ValueError("SemidefiniteProgram: the objective must have finite coefficients")
     equal = [t for t, r in enumerate(rows) if r[2] is not None and r[2] > t]
     others = [t for t, r in enumerate(rows) if r[2] is None]
-    blocks = [rows[t][:2] for t in others]
+    # (a variable whose matrix is 0 there has no part in it)
+    blocks = [(K, {k: a for k, a in D.items() if a.v.any()}) for K, D in (rows[t][:2] for t in others)]
     y0, N, cost, size = np.zeros(m), None, b, np.abs(b)
     if equal:
         found = _equations([rows[t][:2] for t in equal], m)

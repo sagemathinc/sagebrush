@@ -32,6 +32,15 @@ def box(A, b, *args, **more):
     return plain(r.x), plain(r.cost), plain(r.active_mask), r.success, plain(r.optimality, 5)
 
 
+# matrices of full rank with all variables free, which use all the room a call has asked for; the first is the first call of its instance
+r = np.random.RandomState(0)
+A = r.rand(500, 500)
+row("nnls 500 500", lambda: (bool(abs(nnls(A, A @ np.ones(500))[0] - 1).max() < 1e-7),))
+A, b = r.randn(700, 700), r.randn(700)
+row("lsq_linear 700 700", lambda: (round(lsq_linear(A, b, (-1, 1)).cost, 4),))
+A, b = sp.diags_array([-1.0, 4.0, -1.0], offsets=[-1, 0, 1], shape=(1000, 1000)).tocsr(), r.randn(1000)
+row("tridiagonal 1000", lambda: (round(lsq_linear(A, b, (-0.3, 0.3)).cost, 4),))
+
 r = np.random.RandomState(5)
 for k in range(24):
     n = r.randint(1, 9)
