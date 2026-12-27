@@ -152,6 +152,20 @@ await rig("agents-project-window", async (K) => {
   const work = await four(), all = [...Object.values(idles), ...Object.values(work)];
   ok(Object.keys(idles).every((k) => began && JSON.stringify(idles[k].at) === JSON.stringify(work[k].at) && idles[k].says === " 11" && work[k].says === "1 of 11") && work["wide, closed"].marks === "?" && idles["wide, closed"].marks === "", "PW-heading-still: an agent begins to work and another one waits: the heading's name, counts and buttons stay where they are, to the pixel", { began, runs: H1.chats.list().filter((c) => c.running).map((c) => c.title), idles, work });
   ok(all.every((x) => x.seen && x.name >= 24), "PW-heading-total: …and how many there are is in sight, beside a long name, in a narrow panel too", all.map((x) => [x.seen, x.name]));
+  // (two wait and two stopped: their marks, over the end of the name, leave its beginning in sight at every width)
+  const waits = H1.chats.times.waits; H1.chats.times.waits = [];
+  for (const i of [6, 7]) {
+    H1.chats.send(many[i], { id: `a${i}`, text: "Hello" }); await until(() => H1.chats.endsOf(many[i]).length && !H1.chats.isRunning(many[i]), 15_000);
+    H1.chats.send(many[i], { id: `b${i}`, text: "do:odd The last" }); await seen(`!!document.querySelector('${K.row(many[i])} .tstop')`, 15_000);
+  }
+  await H1.tools.call(many[8], "ask_person", { question: "Which color?" }); await seen(`!!document.querySelector('${K.row(many[8])} .twait')`, 15_000);
+  await K.press(`${K.sec(L)} .tcaret`); await seen(`document.querySelector('${K.sec(L)} .tmarks')?.textContent === "?2!2"`, 5000);
+  const marked = await P.ev(`(() => { const h = document.querySelector('${K.sec(L)}'), side = document.querySelector("nav.side"), out = [];
+    for (const w of [200, 208, 220, 240, 245, 246, 250, 272, 300]) { side.style.width = w + "px"; const n = h.querySelector(".thost-name").getBoundingClientRect(), m = h.querySelector(".tmarks > span").getBoundingClientRect(); out.push({ w, name: Math.round(m.left - n.left), says: h.querySelector(".tmarks").innerText.replace(/\\s/g, ""), tip: h.querySelector(".tmarks .twait").title }); }
+    side.style.width = "200px"; return out; })()`);
+  await K.shot("heading-200px-marks");
+  ok(marked.every((x) => x.name >= 20 && x.tip === "2 chats wait for you, 2 chats stopped") && marked[0].says === "?" && marked.at(-1).says === "?2!2", "PW-heading-marks: two agents wait and two stopped, in a closed project: the name's beginning stays in sight, at every width of the panel", marked);
+  await side(""); await K.press(`${K.sec(L)} .tcaret`); H1.chats.times.waits = waits;
   await K.size(1400, 900); await P.ev(`(document.querySelector("nav.side").removeAttribute("style"), true)`);
 
   // ---- a wake-up that comes as an agent works waits for its turn's end: said so on its line, as an ordinary thing; what

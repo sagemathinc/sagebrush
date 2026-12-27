@@ -367,7 +367,13 @@ export function renderSidebar() {
       if (busy) { busy.dataset.most = String(s.count); if (runs) { const on = document.createElement("span"), of = Object.assign(document.createElement("i"), { textContent: " of" }); on.append(String(runs), of); busy.append(on); busy.title = `${runs} of ${s.count} ${s.count === 1 ? "agent is" : "agents are"} working`; } }
       // (over the end of the name's own room, for the same reason)
       const marks = asked || cuts ? Object.assign(document.createElement("span"), { className: "tmarks" }) : null;
-      if (marks) { const on = document.createElement("span"); on.append(...(asked ? [asked] : []), ...(cuts ? [cuts] : [])); marks.append(on); }
+      if (marks) {
+        const on = document.createElement("span"), both = [asked, cuts].filter((x) => x !== null);
+        // (a narrow panel has room for one, without its number, beside the name: that one's title tells of both)
+        for (const m of both) if (m.textContent!.length > 1) m.replaceChildren(m.textContent![0], Object.assign(document.createElement("i"), { textContent: m.textContent!.slice(1) }));
+        if (asked && cuts) asked.title += `, ${cuts.title}`;
+        on.append(...both); marks.append(on);
+      }
       // (a computer's, or this browser's: only once its agents are in an order of the person's, to go back)
       const more = pid || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? "About, rename, sort or remove this project" : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)

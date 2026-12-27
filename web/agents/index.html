@@ -131,9 +131,10 @@
   @container (max-width: 215px) {
     #threads .truns { margin: 0 0 0 4px; } #threads .truns::after { content: attr(data-most) "/"; padding-left: 9px; } #threads .truns > span::before { margin-right: 2px; } #threads .truns i { font-size: 0; } #threads .truns i::after { content: "/"; font-size: 12px; }
     #threads .thost > .tcount { padding: 0 3px 0 0; } #threads .thost > :is(.thread-more, .tmore-room) { width: 22px; }
+    #threads .tmarks :is(i, * + .twait) { display: none; }
   }
   /* (what waits or stopped in a closed one: over the end of its name, which keeps its width) */
-  #threads .tmarks { flex: none; align-self: stretch; position: relative; width: 0; } #threads .tmarks > span { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; background: var(--side); }
+  #threads .tmarks { flex: none; align-self: stretch; position: relative; width: 0; } #threads .tmarks > span { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; background: var(--side); } #threads .tmarks i { font-style: normal; }
   #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
   @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }
