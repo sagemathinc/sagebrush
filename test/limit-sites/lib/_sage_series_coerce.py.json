@@ -64,6 +64,11 @@
   "owner": "series rings",
   "reason": "a docstring's words on what is refused; refuses nothing for size"
  },
+ "lib/_sage_series_coerce.py :: converted :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "no polynomial ring here to compare with: the element is not converted, and its caller answers as for any other ring; refuses nothing for size"
+ },
  "lib/_sage_series_coerce.py :: converter :: NotImplementedError for the others (their values under the embedding).\"\"\" #0": {
   "class": "none",
   "owner": "sage kernel",

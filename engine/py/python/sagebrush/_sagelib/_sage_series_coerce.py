@@ -334,12 +334,46 @@ def symbols(x):
     P = _parents.parent_of(x)
     if _is_fraction_field(P):
         return symbols(x.numerator()) / symbols(x.denominator())
-    if type(P).__name__ != "_TowerRing":
+    if type(x) is _s.Series:
+        terms, v = [(i, c) for i, c in enumerate(x._c, x._v)], SR.var(P._name)
+    elif type(P).__name__ != "_TowerRing":
         return SR(x)
-    out, v = SR(0), SR.var(P._name)
-    for i, c in enumerate(x.list()):
+    else:
+        terms, v = enumerate(x.list()), SR.var(P._name)
+    out = SR(0)
+    for i, c in terms:
         out = out + symbols(c) * v ** i
     return out
+
+
+def constant_beside_symbols(B, x, poles=False):
+    """x as a constant of the ring B, SR or polynomials, fractions or series over it, where its variables are symbols
+    there: a polynomial or a fraction over numbers, or the known terms of a power series over such, in a variable that
+    is none of the series under B (poles: of a Laurent series 1/x too).  Else None.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: h = PowerSeriesRing(QQ, 'x').gen(); R = PowerSeriesRing(QQ, 'x')['y']; f = R(h) + R.gen()
+        sage: S = PowerSeriesRing(PowerSeriesRing(SR, 'y'), 'x'); [S(f)[i] for i in range(3)], S(f*R(h))[1]
+        ([x, 1, 0], x)
+        sage: PowerSeriesRing(SR, 'z')(1 + h + O(h^3)), LaurentSeriesRing(SR['x'], 'z')(1/h)
+        (x + 1 + O(z^3), z^-1)
+    """
+    import _sage_common_ring as _r
+    if not _s._symbolic_base(B):
+        return None
+    if type(x) is not _s.Series:
+        if isinstance(x, (int, float)) or not hasattr(x, "parent") or type(B).__name__ == "_SymbolicRing" or not _r._of_symbols(x.parent()):
+            return None
+        return _r.constant_of_symbols(B, symbols(x))
+    R = x._R
+    if R._laurent and x._v < 0 and not poles or _s._series_base(B) or _s._series_base(R._base) or not (is_number_ring(R._base) or _r._of_symbols(R._base)):
+        return None
+    if type(_bottom(R._base)).__name__ == "RealIntervalField_" or _with_symbols(R._base) is None:
+        return None
+    return _r.constant_of_symbols(B, symbols(x))
 
 
 def _padic_ring(X, B):
@@ -677,7 +711,10 @@ def equal(f, o):
         sage: R.<t> = ZZ[[]]; t == RR['t'].gen(), t == QQ['t,y'].gen(0), t/1 == LaurentSeriesRing(GF(5), 't').gen()
         (True, True, False)
     """
-    P = _s._inexact_parent(o) or _parents.parent_of(o)
+    P, B = _s._inexact_parent(o) or _parents.parent_of(o), f._R._base
+    if type(o).__name__ == "MPolynomial" and not f._R._laurent and _s._series_base(B) and B._laurent and B._name == f._R._name and _s._series_base(B._base) and str(o) == B._name:
+        # (x itself lies in Laurent series in x over Laurent series, the coefficients of these power series in x)
+        return f == f._R(o)
     if _outer_variables(f._R, P):
         try:
             return _equal_polynomial(f, o)
@@ -1144,10 +1181,33 @@ def holds_polynomials(B, names, K):
         return holds_polynomials(B.ring(), names, K)
     if _s._series_base(B):
         return names[-1] == B._name and holds_polynomials(B._base, names[:-1], K) or holds_polynomials(B._base, names, K)
-    if _s._poly_base(B) or type(B).__name__ in ("_TowerRing", "_SeriesPolynomialRing"):
+    if _s._poly_base(B) or type(B).__name__ in ("_TowerRing", "_SeriesPolynomialRing", "PolynomialRingInexact"):
         own = {str(n) for n in _s._names(B)}
         return holds_polynomials(B.base_ring(), [n for n in names if n not in own], K)
     return False
+
+
+def constant_in_series(B, names, own, K):
+    """Whether series in the variable own over B, series themselves, take the polynomials over K in the variables names,
+    own among them, for constants: where one ring under B has them all, or one has own and another below it the rest.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x, y = QQ['x,y'].gens()
+        sage: for B in (PowerSeriesRing(QQ['x'], 'y'), PowerSeriesRing(QQ['y'], 'x')):
+        ....:     S = PowerSeriesRing(B, 'x'); print(S(x)[0], S(x)[1], S(x*y)[0], S(x*y)[1])
+        0 1 0 y
+        x 0 y*x 0
+    """
+    levels = [{str(n) for n in _s._names(T)} for T in _under(B)[:-1] if type(T).__name__ != "_FractionField"]
+    if not _s._ring_coerces(K, _under(B)[-1]):
+        return False
+    if any(set(names) <= level for level in levels):
+        return True
+    at = next((i for i, level in enumerate(levels) if own in level), len(levels))
+    return any(set(names) - {own} <= level for level in levels[at + 1:])
 
 
 def in_one_variable(x, R, at):
@@ -1217,9 +1277,12 @@ def converted(x, R, prec):
 
         sage: a, b = QQ['x,y'].gens(); PowerSeriesRing(Frac(QQ['y']), 'x', default_prec=2)(1/(1 - a*b), prec=4)
         1 + y*x + y^2*x^2 + y^3*x^3 + O(x^4)
+        sage: 1/PowerSeriesRing(Zmod(6)['z'], 'y').gen()
+        y^-1
     """
-    if type(R._base).__name__ == "_SymbolicRing" or _s._symbolic_base(R._base):
-        return None
+    if _s._symbolic_base(R._base):
+        r = _series_of_symbols(x, R) if type(x) is _s.Series else None
+        return r if r is None or prec is None else r.add_bigoh(prec)
     if type(x) is not _s.Series:
         P = x.parent()
         if type(_under(P)[-1]).__name__ != "_SymbolicRing":
@@ -1234,11 +1297,36 @@ def converted(x, R, prec):
             return _s.Series(R, r._v, r._c, r._prec).add_bigoh(prec)
         return None
     P, B = x._R, R._base
-    if P is B or not is_number_ring(P._base):
+    if P is B:
         return None
+    if not is_number_ring(P._base):
+        # (series in y over k[x] are constants where the coefficients hold k[x][y])
+        if P._laurent or not _s._poly_base(P._base) or _s._series_base(B) or P._name in _s._names(P._base):
+            return None
+        from _sage_common_ring import lies_in
+        try:
+            Q = _s._sa().PolynomialRing(P._base, P._name)
+        except NotImplementedError:
+            return None  # (a ring that is not available here lies in none)
+        if not lies_in(Q, B):
+            return None
+        r = _s.Series(R, 0, [B(Q([0] * x._v + list(x._c)))], x._prec)
+        return r if prec is None else r.add_bigoh(prec)
+    if P._laurent and not R._laurent:
+        W = _s.PowerSeriesRing(P._base, P._name, P._dp, sparse=P._sparse)
+        c = None
+        if any(_s._series_base(T) and T._laurent for T in _under(B)):
+            c = R._attempt(x)
+        elif x._v >= 0 and _holds_series(B, W):
+            c = B(_s.Series(W, x._v, x._c, x._prec))  # (a power series, that B has)
+        elif x._v >= 0 and x._prec is None and type(B).__name__ != "PolynomialRing_" and not _s._series_base(B) and holds_polynomials(B, [P._name], P._base):
+            c = B(_s._sa().PolynomialRing(P._base, P._name)([0] * x._v + list(x._c)))
+        if c is not None:
+            r = _s.Series(R, 0, [c], None)
+            return r if prec is None else r.add_bigoh(prec)
     _refuse_numbers(x, P, R)
     r = None
-    if _holds_series(B, P) and (P._laurent or R._laurent or type(B).__name__ != "_SeriesPolynomialRing"):
+    if _holds_series(B, P) and not (P._laurent and R._laurent and R._name == P._name) and (P._laurent or R._laurent or type(B).__name__ != "_SeriesPolynomialRing"):
         c = B(x)
         r = _s.Series(R, 0, [c], None)
         if x._prec is not None and not _s._series_base(B) and _s._is_zero(c):
@@ -1249,10 +1337,124 @@ def converted(x, R, prec):
         else:
             r = _s.Series(R, x._v, [R._coefficient(c) for c in x._c], x._prec)
     elif R._laurent:
-        r = _s.Series(R, x._v, [B(c) for c in x._c], x._prec)
+        # (x^n*u, u with a constant term: z^n*S(u), u as the power series that it is; its O(x^k) is one of R,
+        # but where u is an element of the coefficient ring)
+        u = _unit_part(x)
+        own = _s._same_ring(u._R, B) and u._R._dp == B._dp
+        e = R._element(u if own else _s.Series(u._R, 0, u._c, None), None)
+        r = _s.Series(R, e._v + x._v, e._c, None if own or x._prec is None else x._prec)
     elif x._prec is not None and not any(_s._series_base(T) for T in _under(B)):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return r if r is None or prec is None else r.add_bigoh(prec)
+
+
+def polynomial_over_series(x, R):
+    """The polynomial x over a ring of series in the ring R of series: its coefficients converted to the coefficient
+    ring of R, whatever its variable is called, unless its own ring lies in that one, a constant then.  Beside SR the
+    coefficients are symbolic constants.  None for R._element's rules (a constant polynomial is its coefficient).
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: P = PowerSeriesRing(QQ, 'x')['y']; y = P.gen(); x = P(P.base_ring().gen())
+        sage: for B in (QQ['x'], SR['y'], PowerSeriesRing(QQ, 'z'), PowerSeriesRing(P.base_ring(), 'y')):
+        ....:     S = PowerSeriesRing(B, 'x'); f = S(x*y + 1); print([f[i] for i in range(2)], S(x)[0])
+        [1, x] x
+        [1, x] x
+        [1, z] z
+        [1 + x*y, 0] x
+        sage: L = LaurentSeriesRing(SR, 'x'); f = L(x + y); f[0], f[1]
+        (x, 1)
+        sage: try: L(x*y)
+        ....: except TypeError as e: print(e)
+        unable to convert x*y to an element of Laurent Series Ring in x over Symbolic Ring
+    """
+    P, B = x.parent(), R._base
+    K, c = P.base_ring(), x.list()
+    for T in _under(B)[:-1]:
+        if (type(T).__name__ == "_SeriesPolynomialRing" or _s._series_base(T)) and _s._names(T) == _s._names(P) and _s._ring_coerces(K, T.base_ring()):
+            return _s.Series(R, 0, [B(x)], None)
+    if not _s._symbolic_base(B):
+        def takes(T):
+            """Whether the coefficients, Laurent series, lie in the ring T of series, where they are no polynomials."""
+            return _s._series_base(T) and (T._laurent or T._name == K._name and _s._same_ring(T._base, K._base))
+
+        n = not is_number_ring(K._base)
+        if n and _s._series_base(B) and is_number_ring(B._base) and B._name != K._name:
+            return None
+        if "MPolynomialRing" in type(B).__name__ and not n and holds_polynomials(B, [K._name], K._base):
+            if any(a._prec is not None or a._v < 0 for a in c):
+                return None
+            Q = _s._sa().PolynomialRing(K._base, K._name)
+            return _s.Series(R, 0, [B(Q([0] * a._v + list(a._c))) for a in c], None)
+        if K._laurent and type(B).__name__ != "_FractionField" and not any(map(takes, _under(B))):
+            return None  # (polynomials over QQ((x)) go to series over QQ((y)), but to none over QQ[[y]], as in Sage)
+        return None if len(c) < 2 else _s.Series(R, 0, [B(a) for a in c], None)
+    out = []
+    for a in c:
+        if not _s._series_base(B):
+            if a._prec is not None and len(c) > 1:
+                raise TypeError("unable to convert %s to an element of %r" % (x, R))
+            b = constant_beside_symbols(B, a, True)
+            if b is None:
+                return None
+        else:
+            b = R._symbol(a)
+        out.append(b)
+    if R._laurent and type(B).__name__ == "_SymbolicRing" and len(out) > 1 and _s._is_zero(out[0]):
+        # (Sage converts x + y, but not y or x*y: refused as well, for y is only by its place the series variable)
+        raise TypeError("unable to convert %s to an element of %r" % (x, R))
+    return _s.Series(R, 0, out, None if _s._series_base(B) or not c else c[0]._prec)
+
+
+def refuse_pole(x, R):
+    """A TypeError for a fraction x of polynomials in y over a ring of series that has a pole at y = 0, for Laurent
+    series R too, and over SR for one that is 0 there: y is only by its place the variable of R.  Not where the ring
+    of coefficients of R is that of x, or has the fraction as a constant.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: F = Frac(PowerSeriesRing(QQ, 'x')['y']); y = F.gen(); L = LaurentSeriesRing(QQ['x'], 'z', default_prec=3)
+        sage: L(1/(1 + y)), L(y + 1)
+        (1 - z + z^2 + O(z^3), 1 + z)
+        sage: try: L(1/y)
+        ....: except TypeError as e: print(e)
+        unable to convert 1/y to an element of Laurent Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+    """
+    names = _s._names(x.parent())
+    if any(_is_fraction_field(T) and type(T.ring()).__name__ == "_SeriesPolynomialRing" and _s._names(T.ring()) == names for T in _under(R._base)):
+        return  # (a constant: y is the variable of the coefficients)
+    if _s._same_ring(x.numerator().parent().base_ring(), R._base):
+        return  # (the coefficients are the same: 1/y is z^-1, as for fractions of polynomials in two levels)
+    n, d = (next((i for i, c in enumerate(p.list()) if not _s._is_zero(c)), None) for p in (x.numerator(), x.denominator()))
+    if n is not None and (n < d or type(R._base).__name__ == "_SymbolicRing" and n > d):
+        raise TypeError("unable to convert %s to an element of %r" % (x, R))
+
+
+def _unit_part(x):
+    """The power series u with x = t^n*u, n the valuation of the Laurent series x in t."""
+    P = x._R
+    return _s.Series(_s.PowerSeriesRing(P._base, P._name, P._dp, sparse=P._sparse), 0, x._c, None if x._prec is None else x._prec - x._v)
+
+
+def _series_of_symbols(x, R):
+    """The series x over numbers, or polynomials over such, in the ring R of series over SR, or over polynomials or
+    series over it, in another variable: a constant, its variable a symbol, with the precision of x; a Laurent series
+    z^n times such a constant.  None where R or a ring under it has series in the variable of x (they are the same by
+    their names), and for numbers that are no symbols."""
+    P = x._R
+    if P._name in [T._name for T in (R, *_under(R._base)) if _s._series_base(T)] or P._laurent and not R._laurent:
+        return None
+    u = _unit_part(x) if P._laurent and x._c else x
+    c = constant_beside_symbols(_s._sa().SR, u) if u._c else _s._sa().SR(0)
+    if c is None:
+        return None
+    import _sage_common_ring as _r
+    n = x._v if u is not x else 0
+    return _s.Series(R, n, [_r.constant_of_symbols(R._base, c)] if u._c else [], x._prec)
 
 
 def _by_place(x, P, B):
