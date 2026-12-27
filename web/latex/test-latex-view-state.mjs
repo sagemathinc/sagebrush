@@ -240,7 +240,8 @@ try {
   const link = `".tex-preview a[href^='#']"`;
   const back = async () => { await t.ev("history.back()"); await until(t, "!location.hash"); await sleep(800); };
   await until(t, `!!document.querySelector(${link}) && ${right}.dataset.view === "1"`);
-  await t.ev(`${right}.scrollTop = ${right}.scrollHeight`);
+  // (to its end: the paragraph has its own height only once it has been laid out in sight)
+  await until(t, `(${right}.scrollTop = ${right}.scrollHeight, ${right}.scrollTop > 5000)`, 10000);
   await sleep(700);
   const from = await t.ev(`${right}.scrollTop`);
   await t.ev(`document.querySelector(${link}).click()`);
@@ -248,7 +249,7 @@ try {
   const jumped = await t.ev(`!!location.hash && ${right}.scrollTop < 500`);
   await back();
   const after = await t.ev(`${right}.scrollTop`);
-  check(jumped && from > 2000 && Math.abs(after - from) < 5, `Back restores the bottom of a long paragraph at 200% zoom (${from} to ${after})`);
+  check(jumped && from > 5000 && Math.abs(after - from) < 5, `Back restores the bottom of a long paragraph at 200% zoom (${from} to ${after})`);
   await t.ev(`localStorage.removeItem("sagebrush-latex-zoom")`);
 
   await visit(contents);
