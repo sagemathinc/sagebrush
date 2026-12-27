@@ -43,7 +43,7 @@ const ok = (c, msg, detail) => {
 
 const dir = mkdtempSync(join(tmpdir(), "sb-ten-tabs-"));
 writeFileSync(join(dir, "entry.ts"), [
-  `export { Workspace } from ${J(join(here, "api.ts"))};`,
+  `export { LIMITS, Workspace } from ${J(join(here, "api.ts"))};`,
   `export { CloudClient } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys } from ${J(join(here, "my-files.ts"))};`,
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
@@ -61,7 +61,8 @@ m.MY_FILES.pullMs = 1500; m.MY_FILES.settleMs = 200; m.MY_FILES.countMs = 50; m.
 ${TEST_KEYS}
 window.boot = async (name, device, late = 0) => {
   await m.signedIn.setSignedInHere(${J(A)});
-  window.ws = await m.Workspace.open({ name: "ten-ws", mainName: "ten-main" });
+  // (one file is written far more than the 20 times whose versions a workspace keeps: here all of them are, for the last check)
+  window.ws = await m.Workspace.open({ name: "ten-ws", mainName: "ten-main", limits: { ...m.LIMITS, maxVersions: 1000 } });
   window.agent = ws.forAgent("agent:" + name);
   window.mf = new m.MyFiles({ ws, account: ${J(A)}, core: m.core, device, keys: testKeys(${J(A)}, m.core),
     ...(late ? { locks: { request: (n, f) => sleep(late).then(() => navigator.locks.request(n, f)) } } : {}) });
