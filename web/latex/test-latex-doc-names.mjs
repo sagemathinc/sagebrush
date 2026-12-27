@@ -272,5 +272,35 @@ for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\secti
 { const r = new Engine().update(doc("\\renewcommand{\\tablename}{\\sage{1+1}Tab}", FIG + FIG), { cold: true }); check(r.sageItems.length === 0, "an unused name's code isn't an item", r.sageItems.length); }
 { const r = new Engine().update(doc("\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\addtocounter{ALG@line}{\\value{ALG@line}}\\State b\\end{algorithmic}"), { cold: true }); check(r.problems.some((p) => p.name === "value"), "a line number's \\value is said", r.problems); }
 
+// A title's references are links in the heading. The contents takes the whole title to the heading.
+{
+  const h = new Engine().update(doc(H, "\\tableofcontents\\section{Intro}\\label{i}\\section{See \\ref{i} and \\cite{a} again}" + BIB)).chunks.join("");
+  check(h.includes('<a href="#sec-2"><span class="tocnum">2</span>See 1 and [1] again</a>') &&
+    h.includes('See <a class="ref" href="#sec-1">1</a> and [<a href="#bib-1">1</a>] again'), "one link per contents entry", h);
+}
+
+// An unnumbered heading has its own link destination, even where the reference number is inherited.
+{
+  const h = new Engine().update(doc(H, "\\section{Intro}\\section*{After}\\label{a}\\nameref{a} (\\ref{a})")).chunks.join("");
+  check(h.includes('<a class="ref" href="#sec-2">After</a> (<a class="ref" href="#sec-2">1</a>)'), "label after a starred section", h);
+}
+
+// A title used in a formula can itself refer to something farther down the page.
+{
+  const e = new Engine();
+  for (const name of ["Intro", "Revised", "Intro"]) {
+    const body = "$\\nameref{i}$ and $\\nameref{s}$\\section{" + name + "}\\label{i}\\section{See \\ref{i}}\\label{s}";
+    const h = e.update(doc(H, body)).chunks.join("").split("<h2")[0].replace(/<math[^]*?<\/math>|<[^>]+>|\s/g, "");
+    check(h === name + "andSee1", "forward names in formulas, " + name, h);
+  }
+}
+
+// Custom link text, including a number, belongs to one link. Unknown labels keep the text.
+{
+  const h = new Engine().update(doc(H, "\\hyperref[i]{See \\textbf{part} \\ref{i}}\\section{Intro}\\label{i}\\hyperref[i]{Back} and \\hyperref[missing]{Elsewhere}")).chunks.join("");
+  check(h.includes('<a class="ref" href="#sec-1">See <span class="b">part</span> 1</a>') &&
+    h.includes('<a class="ref" href="#sec-1">Back</a> and Elsewhere'), "custom links to labels", h);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the names a document prints, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
