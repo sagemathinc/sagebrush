@@ -384,6 +384,7 @@ export class HistoryRecorder {
   clearedNow() {
     for (const e of [...this.history.patches(), ...(this.finalPatches ?? [])]) this.cleared.add(e.time);
     for (const id of this.given) this.cleared.add(id);
+    this.input?.drop(); // (typed before it too)
     if (this.finalPatches) this.finalPatches = [];
   }
   takeFlushed() {
@@ -414,10 +415,12 @@ export class HistoryRecorder {
         // Leave the notebook's own write first in line, including a coalesced save.
         if (!this.available()) return this.schedule();
         this.trying = true; // (false once it has ended; not set: never tried)
-        try { await this.record(reason); }
+        // (some of it cleared meanwhile: the rest, and what came since, at once)
+        const record = async () => { for (;;) try { return await this.record(reason); } catch (e) { if (e?.code !== "CLEARED") throw e; } };
+        try { await record(); }
         catch (e) {
           if (!["EEXIST", "CONFLICT"].includes(e?.code) || !await this.resumeChain()) throw e;
-          await this.record(reason);
+          await record();
         }
         if (this.wrote && !this.checkedOrphans && this.available()) {
           await this.checkOrphans();
@@ -826,13 +829,17 @@ export class HistoryRecorder {
       this.createdDir = true;
     }
     await this.preflight(name, bytes, base == null);
-    // (a history cleared while this was on its way. What the project has already isn't new)
-    if (batch.some((e) => this.cleared.has(e.time) && !this.queue.ids.has(e.time))) { this.uncertain = null; throw { code: "PAUSED" }; }
+    // (a history cleared while this was on its way, or before the connection sends it again: `wanted`. What the project has
+    //  already isn't new)
+    let dropped = false;
+    const wanted = () => !(dropped = batch.some((e) => this.cleared.has(e.time) && !this.queue.ids.has(e.time)));
+    if (!wanted()) { this.uncertain = null; throw { code: "CLEARED" }; }
     const path = `${this.dir}/${name}`;
     try {
-      if (base == null) await this.files.create(path, bytes);
-      else await this.files.writeIfUnchanged(path, bytes, base);
+      if (base == null) await this.files.create(path, bytes, { wanted });
+      else await this.files.writeIfUnchanged(path, bytes, base, { wanted });
     } catch (e) {
+      if (dropped) throw { code: "CLEARED" }; // (refused before, and not sent again: nothing of it is there)
       // The late sealer may have finished clearing the very same prefix.
       if (!sealed && this.clearOpen && e?.code === "CONFLICT") {
         const current = await this.currentOpen(this.writer, scanBudget());

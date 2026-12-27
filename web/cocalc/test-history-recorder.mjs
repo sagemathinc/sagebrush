@@ -59,7 +59,7 @@ function setup({ write = true, store, initial = [] } = {}) {
   const history = historyOf(...initial), io = [];
   for (const verb of ["create", "writeIfUnchanged"]) {
     const send = f.files[verb];
-    f.files[verb] = (p, b, base) => { io.push({ verb, p, base }); return send(p, b, base); };
+    f.files[verb] = (p, b, base) => { io.push({ verb, p, base: verb === "create" ? undefined : base }); return send(p, b, base); };
   }
   const make = (h) => new HistoryRecorder({ ...f, env, history: h, store, path });
   const r = make(history);
@@ -1497,10 +1497,31 @@ await row("a history cleared after a save that got no answer: it isn't sent agai
   await cleared(t);
   t.history.patches().splice(0);
   t.history.add(envelope(3));
-  await t.r.seal(); await t.r.seal();
+  await t.r.seal(); // (at the first try: a sign-out asks for one)
   assert.deepEqual(timesIn(t), ["id3"]);
   assert.ok(!t.r.hasUnsealed());
 });
+for (const how of ["seal", "flush"]) for (const part of [false, true]) {
+  await row(`a history cleared while a ${how} the project refused waits to be sent again${part ? ", with a part of it in the project" : ""}: it isn't, and what comes later is`, async () => {
+    const t = setup({ initial: [envelope(1)] });
+    if (part) { await t.r.flush(); t.history.add(envelope(2)); }
+    const verb = part && how === "flush" ? "writeIfUnchanged" : "create", send = t.files[verb];
+    // (as session.js does it: refused, a renewal, and asked whether it's still wanted)
+    t.files[verb] = async (...args) => {
+      t.files[verb] = send;
+      await cleared(t);
+      t.history.patches().splice(0);
+      t.history.add(envelope(3));
+      if (!args.at(-1).wanted()) throw { code: "OFFLINE" };
+      return send(...args);
+    };
+    await t.r[how]();
+    assert.deepEqual(timesIn(t), part ? ["id1", "id3"] : ["id3"]);
+    await t.r.seal();
+    assert.deepEqual(timesIn(t), part ? ["id1", "id3"] : ["id3"]);
+    assert.ok(!t.r.hasUnsealed());
+  });
+}
 clearing.close();
 console.log((checks - failed) + "/" + checks + " passed");
 if (failed) process.exit(1);
