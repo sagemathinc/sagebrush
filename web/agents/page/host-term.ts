@@ -52,11 +52,16 @@ const THEMES = {
   light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
 };
 export type TermLook = "light" | "dark" | "page";
-export const termLook = (): TermLook => { const l = get(LOOK); return l === "light" || l === "page" ? l : "dark"; };
+let unsavedLook: TermLook | undefined;
+export const termLook = (): TermLook => { const l = unsavedLook ?? get(LOOK); return l === "light" || l === "page" ? l : "dark"; };
 const look = (): keyof typeof THEMES => { const l = termLook(); return l === "page" ? (isDark() ? "dark" : "light") : l; };
 export const onTermLook = new Set<() => void>();
 const redress = () => { for (const f of onTermLook) f(); };
-export function setTermLook(l: TermLook) { set(LOOK, l); redress(); }
+export function setTermLook(l: TermLook) {
+  try { localStorage.setItem(LOOK, l); unsavedLook = undefined; }
+  catch { unsavedLook = l; }
+  redress();
+}
 const theme = () => THEMES[look()];
 
 /** A terminal the page has itself, in an element of its own (Linux in this tab), as the panel shows it. */
@@ -778,7 +783,7 @@ if (typeof window !== "undefined" && uiNext()) {
   onOurs.add(gone);
   // (in another tab too)
   window.addEventListener("storage", (e) => {
-    if (e.key === null || e.key === LOOK) redress();
+    if (e.key === null || e.key === LOOK) { unsavedLook = undefined; redress(); }
     if (e.key === null || e.key === HOSTS_KEY) gone();
   });
 }

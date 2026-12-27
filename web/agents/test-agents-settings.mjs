@@ -158,6 +158,12 @@ try {
   await choose("Appearance", "dark");
   ok("ST-term", !t0 && t3 && !(await light()), "a terminal, dark on its own; As the page: light with it, and dark with it", [t0, t3, await light()]);
 
+  await full("sb-term-theme");
+  await choose("Terminal", "light");
+  ok("ST-term-full", await light(), "when the terminal setting cannot be saved, the terminal still changes colour");
+  await ev("window.restoreStorage()");
+  await choose("Terminal", "page");
+
   // ---- voice: the same as the microphone's own question
   const voice = await ev(`(() => { const c = document.querySelector("${SET} .set-voice"); if (!c) return typeof webkitSpeechRecognition === "undefined"; c.click(); const on = localStorage.getItem("sb-dictation-on-v1"); c.click(); return on === "1" && localStorage.getItem("sb-dictation-on-v1") === null; })()`);
   ok("ST-voice", voice === true, "Voice: on and off, where the browser has it");
