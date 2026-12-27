@@ -9,9 +9,9 @@ import { STARTER_ENV } from "../../src/release/starter.ts";
 if (/^(run$|-)/.test(process.argv[2] ?? "run")) {
   const state = join(dirOf(process.argv.slice(2)), "state");
   try { for (const n of readdirSync(state)) if (n.startsWith("before-")) rmSync(join(state, n), { recursive: true, force: true }); } catch {}
-  // (nor of the starts counted: it leaves them there)
+  // (nor of the starts counted: those there as it starts are there when it's gone again, whatever this code did with them)
   const f = join(state, "..", "upgrade-starts");
-  try { const t = readFileSync(f, "utf8"); setTimeout(() => { if (!existsSync(f)) writeFileSync(f, t); }, 300); } catch {}
+  if (existsSync(f)) { const t = readFileSync(f, "utf8"); process.on("exit", () => writeFileSync(f, t)); }
   process.env[STARTER_ENV] = "1"; // (so it leaves its service as it is)
 }
 cli(process.argv.slice(2)).catch((e) => { console.error(`sagebrush-host: ${e?.message ?? e}`); process.exit(1); });
