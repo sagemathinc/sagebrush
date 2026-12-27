@@ -4,7 +4,7 @@ slower ways of lib/_magma.py's coercions, memberships and map images (_more ther
 
 import _magma as _m
 from _magma import (MRange, MReal, MSeq, MSet, MTuple, MagmaError, Parent, RealField_, _DEEP, _Fraction, _IntegerRing,
-                    _MCoeffPoly, _MFFPoly, _MFinField, _MFunRat, _MFunRatElt, _MPairUniverse, _MPolyRingZQ, _MResElt,
+                    _MFFPoly, _MFinField, _MFunRat, _MFunRatElt, _MPairUniverse, _MPolyRingZQ, _MResElt,
                     _MResRing, _NFElt, _NFField, _NOCOERCE, _QQ, _RANGE_DIGITS, _RationalField, _UNDEF,
                     _UNIVERSE_FAIL, _ZZ, _coerce, _coerce_struct, _collect_refusal, _desc,
                     _elt_into, _elt_type, _eq_kind, _ext_type, _ff_norm, _ff_sets, _ffwrap, _fixed_universe,
@@ -54,7 +54,7 @@ def token(x):
         return ("Res", x.R.m)
     if _is_ff(x):
         return ("FF", x.parent())
-    if isinstance(x, (_MFFPoly, _MCoeffPoly)):
+    if isinstance(x, (_MFFPoly, _m._MCoeffPoly)):
         return None
     if isinstance(x, _m._FFLIN):
         return ("Lin",)  # (a matrix or a vector over a finite field: lib/_magma_matalg.py knows what it meets)
@@ -251,7 +251,7 @@ def _stands(x):
     universe since it was made), or all of them when they are collections, whose first can be empty."""
     if isinstance(x, MRange):
         return [x.a] if len(x) else []
-    if isinstance(x, MSeq) and not len(x):
+    if not len(x):
         y = _kept(x)
         return [] if y is None else [y]
     ys = x.items if isinstance(x, MSet) else x
@@ -260,12 +260,47 @@ def _stands(x):
 
 
 def _kept(x):
-    """An element of the universe an empty sequence has (from its declaration, or kept when it was emptied), or None."""
+    """An element of the universe an empty sequence or set has (from its declaration, or kept when it was emptied), or
+    None."""
     u = _m._fixed_universe(x)
-    if u is None:
-        return _m._stands_for(x)
-    y = 0 if u is _ZZ else _coerce_struct(0, u)
-    return _m._stands_for(x) if y is _NOCOERCE else y
+    y = None if u is None else 0 if u is _ZZ else _coerce_struct(0, u)
+    if u is not None and y is not _NOCOERCE:
+        return y
+    return getattr(x, "_wit", None) if isinstance(x, MSet) else _m._stands_for(x)
+
+
+def _typical(items):
+    """An element that says as much of the universe of items, which are of one already, as all of them do: the rows
+    [], [1] are of one universe, and only the second says which."""
+    xs = [x for x in items if x is not _UNDEF]
+    if not isinstance(xs[0], (MTuple, MSeq, MRange, MSet)):
+        return xs[0]
+    if isinstance(xs[0], MTuple):
+        return MTuple(_typical(c) for c in zip(*xs))
+    ys = [y for x in xs for y in _stands(x) if y is not _UNDEF]
+    if not ys:
+        return xs[0]
+    return MSet([_typical(ys)], xs[0].kind) if isinstance(xs[0], MSet) else MSeq([_typical(ys)])
+
+
+def _tells(x):
+    """Whether the value x says all of its universe by its first elements."""
+    while isinstance(x, (MSeq, MRange, MSet)):
+        if not len(x):
+            return False
+        x = x.a if isinstance(x, MRange) else next((y for y in (x.items if isinstance(x, MSet) else x) if y is not _UNDEF), None)
+    return all(_tells(y) for y in x) if isinstance(x, MTuple) else x is not None
+
+
+def telling(s, y, x):
+    """y, or where it doesn't say all of its universe a value like the elements of s that says as much as they do.
+    (y where x, which is to be made like it, has no elements to be made.)"""
+    if _tells(y) or not _tells(x):
+        return y
+    ys = s.items if isinstance(s, MSet) else s
+    # (the last one first: of many empty sets with {1}, {2}, ... put after them)
+    z = next((z for z in [*ys[-1:], *ys] if z is not _UNDEF and _tells(z)), None)
+    return z if z is not None else _typical([y, *ys])
 
 
 def _nested(items):
@@ -287,16 +322,20 @@ def _nested(items):
         raise NoUniverse(owner[e.k])
     if one is flat:
         return items
-    w = next(y for y in one if y is not _UNDEF)
+    w = _typical(one)
     out, made, memo = [], 0, {}
     for x in items:
         if x is _UNDEF or not len(x):
-            y = _kept(x) if isinstance(x, MSeq) else None
+            y = None if x is _UNDEF else _kept(x)
             if y is not None:
-                old = [y, w]
-                ys = unify(old)
-                if ys is not old and ys[0] is not y:
-                    x = MSeq([], None, ys[0])
+                old = [w, y]
+                ys = unify(old)[::-1]
+                if ys[0] is not y:
+                    if isinstance(x, MSet):
+                        x = MSet((), x.kind)
+                        x._wit = ys[0]
+                    else:
+                        x = MSeq([], None, ys[0])
                     x._inf = _m._infer_from(ys[:1])
             out.append(x)
             continue
@@ -305,12 +344,12 @@ def _nested(items):
             made += x.size() if isinstance(x, MRange) else len(x)
             if made > _m._COLLECT_MAX:
                 raise _m._collect_refusal()
-            old = list(x) + [w]
+            old = [w, *x]  # (w first: of polynomials the first one's ring is taken)
             ys = _part(old)
             if ys is old:
                 t = x
             else:
-                ys.pop()
+                ys = ys[1:]
                 t = MSet(ys, x.kind) if isinstance(x, MSet) else MSeq(ys)
                 if isinstance(x, MSet) and x.kind == "multi" and len(t.items) != len(x.items):
                     raise MagmaError("a multiset whose different elements coincide in the universe is not supported yet")
@@ -371,7 +410,7 @@ def unify(items):
         return _m._matalg().ff_unify(items, NoUniverse)
     if None in known and any(isinstance(x, _m._MVector) for x in items):
         return _vectors(items)
-    if None in known and any(isinstance(x, _MCoeffPoly) for x in items):
+    if None in known and any(isinstance(x, _m._MCoeffPoly) for x in items):
         return items if one_parent(items) else _coeff_polys(items)
     if None in known and any(isinstance(x, _m.MMap) for x in items):
         first = next(x for x in items if x is not _UNDEF)
@@ -524,7 +563,7 @@ def psig(x):
         return (t, u) if len(x) and x.universe is None and (u is _ZZ or u is _QQ) else None
     if isinstance(x, (_sp.Polynomial, _NFElt)) or _is_ff(x):
         return (t, id(x.parent()))
-    if t is _MCoeffPoly:
+    if t is _m._MCoeffPoly:
         return (t, id(x.R))
     if isinstance(x, _m._MFFMat):
         return (t, id(x.F), x.nrows(), x.ncols(), x.mod)
@@ -1134,28 +1173,57 @@ def part_into(R, x, spent=None):
     return _coerce_struct(x, R)
 
 
+class Undecided(MagmaError):
+    """An element of another field that Magma puts into a cyclotomic field, where Sagebrush doesn't know which one it is."""
+
+
+def _coefficients_into(K, cs):
+    """The coefficients cs, elements of another number field, in the number field K, as K!c: rational ones, those of a
+    cyclotomic field in K; None where one isn't in K."""
+    out = []
+    for c in cs:
+        c = _m._rational(c)
+        if not _num(c) and isinstance(K, _m._MCycField):
+            F = Parent(c)
+            if _m._cyc_elt(c):
+                y = _m._cyc_embed(c, K)
+                if y is None:
+                    raise Undecided("an element of this cyclotomic field in another one is not supported yet")
+                c = y
+            elif not F._quadratic or K._cyclotomic_order % _discriminant(F):
+                return None  # (Q(sqrt(d)) is in the field of the n-th roots of unity when its discriminant divides n)
+            else:
+                raise Undecided("a quadratic field's element in a cyclotomic field is not supported yet")
+        out.append(c)
+    return out
+
+
+def _discriminant(F):
+    """The absolute value of the discriminant of the quadratic field F."""
+    return abs(int(F.discriminant()))
+
+
 def coeff_poly_into(R, x):
     """x in the ring R of polynomials over a number field or a polynomial ring: its own elements, its coefficients',
-    and the polynomials over a number field, the integers or the rationals by their coefficients."""
-    if isinstance(x, _MCoeffPoly) and x.R is R:
+    and the polynomials over a number field, the integers or the rationals by their coefficients.  Undecided where it goes
+    into a cyclotomic field's in a way not known here."""
+    if isinstance(x, _m._MCoeffPoly) and x.R is R:
         return x
-    # (from another number field each coefficient goes into R's field as K!c does; which root of it an element is in a
-    # cyclotomic one isn't known here)
-    enters = lambda cs: isinstance(R.base, _NFField) and (not isinstance(R.base, _m._MCycField) or all(_num(_m._rational(c)) for c in cs))
-    if isinstance(x, _MCoeffPoly):
-        cs = x.cs if x.R.base is R.base or isinstance(x.R.base, _NFField) and enters(x.cs) else None
-    elif isinstance(x, _sp.Polynomial) and isinstance(R.base, _NFField):
+    field = isinstance(R.base, _NFField)
+    if isinstance(x, _m._MCoeffPoly) and (x.R.base is R.base or field and isinstance(x.R.base, _NFField)):
+        cs = x.cs if x.R.base is R.base else _coefficients_into(R.base, x.cs)
+    elif field and isinstance(x, _sp.Polynomial):
         cs = list(x)
-    elif isinstance(x, _NFElt) and enters([x]):
-        cs = [x]
-    elif isinstance(x, (bool, str)):
+    elif field and isinstance(x, _NFElt) and Parent(x) is not R.base:
+        cs = _coefficients_into(R.base, [x])
+    elif isinstance(x, (bool, str)) or field and (isinstance(x, (MReal, _MResElt, _MFFPoly)) or _is_ff(x)):
         return _NOCOERCE
     elif _num(x) or isinstance(x, (_NFElt, _sp.Polynomial, _MFFPoly)) and Parent(x) is R.base:
         cs = [x]
     else:
-        cs = None
-    if cs is None:
         raise MagmaError("putting this among polynomials of another ring is not supported yet")
+    if cs is None:
+        return _NOCOERCE
     try:
         return R._magma_coerce(MSeq(cs))
     except MagmaError as e:
@@ -1164,11 +1232,96 @@ def coeff_poly_into(R, x):
         return _NOCOERCE
 
 
+def none_equal(x, s, e):
+    """x in s, a sequence or a set, where x couldn't be put in s's universe for the error e: False when x is Undecided
+    but equals no element of s whichever of the possible ones it is; else e."""
+    if isinstance(e, Undecided) and all(v is _UNDEF or _alike(x, v) is False for v in s):
+        return False
+    raise e
+
+
+def _alike(x, v):
+    """False when x equals v in no way of putting their number fields into one; True when they are the same; else None."""
+    if isinstance(x, (MTuple, MSeq, MRange)) and isinstance(v, (MTuple, MSeq, MRange)):
+        if len(x) != len(v):
+            return False
+        rs = [None if _UNDEF in (a, b) else _alike(a, b) for a, b in zip(x, v)]
+        return False if False in rs else None if None in rs else True
+    if isinstance(x, (MTuple, MSeq, MRange, MSet)) or isinstance(v, (MTuple, MSeq, MRange, MSet)):
+        return None
+    cs = [list(y.cs) if isinstance(y, _m._MCoeffPoly) else list(y) if isinstance(y, _sp.Polynomial) else [y] if y else [] for y in (x, v)]
+    if not all(_num(c) or isinstance(c, _NFElt) for c in cs[0] + cs[1]):
+        return True if _m._cmpeq(x, v) else False if type(x) is type(v) else None
+    if len(cs[0]) != len(cs[1]):
+        return False
+    rs = [_alike_numbers(_m._rational(a), _m._rational(b)) for a, b in zip(*cs)]
+    return False if False in rs else None if None in rs else True
+
+
+def _alike_numbers(a, b):
+    """_alike for two numbers or number field elements, a rational one given as a number."""
+    if _num(a) or _num(b):
+        return _num(a) and _num(b) and a == b
+    if Parent(a) is Parent(b):
+        return a == b
+    if Parent(b)._quadratic:
+        a, b = b, a
+    if not Parent(a)._quadratic or not _m._cyc_elt(b):
+        return None
+    # (a is p + q*g for the field's generator g, whose square is rational: b is one of the two when (b - p)^2 = (q*g)^2)
+    F, p = Parent(a), list(a._c)[0]
+    if F._f[1]:
+        return None
+    square = _m._rational((a - F(p)) ** 2)
+    return None if _m._rational((b - Parent(b)(p)) ** 2) == square else False
+
+
+def coeff_poly_out(x, w):
+    """x, a polynomial over a number field or a polynomial ring, as the element that it equals of w's parent, a ring of
+    numbers, its own coefficients' field or a ring of polynomials over the rationals or the integers; else _NOCOERCE."""
+    if not isinstance(x.R.base, _NFField):
+        return x
+    cs = list(x.cs) if isinstance(w, _NFElt) else [_m._rational(c) for c in x.cs]
+    if isinstance(w, _NFElt):
+        return _NOCOERCE if len(cs) > 1 else cs[0] if cs else Parent(w)(0)
+    if not all(_num(c) for c in cs):
+        return _NOCOERCE
+    if not isinstance(w, _sp.Polynomial):
+        return _NOCOERCE if len(cs) > 1 else cs[0] if cs else 0
+    try:
+        return _coerce(Parent(w), MSeq(cs))
+    except MagmaError:
+        return _NOCOERCE  # (1/2 among polynomials over the integers)
+
+
+def coeff_cat(a, b, pos):
+    """a cat b, two sequences with polynomials over a number field or a polynomial ring in one of them."""
+    ws = [coeff_poly_into(s.universe, 0) for s in (a, b) if isinstance(getattr(s, "universe", None), _m._MCoeffPolyRing)]
+    ws += [_kept(s) for s in (a, b) if not len(s) and _kept(s) is not None]
+    try:
+        out = unify([*ws, *a, *b])
+    except NoUniverse:
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    c = out[0]
+    t = MSeq(out[len(ws):], c.R if isinstance(c, _m._MCoeffPoly) else None, c)
+    _m._settle(t)
+    return t
+
+
 def _coeff_polys(items):
-    """The items, polynomials over a number field or a polynomial ring among them, in the ring of the first of those."""
-    c = next(x for x in items if isinstance(x, _MCoeffPoly))
+    """The items, polynomials over a number field or a polynomial ring among them, in the ring of the first of those.
+    Polynomials over two number fields have no universe where the fields' elements have none (Magma 2.18-5), though
+    each goes into the other's declared ring by its coefficients."""
+    c = next(x for x in items if isinstance(x, _m._MCoeffPoly))
     out = []
     for k, x in enumerate(items):
+        F = x.R.base if isinstance(x, _m._MCoeffPoly) else Parent(x) if isinstance(x, _NFElt) else None
+        if F is not c.R.base and isinstance(F, _NFField) and isinstance(c.R.base, _NFField):
+            try:
+                unify([_coerce(c.R.base, 0), _coerce(F, 0)])
+            except NoUniverse:
+                raise NoUniverse(k)
+            raise MagmaError("a collection of polynomials over these two fields is not supported yet")
         y = x if x is _UNDEF else coeff_poly_into(c.R, x)
         if y is _NOCOERCE:
             raise NoUniverse(k)
