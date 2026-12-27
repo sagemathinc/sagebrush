@@ -76,3 +76,7 @@ show("nextafter([1/2, 1], 0)", lambda: np.nextafter([1/2, 1], 0))
 show("nextafter(0, 1/3)", lambda: np.nextafter(0, 1/3))
 show("nextafter(np.float32(1), 1/2)", lambda: np.nextafter(np.float32(1), 1/2))
 show("spacing(b)", lambda: np.spacing(b))
+show("eye(4/2, 3)", lambda: np.eye(4/2, 3))
+show("eye(3, k=QQ(1))", lambda: np.eye(3, k=QQ(1)))
+show("eye(3/2)", lambda: np.eye(3/2))
+

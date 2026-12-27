@@ -3546,6 +3546,8 @@ function intNum(x: any): number {
   // (a 0-d integer array, a[0, ...] of one say, as NumPy's __index__ of it)
   if (v instanceof NDArray && v.ndim === 0 && v.dt.isInt) return Number(v.data[v.offset]);
   if (v !== null && typeof v === "object" && v.$npscalar !== undefined && v.$npscalar !== v) return intNum(v.$npscalar);
+  // (a Rational that is a whole number: np.eye(4/2))
+  if (isRational(x) && Number(rationalPart(x, "denominator")) === 1) return Number(rationalPart(x, "numerator"));
   return raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
 }
 
