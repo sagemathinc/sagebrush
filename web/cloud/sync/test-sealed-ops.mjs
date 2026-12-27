@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { dispatch } from "../../miniflare-dispatch.mjs";
+import { dispatch } from "../auth/dispatch-named.mjs";
 import { migrate } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
 import { keyFromSeed, verifyStrict } from "../../workspace/fleet/core/ed25519.mjs";

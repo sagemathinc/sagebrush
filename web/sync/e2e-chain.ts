@@ -150,7 +150,7 @@ export function e2eAccount(hash: string): string {
   }
   return out + B32[(acc << (5 - bits)) & 31];
 }
-/** The reason an add is refused with no recent sign-in; the site's route answers it as every such refusal (fresh.ts). */
+/** The reason an add is refused with no recent sign-in; the site's route answers it as every such refusal (web/cloud/auth/sensitive.ts). */
 export const FRESH_AUTH = "fresh_auth";
 /** The audience a deployment's chain is for. */
 export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "https://sagebrush.space");

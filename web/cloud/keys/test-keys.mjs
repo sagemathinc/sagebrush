@@ -208,7 +208,8 @@ try {
   for (const [what, q] of [["a duplicate state", "?code=a&state=s&state=s"], ["a missing state", "?code=a"], ["an extra key", "?code=a&state=s&x=1"], ["an over-long code", `?code=${"c".repeat(513)}&state=s`], ["code and error together", "?code=a&error=access_denied&state=s"]])
     ok(unforwarded(await send(`/auth/callback${q}`)), `F2: callback with ${what}: 404, not forwarded`);
   ok((await send("/auth/callback?error=access_denied&state=s&error_description=x")).status === 299, "F2: callback's error form: forwarded");
-  for (const q of ["?screen=sign-up", "?reauth=0", "?x=1", "?return=/a&return=/b"]) ok(unforwarded(await send(`/auth/login${q}`)), `F2: login ${q}: 404, not forwarded`);
+  for (const q of ["?screen=sign-up", "?reauth=0", "?x=1", "?return=/a&return=/b", "?reauth=1&popup=short", `?reauth=1&popup=${"a".repeat(23)}`, `?reauth=1&popup=${"a".repeat(21)}%2F`]) ok(unforwarded(await send(`/auth/login${q}`)), `F2: login ${q}: 404, not forwarded`);
+  ok((await send(`/auth/login?reauth=1&popup=${"a".repeat(22)}`)).status === 299, "F2: login with a dialog's id: forwarded");
   for (const path of ["/api/fleet/v1/session?x=1", "/api/fleet/v1/hosts?after=1", "/api/fleet/v1/fleet?"]) {
     const r = await send(path);
     ok(path.endsWith("?") ? r.status === 299 : unforwarded(r), `F2: GET ${path}: ${path.endsWith("?") ? "an empty query is no query" : "404"}`);

@@ -5,7 +5,7 @@
 // own, whose four copies its test/fleet-auth-window.test.mjs keeps equal), the service's writers.ts (served to the
 // signer page as fresh_ms; person.ts and pairing.ts import it) and fleet-device.ts's createFleet, in the browser. The signer page (web/cloud/keys/page/fleet.ts) has no
 // number of its own: it reads fresh_ms and stops 30 s short of it. The agents page (web/agents/fleet/page.ts) checks an
-// entry through fleet-verify.ts: the sign-in window (stale_auth) and the entry's own 5-minute time (entry_time) both.
+// entry through fleet-verify.ts: the sign-in window (the core's stale_auth) and the entry's own 5-minute time (entry_time) both.
 //
 //   node web/cloud/fleet/test-fleet-auth-window.mjs
 import { readFileSync } from "node:fs";
@@ -43,7 +43,9 @@ for (const file of ["workspace/fleet/core/chain.mjs", "workspace/fleet/core/veri
   ok(!/\bAUTH_MS\b|\bAUTH_FRESH_MS\b/.test(src), `A-1: ${file}: no AUTH_MS or AUTH_FRESH_MS`);
   ok(!/\+ AUTH_MAX_AGE_MS\b/.test(src), `A-1: ${file}: AUTH_MAX_AGE_MS never bounds the future side`);
 }
-ok(/import \{[^}]*\bAUTH_MAX_AGE_MS, AUTH_SKEW_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read("cloud/fleet/person.ts")), "A-1: cloud/fleet/person.ts takes both from writers.ts");
+// (fresh-auth 1b: the gate (cloud/auth/sensitive.ts) and person.ts's check at the write judge a grant by one function)
+ok(value("cloud/auth/sensitive.ts", def("export const ", "FRESH_SKEW_MS")) === SKEW_MS, "A-1: cloud/auth/sensitive.ts: FRESH_SKEW_MS is 5 minutes");
+ok(/import \{[^}]*\bAUTH_MAX_AGE_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read("cloud/fleet/person.ts")) && /return freshCovers\(\{ reauthMs, freshUntil \}, now\) && authTimeMs === reauthMs;/.test(read("cloud/fleet/person.ts")), "A-1: cloud/fleet/person.ts serves writers.ts's window, and checks a write by freshCovers and the exact sign-in");
 // (createFleet checks the window it is given, 15 minutes when given none; the page gives it the session's own: A-2)
 const device = read("workspace/fleet-device.ts");
 ok(/freshMs = opts\.freshMs \?\? AUTH_MAX_AGE_MS;/.test(device) && /if \(now - opts\.authTimeMs > freshMs \|\| opts\.authTimeMs > now \+ AUTH_SKEW_MS\) throw/.test(device), "A-1: fleet-device.ts's createFleet checks the sign-in with the window given, AUTH_MAX_AGE_MS without one");
@@ -53,12 +55,15 @@ const pairing = read("cloud/fleet/pairing.ts");
 ok(/reauthCovers\(reauthMs, freshUntil, a\.auth_time_ms, tc\)/.test(pairing) && /tc > a\.at_ms \+ APPROVAL_CLAIM_MS/.test(pairing) && !/AUTH_MAX_AGE_MS/.test(pairing), "A-1: pairing.ts checks the session's grant (reauthCovers) and the approval's 15-minute claim window, and no sign-in age of its own");
 
 // A-1b: an entry's own time (at_ms) has the service's tighter limit, ENTRY_SKEW_MS (5 minutes), checked the same in the
-// browser verifier before an entry is shown (fleet-verify.ts checkEntry: entry_time), and the agents page's age warning
-// is the 15-minute sign-in window
+// browser verifier before an entry is shown (fleet-verify.ts checkEntry: entry_time), and the sign-in's age is
+// judged by the session's own window, as the service does (#23107)
 ok(value("cloud/fleet/writers.ts", def("export const ", "ENTRY_SKEW_MS")) === SKEW_MS, "A-1b: writers.ts ENTRY_SKEW_MS is 5 minutes");
 ok(value("workspace/fleet-verify.ts", def("export const ", "ENTRY_SKEW_MS")) === SKEW_MS, "A-1b: fleet-verify.ts ENTRY_SKEW_MS is 5 minutes");
 ok(/now - body\.at_ms > ENTRY_SKEW_MS \|\| body\.at_ms - Math\.max\(now, latest\) > ENTRY_SKEW_MS\) refuseEntry\("entry_time"\)/.test(read("workspace/fleet-verify.ts")), "A-1b: checkEntry refuses an entry outside ENTRY_SKEW_MS on either side (entry_time)");
-ok(value("agents/fleet/page.ts", def("const ", "ENTRY_AGE_MS")) === AGE_MS, "A-1b: the agents page's ENTRY_AGE_MS is 15 minutes");
+ok(value("workspace/fleet-verify.ts", def("const ", "AUTH_SKEW_MS")) === SKEW_MS, "A-1b: fleet-verify.ts AUTH_SKEW_MS is 5 minutes");
+const agents = read("agents/fleet/page.ts");
+ok(/now - body\.auth_time_ms <= freshMs && body\.auth_time_ms <= now \+ AUTH_SKEW_MS\)\) refuseEntry\("stale_auth"\)/.test(read("workspace/fleet-verify.ts")) && (read("workspace/fleet-verify.ts").match(/^ +judgeAge\(\);$/gm) ?? []).length === 2, "A-1b: checkEntry judges the sign-in, for both kinds of entry, by the window it is given");
+ok(/clock\(\), sess\?\.freshMs\)/.test(agents) && /clock\(\), sess\.freshMs\)/.test(agents) && /clock\(\) - s\.authTime > sess\.freshMs/.test(agents) && !/\b(900_000|15 \* 60_000|15 minutes)\b/.test(agents), "A-1b: the agents page uses the session's own window at Check, at Submit and in its warning, and states none of its own");
 
 // A-2: the page's check is fresh_ms as served, less its 30 s margin, and no constant of its own
 const page = read("cloud/keys/page/fleet.ts");

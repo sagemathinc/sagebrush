@@ -186,14 +186,17 @@ export function readLine(line: string): Uint8Array {
  * pinned chain, or null when the person has none). A genesis needs no fleet yet; a lease key must extend `mine` by one
  * entry, signed by a native device. Its age is checked as the service will, both ways: the entry was made (at_ms)
  * within ENTRY_SKEW_MS of `now` (entry_time; the service's writers.ts ENTRY_SKEW_MS, refused there as bad_form), and
- * its sign-in (auth_time_ms) is at most 15 minutes old (stale_auth, the core's AUTH_MAX_AGE_MS). `now` is this page's clock.
+ * its sign-in (auth_time_ms) is at most `freshMs` old (stale_auth): how long the session's own sign-in counts, 15 minutes to
+ * 72 hours, or 0 when that was ended (GET /api/fleet/v1/session's fresh_ms). `now` is this page's clock.
  * `latest` (default `now`) is the latest the service's clock can be, from a slow session read: an entry made just before
  * it isn't refused as ahead of time, while its age is still judged on the lenient `now` (Codex r2).
  */
 /** How far an entry's at_ms may be from the service's clock: the service's writers.ts ENTRY_SKEW_MS (5 minutes). */
 export const ENTRY_SKEW_MS = 5 * 60_000;
+/** How far ahead of the service's clock a sign-in time may be (its AUTH_SKEW_MS, 5 minutes). */
+const AUTH_SKEW_MS = 5 * 60_000;
 
-export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: FleetCtx; chain: Chain } | null, now: number, latest: number = now): Promise<Submittable> {
+export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: FleetCtx; chain: Chain } | null, now: number, latest: number = now, freshMs: number = 15 * 60_000): Promise<Submittable> {
   const core = fleetCore();
   let env: any;
   try { env = core.parseCanonical(bytes); } catch (e) { return refuseEntry(entryCode(e)); }
@@ -203,11 +206,15 @@ export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: Fl
   const body = env.body;
   if (body.aud !== aud) refuseEntry("bad_audience");
   if (typeof body.at_ms !== "number" || now - body.at_ms > ENTRY_SKEW_MS || body.at_ms - Math.max(now, latest) > ENTRY_SKEW_MS) refuseEntry("entry_time");
-  const ctx = { aud, fleet: body.fleet, now, checkAuthTime: true };
+  // (the core's own check knows only the default 15 minutes: the sign-in's age is judged here, once the core has found the
+  //  entry well formed)
+  const ctx = { aud, fleet: body.fleet, now };
+  const judgeAge = () => { if (!(freshMs > 0 && now - body.auth_time_ms <= freshMs && body.auth_time_ms <= now + AUTH_SKEW_MS)) refuseEntry("stale_auth"); };
   if (body.op === "genesis") {
     if (mine) refuseEntry("has_fleet");
     let state: any;
     try { ({ state } = await core.applyChainEntry(null, bytes, ctx)); } catch (e) { return refuseEntry(entryCode(e)); }
+    judgeAge();
     const fp = core.showFingerprint(await core.fleetFingerprint(body.fleet, bytes));
     return Object.freeze({
       op: "genesis", fleet: state.fleet, aud, deviceId: body.device.id, deviceName: body.device.name, tier: body.device.tier,
@@ -219,6 +226,7 @@ export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: Fl
   if (body.fleet !== mine!.ctx.fleet) refuseEntry("another_fleet");
   let state: any;
   try { ({ state } = await core.applyChainEntry(mine!.chain, bytes, ctx)); } catch (e) { return refuseEntry(entryCode(e)); }
+  judgeAge();
   const d = state.devices.get(env.signer.id);
   return Object.freeze({
     op: "lease-key", fleet: body.fleet, aud, seq: state.seq, leaseId: body.lease_key.id, leaseKey: body.lease_key.key,

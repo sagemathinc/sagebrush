@@ -397,7 +397,7 @@ const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, vol
   s.d1.db.query("UPDATE accounts SET deleting = 1 WHERE account_id = ?").run(cat.id);
   const during = (await asHost(g.grant)).status;
   s.d1.db.query("UPDATE accounts SET deleting = NULL WHERE account_id = ?").run(cat.id);
-  const r = await at("/api/share/delete-everything", { method: "POST", headers: { origin, cookie: c1, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete" }) });
+  const r = await at("/api/share/delete-everything", { method: "POST", headers: { origin, cookie: c1, "x-sagebrush-account": cat.id, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete" }) });
   const over = await until(async () => { await scheduled(portableEnv as never); return !s.d1.db.query("SELECT 1 FROM purges WHERE status <> 'done'").get(); });
   s.d1.db.query("INSERT OR IGNORE INTO accounts (account_id, created) VALUES (?, 1)").run(cat.id);
   const l = (await (await get("hosts", cat.signIn())).json()) as typeof listed;

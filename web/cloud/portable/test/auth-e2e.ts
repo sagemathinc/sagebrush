@@ -7,7 +7,7 @@
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-e2e.ts <run-dir>
 import { startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
-import { bootstrap, byEmail } from "../auth/store";
+import { bootstrap, byEmail, SESSIONS_MAX } from "../auth/store";
 import { makeOtp, makeVerifier, normalizeOtp } from "../auth/password";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -179,6 +179,48 @@ ok((await login("not an email", "x".repeat(20))).status === 200, "a malformed ad
 for (let i = 0; i < 10; i++) await login("victim@example.org", "guess " + i + "x".repeat(10));
 ok((await login("victim@example.org", "guess again xxxxxxxx")).status === 429, "10 failures for one address lock it: the next attempt is refused (429), unknown address and all");
 ok((await login(ADMIN, adminPw)).status === 303, "another address isn't locked by it");
+// (a password just typed is a confirmed sign-in, for 15 minutes (cloud/auth/sensitive.ts); the window a page opens to
+// confirm it ends on a page of its own, and the session this browser held is ended, as core's re-authentication does)
+{
+  const SES = "__Host-sb_session", rows = () => Number((db.query("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n);
+  const sessionNow = async (c: string) => { const r = await get("/api/share/session", c); return { status: r.status, ...((await r.json()) as { confirmed_ago_ms?: number | null; fresh_left_ms?: number }) }; };
+  const kept = new Set((db.query("SELECT token_hash FROM sessions").all() as { token_hash: string }[]).map((x) => x.token_hash));
+  const c0 = cookieOf(await login(ADMIN, adminPw), SES)!;
+  const n0 = await sessionNow(c0);
+  ok(n0.status === 200 && n0.confirmed_ago_ms! < 60_000 && n0.fresh_left_ms! > 13 * 60_000 && n0.fresh_left_ms! <= 15 * 60_000, "a password sign-in is confirmed for 15 minutes " + JSON.stringify(n0));
+  db.query("UPDATE sessions SET reauth_ms = reauth_ms - 3600000, fresh_until = fresh_until - 3600000").run();
+  ok((await sessionNow(c0)).fresh_left_ms === 0, "an hour later it isn't");
+  const PID = "Ab0_-Ab0_-Ab0_-Ab0_-Ab";
+  const form = await (await get(`/auth/login?reauth=1&popup=${PID}`, c0)).text();
+  ok(/type="password"/.test(form) && /name="confirming" value="window"/.test(form) && !form.includes(PID), "signed in, the confirming window still asks for the password; the dialog's id isn't kept");
+  ok(!/name="confirming"/.test(await (await get("/auth/login", c0)).text()), "an ordinary sign-in page isn't a confirming one");
+  const before = rows();
+  const bad = await post("/auth/login", { email: ADMIN, password: "not the password at all", confirming: "window" }, c0);
+  ok(/name="confirming" value="window"/.test(await bad.text()) && !cookieOf(bad, SES) && rows() === before && (await sessionNow(c0)).fresh_left_ms === 0, "a wrong password confirms nothing, ends nothing, and asks again");
+  const done = await post("/auth/login", { email: ADMIN, password: adminPw, confirming: "window" }, c0);
+  const c1 = cookieOf(done, SES)!, said = await done.text();
+  ok(done.status === 200 && /You can close this window/.test(said) && !/<script/.test(said) && (await sessionNow(c1)).fresh_left_ms! > 13 * 60_000, "the password again: confirmed, on a page that says to close the window");
+  ok(rows() === before && (await sessionNow(c0)).status === 401, "the session it replaces is ended, so confirming often never reaches the limit on sessions");
+  // ("Continue in this tab": the same, but back to the page; at the limit on sessions too, where an ordinary sign-in is refused)
+  const tab = await (await get("/auth/login?reauth=1&return=%2Fagents%2F", c1)).text();
+  ok(/name="confirming" value="tab"/.test(tab) && /name="return" value="\/agents\/"/.test(tab), "confirming in the page's own tab: the form says so and keeps the page to go back to");
+  const mine = "account_id = (SELECT account_id FROM selfhost_accounts WHERE email_canon = ?)";
+  const have = () => Number((db.query(`SELECT COUNT(*) AS n FROM sessions WHERE ${mine}`).get(ADMIN) as { n: number }).n);
+  while (have() < SESSIONS_MAX) if (!cookieOf(await login(ADMIN, adminPw), SES)) break;
+  ok(have() === SESSIONS_MAX && /too many devices/.test(await (await login(ADMIN, adminPw)).text()), "at the limit, another sign-in is refused");
+  const back = await post("/auth/login", { email: ADMIN, password: adminPw, confirming: "tab", return: "/agents/" }, c1);
+  let c2 = cookieOf(back, SES);
+  ok(back.status === 303 && back.headers.get("location") === "/agents/" && !!c2 && have() === SESSIONS_MAX && (await sessionNow(c1)).status === 401 && (await sessionNow(c2!)).fresh_left_ms! > 13 * 60_000, "confirming in the tab at the limit: back to the page, confirmed, the session replaced");
+  // (the account's list of confirmed sign-ins names the browser, as the sign-in's own request did)
+  const named = await fetch(at("/auth/login"), { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: c2!, "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0" }, body: new URLSearchParams({ email: ADMIN, password: adminPw, confirming: "tab" }).toString() });
+  c2 = cookieOf(named, SES);
+  const listed = (await (await get("/api/share/fresh", c2)).json()) as { grants: { current: boolean; browser: string; factor: string }[] };
+  ok(listed.grants[0]?.current && listed.grants[0].browser === "Firefox on Linux" && listed.grants[0].factor === "password", "the list of confirmed sign-ins shows this browser by its name", listed.grants[0]);
+  const odd = await post("/auth/login", { email: ADMIN, password: adminPw, confirming: "1" }, c2);
+  ok(/too many devices/.test(await odd.text()) && (await sessionNow(c2!)).status === 200, "any other word there is an ordinary sign-in");
+  // (back as it was: the sessions made here gone, the others' sign-ins untouched)
+  for (const { token_hash } of db.query("SELECT token_hash FROM sessions").all() as { token_hash: string }[]) if (!kept.has(token_hash)) db.query("DELETE FROM sessions WHERE token_hash = ?").run(token_hash);
+}
 
 // ---- cross-site
 ok((await post("/auth/login", { email: ADMIN, password: adminPw }, "", "https://evil.example")).status === 403, "a sign-in from another origin is refused");

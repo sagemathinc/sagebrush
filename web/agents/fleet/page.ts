@@ -16,6 +16,7 @@ import { deviceKey, resetDevice } from "../../workspace/fleet-device";
 import { BIND_CHANNEL, requestBind, siteKey, type BindAnswer } from "../../workspace/fleet-site-key";
 import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Session, type Source } from "./client";
 import * as V from "./view";
+import { fleetSessionNow, pageRequester } from "../../auth-client/dialog";
 
 const T = {
   title: "Your fleet",
@@ -89,7 +90,7 @@ const T = {
   entryNo: "Entry",
   signed: "Signed",
   done: (seq: number) => `Submitted: it is entry ${seq} of your fleet's device list.`,
-  mayExpire: "This entry is close to its time limit (5 minutes after it was made, 15 minutes after your login), so it may expire before it reaches the service. Submit it now. If the service refuses it, make a new one in the desktop app.",
+  mayExpire: "This entry is close to its time limit (5 minutes after it was made, or when your login stops counting as recent), so it may expire before it reaches the service. Submit it now. If the service refuses it, make a new one in the desktop app.",
   why: {
     bad_line: "That isn't a line from the desktop app: it starts with “entry ” and goes on as one long word.",
     not_submittable: "This page submits only a new fleet or a lease key.",
@@ -98,7 +99,7 @@ const T = {
     no_fleet: "You have no fleet yet: create it first.",
     another_fleet: "This entry is for another fleet.",
     entry_time: "This entry was made more than 5 minutes ago (or its time is ahead of the service's clock), so it can't be submitted. Make it again in the desktop app.",
-    stale_auth: "This entry's login was more than 15 minutes ago, so it can't be submitted. Confirm it's you, then make the entry again in the desktop app.",
+    stale_auth: "This entry's login no longer counts as recent, so it can't be submitted. Confirm it's you, then make the entry again in the desktop app.",
     device_tier: "Only the desktop app, a signed build, can pin a lease key.",
   } as Record<string, string>,
   notVerified: (code: string) => `This entry didn't verify (${code}). Nothing was sent.`,
@@ -350,9 +351,10 @@ const mineOf = (l: Loaded) => (l.kind === "ok" ? { ctx: l.ctx, chain: l.chain } 
 const recent = (s: Session) => s.reauthMs !== null && s.nowMs - s.reauthMs < s.freshMs - 30_000;
 /** The session line the desktop app signs with (fleet-key flows d2 §5.1): its auth_time_ms is this reauth_ms. */
 const sessionLine = (aud: string, s: Session) => `sb-session v1 ${aud} ${s.reauthMs}`;
-function sessionCard(aud: string, s: Session | null) {
+const request = pageRequester(window, undefined, { session: async () => fleetSessionNow(await src.session()) });
+/** `confirm`: the person asks to confirm it's them. */
+function sessionCard(aud: string, s: Session | null, confirm: (b: HTMLButtonElement) => void) {
   if (!s) return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.signIn, "warn"));
-  const back = encodeURIComponent(location.pathname + location.search + "#submit");
   const body = recent(s)
     ? (() => {
         const line = sessionLine(aud, s);
@@ -360,7 +362,11 @@ function sessionCard(aud: string, s: Session | null) {
         b.onclick = () => void navigator.clipboard?.writeText(line).then(() => { b.textContent = T.copied; setTimeout(() => (b.textContent = T.copy), 1200); }, () => {});
         return [note(T.sessionLine), el("code", { className: "fp", id: "session-line", textContent: line }), " ", b];
       })()
-    : [note(T.sessionStale, "warn"), el("a", { href: `/auth/login?reauth=1&return=${back}`, id: "reauth", textContent: T.confirmYou })];
+    : (() => {
+        const b = el("button", { type: "button", id: "reauth", textContent: T.confirmYou });
+        b.onclick = () => confirm(b);
+        return [note(T.sessionStale, "warn"), b];
+      })();
   return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.account(s.account)), ...body);
 }
 /**
@@ -379,9 +385,6 @@ async function readSession(): Promise<{ sess: Session | null; clock: () => numbe
   const t1 = Date.now(), at = sess.nowMs;
   return { sess: { ...sess, nowMs: at + (t1 - t0) }, clock: () => at + (Date.now() - t0), ageClock: () => at + (Date.now() - t1) };
 }
-/** How long the service accepts an entry's auth_time (the fleet core's AUTH_MAX_AGE_MS: 15 minutes); its at_ms has
- *  the service's tighter ENTRY_SKEW_MS (5 minutes, fleet-verify.ts). */
-const ENTRY_AGE_MS = 15 * 60_000;
 /** Said once by the next Submit view drawn (after the view was read again for another account). */
 let flash: string | null = null;
 
@@ -415,7 +418,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
     // (another account than the one this view was read for: its fleet isn't this one, so the view is read again)
     if (sess && sess.account !== viewSess?.account) { loaded = null; flash = T.accountChanged; return void route(); }
     let s: Submittable;
-    try { s = await checkEntry(readLine(text), aud, submitted ? await chainNow() : mineOf(l), ageClock(), clock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
+    try { s = await checkEntry(readLine(text), aud, submitted ? await chainNow() : mineOf(l), ageClock(), clock(), sess?.freshMs); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
     if (!current()) return;
     // (an entry goes only to the account and login it was made for: anything else is refused here, and the service
     //  compares the same two with the session of the posting request itself)
@@ -424,7 +427,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
     // (refused above only when too old on the lenient clock (from the answer's arrival); too old on the cautious one
     //  (from the read's start) is shown but warned: a slow answer can't be placed before or after the service's
     //  sample, and the service judges the age itself at POST)
-    if (clock() - s.authTime > ENTRY_AGE_MS || clock() - s.madeAt > ENTRY_SKEW_MS) say(T.mayExpire, "warn");
+    if (clock() - s.authTime > sess.freshMs || clock() - s.madeAt > ENTRY_SKEW_MS) say(T.mayExpire, "warn");
     else say("");
     const send = el("button", { type: "button", id: "entry-send", textContent: T.send });
     send.onclick = async () => {
@@ -434,7 +437,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         //  is now)
         // (the chain only: hosts and grants aren't read again, so a Submit costs a few requests, not two per host)
         loaded = null;
-        const again = await checkEntry(s.bytes, aud, await chainNow(), ageClock(), clock());
+        const again = await checkEntry(s.bytes, aud, await chainNow(), ageClock(), clock(), sess.freshMs);
         if (again.op !== s.op || (again.op === "lease-key" && s.op === "lease-key" && again.seq !== s.seq)) throw new NotSubmittable("changed");
         // (the login isn't read again here: the post names the account and login it was checked for, and the service
         //  compares them with the posting request's own session, refusing with session_changed. One request fewer)
@@ -444,7 +447,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         out.replaceChildren(); box.value = ""; check.disabled = false;
         say(T.done(r.seq));
       } catch (e) {
-        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
+        say(e instanceof ServiceError ? (e.code === "fresh_auth_required" || e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
         send.disabled = check.disabled = false;
       }
     };
@@ -452,11 +455,35 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
   };
   // (the login line goes when its login stops being recent: the card is drawn again then, as stale, if the person is
   //  still here. The time left is the service's own clock difference, run on this page's timer)
-  if (sess && recent(sess)) {
-    const left = sess.reauthMs! + sess.freshMs - 30_000 - viewClock();
-    setTimeout(() => { if (fresh.current(ticket)) document.querySelector("#session")?.replaceWith(sessionCard(aud, { ...sess, nowMs: sess.reauthMs! + sess.freshMs })); }, Math.max(0, left));
-  }
-  draw(tabs("submit", l.kind === "ok" || l.kind === "fork"), sessionCard(aud, sess), el("div", { className: "card" }, el("h2", { textContent: T.submit }), note(T.submitHelp), box, el("div", {}, check)), out, msg);
+  let ageing: ReturnType<typeof setTimeout> | undefined;
+  const card = (s: Session | null, clock: () => number): HTMLElement => {
+    clearTimeout(ageing);
+    if (s && recent(s)) {
+      const left = s.reauthMs! + s.freshMs - 30_000 - clock();
+      ageing = setTimeout(() => { if (fresh.current(ticket)) document.querySelector("#session")?.replaceWith(card({ ...s, nowMs: s.reauthMs! + s.freshMs }, clock)); }, Math.max(0, left));
+    }
+    return sessionCard(aud, s, async (b) => {
+      b.disabled = true;
+      // (confirmed already, in another tab or before a read that failed here: not asked again)
+      let now = await readSession();
+      if (!fresh.current(ticket)) return;
+      if (!now.sess || (now.sess.account === s!.account && !recent(now.sess))) {
+        const a = await request.confirm(s!.account, { action: "fleet.chain", max_age_ms: s!.freshMs, own_limit: false });
+        if (!fresh.current(ticket)) return;
+        if (a === "cancelled") { b.disabled = false; return; }
+        if (a === "other-account") { loaded = null; flash = T.accountChanged; return void route(); }
+        // (what was typed stays; an entry already checked was signed for the login before this one: it goes at once,
+        //  before the new login is read, and is checked again)
+        checkN++; out.replaceChildren(); say("");
+        now = await readSession();
+        if (!fresh.current(ticket)) return;
+      } else { checkN++; out.replaceChildren(); say(""); }
+      if (!now.sess) { say(now.err instanceof ServiceError ? serviceText(now.err) : T.unavailable, "warn"); b.disabled = false; return; }
+      if (now.sess.account !== s!.account) { loaded = null; flash = T.accountChanged; return void route(); }
+      document.querySelector("#session")?.replaceWith(card(now.sess, now.clock));
+    });
+  };
+  draw(tabs("submit", l.kind === "ok" || l.kind === "fork"), card(sess, viewClock), el("div", { className: "card" }, el("h2", { textContent: T.submit }), note(T.submitHelp), box, el("div", {}, check)), out, msg);
   if (flash) { say(flash, "warn"); flash = null; }
 }
 
