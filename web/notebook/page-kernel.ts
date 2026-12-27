@@ -103,7 +103,7 @@ function question(o: { ref: string; kernel: object; text: string; note?: string;
   if (o.note) { const n = document.createElement("p"); n.className = "muted"; n.textContent = o.note; d.append(n); }
   d.append(row);
   const armed = performance.now() + ARM_MS;
-  let over = false, pressed: HTMLElement | null = null;
+  let over = false, pressed: HTMLElement | null = null, lifted = false;
   const end = (f: () => void) => {
     if (over) return;
     over = true;
@@ -120,10 +120,13 @@ function question(o: { ref: string; kernel: object; text: string; note?: string;
     b.type = "button";
     b.textContent = x.label;
     if (x.primary) b.className = "primary";
-    const press = () => { if (performance.now() >= armed) pressed = b; }, release = () => { if (pressed === b) pressed = null; };
+    const press = () => { lifted = false; if (performance.now() >= armed) pressed = b; }, release = () => { if (pressed === b) pressed = null; };
     b.addEventListener("pointerdown", (e) => { if (e.isTrusted) press(); });
     b.addEventListener("keydown", (e) => { if (e.isTrusted && !e.repeat && (e.key === "Enter" || e.key === " ")) press(); });
-    for (const t of ["pointercancel", "pointerleave", "blur"]) b.addEventListener(t, release);
+    // (a finger leaves the button as it's lifted, before the click comes, and one that moved off it is lifted there still)
+    b.addEventListener("pointerup", (e) => { const r = b.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) lifted = true; else release(); });
+    b.addEventListener("pointerleave", () => { if (!lifted) release(); });
+    for (const t of ["pointercancel", "blur"]) b.addEventListener(t, release);
     b.addEventListener("click", (e) => {
       if (!e.isTrusted || pressed !== b) return;
       pressed = null;

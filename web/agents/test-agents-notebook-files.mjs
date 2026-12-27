@@ -246,6 +246,35 @@ try {
   await open("/proj/theirs.ipynb", 4);
   await begin(1);
   ok("NF-back", await P.until(`document.querySelectorAll('iframe[src*="runner/"]').length === 1`, 15000).then(() => true, () => false) && !/safely/.test(await P.ev(`${DLG}?.innerText ?? ""`)), "a network again: the next one runs in the frame", await P.ev(`${DLG}?.innerText ?? ""`));
+
+  // ---- a finger: down and up on the button counts; not one from before the question could be read, nor one that slid off it
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await go();
+  const at = (label) => P.ev(`(() => { const r = [...${DLG}.querySelectorAll("button")].find((x) => x.textContent === ${J(label)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const touch = (type, p) => P.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [p] : [] });
+  const there = () => P.ev(`!!${DLG}`);
+  for (const [i, label] of ["Don't allow", "Allow once", "Allow in /touch"].entries()) {
+    const file = `/touch/made${i}.txt`;
+    await put(`/touch/t${i}.ipynb`, nb(`try:\n    open(${J(file)}, "w").write("x"); print("made")\nexcept PermissionError: print("refused")`));
+    await open(`/touch/t${i}.ipynb`, 1);
+    await begin(0);
+    const q = await ask();
+    if (!i) {
+      let p = await at(label);
+      await touch("touchStart", p); await touch("touchEnd");
+      const early = await there();
+      await sleep(700);
+      await touch("touchStart", p); await touch("touchMove", { x: p.x, y: p.y + 150 }); await touch("touchEnd");
+      await sleep(400);
+      ok("NF-touch-not", early && await there(), "a finger down as the question comes, or slid off the button: nothing is answered", [early, await there()]);
+    } else await sleep(700);
+    const p = await at(label).catch(() => null);
+    if (p) { await touch("touchStart", p); await sleep(60); await touch("touchEnd"); }
+    const gone = await P.until(`!${DLG}`, 3000).then(() => true, () => false);
+    if (!gone) await press("Don't allow", 0);
+    await idle();
+    ok(`NF-touch-${i}`, /made\d\.txt/.test(q ?? "") && gone && (await out(0)) === (i ? "made" : "refused") && (await settled(file, i ? "x" : null)) === (i ? "x" : null), `"${label}" with a finger: answered`, [q, gone, await out(0), await text(file)]);
+  }
 } catch (e) {
   ok("NF-run", false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally { await B.close(); server?.kill(); }
