@@ -96,7 +96,7 @@ export interface FrameHost {
    *  frame shows its agent took the prompt (steerable, or its first text, tool call or usage, or completed); never for a
    *  turn that ended before that (its agent failed to start, it was stopped while queued). `pictures`: the message's,
    *  being read; the turn is sent once they are */
-  turn(t: { chat: string; agent: AgentId; model: string; effort: string; prompt: string; pictures?: Promise<MessagePictures> | null; /** text of the page's to go after the prompt, once it's there and if there's room */ more?: Promise<string> }, emit: (d: Draft) => void, accepted?: (/** whether `more` went with it */ more: boolean) => void): FrameTurn;
+  turn(t: { chat: string; agent: AgentId; model: string; effort: string; prompt: string; pictures?: Promise<MessagePictures> | null; /** text of the page's to go after the prompt, once it's there and if there's room */ more?: Promise<string>; /** whether that may still go: asked as the turn is sent, which may be long after */ still?: () => boolean }, emit: (d: Draft) => void, accepted?: (/** whether `more` went with it */ more: boolean) => void): FrameTurn;
   /** the chat's agent forgets (a new session or thread at its next turn) */
   clear(chat: string): void;
   /** boot Linux if needed and show its terminal */
@@ -213,13 +213,15 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   const atReady = new Set<() => void>();
   let portGen = 0;
   const turns = new Map<number, Running>();
+  /** a turn with the page's own text after its prompt: takes that away, if it may no longer go */
+  const without = new WeakMap<object, () => void>();
   /** The one way out for what begins something there or goes to an agent. */
   const send = (m: unknown) => { pending.push(m); release(); };
   function release() {
     const may = o.may?.() ?? true;
     if (port && tells && held === may) { held = !may; port.postMessage({ hold: { on: held } }); }
     if (!port || !may) return;
-    for (const m of pending.splice(0)) port.postMessage(m);
+    for (const m of pending.splice(0)) { without.get(m as object)?.(); port.postMessage(m); }
   }
   const stop = (id: number) => { port?.postMessage({ interrupt: { turn: id } }); };
   const relook = () => { const l = o.look?.(); if (port && l) port.postMessage({ look: { light: l.light, colors: { ...l.colors } } }); };
@@ -348,6 +350,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
         const { text, pictures } = withPictures(t.chat, t.prompt, m);
         me.more = !!more && text.length + more.length <= MAX_PROMPT;
         Object.assign(msg.turn, { prompt: me.more ? text + more : text }, pictures ? { pictures } : {});
+        if (me.more && t.still) without.set(msg, () => { if (!t.still!()) { me.more = false; Object.assign(msg.turn, { prompt: text }); } });
         me.gen = port ? portGen : 0;
         send(msg);
       });

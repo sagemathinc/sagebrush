@@ -598,6 +598,13 @@ try {
       ok(late.timeout === true && !said(c.id).includes(`late: ${says}`), "…and one delivered late isn't done", late);
       Object.assign(clocks, real);
     }
+    // (refused as too late, and it may no longer go by then: not sent the second time)
+    let asked = 0;
+    await P.client.call("ping"); await sleep(1500);
+    clocks.steady = () => real.steady() - 86_400_000;
+    const no = await P.client.call("chat.send", { conversation: c.id, id: "m-no-more", text: "no more" }, 2400, () => ++asked < 2);
+    await sleep(200); Object.assign(clocks, real);
+    ok(asked === 2 && no.unsent && !!no.closed && !said(c.id).includes("no more"), "a call that would go once more is asked about again, and isn't sent where it may no longer go", [asked, no]);
     P.drop();
   }
   // ---- a host's time from long ago isn't counted on: the host is asked first, once for all that wait
@@ -608,8 +615,14 @@ try {
     const all = await Promise.all(["a", "b"].map((x) => P.client.call("chat.send", { conversation: c.id, id: `m-long-${x}`, text: `after long, ${x}` }, 5000)));
     WebSocket.prototype.send = W;
     ok(all.every((r) => r.result) && sent.length === 3, "the host's time is over ten minutes old: asked for anew, once, and both messages go", [all, sent.length]);
+    // (what may go as it's called, and no longer once the host's time is there)
+    clocks.steady = () => real.steady() + 3 * OLD_MS; clocks.wall = () => real.wall() + 3 * OLD_MS;
+    let may = true;
+    const call = P.client.call("chat.send", { conversation: c.id, id: "m-long-n", text: "not any more" }, 5000, () => may); may = false;
+    const n = await call; await sleep(200);
+    ok(n.unsent && !!n.closed && !said(c.id).includes("not any more"), "one that may no longer go once the host's time is here isn't sent", n);
     P.line.freeze();
-    clocks.steady = () => real.steady() + 2 * OLD_MS + 5000; clocks.wall = () => real.wall() + 2 * OLD_MS + 5000;
+    clocks.steady = () => real.steady() + 5 * OLD_MS; clocks.wall = () => real.wall() + 5 * OLD_MS;
     const r = await P.client.call("chat.send", { conversation: c.id, id: "m-long-c", text: "never left" }, 600);
     ok(r.timeout && r.unsent, "…no answer to that: the message never left, and that's said", r);
     // (the wall clock jumps on while a longer call waits with a shorter one)
@@ -617,7 +630,7 @@ try {
     WebSocket.prototype.send = function (m) { sent.push(1); return W.call(this, m); };
     const both = [P.client.call("chat.list", {}, 300), P.client.call("chat.list", {}, 1200)];
     await sleep(50);
-    clocks.wall = () => real.wall() + 2 * OLD_MS + 86_400_000;
+    clocks.wall = () => real.wall() + 5 * OLD_MS + 86_400_000;
     await Promise.all(both);
     WebSocket.prototype.send = W;
     ok(sent.length <= 3, "…asked again no more often than each time runs out, though a clock jumped", sent.length);
