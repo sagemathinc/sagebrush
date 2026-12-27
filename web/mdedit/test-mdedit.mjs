@@ -199,6 +199,18 @@ if (!part || part === "source") {
     await keys("Control+z"); eq(`source: ${name}: undone at once`, await pg.evaluate(() => __me.editor.ta.value), from.replace(/[¦‹›]/g, ""));
   };
   const S = (k) => () => item(k), K = (k) => () => keys(k), C = (c) => async () => { await item("color"); await pg.click(`.me-colors ${c}`); };
+  for (const marker of ["- ", "1. ", "- [ ] "]) {
+    const before = marker + "one\n", next = marker + "two";
+    await src("round trip at " + marker, before + "¦" + next, () => keys("Control+Shift+m", "Control+Shift+m"), before + "¦" + next);
+    await src("selected item " + marker, before + "‹" + next + "›", () => keys("Control+Shift+m", "Control+Shift+m", "~X"), before + "X¦");
+    // Returning to the first word after moving in rich text must not revive a selection in the marker.
+    const prefix = before + marker.slice(0, -1);
+    for (const gap of ["¦ ", "‹ ›"]) {
+      await src("moved in rich text " + marker + gap, prefix + gap + "two",
+        () => keys("Control+Shift+m", "End", "Home", "Control+Shift+m", "~X"), before + marker + "X¦two");
+    }
+    await src("typing in the second item " + marker, before + "¦" + next, () => keys("Control+Shift+m", "~X", "Control+Shift+m"), before + marker + "X¦two");
+  }
   await src("bold", "a ‹word› b", S("strong"), "a **‹word›** b"); await src("bold, its key", "a ‹word› b", K("Control+b"), "a **‹word›** b");
   await src("not bold", "a **‹word›** b", S("strong"), "a ‹word› b"); await src("not bold, the marks selected too", "a ‹**word**› b", S("strong"), "a ‹word› b");
   await src("a space selected with it", "a ‹word ›b", S("em"), "a *‹word›* b");
