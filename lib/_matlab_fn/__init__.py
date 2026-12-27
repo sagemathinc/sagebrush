@@ -127,7 +127,7 @@ def _put_before(m, b, versions):
                     return f(nargout, *args)
         return old.call(nargout, args)
     g.__doc__ = b.f.__doc__
-    g._versions = versions
+    g._versions, g._before = versions, b.f
     # (what the sparse matrices' file asks a built-in, and the stub's module)
     for k in ("_lazy_family", "_lazy_module", "_takes_sparse", "_expanding"):
         if hasattr(b.f, k):

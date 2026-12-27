@@ -85,3 +85,14 @@ test("matlab timeseries: the display has no line with the variable's name, and d
   assert.equal(r.stdout.startsWith(want), true, r.stdout);
   assert.deepEqual(r.stdout.split("\n").filter(Boolean), (want + want).split("\n").filter(Boolean));
 });
+
+check("a refused change leaves the value as it was; dates to the millisecond; quality codes below 0", [
+  ["t = timeseries([1 2; 3 4], 0:1, [0 1; 1 0]); try, t.Data = [9; 8]; disp('taken'), catch, end; disp(t.Data)", "1 2 3 4"],
+  ["e = tsdata.event('m', 1); try, e.StartDate = 'bad-date'; disp('taken'), catch, end; disp(isempty(e.StartDate)); e.StartDate = '01-Jan-2024'; disp(e.StartDate)", "1 01-Jan-2024"],
+  ["d = timeseries([10; 20]); d.TimeInfo.StartDate = '01-Jan-2024'; s = addsample(d, 'Time', {'01-Jan-2024 00:00:01'}, 'Data', 99, 'OverwriteFlag', true); disp(s.Data')", "10 99"],
+  ["d.TimeInfo.Units = 'days'; s = addsample(d, 'Time', {'02-Jan-2024'}, 'Data', 99, 'OverwriteFlag', true); disp(s.Data'); s = addsample(d, 'Time', {'01-Jan-2024 12:00:00'}, 'Data', 5); disp(s.Data')", "10 99 10 5 20"],
+  ["q = timeseries([10; 20], 0:1, uint8([0; 1])); s = addsample(q, 'Time', 2, 'Data', 99, 'Quality', -1); disp(s.Quality'); disp(sum(s, 'Quality', -1))", "0 1 -1 30"],
+  ["e = findEvent([tsdata.event('p', 2) tsdata.event('q', 3)], 'q'); disp(class(e)); disp(e.Time)", "tsdata.event 3"],
+  ["a = tscollection(0:1); b = a; b.TimeInfo.UserData = 42; disp([isequal(a.TimeInfo, b.TimeInfo) isequal(a, b) isequal(a, a)])", "0 0 1"],
+  [fails("addts(a, [1; 2], 'for')"), "error"],
+]);

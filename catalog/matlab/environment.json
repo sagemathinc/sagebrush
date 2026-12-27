@@ -110,7 +110,7 @@
     "doc": "Empty lines and what follows a # are skipped, and the last of several lines for one key counts. Text in quotes is kept as it is, with \\n in double quotes as a line break. ${VAR} and ${VAR:-default} are replaced, from the file's earlier lines or else the environment. Options: OverwriteEnvironmentVariable, ExpandVariables (both true), Encoding (\"UTF-8\") and FileType (\"auto\", or \"env\" for a file whose name doesn't end in .env).",
     "examples": [
       {
-        "code": "f = [tempname '.env'];\nfid = fopen(f, 'w');\nfprintf(fid, 'HOST=pine  # the server\\nURL=\"http://${HOST}:${PORT_NO:-81}\"\\n');\nfclose(fid);\nloadenv(f)\ndelete(f)\ngetenv('URL')",
+        "code": "f = 'place.env';\nfid = fopen(f, 'w');\nfprintf(fid, 'HOST=pine  # the server\\nURL=\"http://${HOST}:${PORT_NO:-81}\"\\n');\nfclose(fid);\nloadenv(f)\ndelete(f)\ngetenv('URL')",
         "expected": "\nans =\n\n    'http://pine:81'\n\n"
       }
     ],
