@@ -188,6 +188,21 @@ await part("validation, PRs, repos, files", async () => {
     ok(delivered.length === 1 && /DONE/.test(delivered[0].text), "a whole-line match works with CRLF");
     ws.stop();
   }
+  {
+    const path = join(work, "expires.log");
+    const start = t;
+    writeFileSync(path, "");
+    const { ws, delivered } = harness("expires-count");
+    ws.add("c", { kind: "file", path: "/expires.log", until_hours: 1 });
+    for (let i = 0; i < 12; i++) { appendFileSync(path, "event\n"); ws.tick(); }
+    appendFileSync(path, "extra\n".repeat(250)); ws.tick();
+    await settle();
+    t += 3_600_000;
+    ws.tick(); await settle();
+    ok(delivered.length === 2 && /250 lines/.test(delivered[1].text), "an expiring file watch counts every held match, including lines no longer retained");
+    t = start;
+    ws.stop();
+  }
   // ---- reminders, files
   {
     const { ws, delivered } = harness("time");
