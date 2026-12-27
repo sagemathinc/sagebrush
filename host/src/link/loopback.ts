@@ -6,6 +6,7 @@
 // the handshake, where its key decides).
 import type { Server } from "bun";
 import { DEFAULTS } from "../defaults.ts";
+import { HELD_MAX } from "../relay/paced.ts";
 import { noiseServer, type ConnHandlers } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
 import { originOf } from "../options.ts";
@@ -21,7 +22,9 @@ export type LoopbackOptions = {
   maxConns?: number;
 };
 
-type Data = { h?: ReturnType<typeof noiseServer> };
+/** the socket is given no more while it holds this much: well below where Bun drops what it's given (16 MB) */
+const SOCKET_HOLDS = 4 << 20;
+type Data = { h?: ReturnType<typeof noiseServer>; /** what waits for the page, sent as it can take it */ go?: () => void };
 
 /** pages refused that the log names, at most (each once): any program here can say it's any page */
 const SAID_MAX = 20;
@@ -59,9 +62,20 @@ export function startLoopback(o: LoopbackOptions) {
       sendPings: true,
       open(ws) {
         n++;
-        ws.data.h = noiseServer(o.keys, "loopback", { send: (b) => { ws.send(b); }, close: (code, reason) => { try { ws.close(code, reason); } catch {} } }, o.handlers, o.log);
+        // (what doesn't fit the socket while the page stands still waits here, in order: Bun drops it, and after a message
+        //  that's missing none can be read)
+        const held: Uint8Array[] = [];
+        let waits = 0, over = false;
+        ws.data.go = () => { while (held.length && ws.getBufferedAmount() < SOCKET_HOLDS && ws.send(held[0]) !== 0) waits -= held.shift()!.length; };
+        const send = (b: Uint8Array) => {
+          if (over || (!held.length && ws.getBufferedAmount() < SOCKET_HOLDS && ws.send(b) !== 0)) return;
+          held.push(b); waits += b.length;
+          if (waits > HELD_MAX) { over = true; held.length = 0; try { ws.close(4413, "too much waiting for a reader"); } catch {} }
+        };
+        ws.data.h = noiseServer(o.keys, "loopback", { send, close: (code, reason) => { try { ws.close(code, reason); } catch {} } }, o.handlers, o.log);
       },
       message(ws, m) { ws.data.h?.message(typeof m === "string" ? m : new Uint8Array(m)); },
+      drain(ws) { ws.data.go?.(); },
       close(ws) { n--; ws.data.h?.closed(); },
     },
   });
