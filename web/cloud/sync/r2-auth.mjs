@@ -33,6 +33,9 @@ const SECRET = /^[0-9a-f]{64}$/;
 const VID = /^[a-z2-7]{26}$/;
 const PUSH = /^[a-z2-7]{26}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
+/** a locator shard's id, <object>/<name>: an index file's delta has two-digit names, a set's have two to four (the first
+ *  digits of a keyed hash of the blob ids a shard holds) */
+export const LOC_SHARD = /^(?:[0-9a-f]{64}\/[0-9a-f]{2}|set-[0-9a-f]{32}\/[0-9a-f]{2,4})$/;
 
 export const R2_AUTH = {
   /** a read credential's life at most (condition 1: reads at most 15 minutes) */
@@ -97,7 +100,7 @@ export async function readCredential(c, vid, now = Date.now(), ttlMs = R2_AUTH.r
 
 /**
  * The credential that deletes volume `vid`'s objects (./r2-delete.mjs, inside the Worker only: no route answers it):
- * DeleteObjects and nothing else, under v/<vid>/ and up/<vid>/ only, for `R2_AUTH.deleteMs`.  One per batch.
+ * DeleteObjects and nothing else, under v/<vid>/ and up/<vid>/ only, for `R2_AUTH.deleteMs`.  deleteBatch makes one per batch.
  */
 export async function deleteCredential(c, vid, now = Date.now()) {
   if (!VID.test(vid)) throw new RangeError("a volume id");
@@ -195,10 +198,11 @@ export async function presignPut(c, vid, push, name, size, now = Date.now(), not
   return { url, headers: { "x-amz-checksum-sha256": checksum }, expires_ms: signedAt + life * 1000 };
 }
 
-/** The canonical keys a read URL may name: an object of the volume's data/, index/, snapshots/ or keys/, or its config. */
+/** The canonical keys a read URL may name: an object of the volume's data/, index/, snapshots/ or keys/, a locator shard, or its config. */
 export function readKey(vid, kind, id) {
   if (!VID.test(vid)) throw new RangeError("a volume id");
   if (kind === "config" && id === undefined) return `v/${vid}/config`;
+  if (kind === "locator" && LOC_SHARD.test(id ?? "")) return `v/${vid}/sbx/loc/${id}`;
   if (!HEX64.test(id ?? "")) throw new RangeError("an object id");
   if (kind === "data") return `v/${vid}/data/${id.slice(0, 2)}/${id}`;
   if (kind === "index" || kind === "snapshots" || kind === "keys") return `v/${vid}/${kind}/${id}`;

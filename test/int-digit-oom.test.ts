@@ -24,23 +24,30 @@ test("int() from text: the grammar, the bases, the inputs and the error's operan
 
 // (each: the heap in MiB, the input, the operation, its exact outcome)
 const MSG = (digits: number, mib: number, heap: number) => `MemoryError converting an int of about ${digits} digits needs about ${mib} MiB, more than this session's ${heap} MiB`;
+// (the heaps, measured on Dec 24, 2026 at 88b585d2, Node 24.21, x64: the
+// runtime alone takes 18 to 20 MiB, about 6 more than in October.  The text
+// cases with a 64 MiB heap ran out at 56 and worked at 60; now they have 8
+// to 12 MiB of room for the runtime's growth, below the 70 or 140 MiB that
+// the conversion asks for)
 const cases: [string, number, string, string, string][] = [
-  ["ASCII decimal", 64, "s = '1' * 40_000_000", "int(s)", MSG(40000000, 140, 64)],
+  ["ASCII decimal", 72, "s = '1' * 40_000_000", "int(s)", MSG(40000000, 140, 72)],
   // (the small piece first: a big str + a small one, then used, is two flat copies in pyjs)
-  ["underscores", 64, "s = '1' + '_1' * 20_000_000", "int(s)", MSG(20000001, 70, 64)],
-  ["whitespace", 64, "s = ' ' + '1' * 40_000_000", "int(s)", MSG(40000000, 140, 64)],
-  ["non-ASCII digits", 64, "s = '\\u0661' * 20_000_000", "int(s)", MSG(20000000, 70, 64)],
+  ["underscores", 68, "s = '1' + '_1' * 20_000_000", "int(s)", MSG(20000001, 70, 68)],
+  ["whitespace", 72, "s = ' ' + '1' * 40_000_000", "int(s)", MSG(40000000, 140, 72)],
+  ["non-ASCII digits", 68, "s = '\\u0661' * 20_000_000", "int(s)", MSG(20000000, 70, 68)],
   ["bytes", 48, "s = b'1' * 40_000_000", "int(s)", MSG(40000000, 140, 48)],
   ["bytearray", 48, "s = bytearray(b'1' * 40_000_000)", "int(s)", MSG(40000000, 140, 48)],
   ["invalid", 64, "s = 'x' + '1' * 40_000_000", "int(s)", "ValueError invalid literal for int() with base 10: 'x" + "1".repeat(198)],
   ["invalid bytes", 48, "s = b'1' * 40_000_000 + b'x'", "int(s)", "ValueError invalid literal for int() with base 10: b'" + "1".repeat(198)],
   ["a power-of-two base", 80, "s = '1' * 22_000_000", "int(s, 16)", MSG(22000000, 84, 80)],
   // ((-1) << N: the negative int made in one allocation, not 1 << N and its
-  // negation, two at once.  36 MiB from VM2's margins (shard-7 proposal r1,
-  // run 7): the fixed code gives this MemoryError from 30 MiB up, the code
-  // before #134 runs out of heap through 40 MiB, idle and with 4 copies on 4
-  // CPUs; at 32 MiB with the old setup CI once ran out, PR #144)
-  ["a negative int's decimal digits", 36, "s = -1 << 130_000_000", "str(s)", MSG(39133900, 137, 36)],
+  // negation, two at once.  The int is 31 MiB, so a copy of it before the
+  // memory is asked for, the fault this case is for, stands out.  Measured
+  // as above, 8 runs at each heap: this code works from 52 MiB up; with the
+  // negation back before the check it runs out through 80 MiB.  68 leaves 16
+  // MiB for the runtime's growth.  The case had a 16 MiB int in a 36 MiB
+  // heap, and the runtime grew until 36 was the least that works)
+  ["a negative int's decimal digits", 68, "s = -1 << 260_000_000", "str(s)", MSG(78267799, 274, 68)],
 ];
 for (const [label, heap, input, op, want] of cases) {
   test(`in a ${heap} MiB heap, ${label}: ${want.split(" ")[0]}, never V8's out-of-memory`, () => {

@@ -53,7 +53,8 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { capture, judge, python } from "./run-judge.mjs";
-import { signerVerdict } from "./signer-judge.mjs";
+import { heldBy, untilFree } from "./folder-held.mjs";
+import { signerControl, signerVerdict } from "./signer-judge.mjs";
 import { controlsMode, controlNamesIn, releaseSignerVerdict, expectation, CONTROL_NAMES } from "./release-judge.mjs";
 
 const RUN_MS = 360000;
@@ -296,14 +297,20 @@ if (passed) {
   const data = mkdtempSync(join(tmpdir(), "sagebrush-app-data-"));
   const r = await windowsLaunch(false, data);
   const good = r.code === 0 && /^ok persist: windows at /m.test(r.line) && (!r.left.length || process.platform === "win32");
-  console.log(good ? "the second window saw nothing of the first's storage, and the same files" : `FAIL ${r.left.length ? "a window's web view data folder was left after the app quit" : "the two-window check failed (above)"}`);
+  console.log(good ? "the second window saw nothing of the first's storage, and the same files" : `FAIL ${r.code === 0 && /^ok persist: windows at /m.test(r.line) ? "a window's web view data folder was left after the app quit" : "the two-window check failed (above)"}`);
   passed = good;
+  // (the next launch removes the folder if nothing holds it: so it starts once the last one's web view has let go)
+  if (passed && r.left.length) {
+    const f = await untilFree(r.left.map((x) => join(data, "webviews", x)), 60000);
+    console.log(f.last ? `FAIL a window's web view still holds its data folder ${f.ms} ms after the app quit: ${f.last}` : `the window's web view data folder is free ${f.ms} ms after the app quit${f.first ? ` (at first: ${f.first})` : ""}`);
+    passed = !f.last;
+  }
   if (passed) {
     console.log("\nthe control: the same, the second window's reading done in the first (must fail, for that reason)");
     const c = await windowsLaunch(true, data);
     const why = c.code === 1 && /^FAIL persist: windows at .*saw the first's marker in local, session, idb/m.test(c.line);
     console.log(why ? "the control failed, for its reason, as it must" : `FAIL the control didn't fail for its reason (the markers seen): ${c.line}`);
-    if (c.left.length) console.log("FAIL the last launch's web view data folders weren't removed at this launch");
+    if (c.left.length) console.log(`FAIL the last launch's web view data folders weren't removed at this launch, though nothing held them before it (now: ${c.left.map((x) => heldBy(join(data, "webviews", x)) || "free").join("; ")})`);
     passed &&= why && !c.left.length;
   }
 }
@@ -390,7 +397,7 @@ if (passed && controls === "in") {
 if (passed && controls === "in") {
   for (const control of [null, "cap", "cap+check", "csp-off", "frame+cap", "guard-off"]) {
     console.log(`\nthe approvals window${control ? `, the control "${control}"` : ": only its own page signs"}`);
-    const v = await signerLaunch(control);
+    const v = await signerControl(control, signerLaunch);
     console.log(v.ok ? "as it must" : `FAIL ${v.why.join("; ")}`);
     passed &&= v.ok; // (every row runs, after a failure too: a control's outcome says why the positive failed)
   }

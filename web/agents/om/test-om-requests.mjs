@@ -288,6 +288,34 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
     ok(f.t.openModel.preamble === undefined, `…nor kept through another change of model (${name})`);
   }
 }
+// ---- the chat open in two tabs, a turn in each at once: both exchanges are in the next request
+{
+  const c = chat();
+  const a = c.send("wait"); await until(() => c.requests.some((r) => r.w === a), "the first tab's request");
+  const base = structuredClone(c.t), L2 = chat(c.L);
+  // (the second tab: the chat as it was before, with a turn of its own)
+  Object.assign(L2.t, structuredClone({ ...base, entries: [] }), { id: base.id });
+  L2.s.submit("SAY: OTHERQ say", "sent"); await until(() => !L2.running(), "the second tab's turn");
+  onAsk = (body, w, tool) => c.requests.push({ body, w, tool, may: new Map(), done: [] });
+  await until(() => { letGo(); return !c.running(); }, "the first tab's turn");
+  ok(L2.t.omSession.turns.length === 1 && c.t.omSession.turns.length === 1, "(each tab's transcript has its own turn only)", [L2.t.omSession.turns, c.t.omSession.turns]);
+  Object.assign(c.t, mergeThread(base, c.t, L2.t));
+  c.s.submit("SAY: THIRDQ say", "sent"); await until(() => !c.running(), "the third turn");
+  const body = c.requests.findLast((r) => r.w === "THIRDQ").body;
+  ok([`SAY: ${a}`, "answer" + a, "SAY: OTHERQ", "answerOTHERQ"].every((x) => body.includes(x)), "a turn in each of two tabs at once: the next request has both exchanges", body.slice(-900));
+  c.s.submit("SAY: FOURTHQ say", "sent"); await until(() => !c.running(), "the fourth turn");
+  const next = c.requests.findLast((r) => r.w === "FOURTHQ").body;
+  ok(["SAY: OTHERQ", "answerTHIRDQ"].every((x) => count(next, x) === 1), "…and the one after, from the model's own transcript, each once", next.slice(-900));
+}
+// ---- a transcript too long to keep whole: the exchanges cut from it aren't counted as the model's still, so the next
+//      request has them from the chat's own words
+{
+  const L = browserLoc(); await L.create("/nine.txt", enc.encode("nine kilobytes, line by line\n".repeat(320)));
+  const c = chat(L), a = c.send("say"); await c.idle();
+  for (let i = 0; i < 9; i++) { c.send('call {"name":"read","args":{"path":"browser:/nine.txt"}}'); await c.idle(); }
+  const e = c.send("say"); await c.idle();
+  ok(count(c.asked(e).body, `answer${a}`) === 1, "a long chat's first exchange, cut from the kept transcript: the next request still has it, from the chat", { len: c.asked(e).body.length, turns: c.t.omSession.turns });
+}
 // ---- the working folder named in one tab, a file of the old one opened again in another: both kept
 {
   const c = chat(), a = c.send("write"); await c.idle();

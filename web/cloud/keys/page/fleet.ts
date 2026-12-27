@@ -526,6 +526,43 @@ function bindMode(s: Session, f: Fleet) {
   opener.postMessage({ type: "sagebrush.bind.ready" }, site);
 }
 
+/** How long after an unconfirmed Allow the chain is read a second time: its write may still have been on the way. */
+const RECHECK_MS = 3000;
+
+/** What the fleet's own chain, read and verified, says of `binding`: "held"; "ended" (kept, and replaced or withdrawn
+ * since, by another window's Allow say); "absent"; or why the chain couldn't be read (then nothing is known). */
+async function chainHolds(f: Fleet, binding: string): Promise<"held" | "ended" | "absent" | { unread: string }> {
+  try {
+    const b = (await syncChain(f)).state.bindings.get(binding);
+    return !b ? "absent" : b.seq_ended === null ? "held" : "ended";
+  } catch (e) { return { unread: msg(e) }; }
+}
+
+const ALLOWED = "Allowed. You can close this window.";
+/** POST the signed binding: whether the fleet's chain took it, and what to tell the person. Any answer but 200 is
+ * checked against the chain first, as sendGenesis does: the server may have kept the binding and its answer been lost, so
+ * "Not allowed" is said only for a refusal, never for an answer that didn't come (#7870). */
+async function sendBinding(s: Session, f: Fleet, made: { entry: Uint8Array; binding: string }): Promise<{ taken: boolean; text: string }> {
+  let r: { status: number; error: string | null };
+  try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(made.entry)); } catch { r = { status: 0, error: null }; }
+  if (r.status === 200) return { taken: true, text: ALLOWED };
+  // (a 409 other than the sign-in's says the chain moved: perhaps by this very entry, sent twice by the browser)
+  const refused = r.status >= 400 && r.status < 500 && r.status !== 408 && (r.status !== 409 || r.error === "session_changed");
+  say("Not confirmed. Checking your fleet's device list…");
+  const taken = (h: Awaited<ReturnType<typeof chainHolds>>) => h === "held" || h === "ended";
+  const first = await chainHolds(f, made.binding);
+  let held = first;
+  if (!taken(held) && !refused) {
+    await new Promise((go) => setTimeout(go, RECHECK_MS));
+    held = await chainHolds(f, made.binding);
+  }
+  if (held === "held") return { taken: true, text: ALLOWED };
+  if (held === "ended") return { taken: true, text: "Allowed, but your fleet has replaced or ended this permission since. Your hosts page shows whether this browser can open your machines. You can close this window." };
+  // (a 409 counts as a refusal only if both reads were verified and neither had the binding)
+  if (refused || (r.status === 409 && first === "absent" && held === "absent")) return { taken: false, text: `Not allowed: the server refused (${r.error ?? r.status}).` };
+  return { taken: false, text: `Not confirmed: Sagebrush didn't say whether it allowed this browser, and your fleet's device list ${held === "absent" ? "doesn't show it so far" : `couldn't be checked (${held.unread})`}. Reload your hosts page in a moment: it shows whether this browser can open your machines.` };
+}
+
 /** The Allow screen (B3): the site by its origin, the fleet, the key's fingerprint and when the binding ends; a click,
  * and a fresh sign-in when it has run out. Nothing is signed before the click. */
 async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, key: string, request: string) {
@@ -586,10 +623,11 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
       if (!device) throw new Error("this browser isn't a device of the fleet");
       const live = [...synced.state.bindings].filter(([, b]) => b.device === device && b.seq_ended === null && b.not_after_ms > Date.now()).sort((x, y) => y[1].seq_added - x[1].seq_added)[0]?.[0];
       const made = await bindBrowserKey(f.fleet, { key, request }, { aud: f.aud, authTimeMs: s.reauth_ms as number, now: shownAt, ...(live ? { supersedes: live } : {}) });
-      const r = await post("/api/fleet/v1/chain", s, new Uint8Array(made.entry));
-      if (r.status !== 200) throw new Error(`the server refused (${r.error ?? r.status})`);
+      const sent = await sendBinding(s, f, made);
+      // ("failed" tells the site nothing certain: it reads the chain itself)
+      if (!sent.taken) { say(sent.text); reply({ type: "sagebrush.bind.refused", reason: "failed" }); return; }
       reply({ type: "sagebrush.bind.done", fleet: f.fleet, binding: made.binding, not_after_ms: made.notAfterMs });
-      say("Allowed. You can close this window.");
+      say(sent.text);
     } catch (e) {
       say(`Not allowed: ${msg(e)}`);
       reply({ type: "sagebrush.bind.refused", reason: "failed" });

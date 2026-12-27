@@ -19,7 +19,7 @@ def ceigvals(a):
     _square(a)
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("Array must not contain infs or NaNs")
-    t = _np.complex64 if a.dtype == _np.complex64 else _np.complex128
+    t = _np.complex64 if a.dtype.name == "complex64" else _np.complex128
     n = a.shape[-1]
     lead = a.shape[:-2]
     if n == 0 or a.size == 0:
@@ -46,7 +46,7 @@ def ceig(a):
     _array_core._admit_work(a.size * 49 + 48 * (a.size // n if n else 0) + (32 * n * n if a.size else 0), "eig")
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("Array must not contain infs or NaNs")
-    t = _np.complex64 if a.dtype == _np.complex64 else _np.complex128
+    t = _np.complex64 if a.dtype.name == "complex64" else _np.complex128
     lead = a.shape[:-2]
     if n == 0 or a.size == 0:
         return _np.zeros(lead + (n,), dtype=t), _np.zeros(lead + (n, n), dtype=t)
@@ -162,7 +162,7 @@ def _zlarfg(alpha, x):
     return complex(beta), tau, [z * scal for z in x]
 
 
-def _ceigvals1(H, n, vectors=False):
+def _ceigvals1(H, n, vectors=False, schur=False):
     """H's eigenvalues; with vectors, (the eigenvalues, the eigenvectors as a list of rows)"""
     abs1 = lambda z: abs(z.real) + abs(z.imag)
     # (with vectors: Z the unitary transformations so far, H's Schur vectors at the end, as zgeev's; swaps the
@@ -207,7 +207,7 @@ def _ceigvals1(H, n, vectors=False):
     sfmax1, sfmin2 = 1 / sfmin1, sfmin1 * 2
     sfmax2 = 1 / sfmin2
     scale = [1.0] * n
-    noconv = hi > lo
+    noconv = not schur and hi > lo
     while noconv:
         noconv = False
         for i in range(lo, hi + 1):
@@ -256,8 +256,10 @@ def _ceigvals1(H, n, vectors=False):
         ct = tau.conjugate()
         for c in range(i + 1, n):
             sm = sum(v[k].conjugate() * H[i + 1 + k][c] for k in range(m))
+            # The rank-one update scales the column dot first in GEES.
+            # Its rounding can change the phase at QR deflation.
             for k in range(m):
-                H[i + 1 + k][c] -= ct * v[k] * sm
+                H[i + 1 + k][c] -= v[k] * (ct * sm) if schur else ct * v[k] * sm
     # LAPACK's zlahqr (eigenvalues only: rows and columns of the active block; with vectors, the whole Schur form,
     # its transformations accumulated in Z)
     w = [0j] * n
@@ -397,6 +399,12 @@ def _ceigvals1(H, n, vectors=False):
         w[i] = H[i][i]
         kdefl = 0
         i = l - 1
+    if schur:
+        if cscale is not None:
+            _zlascl(H, cscale, anrm)
+        for i, j in reversed(swaps):
+            Z[i], Z[j] = Z[j], Z[i]
+        return _np.array(H), _np.array(Z)
     if cscale is not None:
         _zlascl([w], cscale, anrm)
     if not vectors:
@@ -543,7 +551,7 @@ def lstsq(a, b, rcond):
     m, n = a.shape
     if B.shape[0] != m:
         raise LinAlgError("Incompatible dimensions")
-    single = a.dtype in (_np.float32, _np.complex64) and b.dtype in (_np.float32, _np.complex64)
+    single = a.dtype.name in ("float32", "complex64") and b.dtype.name in ("float32", "complex64")
     cb = a.dtype.kind == "c" or b.dtype.kind == "c"
     # (computed in double precision, single too, as NumPy's: its machine precision)
     eps = _np.finfo(_np.float64).eps

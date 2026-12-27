@@ -1,0 +1,31 @@
+{
+ "about": "A command-line device joining an account (web/workspace/e2e/cli-join.mjs): one code, what is derived from it, and a whole exchange. The keys and nonces are made up; the messages' forms are enroll-wire.ts's.",
+ "code": "sbdev1-binsypkol5dadaqdaqcqmbyi77emtswlztg45t6q2hjnhvgv23l5rwo23mm6ho",
+ "aud": "https://dev.sagebrush.space",
+ "account": "0a1b2c3d-4e5f-4601-8203-0405060708ff",
+ "account_e2e": "2runavamshhvsitn5cwn2q6n4m",
+ "k": "yMnKy8zNzs_Q0dLT1NXW19jZ2ts",
+ "session": "ezxc57wk3kn5c2xamq6j7mclmy",
+ "access": "JhDOf17tT8o3t3gyF-hsyVf6YIs5ZpmtjCgVpIEvl4A",
+ "access_hash": "a1CWwzY2OyqF6Ze8pWjaL4yJy0buwJMg_wQkPt1D5Ek",
+ "auth": "ETpmozpqZJGbrVjDSiNLtOFtnmkc--UhYXCEbezg82s",
+ "production_code": "sb1-binsypkol5dadaqdaqcqmbyi77emtswlztg45t6q2hjnhvgv23l5rwo23m2ikn",
+ "production_session": "ekhaqquoje4g2yqxmso2uhyno4",
+ "messages": [
+  "{\"account\":\"2runavamshhvsitn5cwn2q6n4m\",\"commit\":\"faQ2S6mPFWR-dRPt-5FPedl9xyd5tVFWx7zrh2-qT_o\",\"device\":{\"id\":\"aeaqcaibaeaqcaibaeaqcaibae\",\"kem\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\",\"kind\":\"cli\",\"name\":\"build server\",\"sign\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM\"},\"v\":1}",
+  "{\"device\":{\"id\":\"aibaeaqcaibaeaqcaibaeaqcai\",\"sign\":\"BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU\"},\"head\":{\"hash\":\"CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",\"seq\":7},\"nE\":\"FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY\",\"v\":1}",
+  "{\"nN\":\"FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU\",\"v\":1}",
+  "{\"draft\":{\"op\":\"add\",\"pop\":null,\"x\":\"é “quoted” \\\"\\\\ 𝔸\"},\"enc\":\"CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws\",\"v\":1}",
+  "{\"cosig\":\"DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ\",\"mac\":\"DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw\",\"v\":1}"
+ ],
+ "envelopes": [
+  "{\"from\":\"device\",\"mac\":\"8vd9kftNF1cb56NPjtb6b9jPnwM0v4huFzVcjABWhY0\",\"msg\":\"{\\\"account\\\":\\\"2runavamshhvsitn5cwn2q6n4m\\\",\\\"commit\\\":\\\"faQ2S6mPFWR-dRPt-5FPedl9xyd5tVFWx7zrh2-qT_o\\\",\\\"device\\\":{\\\"id\\\":\\\"aeaqcaibaeaqcaibaeaqcaibae\\\",\\\"kem\\\":\\\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\\\",\\\"kind\\\":\\\"cli\\\",\\\"name\\\":\\\"build server\\\",\\\"sign\\\":\\\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM\\\"},\\\"v\\\":1}\",\"n\":1,\"v\":1}",
+  "{\"from\":\"browser\",\"mac\":\"3Dtg_s7zZpQ7CKepNURyLCmdrP1zx4W3vfqKZMfj9Jk\",\"msg\":\"{\\\"device\\\":{\\\"id\\\":\\\"aibaeaqcaibaeaqcaibaeaqcai\\\",\\\"sign\\\":\\\"BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU\\\"},\\\"head\\\":{\\\"hash\\\":\\\"CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\\\",\\\"seq\\\":7},\\\"nE\\\":\\\"FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY\\\",\\\"v\\\":1}\",\"n\":2,\"v\":1}",
+  "{\"from\":\"device\",\"mac\":\"zYsmXT_H5FB3bgt3KEUISLsR1LBOId0WB-I9Q8pQmkg\",\"msg\":\"{\\\"nN\\\":\\\"FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU\\\",\\\"v\\\":1}\",\"n\":3,\"v\":1}",
+  "{\"from\":\"browser\",\"mac\":\"36FYvWxT_AR-oQezFZTdq--Y2JwbdzxNmojUbv0hvSM\",\"msg\":\"{\\\"draft\\\":{\\\"op\\\":\\\"add\\\",\\\"pop\\\":null,\\\"x\\\":\\\"é “quoted” \\\\\\\"\\\\\\\\ 𝔸\\\"},\\\"enc\\\":\\\"CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws\\\",\\\"v\\\":1}\",\"n\":4,\"v\":1}",
+  "{\"from\":\"device\",\"mac\":\"pGHHsafOA2VFA2wvGV2ZvNEhUERNZ5-w_IpP7Ac0ukY\",\"msg\":\"{\\\"cosig\\\":\\\"DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ\\\",\\\"mac\\\":\\\"DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw\\\",\\\"v\\\":1}\",\"n\":5,\"v\":1}"
+ ],
+ "nonce_device": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+ "nonce_browser": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+ "digits": "712813"
+}

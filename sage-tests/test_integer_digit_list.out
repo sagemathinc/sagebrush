@@ -1,0 +1,28 @@
+ZZ([1,2,3], 10) -> 321
+ZZ([1,0,1], 2) -> 5
+ZZ((1,2,3), 10) -> 321
+Integer([1,2], 16) -> 33
+Integer([1,2], base=16) -> 33
+ZZ([3,-1], 7) -> -4
+ZZ([12,1], 10) -> 22
+ZZ([], 5) -> 0
+ZZ([1,2], 2^70) -> 2361183241434822606849
+ZZ([2/1,1], 3) -> 5
+ZZ([1.0,2], 10) -> 21
+ZZ([1,2], 10.0) -> 21
+ZZ([GF(5)(3),1], 5) -> 8
+ZZ(["1",2], 10) -> 21
+ZZ([None,1], 10) -> 10
+ZZ([True,1], 10) -> 11
+ZZ((10^50+7).digits(13), 13) == 10^50+7 -> True
+ZZ([1,2,3]) -> TypeError: unable to coerce <class 'list'> to an integer
+ZZ([5]) -> TypeError: unable to coerce <class 'list'> to an integer
+ZZ([]) -> TypeError: unable to coerce <class 'list'> to an integer
+ZZ([1,2], 1) -> TypeError: unable to coerce <class 'list'> to an integer
+ZZ([1,2], -3) -> TypeError: unable to coerce <class 'list'> to an integer
+ZZ([1,2], 0) -> TypeError: unable to coerce <class 'list'> to an integer
+ZZ([1,2], 1/2) -> TypeError: unable to coerce <class 'list'> to an integer
+ZZ([1/2,1], 2) -> TypeError: no conversion of this rational to integer
+ZZ([[1],2], 10) -> TypeError: unable to coerce <class 'list'> to an integer
+ZZ(range(3), 10) -> TypeError: unable to coerce <class 'range'> to an integer
+ZZ({1:2}, 10) -> TypeError: unable to coerce <class 'dict'> to an integer

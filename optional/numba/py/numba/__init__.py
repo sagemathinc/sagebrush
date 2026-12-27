@@ -1,8 +1,12 @@
-"""Sagebrush's numba 0.x: numba 0.68.1 as it runs with its JIT disabled
-(NUMBA_DISABLE_JIT=1, one thread), so that a program written for numba runs
-unchanged, as plain Python over Sagebrush's numpy.  jit and njit return the
-function itself and check their options as numba does then; prange is range
-and pndindex numpy's ndindex.  What Sagebrush can't do as numba does
+"""Sagebrush's numba 0.x: numba 0.68.1's API, one thread, so that a program
+written for numba runs unchanged over Sagebrush's numpy.  jit and njit check
+their options as numba does and return a dispatcher from Sagebrush's compiler
+(the core's _njit, src/jit/dispatch.ts): it compiles a function for the
+types it is called with when the function is in the subset it knows, and runs
+it as plain Python otherwise, with the same results either way.  With
+NUMBA_DISABLE_JIT=1 (config.DISABLE_JIT when a function is decorated) they
+return the function itself, as numba does then.  prange is range and pndindex
+numpy's ndindex.  What Sagebrush can't do as numba does
 (vectorize, whose compiled ufuncs numba makes even with its JIT disabled,
 guvectorize, cfunc, stencil, a GPU target, typeof, ...) raises
 NotImplementedError naming it; a name numba doesn't have raises
@@ -17,6 +21,11 @@ import numpy as _nb_np
 _nb_builtin_bool = bool
 
 from . import config, typed, experimental
+
+try:
+    import _njit as _nb_compiler  # (Sagebrush's compiler: the core's, src/jit/dispatch.ts)
+except ImportError:
+    _nb_compiler = None
 from . import types
 from .core import errors
 from .core.errors import *  # noqa: F401,F403 (numba's top level has its errors, as here)
@@ -71,7 +80,7 @@ parallel_chunksize = _nb_Refused("parallel_chunksize")
 
 
 def jit(signature_or_function=None, *args, **options):
-    """@jit, @jit(...) or @jit(signature, ...): numba's jit with its JIT disabled, the function itself.
+    """@jit, @jit(...) or @jit(signature, ...): numba decorator, specialized at call time.
 
     numba's parameters are jit(signature_or_function=None, locals={}, cache=False,
     pipeline_class=None, boundscheck=None, **options).  The options are checked
@@ -109,16 +118,50 @@ def jit(signature_or_function=None, *args, **options):
         _nb_warnings.warn("The keyword argument 'nopython=False' was supplied. From Numba 0.59.0 the default is "
                           "True and supplying this argument has no effect.", _nb_NumbaDeprecationWarning,
                           stacklevel=2)
+    fast = options.get("fastmath", False)
     if signature_or_function is None or isinstance(signature_or_function, (list, str, tuple, _nb_Signature)):
-        return _nb_function
-    return _nb_function(signature_or_function)
+        return lambda func: _nb_function(func, fast)
+    return _nb_function(signature_or_function, fast)
 
 
-def _nb_function(func):
-    """jit's decorator: the function itself (numba's, with its JIT disabled)."""
+def _nb_fastmath(value):
+    """Whether numba's option permits other functions: LLVM's flag "afn" does, and "fast", which is all of them.
+    (numba says that a value is wrong at the first call, here the decorator does.)"""
+    if value is True or value is False:
+        return value
+    if not isinstance(value, (set, dict)):
+        raise ValueError("Expected fastmath option(s) to be either a bool, dict or set")
+    wrong = set(value) - {"fast", "nnan", "ninf", "nsz", "arcp", "contract", "afn", "reassoc"}
+    if wrong:
+        raise ValueError("Unrecognized fastmath flags: %s" % wrong)
+    return any(value[k] if isinstance(value, dict) else True for k in ("afn", "fast") if k in value)
+
+
+def _nb_function(func, fast=False):
+    """jit's decorator: a dispatcher from Sagebrush's compiler, or the function itself with the JIT disabled
+    (config.DISABLE_JIT, NUMBA_DISABLE_JIT=1), as numba's."""
     if not isinstance(func, _nb_pytypes.FunctionType):
         raise TypeError("The decorated object is not a function (got type %s)." % type(func))
+    if _nb_compiler is not None and not config.DISABLE_JIT:
+        made = _nb_compiler.dispatcher(func)
+        # (not one: os.environ has NUMBA_DISABLE_JIT since)
+        if made is not func and _nb_fastmath(fast):
+            try:
+                _nb_compiler.fastmath(made, True)
+            except AttributeError:  # (an older Sagebrush: Python's own results)
+                pass
+        return made
     return func
+
+
+def _sagebrush_report(show=True):
+    """Sagebrush's compiler: each decorated function's signatures (compiled, or why not), its calls and the calls
+    it handed back to Python; printed, or returned with show=False."""
+    text = _nb_compiler.report() if _nb_compiler is not None else "no compiler"
+    if show:
+        print(text)
+        return None
+    return text
 
 
 def njit(*args, **kws):
@@ -133,10 +176,10 @@ def njit(*args, **kws):
 
 
 def jit_module(**kwargs):
-    """numba's jit_module(**options), which jit-wraps the calling module's
-    functions: with numba's JIT disabled that leaves them as they are, so it
-    only checks the options, as jit does (numba checks them once per function)."""
+    """Apply jit to functions defined in the calling module."""
     jit(**kwargs)
+    if not config.DISABLE_JIT:
+        _nb_compiler.jit_module(*[True] if _nb_fastmath(kwargs.get("fastmath", False)) else [])
 
 
 class prange:
@@ -144,6 +187,11 @@ class prange:
 
     def __new__(cls, *args):
         return range(*args)
+
+
+if _nb_compiler is not None:
+    # (a compiled loop over prange(...) is one over range(...))
+    _nb_compiler.register_range(prange)
 
 
 class _nb_ndindex:

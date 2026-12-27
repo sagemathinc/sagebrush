@@ -1,0 +1,66 @@
+Algebraic Real Field: x^2 + 1, x | [1] | [Univariate Polynomial Ring in x over Algebraic Real Field]
+Algebraic Real Field: x^3 + 2*x + 1, x^2 + 1 | [2, x + 1] | [Univariate Polynomial Ring in x over Algebraic Real Field, Univariate Polynomial Ring in x over Algebraic Real Field]
+Algebraic Real Field: x^4 + x + 1, x^2 + 3 | [103, -x - 10] | [Univariate Polynomial Ring in x over Algebraic Real Field, Univariate Polynomial Ring in x over Algebraic Real Field]
+Algebraic Real Field: x^2 + 1, x^2 + 1 | [] | []
+Algebraic Field: x^2 + 1, x | [1] | [Univariate Polynomial Ring in x over Algebraic Field]
+Algebraic Field: x^3 + 2*x + 1, x^2 + 1 | [2, x + 1] | [Univariate Polynomial Ring in x over Algebraic Field, Univariate Polynomial Ring in x over Algebraic Field]
+Algebraic Field: x^4 + x + 1, x^2 + 3 | [103, -x - 10] | [Univariate Polynomial Ring in x over Algebraic Field, Univariate Polynomial Ring in x over Algebraic Field]
+Algebraic Field: x^2 + 1, x^2 + 1 | [] | []
+Number Field in b with defining polynomial t^2 - 3 over its base field: x^2 + 1, x | [1] | [Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^2 - 3 over its base field]
+Number Field in b with defining polynomial t^2 - 3 over its base field: x^3 + 2*x + 1, x^2 + 1 | [2, x + 1] | [Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^2 - 3 over its base field, Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^2 - 3 over its base field]
+Number Field in b with defining polynomial t^2 - 3 over its base field: x^4 + x + 1, x^2 + 3 | [103, -x - 10] | [Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^2 - 3 over its base field, Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^2 - 3 over its base field]
+Number Field in b with defining polynomial t^2 - 3 over its base field: x^2 + 1, x^2 + 1 | [] | []
+Finite Field in c of size 3^2: x^2 + 1, x | [1] | [Univariate Polynomial Ring in x over Finite Field in c of size 3^2]
+Finite Field in c of size 3^2: x^3 + 2*x + 1, x^2 + 1 | [2, x + 1] | [Univariate Polynomial Ring in x over Finite Field in c of size 3^2, Univariate Polynomial Ring in x over Finite Field in c of size 3^2]
+Finite Field in c of size 3^2: x^4 + x + 1, x^2 | [1, 2*x + 2] | [Univariate Polynomial Ring in x over Finite Field in c of size 3^2, Univariate Polynomial Ring in x over Finite Field in c of size 3^2]
+Finite Field in c of size 3^2: x^2 + 1, x^2 + 1 | [] | []
+GF(4), GF(4) resultant | 1 | Finite Field in z4 of size 2^2
+GF(4), GF(4) unnamed resultant | 1 | Finite Field in z2 of size 2^2
+GF(4), GF(8) resultant | TypeError
+GF(4), GF(8) unnamed resultant | TypeError
+GF(4), GF(16) resultant | TypeError
+GF(4), GF(16) unnamed resultant | TypeError
+GF(4), GF(2) resultant | 1 | Finite Field in z4 of size 2^2
+GF(4), GF(2) unnamed resultant | 1 | Finite Field in z2 of size 2^2
+GF(4), GF(9) resultant | TypeError
+GF(4), GF(9) unnamed resultant | TypeError
+GF(8), GF(4) resultant | TypeError
+GF(8), GF(4) unnamed resultant | TypeError
+GF(8), GF(8) resultant | 1 | Finite Field in z8 of size 2^3
+GF(8), GF(8) unnamed resultant | 1 | Finite Field in z3 of size 2^3
+GF(8), GF(16) resultant | TypeError
+GF(8), GF(16) unnamed resultant | TypeError
+GF(8), GF(2) resultant | 1 | Finite Field in z8 of size 2^3
+GF(8), GF(2) unnamed resultant | 1 | Finite Field in z3 of size 2^3
+GF(8), GF(9) resultant | TypeError
+GF(8), GF(9) unnamed resultant | TypeError
+GF(16), GF(4) resultant | TypeError
+GF(16), GF(4) unnamed resultant | 1 | Finite Field in z4 of size 2^4
+GF(16), GF(8) resultant | TypeError
+GF(16), GF(8) unnamed resultant | TypeError
+GF(16), GF(16) resultant | 1 | Finite Field in z16 of size 2^4
+GF(16), GF(16) unnamed resultant | 1 | Finite Field in z4 of size 2^4
+GF(16), GF(2) resultant | 1 | Finite Field in z16 of size 2^4
+GF(16), GF(2) unnamed resultant | 1 | Finite Field in z4 of size 2^4
+GF(16), GF(9) resultant | TypeError
+GF(16), GF(9) unnamed resultant | TypeError
+GF(2), GF(4) resultant | 1 | Finite Field in z4 of size 2^2
+GF(2), GF(4) unnamed resultant | 1 | Finite Field in z2 of size 2^2
+GF(2), GF(8) resultant | 1 | Finite Field in z8 of size 2^3
+GF(2), GF(8) unnamed resultant | 1 | Finite Field in z3 of size 2^3
+GF(2), GF(16) resultant | 1 | Finite Field in z16 of size 2^4
+GF(2), GF(16) unnamed resultant | 1 | Finite Field in z4 of size 2^4
+GF(2), GF(2) resultant | 1 | Finite Field of size 2
+GF(2), GF(2) unnamed resultant | 1 | Finite Field of size 2
+GF(2), GF(9) resultant | TypeError
+GF(2), GF(9) unnamed resultant | TypeError
+GF(9), GF(4) resultant | TypeError
+GF(9), GF(4) unnamed resultant | TypeError
+GF(9), GF(8) resultant | TypeError
+GF(9), GF(8) unnamed resultant | TypeError
+GF(9), GF(16) resultant | TypeError
+GF(9), GF(16) unnamed resultant | TypeError
+GF(9), GF(2) resultant | TypeError
+GF(9), GF(2) unnamed resultant | TypeError
+GF(9), GF(9) resultant | 1 | Finite Field in z9 of size 3^2
+GF(9), GF(9) unnamed resultant | 1 | Finite Field in z2 of size 3^2

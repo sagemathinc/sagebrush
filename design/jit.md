@@ -180,6 +180,8 @@ No wasm backend is built until a benchmark settles it. For each open class we wr
 
 ### 3.5 When to compile
 
+*A proposal to compile hot functions without a marker, behind a switch that is off, is in `design/jit-auto.md`, with its costs. Until William decides on it, this section holds.*
+
 **Only when asked, in every language, always.** William's ruling (Dec 8): "I'm not at all sure we should automatically compile anything... we aren't trying to build julia. It seems like the answer DEPENDS on the cost." And at 2:28 PM PST: "we should make it 'always be explicit'". So nothing compiles automatically, now or later. The user marks what to compile:
 
 - **Python and Sage:** `@njit` / `@jit` (numba's decorators, which `optional/numba` already provides). numba stays the primary compatibility target: its decorator, its flags (`fastmath`, §4.1) and its refusal behaviour.
@@ -244,6 +246,12 @@ Sage's integers are Python ints (number or BigInt), and so are Magma's in its ru
 - Sage's `^` (`sagepow`) on integers compiles as integer `pow` only with a constant non-negative exponent. Otherwise it is `callRuntime(sagepow)`, because `2^(-1)` is the rational `1/2`, never the float `0.5`.
 - `%` and `//` follow Python's floor rules in both modes.
 - Magma's `div` and `mod` floor toward −∞, as Python does.
+
+**As built.** The overflow block is the wide copy of the whole function that Python's ints already have (§4.1), entered at the failing operation. What Sage adds:
+- *Whole Rationals.* `n/2` is in $\mathbb{Q}$ even when it is whole, and Sage loops are written with it (`n = n/2 if n % 2 == 0 else 3*n + 1`). So a whole Rational has a type of its own, `int:qq` (`src/jit/contract-sage.ts`): held as its numerator and boxed as the Rational, with $\mathbb{Q}$'s rules (`+`, `-`, `*`, `/`, `//` stay in $\mathbb{Q}$, `%` gives an int). A variable that is an int on one path and a Rational on another is a union of the two. `/` has a type for each pair of its operands' types, so where a variable is an int on one path and a float on another, `x/2` is exact on the first. A quotient that is not whole undoes the call.
+- *Rounded quotients.* `floor(a/b)`, `ceil(a/b)` and `int(a/b)` of integers need no whole quotient.
+- *Powers.* An exponent that is not a constant is compiled where it is not negative; a negative one undoes the call.
+- *Sage's names.* `src/jit/sage.ts` lists the functions of integers (`gcd`, `is_prime`, `valuation`, ...), an integer's methods, and what a `for` loop can go through (`[a..b]`, `srange`, `prime_range`, `divisors`). Each is recognised by identity and has a result type that is checked at run time. Ten have a kernel on plain numbers. A kernel that does not take its arguments hands them to the library's function.
 
 **Not compiled.** `IntegerMod`, `RR`/`RealField(p)` and polynomials are `opaque`. A loop over them is not worth compiling; its work is in the engines already.
 

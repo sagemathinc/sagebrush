@@ -1,0 +1,12 @@
+{
+ "lib/_sage_realmat.py :: Eigen._doubles :: except (ArithmeticError, NotImplementedError, TypeError, ValueError): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "catches an error to try another method; refuses nothing"
+ },
+ "lib/_sage_realmat.py :: _Similar.start :: except (ImportError, ArithmeticError, NotImplementedError, TypeError, ValueError): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "catches an error to try another method; refuses nothing"
+ }
+}

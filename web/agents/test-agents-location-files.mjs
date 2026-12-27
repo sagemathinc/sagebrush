@@ -2,12 +2,14 @@
 // The Agents page's next UI (?ui=next), page landing S4 (the tree itself since N3: web/workspace/files-tree.ts): the Files
 // tree beside the chat for every Files location
 // (web/workspace/locations.ts), here the mock Cloud (?cloud=mock: web/cloud-volume/mock-demo.ts). A location's folders
-// open in place (deep trees; read when opened, closed again); a file opens beside the chat in a tab of the pane (the
+// open in place (deep trees; read when opened, closed again); each row says where its file is and what's wrong with it, with Keep on this device; a file opens beside the chat in a tab of the pane (the
 // open action), read only where the location is (Cloud now: no ✎ Edit, "Read only"), its text the location's; the tab
 // and its text are back after a reload. In the classic UI (the default) nothing of this: no Cloud chunk, no tab.
 // And a writable location (a stand-in registered by the test in the page's own registry, as a paired machine will be):
 // an edit saved on the version it started from; a change made elsewhere while the person's text isn't saved shows the
 // pane's bar, nothing written over it; Keep mine writes theirs over; Reload theirs drops the person's by their choice.
+// A change made elsewhere leaves the caret at its words, in Markdown (the block being written stays) and in code, and the
+// next key goes there; another writer of the file, once a second while the person types without a pause: all of both kept.
 // (A text file, notes.txt: since N4 a Markdown file is edited in the block editor, as the prototype's; the doc's rules
 // are the same for both.)
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-location-files.mjs
@@ -120,6 +122,27 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
   ok("LF-keyboard-left", await until(`!${row("results.csv")}`, 5000).catch(() => false), "Left then closes it");
   if ((await ev(`${row("data")}.getAttribute('aria-expanded')`)) === "false") { await press(row("data")); await until(`!!${row("results.csv")}`, 10000); }
+  // (where a file is, what's wrong with it, and Keep on this device: on the row, in words)
+  await press(row("papers"));
+  await until(`!!${row("draft.tex")}`, 10000);
+  const says = (name) => ev(`${row(name)}.textContent`);
+  ok("LF-states", /uploading/.test(await says("draft.tex")) && /on this device/.test(await says("refs.bib")) && /kept on this device/.test(await says("papers")) && /damaged/.test(await says("old-run.bin")) && !/device|uploading|damaged/.test((await says("results.csv")).replace("Keep", "")), "a file going up, one kept here and a damaged one each say so on their rows; a plain one says nothing", [await says("draft.tex"), await says("refs.bib"), await says("papers"), await says("old-run.bin"), await says("results.csv")]);
+  const keepOf = (name) => `${row(name)}.querySelector('.ft-keep')`;
+  const pinned = (name) => ev(`${keepOf(name)}?.getAttribute('aria-pressed') ?? null`);
+  const before = await pinned("results.csv");
+  if (before !== null) await press(keepOf("results.csv"));
+  const on = await until(`${keepOf("results.csv")}?.getAttribute('aria-pressed') === 'true'`, 3000).catch(() => false);
+  if (on) await press(keepOf("results.csv"));
+  ok("LF-keep", before === "false" && on && (await until(`${keepOf("results.csv")}?.getAttribute('aria-pressed') === 'false'`, 3000).catch(() => false)), "Keep on this device: kept, said, and no longer", [before, on]);
+  await press(row("old-run.bin"));
+  await sleep(600);
+  ok("LF-damaged", (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) === 0 && /damaged/.test(await ev(`document.querySelector('#toast:not([hidden])')?.textContent ?? ""`)), "a damaged file: why, said; nothing opened", await ev(`[document.querySelectorAll('#artifacts [data-tab]').length, document.querySelector('#toast')?.textContent]`));
+  await press(`[...document.querySelectorAll('#side-files-body .ft-trashrow')].find((r) => r.dataset.place === 'cloud:mock-research')`);
+  await until(`!!document.querySelector('.ft-trash .ft-trash-item:not(.ft-trash-head)')`, 10000);
+  const offers = await ev(`[...document.querySelectorAll('.ft-trash .ft-trash-item:not(.ft-trash-head) button')].filter((b) => !b.disabled).map((b) => b.textContent)`);
+  ok("LF-trash", (await ev(`document.querySelector('.ft-trash .ft-trash-name').textContent`)) === "notes.txt" && offers.length === 0, "Cloud's Trash: listed, and only what it can do there offered (neither Open nor Restore)", offers);
+  await ev(`(document.querySelector('.ft-trash').remove(), document.querySelector('#toast')?.setAttribute('hidden', ''), true)`);
+  await press(row("papers"));
   // (a file opens beside the chat: a tab of the pane, its text the location's, read only)
   await press(row("README.txt"));
   await until(`!!document.querySelector('#artifacts .file-path') && /A mock Cloud volume/.test(document.querySelector('#artifacts').textContent)`, 10000);
@@ -138,6 +161,21 @@ try {
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await until(`/A mock Cloud volume/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 30000);
   ok("LF-reload", (await ev(`document.body.classList.contains('ui-next')`)) === true, "after a reload: the next UI remembered, the tab and its text back");
+  // (offline: a file that's all on this device still opens, one that isn't says why not)
+  await until(`!!${row("papers")}`, 15000);
+  if (!(await ev(`!!${row("refs.bib")}`))) await press(row("papers"));
+  await until(`!!${row("refs.bib")}`, 10000);
+  const cloud = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('cloud:mock-research')`;
+  await ev(`(() => { const l = ${cloud}, s = l.status, r = l.read; window.__asked = []; l.status = () => "offline"; l.read = (p) => (window.__asked.push(p), r(p)); window.__online = () => { l.status = s; l.read = r; }; const R = globalThis[Symbol.for('sagebrush.file-locations.v1')]; for (const f of [...R.watchers]) f(); return true; })()`);
+  await until(`${row("refs.bib")}?.classList.contains('off')`, 5000);
+  await press(row("README.txt"));
+  await sleep(400);
+  const away = await ev(`[document.querySelector('#toast:not([hidden])')?.textContent ?? "", window.__asked.length]`);
+  await press(row("refs.bib"));
+  ok("LF-kept-offline", /offline/.test(away[0]) && away[1] === 0 && (await until(`window.__asked.includes('/papers/refs.bib')`, 5000).catch(() => false)), "offline: a file all on this device opens, another says it's offline", away);
+  await ev(`(window.__online(), [...globalThis[Symbol.for('sagebrush.file-locations.v1')].watchers].forEach((f) => f()), true)`);
+  await until(`!${row("refs.bib")}.classList.contains('off')`, 5000);
+  await ev(`(document.querySelector('#toast')?.setAttribute('hidden', ''), true)`);
   ok("LF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // (a writable location: a stand-in, in the page's own registry (locations.ts, one per page on globalThis))
@@ -145,13 +183,13 @@ try {
   const register = (text) => ev(`(() => {
     const enc = new TextEncoder(), dec = new TextDecoder();
     const files = new Map([["/notes.txt", { t: ${JSON.stringify(text)}, v: 1 }]]);
-    let gen = 1; const subs = new Set(), T = { files, subs, fail: false, creates: 0 };
+    let gen = 1; const subs = new Set(), T = { files, subs, follows: [], fail: false, creates: 0 };
     const may = () => { if (T.fail) throw new Error("offline"); };
     const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
     const tell = () => { for (const f of [...subs]) f(); };
     const loc = {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {},
-      writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+      writable: () => true, status: () => "online", onChange: (cb, path) => (subs.add(cb), path && T.follows.push(path), () => subs.delete(cb)),
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => ({ path: p, kind: "file", size: f.t.length, mtime_ms: 0, version: String(f.v) })) : []; },
       async read(p) { if (window.__holdRead) await window.__holdRead; const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
@@ -317,6 +355,10 @@ try {
   await settle(`!${closeX}`);
   await sleep(300);
   ok("LF-close-twice", (await ev(`window.__testLoc.creates`)) === 1 && (await ev(`window.__testLoc.files.get("/notes (copy).txt")?.t`)) === mineWaiting + " newest", "Close clicked twice in a conflict: one copy, with the newest text", await ev(`({ n: window.__testLoc.creates, files: [...window.__testLoc.files.keys()] })`));
+  const toastNow = () => ev(`[...document.querySelectorAll("#toast:not([hidden]), #kept-said:not([hidden]) .kept-line")].map((x) => x.textContent).join("|")`);
+  const hideToast = () => ev(`(document.querySelectorAll("#toast, #kept-said").forEach((x) => { x.hidden = true; }), true)`);
+  ok("LF-close-copy-said", (await toastNow()).startsWith("/notes.txt: your last changes weren't saved there; they're kept as /notes (copy).txt."), "…and said, with the copy's name", await toastNow());
+  await hideToast();
   // (Save as new double-clicked, the name taken again meanwhile: the question that comes up under the pointer isn't answered
   //  by the second click; a click after a moment is)
   await register("one");
@@ -350,6 +392,7 @@ try {
   await settle(`!!${TA}`);
   await tap(closeX);
   await settle(`!${closeX}`);
+  ok("LF-close-saved-quiet", !/kept as/.test(await toastNow()), "a file with nothing unsaved closed: no copy, nothing said", await toastNow());
   ok("LF-crlf-untouched", (await ev(`${NOTES}.v`)) === 1 && (await ev(`${NOTES}.t`)) === "# Notes\r\n\r\ntwo\r\n", "a CRLF file, Edit, closed with nothing typed: not written", await ev(`({ v: ${NOTES}.v, t: ${NOTES}.t })`));
   ok("LF-no-leak", (await ev(watchers)) === idle, "its tab closed: not listening on the registry any more", { idle, now: await ev(watchers) });
   // (item 14: a tab drawn while its place isn't connected (the page reloaded before the place is back), closed: gone, and
@@ -402,12 +445,218 @@ try {
   await settle(`!${closeX}`);
   await tap(`document.querySelector("#threads [data-thread]")`);
   await settle(`!${inHome}`);
+  // ---- a change made elsewhere while the person writes in the file: the next key goes where the last one did
+  const FIELD = `[...document.querySelectorAll('#artifacts textarea.lf-edit, #artifacts .mb-edit textarea')].find((x) => x.offsetParent !== null)`;
+  const fileText = (p) => ev(`window.__testLoc.files.get(${JSON.stringify(p)}).t`);
+  /** `p` opened beside the chat as `text`, ✎ Edit, the caret after `after` in it (in Markdown: a click on its block, on a
+   *  touch screen, where it's the plain editor; the other: test-agents-file-views.mjs). */
+  await register("-");
+  const writeIn = async (p, text, after) => {
+    await send("Emulation.setTouchEmulationEnabled", { enabled: p.endsWith(".md") });
+    await ev(`(window.__testLoc.files.set(${JSON.stringify(p)}, { t: ${JSON.stringify(text)}, v: 1 }), window.__testLoc.subs.forEach((f) => f()), true)`);
+    const at = row(p.slice(1), "machine:test");
+    await until(`!!${at}`, 10000);
+    await press(at);
+    await until(`!!${toggle} && ${label} === "Saved"`, 10000);
+    await press(toggle);
+    if (p.endsWith(".md")) {
+      const block = `[...document.querySelectorAll('#artifacts .mb-block')].find((b) => b.offsetParent !== null && b.textContent.includes(${JSON.stringify(after.split("\n").at(-1))}))`;
+      // (Edit puts the caret in the first block: it may be the one)
+      await until(`!!${FIELD}`, 5000);
+      if (!(await ev(`${FIELD}.value.includes(${JSON.stringify(after.split("\n").at(-1))})`))) await press(block);
+    }
+    await until(`!!${FIELD}`, 5000);
+    await ev(`(() => { const t = ${FIELD}, k = t.value.indexOf(${JSON.stringify(after)}) + ${after.length}; t.focus(); t.setSelectionRange(k, k); return true; })()`);
+  };
+  const shut = async (p) => { const x = `[...document.querySelectorAll('#artifacts [data-close="loc:machine:test:${p}"]')].find((x) => x.offsetParent !== null)`; await tap(x); await settle(`!${x}`); };
+  // (each: the text, after which words the caret is, what is typed and saved, theirs from what's there then, what's typed next, the file at the end)
+  for (const [id, p, text, after, first, theirs, next, want] of [
+    ["md-append", "/z.md", "first\n\nsecond\n", "first", " my", (t) => t + "\nfrom the agent\n", " next words", "first my next words\n\nsecond\n\nfrom the agent\n"],
+    ["md-above", "/z.md", "one\n\nfirst\n\nsecond\n", "first", " my", (t) => "# New\n\n" + t.replace("second", "2nd"), " next", "# New\n\none\n\nfirst my next\n\n2nd\n"],
+    ["md-same-block", "/z.md", "first words here\n\nsecond\n", "words", " my", (t) => t.replace("first", "The very first").replace("here", "there, now"), " next", "The very first words my next there, now\n\nsecond\n"],
+    ["md-block-gone", "/z.md", "first\n\nsecond\n\nthird\n", "second", " my", (t) => t.replace("second my\n\n", ""), "new", "first\n\nnew\n\nthird\n"],
+    ["code-append", "/z.py", "line one\nline two\n", "line one", " a", (t) => t + "# the agent added this\n", " MINE", "line one a MINE\nline two\n# the agent added this\n"],
+    ["code-above", "/z.py", "line one\nline two\n", "line one", " a", (t) => "import x\n" + t.replace("two", "2"), " MINE", "import x\nline one a MINE\nline 2\n"],
+    ["code-same-line", "/z.py", "a = one + two\n", "one", "s", (t) => t.replace("a =", "total =").replace("two", "three"), "X", "total = onesX + three\n"],
+  ]) {
+    await writeIn(p, text, after);
+    await send("Input.insertText", { text: first });
+    await settle(`window.__testLoc.files.get("${p}").t !== ${JSON.stringify(text)} && ${label} === "Saved"`);
+    const saved = await fileText(p), now = theirs(saved);
+    await ev(`(window.__testLoc.theirs("${p}", ${JSON.stringify(now)}), true)`);
+    await sleep(400);
+    const field = await ev(`document.activeElement === ${FIELD} && document.activeElement !== null`);
+    await send("Input.insertText", { text: next });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)}`, 3000);
+    ok("LF-caret-" + id, field && (await fileText(p)) === want, "a change made elsewhere, all saved here: the caret stays at its words, the next key goes there", { field, saved, now: await fileText(p) });
+    await shut(p);
+  }
+  // (Enter's new, still empty block, and a selection, are where they were too)
+  await writeIn("/z.md", "first\n\nsecond\n", "first");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  await sleep(1200);
+  await ev(`(window.__testLoc.theirs("/z.md", window.__testLoc.files.get("/z.md").t.replace("first", "the first") + "\\nend\\n"), true)`);
+  await sleep(400);
+  await send("Input.insertText", { text: "between" });
+  await settle(`/between/.test(window.__testLoc.files.get("/z.md").t) && ${label} === "Saved"`, 3000);
+  ok("LF-caret-md-empty", (await fileText("/z.md")).replace(/\n{2,}/g, "\n\n") === "the first\n\nbetween\n\nsecond\n\nend\n", "a new empty block: still there after a change elsewhere, a block of its own", await fileText("/z.md"));
+  await shut("/z.md");
+  await writeIn("/z.py", "line one\nline two\n", "line one");
+  await ev(`(${FIELD}.setSelectionRange(5, 8), window.__testLoc.theirs("/z.py", "import x\\nline one\\nline two\\n"), true)`);
+  await sleep(400);
+  const chosen = await ev(`(() => { const t = ${FIELD}; return t.value.slice(t.selectionStart, t.selectionEnd); })()`);
+  ok("LF-caret-selection", chosen === "one", "what was selected is still selected", chosen);
+  await shut("/z.py");
+  // (blocks right under each other, one of them only pressed and left: the file stays as it is, and is not written)
+  {
+    const text = "> q\na\n\nend\n";
+    await writeIn("/z.md", text, "a");
+    await press(`[...document.querySelectorAll('#artifacts .mb-block')].find((b) => b.offsetParent !== null && b.textContent.includes("end"))`);
+    await settle(`${FIELD}?.value.startsWith("end")`);
+    await send("Input.insertText", { text: "X" });
+    await settle(`/X/.test(window.__testLoc.files.get("/z.md").t) && ${label} === "Saved"`, 3000);
+    const now = await fileText("/z.md");
+    ok("LF-only-pressed", now.replace("X", "") === text && now.includes("X"), "a block only pressed and left, another written in: nothing but what's typed is changed in the file", now);
+    await shut("/z.md");
+  }
+  // (words put in at the edge of what's selected aren't selected; a place beside a name, and one at a line's start, though
+  //  the line changed too)
+  for (const [id, text, sel, theirs, key, want] of [
+    ["selection", "pick one now\n", [5, 8], "pick just one now\n", "two", "pick just two now\n"],
+    ["name", "x=foo+y\n", [5, 5], "total=foo+bar\n", "s", "total=foos+bar\n"],
+    ["line-start", "x = 1\ny = 2\n", [0, 0], "import os\nx = 5\ny = 2\n", "my_", "import os\nmy_x = 5\ny = 2\n"],
+    ["selection-line", "read()\n", [0, 4], "import data\ndata.read()\n", "_all", "import data\ndata.read_all()\n"],
+    ["selection-alike", "plot(x, x_fit)\n", [5, 6], "plot(x_fit, x)\n", "s", "plot(x_fit, xs)\n"],
+    ["selection-line-alike", "import sys\nimport sysconfig\n", [0, 10], "import sysconfig\nimport sys\n", "2", "import sysconfig\nimport sys2\n"],
+    ["swapped", "total = quantity*price + tax\n", [22, 22], "total = price*quantity + tax\n", "s", "total = prices*quantity + tax\n"],
+    ["swapped-selection", "total = quantity*price + tax\n", [17, 22], "total = price*quantity + tax\n", "s", "total = prices*quantity + tax\n"],
+    ["reordered-selection", "f(red, green, blue)\n", [2, 12], "f(green, red, blue)\n", "s", "f(greens, red, blue)\n"],
+    ["moved-lines-selection", "alpha\nbeta\ngamma\n", [0, 10], "alpha\ngamma\nbeta\n", "s", "alpha\ngamma\nbetas\n"],
+    ["selection-inside", "pick one now\n", [5, 12], "pick one just now\n", "two", "pick two\n"],
+    ["swapped-inside", "total = quantity*price + tax\n", [19, 19], "total = price*quantity + tax\n", "X", "total = prXice*quantity + tax\n"],
+    ["moved", "total = price * count\n", [13, 13], "total = base + price\n", "s", "total = base + prices\n"],
+  ]) for (const p of ["/z.py", "/z.md"]) {
+    await writeIn(p, text, text.split("\n")[0]);
+    await ev(`(${FIELD}.setSelectionRange(${sel}), window.__testLoc.theirs("${p}", ${JSON.stringify(theirs)}), true)`);
+    await sleep(400);
+    await send("Input.insertText", { text: key });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 3000);
+    ok(`LF-place-${id}-${p.slice(3)}`, (await fileText(p)) === want, "changed around where the next key goes: it goes there, and nothing of theirs is lost", await fileText(p));
+    await shut(p);
+  }
+  // (a write whose answer is lost, undone, and theirs there too: asked, and closed then, what the person has is a copy)
+  {
+    const text = "a\nb\nc\nd\ne\n", theirs = "A\nb\nC\nd\ne\n";
+    await writeIn("/un.py", text, "a");
+    const loc = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test")`;
+    await ev(`(() => { const l = ${loc}, w = l.writeIfUnchanged; window.__back = () => { l.writeIfUnchanged = w; }; l.writeIfUnchanged = async (p, bytes) => { const f = window.__testLoc.files.get(p); f.t = new TextDecoder().decode(bytes); f.v += 1000; throw Object.assign(new Error("no answer"), { code: "offline" }); }; ${FIELD}.setSelectionRange(0, 1); return true; })()`);
+    await send("Input.insertText", { text: "A" });
+    await settle(`/Not saved/.test(${label})`, 4000);
+    await ev(`(window.__back(), ${FIELD}.setSelectionRange(0, 1), true)`);
+    await send("Input.insertText", { text: "a" });
+    await ev(`(window.__testLoc.theirs("/un.py", ${JSON.stringify(theirs)}), true)`);
+    await settle(`/changed elsewhere/.test(${bar})`, 4000);
+    const asked = await ev(bar);
+    await shut("/un.py");
+    await settle(`window.__testLoc.files.has("/un (copy).py")`, 5000);
+    ok("LF-undone-kept", /changed elsewhere/.test(asked) && (await ev(`window.__testLoc.files.get("/un (copy).py")?.t`)) === text && (await fileText("/un.py")) === theirs, "an unanswered write undone, theirs beside it, then closed: the text as it was is kept as a copy", { asked, files: await ev(`[...window.__testLoc.files].map(([k, v]) => [k, v.t]).filter(([k]) => /un/.test(k))`) });
+  }
+  // (an input method composing: what it has written so far isn't kept beside what it ends with)
+  for (const p of ["/z.py", "/z.md"]) {
+    const start = "start\nmiddle\nwrite here:\n\nend\n", want = start.replace("start", "new start").replace("here:", "here:你好");
+    await writeIn(p, start, "write here:");
+    await send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
+    await ev(`(window.__testLoc.theirs("${p}", window.__testLoc.files.get("${p}").t.replace("start", "new start")), true)`);
+    await sleep(1000);
+    await send("Input.imeSetComposition", { text: "nihao", selectionStart: 5, selectionEnd: 5 });
+    await sleep(200);
+    await send("Input.insertText", { text: "你好" });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 5000);
+    const shows = await ev(`document.querySelector("#artifacts").contains(${FIELD}) && ${FIELD}.value.includes("write here:你好") && document.activeElement === ${FIELD}`);
+    ok(`LF-ime-${p.slice(3)}`, (await fileText(p)) === want && shows, "a change elsewhere while an input method composes: both are there, once", { file: await fileText(p), shows });
+    await shut(p);
+  }
+  // (the item being written taken out there: leaving its place writes nothing)
+  for (const [id, text, at, theirs] of [["middle", "- one\n- two\n- three\n", "two", "- one\n- three\n"], ["last", "- one\n- two\n", "two", "- one\n"], ["first", "- one\n- two\n", "one", "- two\n"], ["paragraph", "a\n\n\nbb\n\nc\n", "bb", "a\n\n\nc\n"]]) {
+    await writeIn("/z.md", text, at);
+    await ev(`(window.__testLoc.theirs("/z.md", ${JSON.stringify(theirs)}), true)`);
+    await sleep(300);
+    const empty = await ev(`${FIELD}.value`);
+    await ev(`(${FIELD}.blur(), true)`);
+    await sleep(1100);
+    ok("LF-gone-" + id, empty === "" && (await fileText("/z.md")) === theirs && (await ev(label)) === "Saved", "the block being written taken out elsewhere, then left: nothing is written", { empty, file: await fileText("/z.md") });
+    await shut("/z.md");
+  }
+  // (between two words, or at a new line of the last block, not saved yet: the file ends as it did)
+  for (const [id, text, after, first, next, want] of [
+    ["space", "first\n\nlast\n", "last", " ", "word", "FIRST\n\nlast word\n"],
+    ["line", "first\n\nlast\n\n", "last", "\n", "word", "FIRST\n\nlast\nword\n\n"],
+    ["no-end", "first\n\nlast", "last", " ", "word", "FIRST\n\nlast word"],
+  ]) {
+    await writeIn("/z.md", text, after);
+    await send("Input.insertText", { text: first });
+    await ev(`(window.__testLoc.theirs("/z.md", window.__testLoc.files.get("/z.md").t.replace("first", "FIRST")), true)`);
+    await settle(`window.__testLoc.files.get("/z.md").t.startsWith("FIRST\\n\\nlast" + ${JSON.stringify(first)}) && ${label} === "Saved"`, 3000);
+    await send("Input.insertText", { text: next });
+    await settle(`window.__testLoc.files.get("/z.md").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 3000);
+    ok("LF-end-" + id, (await fileText("/z.md")) === want, "changed elsewhere in the middle of typing at the end: the text ends as it did", await fileText("/z.md"));
+    await shut("/z.md");
+  }
+  // (another writer, once a second, while the person types without a pause: never saved yet when it writes)
+  for (const [id, p, text] of [["md", "/w.md", "tick 0\n\nhere:\n\nlast\n"], ["code", "/w.py", "# tick 0\n\nhere = 1\n\nlast = 2\n"]]) {
+    const after = id === "md" ? "here:" : "here = 1";
+    await writeIn(p, text, after);
+    await ev(`(() => { let n = 0; const w = () => window.__testLoc.theirs("${p}", window.__testLoc.files.get("${p}").t.replace(/tick \\d+\\n(?!.*tick)/, (x) => x + "${id === "md" ? "" : "# "}tick " + ++n + "\\n").replace(/(last.*\\n)[^]*$/, "$1ends " + n + "\\n")); window.__writer = setInterval(w, 1000); window.__wrote = () => n; return true; })()`);
+    let typed = "";
+    for (const t = Date.now(); Date.now() - t < 6500; ) { const c = " the quick brown fox jumps over it,"[typed.length % 35]; typed += c; await send("Input.insertText", { text: c }); await sleep(40); }
+    const n = await ev(`(clearInterval(window.__writer), window.__wrote())`), tick = id === "md" ? "tick " : "# tick ";
+    const want = Array.from({ length: n + 1 }, (_, i) => tick + i + "\n").join("") + "\n" + after + typed + "\n\n" + (id === "md" ? "last" : "last = 2") + "\nends " + n + "\n";
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`);
+    const got = await fileText(p);
+    ok("LF-caret-writer-" + id, n >= 5 && got === want && (await ev(bar)) === "" && (await ev(`document.activeElement === ${FIELD}`)), "a writer once a second, typing without a pause: every key at its place, in order, and all the writer wrote", { n, typed: typed.length, bar: await ev(bar), got: got.slice(0, 200), end: got.slice(-60) });
+    await shut(p);
+  }
+  // (several files closed at once, each asked about: every copy is said, whole, and opens)
+  const inConflict = async (p) => { await writeIn(p, "one\n", "one"); await send("Input.insertText", { text: " mine" }); await ev(`(window.__testLoc.theirs("${p}", "theirs\\n"), true)`); await settle(`/changed elsewhere/.test(${bar})`); };
+  await hideToast();
+  await inConflict("/ka.txt"); await inConflict("/kb.txt"); await inConflict("/kc.md");
+  await tap(`document.querySelector("#artifacts #close")`);
+  await settle(`["/ka (copy).txt", "/kb (copy).txt", "/kc (copy).md"].every((p) => window.__testLoc.files.get(p)?.t === "one mine\\n")`, 6000);
+  await sleep(300);
+  const three = await toastNow();
+  ok("LF-kept-each", ["/ka.txt: your last changes weren't saved there; they're kept as /ka (copy).txt.", "/kb (copy).txt.", "/kc (copy).md."].every((x) => three.includes(x)), "a pane with three files asked about closed: each one's copy is said", three);
+  await ev(`([...document.querySelectorAll("#kept-said .kept-line")].find((x) => x.textContent.includes("/kb.txt:"))?.querySelector("button")?.click(), true)`);
+  const opened = await until(`[...document.querySelectorAll('#artifacts [data-close="loc:machine:test:/kb (copy).txt"]')].some((x) => x.offsetParent !== null) && /one mine/.test(document.querySelector("#artifacts").textContent)`, 5000).catch(() => false);
+  ok("LF-kept-open", opened && !(await toastNow()).includes("/kb.txt:") && (await toastNow()).includes("/ka.txt:"), "…Open shows that copy, the others' lines stay", await toastNow());
+  await hideToast();
+  if (opened) await shut("/kb (copy).txt");
+  // (a name with two spaces, a long one on a phone: as they are, on the screen)
+  for (const [id, p, wide] of [["spaces", "/report  draft.py", 1600], ["long", "/results_" + "a".repeat(64) + ".txt", 390]]) {
+    await inConflict(p);
+    if (wide < 900) await size(wide, 844);
+    await sleep(200);
+    await tap(`([...document.querySelectorAll('#artifacts [data-close="loc:machine:test:${p}"]')].find((x) => x.offsetParent !== null) ?? document.querySelector("#artifacts #close"))`);
+    await settle(`!!document.querySelector("#kept-said:not([hidden]), #toast:not([hidden])")`);
+    const name = p.replace(/(\.\w+)$/, " (copy)$1");
+    const at = await ev(`(() => { if (!document.querySelector("#kept-said:not([hidden]) .kept-line, #toast:not([hidden])")) return { none: ${JSON.stringify(p)}, tabs: [...document.querySelectorAll("#artifacts [data-close]")].map((x) => x.dataset.close), bar: ${bar}, files: [...window.__testLoc.files.keys()] }; const w = document.createTreeWalker(document.querySelector("#kept-said:not([hidden]) .kept-line, #toast:not([hidden])"), NodeFilter.SHOW_TEXT), t = w.nextNode(), k = t.data.indexOf(${JSON.stringify(name)}), r = document.createRange(); if (k < 0) return { text: t.data }; r.setStart(t, k); r.setEnd(t, k + ${name.length}); const b = [...r.getClientRects()]; return { drawn: getSelection().removeAllRanges() ?? (getSelection().addRange(r), getSelection().toString()), left: Math.min(...b.map((x) => x.left)), right: Math.max(...b.map((x) => x.right)), wide: innerWidth }; })()`);
+    ok("LF-kept-name-" + id, at.drawn === name && at.left >= 0 && at.right <= at.wide, "the copy's name is said as it is, all of it on the screen", at);
+    await size(1600); await hideToast(); await sleep(200);
+  }
+  ok("LF-caret-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
   // (a tab of it again, for the classic UI's case)
   await register("# Notes\n\nthere now");
   await until(`!!${row("notes.txt", "machine:test")}`, 10000);
   await tap(row("notes.txt", "machine:test"));
   await settle(`!!${closeX}`);
   await sleep(300);
+
+  // (each view says which file it follows, a LaTeX document's too: its place may tell only of the folders asked about)
+  await ev(`(window.__testLoc.files.set("/paper.tex", { t: "\\\\documentclass{article}", v: 1 }), [...window.__testLoc.subs].forEach((f) => f()), true)`);
+  await until(`!!${row("paper.tex", "machine:test")}`, 10000);
+  await press(row("paper.tex", "machine:test"));
+  await until(`!!document.querySelector('#artifacts iframe.tex-frame')`, 10000);
+  ok("LF-follows", JSON.stringify(await ev(`[...new Set(window.__testLoc.follows)].filter((p) => /tex$/.test(p))`)) === '["/paper.tex"]', "a LaTeX document of a place, open: its place is told which file is followed", await ev(`window.__testLoc.follows`));
 
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
   // (the classic UI keeps its chats in localStorage, apart from the next UI's: such a tab is in them when an earlier
@@ -435,6 +684,6 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

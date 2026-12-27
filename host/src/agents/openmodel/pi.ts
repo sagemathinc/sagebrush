@@ -18,7 +18,7 @@ import { CREDIT_LIMIT, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CRE
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
 export type ToolSpec = { name: string; args: Record<string, unknown>; required: string[]; doc: string };
-export type ToolOut = { text: string; isError?: boolean };
+export type ToolOut = { text: string; isError?: boolean; /** why it ended, for its row, when its output doesn't begin with that */ why?: string };
 export type Tools = { call(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut> };
 /** One step of a run: a model turn's tool call (or its answer, tool "final"), and what it gave. */
 export type Step = { turn: number; tool?: string; args?: Record<string, unknown>; thought?: string; result?: ToolOut; error?: string; note?: string };

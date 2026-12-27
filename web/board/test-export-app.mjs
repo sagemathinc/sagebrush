@@ -118,8 +118,8 @@ try {
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 30000);
   check(await until("/can't run here/.test(document.querySelector('[data-sbb=say]').textContent) && /sagebrush\\.space, where it looks for them, doesn't have them/.test(document.querySelector('[data-sbb=say]').textContent)", 30000), "a file whose site doesn't have its engine says so, naming the site: " + await caption());
   await clearBefore();
-  // (the site can't be reached: nothing listens there)
-  await send("Page.navigate", { url: file("unreachable.html", webHtml.replace(JSON.stringify(own), JSON.stringify({ site: "http://127.0.0.1:9/", id: own.id }))) });
+  // (the site can't be reached: nothing listens there; the file's page policy names it)
+  await send("Page.navigate", { url: file("unreachable.html", webHtml.replaceAll(new URL(own.site).origin, "http://127.0.0.1:9")) });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 30000);
   check(await until("/can't run here/.test(document.querySelector('[data-sbb=say]').textContent) && /127\\.0\\.0\\.1:9, which can't be reached/.test(document.querySelector('[data-sbb=say]').textContent) && /offline mode/.test(document.querySelector('[data-sbb=say]').textContent)", 30000), "a file whose site can't be reached says so, naming it, and how to carry the engine: " + await caption());
   check(await ev("[...document.querySelectorAll('[data-sbb=say] button')].some(b => b.textContent === 'Use the latest engine from sagebrush.space')"), "unreachable pinned engine offers an explicit public-engine recovery action");

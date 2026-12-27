@@ -1,12 +1,13 @@
 """Sage's modular forms and elliptic curves over Sagebrush's engines.
 
-ModularSymbols, CuspForms, ModularForms, Gamma0, DirichletGroup and
+ModularSymbols, CuspForms, ModularForms, Gamma0 and
 EllipticCurve, with Sage's names and printed forms, computed by the Rust
 engines (sagebrush.modsym, .mf, .ap; WebAssembly in the browser).  Hecke
 polynomials are exact and proven (the engine checks a coefficient bound).
 """
 
 import re as _re
+import sys as _sys
 from _sagebrush_lib import mf as _mf, ap as _ap
 from _sagebrush_lib._engine import call as _call
 from _sage_poly import _poly_repr
@@ -23,9 +24,9 @@ def _lcm(a, b):
 
 
 def _factor(n):
-    if n >> 34:  # (trial division would take seconds, then years)
-        from sage_all import factor
-        return [(int(p), int(e)) for p, e in factor(n)]
+    if n > 10 ** 6:  # (trial division would take seconds, then years)
+        from _sage_ff import _factor_int
+        return _factor_int(n)
     f, p = [], 2
     while p * p <= n:
         if n % p == 0:
@@ -48,6 +49,13 @@ def _phi(n):
 
 
 # ------------------------------------------------------------------ printing
+
+def _check_list(n, count, what):
+    """_sage_ff._check_residue_list, not loaded for a list of a few pages."""
+    if count > 4096:
+        from _sage_ff import _check_residue_list
+        _check_residue_list(n, count, what)
+
 
 def _cyclotomic(m):
     """The coefficients of the m-th cyclotomic polynomial (constant first)."""
@@ -298,6 +306,13 @@ def _ring_key(R):
     return (repr(R), names)
 
 
+def _char_key(chi):
+    """A character's values, for the equality of its spaces and forms: Sage's
+    spaces of one character with values given in Q(zeta_4) and in Q(zeta_6)
+    are equal, though the characters have no common parent."""
+    return chi and chi._embedded_phases()
+
+
 def _field_order(chi):
     """The cyclotomic field of a character's spaces, as Sage's
     minimize_base_ring picks it: the group's Q(zeta_lambda) if that is
@@ -306,14 +321,14 @@ def _field_order(chi):
     m = chi.order() if chi is not None else 1
     if m <= 2:
         return 1
-    lam = chi.parent()._zeta_order()
-    return lam if _phi(lam) == _phi(m) else m
+    n = chi.parent()._field()
+    return n if _phi(n) == _phi(m) else m
 
 
 def _character_ring(chi):
     m = _field_order(chi)
-    if m > 2 and (chi._G._custom_field() or m == chi._G._field):
-        return chi._G.base_ring()
+    if m > 2 and (chi.parent()._custom_field() or m == chi.parent()._field()):
+        return chi.parent().base_ring()
     return _space_base_ring(m)
 
 
@@ -329,10 +344,11 @@ def _space_base_ring(m):
 def _check_base_ring(base_ring, chi):
     """Only the default coefficient field is supported: refuse any other
     base ring rather than compute over QQ and ignore it."""
-    if base_ring is None:
+    if base_ring is None or base_ring == _character_ring(chi):
         return
-    if repr(base_ring) != "Rational Field" and base_ring != _character_ring(chi):
-        raise NotImplementedError("base_ring %r is not supported (the spaces are over %s)" % (base_ring, _character_ring(chi)))
+    if repr(base_ring) == "Rational Field":
+        raise TypeError("the values of the character are not rational")
+    raise NotImplementedError("base_ring %r is not supported (the spaces are over %s)" % (base_ring, _character_ring(chi)))
 
 
 class Polynomial:
@@ -654,6 +670,7 @@ class _Gamma1:
                 return 0
             raise NotImplementedError("Gamma1 cusp forms of weight one")
         if self._N <= 4:
+            from _sage_dirichlet import DirichletGroup
             return sum(_dims(self._N, k, c)["cusp"] for c in DirichletGroup(self._N))
         # Riemann-Roch, all cusps regular for N >= 5.
         return (k - 1) * (self.genus() - 1) + (k - 2) * self.ncusps() // 2
@@ -879,551 +896,6 @@ def _unit_gens(N):
     return gens
 
 
-def _orbit_exponents(m, lam):
-    """Units modulo m, in the integer set traversal order seen in Sage 10.10.
-
-    The JS runtime visits sets in insertion order. For these small positive
-    hashes use CPython's set slots, including its linear and perturbed probes.
-    """
-    from _sage_modsym import _Charge, _reserve
-    count = _phi(m)
-    _reserve(_Charge("Dirichlet character orbit"), count * 8, m.bit_length())
-    # Reduce the group's automorphisms modulo the character order.
-    # The first lift of a residue need not be the residue itself.
-    mask, slots, seen = 7, {}, set()
-
-    def insert(a):
-        i, h = a & mask, a
-        while i in slots:
-            if i + 9 <= mask:
-                free = next((j for j in range(i + 1, i + 10) if j not in slots), None)
-                if free is not None:
-                    i = free
-                    break
-            h >>= 5
-            i = (5 * i + 1 + h) & mask
-        slots[i] = a
-
-    for u in range(1, lam + 1):
-        a = u % m
-        if a in seen or _gcd(u, lam) != 1:
-            continue
-        seen.add(a)
-        insert(a)
-        if len(slots) * 5 >= mask * 3:
-            # Reinsert in slot order on growth, as for a CPython set.
-            old, slots = slots, {}
-            mask = (4 if len(old) <= 50000 else 2) * (mask + 1) - 1
-            for i in sorted(old):
-                insert(old[i])
-        if len(seen) == count:
-            break
-    return [slots[i] for i in sorted(slots)]
-
-
-class DirichletCharacter:
-    """A Dirichlet character mod N, by its values zeta_lambda^e_i on Sage's
-    generators of (Z/N)^* (lambda the exponent of the group).
-
-    EXAMPLES::
-
-        sage: chi = DirichletGroup(7).gen(); chi
-        Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta6
-        sage: chi.order(), chi.conductor(), chi.is_odd()
-        (6, 7, True)
-    """
-
-    def __init__(self, group, exps):
-        self._G = group
-        self._e = tuple(int(x) % group._lam for x in exps)
-
-    def parent(self):
-        """The Dirichlet group of the character.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(7).gen().parent()
-            Group of Dirichlet characters modulo 7 with values in Cyclotomic Field of order 6 and degree 2
-        """
-        return self._G
-
-    def modulus(self):
-        """The modulus.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(7).gen().modulus()
-            7
-        """
-        return self._G._N
-
-    def _sagebrush_chi(self):
-        return [self._G._lam, [g for g, _ in self._G._gens], list(self._e)]
-
-    def order(self):
-        """The order of the character.
-
-        EXAMPLES::
-
-            sage: [chi.order() for chi in DirichletGroup(7)]
-            [1, 6, 3, 2, 3, 6]
-        """
-        lam = self._G._lam
-        g = lam
-        for e in self._e:
-            g = _gcd(g, e)
-        return lam // g
-
-    def conductor(self):
-        """The conductor: the least modulus the character is induced from.
-
-        EXAMPLES::
-
-            sage: [chi.conductor() for chi in DirichletGroup(12)]
-            [1, 4, 3, 12]
-        """
-        if self.order() == 1:
-            return 1
-        return _mf.dims(self._G._N, 2, self)["conductor"]
-
-    def is_trivial(self):
-        """Whether the character is trivial.
-
-        EXAMPLES::
-
-            sage: [chi.is_trivial() for chi in DirichletGroup(5)]
-            [True, False, False, False]
-        """
-        return self.order() == 1
-
-    def _log(self, a):
-        """The exponents of a in the generators."""
-        N = self._G._N
-        a %= N
-        if _gcd(a, N) != 1:
-            return None
-        out = []
-        for (g, order), (p, e) in zip(self._G._gens, self._G._gen_primes):
-            q = p ** e
-            # the component of a at the prime power q of this generator
-            if p == 2 and e >= 3 and g % q == q - 1:
-                out.append(0 if a % 4 == 1 else 1)
-                continue
-            target = a % q
-            if p == 2 and e >= 3:
-                target = target if target % 4 == 1 else (-target) % q
-            x, k = 1, 0
-            gq = g % q
-            while x != target:
-                x = x * gq % q
-                k += 1
-                if k > order:
-                    raise ValueError("discrete log failed")
-            out.append(k)
-        return out
-
-    def __call__(self, a):
-        """The value chi(a) in the base ring (0 if gcd(a, N) > 1).
-
-        EXAMPLES::
-
-            sage: chi = DirichletGroup(5).gen()
-            sage: [chi(a) for a in range(5)]
-            [0, 1, zeta4, -zeta4, -1]
-        """
-        j = self._exponent(a)
-        return self._G.base_ring()(0) if j is None else self._G._power(j)
-
-    def _exponent(self, a):
-        k = self._log(int(a))
-        if k is not None:
-            return sum(e * t for e, t in zip(self._e, k)) % self._G._lam
-        return None
-
-    def _space_root(self):
-        """Image of the engine's primitive root of order self.order()."""
-        m = self.order()
-        if self._G._custom_field() or _field_order(self) == self._G._field:
-            return self._G._power(self._G._lam // m)
-        return _character_ring(self).gen()
-
-    def _space_value(self, a):
-        """Evaluate in the space's possibly smaller coefficient field."""
-        j = self._exponent(a)
-        if j is None:
-            return 0
-        if self.order() <= 2:
-            return 1 if j == 0 else -1
-        return self._space_root() ** (j * self.order() // self._G._lam)
-
-    def values(self):
-        """The values chi(0), ..., chi(N - 1).
-
-        EXAMPLES::
-
-            sage: DirichletGroup(5).gen().values()
-            [0, 1, zeta4, -zeta4, -1]
-        """
-        return [self(a) for a in range(self.modulus())]
-
-    def is_even(self):
-        """Whether chi(-1) = 1.
-
-        EXAMPLES::
-
-            sage: [chi.is_even() for chi in DirichletGroup(5)]
-            [True, False, True, False]
-        """
-        return self._exponent(-1) == 0
-
-    def is_odd(self):
-        """Whether chi(-1) = -1.
-
-        EXAMPLES::
-
-            sage: [chi.is_odd() for chi in DirichletGroup(5)]
-            [False, True, False, True]
-        """
-        return not self.is_even()
-
-    def __mul__(self, other):
-        if not isinstance(other, DirichletCharacter):
-            return NotImplemented
-        if self.modulus() != other.modulus():
-            raise NotImplementedError("multiplying characters of different moduli")
-        # Exponents are relative to the canonical root, independent of
-        # the chosen generator. Use a parent containing both images.
-        for G in (self._G, other._G):
-            if G._order % self.order() == G._order % other.order() == 0:
-                if self._G._compatible(other._G):
-                    return DirichletCharacter(G, [a + b for a, b in zip(self._e, other._e)])
-        raise NotImplementedError("no common character value group")
-
-    def __pow__(self, n):
-        return DirichletCharacter(self._G, [a * int(n) for a in self._e])
-
-    def __invert__(self):
-        return self ** -1
-
-    def __eq__(self, other):
-        # The generator exponents use the unit group exponent even when
-        # decomposition retains a larger field of values.
-        return (isinstance(other, DirichletCharacter) and other.modulus() == self.modulus()
-                and other._e == self._e and (self.order() <= 2 or self._G._compatible(other._G)))
-
-    def __hash__(self):
-        return hash(("chi", self._G._N, self._e))
-
-    def galois_orbit(self, sort=True):
-        """Conjugates under the units modulo the character order."""
-        m = self.order()
-        orbit = [self ** a for a in _orbit_exponents(m, self._G._order)]
-        if sort:
-            orbit.sort(key=self._G._orbit_key)
-        return orbit
-
-    def _values_repr(self, m=None):
-        """The values on the generators, in Q(zeta_m) (the group's field
-        by default)."""
-        lam = self._G._lam
-        if m is None or (m > 2 and (self._G._custom_field() or m == self._G._field)):
-            return [repr(self._G._power(e)) for e in self._e]
-        return [repr(_Cyc.zeta_power(m, e * m // lam)) if m > 2 else repr((-1) ** (e * 2 // lam) if lam > 1 else 1)
-                for e in self._e]
-
-    def __repr__(self):
-        vals = self._values_repr()
-        maps = ", ".join("%d |--> %s" % (g, v) for (g, _), v in zip(self._G._gens, vals))
-        if not maps:  # (modulus 1 or 2: no generators, and Sage says no "mapping")
-            return "Dirichlet character modulo %d of conductor %d" % (self._G._N, self.conductor())
-        return "Dirichlet character modulo %d of conductor %d mapping %s" % (self._G._N, self.conductor(), maps)
-
-
-def _dirichlet_root(K, w):
-    """A generator of the w roots of unity in K, in Sage's orientation."""
-    n = getattr(K, "_cyclotomic_order", None)
-    a = K.gen()
-    if n:
-        return a if n == w else -a ** ((n + 1) // 2)
-    # A cyclotomic defining polynomial can have an arbitrary generator
-    # name. For the trace-zero quadratic model of Q(sqrt(-3)), Sage
-    # chooses the sixth root with negative generator coefficient.
-    if a ** w == 1 and all(a ** (w // p) != 1 for p, _ in _factor(w)):
-        return a
-    if w == 6 and K.degree() == 2:
-        if a ** 2 + a + 1 == 0:
-            return a + 1
-        roots = K["t"](_cyclotomic(w)).roots(multiplicities=False)
-        return min(roots, key=lambda r: r.list()[1])
-    raise NotImplementedError("choice of a primitive root of unity in %r" % K)
-
-
-class DirichletGroup:
-    """The Dirichlet characters mod N with values in a specified field.
-
-    EXAMPLES::
-
-        sage: G = DirichletGroup(12); G
-        Group of Dirichlet characters modulo 12 with values in Cyclotomic Field of order 2 and degree 1
-        sage: G.order(), G.ngens()
-        (4, 2)
-    """
-
-    def __init__(self, N, base_ring=None, zeta=None):
-        from sage_all import ZZ, QQ, Infinity
-        self._N = N = int(ZZ(N))
-        if N <= 0:
-            raise ValueError("modulus should be positive")
-        self._gens = _unit_gens(N) if N > 2 else []
-        self._gen_primes = []
-        for p, e in _factor(N):
-            k = 0 if (p == 2 and e == 1) else (1 if (p != 2 or e == 2) else 2)
-            self._gen_primes += [(p, e)] * k
-        lam = 1
-        for _, o in self._gens:
-            lam = _lcm(lam, o)
-        # Keep the engine's exponent denominator even when the field
-        # restricts the image or the supplied root has a larger order.
-        self._lam = lam
-        self._base = base_ring
-        self._explicit = zeta is not None
-        self._field = lam
-        self._order = lam
-        self._step = 1
-        if base_ring is None:
-            if self._explicit:
-                raise ValueError("specify a base ring with zeta")
-        else:
-            from _sage_nf import NumberField_absolute
-            K = base_ring
-            if K is QQ:
-                w = 2
-            elif isinstance(K, NumberField_absolute):
-                n = getattr(K, "_cyclotomic_order", None)
-                w = _lcm(2, n) if n else K.number_of_roots_of_unity()
-                self._field = n or w
-            else:
-                raise NotImplementedError("Dirichlet characters over %r" % K)
-            h = _gcd(lam, w)
-            self._order = h
-            self._root = K(1 if h == 1 else -1) if h <= 2 else _dirichlet_root(K, w) ** (w // h)
-            self._image_order = h
-            if self._explicit:
-                z = K(zeta)
-                self._zeta = z
-                if K is QQ:
-                    self._order = 1 if z == 1 else 2 if z == -1 else Infinity
-                else:
-                    self._order = z.multiplicative_order()
-                if self._order is Infinity:
-                    # Sage allows the parent but cannot enumerate characters.
-                    self._orders = None
-                    return
-                # Express the root on the accessible subgroup in canonical
-                # coordinates, so products and Hecke operators see its sign.
-                d = _gcd(lam, self._order)
-                t = z ** (self._order // d)
-                self._step = next(j for j in range(1, d + 1) if self._root ** (j * (h // d)) == t)
-        self._orders = [_gcd(o, self._order) for _, o in self._gens]
-
-    def _image_orders(self):
-        if self._orders is None:
-            raise TypeError("unable to coerce <class 'sage.rings.infinity.PlusInfinity'> to an integer")
-        return self._orders
-
-    def base_ring(self):
-        """Field of the character values."""
-        if self._base is None:
-            from sage_all import CyclotomicField
-            from _sage_modsym import _Charge, _reserve
-            _reserve(_Charge("Dirichlet group root of unity"), 4 * self._field, self._field.bit_length(), False)
-            self._base = CyclotomicField(self._field)
-            self._root = self._base.gen()
-            self._image_order = self._lam
-        return self._base
-
-    def _custom_field(self):
-        from sage_all import QQ
-        return self._base is not None and self._base is not QQ and not hasattr(self._base, "_cyclotomic_order")
-
-    def _compatible(self, other):
-        return (not self._custom_field() and not other._custom_field()) or self._base == other._base
-
-    def _power(self, e):
-        K = self.base_ring()
-        e %= self._lam
-        # In a cyclotomic power basis reduce the monomial directly.
-        n = getattr(K, "_cyclotomic_order", None)
-        if n and n % self._image_order == 0:
-            return K(_Cyc.zeta_power(n, e * n // self._lam).c)
-        return self._root ** (e * self._image_order // self._lam)
-
-    def _zeta_order(self):
-        return self._field
-
-    def unit_gens(self):
-        """The generators of the units modulo N used to specify characters."""
-        from sage_all import Mod
-        return tuple(Mod(g, self._N) for g, _ in self._gens)
-
-    def zeta_order(self):
-        """The order of the chosen generator of character values."""
-        return self._order
-
-    def zeta(self):
-        """The chosen primitive root of unity for character values."""
-        if self._explicit:
-            return self._zeta
-        self.base_ring()
-        return self._root
-
-    def decomposition(self):
-        """Prime-power factors, retaining the original field of values."""
-        return _Basis(DirichletGroup(p ** e, self.base_ring()) for p, e in _factor(self._N))
-
-    def __repr__(self):
-        field = ("Cyclotomic Field of order %d and degree %d" % (self._field, _phi(self._field))
-                 if self._base is None else repr(self._base))
-        if self._explicit:
-            field = "the group of order %s generated by %s in %s" % (self._order, self._zeta, field)
-        return "Group of Dirichlet characters modulo %d with values in %s" % (self._N, field)
-
-    def __eq__(self, other):
-        return (isinstance(other, DirichletGroup) and self._N == other._N
-                and self._explicit == other._explicit and self.base_ring() == other.base_ring()
-                and (not self._explicit or self._zeta == other._zeta))
-
-    def __hash__(self):
-        return hash(("DirichletGroup", self._N))
-
-    def modulus(self):
-        """The modulus N.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(35).modulus()
-            35
-        """
-        return self._N
-
-    def order(self):
-        """The number of characters mod N.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(35).order()
-            24
-        """
-        size = 1
-        for o in self._image_orders():
-            size *= o
-        return size
-
-    def __len__(self):
-        return self.order()
-
-    def ngens(self):
-        """The number of generators.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(35).ngens()
-            2
-        """
-        return len(self._gens)
-
-    def gen(self, i=0):
-        """The i-th generator (Sage's choice: one per cyclic factor of (Z/N)^*).
-
-        EXAMPLES::
-
-            sage: DirichletGroup(35).gen(0)
-            Dirichlet character modulo 35 of conductor 5 mapping 22 |--> zeta12^3, 31 |--> 1
-            sage: DirichletGroup(35).gen(1)
-            Dirichlet character modulo 35 of conductor 7 mapping 22 |--> 1, 31 |--> zeta12^2
-        """
-        e = [0] * len(self._gens)
-        e[i] = self._step * (self._lam // self._image_orders()[i])
-        return DirichletCharacter(self, e)
-
-    def gens(self):
-        """The generators.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(12).gens()
-            (Dirichlet character modulo 12 of conductor 4 mapping 7 |--> -1, 5 |--> 1, Dirichlet character modulo 12 of conductor 3 mapping 7 |--> 1, 5 |--> -1)
-        """
-        return tuple(self.gen(i) for i in range(len(self._gens)))
-
-    def __iter__(self):
-        # the first generator varies fastest, as Sage lists them
-        orders = self._image_orders()
-        idx = [0] * len(orders)
-        while True:
-            yield DirichletCharacter(self, [i * self._step * (self._lam // o) for i, o in zip(idx, orders)])
-            d = 0
-            while d < len(idx):
-                idx[d] += 1
-                if idx[d] < orders[d]:
-                    break
-                idx[d] = 0
-                d += 1
-            if d == len(idx):
-                return
-
-    def list(self):
-        """All the characters, in Sage's order.
-
-        EXAMPLES::
-
-            sage: DirichletGroup(5).list()
-            [Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1, Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta4, Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1, Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta4]
-        """
-        return list(self)
-
-    def __getitem__(self, i):
-        return self.list()[i]
-
-    def _orbit_key(self, chi):
-        # Comparison by generator images in QQ and quadratic fields.
-        # Real parts increase with distance from -1, then imaginary
-        # parts break ties. Higher degrees retain the traversal order.
-        from sage_all import QQ
-        if self._base is QQ:
-            return tuple(0 if e else 1 for e in chi._e)
-        degree = _phi(self._field) if self._base is None else self._base.degree()
-        if degree != 2:
-            return ()
-        sign = -1 if self._custom_field() and self._root.list()[1] < 0 else 1
-        return tuple((abs(2 * e - self._lam), -sign * e) for e in chi._e)
-
-    def galois_orbits(self, reps_only=False):
-        """Orbits under Galois conjugation (chi -> chi^a, a prime to the
-        order), ordered by generator images when comparable.
-
-        EXAMPLES::
-
-            sage: [len(o) for o in DirichletGroup(13).galois_orbits()]
-            [1, 4, 2, 2, 2, 1]
-            sage: sorted(len(o) for o in DirichletGroup(7).galois_orbits())
-            [1, 1, 2, 2]
-        """
-        seen, out = set(), []
-        for chi in self:
-            if chi._e in seen:
-                continue
-            orbit = chi.galois_orbit()
-            for c in orbit:
-                seen.add(c._e)
-            out.append(chi if reps_only else orbit)
-        if not reps_only:
-            for orbit in out:
-                orbit.sort(key=self._orbit_key)
-        out.sort(key=self._orbit_key if reps_only else lambda o: self._orbit_key(o[0]))
-        return out
-
-
 # ------------------------------------------------------------------ spaces
 
 def _positive_level(N):
@@ -1435,14 +907,27 @@ def _positive_level(N):
     return N
 
 
-def _group_and_char(group):
-    if isinstance(group, _Gamma1):
-        raise NotImplementedError("Gamma1 modular forms outside modular symbols")
-    if isinstance(group, DirichletCharacter):
-        return group.modulus(), group
+def _group_and_char(group, kind="forms"):
+    """The level and the character (None if it is trivial) that a level,
+    Gamma0(N) or a Dirichlet character stands for."""
     if isinstance(group, Gamma0):
         return group.level(), None
+    dirichlet = _sys.modules.get("_sage_dirichlet")  # (not loaded: there is no character yet)
+    if dirichlet is not None and isinstance(group, dirichlet.DirichletCharacter):
+        return group.modulus(), group if group.order() > 1 else None
+    if isinstance(group, _Gamma1):
+        raise NotImplementedError("modular forms for Gamma1")
+    if kind == "symbols" and not isinstance(group, int):
+        raise NotImplementedError("computation of requested space of modular symbols not defined or implemented")
     return _level(group), None
+
+
+def _trivial_character(N):
+    """The trivial character mod N with rational values (so it equals the trivial character of every group mod N over a
+    field of characteristic 0, as in Sage)."""
+    from _sage_dirichlet import DirichletGroup
+    from sage_all import QQ
+    return DirichletGroup(N, QQ)[0]
 
 
 def _char_part(chi):
@@ -1476,17 +961,22 @@ class ModularSymbols:
 
     def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
         from sage_all import ZZ
-        self._gamma1 = group if isinstance(group, _Gamma1) else None
-        self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group)
-        self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
+        # The sign, the weight, the group, the base ring: the first wrong one is reported, as Sage does.
+        # ZZ takes 2.0 and refuses 5/2.
+        self._sign = int(ZZ(sign))
+        if self._sign not in (0, 1, -1):
+            raise ValueError("sign must be -1, 0, or 1")
+        self._k = int(ZZ(weight))
         if self._k < 2:
             raise ValueError("the weight must be at least 2")
-        self._sign = int(ZZ(sign))  # (1/2 is refused, not truncated)
-        if self._sign not in (-1, 0, 1):
-            raise ValueError("sign must be -1, 0, or 1")
-        if self._chi is not None and self._chi.order() == 1:
-            self._chi = None
-        _check_base_ring(base_ring, self._chi)
+        self._gamma1 = group if isinstance(group, _Gamma1) else None
+        self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group, "symbols")
+        if base_ring is not None:
+            if not hasattr(base_ring, "is_field"):
+                raise TypeError("base_ring (=%s) must be a commutative ring" % (base_ring,))
+            if not base_ring.is_field():
+                raise TypeError("(currently) base_ring (=%s) must be a field" % (base_ring,))
+            _check_base_ring(base_ring, self._chi)
         self._sagemath_basis = bool(sagemath_basis)
         self._dim = None
         self._polys = {}
@@ -1531,7 +1021,9 @@ class ModularSymbols:
         """
         if self._gamma1:
             return None
-        return self._chi if self._chi is not None else DirichletGroup(self.level())[0]
+        if self._chi is not None:
+            return self._chi
+        return _trivial_character(self._N)
 
     def _m(self):
         return self._chi.order() if self._chi is not None else 1
@@ -1623,89 +1115,82 @@ class ModularSymbols:
         return self._polys[q]
 
     def hecke_polynomial(self, n, var="x"):
-        """The characteristic polynomial of T_n (U_n if n | N), n prime:
-        exact and proven.
+        """The characteristic polynomial of the Hecke operator T_n, for any
+        n >= 1 (U_p for a prime p that divides the level).  For prime n it
+        comes from the engine with a proof; for composite n, from the
+        matrices of the T_p.
 
         EXAMPLES::
 
-            sage: ModularSymbols(11).hecke_polynomial(2)
+            sage: M = ModularSymbols(11)
+            sage: M.hecke_polynomial(2)
             x^3 + x^2 - 8*x - 12
-            sage: ModularSymbols(23, sign=1).hecke_polynomial(2)
-            x^3 - 2*x^2 - 4*x + 3
+            sage: M.hecke_polynomial(4), M.hecke_polynomial(12, 't')
+            (x^3 - 11*x^2 + 32*x - 28, t^3 - 24*t^2 - 108*t - 112)
+            sage: M.hecke_polynomial(1).factor()
+            (x - 1)^3
+            sage: ModularSymbols(DirichletGroup(13).gen()^2, 2).hecke_polynomial(2)
+            x^4 + (-zeta6 - 1)*x^3 - 8*zeta6*x^2 + (10*zeta6 - 5)*x + 21*zeta6 - 21
+            sage: M.hecke_polynomial(0)
+            Traceback (most recent call last):
+            ...
+            IndexError: n must be positive.
         """
-        n = self.hecke_operator(n)._n  # (Sage's: through T_n, so an index that isn't an integer is refused)
-        from sage_all import is_prime
-        if not is_prime(n):
-            raise NotImplementedError("hecke_polynomial is available for primes n")
-        m = self._m()
-        c = self._hecke(n)
-        if m <= 2:
-            # (over the space's base ring, QQ, as Sage's)
-            from _sage_poly import PolynomialRing, QQ
-            return PolynomialRing(QQ, var)([row[0] for row in c])
-        from sage_all import PolynomialRing
+        from sage_all import PolynomialRing, ZZ, identity_matrix
+        n = _positive_index(self.hecke_operator(n)._n)
         K = self.base_ring()
+        if n == 1:
+            return identity_matrix(K, self.dimension()).charpoly(var)
+        if not ZZ(n).is_prime():
+            if self._gamma1 or self._chi is not None:
+                raise NotImplementedError("hecke_polynomial with a character or for Gamma1 is available for primes n")
+            return _compose_hecke(n, self._k, self._N, lambda p: (self.hecke_matrix(p), 1))[0].charpoly(var)
+        coeffs = self._hecke(n)  # (each a row over the powers of a root of unity)
+        if self._m() <= 2:
+            return PolynomialRing(K, var)([row[0] for row in coeffs])
         z = self._chi._space_root()
-        # Transport the engine's power basis to the character field.
         if z == K.gen():
-            return PolynomialRing(K, var)([K(row) for row in c])
-        return PolynomialRing(K, var)([sum(a * z**j for j, a in enumerate(row) if a) for row in c])
-
+            return PolynomialRing(K, var)([K(row) for row in coeffs])
+        powers = [z ** j for j in range(max(map(len, coeffs)))]
+        return PolynomialRing(K, var)([sum((a * w for a, w in zip(row, powers) if a), K(0)) for row in coeffs])
 
     def hecke_operator(self, n):
-        """The Hecke operator T_n on the space.
+        """The Hecke operator T_n on the space.  The index is an integer; a
+        fraction is refused, never truncated.  (As in Sage, 2.0 stands for 2
+        only once T_2 has been made.  Sage then takes 5/2 for 2 as well.)
 
         EXAMPLES::
 
-            sage: T = ModularSymbols(11).hecke_operator(2); T
-            Hecke operator T_2 on Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
-            sage: T.charpoly()
-            x^3 + x^2 - 8*x - 12
-
-        The index must be an int or an Integer, as Sage's HeckeOperator
-        requires: a fractional (or any other non-integer) index is refused,
-        not truncated to another operator.  (Sage keeps T_n by int(n) and
-        checks only when it makes one, so there 3.0 gives T_3 once T_3
-        exists; Sagebrush refuses it every time.)::
-
-            sage: M = ModularSymbols(11, 2, sign=1)
-            sage: M.hecke_operator(QQ(5)/2)
-            Traceback (most recent call last):
-            ...
-            TypeError: n must be an int
-            sage: M.hecke_polynomial(QQ(7)/3)
-            Traceback (most recent call last):
-            ...
-            TypeError: n must be an int
-            sage: M.T(2.0)
-            Traceback (most recent call last):
-            ...
-            TypeError: n must be an int
-            sage: M.T(3) is M.hecke_operator(int(3)), M.T(3).charpoly()
-            (True, x^2 - 3*x - 4)
-
-        Even with T_3 made, a non-integer index is refused (Sage returns
-        its cached T_3 here)::
-
-            sage: M.T(3.0)  # sagebrush only
+            sage: M = ModularSymbols(37, sign=1)
+            sage: T = M.hecke_operator(3); T
+            Hecke operator T_3 on Modular Symbols space of dimension 3 for Gamma_0(37) of weight 2 with sign 1 over Rational Field
+            sage: T.charpoly().factor()
+            (x - 4) * (x - 1) * (x + 3)
+            sage: M.T(3) is T, ModularSymbols(37, sign=1).T(3) == T
+            (True, True)
+            sage: CuspForms(37).hecke_operator(2).matrix()
+            [ 0  0]
+            [ 1 -2]
+            sage: M.T(7/2)
             Traceback (most recent call last):
             ...
             TypeError: n must be an int
         """
-        if not isinstance(n, int):  # (Sage's HeckeOperator: an int or an Integer)
+        made = self.__dict__.setdefault("_hecke_ops", {})
+        if n in made:
+            return made[n]
+        if not isinstance(n, int):
             raise TypeError("n must be an int")
-        ops = self.__dict__.setdefault("_hecke_ops", {})
-        k = int(n)
-        if k not in ops:
-            ops[k] = HeckeOperator(self, k)
-        return ops[k]
+        n = int(n)
+        made[n] = HeckeOperator(self, n)
+        return made[n]
 
     T = hecke_operator
 
     def _key(self):
         # (the coefficient field too: equal characters with values in different cyclotomic fields give distinct
         # spaces, as Sage's)
-        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1, _ring_key(self.base_ring()))
+        return (self._N, _char_key(self._chi), self._k, self._sign, self._sagemath_basis, self._gamma1, _ring_key(self.base_ring()))
 
     def __eq__(self, other):
         if not isinstance(other, ModularSymbols):
@@ -1744,10 +1229,17 @@ class _Printed(str):
 
 
 class _HeckeAlgebra:
-    """The full Hecke algebra acting on a space (Sage's repr only)."""
+    """The full Hecke algebra acting on a space (its text, its space and
+    equality only)."""
 
     def __init__(self, M):
         self._M = M
+
+    def __eq__(self, other):
+        return isinstance(other, _HeckeAlgebra) and self._M == other._M
+
+    def __hash__(self):
+        return hash(("HeckeAlgebra", self._M))
 
     def __repr__(self):
         return "Full Hecke algebra acting on %r" % (self._M,)
@@ -1764,53 +1256,143 @@ class _HeckeAlgebra:
 
 
 class HeckeOperator:
-    """A Hecke operator T_n on a space of modular symbols.
+    """The Hecke operator T_n on a space of modular symbols or of modular forms.
 
     EXAMPLES::
 
-        sage: ModularSymbols(37).T(2)
-        Hecke operator T_2 on Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field
+        sage: ModularSymbols(23).T(5)
+        Hecke operator T_5 on Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field
+        sage: CuspForms(23).T(5)
+        Hecke operator T_5 on Cuspidal subspace of dimension 2 of Modular Forms space of dimension 3 for Congruence Subgroup Gamma0(23) of weight 2 over Rational Field
     """
-    def __init__(self, M, n):
-        self._M = M
-        self._n = n
+
+    def __init__(self, space, n):
+        self._M, self._n = space, n
+
+    def index(self):
+        """The index n of T_n.
+
+        EXAMPLES::
+
+            sage: CuspForms(23).T(5).index()
+            5
+        """
+        return self._n
+
+    def parent(self):
+        """The Hecke algebra of the space.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(23).T(5).parent()
+            Full Hecke algebra acting on Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field
+        """
+        return self._M.__dict__.setdefault("_hecke_algebra", _HeckeAlgebra(self._M))
+
+    def matrix(self):
+        """The matrix of T_n on the space's basis; its rows are the images of
+        the basis elements.
+
+        EXAMPLES::
+
+            sage: CuspForms(23).T(5).matrix()
+            [ 0  2]
+            [ 2 -2]
+        """
+        return self._M.hecke_matrix(self._n)
 
     def charpoly(self, var="x"):
         """The characteristic polynomial of T_n.
 
         EXAMPLES::
 
-            sage: ModularSymbols(37, sign=1).T(2).charpoly()
-            x^3 - x^2 - 6*x
+            sage: CuspForms(23).T(5).charpoly()
+            x^2 + 2*x - 4
+            sage: ModularSymbols(23, sign=1).T(5).charpoly('t').factor()
+            (t - 6) * (t^2 + 2*t - 4)
         """
         return self._M.hecke_polynomial(self._n, var)
 
     characteristic_polynomial = charpoly
 
-    def parent(self):
-        """The Hecke algebra of the space the operator acts on.
+    def __eq__(self, other):
+        """Whether two operators on one space act alike; a number stands for
+        its multiple of the identity.
 
         EXAMPLES::
 
-            sage: ModularSymbols(37).T(2).parent()
-            Full Hecke algebra acting on Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field
+            sage: M = CuspForms(11)
+            sage: M.T(2) == M.T(9), M.T(2) == -2, M.T(2) == M.T(3)
+            (True, True, False)
         """
-        return _HeckeAlgebra(self._M)
+        from sage_all import QQ, identity_matrix, parent
+        K, d = self._M.base_ring(), self._M.dimension()
+        if isinstance(other, HeckeOperator):
+            if self._M != other._M:
+                return False
+            if self._n == other._n:
+                return True
+            matrix, charpoly = other._action, other.charpoly
+        elif isinstance(other, int) or parent(other) in (QQ, K):
+            c = K(other)
+            matrix, charpoly = lambda: c * identity_matrix(K, d), lambda: (self._M.hecke_polynomial(1).parent().gen() - c) ** d
+        else:
+            return False
+        try:
+            return self._action() == matrix()
+        except NotImplementedError:  # (no matrix with a character: the polynomials can still tell them apart)
+            if self.charpoly() != charpoly():
+                return False
+            raise
 
-    def matrix(self):
-        """The matrix of T_n on the module's chosen basis.
+    __hash__ = None  # (as in Sage)
 
-        EXAMPLES::
-
-            sage: ModularSymbols(11, sagemath_basis=True).T(2).matrix()  # sagebrush only
-            [ 3  0 -1]
-            [ 0 -2  0]
-            [ 0  0 -2]
-        """
-        return self._M.hecke_matrix(self._n)
+    def _action(self):
+        from sage_all import identity_matrix
+        # (T_1 is the identity on spaces whose other matrices are not available, too)
+        return identity_matrix(self._M.base_ring(), self._M.dimension()) if self._n == 1 else self.matrix()
 
     def __repr__(self):
-        return "Hecke operator T_%d on %r" % (self._n, self._M)
+        return "Hecke operator T_%d on %s" % (self._n, self._M)
+
+
+def _positive_index(n):
+    if n < 1:
+        raise IndexError("n must be positive.")
+    return n
+
+
+# Two facts about T_n on level N, weight k and trivial character
+# (W. Stein, Modular Forms, a Computational Approach, AMS 2007, called [S] below;
+# F. Diamond and J. Shurman, A First Course in Modular Forms, chapter 5).
+
+def _compose_hecke(n, k, N, matrix_at_prime):
+    """T_n for n > 1 from the matrices of T_p, p | n, each given as (A, a)
+    for A / a, as is the result (integer products are the fast ones):
+    T_(ab) = T_a T_b for coprime a and b, and
+    T_(p^r) = T_p T_(p^(r-1)) - p^(k-1) T_(p^(r-2)), without the last term
+    where p | N ([S] Proposition 2.29 and Remark 9.11)."""
+    from sage_all import ZZ
+    result, den = None, 1
+    for p, r in ZZ(n).factor():
+        p, r = int(p), int(r)
+        T, a = matrix_at_prime(p)
+        prev, cur = T ** 0, T  # (T_(p^i) is the i-th of these over a^i)
+        for _ in range(r - 1):
+            prev, cur = cur, T * cur if N % p == 0 else T * cur - p ** (k - 1) * a ** 2 * prev
+        result = cur if result is None else result * cur
+        den *= a ** r
+    return result, den
+
+
+def _hecke_on_qexp(a, n, k, N, prec):
+    """The coefficients b_0, ..., b_(prec-1) of T_n f, f = sum a_j q^j:
+    b_m is the sum of d^(k-1) a_(mn/d^2) over the d that divide m and n and
+    are prime to N ([S] (3.6.1)).  Needs a_j for j <= (prec - 1) n."""
+    if len(a) <= (prec - 1) * n:
+        raise ValueError("precision too small: T_%d to q^%d needs a_0, ..., a_%d" % (n, prec - 1, (prec - 1) * n))
+    terms = [(d, d ** (k - 1)) for d in _divisors(n) if _gcd(d, N) == 1]
+    return [_Fr(sum(c * a[m * n // (d * d)] for d, c in terms if m % d == 0)) for m in range(prec)]
 
 
 # ------------------------------------------------------------------ q-expansion bases (trivial character)
@@ -1875,23 +1457,6 @@ def _subs_qd(v, d, prec):
     return out
 
 
-def _hecke_qexp(v, n, N, k, prec):
-    """T_n f to precision prec on M_k(Gamma0(N)), from f's coefficients v
-    (len(v) > (prec - 1) n): a_m(T_n f) = sum over d | (m, n), (d, N) = 1, of
-    d^(k-1) a_(mn/d^2)(f); a_0(T_n f) = sum over d | n, (d, N) = 1, of d^(k-1) a_0(f)."""
-    ds = [d for d in _divisors(n) if _gcd(d, N) == 1]
-    pw = {d: d ** (k - 1) for d in ds}
-    out = [_Fr(0)] * prec
-    out[0] = sum(pw[d] for d in ds) * v[0]
-    for m in range(1, prec):
-        s = 0
-        for d in ds:
-            if m % d == 0:
-                s += pw[d] * v[m * n // (d * d)]
-        out[m] = _Fr(s)
-    return out
-
-
 _WORD_PRIME = (1 << 62) - 57
 
 
@@ -1932,43 +1497,6 @@ def _rref_exact(rows):
 # The primes the engine's cusp_hecke_matrix takes (its domain: below 2^30);
 # for a larger prime factor of n, hecke_matrix takes the q-expansion route.
 _CUSP_HECKE_PRIME_BELOW = 2 ** 30
-
-
-def _cusp_hecke(N, k, n, s, new_only):
-    """T_n on S_k(Gamma0(N)) (or its new subspace) in its reduced echelon
-    basis, as an integer matrix B over a denominator: the engine's T_p for
-    each prime p | n (twisted traces, sagebrush.mf.cusp_hecke_matrix, at
-    precision s), then T_(p^r) by T_(p^(r+1)) = T_p T_(p^r) - p^(k-1)
-    T_(p^(r-1)) (U_p^r for p | N) and the product over the primes, the
-    products of integer matrices in the engine (zmat, metered)."""
-    from _sagebrush_lib.linalg import matmul
-    from sage_all import ZZ
-    d = None
-    out, out_den = None, 1
-    for p, r in ZZ(n).factor():
-        p, r = int(p), int(r)
-        h = _mf.cusp_hecke_matrix(N, k, p, s, new_only=new_only)
-        a, den = h["matrix"], h["den"]
-        d = h["dim"]
-        if d == 0:
-            return [], 1
-        # B_j / den^j = T_(p^j)
-        prev, cur = [[int(i == j) for j in range(d)] for i in range(d)], a
-        for _ in range(r - 1):
-            nxt = matmul(a, cur)
-            if N % p != 0:
-                c = p ** (k - 1) * den * den
-                nxt = [[x - c * y for x, y in zip(rx, ry)] for rx, ry in zip(nxt, prev)]
-            prev, cur = cur, nxt
-        if out is None:
-            out, out_den = cur, den ** r
-        else:
-            out, out_den = matmul(out, cur), out_den * den ** r
-    if out is None:
-        # (n = 1: the identity)
-        d = _part_dim(N, k, "cusp_new" if new_only else "cusp")
-        return [[int(i == j) for j in range(d)] for i in range(d)], 1
-    return out, out_den
 
 
 def _solve_rows(B, V):
@@ -2093,7 +1621,7 @@ def _new_cusp_rows(M, k, prec):
                 if m > 64 * r + 64:
                     raise RuntimeError("internal error: the Hecke translates of orbit %s of level %d weight %d stopped at rank %d of %d"
                                        % (o.get("letter"), M, k, got, r))
-                v = _hecke_qexp(t, m, M, k, prec)
+                v = _hecke_on_qexp(t, m, k, M, prec)
                 if ech.add([int(x) for x in v]):
                     rows.append(v)
                     got += 1
@@ -2423,14 +1951,6 @@ def EtaProduct(level, dic):
     return EtaGroup(level)(dic)
 
 
-def __getattr__(name):
-    # Old and new pickles both look up this class here.
-    if name == "_EtaProduct":
-        from _sage_modforms import _EtaProduct
-        return _EtaProduct
-    raise AttributeError("module '%s' has no attribute '%s'" % (__name__, name))
-
-
 def eta_poly_relations(eta_elements, degree, labels=("x1", "x2"), verbose=False):
     """Relation of two eta functions, of degree below degree in each variable."""
     import _sage_modforms as forms
@@ -2654,44 +2174,6 @@ class ModularFormElement:
         return repr(self.q_expansion(6))
 
 
-class _SpaceHeckeOperator:
-    """T_n on a space of modular forms.
-
-    EXAMPLES::
-
-        sage: T = CuspForms(37, 2).hecke_operator(2); T
-        Hecke operator T_2 on Cuspidal subspace of dimension 2 of Modular Forms space of dimension 3 for Congruence Subgroup Gamma0(37) of weight 2 over Rational Field
-        sage: T.charpoly()
-        x^2 + 2*x
-    """
-
-    def __init__(self, space, n):
-        self._S, self._n = space, n
-
-    def matrix(self):
-        """The matrix of T_n on the space's basis (its rows the images).
-
-        EXAMPLES::
-
-            sage: CuspForms(11, 2).hecke_operator(3).matrix()
-            [-1]
-        """
-        return self._S.hecke_matrix(self._n)
-
-    def charpoly(self, var="x"):
-        """The characteristic polynomial of T_n.
-
-        EXAMPLES::
-
-            sage: CuspForms(23, 2).hecke_operator(2).charpoly()
-            x^2 + x - 1
-        """
-        return self.matrix().charpoly(var)
-
-    def __repr__(self):
-        return "Hecke operator T_%d on %s" % (self._n, self._S)
-
-
 class _QSpace:
     """What every space of modular forms (the ambient space and its
     subspaces) has: its basis as q-expansions, Hecke matrices, the Sturm
@@ -2866,83 +2348,68 @@ class _QSpace:
         return b if M is None else max(b, M.sturm_bound())
 
     def hecke_matrix(self, n):
-        """The matrix of T_n on the basis: its rows are the images of the basis elements.
-        As in Sage, it is immutable.
+        """The matrix of T_n on the basis: its rows are the images of the
+        basis elements.  It is immutable, as in Sage.
 
         EXAMPLES::
 
-            sage: CuspForms(37, 2).hecke_matrix(2)
-            [ 0  0]
-            [ 1 -2]
-            sage: ModularForms(37, 2).hecke_matrix(2)
-            [ 0  0  0]
-            [ 1 -2  0]
-            [ 0  0  3]
-            sage: H = ModularForms(11, 2).hecke_matrix(2); H.is_immutable(), CuspForms(37).T(3).matrix().is_immutable()
+            sage: CuspForms(43).hecke_matrix(2)
+            [   0    2   -2]
+            [   1 -1/2 -3/2]
+            [   0 -1/2 -3/2]
+            sage: H = ModularForms(43).hecke_matrix(6); H.charpoly().factor()
+            (x - 12) * (x - 4) * (x + 2)^2
+            sage: H == ModularForms(43).hecke_matrix(2) * ModularForms(43).hecke_matrix(3), H.is_immutable()
             (True, True)
-            sage: H[0, 0] = 5
+            sage: CuspForms(43).hecke_matrix(0)
             Traceback (most recent call last):
             ...
-            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+            IndexError: n must be positive.
         """
-        M = self._hecke_matrix(n)
+        from sage_all import QQ, ZZ, identity_matrix, matrix
+        if n is None:  # (ZZ(None) is 0)
+            raise TypeError("n must be an integer")
+        n = _positive_index(int(ZZ(n)))
+        self._check_trivial()
+        A, parts = self._amb(), self._parts()
+        if n == 1:
+            M = identity_matrix(QQ, self.dimension())
+        elif parts in (["cusp"], ["cusp_new"]) and all(int(p) < _CUSP_HECKE_PRIME_BELOW for p, _ in ZZ(n).factor()):
+            def at_prime(p):
+                h = _mf.cusp_hecke_matrix(A._N, A._k, p, self.sturm_bound() + 1, new_only=parts == ["cusp_new"])
+                return matrix(ZZ, h["dim"], h["dim"], [x for row in h["matrix"] for x in row]), int(h["den"])
+            M, den = _compose_hecke(n, A._k, A._N, at_prime)
+            M = M.change_ring(QQ) / den
+        else:
+            M = self._hecke_matrix_qexp(n)
         M.set_immutable()
         return M
 
-    def _hecke_matrix(self, n):
-        from sage_all import ZZ, QQ, matrix
-        n = int(ZZ(n))
-        if n < 1:
-            raise ValueError("n must be positive")
-        A = self._amb()
-        s = self.sturm_bound() + 2
-        parts = self._parts()
-        if parts in (["cusp"], ["cusp_new"]) and all(int(p) < _CUSP_HECKE_PRIME_BELOW for p, _ in ZZ(n).factor()):
-            # (the cusp forms, or the new ones: T_n from the engine's twisted
-            # traces, to precision s whatever n; a prime of n past the
-            # engine's domain takes the q-expansion route below instead, a
-            # route choice, so no T_n is refused)
-            self._check_trivial()
-            B, den = _cusp_hecke(A._N, A._k, n, s, parts == ["cusp_new"])
-            d = len(B)
-            return matrix(QQ, d, d, [QQ(x) / den for r in B for x in r])
-        return self._hecke_matrix_qexp(n)
-
     def _hecke_matrix_qexp(self, n):
-        # T_n from the basis's q-expansions to (s - 1) n + 1 (the Eisenstein
-        # parts, and the cusp forms' check in the tests)
+        """T_n's matrix from the basis's q-expansions.  Two forms of weight k
+        on Gamma0(N) that agree to the Sturm bound are equal ([S] Corollary
+        9.20), so coordinates found and checked to that precision are proven."""
         from sage_all import QQ, matrix
-        A = self._amb()
-        s = self.sturm_bound() + 2
-        rows = self._qrows((s - 1) * n + 1)
+        A, prec = self._amb(), self.sturm_bound() + 1
+        forms = self._qrows((prec - 1) * n + 1)
+        images = [_hecke_on_qexp(f, n, A._k, A._N, prec) for f in forms]
         try:
-            out = _solve_rows([r[:s] for r in rows], [_hecke_qexp(r, n, A._N, A._k, s) for r in rows])
+            rows = _solve_rows([f[:prec] for f in forms], images)
         except ValueError:
-            raise RuntimeError("internal error: T_%d left the space %s" % (n, self))
-        d = len(rows)
-        return matrix(QQ, d, d, [QQ(x) for r in out for x in r])
+            raise RuntimeError("internal error: T_%d does not preserve %s" % (n, self))
+        return matrix(QQ, len(rows), len(rows), [QQ(x) for row in rows for x in row])
 
-    def hecke_operator(self, n):
-        """The Hecke operator T_n on the space.
-
-        EXAMPLES::
-
-            sage: CuspForms(11, 2).hecke_operator(2)
-            Hecke operator T_2 on Cuspidal subspace of dimension 1 of Modular Forms space of dimension 2 for Congruence Subgroup Gamma0(11) of weight 2 over Rational Field
-        """
-        return _SpaceHeckeOperator(self, int(n))
-
-    T = hecke_operator
+    hecke_operator = T = ModularSymbols.hecke_operator
 
     def hecke_polynomial(self, n, var="x"):
-        """The characteristic polynomial of T_n on the space.
+        """The characteristic polynomial of T_n.
 
         EXAMPLES::
 
-            sage: CuspForms(23, 2).hecke_polynomial(2), ModularForms(37, 2).hecke_polynomial(2)
-            (x^2 + x - 1, x^3 - x^2 - 6*x)
+            sage: CuspForms(43).hecke_polynomial(2), ModularForms(43).hecke_polynomial(4, 't').factor()
+            (x^3 + 2*x^2 - 2*x - 4, (t - 7) * (t - 2) * t^2)
         """
-        return self.hecke_matrix(n).charpoly(var)
+        return self.hecke_operator(n).matrix().charpoly(var)
 
     def group(self):
         """The congruence subgroup of the forms.
@@ -3070,8 +2537,6 @@ class ModularForms(_QSpace):
         self._k = int(ZZ(weight))  # (as Sage: 4.0 and '4' are 4, 4.5 is refused)
         if self._k < 1:
             raise NotImplementedError("weight must be at least 1")
-        if self._chi is not None and self._chi.order() == 1:
-            self._chi = None
         _check_base_ring(base_ring, self._chi)
         self._d = None
 
@@ -3083,6 +2548,7 @@ class ModularForms(_QSpace):
                     # Half the regular cusps (one irregular cusp at level 4).
                     eis = self._gamma1.ncusps() // 2
                 elif self._N <= 4:
+                    from _sage_dirichlet import DirichletGroup
                     eis = sum(_dims(self._N, self._k, c)["eisenstein"] for c in DirichletGroup(self._N))
                 else:
                     eis = self._gamma1.ncusps() - (self._k == 2)
@@ -3144,7 +2610,9 @@ class ModularForms(_QSpace):
         """
         if self._gamma1:
             return None
-        return self._chi if self._chi is not None else DirichletGroup(self.level())[0]
+        if self._chi is not None:
+            return self._chi
+        return _trivial_character(self._N)
 
     def dimension(self):
         """The dimension of the space.
@@ -3268,7 +2736,7 @@ class ModularForms(_QSpace):
 
     def _key(self):
         # (the coefficient ring too: equal characters with values in different fields give distinct spaces)
-        return (self._N, self._chi, self._k, self._gamma1, _ring_key(self.base_ring()))
+        return (self._N, _char_key(self._chi), self._k, self._gamma1, _ring_key(self.base_ring()))
 
     def _ambient_repr(self):
         if self._chi is None:
@@ -4710,6 +4178,18 @@ class EllipticCurve_rational_field:
         m = self.minimal_model()
         aps = _ap.aplist(m._a, 1000)
         g = _ec.search_generator(m._a, aps, self._bad(), float(height_limit or 9.0))
+        if g is None and self.torsion_order() % 2:
+            # the points the 2-descent found, on the quartics and on the
+            # 4-coverings above them (each checked on E there): a point of
+            # infinite order (a multiple of a generator, saturated below)
+            try:
+                found = self._general_two_descent().get("points", [])
+            except (NotImplementedError, ArithmeticError, ValueError):
+                found = []
+            for P in found:
+                if _ec.on_curve(m._a, P) and _ec.point_order(m._a, P) == 0:
+                    g = (P, _ec.canonical_height(m._a, P, m._bad()))
+                    break
         if g is None:
             raise NotImplementedError("no point of infinite order of naive height <= %s found; descent is needed" % (height_limit or 9.0))
         # saturated: the point of least height found may be a multiple of a
@@ -4918,8 +4398,14 @@ class EllipticCurve_rational_field:
         return d["rank_bounds"]
 
     def rank_bounds(self):
-        """(lower, upper) bounds for the rank from 2-descent: the general
-        descent's alone, as Sage's (571a1: (0, 2), Sha[2] of order 4).  With a
+        """(lower, upper) bounds for the rank from 2-descent, sharpened by
+        4-descent: points found on the 4-coverings raise the lower bound, and
+        a 2-Selmer class with no everywhere locally soluble 4-covering lowers
+        the upper bound by 2 (only when both descents are proved).  Where a
+        quartic has a bad prime above 2048 there is no 4-descent, and the
+        result is the 2-descent's bounds, as Sage's.  Sage's
+        bounds come from 2-descent alone (571a1: (0, 2), Sha[2] of order 4;
+        here (0, 0)).  With a
         rational point of order 2 the descent is via 2-isogeny, weaker than
         Sage's full 2-descent, and a certified analytic rank 0 or 1 gives
         the bounds instead, as Sage's descent finds them there.
@@ -4930,8 +4416,13 @@ class EllipticCurve_rational_field:
             (2, 2)
             sage: EllipticCurve([0, 0, 1, -7, 6]).rank_bounds()  # sagebrush only
             (3, 3)
-            sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()
-            ((0, 2), 0)
+            sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()  # sagebrush only; Sage 10.10: ((0, 2), 0)
+            ((0, 0), 0)
+
+        A generator found on a 4-covering (its naive height is about 10^17)::
+
+            sage: EllipticCurve([-877, 65]).rank_bounds()
+            (1, 1)
             sage: [EllipticCurve([-n*n, 0]).rank_bounds() for n in [33, 79]]
             [(0, 0), (1, 1)]
 
@@ -4947,7 +4438,18 @@ class EllipticCurve_rational_field:
             if r is not None:
                 return (r, r)
             return self.two_descent_by_two_isogeny()
-        return self._general_two_descent()["rank_bounds"]
+        d = self._general_two_descent()
+        lo, hi = d["rank_bounds"]
+        # 4-descent: a 2-Selmer class with no everywhere locally soluble
+        # 4-covering above it lies outside the image of the 4-Selmer group,
+        # which is the kernel of the Cassels pairing on the 2-Selmer group;
+        # the pairing is alternating, so the image has even codimension and
+        # the rank is at most dim - 2.  Only when both the 2-Selmer count
+        # and that 4-descent are proved (certified, nothing assumed).
+        if lo < hi and d.get("certified") and not d.get("assumes"):
+            if any(r.get("proved_empty") for r in d.get("four", ())):
+                hi = max(lo, hi - 2)
+        return (lo, hi)
 
     def _parity_bounds(self, lo, hi):
         """(lo, hi) narrowed by parity: rank = (1 - w)/2 mod 2 (Sha is finite,
@@ -5566,16 +5068,18 @@ class _Dokchitser:
     def __init__(self, E, prec=53):
         self._E = E
         self._prec = int(prec)
+        if self._prec < 1:
+            raise ValueError("prec (=%d) must be positive" % self._prec)
+        if self._prec > 4096:
+            # (the evaluator's limit: past it the digits would be wrong)
+            raise NotImplementedError("dokchitser(prec=%d): more than 4096 bits are not available in sagebrush yet" % self._prec)
 
     def __repr__(self):
         return "Dokchitser L-function of the %r" % (self._E,)
 
     def _value(self, s, k):
         import _sage_ec as _ec
-        from sage_all import RR, CC
-        z = complex(s)
-        v = _ec.lseries_values(self._E, z, k, self._prec)["derivs"][k][4]
-        return RR(v.real) if z.imag == 0 else CC(v.real, v.imag)
+        return _ec.lseries_number(self._E, s, k, self._prec)
 
     def __call__(self, s):
         return self._value(s, 0)
@@ -5605,9 +5109,11 @@ class _LSeries:
 
     def __call__(self, s):
         """L(E, s) at any complex s: a real number for real s, else a complex
-        one.  Away from s = 1 by Dokchitser's method on balls
+        one.  By Dokchitser's method on balls
         (engine/ap/src/lfun.rs): the value is enclosed, and the functional
-        equation is checked at two splitting points on every call.
+        equation is checked at two splitting points, once for the same
+        coefficients and precision.  s is read as dokchitser() reads it; the
+        value has 53 bits (dokchitser(prec) gives more).
 
         EXAMPLES::
 
@@ -5628,17 +5134,36 @@ class _LSeries:
             True
         """
         import _sage_ec as _ec
-        from sage_all import RR, CC
-        if s == 1:
-            ld = self._E._ldata()
-            return RR(_ec.L1(ld, _ec.root_number(ld)))
-        z = complex(s)
-        v = _ec.lseries_values(self._E, z, 0)["derivs"][0][4]
-        return RR(v.real) if z.imag == 0 else CC(v.real, v.imag)
+        return _ec.lseries_number(self._E, s)
 
     def dokchitser(self, prec=53):
         """The L-function as an object with values, derivatives and
         Dokchitser's functional-equation check (engine/ap/src/lfun.rs).
+
+        INPUT:
+
+        - ``prec`` -- (default: 53) the precision in bits, at most 4096.
+          Above 53 the values are elements of RealField(prec), or of
+          ComplexField(prec) for s not real.
+
+        s is used exactly when it is an integer, a rational whose denominator
+        is a power of 2, a float or complex, or an element of a real or
+        complex field of any precision.  Any other s (1/3, sqrt(2), pi*I) is
+        first rounded to 2 prec + 64 significant bits in each part, and the
+        value is L at that rounded s.  A symbolic expression is evaluated
+        twice at least, with more bits, until its digits settle; that is no
+        proof that they are right, for it can cancel by more than those bits.
+        At 53 bits an expression that cannot be evaluated above 53 bits
+        (erf(1)) is taken with those.  A decimal literal, or a string
+        ("1+2j"), is read by its digits (above 53 bits,
+        0.3 is 3/10), except that at 53 bits a literal that is a double is
+        that double, and a string's numbers are the nearest doubles;
+        RR(3/10) is always its double.
+
+        The error is about 2^-prec relative to |L(E, s)| (a complex value's
+        smaller part can have fewer correct digits); where the value cannot
+        be told from 0 at prec bits, it is about 2^-prec absolutely.  A tiny
+        value that would need more than 4096 bits is a NotImplementedError.
 
         EXAMPLES::
 
@@ -5649,6 +5174,31 @@ class _LSeries:
             True
             sage: L.check_functional_equation() < 1e-15  # sagebrush only
             True
+
+        More precision, in the value and in s (L(E, -1) = 0)::
+
+            sage: L = EllipticCurve('11a1').lseries().dokchitser(prec=128)
+            sage: L(2)
+            0.54604803621501351833412666043344433859
+            sage: L(2).parent()
+            Real Field with 128 bits of precision
+            sage: L(-1), L(-1 + 1/2^70)  # sagebrush only
+            (0.00000000000000000000000000000000000000, -9.8999150396300708355746345346789632182e-23)
+            sage: L(1 + I).parent()
+            Complex Field with 128 bits of precision
+
+        The functional equation is checked again whenever the coefficients
+        change (this notices most wrong ones, not those that satisfy it too
+        or that change nothing at this precision)::
+
+            sage: E = EllipticCurve('11a1'); L = E.lseries().dokchitser()
+            sage: L(2)  # abs tol 1e-14
+            0.546048036215014
+            sage: E._ldata().an[2] = 5  # sagebrush only
+            sage: L(2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: L-function evaluation: CheckFailed
         """
         return _Dokchitser(self._E, prec)
 
@@ -6439,8 +5989,6 @@ def newform_orbits(group=1, weight=2, prec=100):
     from sage_all import ZZ
     N, chi = _group_and_char(group)
     weight = int(ZZ(weight))  # (2.5 was taken as 2)
-    if chi is not None and chi.order() == 1:
-        chi = None
     d = _mf.newforms(N, weight, chi=chi, bound=int(prec))
     return [NewformOrbit(N, weight, chi, o, d["T"]) for o in d["newforms"]]
 
@@ -6538,7 +6086,7 @@ class Newform:
         return self._field(self._known(n)[n - 1])
 
     def _key(self):
-        return (self._o._N, self._o._k, self._o._chi, self._o._letter, self._field)
+        return (self._o._N, self._o._k, _char_key(self._o._chi), self._o._letter, self._field)
 
     def __eq__(self, other):
         # (the same newform, however made: Newforms(11)[0] == Newforms(Gamma0(11))[0])
@@ -6628,3 +6176,15 @@ def Newforms(group, weight=2, base_ring=None, names=None):
     orbits = newform_orbits(group, weight, prec=20)
     from _sage_modforms import _newforms
     return _newforms(orbits, names)
+
+
+def __getattr__(name):
+    # (characters were defined here: pickles made then name this module)
+    if name in ("DirichletCharacter", "DirichletGroup"):
+        import _sage_dirichlet
+        return getattr(_sage_dirichlet, name)
+    # (pickles of eta products look up the class here)
+    if name == "_EtaProduct":
+        from _sage_modforms import _EtaProduct
+        return _EtaProduct
+    raise AttributeError("module '_sage_modular' has no attribute '%s'" % name)

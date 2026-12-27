@@ -912,7 +912,7 @@ def _print_control_order(args):
 
 def print_(sess, call, args):
     # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
-    if sess.s3_methods:
+    if "print" in sess.s3_generics and any("class" in (getattr(v, "attrs", None) or ()) for _, v in args):
         from .dispatch import print_call
         done = print_call(sess, call, args)
         if done:
@@ -1043,7 +1043,7 @@ def _digits_option(a, call, sess=None):
 def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
     from .eval import is_language
     # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
-    if sess.s3_methods:
+    if "print" in sess.s3_generics and "class" in (getattr(v, "attrs", None) or ()):
         from .dispatch import print_method
         if print_method(sess, v):
             return
@@ -1989,7 +1989,7 @@ FORMALS = {
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
-    "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
+    "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS),
     "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
                       required=("x",)),
     ".pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", "bounds",
@@ -1998,8 +1998,8 @@ FORMALS = {
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),
     "sd": Closure("x", "na.rm", required=("x",)),
     "fivenum": Closure("x", "na.rm", required=("x",)),
-    "IQR": Closure("x", "na.rm", "type", required=("x",)),
-    "mad": Closure("x", "center", "constant", "na.rm", "low", "high", required=("x",)),
+    "IQR": Closure("x", "na.rm", "type"),
+    "mad": Closure("x", "center", "constant", "na.rm", "low", "high"),
     "summary": Closure("object", DOTS, required=("object",)),
     "cor": Closure("x", "y", "use", "method", required=("x",)),
     "cov": Closure("x", "y", "use", "method", required=("x",)),
@@ -2481,9 +2481,9 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
-           "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
+           "chol": ("chol", "chol.default"),
            "pretty": ("pretty", "pretty.default"),
-           "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
+           "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),
            "model.matrix": ("model.matrix", "model.matrix.default")}
 # base's constants (values, not functions)
@@ -2537,3 +2537,13 @@ PLATFORM_ = platform_list()
 VALUES["R.version.string"] = R_VERSION_STRING_
 VALUES[".Platform"] = PLATFORM_
 VALUES[".GlobalEnv"] = GLOBAL_ENV
+
+# ---------------------------------------------------------------- the parts' functions (parts/)
+# (names only: a part's signatures and modules are imported when one of its functions is first used)
+
+from . import parts
+from .parts import names
+
+FORMALS = parts.table(FORMALS, parts.FUNCTIONS)
+for _op, _f in parts.FUNCTIONS.items():
+    BUILTINS[_op] = _f

@@ -1,0 +1,372 @@
+// The host's folder saved to the person's cloud (host/docs/drive.md): what's turned on, when a save runs, and what the
+// person is told of it. A save itself is a process of its own (saver.ts, save.ts). Off until the person turns it on.
+//   - A save starts QUIET after the last change, at least GAP after the one before; while changes don't stop, at most
+//     LONGEST after the first of them; and once every EVERY in any case. A failure waits longer each time.
+//   - The grant (which gets write credentials from the site) and the volume's password are in drive.json, 0600, in the
+//     host's own folder. No log line, status or error has either, or a credential.
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
+import { join } from "node:path";
+import { absOf, FsError, realish, under } from "../files/place.ts";
+import { readState, writeState, type StateFormat } from "../state-file.ts";
+import { FolderWatch } from "./folder-watch.ts";
+import type { Creds } from "./s3.ts";
+import { CACHED } from "./cached.ts";
+import type { SaveCode, Saved } from "./save.ts";
+import type { Order, Refusal } from "./saver.ts";
+import { settings } from "./settings.ts";
+import { skipRule, SKIP_MAX, type Left, type Rules, type Walked } from "./walk.ts";
+
+export const VOLUME_RE = /^[A-Za-z0-9_-]{1,64}$/, GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/;
+export const RATE_DEFAULT = 1_000_000, RATE_MIN = 50_000, RATE_MAX = 1_000_000_000;
+const TIMES = { quiet: 60_000, gap: 300_000, longest: 600_000, every: 6 * 3600_000, unwatched: 900_000, retry: 30_000, retryMost: 1800_000, full: 6 * 3600_000, start: 60_000, site: 20_000, reach: 5_000, look: 20_000 };
+export type Times = typeof TIMES;
+
+/** What stops saving until something changes: the save's own reasons, the site's (the grant has ended), a full place */
+export type Stop = SaveCode | "ended" | "full";
+/** Those a later try may find gone by itself (a disk mounted again, room made). */
+const LATER: Stop[] = ["gone", "empty", "full", "many"];
+
+type Kept = {
+  on: boolean; paused: boolean;
+  folder: string; site: string; volume: string; grant: string | null; password: string;
+  git: boolean; skip: string[]; rate: number;
+  saved: { time: number; files: number; bytes: number; left: Left; generation?: number } | null;
+};
+const FORMAT: StateFormat<{ drive: Kept | null }> = {
+  name: "drive", version: 1, initial: () => ({ drive: null }),
+  check: (d) => {
+    const k = (d as { drive?: Kept | null })?.drive;
+    if (k === undefined || (k !== null && !(typeof k.folder === "string" && typeof k.site === "string" && VOLUME_RE.test(k.volume) && typeof k.password === "string" && k.password.length >= 40 && Array.isArray(k.skip)))) throw new Error("not a drive");
+    return { drive: k };
+  },
+};
+
+export type Status = {
+  on: boolean;
+  /** off; paused; saving; saved (nothing to do); changed (a save is on its way); offline (it'll be tried again); stopped */
+  state: "off" | "paused" | "saving" | "saved" | "changed" | "offline" | "stopped";
+  why?: Stop | "error"; folder?: string; site?: string; volume?: string;
+  saved?: Kept["saved"]; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number };
+  git?: boolean; skip?: string[]; rate?: number;
+};
+export type DriveOptions = {
+  /** the host's own folder, and its id */
+  dir: string; host: string;
+  home?: string;
+  log: (s: string) => void;
+  changed?: (s: Status) => void;
+  times?: Partial<Times>;
+  /** the saving process's command (default: this program's own) */
+  saver?: { command: string; args: string[] };
+};
+
+/** This program, started as the saving process: itself when it's the packaged executable, else Bun with the source. */
+function ownSaver() {
+  const packaged = Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:\\~BUN\\/.test(Bun.main);
+  return { command: process.execPath, args: packaged ? ["drive-saver"] : [join(import.meta.dir, "saver.ts")] };
+}
+/** Whether an address is this computer itself. */
+const isLocal = (host: string) => /^(.+\.)?localhost\.?$|^127(\.\d+){3}$|^0\.0\.0\.0$|^\[::1?\]$|^\[::ffff:(7f|0:0\])/.test(host);
+/** A site's address as kept: https, or this computer itself. */
+export function siteOrigin(s: unknown): string | null {
+  if (typeof s !== "string" || s.length > 300 || !URL.canParse(s)) return null;
+  const u = new URL(s);
+  return (u.protocol === "https:" || (u.protocol === "http:" && isLocal(u.hostname))) && !u.username && !u.password ? u.origin : null;
+}
+
+export class Drive {
+  private t: Times;
+  private kept: Kept | null;
+  private file: string;
+  private watch: FolderWatch;
+  private watching = false;
+  private child: ChildProcess | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private firstChange = 0; private lastChange = 0; private lastEnd = 0;
+  private stop: Stop | "error" | null = null;
+  private offline = false; private failures = 0; private tryAt = 0;
+  private progress: Status["progress"];
+  /** the next save may take an empty folder as it is */
+  private emptied = false;
+  private closed = false;
+  /** look once more, soon: a folder has been watched only since the last save walked it */
+  private lookAgain = false;
+  /** what was asked for last (on, off, pause): an answer that comes late turns nothing on over it */
+  private asked = 0;
+  private looker: ChildProcess | null = null;
+  private toldAt = 0; private toldSoon: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private o: DriveOptions) {
+    this.t = { ...TIMES, ...o.times };
+    this.file = join(this.state, "drive.json");
+    this.kept = readState(this.file, FORMAT).drive;
+    this.watch = new FolderWatch(() => this.heard());
+    // (what changed while the host was off isn't known: a save looks, soon after the start and not in the midst of it)
+    if (this.active) { this.tryAt = Date.now() + this.t.start; this.firstChange = this.lastChange = Date.now(); this.plan(); }
+  }
+  private get state() { return join(this.o.dir, "drive"); }
+  private get active() { return !!this.kept?.on && !this.kept.paused && !!this.kept.grant; }
+  private write(k: Kept | null) { mkdirSync(this.state, { recursive: true, mode: 0o700 }); writeState(this.file, FORMAT, { drive: k }); this.kept = k; }
+
+  // ---- what the person sees
+  status(): Status {
+    const k = this.kept;
+    if (!k) return { on: false, state: "off" };
+    const state: Status["state"] = !k.on ? "off" : k.paused ? "paused" : this.child ? "saving" : this.stop ? "stopped" : this.offline ? "offline" : this.firstChange || !k.saved ? "changed" : "saved";
+    return {
+      on: k.on, state, ...(state === "stopped" ? { why: this.stop! } : {}), folder: k.folder, site: k.site, volume: k.volume, saved: k.saved,
+      ...(state === "saving" && this.progress ? { progress: this.progress } : {}), git: k.git, skip: k.skip, rate: k.rate,
+    };
+  }
+  /** Tell the clients, at most twice a second. */
+  private tell() {
+    if (this.toldSoon || this.closed) return;
+    this.toldSoon = setTimeout(() => { this.toldSoon = null; this.toldAt = Date.now(); if (!this.closed) this.o.changed?.(this.status()); }, Math.max(0, this.toldAt + 500 - Date.now()));
+    this.toldSoon.unref?.();
+  }
+
+  // ---- the verbs
+  /** The folder the person named, as it's kept; an FsError when it can't be saved. */
+  private folderOf(p: string): string {
+    const abs = absOf(p), real = realish(abs);
+    if (real === "/") throw new FsError("the whole disk can't be saved: choose a folder");
+    if (this.never().some((n) => under(real, n))) throw new FsError("that's the host's own folder: it's never saved", "denied");
+    if (settings(real, this.homes())) throw new FsError("that's among a home folder's settings, where sign-ins and keys are: choose another folder", "denied");
+    let dir = false;
+    try { dir = statSync(abs).isDirectory(); if (dir) readdirSync(abs); } catch (e) { throw new FsError((e as NodeJS.ErrnoException).code === "ENOENT" ? "no such folder" : "that folder can't be read", (e as NodeJS.ErrnoException).code === "ENOENT" ? "not_found" : "denied"); }
+    if (!dir) throw new FsError("not a folder", "not_a_folder");
+    return abs;
+  }
+  private never(): string[] {
+    // (its state, and what it hands its agents)
+    return [...new Set([this.o.dir, ...this.homes().map((h) => join(h, ".sagebrush-host-private"))].flatMap((d) => [d, realpathSafe(d)]))];
+  }
+  /** The person's home folder; the system's own word for it too, which is what other programs go by. */
+  private homes(): string[] {
+    const out = [realpathSafe(this.o.home ?? homedir())];
+    try { out.push(realpathSafe(userInfo().homedir)); } catch {}
+    return [...new Set(out)];
+  }
+  private rules(git: boolean, skip: string[]): Rules { return { git, skip, never: this.never(), homes: this.homes() }; }
+  static skipList(v: unknown): string[] | null {
+    if (!Array.isArray(v) || v.length > SKIP_MAX) return null;
+    const r = v.map(skipRule);
+    return r.includes(null) ? null : [...new Set(r as string[])];
+  }
+
+  /** Whether this host reaches that site, and a site that takes hosts' folders is what answers there: "localhost" is
+   *  another machine to a host than to the person's browser. Asked as a host without a grant, whose refusal it knows. */
+  async reach(site: string): Promise<boolean> {
+    try {
+      const r = await fetch(`${site}/api/drive/v1/token`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(this.t.reach) });
+      return r.status === 401 ? await noGrant(r) : (void r.body?.cancel().catch(() => {}), false);
+    } catch { return false; }
+  }
+  /** on(), once the site has taken the grant from here: until then nothing is kept, and what was on goes on. */
+  async turnOn(o: Parameters<Drive["on"]>[0]): Promise<Status> {
+    this.folderOf(o.folder);
+    const mine = ++this.asked, r = await this.credsFrom(o.site, o.grant);
+    if ("refused" in r) throw new FsError(r.refused.code === "ended" ? `${o.site} refused this host: nothing is saved` : `this host can't reach ${o.site}, so nothing is saved`);
+    if (this.asked !== mine) throw new FsError("something else was asked for since, so this wasn't turned on", "conflict");
+    return this.on(o);
+  }
+  /** How much there is to save, before anything is turned on. */
+  async look(o: { folder: string; git: boolean; skip: string[] }): Promise<Omit<Walked, "unknown" | "big" | "unknownIds"> & { folder: string }> {
+    const folder = this.folderOf(o.folder);
+    // (one at a time, and the last asked for is the one that's wanted)
+    this.looker?.kill("SIGTERM");
+    let mine: ChildProcess | null = null;
+    try {
+      const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look } }, (c) => { mine = this.looker = c; });
+      if (this.looker !== mine) throw new FsError("another folder was asked for since", "conflict");
+      if ("failed" in r) throw new FsError("that folder can't be read");
+      return { ...(r.done as Omit<Walked, "unknown" | "big" | "unknownIds">), folder };
+    } finally { if (this.looker === mine) this.looker = null; }
+  }
+  /** Turn it on. The same volume goes on with its password; another starts afresh. */
+  on(o: { folder: string; site: string; volume: string; grant: string; git: boolean; skip: string[]; rate: number }): Status {
+    const folder = this.folderOf(o.folder), was = this.kept, same = !!was && was.volume === o.volume && was.site === o.site;
+    this.endSave();
+    if (!same) this.forgetLists();
+    this.write({ on: true, paused: false, folder, site: o.site, volume: o.volume, grant: o.grant, password: same ? was.password : randomBytes(32).toString("base64url"), git: o.git, skip: o.skip, rate: o.rate, saved: same ? was.saved : null });
+    // (another folder may well be empty: that's the person's choice, not a lost disk)
+    this.emptied = !!was && was.folder !== folder;
+    this.o.log("[drive] on: this host's folder is saved to the person's cloud");
+    this.now();
+    return this.status();
+  }
+  set(o: { paused?: boolean; git?: boolean; skip?: string[]; rate?: number }): Status {
+    const k = this.need();
+    if (o.paused !== undefined) this.asked++;
+    this.write({ ...k, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) });
+    if (this.kept!.paused || o.git !== undefined || o.skip !== undefined || o.rate !== undefined) this.endSave();
+    if (this.kept!.paused) { this.watch.close(); this.watching = false; } else this.now();
+    this.tell();
+    return this.status();
+  }
+  /** Save now, whatever it waited for. `emptied`: the folder is empty on purpose. */
+  saveNow(emptied: boolean): Status {
+    const k = this.need();
+    if (k.paused) throw new FsError("saving is paused");
+    this.emptied ||= emptied;
+    this.now();
+    return this.status();
+  }
+  /** For a browser of the person's: where the copy is, what opens it, and which version this host saved last (an older
+   *  one that the site gives is no news to it). */
+  access(): { site: string; volume: string; password: string; folder: string; home: string; generation: number } {
+    const k = this.kept;
+    if (!k) throw new FsError("this host's folder isn't saved", "not_found");
+    return { site: k.site, volume: k.volume, password: k.password, folder: k.folder, home: this.o.home ?? homedir(), generation: k.saved?.generation ?? 0 };
+  }
+  off(): Status {
+    this.asked++;
+    this.endSave(); this.watch.close(); this.watching = false;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null; this.stop = null; this.offline = false; this.firstChange = 0; this.lookAgain = false;
+    if (this.kept) { this.write({ ...this.kept, on: false, grant: null }); this.o.log("[drive] off"); }
+    this.tell();
+    return this.status();
+  }
+  close() { this.closed = true; this.asked++; this.looker?.kill("SIGTERM"); this.endSave(); this.watch.close(); if (this.timer) clearTimeout(this.timer); if (this.toldSoon) clearTimeout(this.toldSoon); }
+  private need(): Kept { if (!this.kept?.on) throw new FsError("this host's folder isn't saved: turn it on first", "not_found"); return this.kept; }
+  /** What was kept of another volume (its list, its cache): it's of no use for this one. */
+  private forgetLists() {
+    // (its own files, by their names: anything else that's there isn't its to remove)
+    for (const n of ["saved.sqlite", "saved.sqlite-wal", "saved.sqlite-shm", "start.json", "start.json.part"]) rmSync(join(this.state, n), { force: true });
+    const cache = join(this.state, "cache");
+    if (!existsSync(cache)) return;
+    for (const n of readdirSync(cache)) if (CACHED.test(n)) rmSync(join(cache, n), { force: true });
+    try { rmdirSync(cache); } catch {}
+  }
+
+  // ---- when
+  private heard() {
+    const t = Date.now();
+    if (!this.firstChange) { this.firstChange = t; this.tell(); }
+    this.lastChange = t;
+    if (!this.child) this.plan();
+  }
+  private now() { this.stop = null; this.offline = false; this.failures = 0; this.tryAt = 0; this.lastEnd = 0; this.firstChange = this.lastChange = 1; if (this.child) this.rerun = true; else this.plan(); }
+  private rerun = false;
+  private plan() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.active || this.child || this.closed) return;
+    if (this.stop && this.stop !== "error" && !LATER.includes(this.stop)) return;
+    const due = this.firstChange ? Math.max(Math.min(this.lastChange + this.t.quiet, this.firstChange + this.t.longest), this.lastEnd + this.t.gap) : this.lastEnd + (this.lookAgain ? this.t.gap : this.watching ? this.t.every : this.t.unwatched);
+    // (now() asks for at once: a change at 1, long ago, and no save before it)
+    const at = Math.max(this.stop || this.offline || this.tryAt ? this.tryAt : 0, this.firstChange === 1 ? 0 : due);
+    this.timer = setTimeout(() => { this.timer = null; void this.save(); }, Math.max(0, Math.min(at - Date.now(), 2 ** 31 - 1)));
+    this.timer.unref?.();
+  }
+
+  // ---- a save
+  private endSave() { const c = this.child; this.child = null; this.progress = undefined; this.rerun = false; c?.kill("SIGTERM"); }
+  private async save(): Promise<void> {
+    const k = this.kept!;
+    if (!this.active || this.child) return;
+    const since = Date.now();
+    this.firstChange = 0; this.progress = undefined;
+    const emptied = this.emptied;
+    this.tell();
+    let mine: ChildProcess | null = null;
+    // (whatever goes wrong here is said, and tried again: nothing waits for this)
+    const wrong = (e: unknown): { failed: Refusal } => ({ failed: { code: "error", message: `the host's own folder: ${(e as { code?: string })?.code ?? "it failed"}` } });
+    let r: { done: unknown } | { failed: Refusal };
+    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, (c) => { mine = this.child = c; }); } catch (e) { r = wrong(e); }
+    // (it was ended for another: what it says is of no use)
+    if (this.child !== mine || this.closed) return;
+    this.child = null; this.progress = undefined; this.lastEnd = Date.now();
+    const again = this.rerun; this.rerun = false;
+    if ("done" in r) try {
+      const d = r.done as Saved;
+      this.write({ ...this.kept!, saved: { time: d.time, files: d.files, bytes: d.bytes, left: d.left, generation: d.generation } });
+      this.stop = null; this.offline = false; this.failures = 0; this.tryAt = 0; this.emptied = false;
+      this.watching = this.watch.set(realpathSafe(k.folder), d.folders);
+      // (changed between the walk and the watch: nobody heard it)
+      this.lookAgain = this.watching && this.watch.fresh;
+      // (changed while it was read)
+      if (d.again && !this.firstChange) this.firstChange = this.lastChange = since;
+    } catch (e) { r = wrong(e); }
+    if ("failed" in r) this.failed(r.failed);
+    if (again) this.now(); else this.plan();
+    this.tell();
+  }
+  private failed(f: Refusal) {
+    this.failures++;
+    // (still to be saved)
+    if (!this.firstChange) this.firstChange = this.lastChange = Date.now() - this.t.quiet;
+    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended"];
+    this.stop = null; this.offline = false;
+    let wait = Math.min(this.t.retry * 2 ** Math.min(this.failures - 1, 10), this.t.retryMost);
+    if (f.code === "QuotaExceeded") { this.stop = "full"; wait = this.t.full; }
+    else if (f.code === "moved") { /* (once more: it reads HEAD anew) */ }
+    else if (stops.includes(f.code as Stop)) { this.stop = f.code as Stop; wait = Math.max(wait, Math.min(600_000, this.t.retryMost)); }
+    else if (f.status !== undefined) this.offline = true;
+    else this.stop = "error";
+    this.tryAt = Date.now() + wait;
+    this.o.log(`[drive] not saved: ${f.message}${this.stop && this.stop !== "error" && !LATER.includes(this.stop) ? "" : `; again in ${Math.max(1, Math.round(wait / 60_000))} min`}`);
+  }
+
+  /** Run the saving process to its end. */
+  private run(order: Order, started: (c: ChildProcess) => void = () => {}): Promise<{ done: unknown } | { failed: Refusal }> {
+    return new Promise((resolve) => {
+      const s = this.o.saver ?? ownSaver(), e = process.env;
+      // (only what a program needs to run: nothing of the host's own environment)
+      const env = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"].flatMap((n) => (e[n] ? [[n, e[n]!]] : [])));
+      const c = spawn(s.command, s.args, { stdio: ["pipe", "pipe", "ignore"], env, cwd: "/" });
+      let last: { done: unknown } | { failed: Refusal } | null = null, buf = "";
+      started(c);
+      const send = (m: unknown) => { if (c.stdin!.writable) c.stdin!.write(JSON.stringify(m) + "\n"); };
+      c.stdin!.on("error", () => {});
+      c.stdout!.setEncoding("utf8");
+      c.stdout!.on("data", (d: string) => {
+        buf += d;
+        for (let i; (i = buf.indexOf("\n")) >= 0; ) {
+          let m: { want?: string; fresh?: boolean; progress?: Status["progress"]; done?: unknown; failed?: Refusal };
+          try { m = JSON.parse(buf.slice(0, i)); } catch { m = {}; }
+          buf = buf.slice(i + 1);
+          if (m.want === "creds") void this.creds().catch(() => ({ refused: { code: "site", message: "the site can't be reached", status: 0 } })).then(send);
+          else if (m.progress) { if (this.child === c) { this.progress = m.progress; this.tell(); } }
+          else if ("done" in m) last = { done: m.done };
+          else if (m.failed) last = { failed: m.failed };
+        }
+      });
+      const gone = (why: string) => resolve(last ?? { failed: { code: "error", message: why } });
+      c.on("error", () => gone("the saving process didn't start"));
+      c.on("close", (code, signal) => gone(`the saving process ended (${signal ?? code})`));
+      send(order);
+    });
+  }
+
+  /** Short-lived write credentials, from the site, for the grant. */
+  private async creds() {
+    const k = this.kept;
+    return k?.grant ? this.credsFrom(k.site, k.grant) : { refused: { code: "ended", message: "it was turned off" } };
+  }
+  private async credsFrom(site: string, grant: string): Promise<{ creds: Creds } | { refused: Refusal }> {
+    const no = (code: string, message: string, status?: number) => ({ refused: { code, message, ...(status === undefined ? {} : { status }) } });
+    let r: Response, v: Partial<Creds>;
+    try {
+      r = await fetch(`${site}/api/drive/v1/token`, { method: "POST", headers: { authorization: `Bearer ${grant}`, "content-type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(this.t.site) });
+      // (the site's own word only: a sign-in page or a proxy in front of it ends nothing)
+      if (r.status === 401 && (await noGrant(r))) return no("ended", "the site ended this host's access");
+      if (!r.ok) { await r.body?.cancel().catch(() => {}); return no("site", `the site answered ${r.status}`, r.status); }
+      v = ((await r.json()) ?? {}) as Partial<Creds>;
+    } catch { return no("site", "the site can't be reached", 0); }
+    const text = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length < 4000 && !/[\u0000-\u0020\u007f]/.test(s);
+    if (![v.accessKeyId, v.secretAccessKey, v.sessionToken ?? "-", v.bucket, v.region].every(text) || !Number.isFinite(v.expires) || !siteOrigin(v.endpoint)) return no("site", "the site's answer isn't one this host understands", 502);
+    // (a site elsewhere never has this host send to its own computer's ports)
+    if (isLocal(new URL(v.endpoint!).hostname) && !isLocal(new URL(site).hostname)) return no("site", "the site's answer isn't one this host understands", 502);
+    return { creds: { accessKeyId: v.accessKeyId!, secretAccessKey: v.secretAccessKey!, ...(v.sessionToken ? { sessionToken: v.sessionToken } : {}), endpoint: v.endpoint!.replace(/\/+$/, ""), bucket: v.bucket!, region: v.region!, expires: v.expires! } };
+  }
+}
+/** Whether a refusal is the site's own that it has no such grant, in its own form: a page that has the words isn't. */
+async function noGrant(r: Response): Promise<boolean> {
+  try { return ((await r.json()) as { error?: unknown } | null)?.error === "no such grant"; } catch { return false; }
+}
+const realpathSafe = (p: string) => { try { return realpathSync(p); } catch { return p; } };

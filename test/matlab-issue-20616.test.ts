@@ -87,9 +87,10 @@ test("arguments (Output): outputs are converted and validated", () => {
 
 test("find(x, n, 'last') gives every match when n is more than there are", () => {
   assert.equal(run([
-    "disp(find([1 1], 3, 'last')), disp(find([1; 0; 1], 3, 'last')), disp(size(find([1 1], 0, 'last')))",
+    "disp(find([1 1], 3, 'last')), disp(find([1; 0; 1], 3, 'last'))",
+    "try, find([1 1], 0, 'last'), catch e, disp(e.message), end",
     "[i, j, v] = find([5 0; 0 6], 3, 'last'); disp([i j v])",
-  ]), "     1     2\n     1\n     3\n     1     0\n     1     1     5\n     2     2     6\n");
+  ]), "     1     2\n     1\n     3\nSecond argument must be a positive integer.\n     1     1     5\n     2     2     6\n");
 });
 
 test("max and min skip a NaN before an infinity", () => {

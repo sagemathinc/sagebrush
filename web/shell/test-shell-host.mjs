@@ -192,7 +192,7 @@ try {
   chrome.kill();
   server.close();
   await new Promise((r) => setTimeout(r, 200));
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(dir, { recursive: true, force: true });
 }
 process.exit(code);

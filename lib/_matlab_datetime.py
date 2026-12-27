@@ -149,10 +149,12 @@ def _render(fmt, y, mo, d, h, mi, s, dow, doy):
         if c is None:
             out.append(n)
         elif c == "y":
+            # (the Gregorian year: negative before the common era and never 0, where u counts 1 BCE as year 0)
+            g = y - 1 if y <= 0 else y
             if n == 2:
-                out.append("%02d" % (abs(y) % 100))
+                out.append("%02d" % (abs(g) % 100))
             else:
-                out.append(("-" if y < 0 else "") + str(abs(y)).zfill(n))
+                out.append(("-" if g < 0 else "") + str(abs(g)).zfill(n))
         elif c == "u":
             # (the ISO year: never cut to two digits, uu included)
             out.append(("-" if y < 0 else "") + str(abs(y)).zfill(n))
@@ -276,8 +278,10 @@ def _parse(fmt, text):
         if c is None:
             pat.append(_re.escape(n))
         elif (c == "y" and n == 4) or (c == "u" and n in (2, 4)):
-            pat.append("(\\d{4})")
-            groups.append(("y", n))
+            # (written with its sign: y before the common era, u before year 0; past four digits all are read where
+            # no other field follows)
+            pat.append("(-?\\d{4%s})" % ("," if idx + 1 == len(toks) or toks[idx + 1][0] is None else ""))
+            groups.append(("y", -n if c == "y" else n))
         elif c == "M" and n == 2 or c in "dHms" and n == 2:
             pat.append("(\\d{2})")
             groups.append((c, n))
@@ -315,7 +319,7 @@ def _parse(fmt, text):
         else:
             v = int(g)
             if c == "y":
-                y = v
+                y = v + 1 if n < 0 and v < 0 else v
             elif c == "M":
                 mo = v
             elif c == "d":
@@ -339,6 +343,20 @@ _AUTO_FORMATS = ("uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm", "uuuu-MM-dd", "uuuu-
                  "uuuu/MM/dd")
 
 
+def _slash_formats(texts):
+    """the formats of dates such as 12/25/2024, if their numbers show the order: one past 12 is a day, and all the texts
+    are in one order; () when the month and the day could be exchanged"""
+    import re as _re
+    m = [_re.fullmatch(r"(\d{1,2})/(\d{1,2})/\d{4}(\s.*)?", t.strip()) for t in texts]
+    if not m or None in m:
+        return ()
+    first, second = (any(int(x.group(k)) > 12 for x in m) for k in (1, 2))
+    if first == second:
+        return ()
+    day = "dd/MM/uuuu" if first else "MM/dd/uuuu"
+    return tuple(day + t for t in ("", " HH:mm:ss", " HH:mm", " hh:mm:ss a", " hh:mm a"))
+
+
 def _input_pattern(fmt, fraction):
     """the regular expression that reads text in an input format, and the field of each of its groups"""
     import re as _re
@@ -350,7 +368,7 @@ def _input_pattern(fmt, fraction):
             continue
         if c in "yu":
             f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else \
-                ("y1" if c == "y" and n == 1 else "y", ("-?" if end and c == "u" else "") + ("\\d{%d,}" if end else "\\d{%d}") % n)
+                ("y1" if c == "y" and n == 1 else "y", "-?" + ("\\d{%d,}" if end else "\\d{%d}") % n)
         elif c in "MdHhms" and n <= 2:
             # (one digit is enough where something else than a field follows)
             f, r = c, "\\d{1,2}" if end else "\\d{2}"
@@ -375,6 +393,9 @@ def _input_pattern(fmt, fraction):
         if fraction and c == "s":
             groups.append("S")
             pat.append("(?:\\.(\\d{1,9}))?")
+    if any(c in ("e", "E") for c, _ in toks) and not {"y", "yy", "y1", "M", "Mname", "d", "D"} & set(groups):
+        # (a weekday names no date: read, 'Monday' would be today)
+        raise _err("The input format '%s' has a day of the week but no date." % fmt)
     if "D" in groups and {"M", "Mname", "d"} & set(groups):
         raise _err("The input format '%s' has a day of the year (D) with a month or a day." % fmt)
     if "h" in groups and "a" not in groups and "H" not in groups:
@@ -383,7 +404,12 @@ def _input_pattern(fmt, fraction):
     return _re.compile("".join(pat), _re.IGNORECASE), groups
 
 
-def _read_input(pattern, groups, text, pivot, today):
+def _year_read(g, gregorian):
+    """a year's text as the ISO year: y's -1 is 1 BCE, year 0"""
+    return int(g) + (gregorian and int(g) < 0)
+
+
+def _read_input(pattern, groups, text, pivot, today, gregorian=False):
     """the milliseconds of text in an input format, or None when it is not in it or names no date"""
     from decimal import Decimal as _Decimal
     m = pattern.fullmatch(text.strip())
@@ -391,12 +417,12 @@ def _read_input(pattern, groups, text, pivot, today):
         return None
     got = {f: g for f, g in zip(groups, m.groups()) if f and g is not None}
     if "y1" in got:
-        # (y alone: two digits are a year in the hundred years from the pivot, as with yy)
-        got["yy" if len(got["y1"]) == 2 else "y"] = got["y1"]
+        # (y alone: two digits without a sign are a year in the hundred years from the pivot, as with yy)
+        got["yy" if len(got["y1"]) == 2 and got["y1"].isdigit() else "y"] = got["y1"]
     if not {"y", "yy", "M", "Mname", "d", "D"} & set(got):
         y, mo, d = today
     else:
-        y = int(got["y"]) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
+        y = _year_read(got["y"], gregorian) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
         mo = int(got["M"]) if "M" in got else 1
         if "Mname" in got:
             mo = [x[:3].lower() for x in _MONTHS].index(got["Mname"][:3].lower()) + 1
@@ -446,8 +472,10 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             raise _err("Locale '%s' is not supported in Sagebrush: only English locales ('en_US', 'system')." % loc)
     known = [k for k, t in enumerate(texts) if t is not None and t.strip() and t.strip().lower() != "nat"]
     out = np.full(len(texts), np.nan)
-    used = infmt
+    used, reads = infmt, []
     formats = (infmt,) if infmt is not None else _AUTO_FORMATS
+    if infmt is None:
+        formats += _slash_formats([texts[k] for k in known])
     if infmt is None and fmt is not None:
         # (a display format is tried first, datetime's page; one that cannot be read is for display only)
         try:
@@ -455,10 +483,12 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             formats = (fmt,) + formats
         except _m.MatlabError:
             pass
-    for f in formats:
-        pattern, groups = _input_pattern(f, infmt is None and f != fmt)
-        got = [_read_input(pattern, groups, texts[k], pivot, today) for k in known]
+    for k, f in enumerate(formats):
+        # (the format asked for is read as it is written; the automatic ones allow a fraction, also the one equal to it)
+        pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt))
+        got = [_read_input(pattern, groups, texts[j], pivot, today, any(c == "y" for c, _ in _tokens(f))) for j in known]
         used = f
+        reads.append(got)
         if None not in got or infmt is not None:
             break
     if known:
@@ -467,19 +497,31 @@ def _datetime_text(v, infmt, opts, fmt, keep):
                        "MATLAB:datetime:ParseErr")
         if infmt is None and None in got:
             import re as _re
-            bad = texts[known[got.index(None)]]
-            if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/(\d{2}|\d{4})(\D.*)?", texts[known[0]]):
+            # (the text to name: the first one that the format reading the most of them doesn't read)
+            bad = texts[known[min(reads, key=lambda x: x.count(None)).index(None)]]
+            if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/(\d{2}|\d{4})(\D.*)?", bad):
                 raise _err("Could not tell the month from the day in '%s': give the format, as in 'InputFormat','MM/dd/uuuu'."
-                           % texts[known[0]], "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
+                           % bad, "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
             raise _err("Could not recognize the date/time format of '%s': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'." % bad,
                        "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
         out[known] = [np.nan if x is None else x for x in got]
-        if infmt is None and f != fmt and f.endswith("ss"):
-            # (the format read has as many digits of a second as the text with the most)
-            most = max(len(t.strip().partition(".")[2]) for t in (texts[k] for k in known))
-            used = f + "." * (most > 0) + "S" * most
+        if infmt is None and f != fmt and "ss" in f:
+            # (the format read has as many digits of a second as the text with the most; AM or PM may follow them)
+            most = max(len(texts[j].partition(".")[2].rstrip(" \tAPMapm")) for j in known)
+            used = f.replace("ss", "ss" + "." * (most > 0) + "S" * most)
     timed = any(c is not None and c in "HhmsS" for c, _ in _tokens(used))
     return Datetime(out, shape, used if keep and known else fmt, not timed)
+
+
+def _relative_day(v, fmt):
+    """the datetime of 'now', 'today', 'tomorrow' or 'yesterday'; None for anything else"""
+    word = _m._text(v).lower() if _m._istext(v) and _m._text(v) is not None else None
+    if word == "now":
+        return _now(0.0, fmt, False)
+    if word in ("today", "tomorrow", "yesterday"):
+        day = _day_of(_now(0.0, fmt, True).a) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
+        return Datetime(day * _MS_DAY, (1, 1), fmt, True)
+    return None
 
 
 def _days_in_month_one(y, m):
@@ -488,7 +530,7 @@ def _days_in_month_one(y, m):
         np.array([y]), np.array([m]), np.array([1]))[0]
 
 
-_TEXT_DEFAULTS = ("yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.SSS", "dd-MMM-uuuu",
+_TEXT_DEFAULTS = ("uuuu-MM-dd", "uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm:ss.SSS", "dd-MMM-uuuu",
                   "dd-MMM-uuuu HH:mm:ss", "dd-MMM-uuuu HH:mm:ss.SSS")
 
 
@@ -515,7 +557,7 @@ def _from_text(t, v):
         # ISO layout would make that a guess, so there the ISO formats don't stand in for it)
         swapped = "yyyy-dd-MM" in fmt.replace("uuuu", "yyyy")
         for f in _TEXT_DEFAULTS:
-            if not (swapped and f.startswith("yyyy")):
+            if not (swapped and f.startswith("uuuu")):
                 got = [_parse(f, x) for x in texts]
                 if None not in got:
                     vals = got
@@ -581,6 +623,14 @@ def equal_text(a, b):
 
 # ------------------------------------------------------------------ the classes
 
+def _trimmed(shape):
+    """a size without ones past the second dimension at its end (one page of a 3-D array is a matrix)"""
+    shape = tuple(shape)
+    while len(shape) > 2 and shape[-1] == 1:
+        shape = shape[:-1]
+    return shape
+
+
 class Datetime(_m.ValueObj):
     """a datetime array"""
     __slots__ = ("a", "shape", "fmt", "dateonly")
@@ -589,7 +639,7 @@ class Datetime(_m.ValueObj):
 
     def __init__(self, a, shape, fmt=None, dateonly=False):
         self.a = np.asarray(a, dtype=np.float64).reshape(-1)
-        self.shape = tuple(shape)
+        self.shape = _trimmed(shape)
         self.fmt = fmt
         self.dateonly = dateonly
 
@@ -613,6 +663,10 @@ class Datetime(_m.ValueObj):
     def convert(self, v):
         if type(v) is Datetime:
             return v
+        if type(v) in (Char, Str, StrArr):
+            # (date text among datetimes is read as datetime reads it: horzcat's page)
+            t = _relative_day(v, self.fmt)
+            return t if t is not None else _datetime_text(v, None, {}, self.fmt, False)
         raise _err("All inputs must be datetimes or date/time character vectors or date/time strings.",
                    "MATLAB:datetime:InvalidComparison")
 
@@ -689,7 +743,7 @@ class Duration(_m.ValueObj):
 
     def __init__(self, a, shape, fmt=None):
         self.a = np.asarray(a, dtype=np.float64).reshape(-1)
-        self.shape = tuple(shape)
+        self.shape = _trimmed(shape)
         self.fmt = fmt
 
     def _like(self, items, shape):
@@ -750,10 +804,9 @@ def _g5(x):
 
 
 def _dur_text(ms, fmt):
-    if ms != ms:
-        return "NaN"
-    if ms in (float("inf"), float("-inf")):
-        return ("-" if ms < 0 else "") + "Inf"
+    if ms != ms or ms in (float("inf"), float("-inf")):
+        # (a unit format names its unit after these too: seconds(NaN) is NaN sec)
+        return ("NaN" if ms != ms else "-Inf" if ms < 0 else "Inf") + (" " + _UNITS[fmt][2] if fmt in _UNITS else "")
     if fmt in _UNITS:
         size, one, many = _UNITS[fmt]
         x = ms / size
@@ -791,7 +844,7 @@ class CalDuration(_m.ValueObj):
 
     def __init__(self, a, shape, fmt=None):
         self.a = np.asarray(a, dtype=np.float64).reshape(-1, 3)
-        self.shape = tuple(shape)
+        self.shape = _trimmed(shape)
         self.fmt = fmt
 
     def _like(self, items, shape):
@@ -1035,13 +1088,9 @@ def datetime_(nargout, *args):
     if not pos:
         return _now(0.0, fmt, False)
     if text and _m._istext(pos[0]) and "InputFormat" not in opts and _m._text(pos[0]) is not None:
-        word = _m._text(pos[0]).lower()
-        if word == "now":
-            return _now(0.0, fmt, False)
-        if word in ("today", "tomorrow", "yesterday"):
-            t = _now(0.0, fmt, True)
-            day = _day_of(t.a) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
-            return Datetime(day * _MS_DAY, (1, 1), fmt, True)
+        t = _relative_day(pos[0], fmt)
+        if t is not None:
+            return t
     if len(pos) == 1 and type(pos[0]) is Datetime:
         t = pos[0]
         return Datetime(t.a.copy(), t.shape, fmt if fmt is not None else t.fmt, t.dateonly)
@@ -2065,10 +2114,6 @@ def dateshift_(nargout, t, where, unit, *rule):
     return Datetime(out, t.shape, t.fmt, t.dateonly)
 
 
-# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
-_m._lazy_loaded(__name__)
-
-
 _CAL_UNITS = ("years", "quarters", "months", "weeks", "days", "time")
 
 
@@ -2652,3 +2697,8 @@ def etime_(nargout, *args):
     z = np.zeros(A.shape[0])
     day = _dn_of([A[:, 0], A[:, 1], A[:, 2], z, z, z]) - _dn_of([B[:, 0], B[:, 1], B[:, 2], z, z, z])
     return _column(86400 * day + 3600 * (A[:, 3] - B[:, 3]) + 60 * (A[:, 4] - B[:, 4]) + (A[:, 5] - B[:, 5]))
+
+
+# (loaded lazily, and last here, after every built-in above: wrapped for sparse arguments as the start's built-ins are,
+# if sparse matrices are already active)
+_m._lazy_loaded(__name__)

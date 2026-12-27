@@ -208,7 +208,8 @@ export function notebookFromText(name: string, text: string, old: string | null,
     used.add(j);
     c.id = p.id;
     if (p.metadata && !c.metadata) c.metadata = p.metadata;
-    if (c.type === "markdown" && p.attachments) c.attachments = p.attachments;
+    // (Markdown and raw cells both may have attachments: nbformat 4)
+    if (c.type && p.attachments) c.attachments = p.attachments;
     // (the same cell: its text as it was, byte for byte, and a code cell's outputs)
     if (same) c.code = p.code;
     if (same && !c.type) { c.outputs = p.outputs ?? []; c.n = p.n ?? null; if (p.ms != null) c.ms = p.ms; }

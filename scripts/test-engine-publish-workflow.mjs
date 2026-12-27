@@ -26,7 +26,10 @@ check(/\non:\n  workflow_run:\n    workflows: \[ci\]\n    types: \[completed\]\n
 for (const t of ["pull_request", "pull_request_target", "merge_group", "push:", "schedule", "workflow_call", "repository_dispatch"])
   check(!head.includes(t), `no ${t} trigger`);
 check(/\npermissions: \{\}\n/.test(head), "the workflow's default permissions are none");
-check(head.includes("group: engine-publish") && head.includes("cancel-in-progress: false"), "one publish at a time, never cancelled");
+// (one publish of an engine at a time, and only another of the same engine can cancel one that waits: a group for the whole
+// workflow, or one around the build, lets the end of any other commit's ci cancel a green commit's publish)
+check(!/concurrency:/.test(head) && !/concurrency:/.test(build), "no group for the whole workflow or the build");
+check(publish.includes("\n    concurrency:\n      group: engine-publish-${{ needs.build.outputs.id }}\n      cancel-in-progress: false\n") && (publish.match(/concurrency:/g) ?? []).length === 1, "one publish of an engine at a time, never cancelled while it runs");
 
 // (the gate, on the job every other job needs)
 for (const c of [
@@ -47,7 +50,7 @@ const secretLines = publish.split("\n").filter((l) => l.includes("secrets."));
 check(secretLines.length === 3 && secretLines.every((l) => /^ {10}(R2_ACCOUNT_ID|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY): \$\{\{ secrets\.R2_(ACCOUNT_ID|ACCESS_KEY_ID|SECRET_ACCESS_KEY) \}\}$/.test(l)),
   "exactly the three R2 names, as step env");
 const runs = publish.split("\n").filter((l) => /^\s+(- )?run:/.test(l)).map((l) => l.trim());
-// (and the Node version step, before setup-node: its checkout, build's commit, may predate .node-version; no secret)
+// (and the Node version step, before setup-node, as in build, whose commit may predate .node-version; no secret)
 const nodeStep = (job) => {
   const at = job.indexOf(`      - name: ${NODE_STEP_NAME}\n`);
   const want = [`      - name: ${NODE_STEP_NAME}`, "        id: node", "        shell: bash", "        run: |", ...nodeStepRun(readFileSync(new URL("../.node-version", import.meta.url), "utf8").trim()).trimEnd().split("\n").map((l) => "          " + l), "      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0", "        with:", `          node-version: ${NODE_STEP_OUTPUT}`].join("\n") + "\n";
@@ -61,6 +64,7 @@ check(publish.includes("permissions:\n      contents: read") && build.includes("
 // (the engine's bytes: CI's Bun and Node, the commit ci ran)
 check(build.includes('bun-version: "1.4.4"') && nodeStep(build) && (build.match(/^\s+node-version(-file)?:/gm) ?? []).length === 1 && readFileSync(new URL("../.node-version", import.meta.url), "utf8") === "24.22.3\n", "build pins Bun 1.4.4 and Node 24.22.3 (the repository's .node-version)");
 check(build.includes("github.event.workflow_run.head_sha") && build.includes("ref: ${{ steps.sha.outputs.sha }}"), "build checks out the commit ci ran");
-check(publish.includes("ref: ${{ needs.build.outputs.sha }}"), "publish's publisher is that commit's");
+// (an older commit's publisher stops at the 429 that two engines published at once can meet: scripts/test-engine-publish.mjs)
+check(publish.includes("ref: ${{ github.workflow_sha }}") && !publish.includes("needs.build.outputs.sha"), "publish's publisher is the one of the workflow's own commit, whatever commit the engine is from");
 
 console.log(`test-engine-publish-workflow: ${passed} passed`);

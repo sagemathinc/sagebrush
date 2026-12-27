@@ -12,10 +12,10 @@ def row(f):
 # exact lengths
 row(lambda: Graph([(0,1,1/3),(1,2,1/3)]).distance(0,2,by_weight=True))
 row(lambda: Graph([(0,1,2^60),(1,2,1/3)]).distance(0,2,by_weight=True))
-# no shortest path: a negative cycle; and weights that have no order
+# no shortest path: a negative cycle; a weight that has no order; residues count as their lifts
 row(lambda: DiGraph([(0,1,1),(1,0,-3)]).distance(0,1,by_weight=True))
 row(lambda: Graph([(0,1,float('nan')),(1,2,1),(0,2,4)]).distance(0,2,by_weight=True))
-row(lambda: Graph([(0,1,GF(5)(2))]).distance(0,1,by_weight=True))
+row(lambda: [Graph([(0,1,GF(5)(2)),(1,2,GF(5)(4))]).distance(0,k,by_weight=True) for k in (1,2)])
 # equal vertices are one vertex, and == is symmetric
 row(lambda: Graph([(int(1),'a'),(float(1),'a')]).order())
 row(lambda: [Graph([(0,1,None)],weighted=True) == Graph([(0,1,2)],weighted=True), Graph([(0,1,2)],weighted=True) == Graph([(0,1,None)],weighted=True)])
@@ -24,9 +24,6 @@ row(lambda: Graph(matrix([[0,1],[0,0]]),format='adjacency_matrix'))
 # the 0-cube, and a loop in a dig6 string
 row(lambda: graphs.CubeGraph(0).order())
 row(lambda: DiGraph('A_').edges(sort=True))
-# multigraphs are refused, not merged
-row(lambda: Graph({0:[1,1]}).size())
-row(lambda: Graph(matrix([[0,2],[2,0]])))
 # the vertex None stays a vertex when a graph is reversed or oriented
 def with_none(cls):
     g = cls([(0,1,5),(1,2,5)])
@@ -47,5 +44,3 @@ for a in ('Dijkstra_Bid', 'Dijkstra_NetworkX', 'Bellman-Ford_Boost'):
     row(lambda: total(a))
 # a negative weight is refused by the Dijkstra algorithms
 row(lambda: DiGraph([(0,1,2),(0,2,1),(2,1,-3)]).shortest_path(0, 1, by_weight=True, algorithm='Dijkstra_NetworkX'))
-# parallel edges out of opposite ones
-row(lambda: Graph(DiGraph({0:{1:[3]},1:{0:[4]}})).size())

@@ -1,0 +1,389 @@
+--- a modulus and its multiple, other names
+Zg Zh [True, False, True, True, True, False]
+  sum (w^2 + w + 5, True, False)
+  lift w^2 + 3
+Zg Zt [True, False, True, True, True, False]
+  sum (w^2 + w + 5, True, False)
+  lift t^2 + 3
+Zg Fg [True, False, True, True, True, False]
+Zg Fh [True, False, True, True, True, False]
+Zg Ft [True, False, True, True, True, False]
+Zg Qg [True, False, True, True, True, False]
+Zg Qt [True, False, True, True, True, False]
+Zg Mg [True, False, True, True, True, False]
+Zg Ng [True, False, True, True, True, False]
+Zg Kg [True, False, True, True, True, False]
+Zg Kt [True, False, True, True, True, False]
+Zh Zg [True, False, True, True, True, False]
+  sum (w^2 + w + 5, False, True)
+  lift w^2 + 3
+Zh Zt [True, False, True, True, True, False]
+  sum (t^2 + t + 5, False, True)
+  lift t^2 + 3
+Zh Fg [True, False, True, True, True, False]
+Zh Fh [True, False, True, True, True, False]
+Zh Ft [True, False, True, True, True, False]
+Zh Qg [True, False, True, True, True, False]
+Zh Qt [True, False, True, True, True, False]
+Zh Mg [True, False, True, True, True, False]
+Zh Ng [True, False, True, True, True, False]
+Zh Kg [True, False, True, True, True, False]
+Zh Kt [True, False, True, True, True, False]
+Zt Zg [True, False, True, True, True, False]
+  sum (t^2 + t + 5, True, False)
+  lift w^2 + 3
+Zt Zh [True, False, True, True, True, False]
+  sum (t^2 + t + 5, True, False)
+  lift w^2 + 3
+Zt Fg [True, False, True, True, True, False]
+Zt Fh [True, False, True, True, True, False]
+Zt Ft [True, False, True, True, True, False]
+Zt Qg [True, False, True, True, True, False]
+Zt Qt [True, False, True, True, True, False]
+Zt Mg [True, False, True, True, True, False]
+Zt Ng [True, False, True, True, True, False]
+Zt Kg [True, False, True, True, True, False]
+Zt Kt [True, False, True, True, True, False]
+Fg Zg [True, False, True, True, True, False]
+Fg Zh [True, False, True, True, True, False]
+Fg Zt [True, False, True, True, True, False]
+Fg Fh [True, False, True, True, True, False]
+  sum (w^2 + w + 5, True, False)
+  lift w^2 + 3
+Fg Ft [True, False, True, True, True, False]
+  sum (w^2 + w + 5, True, False)
+  lift t^2 + 3
+Fg Qg [False, True, False, False, False, False]
+Fg Qt [False, True, False, False, False, False]
+Fg Mg [True, False, True, True, True, False]
+Fg Ng [False, True, False, False, False, False]
+Fg Kg [True, False, True, True, True, False]
+Fg Kt [True, False, True, True, True, False]
+Fh Zg [True, False, True, True, True, False]
+Fh Zh [True, False, True, True, True, False]
+Fh Zt [True, False, True, True, True, False]
+Fh Fg [True, False, True, True, True, False]
+  sum (w^2 + w + 5, False, True)
+  lift w^2 + 3
+Fh Ft [True, False, True, True, True, False]
+  sum (w^2 + w + 5, True, False)
+  lift t^2 + 3
+Fh Qg [False, True, False, False, False, False]
+Fh Qt [False, True, False, False, False, False]
+Fh Mg [True, False, True, True, True, False]
+Fh Ng [False, True, False, False, False, False]
+Fh Kg [True, False, True, True, True, False]
+Fh Kt [True, False, True, True, True, False]
+Ft Zg [True, False, True, True, True, False]
+Ft Zh [True, False, True, True, True, False]
+Ft Zt [True, False, True, True, True, False]
+Ft Fg [True, False, True, True, True, False]
+  sum (w^2 + w + 5, False, True)
+  lift w^2 + 3
+Ft Fh [True, False, True, True, True, False]
+  sum (t^2 + t + 5, True, False)
+  lift w^2 + 3
+Ft Qg [False, True, False, False, False, False]
+Ft Qt [False, True, False, False, False, False]
+Ft Mg [True, False, True, True, True, False]
+Ft Ng [False, True, False, False, False, False]
+Ft Kg [True, False, True, True, True, False]
+Ft Kt [True, False, True, True, True, False]
+Qg Zg [True, False, True, True, True, False]
+Qg Zh [True, False, True, True, True, False]
+Qg Zt [True, False, True, True, True, False]
+Qg Fg [False, True, False, False, False, False]
+Qg Fh [False, True, False, False, False, False]
+Qg Ft [False, True, False, False, False, False]
+Qg Qt [True, False, True, True, True, False]
+  sum (w^2 + w + 5, True, False)
+  lift t^2 + 3
+Qg Mg [False, True, False, False, False, False]
+Qg Ng [False, True, False, False, False, False]
+Qg Kg [False, True, False, False, False, False]
+Qg Kt [False, True, False, False, False, False]
+Qt Zg [True, False, True, True, True, False]
+Qt Zh [True, False, True, True, True, False]
+Qt Zt [True, False, True, True, True, False]
+Qt Fg [False, True, False, False, False, False]
+Qt Fh [False, True, False, False, False, False]
+Qt Ft [False, True, False, False, False, False]
+Qt Qg [True, False, True, True, True, False]
+  sum (w^2 + w + 5, False, True)
+  lift w^2 + 3
+Qt Mg [False, True, False, False, False, False]
+Qt Ng [False, True, False, False, False, False]
+Qt Kg [False, True, False, False, False, False]
+Qt Kt [False, True, False, False, False, False]
+Mg Zg [True, False, True, True, True, False]
+Mg Zh [True, False, True, True, True, False]
+Mg Zt [True, False, True, True, True, False]
+Mg Fg [True, False, True, True, True, False]
+Mg Fh [True, False, True, True, True, False]
+Mg Ft [True, False, True, True, True, False]
+Mg Qg [False, True, False, False, False, False]
+Mg Qt [False, True, False, False, False, False]
+Mg Ng [True, False, True, True, True, False]
+Mg Kg [True, False, True, True, True, False]
+Mg Kt [True, False, True, True, True, False]
+Ng Zg [True, False, True, True, True, False]
+Ng Zh [True, False, True, True, True, False]
+Ng Zt [True, False, True, True, True, False]
+Ng Fg [False, True, False, False, False, False]
+Ng Fh [False, True, False, False, False, False]
+Ng Ft [False, True, False, False, False, False]
+Ng Qg [False, True, False, False, False, False]
+Ng Qt [False, True, False, False, False, False]
+Ng Mg [True, False, True, True, True, False]
+Ng Kg [False, True, False, False, False, False]
+Ng Kt [False, True, False, False, False, False]
+Kg Zg [True, False, True, True, True, False]
+Kg Zh [True, False, True, True, True, False]
+Kg Zt [True, False, True, True, True, False]
+Kg Fg [True, False, True, True, True, False]
+Kg Fh [True, False, True, True, True, False]
+Kg Ft [True, False, True, True, True, False]
+Kg Qg [False, True, False, False, False, False]
+Kg Qt [False, True, False, False, False, False]
+Kg Mg [True, False, True, True, True, False]
+Kg Ng [False, True, False, False, False, False]
+Kg Kt [True, False, True, True, True, False]
+  sum (w^2 + w + 5, True, False)
+  lift t^2 + 3
+Kt Zg [True, False, True, True, True, False]
+Kt Zh [True, False, True, True, True, False]
+Kt Zt [True, False, True, True, True, False]
+Kt Fg [True, False, True, True, True, False]
+Kt Fh [True, False, True, True, True, False]
+Kt Ft [True, False, True, True, True, False]
+Kt Qg [False, True, False, False, False, False]
+Kt Qt [False, True, False, False, False, False]
+Kt Mg [True, False, True, True, True, False]
+Kt Ng [False, True, False, False, False, False]
+Kt Kg [True, False, True, True, True, False]
+  sum (w^2 + w + 5, False, True)
+  lift w^2 + 3
+--- a common factor
+Zp Zr [False, True, False, False, False, False]
+  sum TypeError
+  lift -4*w
+Zp Fp [True, False, True, True, True, False]
+Zp Fr [True, False, True, True, True, False]
+Zp Qp [True, False, True, True, True, False]
+Zp Qr [True, False, True, True, True, False]
+Zp Frt [False, True, False, False, False, False]
+Zr Zp [False, True, False, False, False, False]
+  sum TypeError
+  lift -4*w
+Zr Fp [True, False, True, True, True, False]
+Zr Fr [True, False, True, True, True, False]
+Zr Qp [True, False, True, True, True, False]
+Zr Qr [True, False, True, True, True, False]
+Zr Frt [True, False, True, True, True, False]
+Fp Zp [True, False, True, True, True, False]
+Fp Zr [True, False, True, True, True, False]
+Fp Fr [True, False, True, True, True, False]
+  sum (5, False, False)
+  lift 3*w
+Fp Qp [False, True, False, False, False, False]
+Fp Qr [False, True, False, False, False, False]
+Fp Frt [False, True, False, False, False, False]
+  sum TypeError
+  lift 3*t
+Fr Zp [True, False, True, True, True, False]
+Fr Zr [True, False, True, True, True, False]
+Fr Fp [True, False, True, True, True, False]
+  sum (5, False, False)
+  lift 3*w
+Fr Qp [False, True, False, False, False, False]
+Fr Qr [False, True, False, False, False, False]
+Fr Frt [True, False, True, True, True, False]
+  sum (4*w + 2, True, False)
+  lift 3*t
+Qp Zp [True, False, True, True, True, False]
+Qp Zr [True, False, True, True, True, False]
+Qp Fp [False, True, False, False, False, False]
+Qp Fr [False, True, False, False, False, False]
+Qp Qr [True, False, True, True, True, False]
+  sum (5, False, False)
+  lift -4*w
+Qp Frt [False, True, False, False, False, False]
+Qr Zp [True, False, True, True, True, False]
+Qr Zr [True, False, True, True, True, False]
+Qr Fp [False, True, False, False, False, False]
+Qr Fr [False, True, False, False, False, False]
+Qr Qp [True, False, True, True, True, False]
+  sum (5, False, False)
+  lift -4*w
+Qr Frt [False, True, False, False, False, False]
+Frt Zp [False, True, False, False, False, False]
+Frt Zr [True, False, True, True, True, False]
+Frt Fp [False, True, False, False, False, False]
+  sum TypeError
+  lift 3*w
+Frt Fr [True, False, True, True, True, False]
+  sum (4*t + 2, True, False)
+  lift 3*w
+Frt Qp [False, True, False, False, False, False]
+Frt Qr [False, True, False, False, False, False]
+--- finite fields
+f2 f4 [True, False, True, True, True, False]
+f2 f8 [True, False, True, True, True, False]
+f2 f16 [True, False, True, True, True, False]
+f2 f4t [True, False, True, True, True, False]
+f2 Z4 [True, False, True, True, True, False]
+f4 f2 [True, False, True, True, True, False]
+f4 f8 [False, True, False, False, False, False]
+f4 f16 [True, False, True, True, True, False]
+f4 f4t [True, False, True, True, True, False]
+  sum (w^2 + w + 1, True, False)
+  lift t^2 + 1
+f4 Z4 [True, False, True, True, True, False]
+f8 f2 [True, False, True, True, True, False]
+f8 f4 [False, True, False, False, False, False]
+f8 f16 [False, True, False, False, False, False]
+f8 f4t [False, True, False, False, False, False]
+f8 Z4 [True, False, True, True, True, False]
+f16 f2 [True, False, True, True, True, False]
+f16 f4 [True, False, True, True, True, False]
+f16 f8 [False, True, False, False, False, False]
+f16 f4t [True, False, True, True, True, False]
+f16 Z4 [True, False, True, True, True, False]
+f4t f2 [True, False, True, True, True, False]
+f4t f4 [True, False, True, True, True, False]
+  sum (t^2 + t + 1, True, False)
+  lift w^2 + 1
+f4t f8 [False, True, False, False, False, False]
+f4t f16 [True, False, True, True, True, False]
+f4t Z4 [True, False, True, True, True, False]
+Z4 f2 [True, False, True, True, True, False]
+Z4 f4 [True, False, True, True, True, False]
+Z4 f8 [True, False, True, True, True, False]
+Z4 f16 [True, False, True, True, True, False]
+Z4 f4t [True, False, True, True, True, False]
+--- no common factor, another variable
+Zi Zg [False, True, False, False, False, False]
+  sum TypeError
+  lift 2
+Zi Zt [False, True, False, False, False, False]
+  sum TypeError
+  lift 2
+Zg Zi [False, True, False, False, False, False]
+  sum TypeError
+  lift 2
+Zg Zt [True, False, True, True, True, False]
+  sum (w^2 + w + 5, True, False)
+  lift t^2 + 3
+Zt Zi [False, True, False, False, False, False]
+  sum TypeError
+  lift 2
+Zt Zg [True, False, True, True, True, False]
+  sum (w^2 + w + 5, False, True)
+  lift w^2 + 3
+Fi Fg [False, True, False, False, False, False]
+  sum TypeError
+  lift 2
+Fi Zg [False, True, False, False, False, False]
+Fi Fy [False, True, False, False, False, False]
+  sum TypeError
+  lift TypeError
+Fg Fi [False, True, False, False, False, False]
+  sum TypeError
+  lift 2
+Fg Zg [True, False, True, True, True, False]
+Fg Fy [False, True, False, False, False, False]
+  sum TypeError
+  lift TypeError
+Zg Fi [False, True, False, False, False, False]
+Zg Fg [True, False, True, True, True, False]
+Zg Fy [False, True, False, False, False, False]
+Fy Fi [False, True, False, False, False, False]
+  sum TypeError
+  lift TypeError
+Fy Fg [False, True, False, False, False, False]
+  sum TypeError
+  lift TypeError
+Fy Zg [False, True, False, False, False, False]
+--- two variables
+Rational Field, Finite Field of size 7 [False, True, False, False, False, False]
+Rational Field, Finite Field in a of size 7^2 [False, True, False, False, False, False]
+Rational Field, Finite Field of size 2 [False, True, False, False, False, False]
+Rational Field, Finite Field in z2 of size 2^2 [False, True, False, False, False, False]
+Rational Field, Finite Field in z3 of size 2^3 [False, True, False, False, False, False]
+Rational Field, Finite Field in z4 of size 2^4 [False, True, False, False, False, False]
+Finite Field of size 7, Rational Field [False, True, False, False, False, False]
+Finite Field of size 7, Finite Field in a of size 7^2 [True, False, True, True, True, False]
+Finite Field of size 7, Finite Field of size 2 [False, True, False, False, False, False]
+Finite Field of size 7, Finite Field in z2 of size 2^2 [False, True, False, False, False, False]
+Finite Field of size 7, Finite Field in z3 of size 2^3 [False, True, False, False, False, False]
+Finite Field of size 7, Finite Field in z4 of size 2^4 [False, True, False, False, False, False]
+Finite Field in a of size 7^2, Rational Field [False, True, False, False, False, False]
+Finite Field in a of size 7^2, Finite Field of size 7 [True, False, True, True, True, False]
+Finite Field in a of size 7^2, Finite Field of size 2 [False, True, False, False, False, False]
+Finite Field in a of size 7^2, Finite Field in z2 of size 2^2 [False, True, False, False, False, False]
+Finite Field in a of size 7^2, Finite Field in z3 of size 2^3 [False, True, False, False, False, False]
+Finite Field in a of size 7^2, Finite Field in z4 of size 2^4 [False, True, False, False, False, False]
+Finite Field of size 2, Rational Field [False, True, False, False, False, False]
+Finite Field of size 2, Finite Field of size 7 [False, True, False, False, False, False]
+Finite Field of size 2, Finite Field in a of size 7^2 [False, True, False, False, False, False]
+Finite Field of size 2, Finite Field in z2 of size 2^2 [True, False, True, True, True, False]
+Finite Field of size 2, Finite Field in z3 of size 2^3 [True, False, True, True, True, False]
+Finite Field of size 2, Finite Field in z4 of size 2^4 [True, False, True, True, True, False]
+Finite Field in z2 of size 2^2, Rational Field [False, True, False, False, False, False]
+Finite Field in z2 of size 2^2, Finite Field of size 7 [False, True, False, False, False, False]
+Finite Field in z2 of size 2^2, Finite Field in a of size 7^2 [False, True, False, False, False, False]
+Finite Field in z2 of size 2^2, Finite Field of size 2 [True, False, True, True, True, False]
+Finite Field in z2 of size 2^2, Finite Field in z3 of size 2^3 [False, True, False, False, False, False]
+Finite Field in z2 of size 2^2, Finite Field in z4 of size 2^4 [True, False, True, True, True, False]
+Finite Field in z3 of size 2^3, Rational Field [False, True, False, False, False, False]
+Finite Field in z3 of size 2^3, Finite Field of size 7 [False, True, False, False, False, False]
+Finite Field in z3 of size 2^3, Finite Field in a of size 7^2 [False, True, False, False, False, False]
+Finite Field in z3 of size 2^3, Finite Field of size 2 [True, False, True, True, True, False]
+Finite Field in z3 of size 2^3, Finite Field in z2 of size 2^2 [False, True, False, False, False, False]
+Finite Field in z3 of size 2^3, Finite Field in z4 of size 2^4 [False, True, False, False, False, False]
+Finite Field in z4 of size 2^4, Rational Field [False, True, False, False, False, False]
+Finite Field in z4 of size 2^4, Finite Field of size 7 [False, True, False, False, False, False]
+Finite Field in z4 of size 2^4, Finite Field in a of size 7^2 [False, True, False, False, False, False]
+Finite Field in z4 of size 2^4, Finite Field of size 2 [True, False, True, True, True, False]
+Finite Field in z4 of size 2^4, Finite Field in z2 of size 2^2 [True, False, True, True, True, False]
+Finite Field in z4 of size 2^4, Finite Field in z3 of size 2^3 [False, True, False, False, False, False]
+--- ideals of a field
+Rational Field [Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field, Principal ideal (0) of Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field] [(1,), (1,), (1,), (1,), (0,)]
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [True, False, True, True, True, False, False, True, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [True, False, True, True, True, False, False, True, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False]]
+[[False, True, False], [True, False, True], [False, True, False], [False, True, False]] False False
+Integer Ring [Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring, Principal ideal (0) of Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring] [(1,), (1,), (1,), (1,), (0,)]
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [True, False, True, True, True, False, False, True, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [True, False, True, True, True, False, False, True, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False]]
+[[False, True, False], [True, False, True], [False, True, False], [False, True, False]] False False
+Finite Field of size 7 [Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7, Principal ideal (1) of Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7, Principal ideal (0) of Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7] [(1,), (1,), (1,), (1,), (0,)]
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False], [False, True, False, False, True, False, True, True, True], [True, False, True, True, True, False, False, True, False], [True, False, True, True, True, False, False, True, False]]
+[[True, False, True], [False, True, False], [True, False, True], [True, False, True]] True True
+[[False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [True, False, True, True, True, False, False, True, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False], [True, False, True, True, True, False, False, True, False], [False, True, False, True, False, True, False, False, False], [False, True, False, True, False, True, False, False, False]]
+[[False, True, False], [True, False, True], [False, True, False], [False, True, False]] False False
+True True False True True False False True True
+True True False True False
+refused TypeError
+refused TypeError
+refused False
+refused False

@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+
+// What must hold for svd and eigh, whatever the digits: orthogonal vectors and the matrix back. On master
+// svd(ones((40, 40))) had |U'U - 1| = 1.05 and eigh(ones((58, 58))) 0.89: rotations and reflections made of numbers
+// below 2^-1022, which have lost digits.
+const run = (src: string, want: string) => {
+  for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
+    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8", env: { ...process.env, ...env } });
+    assert.equal(r.stderr, "");
+    assert.equal(r.stdout, want);
+  }
+};
+const HEAD = `
+import numpy as np, scipy.linalg as sl
+rng = np.random.default_rng(7)
+bad = []
+def off(q):
+    return np.abs(q.T @ q - np.eye(q.shape[1])).max()
+def svd(name, a, tol=1e-13):
+    size = np.abs(a).max() or 1.0
+    for f in (np.linalg.svd, sl.svd):
+        for full in (True, False):
+            u, s, vt = f(a, full_matrices=full)
+            k = len(s)
+            back = np.abs((u[:, :k] * (s / size)) @ vt[:k] - a / size).max() / max(1.0, np.linalg.norm(a / size))
+            if not (off(u) < tol and off(vt.T) < tol and back < tol and (s[1:] <= s[:-1]).all()):
+                bad.append(("svd", name, full, off(u), off(vt.T), back))
+def eigh(name, a, tol=1e-13):
+    size = np.abs(a).max() or 1.0
+    for f in (np.linalg.eigh, sl.eigh):
+        w, v = f(a)
+        back = np.abs((a / size) @ v - v * (w / size)).max() / max(1.0, np.linalg.norm(a / size))
+        if not (off(v) < tol and back < tol and (w[1:] >= w[:-1]).all()):
+            bad.append(("eigh", name, off(v), back))
+`;
+
+test("svd and eigh of ones((n, n)) have orthogonal vectors", () => {
+  run(HEAD + `
+for n in (2, 5, 40, 58, 100, 200):
+    svd(n, np.ones((n, n)))
+    eigh(n, np.ones((n, n)))
+print(bad)
+`, "[]\n");
+});
+
+test("svd has orthogonal vectors for ranks 0, 1, 2 and full, any shape, and rows of very different size", () => {
+  run(HEAD + `
+for m, n in ((5, 5), (40, 40), (70, 70), (100, 30), (30, 100), (40, 35), (35, 40)):
+    rows = 10.0 ** np.linspace(0, -9, m)[:, None]
+    for r in (0, 1, 2, min(m, n)):
+        a = rng.normal(size=(m, r)) @ rng.normal(size=(r, n))
+        for what, b in (("plain", a), ("integer", np.rint(2 * a)), ("rows", a * rows), ("shuffled rows", a * rng.permutation(rows)),
+                        ("columns", (a.T * rng.permutation(10.0 ** np.linspace(0, -9, n))[:, None]).T), ("tiny", a * 1e-300)):
+            svd((m, n, r, what), b)
+svd("outer", np.outer([8e-4, .8, 7e-8, 4e-5, 2e-5], np.ones(5)))
+svd("two by two", np.array([[1, 0], [3e-8, 0]]))
+image = np.ones((60, 60)); image[20:40, 10:30] = 5
+svd("image", image)
+svd("equal columns", np.repeat(rng.normal(size=(100, 10)), 5, axis=1))
+svd("subnormal", np.array([[1, 0, 0], [0, 3e-320, 1e-320], [0, 2e-320, 5e-321]]))
+print(bad)
+`, "[]\n");
+});
+
+test("eigh has orthogonal vectors for ranks 0, 1, 2 and full", () => {
+  run(HEAD + `
+for n in (5, 40, 58, 70, 100):
+    for r in (0, 1, 2, n):
+        g = rng.normal(size=(n, r))
+        for what, b in (("plain", g @ g.T), ("indefinite", (g * np.where(np.arange(r) % 2, -1, 1)) @ g.T), ("integer", np.rint(g @ g.T)), ("tiny", (g @ g.T) * 1e-290)):
+            eigh((n, r, what), b)
+a = np.outer(np.arange(1, 49), np.arange(1, 49)) % 3
+eigh("residues", (a + a.T).astype(float))
+arrow = np.zeros((41, 41))
+arrow[0, 1:] = arrow[1:, 0] = np.append(np.ones(39), 1e-7) * 1e-295
+eigh("arrow", arrow)
+if not np.abs(np.linalg.eigvalsh(arrow)[[0, -1]] / 1e-295 - 39 ** .5 * np.array([-1, 1])).max() < 1e-13:
+    bad.append("eigvalsh arrow")
+# (40 eigenvalues of 1e-200 beside one of -1e130, which scaling to 1 would lose)
+b = np.diag([1e-48] + [1e-218] * 39, 1)
+a = np.diag([-1e130] + [1e-200] * 40) + b + b.T
+eigh("1e-200 beside 1e130", a)
+if not (np.linalg.eigvalsh(a) == [-1e130] + [1e-200] * 40).all():
+    bad.append("eigvalsh 1e-200 beside 1e130")
+# (rows of very different size, too many for Jacobi's iteration: over 40, or over 200 if definite)
+for n in (30, 44, 90, 220):
+    for corner in (50.0, 0.5):
+        a = np.diag(np.arange(1.0, n + 1)) + 1
+        a[0, 1] = a[1, 0] = 1 + corner
+        a[-1, :] *= 1e-7
+        a[:, -1] *= 1e-7
+        w = np.linalg.eigvalsh(a)
+        for scale in (1.0, 1e-200, 1e-295, 1e200, 1e295):
+            eigh((n, corner, scale), a * scale)
+            if not np.abs(np.linalg.eigvalsh(a * scale) / scale - w).max() < 1e-13 * n * n:
+                bad.append(("eigvalsh", n, corner, scale))
+print(bad)
+`, "[]\n");
+});
+
+// (a column that starts with a NaN was taken for a zero column: svd([[nan, 1], [nan, 1]]) had the values 1.41 and 0)
+test("svd, pinv, matrix_rank, cond and the 2-norm of a matrix with a NaN raise LinAlgError", () => {
+  run(HEAD + `
+def raises(f, a):
+    try:
+        return repr(f(a))
+    except np.linalg.LinAlgError as e:
+        return str(e)
+seen = set()
+for m, n in ((1, 1), (2, 2), (3, 3), (5, 5), (40, 40), (9, 3), (3, 9)):
+    for where in ((0, 0), (m - 1, n - 1), (m - 1, 0), (slice(None), 0), (0, slice(None)), (slice(None), slice(None))):
+        a = rng.normal(size=(m, n))
+        a[where] = np.nan
+        for f in (np.linalg.svd, np.linalg.svdvals, np.linalg.pinv, np.linalg.matrix_rank, lambda a: np.linalg.norm(a, 2)):
+            seen.add(raises(f, a))
+print(seen)
+# (hermitian=True: NumPy's come from eigh, [nan] for [[nan]], and a NaN above the diagonal is not read)
+for a in (np.array([[np.nan]]), np.full((2, 1, 1), np.nan)):
+    print(np.linalg.svd(a, hermitian=True)[1].tolist(), np.linalg.svd(a, compute_uv=False, hermitian=True).tolist(),
+          np.linalg.pinv(a, hermitian=True).tolist(), np.linalg.matrix_rank(a, hermitian=True).tolist())
+a = np.array([[np.nan, 0], [0, 3]]) # (a np.bool_ is as good as a bool)
+print([raises(lambda a: f(a, hermitian=np.bool_(False)), a) for f in (np.linalg.svd, np.linalg.pinv, np.linalg.matrix_rank)])
+print(np.linalg.svd(np.ones((3, 2)), full_matrices=np.bool_(False))[0].shape)
+a = np.zeros((3, 3)); a[0, 2] = np.nan
+print(np.linalg.svd(a, hermitian=True)[1], np.linalg.matrix_rank(a, hermitian=True))
+`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] 0\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] [0, 0]\n['SVD did not converge', 'SVD did not converge', 'SVD did not converge']\n(3, 2)\n[0. 0. 0.] 0\n");
+});

@@ -13,18 +13,19 @@ test("np.zeros, ones, empty and full with order, as NumPy's", () => {
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
 
-// NumPy shares a same-dtype buffer here. Until that is supported, refuse
-// explicitly, including when order or copy selects the array constructor.
-test("copy=False distinguishes unsupported buffer sharing from a required cast", () => {
+// A same-dtype buffer is shared, so a write shows in it; a cast needs a copy.
+test("copy=False shares a buffer of the same dtype and refuses a cast", () => {
   const program = `
 import numpy as np
 for make in (np.asarray, np.array):
     for dt in (np.uint8, np.int16):
         try:
-            make(memoryview(bytearray([1])), dtype=dt, copy=False, order="C")
+            b = bytearray([1, 2])
+            make(memoryview(b), dtype=dt, copy=False, order="C")[1] = 7
+            print(list(b))
         except Exception as e:
             print(type(e).__name__)
 `;
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", program], { encoding: "utf8" });
-  assert.equal(got, "NotImplementedError\nValueError\n".repeat(2));
+  assert.equal(got, "[1, 7]\nValueError\n".repeat(2));
 });

@@ -1,0 +1,12 @@
+A.charpoly().change_ring(QQ) -> x^2 - 11/2*x | Univariate Polynomial Ring in x over Rational Field
+A.charpoly().change_ring(ZZ) -> TypeError
+(x^2 + 2*x).change_ring(ZZ) -> x^2 + 2*x | Univariate Polynomial Ring in x over Integer Ring
+(x^2 + x/2).change_ring(QQ) -> x^2 + 1/2*x | Univariate Polynomial Ring in x over Rational Field
+(x^2 + x/2).change_ring(ZZ) -> TypeError
+A.change_ring(QQ) -> [3/2   2]; [  3   4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+A.change_ring(ZZ) -> TypeError
+matrix(RR, [[1, 2], [3, 4]]).change_ring(ZZ) -> [1 2]; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+matrix(RDF, [[0.5, 2]]).change_ring(QQ) -> [1/2   2] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+matrix(RDF, [[0.5, 2]]).change_ring(ZZ) -> TypeError
+matrix(CC, [[1.5, 2]]).change_ring(QQ) -> TypeError
+matrix(CC, [[I, 2]]).change_ring(QQ) -> TypeError

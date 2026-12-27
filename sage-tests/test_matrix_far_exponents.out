@@ -1,0 +1,60 @@
+Real Field with 53 bits of precision 2097152
+singular: inverse -> ZeroDivisionError input matrix must be nonsingular
+singular: det -> 0.000000000000000
+singular 3 x 3: inverse -> ZeroDivisionError input matrix must be nonsingular
+regular: det -> 4.54429701916137e631305
+regular: inverse -> [ 2.20056038543129e-631306 -2.20056038543129e-631306]; [-2.20056038543129e-631306          1.00000000000000]
+regular: solve_right -> (-2.20056038543129e-631306, 2.00000000000000)
+singular: solve_right -> (2.20056038543129e-631306, 0.000000000000000)
+2 x 1: solve_right -> (2.20056038543129e-631306)
+1 x 2: solve_right -> (2.20056038543129e-631306, 0.000000000000000)
+Real Field with 53 bits of precision 1000000000
+singular: inverse -> ZeroDivisionError input matrix must be nonsingular
+singular: det -> 0.000000000000000
+singular 3 x 3: inverse -> ZeroDivisionError input matrix must be nonsingular
+regular: det -> 4.61297600116907e301029995
+regular: inverse -> [ 2.16779796761693e-301029996 -2.16779796761693e-301029996]; [-2.16779796761693e-301029996             1.00000000000000]
+regular: solve_right -> (-2.16779796761693e-301029996, 2.00000000000000)
+singular: solve_right -> (2.16779796761693e-301029996, 0.000000000000000)
+2 x 1: solve_right -> (2.16779796761693e-301029996)
+1 x 2: solve_right -> (2.16779796761693e-301029996, 0.000000000000000)
+Real Field with 53 bits of precision 35184372088832
+singular: inverse -> ZeroDivisionError input matrix must be nonsingular
+singular: det -> 0.000000000000000
+singular 3 x 3: inverse -> ZeroDivisionError input matrix must be nonsingular
+regular: det -> 9.95286761758160e10591551377340
+regular: inverse -> [ 1.00473555805516e-10591551377341 -1.00473555805516e-10591551377341]; [-1.00473555805516e-10591551377341                  1.00000000000000]
+regular: solve_right -> (-1.00473555805516e-10591551377341, 2.00000000000000)
+singular: solve_right -> (1.00473555805516e-10591551377341, 0.000000000000000)
+2 x 1: solve_right -> (1.00473555805516e-10591551377341)
+1 x 2: solve_right -> (1.00473555805516e-10591551377341, 0.000000000000000)
+Real Field with 64 bits of precision 2097152
+singular: inverse -> ZeroDivisionError input matrix must be nonsingular
+singular: det -> 0.000000000000000000
+singular 3 x 3: inverse -> ZeroDivisionError input matrix must be nonsingular
+regular: det -> 4.54429701916136631e631305
+regular: inverse -> [ 2.20056038543129033e-631306 -2.20056038543129033e-631306]; [-2.20056038543129033e-631306          1.00000000000000000]
+regular: solve_right -> (-2.20056038543129033e-631306, 2.00000000000000000)
+singular: solve_right -> (2.20056038543129033e-631306, 0.000000000000000000)
+2 x 1: solve_right -> (2.20056038543129033e-631306)
+1 x 2: solve_right -> (2.20056038543129033e-631306, 0.000000000000000000)
+Real Field with 64 bits of precision 1000000000
+singular: inverse -> ZeroDivisionError input matrix must be nonsingular
+singular: det -> 0.000000000000000000
+singular 3 x 3: inverse -> ZeroDivisionError input matrix must be nonsingular
+regular: det -> 4.61297600116906939e301029995
+regular: inverse -> [ 2.16779796761693400e-301029996 -2.16779796761693400e-301029996]; [-2.16779796761693400e-301029996             1.00000000000000000]
+regular: solve_right -> (-2.16779796761693400e-301029996, 2.00000000000000000)
+singular: solve_right -> (2.16779796761693400e-301029996, 0.000000000000000000)
+2 x 1: solve_right -> (2.16779796761693400e-301029996)
+1 x 2: solve_right -> (2.16779796761693400e-301029996, 0.000000000000000000)
+Real Field with 64 bits of precision 35184372088832
+singular: inverse -> ZeroDivisionError input matrix must be nonsingular
+singular: det -> 0.000000000000000000
+singular 3 x 3: inverse -> ZeroDivisionError input matrix must be nonsingular
+regular: det -> 9.95286761758160348e10591551377340
+regular: inverse -> [ 1.00473555805516169e-10591551377341 -1.00473555805516169e-10591551377341]; [-1.00473555805516169e-10591551377341                  1.00000000000000000]
+regular: solve_right -> (-1.00473555805516169e-10591551377341, 2.00000000000000000)
+singular: solve_right -> (1.00473555805516169e-10591551377341, 0.000000000000000000)
+2 x 1: solve_right -> (1.00473555805516169e-10591551377341)
+1 x 2: solve_right -> (1.00473555805516169e-10591551377341, 0.000000000000000000)

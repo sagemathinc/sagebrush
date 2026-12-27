@@ -1,0 +1,32 @@
+{
+ "engine/algo-linkage/tests/fixed.rs :: limits_and_messages :: assert_eq!((MAX_POINTS, MAX_LEAVES), (usize::MAX.isqrt(), 1 << 30)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/fixed.rs :: limits_and_messages :: assert_eq!(text(Error::BadOption), \"number of clusters or threshold out of range\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/fixed.rs :: limits_and_messages :: assert_eq!(text(Error::TooLarge), \"a distance is too large\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/fixed.rs :: limits_and_messages :: fn limits_and_messages() { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/fixed.rs :: overflowing_sums_of_many_leaves :: d[n - 2] = f64::MAX / 2.0; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage/tests/fixed.rs :: overflowing_sums_of_many_leaves :: let mut d = vec![f64::MAX; n * (n - 1) / 2]; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

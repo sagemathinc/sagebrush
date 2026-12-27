@@ -1,0 +1,75 @@
+(Integer Ring, 'neglex', 'same ring') => (True, True, True, [True, True])
+(Integer Ring, 'neglex', 'before a basis') => (True, 2, True)
+(Integer Ring, 'neglex', 'global <= local') => False
+(Integer Ring, 'neglex', 'local <= global') => True
+(Integer Ring, 'neglex', '==') => (False, False)
+(Integer Ring, 'neglex', '(1 + x)') => (True, True)
+(Integer Ring, 'neglex', '(1) <= (1 + x)') => False
+(Integer Ring, 'negdegrevlex', 'same ring') => (True, True, True, [True, True])
+(Integer Ring, 'negdegrevlex', 'before a basis') => (True, 2, True)
+(Integer Ring, 'negdegrevlex', 'global <= local') => False
+(Integer Ring, 'negdegrevlex', 'local <= global') => True
+(Integer Ring, 'negdegrevlex', '==') => (False, False)
+(Integer Ring, 'negdegrevlex', '(1 + x)') => (True, True)
+(Integer Ring, 'negdegrevlex', '(1) <= (1 + x)') => False
+(Integer Ring, 'negdeglex', 'same ring') => (True, True, True, [True, True])
+(Integer Ring, 'negdeglex', 'before a basis') => (True, 2, True)
+(Integer Ring, 'negdeglex', 'global <= local') => False
+(Integer Ring, 'negdeglex', 'local <= global') => True
+(Integer Ring, 'negdeglex', '==') => (False, False)
+(Integer Ring, 'negdeglex', '(1 + x)') => (True, True)
+(Integer Ring, 'negdeglex', '(1) <= (1 + x)') => False
+(Rational Field, 'neglex', 'same ring') => (True, True, True, [True, True])
+(Rational Field, 'neglex', 'before a basis') => (True, 2, True)
+(Rational Field, 'neglex', 'global <= local') => False
+(Rational Field, 'neglex', 'local <= global') => True
+(Rational Field, 'neglex', '==') => (False, False)
+(Rational Field, 'neglex', '(1 + x)') => (True, True)
+(Rational Field, 'neglex', '(1) <= (1 + x)') => False
+(Rational Field, 'negdegrevlex', 'same ring') => (True, True, True, [True, True])
+(Rational Field, 'negdegrevlex', 'before a basis') => (True, 2, True)
+(Rational Field, 'negdegrevlex', 'global <= local') => False
+(Rational Field, 'negdegrevlex', 'local <= global') => True
+(Rational Field, 'negdegrevlex', '==') => (False, False)
+(Rational Field, 'negdegrevlex', '(1 + x)') => (True, True)
+(Rational Field, 'negdegrevlex', '(1) <= (1 + x)') => False
+(Rational Field, 'negdeglex', 'same ring') => (True, True, True, [True, True])
+(Rational Field, 'negdeglex', 'before a basis') => (True, 2, True)
+(Rational Field, 'negdeglex', 'global <= local') => False
+(Rational Field, 'negdeglex', 'local <= global') => True
+(Rational Field, 'negdeglex', '==') => (False, False)
+(Rational Field, 'negdeglex', '(1 + x)') => (True, True)
+(Rational Field, 'negdeglex', '(1) <= (1 + x)') => False
+('neglex', 'quotient ==') => (True, True, True, 2*xbar^2, 2*xbar^2)
+('negdeglex', 'quotient ==') => (True, True, True, 2*xbar^2, 2*xbar^2)
+('negdegrevlex', 'quotient ==') => (True, True, True, 2*xbar^2, 2*xbar^2)
+(Integer Ring, 'neglex', 'J <= I, before a basis') => False
+(Integer Ring, 'neglex', 'I <= J, before') => True
+(Integer Ring, 'neglex', 'the basis') => [y, x]
+(Integer Ring, 'neglex', 'J <= I, after a basis') => False
+(Integer Ring, 'neglex', 'I <= J, after') => True
+(Integer Ring, 'negdegrevlex', 'J <= I, before a basis') => False
+(Integer Ring, 'negdegrevlex', 'I <= J, before') => True
+(Integer Ring, 'negdegrevlex', 'the basis') => [x, y]
+(Integer Ring, 'negdegrevlex', 'J <= I, after a basis') => False
+(Integer Ring, 'negdegrevlex', 'I <= J, after') => True
+(Integer Ring, 'negdeglex', 'J <= I, before a basis') => False
+(Integer Ring, 'negdeglex', 'I <= J, before') => True
+(Integer Ring, 'negdeglex', 'the basis') => [x, y]
+(Integer Ring, 'negdeglex', 'J <= I, after a basis') => False
+(Integer Ring, 'negdeglex', 'I <= J, after') => True
+(Rational Field, 'neglex', 'J <= I, before a basis') => False
+(Rational Field, 'neglex', 'I <= J, before') => True
+(Rational Field, 'neglex', 'the basis') => [y, x]
+(Rational Field, 'neglex', 'J <= I, after a basis') => False
+(Rational Field, 'neglex', 'I <= J, after') => True
+(Rational Field, 'negdegrevlex', 'J <= I, before a basis') => False
+(Rational Field, 'negdegrevlex', 'I <= J, before') => True
+(Rational Field, 'negdegrevlex', 'the basis') => [x, y]
+(Rational Field, 'negdegrevlex', 'J <= I, after a basis') => False
+(Rational Field, 'negdegrevlex', 'I <= J, after') => True
+(Rational Field, 'negdeglex', 'J <= I, before a basis') => False
+(Rational Field, 'negdeglex', 'I <= J, before') => True
+(Rational Field, 'negdeglex', 'the basis') => [x, y]
+(Rational Field, 'negdeglex', 'J <= I, after a basis') => False
+(Rational Field, 'negdeglex', 'I <= J, after') => True

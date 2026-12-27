@@ -298,6 +298,12 @@ export class LedgerTx {
     const { code: _c, ...base } = was;
     this.write({ ...base, s: "superseded", d: 1, reason, ...(by !== undefined ? { by } : {}) }, was);
   }
+  /** An op's row refused here, never sent (`code`), whoever owned it. */
+  async refuse(lseq: number, code: string) {
+    const was = await this.get(lseq);
+    if (was && isTerminalRow(was)) return;
+    this.write({ ...(was ?? { ns: this.ns, lseq }), s: "refused", d: 1, code }, was);
+  }
   /** The end of the transaction's ledger work: the decided count raised by what it decided, and, past the cap, the
    * oldest decided rows not decided here pruned in it and the floor raised; the revision moved on; the event posted
    * once the transaction commits.  Nothing written: nothing done. */

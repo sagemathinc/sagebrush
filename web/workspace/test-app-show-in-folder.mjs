@@ -29,7 +29,7 @@ const serve = startServe(() => spawn("python3", [join(web, "serve.py"), "0"], { 
 const site = `http://127.0.0.1:${await serve.port}/`;
 const profile = mkdtempSync(join(tmpdir(), "sb-app-reveal-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "--window-size=1200,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
-const cleanup = () => { try { process.kill(-chrome.pid, "SIGKILL"); } catch {} try { serve.child.kill("SIGKILL"); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+const cleanup = () => { try { process.kill(-chrome.pid, "SIGKILL"); } catch {} try { serve.child.kill("SIGKILL"); } catch {} try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {} };
 process.on("exit", cleanup);
 const port = await devtoolsPort(profile, undefined, { child: chrome });
 

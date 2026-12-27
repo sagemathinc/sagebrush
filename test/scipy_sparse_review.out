@@ -1,0 +1,68 @@
+01 unique (array([[0., 2.],
+       [0., 3.],
+       [1., 0.],
+       [1., 1.]]), array([1, 1, 1, 2]))
+02 transpose (4, array([[5],
+       [6]]), array([[7],
+       [6]]), array([[1],
+       [2]]))
+03 CSR (4, array([[6, 0],
+       [3, 4]]), array([[1, 2],
+       [3, 4]]), array([4, 2, 3, 4]), array([1, 2, 3, 4]), array([[6, 0],
+       [3, 4]]))
+03 CSC (1, array([[1, 2],
+       [3, 4]]), array([[1, 2],
+       [3, 4]]), array([4, 2, 3, 4]), array([1, 2, 3, 4]), array([[7, 2],
+       [0, 4]]))
+04 dtype ('float64', array([[2.5, 1. ]]))
+05 bool (array([2]), array([[ True]]), np.int64(1), 1)
+05 int8 (array([200]), array([[-56]], dtype=int8), np.int64(-56), 1)
+06 compressed (2, array([1, 2]), 2, 2)
+07 explicit np.int64(1)
+07 empty ValueError: Cannot apply argmax to zero matrix when explicit=True.
+08 nan (2, array([2]))
+09 keys (np.int64(1), np.int64(3))
+10 implicit ('coo', 1, array([[0., 0.]]))
+10 stored ('csr', 1, array([[0.]]))
+11 bool NotImplementedError: negating a boolean sparse array is not supported
+11 unsigned array([[255]], dtype=uint8)
+12 same array([[False]])
+12 subtract array([[False,  True]])
+13 shape array([[1, 2, 0]])
+14 empty block ValueError: Mismatching dimensions along axis 0: {0, 1}
+15 positional array([[0.59865848, 0.        , 0.        ],
+       [0.15601864, 0.        , 0.15599452]])
+15 keyword array([[0.09417735, 0.        , 0.        ],
+       [0.        , 0.97562235, 0.69736803]])
+16 sampler ValueError: all index and data arrays must have the same length
+17 parallel np.float64(6.0)
+17 reverse [np.float64(2.0), np.float64(2.0)]
+18 unweighted [np.float64(inf), np.float64(inf), np.float64(1.0)]
+19 sentinel 0
+20 unsigned OverflowError: Python integer -1 out of bounds for uint8
+21 live (array([6.]), array([4., 2.]))
+22 vector 2.23606797749979
+23 inverse ('csc', 2, array([[0.33333333, 0.        ],
+       [0.        , 1.        ]]))
+24 conflict TypeError: svds() got multiple values for argument now known as `rng`. Specify one of `rng` or `random_state`.
+24 legacy array([1., 1.])
+25 assignment (array([[4, 2]]), array([2, 4]), array([[3, 4]]))
+26 divide ('csr', 2, array([[1.5, 0. ],
+       [0. , 0.5]]))
+26 power ('csr', 2, array([[9., 0.],
+       [0., 1.]]))
+26 absolute ('csr', 2, array([[3., 0.],
+       [0., 1.]]))
+27 solve ('csr', 2, array([[1., 0.],
+       [0., 1.]]))
+27 expm ('csr', 2, array([[60.25661077,  0.        ],
+       [ 0.        ,  2.71828183]]))
+27 CSC rhs ('csc', 2, array([[60.25661077,  0.        ],
+       [ 0.        ,  2.71828183]]))
+27 operator array([[3., 0.],
+       [0., 1.]])
+27 sparse operator ('csr', 2, array([[9., 0.],
+       [0., 1.]]))
+28 vertical ('csr', 4, array([[1, 2],
+       [3, 4]]))
+28 horizontal ('csr', 4, array([[1, 2, 3, 4]]))

@@ -698,6 +698,12 @@ try {
   await evaluate(`window.__ws.runHost("agent:Test-agent", () => window.__grant.id).putFile("/lim/f1999", new TextEncoder().encode("x"), () => {})`);
   r = await evaluate(`window.__run("workspace.run_file", { path: "/lim/t.py" }, ${lim})`);
   check(r?.threw === "too_large" && r.message === "too large: the files you can read are over 2,000 (2,001)", `2,001 files: refused, with the count: ${JSON.stringify(r)}`);
+  // (the snapshot's peak, the hardening review's evidence: the page's JS heap before the run, and at its start, the snapshot built
+  //  and not yet handed to the runner: one copy of the 64 MiB, never two)
+  // (measureUserAgentSpecificMemory, which a cross-origin isolated page has: it counts ArrayBuffers' bytes, as the JS
+  //  heap's own figure doesn't)
+  const heap = () => evaluate(`performance.measureUserAgentSpecificMemory ? performance.measureUserAgentSpecificMemory().then((m) => m.bytes) : -1`);
+  const without = await heap();
   // (64 MiB: the files' bytes exactly at the bound accepted, one byte more refused)
   check(await evaluate(`(async () => { const h = window.__ws.runHost("agent:Test-agent", () => window.__grant.id), e = new TextEncoder();
     await window.__ws.mkdir("/big").catch(() => {});
@@ -706,12 +712,11 @@ try {
     await h.putFile("/big/blob", new Uint8Array(64 * 1024 * 1024 - t.length), () => {});
     return true; })()`) === true, "(64 MiB the grant can read: /big)");
   const bigG = `{ ...window.__grant, folders: ["/big"] }`;
-  // (the snapshot's peak, the hardening review's evidence: the page's JS heap before the run, and at its start, the snapshot built
-  //  and not yet handed to the runner: one copy of the 64 MiB, never two)
-  // (measureUserAgentSpecificMemory, which a cross-origin isolated page has: it counts ArrayBuffers' bytes, as the JS
-  //  heap's own figure doesn't)
-  const heap = () => evaluate(`performance.measureUserAgentSpecificMemory ? performance.measureUserAgentSpecificMemory().then((m) => m.bytes) : -1`);
-  const before = await heap();
+  // (the page's own copy of the 64 MiB it has just written goes some time after the write: still there, it would be
+  //  counted in `before` and hide the snapshot's)
+  let before = await heap();
+  for (const t = Date.now(); before - without >= 16 * 2 ** 20 && Date.now() - t < 60000;) { await send("HeapProfiler.collectGarbage"); before = await heap(); }
+  check(without > 0 && before - without < 16 * 2 ** 20, `(the 64 MiB just written gone from the page's memory: ${Math.round(without / 2 ** 20)} MiB before it, ${Math.round(before / 2 ** 20)} MiB after)`);
   // (held before the hand-off: the snapshot built, one copy; then after it (the hardening review's SIZE-SNAPSHOT-3): the bytes
   //  moved to the runner by transfer, none left in the page)
   await evaluate(`(window.__holdOn = { start: true, started: true }, 1)`);
@@ -723,10 +728,11 @@ try {
   const after = await heap();
   await evaluate(`(window.__holdOn = {}, window.__release(), 1)`);
   r = await result();
+  // (one copy is +64, two +128; up to 16 less if what `before` still had goes meanwhile)
   const grew = Math.round((peak - before) / 2 ** 20), left = Math.round((after - before) / 2 ** 20);
   console.log(`snapshot after the hand-off: +${left} MiB left in the page`);
   console.log(`snapshot peak: the page's memory ${Math.round(before / 2 ** 20)} MiB before, ${Math.round(peak / 2 ** 20)} MiB with the 64 MiB snapshot built (+${grew} MiB)`);
-  check(r?.ok === true && r.stdout === "big\n" && before > 0 && grew >= 60 && grew < 64 * 2 && left < 16, `64 MiB exactly: accepted, its snapshot one copy (+${grew} MiB at its peak): ${JSON.stringify(r).slice(0, 200)}`);
+  check(r?.ok === true && r.stdout === "big\n" && before > 0 && grew >= 48 && grew < 96 && left < 16, `64 MiB exactly: accepted, its snapshot one copy (+${grew} MiB at its peak): ${JSON.stringify(r).slice(0, 200)}`);
   await evaluate(`window.__ws.runHost("agent:Test-agent", () => window.__grant.id).putFile("/big/one", new Uint8Array(1), () => {})`);
   r = await evaluate(`window.__run("workspace.run_file", { path: "/big/t.py" }, ${bigG})`);
   check(r?.threw === "too_large" && /^too large: the files you can read are over 64\.0 MB \(64\.0 MB\)$/.test(r.message), `one byte more: refused: ${JSON.stringify(r)}`);

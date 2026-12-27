@@ -2,7 +2,7 @@
 // image-size.ts: a picture's size from its header (PNG, JPEG, WebP, GIF),
 // the bounds (MAX_SIDE, MAX_PIXELS each, LOAD_PIXELS in all), and Markdown's
 // data: images held to them (safe-html.ts).   bun web/test-image-size.mjs
-import { LOAD_PIXELS, MAX_PIXELS, MAX_SIDE, PixelBudget, SVG_MAX_B64, SVG_MAX_BYTES, dataUrl, imageSize, pictureSize, pictureUrl, svgDataUrl, svgSize, svgText } from "./image-size.ts";
+import { LOAD_PIXELS, MAX_PIXELS, MAX_SIDE, PixelBudget, SVG_MAX_B64, SVG_MAX_BYTES, dataUrl, hasPixels, imageSize, pictureSize, pictureUrl, svgDataUrl, svgSize, svgText } from "./image-size.ts";
 import { safeHtml, safeImage } from "./safe-html.ts";
 import { render } from "./markdown.ts";
 
@@ -157,6 +157,16 @@ check((await prepare(svgFile(new TextEncoder().encode(refs)))) === null, "an SVG
   check(over.size === SVG_MAX_BYTES + 1 && r1 === null && n1 === 0 && r2 && r2.w === 1 && reads === 1, `an SVG file one byte past the cap: refused unread; at the cap: taken (reads ${n1}, ${reads})`);
 }
 check((await prepare(svgFile(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>')))) === null, "an SVG file sized only by its viewBox: refused (SVG-VIEWBOX-SIZE-1)");
+
+// pixels after the header: a file cut off right after its size has none; one cut off later is still drawn in part
+{
+  const cut = (b64, n) => Buffer.from(b64, "base64").subarray(0, n).toString("base64");
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", GIF = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  const jpeg = (...more) => Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0, ...more]).toString("base64");
+  check(hasPixels("image/png", PNG) && hasPixels("image/png", cut(PNG, 50)) && !hasPixels("image/png", cut(PNG, 33)) && !hasPixels("image/png", "iVBORw0KGgoAAAANSUhEUgAAASwAAAEsCAYAAAA="), "a PNG's image data");
+  check(hasPixels("image/gif", GIF) && !hasPixels("image/gif", cut(GIF, 13)) && !hasPixels("image/gif", cut(GIF, 27)), "a GIF's image");
+  check(hasPixels("image/jpeg", jpeg(0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x55)) && !hasPixels("image/jpeg", jpeg()) && !hasPixels("image/jpeg", jpeg(0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0)), "a JPEG's scan");
+}
 
 if (fails.length) {
   console.log(`${fails.length} of ${checks} checks failed:\n  ` + fails.join("\n  "));

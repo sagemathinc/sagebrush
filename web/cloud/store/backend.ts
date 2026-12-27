@@ -72,7 +72,9 @@ export interface Backend {
 
 /** Thrown by a backend for a body that isn't what the client declared (length or SHA-256): the handler answers 400. */
 export class BadBody extends Error {
-  constructor(public code: string, msg: string) { super(msg); }
+  // (written out: the site's Worker imports this file, and Node, which runs its suites, takes no parameter properties)
+  code: string;
+  constructor(code: string, msg: string) { super(msg); this.code = code; }
 }
 
 /** Resolve a range against an object's size: null if unsatisfiable. */
@@ -150,3 +152,12 @@ export function hex(b: ArrayBuffer | Uint8Array): string {
   for (const x of u) s += x.toString(16).padStart(2, "0");
   return s;
 }
+
+// ---------- text in the store's XML ----------
+export const xmlEsc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
+export const xmlUnesc = (s: string) => s.replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (_, e) => {
+  if (e[0] !== "#") return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as any)[e];
+  const cp = e[1] === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+  if (!(cp >= 0 && cp <= 0x10ffff) || (cp >= 0xd800 && cp <= 0xdfff)) throw new BadBody("MalformedXML", "a character reference outside Unicode");
+  return String.fromCodePoint(cp);
+});

@@ -188,6 +188,20 @@ test("64-bit integers with a double: a result just beside a tie is rounded once"
   ]);
 });
 
+test("bitand, bitor and bitxor: a scalar double goes with a logical, a logical scalar does not go with a double array", () => {
+  // (MathWorks' pages: the same data type, unless one is a scalar double; upstream/numbl/README.md, "Not MATLAB")
+  checks([
+    "bitand(1, true) == 1 && bitand(3, true) == 1 && bitor(0, true) == 1 && bitxor(1, true) == 0 && bitand(2, true) == 0",
+    "bitand(true, 3) == 1 && bitor(true, 2) == 3 && bitxor(true, 3) == 2 && bitor(false, 0) == 0",
+    "isequal(bitand([true false], 3), [1 0]) && isequal(bitor(2, [true false]), [3 2]) && isequal(bitxor([true; false], 1), [0; 1])",
+  ]);
+  errors(["bitand", "bitor", "bitxor"].flatMap((f): [string, string][] => [
+    [`${f}([1 2 3], true)`, "same class"],
+    [`${f}(true, [1 2 3])`, "same class"],
+    [`${f}([1 2 3], [true false true])`, "same class"],
+  ]));
+});
+
 test("idivide, bitand and bitshift refuse classes and shifts their pages rule out", () => {
   errors([
     ["idivide(int64(7), 2)", "int64"],

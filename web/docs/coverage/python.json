@@ -252,6 +252,7 @@
         "scipy-tests/test_optimize.py",
         "scipy-tests/test_optimize_assignment.py",
         "scipy-tests/test_optimize_memory.py",
+        "scipy-tests/test_differential_evolution.py",
         "scipy-tests/test_roots_linalg.py"
       ],
       "search": "scipy.optimize"
@@ -269,6 +270,19 @@
         "scipy-tests/test_roots_linalg.py"
       ],
       "search": "scipy.linalg"
+    },
+    {
+      "id": "sparse",
+      "title": "Sparse matrices and sparse linear algebra (scipy.sparse)",
+      "catalog": {
+        "files": [
+          "scipy-sparse.json",
+          "scipy-sparse-linalg.json"
+        ],
+        "tags": []
+      },
+      "suites": [],
+      "search": "scipy.sparse"
     },
     {
       "id": "scipy-image-processing",
@@ -302,14 +316,30 @@
       "id": "special-functions",
       "title": "Special functions (scipy.special)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-special.json"
+        ],
         "tags": []
       },
       "suites": [
         "scipy-tests/test_special.py",
-        "scipy-tests/test_special_more.py"
+        "scipy-tests/test_special_more.py",
+        "test/scipy_hyp2f1.py"
       ],
       "search": "scipy.special"
+    },
+    {
+      "id": "scipy-cluster",
+      "title": "Hierarchical clustering (scipy.cluster)",
+      "catalog": {
+        "files": [
+          "scipy-cluster.json"
+        ]
+      },
+      "suites": [
+        "scipy-tests/test_cluster_hierarchy.py"
+      ],
+      "search": "scipy.cluster"
     },
     {
       "id": "spatial",

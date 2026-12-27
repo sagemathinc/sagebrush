@@ -1000,6 +1000,10 @@ function rows(xs: Item[]): Item[] {
 /** A question's options, each its value and what the reader sees. */
 export const askOptions = (a: DocAsk): { value: string; label: string }[] => (a.options ?? []).map((o) => (typeof o === "string" ? { value: o, label: o } : { value: o.value, label: o.label ?? o.value }));
 
+/** One of the things a question's words may show, as its reader sees it: Markdown (with no `about`, its name as words, a
+ * sentence's capital first). */
+export const decideLabel = (o: AskDecide) => o.about ?? o.name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+
 /**
  * A question as Markdown: its text, then its options, each marked chosen
  * or not, or the answer given; what a reader without controls shows (the

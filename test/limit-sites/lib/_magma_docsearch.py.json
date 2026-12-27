@@ -1,0 +1,12 @@
+{
+ "lib/_magma_docsearch.py ::  :: \"> P<x> := PolynomialRing(Rationals()); K<a> := NumberField(x^2-5); O := MaximalOrder(K);\\n> I := Decomposition(O,11)[1][1]; g := Generators(I)[2];\\n> Trace(g);\\n8\"), #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "This example constructs a maximal order to decompose a prime."
+ },
+ "lib/_magma_docsearch.py ::  :: > O := MaximalOrder(QuadraticField(-5)); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "This example constructs a maximal order to decompose a prime."
+ }
+}

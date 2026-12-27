@@ -1,0 +1,95 @@
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision
+(1, 2) Vector space of dimension 2 over Finite Field of size 5
+(1.0, 2.0) Vector space of dimension 2 over Real Double Field
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field
+(1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Complex Field with 53 bits of precision
+(1, 2) Vector space of dimension 2 over Symbolic Ring
+() Vector space of dimension 0 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 0, 0, 2)
+(1, 2)
+Integer Ring
+True
+TypeError unable to convert 1/2 to an element of Integer Ring
+TypeError 'sage.rings.integer.Integer' object is not iterable
+([0], [1], [2]) Ambient free module of rank 3 over Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 3
+(0, (), 2*()) Ambient free module of rank 3 over Symmetric group algebra of order 3 over Finite Field of size 3
+(0, 3) Vector space of dimension 2 over Rational Field
+(0, 3) Vector space of dimension 2 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1) Vector space of dimension 1 over Finite Field of size 5
+([1], [2]) Ambient free module of rank 2 over Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+((), 2*()) Ambient free module of rank 2 over Symmetric group algebra of order 3 over Finite Field of size 3
+(1, 2) Ambient free module of rank 2 over Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the
+(1 + O(5^20), 2 + O(5^20)) Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over 5-adic Fiel
+(1, 2) Vector space of dimension 2 over Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095
+(1, 2) Ambient free module of rank 2 over Ring of integers modulo 6
+(1, 2) Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in z over Rational Field
+(1, 2) Vector space of dimension 2 over Laurent Series Ring in q over Rational Field
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Rational Field
+(1, 2) Vector space of dimension 2 over Algebraic Field
+(1, 2) Vector space of dimension 2 over Algebraic Real Field
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+refused
+refused
+refused
+refused
+refused
+TypeError
+TypeError
+TypeError
+(0, 1, 2, 3, 4) Vector space of dimension 5 over Rational Field
+(0, 1, 2, 3, 4) Vector space of dimension 5 over Finite Field of size 5
+TypeError 'sage.rings.integer.Integer' object is not iterable
+TypeError 'sage.rings.integer.Integer' object is not iterable
+(0, 0) Vector space of dimension 2 over Rational Field
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(0, 1, 2) Vector space of dimension 3 over Rational Field
+(0, 1, 2) Vector space of dimension 3 over Rational Field
+(1, 2) Vector space of dimension 2 over Rational Field
+(1/2, x) Ambient free module of rank 2 over the integral domain Multivariate Polynomial Ring in x, y over Rational Fiel
+(a2(0,0,0), 2*a2(0,0,0)) True
+(a2(0,0,0), 2*a2(0,0,0)) True
+True
+(1/2, 1) Vector space of dimension 2 over Rational Field
+(1/2, 1) Vector space of dimension 2 over Rational Field
+(2) Ambient free module of rank 1 over the principal ideal domain Integer Ring
+(0, 1/2) Vector space of dimension 2 over Rational Field
+refused
+refused

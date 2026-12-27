@@ -52,21 +52,22 @@ try{
  const httpRequests=(from)=>b.events.slice(from).filter(e=>e.method==="Network.requestWillBeSent"&&/^https?:/.test(e.params.request.url)).map(e=>({url:e.params.request.url,documentURL:e.params.documentURL,type:e.params.type,target:e.target_kind}));
  const outgoing=httpRequests(before);
  check(outgoing.length===0,"offline exported board makes no HTTP or CDN request",outgoing);
- // (and the accounting sees one when there is one: an HTTP frame the exported page navigates, whose documentURL is its
- // destination, and a fetch)
- const probe=b.events.length;
- await b.eval('(()=>{const f=document.createElement("iframe");f.src="http://127.0.0.1:9/frame";document.body.append(f);return fetch("http://127.0.0.1:9/x").catch(()=>0).then(()=>true);})()');
- // (waits on the events themselves, not a time: both requests are announced before they fail offline)
- const want=["http://127.0.0.1:9/frame","http://127.0.0.1:9/x"],until=Date.now()+30000;
- while(Date.now()<until&&!want.every(u=>httpRequests(probe).some(r=>r.url===u)))await sleep(50);
- const seen=httpRequests(probe).map(r=>r.url);
- check(seen.includes("http://127.0.0.1:9/frame")&&seen.includes("http://127.0.0.1:9/x"),"the request check sees an HTTP frame navigation and a fetch the exported page makes",seen);
  const entry=readFileSync(join(web,"dist/sagebrush-plotly.js"));
  check(entry.length>0&&html.includes('data-sb-engine="sagebrush-plotly.js"'),"renderer comes from the explicit exported artifact");
  const retained=await b.eval('(async()=>{const e=document.querySelector("sb-plotly-output");return (await import(await e.rendererUrl())).licenses;})()');
  const expected={plotly:readFileSync(join(web,"vendor/plotly/LICENSE"),"utf8"),dependencies:readFileSync(join(web,"vendor/plotly/THIRD-PARTY-NOTICES.txt"),"utf8")};
  const hashes=Object.fromEntries(Object.entries(expected).map(([k,v])=>[k,{bytes:Buffer.byteLength(v),sha256:createHash("sha256").update(v).digest("hex")}]));
  check(retained?.plotly===expected.plotly&&retained?.dependencies===expected.dependencies,"offline standalone renderer retains both exact unchanged license texts",hashes);
+ // (and the accounting sees one when there is one: an HTTP frame, whose documentURL is its destination, and a
+ // fetch, from an empty page: the exported page's own policy allows neither)
+ await b.send("Page.navigate",{url:"about:blank"});await b.until('location.href==="about:blank"',10000);
+ const probe=b.events.length;
+ await b.eval('(()=>{const f=document.createElement("iframe");f.src="http://127.0.0.1:9/frame";document.body.append(f);return fetch("http://127.0.0.1:9/x").catch(()=>0).then(()=>true);})()');
+ // (waits on the events themselves, not a time: both requests are announced before they fail offline)
+ const want=["http://127.0.0.1:9/frame","http://127.0.0.1:9/x"],until=Date.now()+30000;
+ while(Date.now()<until&&!want.every(u=>httpRequests(probe).some(r=>r.url===u)))await sleep(50);
+ const seen=httpRequests(probe).map(r=>r.url);
+ check(seen.includes("http://127.0.0.1:9/frame")&&seen.includes("http://127.0.0.1:9/x"),"the request check sees an HTTP frame navigation and a fetch a page makes",seen);
 }catch(e){check(false,"standalone board campaign completed",e?.stack??String(e));}
 finally{
  try{

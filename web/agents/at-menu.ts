@@ -23,6 +23,27 @@ export interface AtHooks {
   folder(a: Address): string;
 }
 
+/** What the menu is for: the text around the caret, and how a choice is put in it (a textarea, or an editor that says so
+ *  by "md-typed" and "md-moved" events, its AtField their detail). */
+export interface AtField {
+  el: HTMLElement;
+  text(): string;
+  /** the caret in text(), or null (a selection, or not in it) */
+  caret(): number | null;
+  put(start: number, end: number, text: string): void;
+}
+const plain = (ta: HTMLTextAreaElement): AtField => ({
+  el: ta, text: () => ta.value, caret: () => (ta.selectionStart === ta.selectionEnd ? ta.selectionStart : null),
+  put(start, end, text) {
+    ta.focus();
+    ta.setSelectionRange(start, end);
+    // (as typing does, so Ctrl+Z gives the draft back; else set directly, and the editor told)
+    let done = false;
+    try { done = document.execCommand("insertText", false, text) && ta.value.startsWith(text, start); } catch {}
+    if (!done) { ta.setRangeText(text, start, end, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); }
+  },
+});
+
 const MAX = 12;
 const SEP = /[\/\s._-]/;
 
@@ -72,9 +93,9 @@ export function rankFiles(q: string, first: AtFile[], all: AtFile[]): AtFile[] {
   return out.slice(0, MAX).map((x) => x.f);
 }
 
-/** The menu on the composer `box` (its fields are the textareas inside it). */
+/** The menu on the composer `box` (its fields are the textareas inside it, or an editor's own). */
 export function mountAtMenu(box: HTMLElement, h: AtHooks) {
-  let menu: HTMLDivElement | null = null, items: AtFile[] = [], on = 0, ta: HTMLTextAreaElement | null = null;
+  let menu: HTMLDivElement | null = null, items: AtFile[] = [], on = 0, ta: AtField | null = null;
   // (the places' files, kept a little; asked again after)
   //  (`turn`: counts the changes to files told, so a list asked for before one is asked for again)
   let index: { at: number; list: AtFile[] } | null = null, asking: Promise<void> | null = null, turn = 0;
@@ -83,26 +104,22 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   let at: { start: number; after: number; text: string; caret: number } | null = null;
   const shut = () => { menu?.remove(); menu = null; items = []; at = null; };
   const word = () => {
-    if (!ta || ta.selectionStart !== ta.selectionEnd) return null;
-    const before = ta.value.slice(0, ta.selectionStart ?? 0);
+    const c = ta?.caret() ?? null;
+    if (!ta || c === null) return null;
+    const before = ta.text().slice(0, c);
     const m = /(^|[\s(])@([^\s@`]{0,120})$/.exec(before);
     return m ? { start: before.length - m[2].length - 1, q: m[2] } : null;
   };
   /** The caret (or the text) moved since the list was drawn: drawn again for what's before the caret now, or closed. */
   const follow = () => {
-    if (menu && ta && at && (ta.value !== at.text || ta.selectionStart !== at.caret || ta.selectionEnd !== at.caret)) { on = 0; draw(); }
+    if (menu && ta && at && (ta.text() !== at.text || ta.caret() !== at.caret)) { on = 0; draw(); }
   };
   /** The file in the @word's place, the whole word's, wherever in it the caret is. */
   const pick = (f: AtFile) => {
     if (!ta || !at) return shut();
-    const { start, after } = at, end = ta.value.length - after, text = `${written(f.text)} `;
+    const { start, after } = at, end = ta.text().length - after, text = `${written(f.text)} `;
     shut();
-    ta.focus();
-    ta.setSelectionRange(start, end);
-    // (as typing does, so Ctrl+Z gives the draft back; else set directly, and the editor told)
-    let done = false;
-    try { done = document.execCommand("insertText", false, text) && ta.value.startsWith(text, start); } catch {}
-    if (!done) { ta.setRangeText(text, start, end, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); }
+    ta.put(start, end, text);
   };
   const div = (cls: string, text: string) => Object.assign(document.createElement("div"), { className: cls, textContent: text });
   const fetchAll = () => {
@@ -114,7 +131,7 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
     const w = word();
     if (!w || !ta) return shut();
     // (the caret moved back in the word: the rest of it is still the word's)
-    const caret = ta.selectionStart, text = ta.value, end = at?.start === w.start ? text.length - at.after : caret;
+    const caret = ta.caret()!, text = ta.text(), end = at?.start === w.start ? text.length - at.after : caret;
     at = { start: w.start, after: text.length - (/^[^\s`]+$/.test(text.slice(caret, end)) ? end : caret), text, caret };
     fetchAll();
     items = rankFiles(w.q, h.first(), index?.list ?? []);
@@ -144,16 +161,18 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
     }
     menu.replaceChildren(...rows);
     if (!menu.isConnected) document.body.append(menu);
-    const r = ta.getBoundingClientRect();
+    const r = ta.el.getBoundingClientRect();
     menu.style.left = `${Math.round(r.left + scrollX)}px`;
     menu.style.top = `${Math.round(Math.max(8, r.top - Math.min(320, menu.offsetHeight) - 6) + scrollY)}px`;
     menu.querySelector(".on")?.scrollIntoView({ block: "nearest" });
   };
-  box.addEventListener("input", (e) => { if (e.target instanceof HTMLTextAreaElement) { ta = e.target; on = 0; draw(); } });
+  box.addEventListener("input", (e) => { if (e.target instanceof HTMLTextAreaElement) { ta = plain(e.target); on = 0; draw(); } });
+  box.addEventListener("md-typed", (e) => { ta = (e as CustomEvent<AtField>).detail; on = 0; draw(); });
+  box.addEventListener("md-moved", (e) => { if (menu && ta === (e as CustomEvent<AtField>).detail) follow(); });
   // (first, in the capture phase, while the menu is open: its keys are the menu's, not the editor's or the page's; an
   //  Escape here closes the menu and goes no further, so it never stops a running turn)
   box.addEventListener("keydown", (e) => {
-    if (!menu || !(e.target instanceof HTMLTextAreaElement) || e.isComposing) return;
+    if (!menu || !ta?.el.contains(e.target as Node) || e.isComposing) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return shut(); }
     follow();
     if (!menu) return;

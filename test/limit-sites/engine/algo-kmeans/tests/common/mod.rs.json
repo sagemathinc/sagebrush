@@ -1,0 +1,12 @@
+{
+ "engine/algo-kmeans/tests/common/mod.rs :: outcome :: Stop::MaxIter => Why::Limit, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/common/mod.rs :: rules :: Rules { max_iter: o.max_iter, tol: o.tol, center: o.center_columns, stop_on_equal_labels: o.stop_on_equal_labels } #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

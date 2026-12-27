@@ -27,12 +27,14 @@ test("Sage fuzz: 50 deterministic programs cover the registry", { timeout: 900_0
       "121.v2", "121.v15", "122.v11", "128.v7", "130.v8", "138.v0", "138.v3",
       "138.v6", "142.v1", "147.v10",
     ]);
+    const digitList = /lambda: ZZ\(-?\d+\)\.digits\([^\[\]]*, \[[^\[\]]*\]\)\)$/;
     for (const [offset, code] of programs.entries()) {
       writeFileSync(file, code);
       const r = spawnSync(process.execPath, ["dist/src/cli.js", "--sage", file], { encoding: "utf8", timeout: 60_000 });
       assert.equal(r.status, 0, code + r.stderr);
       const lines = r.stdout.trimEnd().split("\n");
-      const count = code.match(/^v\d+ = show/gm).length;
+      const statements = code.match(/^v\d+ = show.*$/gm);
+      const count = statements.length;
       assert.ok(count >= 5 && count <= 20);
       assert.equal(lines.length, count, code + r.stdout);
       // Agreement rows from the first Sage 10.10 run.
@@ -42,6 +44,9 @@ test("Sage fuzz: 50 deterministic programs cover the registry", { timeout: 900_0
         assert.ok(line.startsWith(`v${i} | `), line);
         assert.match(line, /^v\d+ \| (?:SKIP|ERR \w+|.* \| .+)$/);
         if (line.endsWith("| ERR AttributeError") && missing.has(`${100 + offset}.v${i}`)) return;
+        // The fixture rows drawn change whenever a sage-tests/*.sage file is added. Sage 10.10 itself raises IndexError
+        // for a digit list shorter than the digits need, such as ZZ(0).digits(2, []).
+        if (line.endsWith("| ERR IndexError") && digitList.test(statements[i])) return;
         assert.doesNotMatch(line, /\| ERR (SyntaxError|NameError|RecursionError|IndexError|KeyError|AttributeError)$/);
       });
     }

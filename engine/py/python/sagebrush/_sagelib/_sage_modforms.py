@@ -5,7 +5,7 @@ importing Magma's elliptic curve support need not load these algorithms.
 """
 
 from _sage_modular import (
-    _Fr, _FormBasis, _cusp_hecke, _dims, _divisors, _eis_components, _eis_pairs,
+    _Fr, _FormBasis, _compose_hecke, _dims, _divisors, _eis_components, _eis_pairs,
     _eis_rows, _gcd, _part_dim, _phi, _prec_arg, _qbasis, _qfrac,
     _rref_exact, _solve_rows, _sturm_bound, _subs_qd, _unit_gens,
     EtaGroup, EtaProduct, ModularFormElement, Newform,
@@ -389,6 +389,19 @@ def _generators(o, s):
     yield [(int(q), int(r)) for q, r in o._T]
 
 
+def _new_hecke(N, k, n, prec):
+    """(A, a): T_n, n > 1, on the new cusp forms' reduced echelon basis is
+    A / a, A the rows of an integer matrix; from the engine's T_p."""
+    from sage_all import ZZ, matrix
+    from _sagebrush_lib import mf
+
+    def at_prime(p):
+        h = mf.cusp_hecke_matrix(N, k, p, prec, new_only=True)
+        return matrix(ZZ, h["dim"], h["dim"], [x for row in h["matrix"] for x in row]), int(h["den"])
+    A, a = _compose_hecke(n, k, N, at_prime)
+    return [[int(x) for x in row] for row in A.rows()], a
+
+
 def _generator_trace_rows(o, B, V, s):
     """Rows T^i Tr(f), 0 <= i < 2d - 1, and the first relation between them,
     for the first T whose eigenvalue generates the field.
@@ -404,7 +417,7 @@ def _generator_trace_rows(o, B, V, s):
         out = [_Fr(0)] * len(v)
         for n, r in ts:
             if n not in matrices:
-                matrices[n] = _cusp_hecke(N, k, n, s, True)
+                matrices[n] = _new_hecke(N, k, n, s)
             T, den = matrices[n]
             for i, x in enumerate(matmul_qq([v], T)[0]):
                 out[i] += _Fr(x) * r / den

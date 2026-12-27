@@ -241,7 +241,7 @@ export async function browserPilot({ record = (r) => console.log(JSON.stringify(
     try { ws?.close(); } catch {}
     try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
     onChildDone(chrome.pid);
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
   return result;
 }

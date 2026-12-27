@@ -128,8 +128,9 @@ heuristic stopping estimate, as in PARI's `quadclassunit`.
     |d| = 10^20 (6x at 10^32-10^36), quartics from about 10^33 (3.6x at
     10^41). Quintics and sextics are 5-122x slower at every size tested.
     Rerun: `sagebrush bench nf --large`.
-- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), the Hermite and
-  Smith normal forms, exact LLL, and complex roots to any precision.
+- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), discrete
+  logarithms modulo a prime (Pohlig-Hellman, with baby-step giant-step and Pollard rho), the
+  Hermite and Smith normal forms, exact LLL, and complex roots to any precision.
 
 **Exact linear algebra and polynomial arithmetic** (`engine/arith`,
 MIT/Apache, clean-room; the layer FLINT provides for Sage; see
@@ -233,11 +234,10 @@ modes `w` and `a` and binary `wb` and `ab`, with a `str` path. Any other
 unclosed file is written when a notebook cell or the program ends. That
 includes one released by `del`, by rebinding or by a function's return, and a
 write inside a larger expression, such as `print(open(f, "w").write(s))`, or
-in a lambda. Before a file is opened for reading, its unclosed writers show
+in a lambda. Before a file is opened to read, update or append, its unclosed writers show
 what they hold, so `json.dump(x, open(p, "w"))` then `json.load(open(p))`
 reads `x` back, as in CPython. A file still held shows too, where CPython's
-buffer would hold a small write back (design/python-deviations.md). A held file writes its whole contents when flushed, not from its
-position. At an `open(f, m).write(s)` statement, a write error such as a full
+buffer would hold a small write back (design/python-deviations.md). At an `open(f, m).write(s)` statement, a write error such as a full
 disk raises there, where CPython's small buffered write reports it only when
 the file is finalized. pyjs writes UTF-8 with `"\n"` newlines, CPython's
 POSIX defaults.

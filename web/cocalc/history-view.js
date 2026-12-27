@@ -74,7 +74,7 @@ export async function loadProjectHistory({ files, path, hostLog = async () => nu
     } catch { notices.push("Could not read host records."); }
   }
   signal?.throwIfAborted();
-  const result = await readExport(snapshot);
+  const result = await readExport(snapshot, { incomplete });
   result.notices.unshift(...notices);
   // (without host records nothing checks a segment's own notebook: one naming another is said, and none of its
   //  versions or input is shown or counted for this notebook)

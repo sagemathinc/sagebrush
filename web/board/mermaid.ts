@@ -113,6 +113,10 @@ const ENTITIES: Record<string, string> = { quot: '"', amp: "&", lt: "<", gt: ">"
 const entities = (s: string) => s.replace(/&#x([0-9a-f]+);|&?#(\d+);|[#&]([a-z]+);/gi, (m, hex, n, name) =>
   hex ? String.fromCodePoint(parseInt(hex, 16)) : n ? String.fromCodePoint(Number(n)) : ENTITIES[name.toLowerCase()] ?? m);
 
+// (a line break in Markdown: made here, not written as a string, which the build would write as a line that ends in
+// spaces; an exported file's scripts have none, so that an editor that trims lines leaves them as they are)
+const HARD_BREAK = " ".repeat(2) + "\n";
+
 // A node's label as Markdown: <br> (and \n) breaks a line, <b>/<i>/<code>
 // become Markdown, other tags and Font Awesome icons are dropped; a plain
 // label's *, _ and line-starting list or heading marks are text.
@@ -127,7 +131,7 @@ function label(raw: string, markdown = false): string {
     // (an image, as Markdown's; other HTML tags dropped, their text kept; <word> that is not HTML stays)
     .replace(/<img\b[^>]*?\bsrc\s*=\s*["']?(https?:[^"'\s>]+)["']?[^>]*>/gi, " ![]($1) ")
     .replace(new RegExp(`</?(${HTML_TAGS})\\b[^>]*>`, "gi"), "")).join("");
-  return s.split("\n").map((l) => l.trim().replace(/^(\d+)\.(\s)/, "$1\\.$2").replace(/^([-+>#])/, "\\$1")).join("  \n").trim();
+  return s.split("\n").map((l) => l.trim().replace(/^(\d+)\.(\s)/, "$1\\.$2").replace(/^([-+>#])/, "\\$1")).join(HARD_BREAK).trim();
 }
 
 const HTML_TAGS = "a|abbr|b|big|blockquote|br|center|cite|code|del|div|em|font|h[1-6]|hr|i|img|ins|kbd|li|mark|ol|p|pre|q|s|samp|small|span|strike|strong|sub|sup|table|tbody|td|th|thead|tr|tt|u|ul|var";

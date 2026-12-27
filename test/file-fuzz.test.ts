@@ -8,7 +8,7 @@ import { fuzzProgram, listing } from "./file_fuzz_gen";
 // Random file programs (test/file_fuzz_gen.ts), each run in its own directory, the files it leaves compared with
 // CPython 3.14.10's: test/file_fuzz.out lists, for each seed pinned, what CPython leaves. The seeds pinned are those
 // whose result is CPython's today; the others meet what an unclosed file's lifetime decides without reference counts
-// (#14002, #14006, #13865), where the files a program leaves are master's (design/python-deviations.md).
+// (#14002, #14006, #13865; design/python-deviations.md).
 const ROOT = join(__dirname, "../..");
 const CLI = join(__dirname, "../src/cli.js");
 const PINNED: [number, string][] = readFileSync(join(ROOT, "test/file_fuzz.out"), "utf8").trimEnd().split("\n").map((l) => {

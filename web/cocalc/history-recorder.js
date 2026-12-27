@@ -89,7 +89,8 @@ function keptOf(session) {
   if (sessions.has(session)) return sessions.get(session);
   const kept = { running: new Map(), left: new Map() };
   sessions.set(session, kept);
-  // (TimeTravel cleared on purpose: what is still held of it here is never saved after all)
+  // (TimeTravel cleared on purpose: what is still held of it here is never saved after all, nor by a save under way that
+  //  hasn't sent it yet: publish)
   onHistoryCleared((id) => {
     for (const [queue, o] of kept.left) if (id === (o.id ?? historyId(session, o.path))) kept.left.delete(queue);
     for (const r of [kept.held, ...kept.running.keys()]) if (r && id === historyId(session, r.path)) r.finalPatches = [];
@@ -249,6 +250,11 @@ export async function othersSaved(session, ms) {
   finally { clearTimeout(timer); }
 }
 
+/** Whether history may be recorded for the project now: its file is there, and this person may write it. */
+export const canRecord = (s, session) => !session.lapsed && session.caps?.write !== false &&
+  s?.writes !== false && !s?.discardingHistory && !s?.closed && !s?.paused && !s?.diskSeen?.()?.missing &&
+  !["readOnly", "refused", "missing"].includes(s?.state);
+
 export class HistoryRecorder {
   constructor({ files, session, path, history, env = globalThis, store = null, onNotice = () => {} }) {
     this.files = files; this.session = session; this.path = path; this.history = history;
@@ -265,12 +271,7 @@ export class HistoryRecorder {
   }
 
   now() { return this.env.now?.() ?? Date.now(); }
-  writable() {
-    const s = this.store;
-    return !this.closed && !this.session.lapsed && this.session.caps?.write !== false &&
-      s?.writes !== false && !s?.discardingHistory && !s?.closed && !s?.paused && !s?.diskSeen?.()?.missing &&
-      !["readOnly", "refused", "missing"].includes(s?.state);
-  }
+  writable() { return !this.closed && canRecord(this.store, this.session); }
   // Size checks run off the editor's change stack. Activity never pushes either deadline back.
   changed() {
     if (this.closed || this.finalPatches || this.overLimit) return;
@@ -737,8 +738,15 @@ export class HistoryRecorder {
       let batch = envs, bytes;
       for (;;) {
         bytes = await this.pack(batch, force);
-        if (bytes && !force && bytes.length >= SEAL_BYTES) { force = true; continue; }
+        if (bytes && !force && bytes.length >= SEAL_BYTES) {
+          force = true;
+          // (a seal for size takes the input typed so far too, as every other seal does: #16223)
+          if (batch === envs && this.input?.rec) { this.input.flush(); batch = envs = this.open.concat(this.fresh()); }
+          continue;
+        }
         if (bytes) break;
+        // (too big for one file, the same: what was typed goes with the rest of it)
+        if (batch === envs && this.input?.rec) { this.input.flush(); batch = envs = this.open.concat(this.fresh()); continue; }
         if (batch.length <= Math.max(1, this.open.length)) throw { code: "SEGMENT_LIMIT" };
         force = true;
         batch = batch.slice(0, Math.max(this.open.length, Math.floor(batch.length / 2)));
@@ -808,6 +816,11 @@ export class HistoryRecorder {
       this.createdDir = true;
     }
     await this.preflight(name, bytes, base == null);
+    // (a history cleared while this was on its way: keptOf. What the project has already isn't new)
+    if (this.finalPatches) {
+      const held = new Set(this.finalPatches.map((e) => e.time));
+      if (batch.some((e) => !held.has(e.time) && !this.queue.ids.has(e.time))) { this.uncertain = null; throw { code: "PAUSED" }; }
+    }
     const path = `${this.dir}/${name}`;
     try {
       if (base == null) await this.files.create(path, bytes);

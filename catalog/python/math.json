@@ -968,5 +968,24 @@
     "differs": [],
     "status": "full",
     "upstream_version": "Python 3.14"
+  },
+  {
+    "name": "math.fma",
+    "kind": "function",
+    "signature": "(x, y, z, /)",
+    "summary": "x*y + z, rounded once, where the expression x*y + z rounds the product too.",
+    "examples": [
+      {
+        "code": "math.fma(2.0, 3.0, 1.0)",
+        "expected": "7.0\n"
+      },
+      {
+        "code": "math.fma(0.1, 10.0, -1.0)",
+        "expected": "5.551115123125783e-17\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Python 3.14"
   }
 ]

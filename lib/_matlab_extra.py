@@ -1,6 +1,6 @@
 """MATLAB's built-ins that MATLAB mode's start does not need, for lib/_matlab.py: fread and fwrite, containers.Map
-and its functions (keys, values, isKey, remove), sinpi, cospi, reallog, realsqrt, num2hex, bsxfun, compose and
-readmatrix.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time
+and its functions (keys, values, isKey, remove), sinpi, cospi, reallog, realsqrt, num2hex, bsxfun, compose,
+readmatrix, substruct, subsref and subsasgn.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time
 one of them is called, so it is in the lazy matlab-more chunk (web/lib-chunks.mts); importing it registers the
 real built-ins over the stubs.  The containers.Map object itself (MapObj) stays in lib/_matlab.py, where
 indexing, display and size reach it.
@@ -159,6 +159,9 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     import struct
+    if _istext(skip) and machinefmt is None:
+        # (fwrite(fid, A, precision, machinefmt): the skip may be left out)
+        skip, machinefmt = None, skip
     big, l64 = _machine(h, machinefmt, "MATLAB:fwrite:InvalidMachineFormat")
     code, nbytes, cls, _o = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
@@ -218,6 +221,9 @@ def _map_items(arg):
         return [Str(x) for x in arg.a]
     if _isnumlike(arg):
         A = _arr(arg)
+        if A.size == 1 and A.dtype.kind == "c":
+            # (one value, as given: complex(1, 0) stays complex, though an element of a larger array would be real)
+            return [arg]
         return [_box1(x, A) if A.dtype.kind != "f" else float(x) for x in A.reshape(-1)] if A.ndim else [arg]
     raise _err("containers.Map: the keys and values must be cell arrays, text or numeric arrays.")
 
@@ -244,7 +250,8 @@ def _map_new(nargout, *args):
     if len(ks) != len(vs):
         raise _err("The number of keys and values must be the same.", "MATLAB:Containers:Map:KeyValueMismatch")
     if kt is None:
-        kt = "char" if all(_istext(k) for k in ks) else (class_(ks[0]) if ks and class_(ks[0]) in _MAP_KEYTYPES else "double")
+        # (a numeric array's keys have its class)
+        kt = "char" if all(_istext(k) for k in ks) else (class_(args[0] if type(args[0]) is not Cell else ks[0]) if ks and class_(ks[0]) in _MAP_KEYTYPES else "double")
     if vt is None:
         uniform = "uniformvalues" not in opts or bool(_scalar(opts["uniformvalues"]))
         if type(args[1]) is not Cell and _isnumlike(args[1]) and not _istext(args[1]):
@@ -311,6 +318,80 @@ def remove_(m, ks):
     for k in _map_keylist(m, ks):
         m.d.pop(m.key(k), None)
     return m
+
+
+# ------------------------------------------------------------------ substruct, subsref, subsasgn
+
+def _subs_text(v):
+    """a character vector's or a string scalar's text, or None for anything else"""
+    if type(v) is Str:
+        return v.s
+    return _text(v) if type(v) is Char and _numel(v) and len(_dims(v)) == 2 and _dims(v)[0] == 1 else None
+
+
+def _subs_level(kind, subs, fname):
+    """one level of indexing: ("p" or "b", its arguments) or ("f", a field's name)"""
+    kind = _subs_text(kind)
+    if kind == ".":
+        name = _subs_text(subs)
+        if name is None:
+            raise _err(fname + ": the subscript of '.' must be a name: a character vector or a string scalar.")
+        return "f", name
+    if kind not in ("()", "{}"):
+        raise _err(fname + ": the type of indexing must be '()', '{}' or '.'.")
+    if type(subs) is not Cell:
+        raise _err(fname + ": the subscripts of '%s' must be in a cell array." % kind)
+    return "p" if kind == "()" else "b", list(subs.a)
+
+
+@_bs("substruct")
+def substruct_(*args):
+    """S = substruct(type1, subs1, ...): the structure array that describes levels of indexing"""
+    if not args or len(args) % 2:
+        raise _err("substruct: the arguments must be pairs, a type of indexing and its subscripts.")
+    for kind, subs in zip(args[::2], args[1::2]):
+        _subs_level(kind, subs, "substruct")
+    return _m.Struct([{"type": cp(t), "subs": cp(v)} for t, v in zip(args[::2], args[1::2])], (1, len(args) // 2), ["type", "subs"])
+
+
+def _subs_path(S, fname):
+    if type(S) is not _m.Struct or set(S.fields) != {"type", "subs"} or not S.a:
+        raise _err(fname + ": the second argument must be a structure with the fields type and subs, as substruct makes it.")
+    return [_subs_level(e["type"], e["subs"], fname) for e in S.a]
+
+
+@_bi("subsref")
+def subsref_(nargout, A, S):
+    """B = subsref(A, S): A indexed as S says, A{1}.f(2) for a structure array of three levels"""
+    path = _subs_path(S, "subsref")
+    n = len(path)
+    for k, (kind, arg) in enumerate(path):
+        last = k == n - 1
+        if kind == "p":
+            A = _m.paren(A, arg, nargout if last else 1)
+            if last:
+                return [cp(x) for x in A] if type(A) is list else cp(A)
+        elif not last:
+            # (x.name(args): a method uncalled, which the arguments call)
+            A = _m.brace_b(A, arg) if kind == "b" else _m.mfield(A, arg) if path[k + 1][0] == "p" else _m.field_b(A, arg)
+        elif kind == "f" and _m._is_method(A, arg):
+            # (a method, called once, with the whole array)
+            r = _m.field_n(A, arg, nargout)
+            return [cp(x) for x in r] if type(r) is list else cp(r)
+        elif nargout > 1:
+            vals = _m.brace_cs(A, arg) if kind == "b" else _m.field_cs(A, arg)
+            return [cp(x) for x in vals[:nargout]] + [NOVAL] * (nargout - len(vals))
+        else:
+            return cp(_m.brace(A, arg) if kind == "b" else _m.field(A, arg))
+
+
+@_bs("subsasgn")
+def subsasgn_(A, S, B):
+    """C = subsasgn(A, S, B): A after B is assigned to the part that S says"""
+    path = _subs_path(S, "subsasgn")
+    if path[-1][0] == "p" and _m._isempty_double(B):
+        raise _err("subsasgn: [] assigned to elements in parentheses is not supported in Sagebrush; delete them with A(index) = [].")
+    return _m.assign(cp(A), path, cp(B))
 
 
 # ------------------------------------------------------------------ sinpi, cospi, reallog, realsqrt
@@ -543,6 +624,9 @@ def bsxfun_(nargout, f, A, B):
             raise _err("Non-singleton dimensions of the two input arrays must match each other.", "MATLAB:bsxfun:arrayDimensionsMustMatch")
     ra = [q if p == 1 else 1 for p, q in zip(da, db)]
     rb = [p if q == 1 else 1 for p, q in zip(da, db)]
+    if type(fh) in (_m.Builtin, _m.Handle) and fh.name in _m._B and (_m._numel(A) == 1 or _m._numel(B) == 1):
+        # (a scalar stays one: int8([10 20]) with 3)
+        return _m._call(fh, [A, B], max(nargout, 1))
     rep = _m._B["repmat"].f
     A2 = rep(1, A, _m._box(np.array([[float(v)] for v in ra]))) if any(v != 1 for v in ra) else A
     B2 = rep(1, B, _m._box(np.array([[float(v)] for v in rb]))) if any(v != 1 for v in rb) else B
@@ -727,3 +811,6 @@ def readmatrix_(filename, *args):
                 M[i, j] = x
     # (an integer type has no NaN: those fields are 0, as converting NaN to an integer gives)
     return _out(M if otype in ("double", "single") else np.where(np.isnan(M), 0, M), otype)
+
+
+_m._lazy_loaded(__name__)

@@ -129,6 +129,13 @@ try {
   ok(r.status === 1 && r.out.includes("lib/tzdata/extra.tzif: in app/dist but not the worker's"), "a file in lib/tzdata the worker does not name: refused");
   rmSync(join(ctz, "extra.tzif"));
 
+  const jit = readdirSync(join(copy, "lib")).find(f => /^mod-jit\.pre\.[0-9a-f]{16}\.json$/.test(f));
+  const compiler = readFileSync(join(copy, "lib", jit));
+  writeFileSync(join(copy, "lib", jit), "null");
+  r = check();
+  ok(r.status === 1 && r.out.includes(`lib/${jit}: not the bytes the worker was built with`), "a modified JIT compiler chunk: refused");
+  writeFileSync(join(copy, "lib", jit), compiler);
+
   const bytes = readFileSync(join(ctz, zone));
   writeFileSync(join(ctz, zone), Buffer.concat([bytes, Buffer.from([0])]));
   r = check();

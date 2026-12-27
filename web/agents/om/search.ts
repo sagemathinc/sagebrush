@@ -5,7 +5,7 @@
 // matching ranks first, as the box ranks; then what matches the most words (a plural matching its singular, "count"
 // matching "number"), so a query in the model's own words still finds something.
 import { docHead, docStatus, docWords, prepareIndex, type DocEntry } from "../../docsearch";
-import { preparse, restore, stripLiterals } from "../../../src/sagepre";
+import { mapCode, preparse } from "../../../src/sagepre";
 
 const SYN: Record<string, string[]> = { count: ["number of"], number: ["count"], how: [], many: ["number of"], graph: ["plot"], plot: ["graph"], draw: ["plot"], list: ["range"], picture: ["figure"], image: ["figure"], save: ["savefig"], solve: ["solve", "roots"], root: ["roots"] };
 const stems = (w: string) => [...new Set([w, w.replace(/(ies)$/, "y"), w.replace(/(es|s)$/, ""), ...(Object.hasOwn(SYN, w) ? SYN[w] : [])].filter((x) => x.length >= 2))];
@@ -53,9 +53,8 @@ function score(e: DocEntry, words: string[], query: string): [number, number] {
 /** A Sage example as run_python runs it (plain Python): Sage's own syntax written as the Python it stands for, outside
  *  strings: ^ is **, 1/2 exact, and what Sage's preparser rewrites (R.<x> = QQ[], 1.5, [1..5], f(x) = x^2). */
 export function pyExample(code: string): string {
-  const [c, lits] = stripLiterals(code);
-  const t = c.replace(/\^\^|\^/g, (m) => (m === "^^" ? "^" : "**")).replace(/(?<![\w.]|\*\*\s*)(\d+)(?=\s*\/(?!\/)\s*\d)/g, "QQ($1)");
-  return preparse(restore(t, lits));
+  return preparse(mapCode(code, (c) =>
+    c.replace(/\^\^|\^/g, (m) => (m === "^^" ? "^" : "**")).replace(/(?<![\w.]|\*\*\s*)(\d+)(?=\s*\/(?!\/)\s*\d)/g, "QQ($1)")));
 }
 /** An example's code at most this long is shown (never cut: half a statement doesn't run); what it gives is cut. */
 const CODE_MAX = 160, EXAMPLE_MAX = 200;

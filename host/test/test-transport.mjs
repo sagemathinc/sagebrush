@@ -7,6 +7,7 @@
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";
 import { fingerprint } from "../src/sessions.ts";
+import { startLoopback } from "../src/link/loopback.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { connectClient, keyOf, newDevice, pairedClient } from "./client.mjs";
@@ -20,6 +21,8 @@ let clock = Date.now();
 const lines = [];
 const verbs = new VerbTable();
 verbs.register({ name: "chat.echo", params: (r) => r, handler: (p, ctx) => ({ said: p?.text, kind: ctx.peer.kind, id: ctx.peer.id }) });
+const hooks = [];
+verbs.register({ name: "chat.hooks", params: (r) => r, handler: (_, ctx) => { const off = ["a", "b", "c"].map((x) => ctx.conn.onClose(() => hooks.push(x))); off[1](); off[1](); return {}; } });
 const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: (l) => lines.push(l), sessions: { now: () => clock } });
 const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.id, hostKey: T.keys.noise.raw };
 const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
@@ -42,6 +45,7 @@ let A;
   A = await pair("cli");
   const res = A.reply?.result;
   ok(res && res.protocol === 1 && res.host.id === T.keys.id && res.host.name === "test host" && res.client.kind === "cli" && res.device.fingerprint === fingerprint(keyOf(A.device)) && res.paired === "new", "the code over loopback: paired; hello answers the version, the host, the client's kind and its fingerprint", A.reply);
+  ok(res?.deployment === "account", "…and how the host is deployed: its agents run as the person's own user", res?.deployment);
   const echo = await A.client.call("chat.echo", { text: "hi" });
   ok(echo.result?.said === "hi" && echo.result.kind === "cli" && echo.result.id === keyOf(A.device), "calls run with the caller's kind and device key from the channel, not from params", echo);
   const again = await A.client.hello({ kind: "cli" });
@@ -82,6 +86,35 @@ let A;
   });
   raw.destroy();
   ok(/^HTTP\/1\.1 421/.test(reply), "a Host header that isn't a loopback name (a DNS rebinding): refused (421)", reply.slice(0, 40));
+}
+
+// ---- the port it listens on for its own device, and whether it takes a page there
+{
+  const say = async (extra) => (await (await connectClient({ ...at, device: A.device })).client.call("hello", { protocol: 1, client: { kind: "cli" }, ...extra })).result?.loopback;
+  const none = await say({}), yes = await say({ page: "https://sagebrush.example" }), no = await say({ page: "https://other.example" });
+  ok(none.port === T.loopbackPort && !("page" in none) && yes.port === T.loopbackPort && yes.page === true && no.page === false, "hello says the host's own port, and whether the page that asks is taken there", { none, yes, no });
+  ok((await say({ page: 7 }))?.port === T.loopbackPort && !("page" in (await say({ page: "x".repeat(300) }))), "…a page that isn't one, or is too long, isn't read");
+  const from = (origin) => fetch(`http://127.0.0.1:${T.loopbackPort}/sagebrush`, { headers: { origin } });
+  const count = (s) => lines.filter((l) => l.includes(s)).length;
+  for (let i = 0; i < 3; i++) await from("http://localhost:41961");
+  const how = () => lines.some((l) => l.includes("--origin=https://sagebrush.example --origin=http://localhost:41961")), before = how();
+  ok(count("a page of http://localhost:41961 was refused") === 1 && !before, "a page refused there is in the log, once", lines);
+  for (let i = 0; i < 3; i++) await say({ page: "http://localhost:41961" });
+  ok(count("a page of http://localhost:41961 was refused") === 2 && how(), "the log gives the install command only for a page a paired browser named, beside the ones there are, and once", lines);
+  const n = lines.length;
+  await from("https://a$b.example"); await say({ page: "https://a$c.example" });
+  ok(lines.length === n + 2 && lines.slice(n).every((l) => /a page was refused/.test(l) && !/a\$|--origin/.test(l)), "…with a plain address", lines.slice(n));
+  const said = [], L = startLoopback({ ...T, origins: ["https://a$b.example"], port: 0, log: (l) => said.push(l) });
+  ok(!L.takes("https://plain.example") && said.length === 1 && said[0].includes("a page of https://plain.example was refused") && !/a\$|--origin/.test(said[0]), "…also of those that are allowed already", said);
+  L.stop();
+  await from("null"); await from("https://a.example/evil; rm");
+  for (let i = 0; i < 40; i++) await from(`https://p${i}.example`);
+  // (three were named by a paired browser)
+  ok(count(" was refused: it isn't one") === 23 && count("other.example was refused") === 1 && !lines.some((l) => /example\/evil|page of null/.test(l)), "…at most twenty of them, and only what is a page's address", count(" was refused: it isn't one"));
+  const C = await connectClient({ ...at, device: A.device });
+  await C.client.hello({ kind: "cli" }); await C.client.call("chat.hooks", {}); C.client.close();
+  ok(await until(() => hooks.length === 2, 3000) && hooks.join() === "a,c", "what waits for a connection to close runs then, and one that was taken off again doesn't", hooks);
+  ok((await A.client.call("ping", {})).result !== undefined, "ping is answered");
 }
 
 // ---- device.add: never without the person's confirmation
@@ -224,7 +257,8 @@ let A;
   ok(new URL(other.url).hostname === "site.localhost", "…a wss: one by its name, which its certificate has to match");
   other.onerror = () => {}; other.close();
   ok(pairingUrl("http://site.localhost:8787", "x=1") === "http://site.localhost:8787/agents/#x=1", "a pairing link for a site at http://site.localhost");
-  for (const u of ["http://math.example.edu", "http://192.168.1.5:8787", "http://site.localhost.example"]) { let no = false; try { pairingUrl(u, "x=1"); } catch { no = true; } ok(no, `…none for ${u}`); }
+  ok(pairingUrl("http://[::1]:8787", "x=1") === "http://[::1]:8787/agents/#x=1", "…and at this computer's IPv6 loopback address, http://[::1]:8787, as a server's own setup allows");
+  for (const u of ["http://[::2]:8787", "http://[::ffff:192.168.1.5]:8787", "http://math.example.edu", "http://192.168.1.5:8787", "http://site.localhost.example"]) { let no = false; try { pairingUrl(u, "x=1"); } catch { no = true; } ok(no, `…none for ${u}`); }
   const { relayLink } = await import("../src/link/relaylink.ts");
   const { loadKeys } = await import("../src/link/keys.ts");
   const full = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (r, s) => (s.upgrade(r) ? undefined : new Response("no", { status: 400 })), websocket: { open(w) { w.close(4429, "this token has 16 hosts already"); }, message() {} } });

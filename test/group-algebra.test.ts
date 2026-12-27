@@ -476,3 +476,44 @@ for R in [ZZ,QQ,GF(3),RR,CC]:
     "[0, 0, 0, 0, 1.00000000000000*(), 1.00000000000000*(), 1.00000000000000*()]",
   ]);
 });
+
+test("algebras of subgroups keep the generators as given (Sage 10.10)", () => {
+  const out = sage(`
+S=SymmetricGroup(3); T=SymmetricGroup(4)
+for H in [T.subgroup([T((3,4)),T((1,2))]), T.center(), T.centralizer(T((1,2))), T.subgroup([T((1,2,3,4))])]:
+    A=H.algebra(QQ); print(A.gens()); print(list(A.basis())); print(A.an_element())
+print(S.subgroup([S((1,2,3)),S((1,2))]).algebra(QQ).gens())
+print(T.normalizer(T.subgroup([T((1,2,3))])).algebra(QQ).gens())
+H = T.subgroup([T((3,4)),T((1,2))])
+print(H.cayley_graph(generators=list(H.gens())).num_edges())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "((3,4), (1,2))",
+    "[(), (3,4), (1,2), (1,2)(3,4)]",
+    "() + 2*(3,4) + 3*(1,2) + (1,2)(3,4)",
+    "((),)",
+    "[()]",
+    "2*()",
+    "((3,4), (1,2))",
+    "[(), (3,4), (1,2), (1,2)(3,4)]",
+    "() + 2*(3,4) + 3*(1,2) + (1,2)(3,4)",
+    "((1,2,3,4),)",
+    "[(), (1,2,3,4), (1,3)(2,4), (1,4,3,2)]",
+    "() + 3*(1,2,3,4) + 3*(1,3)(2,4)",
+    "((1,2,3), (1,2))",
+    "((1,2,3), (2,3))",
+    "8",
+  ]);
+});
+
+test("the default Cayley graph of a subgroup is on its own generators", () => {
+  // Sage 10.10 stops here with an internal AttributeError (no cartan_type);
+  // the same group built with PermutationGroup gives this graph there.
+  const out = sage(`
+T=SymmetricGroup(4)
+print(T.subgroup([T((3,4)),T((1,2))]).cayley_graph().edges(sort=True))
+print(PermutationGroup([(3,4),(1,2)]).cayley_graph().edges(sort=True))
+`);
+  const edges = "[((), (3,4), 0), ((), (1,2), 1), ((3,4), (), 0), ((3,4), (1,2)(3,4), 1), ((1,2), (), 1), ((1,2), (1,2)(3,4), 0), ((1,2)(3,4), (3,4), 1), ((1,2)(3,4), (1,2), 0)]";
+  assert.deepEqual(out.trim().split("\n"), [edges, edges]);
+});

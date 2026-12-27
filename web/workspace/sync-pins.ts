@@ -59,6 +59,31 @@ export const SYNC_STORES = ["pending", "pins", "meta", "htokens", "hmeta"];
 /** The stores release needs: a pin kept apart has a version, an orphan has bytes, an owner has its pending record. */
 export const RELEASE_STORES = ["pending", "pins", "meta", "versions", "versionBytes", "prunable", "entries", "fileBytes"];
 
+/** The stores syncView reads, besides those. */
+export const VIEW_READ = ["ops", "outbox", "syncIndex"];
+/** What a deletion for good of `taken` here says it was made on: the sync namespace in use, and how far in its log what the
+ * person sees goes (`view`): not a large move still being applied, nor what a rebuild read whose view isn't done, nor another
+ * device's text for one of these files that waits behind a change of this device's own (as from there: what came after it is said to be
+ * unread too, which only keeps too much). */
+export async function syncView(tx: IDBTransaction, taken: Entry[]): Promise<Pick<Op, "view" | "viewNs">> {
+  const meta = tx.objectStore("meta"), get = (k: string) => req(meta.get(k)), ns = ((await get("sync:current")) as { ns?: string } | undefined)?.ns;
+  if (!ns) return {};
+  let view = ((await get(`sync:${ns}:cursor`)) as number | undefined) ?? 0;
+  const pass = (await get(`sync:${ns}:pass`)) as { phase: string; shown?: number } | undefined, gen = `${ns}#${(await get(`sync:${ns}:indexGen`)) ?? 0}`, device = ns.split(":")[2];
+  if (pass?.phase === "view") view = Math.min(view, pass.shown ?? 0);
+  else if (await get(`sync:${ns}:replay`)) view = Math.max(0, view - 1);
+  let unscanned: Op[] | undefined;
+  for (const e of taken) if (e.kind === "file" && e.fid) {
+    const r = (await req(tx.objectStore("syncIndex").get([gen, e.fid]))) as { sha256?: string; wrote?: readonly [number, string, ...unknown[]] } | undefined;
+    if (!r?.sha256 || r.sha256 === e.sha256 || !r.wrote || r.wrote[1] === device) continue;
+    // (the one a change here was made from: seen)
+    unscanned ??= (await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(((await get(`sync:${ns}:scanned`)) as number | undefined) ?? 0, true)))) as Op[];
+    const own = [await pendingOf(tx, e.fid), await req(tx.objectStore("outbox").index("byIdent").getAll([ns, e.fid])), unscanned.filter((o) => o.fid === e.fid)];
+    if (!JSON.stringify(own).includes(r.sha256)) view = Math.min(view, r.wrote[0] - 1);
+  }
+  return { viewNs: ns, view };
+}
+
 type Storage = { fileBytes: string } | { version: number };
 export type Pin = { id: string; seq: number; path: string; sha256: string; size: number; epoch: number; storage: Storage; skey: string; orphan?: boolean; owner?: { ns: string; dseq: number } };
 /** A namespace's own pending state for an identity. */
@@ -78,6 +103,9 @@ export type NsState = {
   /** (#22856) deleted for good by a device that hadn't read what brought it back, or this device's text of it: it stays
    * here and is made again, under its own identity */
   again?: true;
+  /** (#22856) deleted for good by another device, and not to be made again: it goes once nothing of this device's is still to
+   * go for it.  Where it was here then: one in Trash and brought back since is made again after all */
+  goes?: "live" | "trash";
   /** (#22984) its adopt sent from inside a folder the person here had in Trash; until its echo has been read */
   fromTrash?: true;
   /** (task #14) the newest held write's seq: its ledger row goes to the successor that carries it */
@@ -86,6 +114,9 @@ export type NsState = {
    * bytes' hash, and `base`, the version the server knows that those bytes were made from.  A write made from these
    * bytes goes up on `base` (baseOf) */
   unsent?: { sha256?: string; base?: string };
+  /** its newest version here (`unsent`) can't go up: too large, its bytes were gone when they were to be sent, or refused.  It
+   * stays here as it is, whatever the server's version, until the next write of the file */
+  stays?: { sha256: string; why: "large" | "gone" | "refused" };
 };
 /** The version local write `o` was made from, as the server knows it (#22836): the bytes it replaced (`o.base`), or,
  * where those never went up, the version they were made from.  Never the newest version this device has read: a write
@@ -96,8 +127,10 @@ export const baseOf = (st: NsState, o: { base?: string }): string | undefined =>
 export const sameAgain = (o: { op: string; kind: string; sha256?: string; base?: string }) => o.op === "write" && o.kind === "file" && o.sha256 !== undefined && o.sha256 === o.base;
 /** `latest.movedAt`: the seq of the identity's last op that placed it (made, moved, put in Trash or out, removed for
  * good).  Past the scan watermark, the view (C3) takes its placement from `after`; a write alone leaves the placement
- * to the confirmed index.  Carried from op to op, so a save reads nothing more. */
-export type Pending = { id: string; latest?: { seq: number; by: string; after: OpAfter | null | undefined; movedAt?: number }; byNs?: Record<string, NsState> };
+ * to the confirmed index.  Carried from op to op, so a save reads nothing more.
+ * `folder`: the folder another device's change put it in since `latest` (null: the root, or not known), until the next op
+ * here that places it. */
+export type Pending = { id: string; latest?: { seq: number; by: string; after: OpAfter | null | undefined; movedAt?: number }; folder?: string | null; byNs?: Record<string, NsState> };
 const PLACING = new Set(["create", "adopt", "mkdir", "rename", "remove", "restore", "forget", "emptyTrash", "discard"]);
 export type Skipped = { count: number; files: string[] };
 type Purge = { epoch: number; cursor?: [string, number] };
@@ -111,7 +144,7 @@ const own = (p: Pin) => "version" in p.storage || !!p.orphan;
 /** How many pins name storage `s` (one index count). */
 export const refs = async (pins: IDBObjectStore, s: Storage) => req(pins.index("byStorage").count(skeyOf(s)));
 
-type Lease = { ns: string; gen: number; off?: boolean };
+export type Lease = { ns: string; gen: number; off?: boolean };
 // (a save's sync bookkeeping reads the lease, the epoch and the pins' total once per transaction, not once per
 // rule: each kept with its transaction, every write of one in that transaction going through metaWrite, which
 // keeps it right; never outliving the transaction: dropped when it completes or aborts, so a read after it
@@ -139,6 +172,47 @@ export async function liveLease(meta: IDBObjectStore): Promise<Lease | undefined
   const cur = await readOnce<Lease>(meta, "sync:current");
   return cur && !cur.off ? cur : undefined;
 }
+/** A large move's view stopped, or a page of the log not applied: nothing of it was done. */
+export class ReplayHalted extends Error {}
+/** Whether sync was turned off here (or is another namespace's now) and something was changed here after what `ns` has looked
+ * at.  Such a change isn't known to sync: it is noted only while a lease is live. */
+export async function changedOff(tx: IDBTransaction, ns: string): Promise<boolean> {
+  const meta = tx.objectStore("meta"), cur = (await req(meta.get("sync:current"))) as Partial<Lease> | undefined;
+  return !!cur && (cur.ns !== ns || !!cur.off) && changedPast(tx, ns);
+}
+/** …whether anything was, whatever the lease says. */
+export async function changedPast(tx: IDBTransaction, ns: string): Promise<boolean> {
+  const meta = tx.objectStore("meta");
+  const scanned = ((await req(meta.get(`sync:${ns}:scanned`))) as number | undefined) ?? 0;
+  return new Promise<boolean>((ok, no) => {
+    const c = tx.objectStore("ops").openCursor(IDBKeyRange.lowerBound(scanned, true), "prev");
+    c.onerror = () => no(c.error);
+    c.onsuccess = () => {
+      if (!c.result) return ok(false);
+      if ((c.result.value as { origin?: string }).origin !== "server") return ok(true);
+      c.result.continue();
+    };
+  });
+}
+/** Asked in every transaction that applies what `ns` had read to the files here (with meta and ops), before it changes
+ * anything: what was changed here since sync was turned off stays as it is. */
+export async function notOver(tx: IDBTransaction, ns: string): Promise<void> {
+  if (await changedOff(tx, ns)) throw changedSince();
+}
+/** What was asked for or read under a lease that isn't this browser's any more: nothing of it is written. */
+export class Fenced extends Error {
+  constructor(lease: { ns: string; gen: number }) { super(`sync: the lease for ${lease.ns} (generation ${lease.gen}) is no longer current`); }
+}
+/** Asked in every transaction of `ns`'s sync that writes what it brings (a page of the index, a file's contents, a step of a
+ * rebuild or of the first sync), before it writes: this browser's sync is on, as `ns`'s, and with `gen` it is that very lease.
+ * Else Fenced, and nothing is written: sync was turned off here, or its place taken (my-files-other.ts bindHere), while that
+ * was under way.  A large move that is published goes on to its end without (drainConfirmed, sync-replay.ts), as its files are
+ * between two places; and what clears away (sync-reset.ts, cleanStep).  (No lease at all: never on here) */
+export async function underLease(meta: IDBObjectStore, ns: string, gen?: number): Promise<void> {
+  const cur = await readOnce<Lease>(meta, "sync:current");
+  if (cur !== undefined && (cur.off || cur.ns !== ns || (gen !== undefined && cur.gen !== gen))) throw new Fenced({ ns, gen: gen ?? cur.gen });
+}
+export const changedSince = () => new ReplayHalted("sync was turned off here, and something was changed since");
 export const syncOn = async (meta: IDBObjectStore) => (await liveLease(meta)) !== undefined;
 export const epochOf = async (meta: IDBObjectStore) => (await readOnce<number>(meta, "sync:epoch")) ?? 0;
 
@@ -170,7 +244,7 @@ export const stateOf = (p: Pending, ns: string): NsState => p.byNs?.[ns] ?? {};
 /** `p` with namespace `ns`'s state `s` (none when nothing is pending for it there), written, or deleted when
  * nothing is pending at all (no namespace's state, and its latest op scanned: `scanned`). */
 export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsState, scanned: number | undefined) {
-  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.fromTrash && !s.again && !s.unsent;
+  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.fromTrash && !s.again && !s.goes && !s.unsent && !s.stays;
   const keep: NsState = settled ? { ...(s.collapsed !== undefined ? { collapsed: s.collapsed } : {}), ...(s.cutoff !== undefined ? { cutoff: s.cutoff } : {}), ...(s.allocated ? { allocated: s.allocated } : {}) } : s;
   const byNs = { ...(p.byNs ?? {}) };
   const latestDone = !p.latest || (scanned !== undefined && p.latest.seq <= scanned);
@@ -180,7 +254,7 @@ export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsStat
   else byNs[ns] = keep;
   const ps = tx.objectStore("pending");
   if (!Object.keys(byNs).length && latestDone) ps.delete(p.id);
-  else ps.put({ id: p.id, ...(p.latest ? { latest: p.latest } : {}), ...(Object.keys(byNs).length ? { byNs } : {}) });
+  else ps.put({ id: p.id, ...(p.latest ? { latest: p.latest } : {}), ...(p.folder !== undefined ? { folder: p.folder } : {}), ...(Object.keys(byNs).length ? { byNs } : {}) });
 }
 
 /** The hash of file `fid`'s newest write that never went up (NsState.unsent) in the namespace in use, if any. */
@@ -190,6 +264,40 @@ export const unsentOf = (db: IDBDatabase, fid: string): Promise<string | undefin
 });
 /** Whether op `o`, of the bytes its file already had, sends them all the same: they never went up (refused). */
 export const again = (st: NsState | undefined, o: { sha256?: string }) => st?.unsent !== undefined && st.unsent.sha256 === o.sha256;
+/** Whether op `o`, not scanned yet, has a text the scan sends: not the bytes its file already had, nor one that a later
+ * record's bytes stand for. */
+export const sendsText = (st: NsState, o: Op) => ["create", "write", "adopt"].includes(o.op) && (!sameAgain(o) || again(st, o)) && o.seq! > Math.max(st.collapsed ?? -1, st.cutoff ?? -1);
+
+/** `cur` with the local op `rec` as its identity's latest. */
+function latestOf(cur: Pending, rec: Op): Pending {
+  const movedAt = PLACING.has(rec.op) ? rec.seq! : cur.latest?.movedAt;
+  const { folder, ...was } = cur;
+  return { ...was, latest: { seq: rec.seq!, by: rec.by, after: rec.after, ...(movedAt !== undefined ? { movedAt } : {}) }, ...(folder !== undefined && !PLACING.has(rec.op) ? { folder } : {}) } satisfies Pending;
+}
+/** The local ops one transaction of noteSince reads at most; and (tests) what runs between two of them. */
+export const SINCE: { page: number; between?: () => Promise<void> } = { page: 500 };
+/** What was changed here and isn't noted (while namespace `ns` had no live lease, say), noted as a save under one notes its
+ * own (noteChange): the ops after `from`, or after what `ns` has looked at, by their numbers in this browser's log and by no
+ * clock, a page of them (with meta, ops and pending).  Asked by whatever takes or renews a lease, its last page with it.  Until each is noted,
+ * nothing of the server's may be applied: its version would be put in the place of a change nothing here says is one.
+ * No bytes are pinned for it: changed again before it is sent, only the newest goes up.
+ * Returns where the page ended, or null once no op is left. */
+export async function noteSince(tx: IDBTransaction, ns: string, from?: number): Promise<number | null> {
+  const scanned = (await req(tx.objectStore("meta").get(`sync:${ns}:scanned`))) as number | undefined;
+  // (never synced here: its first sync takes the files as they are)
+  if (scanned === undefined) return null;
+  const ops = (await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(Math.max(scanned, from ?? 0), true), SINCE.page))) as Op[];
+  const ps = tx.objectStore("pending"), notes = new Map<string, Pending>();
+  for (const o of ops) {
+    const id = o.after?.id ?? o.fid ?? o.ref;
+    if (o.origin === "server" || !id) continue;
+    const cur = notes.get(id) ?? (((await req(ps.get(id))) as Pending | undefined) ?? { id });
+    if ((cur.latest && cur.latest.seq >= o.seq!) || (sameAgain(o) && !again(cur.byNs?.[ns], o))) continue;
+    notes.set(id, latestOf(cur, o));
+  }
+  for (const p of notes.values()) ps.put(p);
+  return ops.length < SINCE.page ? null : ops[ops.length - 1].seq!;
+}
 
 /** The op `rec` (just added, its seq known) noted as its identity's latest, in its change's transaction, and,
  * for a data file's new bytes (`pin`), those bytes pinned, tagged with the epoch.  Nothing if sync is off. */
@@ -197,9 +305,14 @@ export async function noteChange(tx: IDBTransaction, rec: Op, pin: boolean) {
   const meta = tx.objectStore("meta");
   // (a change applied from the server is no local intent: nothing pending, nothing pinned (C3))
   // (nor is a write of the same bytes: a server's version coming down before the scan is shown, not held back by it)
+  const id = rec.after?.id ?? rec.fid ?? rec.ref;
+  // (but where it put an entry changed here and not settled yet is noted beside that change: Pending.folder)
+  if (rec.origin === "server" && id && PLACING.has(rec.op) && rec.after && !rec.after.trashed) {
+    const p = await pendingOf(tx, id);
+    if (p.latest) tx.objectStore("pending").put({ ...p, folder: rec.after.parent } satisfies Pending);
+  }
   const lease = rec.origin === "server" ? undefined : await liveLease(meta);
   if (!lease) return;
-  const id = rec.after?.id ?? rec.fid ?? rec.ref;
   if (!id) return;
   const ps = tx.objectStore("pending");
   const cur = ((await req(ps.get(id))) as Pending | undefined) ?? { id };
@@ -207,8 +320,7 @@ export async function noteChange(tx: IDBTransaction, rec: Op, pin: boolean) {
     if (!again(cur.byNs?.[lease.ns], rec)) return;
     pin = !(await pinOfCurrent(tx, rec.fid!, rec.sha256));
   }
-  const movedAt = PLACING.has(rec.op) ? rec.seq! : cur.latest?.movedAt;
-  ps.put({ ...cur, latest: { seq: rec.seq!, by: rec.by, after: rec.after, ...(movedAt !== undefined ? { movedAt } : {}) } });
+  ps.put(latestOf(cur, rec));
   if (pin && rec.sha256 && rec.size !== undefined && rec.fid) await pinPresent(tx, id, rec.seq!, rec.path, rec.sha256, rec.size, rec.fid);
   // (tests: a save failing after its pin, as one meeting the quota would: the whole change refused)
   if (PINS.failAfterPin) throw new DOMException("the quota (a test's)", "QuotaExceededError");
@@ -387,8 +499,10 @@ export function readLife(w: Workspace): Promise<LifeMark> {
   return inTx(w.ws, "meta", "readonly", (tx) => lifeMarkOf(tx.objectStore("meta")));
 }
 /** Why sync was turned off here, kept in the lease for the sidebar's line: "deleted" for this device's "Delete my
- * synced data". */
-export type OffWhy = "deleted";
+ * synced data"; "encrypted" once what was synced as it is was cleared here (sync-owner.ts clearUnsealed), until sync is
+ * turned on again; "site": the site syncs nobody's files (a self-hosted one, since an update); "myfiles": these files are an
+ * account's My files now, whose own sync carries them. */
+export type OffWhy = "deleted" | "encrypted" | "site" | "myfiles";
 /** syncOff, and with `expect` only as a compare-and-set: if this browser's lifecycle is still the one the action saw,
  * in the same transaction; otherwise nothing is written (a late answer never turns off a newer lifecycle).  Returns
  * whether it applied (true too when sync was already off and that was expected). */
@@ -396,17 +510,27 @@ export async function syncOffIf(w: Workspace, expect?: LifeMark, why?: OffWhy): 
   const r = await inTx(w.ws, ["meta"], "readwrite", async (tx) => {
     const meta = tx.objectStore("meta");
     if (expect && !sameLife(await lifeMarkOf(meta), expect)) return { applied: false, ended: null };
-    const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
-    if (!cur || cur.off) return { applied: true, ended: null };
-    metaWrite(meta, "sync:current", { ns: cur.ns, gen: cur.gen + 1, off: true, ...(why ? { why } : {}) });
-    const fromEpoch = await epochOf(meta);
-    await newEpoch(meta);
-    return { applied: true, ended: { ns: cur.ns, fromEpoch } };
+    return { applied: true, ended: await syncOffIn(meta, why) };
   });
-  // (the waits of that epoch told it ended (task #14): by type, past their epoch filter)
-  if (r.ended) hubOf(w.ws).post({ t: "lifecycle", ns: r.ended.ns, fromEpoch: r.ended.fromEpoch, toEpoch: r.ended.fromEpoch + 1, kind: "off" });
-  afterReleases(w);
+  syncEnded(w, r.ended);
   return r.applied;
+}
+/** The lease turned off in the transaction `meta` is of: from its commit on, a client still under way is refused in each
+ *  transaction that would write (its outbox's fence, `underLease`). What ended, for syncEnded after the commit; null: nothing was on. */
+export async function syncOffIn(meta: IDBObjectStore, why?: OffWhy): Promise<Ended | null> {
+  const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
+  if (!cur || cur.off) return null;
+  metaWrite(meta, "sync:current", { ns: cur.ns, gen: cur.gen + 1, off: true, ...(why ? { why } : {}) });
+  const fromEpoch = await epochOf(meta);
+  await newEpoch(meta);
+  return { ns: cur.ns, fromEpoch };
+}
+export type Ended = { ns: string; fromEpoch: number };
+/** Once that is committed. */
+export function syncEnded(w: Workspace, ended: Ended | null) {
+  // (the waits of that epoch told it ended (task #14): by type, past their epoch filter)
+  if (ended) hubOf(w.ws).post({ t: "lifecycle", ns: ended.ns, fromEpoch: ended.fromEpoch, toEpoch: ended.fromEpoch + 1, kind: "off" });
+  afterReleases(w);
 }
 /** The lifecycle epoch moved on (off, sign-out, a namespace switch), in `meta`'s transaction, and the purge of
  * every pin of an older one recorded. */

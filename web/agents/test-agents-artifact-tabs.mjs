@@ -25,9 +25,9 @@ const shown = (P) => P.ev(`document.querySelector('#artifacts .tab.on')?.dataset
 const closedKept = (P) => P.ev(`(() => { const s = JSON.parse(localStorage.getItem('sagebrush-agents-preview-v1') ?? 'null'); return s ? s.threads.find((t) => t.id === s.current)?.closed ?? [] : null; })()`);
 try {
   const P = await B.tab();
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?ui=old&speed=20`);
   await P.ev(`(localStorage.clear(), true)`);
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?ui=old&speed=20`);
   // three turns of the scripted agent, three artifacts: a diff, code, notes
   for (const [prompt, id] of [["Please fix the failing tests in src/stats.py", "stats-diff"], ["Plot the first partial sums of a Fourier series", "plot-code"], ["Write notes on the eigenvalues of a 2x2 matrix", "doc-eig"]]) {
     await P.draft(prompt);
@@ -70,7 +70,7 @@ try {
 
   // ---- T6: across a reload the closed tabs stay closed; a card in the chat brings its tab back
   await sleep(500); // (the chat is kept 300 ms after a change)
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?ui=old&speed=20`);
   await P.until(`document.querySelectorAll('.artifact-card[data-artifact]').length >= 3`, 15000);
   await P.ev(`(document.querySelector('.artifact-card[data-artifact="plot-code"]').click(), true)`);
   await P.until(`document.querySelector('#artifacts .tab.on')?.dataset.tab === 'plot-code'`, 5000).catch(() => {});

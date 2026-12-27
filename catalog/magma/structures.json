@@ -49,7 +49,30 @@
     ]
   },
   {
+    "name": "AbelianGroup",
+    "kind": "function",
+    "signature": "(<SeqEnum> orders) -> GrpAb",
+    "summary": "The direct sum of cyclic groups with the given orders. A.i is the generator of summand i.",
+    "examples": [
+      {
+        "code": "A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;",
+        "expected": "12\n"
+      }
+    ],
+    "differs": [
+      "Only finite cyclic orders greater than one are supported. The generators of computed subgroups and quotients use Sagebrush's Smith form."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
     "name": "Sym",
+    "aliases": [
+      "SymmetricGroup"
+    ],
     "kind": "function",
     "signature": "(<RngIntElt> n) -> GrpPerm",
     "summary": "The symmetric group on 1 .. n; G!(1, 2, 3) or G![2, 3, 1] makes a permutation p, and i^p is the image of i.",
@@ -304,6 +327,144 @@
     ],
     "differs": [
       "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators), and so is the order of the points within its orbits."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "SylowSubgroup",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <RngIntElt> p) -> GrpPerm",
+    "summary": "A subgroup of order the largest power of the prime p dividing the group order.",
+    "examples": [
+      {
+        "code": "G := SymmetricGroup(4); S := SylowSubgroup(G, 2); #S;",
+        "expected": "8\n"
+      }
+    ],
+    "differs": [
+      "Enumeration requires the group's multiplication table to fit in the collection allowance. Generators are Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Normalizer",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> GrpPerm",
+    "summary": "The elements of G that conjugate its subgroup H to itself.",
+    "examples": [
+      {
+        "code": "G := SymmetricGroup(4); N := Normalizer(G, sub<G | G!(1,2,3)>); #N;",
+        "expected": "6\n"
+      }
+    ],
+    "differs": [
+      "Enumeration requires the group's multiplication table to fit in the collection allowance. Generators are Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Center",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The subgroup of elements commuting with every element of G.",
+    "examples": [
+      {
+        "code": "G := SymmetricGroup(4); Order(Center(G));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Enumeration requires the group's multiplication table to fit in the collection allowance. Generators are Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "DirectProduct",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> GrpPerm",
+    "summary": "The direct product of two permutation groups acting on disjoint sets of points.",
+    "examples": [
+      {
+        "code": "D := DirectProduct(CyclicGroup(2), CyclicGroup(3)); #D;",
+        "expected": "6\n"
+      }
+    ],
+    "differs": [
+      "Only the group is supported, without the maps. Generators are Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "NormalSubgroups",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> SeqEnum",
+    "summary": "The normal subgroups of G, for counting with #.",
+    "examples": [
+      {
+        "code": "G := SymmetricGroup(4); #NormalSubgroups(G);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Only the sequence count is supported. The multiplication table and subgroup search must fit in the collection allowance."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Subgroups",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> SeqEnum",
+    "summary": "The subgroups of G up to conjugacy, for counting with #.",
+    "examples": [
+      {
+        "code": "#Subgroups(Sym(3));",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Only the sequence count is supported. The multiplication table and subgroup search must fit in the collection allowance."
     ],
     "status": "partial",
     "see_also": [

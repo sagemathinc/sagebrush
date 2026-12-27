@@ -4,7 +4,7 @@
 // first matching machine key; anything else shows the approval card or a warning. Without E2E it just starts.
 // The keys (PageKeys) and the GPU routes (same-origin /api/gpu/*) are injected, so the logic is tested with fakes.
 
-import type { PageKeys, PendingEnrollment, RefusedWhy, StartIntent, TokenUsedWarning } from "./e2e/page-keys-interface.ts";
+import type { PageKeys, PendingEnrollment, RefusedWhy, RemovalLeft, StartIntent, TokenUsedWarning } from "./e2e/page-keys-interface.ts";
 
 /** The consent shown under the Start button whenever E2E is on: r12.1 §1's Start dialog text, verbatim (r3's card words). */
 export const CONSENT =
@@ -33,6 +33,13 @@ export const UNSAFE_KEY = "This machine's key didn't arrive safely. It was not a
 export const SECOND_KEY =
   "Another machine tried to use this machine's setup. It was not added. Stop this machine and start a new one.";
 
+/** What a Remove that waits, or isn't finished, says. */
+export const REMOVE_LEFT: Record<RemovalLeft, string> = {
+  sign_in: "First confirm that it's you: sign in again in a new tab, then go on here.",
+  unseen: "Removing it isn't finished: this browser never opened My files. Open Sagebrush in one that did, and it finishes by itself.",
+  failed: "Removing it isn't finished yet: until it is, a new browser can't open My files. Try again.",
+};
+
 export interface GpuStartApi {
   /** POST /api/gpu/projects/:p/machines; throws GpuRefused with the words to show when the start is refused */
   start(body: { gpuType: string; intent: string | null }): Promise<{ machineId: string; reservation: string }>;
@@ -54,9 +61,10 @@ export type GpuStartState =
   | { readonly phase: "connecting"; readonly machineId: string; readonly reservation: string }
   /** the approval card: manual by choice (why null) or because the auto path refused */
   | { readonly phase: "approve"; readonly machineId: string; readonly reservation: string; readonly pending: PendingEnrollment; readonly why: string | null }
-  /** started; `added` is the machine's device in the chain (null without E2E or after removal) */
-  | { readonly phase: "ready"; readonly machineId: string; readonly reservation: string; readonly added: Added | null }
-  | { readonly phase: "warning"; readonly machineId: string | null; readonly text: string };
+  /** started; `added` is the machine's device in the chain (null without E2E or after removal). `left`: Remove waits for
+   *  something, or isn't finished (REMOVE_LEFT has its words) */
+  | { readonly phase: "ready"; readonly machineId: string; readonly reservation: string; readonly added: Added | null; readonly left?: RemovalLeft }
+  | { readonly phase: "warning"; readonly machineId: string | null; readonly text: string; readonly left?: RemovalLeft };
 
 export class GpuStart {
   state: GpuStartState = { phase: "idle" };
@@ -196,12 +204,29 @@ export class GpuStart {
     return d != null && d.addedAtStart && d.reservation === this.#reservation;
   }
 
-  /** The notice's Remove: the device leaves the chain with a new epoch. */
+  /** The notice's Remove: the device leaves the chain with a new epoch. Without a recently confirmed sign-in nothing is
+   *  removed, and the notice says what to do. */
   async remove(): Promise<void> {
     const s = this.state;
     if (s.phase !== "ready" || s.added == null) throw new Error("nothing to remove");
-    await this.#keys!.removeDevice(s.added.device, { rotate: true, reason: "person" });
-    this.#set({ ...s, added: null });
+    const { left: _, ...rest } = s;
+    try {
+      const left = await this.#keys!.removeDevice(s.added.device, { rotate: true, reason: "person" });
+      this.#set({ ...rest, added: null, ...(left ? { left } : {}) });
+    } catch (e) {
+      if ((e as { code?: string })?.code !== "sign_in") throw e;
+      this.#set({ ...rest, left: "sign_in" });
+    }
+  }
+
+  /** What a removal left to do, tried again: after Remove, or the warning's. */
+  async finish(): Promise<void> {
+    const s = this.state;
+    if (s.phase === "warning" && this.#reservation != null) return void (await this.#keys!.tokenUsed(this.#reservation));
+    if (s.phase !== "ready" || !s.left) throw new Error("nothing to finish");
+    if (s.added != null) return this.remove();
+    const left = await this.#keys!.finishRemoval(), { left: _, ...rest } = s;
+    this.#set({ ...rest, ...(left ? { left } : {}) });
   }
 
   #tokenUsed(w: TokenUsedWarning): void {
@@ -209,7 +234,7 @@ export class GpuStart {
     if (this.#reservation == null || w.reservation !== this.#reservation) return;
     this.#intent?.cancel();
     this.#intent = null;
-    this.#set({ phase: "warning", machineId: this.#machineId, text: w.text });
+    this.#set({ phase: "warning", machineId: this.#machineId, text: w.text, ...(w.left ? { left: w.left } : {}) });
   }
 
   /** The page or panel goes away: stop listening, and spend an intent that never got its key. */

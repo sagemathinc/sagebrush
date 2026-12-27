@@ -39,26 +39,32 @@ test("three-argument pow dispatches as CPython 3.14's", () => {
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
 
-// (the correctness review CORR-3C7-5: a memoryview's or array's bytes are a copy without an
-// export held, so one taken before an argument converted by Python code,
-// which could write into, resize or release its exporter, is refused,
-// never an answer from the copy; bytes and bytearray stay live, and with
-// no such later argument a memoryview or array is used as before)
-test("a memoryview or array argument before one converted by Python code is refused", () => {
+// (the correctness review CORR-3C7-5: a NumPy array's bytes are a copy without an export held, so one taken before an
+// argument converted by Python code, which could write into it, is refused, never an answer from the copy; a bytearray,
+// memoryview or array stays live, held until the result is made, and with no such later argument a NumPy array is used
+// as before)
+test("a NumPy array argument before one converted by Python code is refused; a memoryview or array is held", () => {
   const src = `
 from array import array
+import numpy as np
 class N:
     def __index__(self): return 1
 for recv in (b'abc', bytearray(b'abc')):
-    for old in (memoryview(bytearray(b'a')), array('B', [97])):
-        for f in (lambda: recv.replace(old, b'x', N()), lambda: recv.replace(b'a', memoryview(b'x'), N())):
+    for a in (memoryview(bytearray(b'b')), array('B', [98])):
+        class W:
+            def __index__(self):
+                a[0] = 97
+                return 1
+        print(recv.replace(a, b'x', W()))
+    for old in (np.array([97], np.uint8),):
+        for f in (lambda: recv.replace(old, b'x', N()), lambda: recv.replace(b'a', np.array([120], np.uint8), N())):
             try:
                 print(f())
             except NotImplementedError as e:
-                print(type(e).__name__, 'memoryview or array' in str(e))
+                print(type(e).__name__, 'NumPy array' in str(e))
     print(recv.replace(memoryview(b'a'), array('B', [120]), 1), recv.replace(b'a', b'x', N()))
 `;
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trimEnd().split("\n");
   const no = "NotImplementedError True";
-  assert.deepEqual(out, [no, no, no, no, "b'xbc' b'xbc'", no, no, no, no, "bytearray(b'xbc') bytearray(b'xbc')"]);
+  assert.deepEqual(out, ["b'xbc'", "b'xbc'", no, no, "b'xbc' b'xbc'", "bytearray(b'xbc')", "bytearray(b'xbc')", no, no, "bytearray(b'xbc') bytearray(b'xbc')"]);
 });
