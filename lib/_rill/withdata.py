@@ -35,7 +35,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 
 from . import mem
 from .eval import LazyArg, NotSupported, RError, _LoopJump
-from .values import NULL, Lang, RList, RVector, sym
+from .values import NULL, Lang, RList, RVector, Sym, sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -172,12 +172,14 @@ def with_(sess, call, args):
             err.frames = FRAMES
             raise err
         except RError as err:
+            if err.bare:
+                raise
             frames = list(FRAMES) + _closure_frames(getattr(err, "pending", None) or ())
             if err.call is None:
                 if not err.message.startswith("object '"):
                     raise NotSupported("this error inside with()")
                 err.call = EVAL_CALL
-            elif err.frames is None:
+            elif err.frames is None and not isinstance(err.call, Sym):
                 # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
                 # primitive none, and a function that isn't found none)
                 name = getattr(err.call.fn, "name", None)
