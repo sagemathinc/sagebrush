@@ -212,3 +212,20 @@ near(simpson([True] * 4, dx=np.int8(100)), 300.0)
 near(simpson(np.int16([0, 1, 2, 3]), dx=np.int16(100)), 450.0)
 `);
 });
+
+test("Jensen-Shannon distances of rows with a tiny sum, and a boolean distance matrix with a tolerance", () => {
+  run(`
+import numpy as np
+from scipy.spatial import distance as D
+from scipy.special import rel_entr
+assert D.pdist([[1e-320], [1]], "jensenshannon").tolist() == [0.0]
+x = np.array([[3e-318, 1e-318], [1., 1.]])
+p, q = x[0] / x[0].sum(), x[1] / x[1].sum()
+m = (p + q) / 2
+want = np.sqrt((rel_entr(p, m).sum() + rel_entr(q, m).sum()) / 2)
+assert abs(D.pdist(x, "jensenshannon")[0] - want) < 1e-14, (D.pdist(x, "jensenshannon"), want)
+assert D.is_valid_dm(np.array([[False, True], [True, False]]), tol=.5) is True
+assert D.is_valid_dm(np.array([[False, True], [False, False]]), tol=.5) is False
+assert D.is_valid_dm(np.array([[False, False], [True, False]]), tol=.5) is False
+`);
+});

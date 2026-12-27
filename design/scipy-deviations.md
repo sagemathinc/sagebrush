@@ -108,3 +108,16 @@ Proof. The residual is $x - 2$, so its only zero is $x = 2$, its derivative is $
 Pinned by `test/scipy-optimize.test.ts` ("a residual function that reuses its buffer converges").
 
 Ruling: under the general rule of December 21, 2026: the reference reports success at a point that isn't a solution.
+
+## Two edge cases of `scipy.spatial.distance`
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `pdist([[1e-320], [1]], 'jensenshannon')` | `[nan]` | `[0.]` |
+| `is_valid_dm(np.array([[False]]), tol=1)` | `False` | `True` |
+
+Proof. Both rows normalize to the distribution $(1)$, and the distance of equal distributions is $0$. `jensenshannon([1e-320], [1])` is `0.0` in SciPy too; its pairwise kernel multiplies by the reciprocal of the sum, which overflows. The matrix $(0)$ is symmetric with a zero diagonal, and SciPy's `is_valid_dm` says so with `tol=0`. With a tolerance it subtracts booleans, which NumPy refuses, and it reports the refusal as an invalid matrix.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.

@@ -155,9 +155,10 @@ def correlation(u, v, w=None, centered=True):
     whole = whole and len(u) == len(v) > 0 and len(u) * max(abs(u).max(), abs(v).max())**2 < 2**53
     inner = np.dot if whole else _inner
     den = math.sqrt(inner(u, uw) * inner(v, vw))
+    uv = inner(u, vw)  # (vectors of different lengths are an error, whatever their norms)
     if not den:
         return dtype(np.nan)
-    dist = 1.0 - inner(u, vw) / den
+    dist = 1.0 - uv / den
     # min and max would turn NaN into 0, the distance of equal vectors.
     return dtype(dist if math.isnan(dist) else min(2., max(0., dist)))
 
@@ -395,10 +396,15 @@ def _js(x, y):
     if not sx or not sy or any(t < 0 for t in x) or any(t < 0 for t in y):
         return math.inf
     total = 0.
-    sx, sy = 1 / sx, 1 / sy
+    fx, fy = 1 / sx, 1 / sy
+    if fx == math.inf or fy == math.inf:
+        # A sum below 2**-1024 has no reciprocal (SciPy gives NaN).
+        x, y, fx, fy = [a / sx for a in x], [b / sy for b in y], 1., 1.
     for a, b in zip(x, y):
-        a, b = a * sx, b * sy
+        a, b = a * fx, b * fy
         m = (a + b) / 2
+        if not m:
+            continue  # (nothing, or the smallest double, which has no half)
         if a:
             total += a * math.log(a / m)
         if b:
@@ -441,6 +447,25 @@ def _binary(name, x, y, weights, weighted):
         unequal = a != b if name in ("hamming", "dice") else bool(a) != bool(b)
         if unequal:
             diff += w
+    return _binary_ratio(name, diff, tt, tf, ft, ff, union, n)
+
+
+def _binary_nonfinite(name, x, y, weights):
+    # SciPy adds weight * condition for every coordinate, so a NaN or
+    # infinite weight makes each sum NaN where its condition is false.
+    pairs = [(a, b, bool(a), bool(b), w) for a, b, w in zip(x, y, weights)]
+
+    def total(condition):
+        return _serial_sum(w * condition(a, b, p, q) for a, b, p, q, w in pairs)
+    return _binary_ratio(
+        name,
+        total(lambda a, b, p, q: a != b if name in ("hamming", "dice") else p != q),
+        total(lambda a, b, p, q: p and q), total(lambda a, b, p, q: p and not q),
+        total(lambda a, b, p, q: q and not p), total(lambda a, b, p, q: not (p or q)),
+        total(lambda a, b, p, q: p or q), _serial_sum(weights))
+
+
+def _binary_ratio(name, diff, tt, tf, ft, ff, union, n):
     if name == "hamming":
         return _divide(diff, n)
     if name == "jaccard":
@@ -490,8 +515,9 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
             return num / den if den else (math.inf if num else math.nan)
         return bray
     if name == "canberra":
-        return lambda x, y: _serial_sum(t * abs(a-b) / (abs(a) + abs(b))
-                                         for a, b, t in zip(x, y, weights) if a or b)
+        # (0/0 counts as 0, but its weight is still a factor)
+        return lambda x, y: _serial_sum(t * abs(a-b) / (abs(a) + abs(b) or 1.)
+                                         for a, b, t in zip(x, y, weights))
     if name == "seuclidean":
         variances = V.tolist()
         return lambda x, y: _root(_two_lanes(_divide((a-b) * (a-b), v)
@@ -511,6 +537,8 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
             cosine = _dot(x, y) / den if den else math.nan
             return 1 - (math.copysign(1., cosine) if abs(cosine) > 1 else cosine)
         return angular
+    if not math.isfinite(sum(weights)):
+        return lambda x, y: _binary_nonfinite(name, x, y, weights)
     return lambda x, y: _binary(name, x, y, weights, w is not None)
 
 
@@ -530,6 +558,8 @@ def _inverse_covariance(data):
     from scipy.linalg import lu_factor
     centered = (data - data.mean(axis=0)).T
     cov = np.array([[_inner(x, y) for y in centered] for x in centered])
+    if not np.isfinite(cov).all():
+        return np.full(cov.shape, np.nan)
     lu, pivots = lu_factor(cov * (1 / (len(data) - 1)))
     # Solve against the identity. Multiplying each row by the reciprocal
     # pivot, as in the reference triangular solve, matters to the last bit.
@@ -553,13 +583,13 @@ def _inverse_covariance(data):
 def _options(name, a, b, kw, named):
     n = a.shape[1]
     if kw.get("w") is not None:
-        if named and name not in ("cosine", "correlation") and np.ndim(kw["w"]) != 1:
+        native = named and name not in ("cosine", "correlation")
+        if native and np.ndim(kw["w"]) != 1:
             raise ValueError("Weights must be a vector (ndim = 1)")
-        w = _weights(kw["w"])
-        if len(w) != n:
-            suffix = "." if named and name not in ("cosine", "correlation") else ""
-            raise ValueError(f"Weights must have same size as input vector. {len(w)} vs. {n}{suffix}")
-        kw["w"] = w
+        w = kw["w"] = _weights(kw["w"])
+        # The Python functions broadcast their weights, except Hamming's and Minkowski's.
+        if len(w) != n and (native or name in ("hamming", "minkowski")):
+            raise ValueError(f"Weights must have same size as input vector. {len(w)} vs. {n}{'.' if native else ''}")
     if name == "seuclidean":
         v = kw.get("V")
         if v is None:
@@ -667,6 +697,9 @@ def _pairwise(a, b, metric, out, kw):
     else:
         def evaluate(x, y):
             return metric(x, y, **kw)
+        if name == "hamming" and not n and metric is hamming and "w" not in kw:
+            # SciPy gives the function weights of one, whose empty sum is 0, not the NaN of an empty mean.
+            kw["w"] = np.ones(0)
 
     if b is None:
         k = 0
@@ -758,7 +791,7 @@ def is_valid_dm(D, tol=0.0, throw=False, name="D", warning=False):
             if not (np.diag(d) == 0).all():
                 raise ValueError(label + " diagonal must be zero.")
         else:
-            if not (d - d.T <= tol).all():
+            if not ((d.astype(int) if d.dtype.kind == "b" else d) - d.T <= tol).all():
                 raise ValueError(label + f" must be symmetric within tolerance {tol:5.5f}.")
             if not (np.diag(d) <= tol).all():
                 raise ValueError(label + f" diagonal must be close to zero within tolerance {tol:5.5f}.")
