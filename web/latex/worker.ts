@@ -52,7 +52,7 @@ import {
   installSageShow,
   installAlgorithms,
 } from "./engine/render.mjs";
-import { previewResult, type Sent } from "./preview-result";
+import { packed, previewResult, type Sent } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
 import { needsNames, unclassified } from "./engine/packages.mjs";
