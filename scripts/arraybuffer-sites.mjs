@@ -371,7 +371,7 @@ export const GENERATED = {
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
 
       "scripts/build-cli.mjs":
-        "cb2d9d24b2db2187ea9fc0dcc409e5113db92a72ec0242677365e86822463917",
+        "ef8dc43eb54f6498666308f41f0db996387e2f0ffe0710a78e5fa7c6872529d6",
 
       "scripts/build-id.mjs":
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
@@ -386,7 +386,7 @@ export const GENERATED = {
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "efa8bbf6738ae2913fc76dc9ce42897651779f88a75fa1413e0fa97d6c6d9850",
+        "aa61450ee33185ecefeaa887eb91b211da681be0c53ef641eb6193eb044d3520",
 
       "scripts/packages.mjs":
         "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",

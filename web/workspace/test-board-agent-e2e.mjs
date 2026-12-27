@@ -222,6 +222,8 @@ try {
   };
   const c2 = await drive({ op: "code" });
   asFile = true;
+  // (past the service worker, which fetches this page itself: what it asks for isn't seen here)
+  await send("Network.setBypassServiceWorker", { bypass: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: origin + "/board/*", resourceType: "Document", requestStage: "Response" }] });
   await ev("window.__old = 1").catch(() => {});
   await send("Page.navigate", { url: origin + `/board/?pair=${c2.code}&port=${c2.port}` });
@@ -230,6 +232,7 @@ try {
   await quiet("a board saved as a file: no Connect an agent… in ⋯, and its ?pair= link mounts nothing (no dialog, no bar)");
   await send("Fetch.disable");
   asFile = false;
+  await send("Network.setBypassServiceWorker", { bypass: false });
   const tauri = await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__TAURI__ = window.__TAURI__ || {};" });
   await ev("window.__old = 1").catch(() => {});
   await send("Page.navigate", { url: origin + `/board/?doc=${encodeURIComponent(doc)}&pair=${c2.code}&port=${c2.port}` });

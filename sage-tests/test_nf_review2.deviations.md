@@ -1,6 +1,6 @@
 # test_nf_review2 and test_nf_towers: recorded deviations from Sage 10.10
 
-Every line of both .out files is Sage 10.10's output. These inputs differ:
+Every line of both .out files is Sage 10.10's output, but for line 78 of test_nf_review2.out (the last section). These inputs differ:
 
 | Input | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
@@ -13,3 +13,8 @@ Every line of both .out files is Sage 10.10's output. These inputs differ:
 **Scaling by an order element.** The entries are equal; Sagebrush has no polynomial ring over an order, so the vector is over the ring with the fraction field as its base.
 
 **A vector of rational functions times an element of K.** $\mathbf{Q}(x)$ lies in $K(x)$, so the product is over $K(x)$. Sage has `a/x` and `vector([a, 1])/x` there, but refuses a vector over $\mathbf{Q}(x)$ times `a`. The six rows of test_nf_review2 that showed the `TypeError` were removed.
+
+**The order without an embedding.** Line 78 of `test_nf_review2.out` (`order`) is Sagebrush's. For the generator `r` of the maximal order
+of `NumberField(x^3-2)`, Sage 10.10 prints `(False, True, False, True, False, True)`: `1 > r` and `r > 1` are both True. Sagebrush
+has `(False, True, True, False, False, True)`: `r < 1`, from both sides, by the total order described in
+`test_nf_edges.deviations.md`.
