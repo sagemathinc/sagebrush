@@ -80,14 +80,17 @@ def _closure_frames(calls):
 
 
 def _pending(sess, base):
-    """The calls whose arguments are being evaluated, from the evaluations begun at stack depth base on."""
-    return [k[1] for konts in sess.stacks[base:] for k in konts if k[0] == "args"]
+    """The calls whose arguments are being evaluated, from the evaluations begun at stack depth base on, each with its
+    frame if it is a part's (adapt._Turn) that has one."""
+    return [(k[1], getattr(k[-1], "under", None)) for konts in sess.stacks[base:] for k in konts if k[0] == "args"]
 
 
 def warning_call(sess):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
     argument is being evaluated, else eval's."""
-    for c in reversed(_pending(sess, sess.scopes[-1][1])):
+    for c, frame in reversed(_pending(sess, sess.scopes[-1][1])):
+        if frame is not None:
+            return Lang(c.fn, c.args)
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue

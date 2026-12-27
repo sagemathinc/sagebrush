@@ -180,7 +180,7 @@ test("a function's own missing argument is an empty subscript of `[`, and an err
     ["f <- function(m, i) g(m, i); g <- function(m, ...) m[...]; f(1:3)", missing("i", "f(1:3)", "Calls: f -> g\n")],
     ["f <- function(x, i) sapply(list(x), \"[\", i); f(1:3)", missing("i", "f(1:3)", "Calls: f -> sapply -> lapply\n")],
     ["f <- function(x, i) paste(x, i); f(1)", missing("i", "f(1)")],
-    ["f <- function(x, i) mean(i); f(1)", missing("i", "f(1)")],
+    ["f <- function(x, i) mean(i); f(1)", missing("i", "f(1)", "Calls: f -> mean\n")],
     ["f <- function(x, i) seq(x, i); f(1)", missing("i", "f(1)")],
     // (R says "missing subscript" for `[[`, and assigns to all of x; Rill did and does stop here)
     ["f <- function(x, i) x[[i]]; f(1:3)", missing("i", "f(1:3)")],

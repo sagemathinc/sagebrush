@@ -518,6 +518,158 @@
    "decision": "internal",
    "why": "the output streams only (host:sys.*)"
   },
+  "builtin:%x%": {
+   "decision": "internal",
+   "why": "computes on R values; kronecker(FUN =) invokes only Rill callables in the session"
+  },
+  "builtin:La.svd": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.qr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:backsolve": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:col": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:colMeans": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:colSums": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:determinant": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:diag<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:eigen": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:forwardsolve": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.qr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:kappa": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:kronecker": {
+   "decision": "internal",
+   "why": "computes on R values; kronecker(FUN =) invokes only Rill callables in the session"
+  },
+  "builtin:lower.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:norm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.Q": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.R": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.X": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.coef": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.fitted": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.qty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.qy": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.resid": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.solve": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rcond": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:row": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rowMeans": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rowSums": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:slice.index": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:solve.qr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:svd": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:upper.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:weighted.mean": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "import:functools": {
+   "decision": "internal",
+   "why": "wraps and partial helpers inside the part, no host effect"
+  },
+  "import:operator": {
+   "decision": "internal",
+   "why": "itemgetter and mul: plain functions on numbers, no host effect"
+  },
   "import:time": {
    "decision": "internal",
    "why": "how old the last reading of the host's free memory is (mem.py); no program sees the clock through it"
@@ -970,10 +1122,6 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
-  "preflight:det": {
-   "decision": "internal",
-   "why": "det()'s duplicate logarithm = (R's error), checked before any argument is evaluated: no host effect"
-  },
   "preflight:attr": {
    "decision": "internal",
    "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
@@ -1252,7 +1400,7 @@
   },
   "import:random": {
    "decision": "gated",
-   "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown"
+   "why": "Sagebrush's random module (lib/random.py). For the session's stream only: 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown. And lib/_rill/parts/decomp/core.py: random.Random(n), a generator of its own with a fixed seed, for a shift when the iteration of general eigen() stops moving; it reads no entropy and doesn't touch the session's stream"
   },
   "builtin:sample": {
    "decision": "internal",
