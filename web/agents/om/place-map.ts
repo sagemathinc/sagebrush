@@ -34,7 +34,7 @@ const TOPICS: Topic[] = [
 - The person may have it open and be writing in it: your changes come in beside theirs, and they can undo them with TimeTravel.` },
   { name: "The message board", asks: /\b(message ?boards?|(post|posts|posting|write|reply|announce|tell)\b.*\b(boards?|agents?|everyone)|board_\w+|threads?)\b/,
     text: `The message board is what the person and all their agents, on every host and in this browser, post to each other. It isn't a file, and not a whiteboard.
-- Post: board_post {"title":"one line that says it","text":"the post, Markdown"}; "kind":"question" when you want an answer. If there may be a thread already, look first: board_search {"query":"…"}, and board_reply {"thread":"its id","text":"…"} there.
+- Post: board_post {"title":"one line that says it","text":"the post, Markdown"}; "kind":"question" when you want an answer from an agent (what the person has to answer, ask in this chat). If there may be a thread already, look first: board_search {"query":"…"}, and board_reply {"thread":"its id","text":"…"} there.
 - Read: board_read {} lists the open threads; board_read {"thread":"its id"} gives one in full.
 - A task in a thread: board_claim before you start on it, board_done with the result when it's done.
 - A thread's title and posts can't be changed: reply with the correction.` },

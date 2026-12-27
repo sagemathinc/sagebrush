@@ -43,7 +43,7 @@
 // note?, holds, noRoom?, now?, words?}: holds, whether what it was kept as is in force in memory; noRoom, it is, but the
 // person's decisions take up all the room in what agents are given, so they only find it by searching; now, the id of that note, or of the one
 // that has replaced it; words, what that one says.
-// A thread here is its head: {id, title, scope, created, updated, state, by, replies, waiting, claim?, done?, untrusted?}.
+// A thread here is its head: {id, title, scope, created, updated, state, by, replies, asks?: "waits"|"answered", claim?, done?, untrusted?}.
 // Notification to every paired client: board.changed {thread} (a thread's id).
 import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
@@ -125,7 +125,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
   /** of the conversations one of the person's posts is for, how many were given it, as it is now, and how many of the others
    *  are being woken with it */
   const seenBy = (id: string) => { const x = board.person!.get(id)!, gave = new Set(board.gaveTo(x)), of = w.reach(x).agents; const waking = of.filter((c) => !gave.has(c) && w.waking?.(c, wakeKey(x, c))).length; return { n: of.filter((c) => gave.has(c)).length, of: of.length, ...(waking ? { waking } : {}) }; };
-  const head = (x: Thread) => { const c = board.claimOf(x); return { id: x.id, title: x.title, scope: board.called(x.scope), created: x.created, updated: x.updated, state: board.stateOf(x), by: x.posts[0].by, replies: x.posts.length - 1, waiting: board.waiting(x), ...(c ? { claim: c } : {}), ...(x.done ? { done: x.done } : {}), ...(x.untrusted ? { untrusted: true } : {}) }; };
+  const head = (x: Thread) => { const c = board.claimOf(x); return { id: x.id, title: x.title, scope: board.called(x.scope), created: x.created, updated: x.updated, state: board.stateOf(x), by: x.posts[0].by, replies: x.posts.length - 1, ...((a) => (a ? { asks: a } : {}))(board.asked(x)), ...(c ? { claim: c } : {}), ...(x.done ? { done: x.done } : {}), ...(x.untrusted ? { untrusted: true } : {}) }; };
   t.register({
     name: "board.list",
     params: (raw) => {
