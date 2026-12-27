@@ -4,6 +4,7 @@ export const samples = {
   table: "| Name | Price | Label |\n|:--|--:|:--:|\n| a | " + "Q".repeat(130) + " | word |\n| other | $x^2$ | a longer label with several words |",
   tasks: "- [ ] first $x$\n\n  - [x] inner $a$\n  - [ ] inner two\n\n- [x] second",
   code: "1. some words\n\n   ```python\n   x = 123\n   print(x)\n   ```\n\n2. ending\n\n- before\n  ```js\n  let foo = 2;\n  ```\n- after",
+  footnote: "A footnote[^one] and more.\n\n[^one]: here it is with $x^2$.",
 };
 
 // Run in the page. Measure words, including those in code and those read right to left, and the boxes and formulas.

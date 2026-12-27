@@ -21,7 +21,8 @@ const FENCE = /^(`{3,}(?=[^`]*$)|~{3,})[ \t]*([^ \t].*)?$/;
 const HEAD = /^(#{1,6})[ \t]+/; // (a "#" alone is still being typed)
 const HR = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const HTML = /^<(?:!--|\/?(?:address|article|aside|blockquote|center|details|dialog|div|dl|dt|dd|fieldset|figure|figcaption|footer|form|h[1-6]|header|hr|iframe|li|link|main|menu|nav|ol|p|pre|script|section|style|summary|table|tbody|td|tfoot|th|thead|title|tr|ul|video)(?=[\s>/]|$))/i;
-const DEF = /^\[((?:[^\]\\]|\\.)+)\]:[ \t]*(\S+)(?:[ \t]+.*)?$/;
+// (words after a reference destination have to be a title: a footnote with a sentence is ordinary text)
+const DEF = /^\[((?:[^\]\\]|\\.)+)\]:[ \t]*(\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/;
 const DELIM = /^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 // (columns of leading white space, tabs to the next multiple of four)
