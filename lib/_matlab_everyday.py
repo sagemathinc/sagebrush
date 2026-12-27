@@ -1,6 +1,6 @@
 """MATLAB's atan2d, cart2sph, sph2cart, ipermute, shiftdim, strjust, strvcat, rms, rmse, iqr, polyarea, inpolygon,
-topkrows, uniquetol, ismembertol, findgroups, splitapply, pagemtimes, pagetranspose, pagectranspose, swapbytes, rgb2hsv
-and hsv2rgb, for lib/_matlab.py.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module
+topkrows, uniquetol, ismembertol, findgroups, splitapply, pagemtimes, pagetranspose, pagectranspose, swapbytes, rgb2hsv,
+hsv2rgb, getfield, setfield, orderfields and num2cell, for lib/_matlab.py.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module
 the first time one of them is called (so it is in the lazy matlab-more chunk, web/lib-chunks.mts); importing it
 registers the real built-ins over the stubs.
 """
@@ -11,7 +11,7 @@ import numpy as np
 
 import _matlab as _m
 from _matlab import (_bs, _bi, _err, _box, _arr, _farr, _scalar, _istext, _text, _dims, _numel, _isnumlike,
-    _isinstance_num, class_, Cell, Char, Str, StrArr, Sparse)
+    _isinstance_num, class_, Cell, Char, Str, StrArr, Sparse, Struct)
 
 
 def _call(name, *args, nargout=1):
@@ -856,6 +856,92 @@ def hsv2rgb_(c):
             x = np.where(i == k, row[k], x)
         out.append(x)
     return back(np.stack(out, axis=1))
+
+
+@_bs("getfield")
+def getfield_n(s, *path):
+    cur = s
+    for p in path:
+        if type(p) is Cell:
+            # (a map's key, which ':' can be)
+            cur = _m.paren(cur, list(p.a)) if type(cur) is _m.MapObj else _m.index(cur, list(p.a))
+        else:
+            cur = _m.field(cur, _text(p))
+    return _m.cp(cur)
+
+
+@_bs("setfield")
+def setfield_n(s, *args):
+    *path, v = args
+    steps = [("p", list(p.a)) if type(p) is Cell else ("f", _text(p)) for p in path]
+    return _m.assign(_m.cp(s), steps, _m.cp(v))
+
+
+@_bi("orderfields")
+def orderfields_n(nargout, s, order=None):
+    r = _orderfields(s, order)
+    if nargout < 2:
+        return r
+    # ([S, P] = orderfields(...): P, a column, gives each new field's position in S, orderfields's page)
+    P = [float(s.fields.index(f) + 1) for f in r.fields]
+    return [r, _box(np.array(P).reshape((1, len(P))))]
+
+
+def _orderfields(s, order):
+    r = _m.cp(s)
+    if order is None:
+        r.fields = sorted(r.fields)
+        return r
+    # (another structure's field order, every name once, or a permutation of the
+    # positions: anything else would drop or repeat fields, so it is refused)
+    if type(order) is Struct:
+        new = list(order.fields)
+        if sorted(new) != sorted(s.fields):
+            raise _err("orderfields: S1 and S2 do not have the same fields.")
+    elif type(order) in (Cell, StrArr):
+        new = [_text(e) for e in order.a] if type(order) is Cell else [str(e) for e in order.a]
+        if sorted(new) != sorted(s.fields):
+            raise _err("orderfields: the cell array must list each _m.field of S1 exactly once.")
+    else:
+        v = _farr(order).reshape(-1)
+        n = len(s.fields)
+        if len(v) != n or not all(k == _math.floor(k) and 1 <= k <= n for k in v) or len(set(int(k) for k in v)) != n:
+            raise _err("orderfields: the permutation vector must be a permutation of 1:%d." % n)
+        new = [s.fields[int(k) - 1] for k in v]
+    r.fields = new
+    return r
+
+
+@_bs("num2cell")
+def num2cell_n(x, dims=None):
+    if dims is None:
+        return _m.num2cell_(x)
+    # the dimensions listed go into each cell
+    order = [_m._int_arg(float(k), "dimension") for k in _farr(dims).reshape(-1)]
+    ds = sorted(order)
+    if not ds or ds[0] < 1 or len(set(ds)) != len(ds):
+        raise _err("num2cell: the dimensions must be different positive integers.")
+    if order != ds and ds[-1] != len(ds):
+        raise _err("num2cell: Sagebrush reorders the dimensions of each cell only when they are the first ones, as in num2cell(A, [2 1]).")
+    d = list(_dims(x))
+    nd = max(len(d), max(ds))
+    d = d + [1] * (nd - len(d))
+    outer = [1 if (k + 1) in ds else d[k] for k in range(nd)]
+    cells = []
+    for lin in range(_m._prod(outer)):
+        sub = []
+        rem = lin
+        for k in range(nd):
+            sub.append(rem % outer[k])
+            rem //= outer[k]
+        args = [_m.COLON if (k + 1) in ds else float(sub[k] + 1) for k in range(nd)]
+        cells.append(_m.index(x, args))
+    if order != ds:
+        # (each cell's array has its dimensions in the order listed)
+        perm = _box(np.array([order], dtype=np.float64).reshape((len(order), 1)))
+        cells = [_m._B["permute"].call(1, [e, perm]) for e in cells]
+    return Cell(cells, outer)
+
 
 
 _m._lazy_loaded(__name__)

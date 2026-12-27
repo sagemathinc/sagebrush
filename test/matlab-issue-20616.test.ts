@@ -152,7 +152,7 @@ test("integer classes from double and single: exact rounding half away from zero
     "for c = {'int8', 'uint8', 'int16', 'uint16', 'int32', 'uint32', 'int64', 'uint64'}",
     "try, disp(isreal(feval(c{1}, complex(1)))), catch e, fprintf('%s\\n', e.message), end, end",
   ]), "   1\n8388609 -8388609 2147483647 -2147483648 1 0 2147483647 \n4294967295 0 8388611 \n0 8388609 \n1 2147483647 \n   1   1   1\nrefused\n"
-    + ["int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64"].map((c) => `Complex ${c} values are not supported in Sagebrush.\n`).join(""));
+    + ["int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64"].map(() => "   0\n").join(""));
 });
 
 test("which takes a file name with its extension, and a call", () => {

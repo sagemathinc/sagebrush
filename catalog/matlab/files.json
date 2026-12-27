@@ -13,7 +13,7 @@
     ],
     "differs": [
       "The file name is required: writematrix(A), which names the file after the variable, is refused.",
-      "Spreadsheet files (.xls, .xlsx) are refused; write a .csv file.",
+      "Spreadsheet files (.xlsx, .xlsm, .xls) take Sheet, Range and WriteMode, and only numeric arrays; .xlsb and .ods are refused, and column widths are not adjusted.",
       "Only numeric and logical arrays: char, string, cell and complex values are refused.",
       "Of the options, only Delimiter, WriteMode and FileType ('text') are supported."
     ],
@@ -39,7 +39,7 @@
       }
     ],
     "differs": [
-      "Spreadsheet files are refused; save the sheet as a .csv file.",
+      "Spreadsheet files (.xlsx, .xlsm, .xls) take Sheet, Range, NumHeaderLines and OutputType; dates, logical cells, numbers stored as text, named ranges and .xlsb and .ods files are refused, and so is a sheet where it isn't clear where the data begin.",
       "Of the options, only Delimiter, NumHeaderLines and OutputType (numeric classes) are supported.",
       "The header and delimiter detection is a simple heuristic, not MATLAB's."
     ],

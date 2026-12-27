@@ -456,33 +456,6 @@ def newplot_(nargout, *args):
     return ax if nargout else _m.NOVAL
 
 
-_FIGURE_KEEPS = ("position", "units", "integerhandle", "windowstyle", "menubar", "toolbar")
-
-
-@bi("reset")
-def reset_(nargout, h):
-    """reset(h): the properties of figures and axes at their defaults, except Position and Units (and a figure's number
-    and window); what they hold stays"""
-    objs = _objects(h, "reset")
-    for o in objs:
-        if not isinstance(o, (_p.Figure, _p.Axes)):
-            raise _err("reset: %s objects are not supported in Sagebrush: only figures and axes." % o.TYPE)
-    for o in objs:
-        if isinstance(o, _p.Figure):
-            keep = {k: v for k, v in o.props.items() if k.lower() in _FIGURE_KEEPS}
-            o.__dict__.pop("color_order", None)
-            o.reset_props()
-            o.props.update(keep)
-            o.colormap = None
-        else:
-            units = o.props["Units"]
-            for k in ("zoom_base", "held"):
-                o.__dict__.pop(k, None)
-            o.color_index, o.index_set = 0, False
-            o.reset_props()
-            o.props["Units"] = units
-        o.touch()
-    return _m.NOVAL
 
 
 # ------------------------------------------------------------------ groups and transforms

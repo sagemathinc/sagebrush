@@ -4,7 +4,7 @@
     "kind": "function",
     "signature": "properties(obj)\nproperties(classname)\np = properties(___)",
     "summary": "The public properties of an object or of a class defined by a classdef file.",
-    "doc": "`p = properties(obj)` gives the names of the properties code outside the class can read, as a column cell array of char vectors, in the order the class defines them, its Constant properties last. Without an output it displays them under \"Properties for class Name:\". Sagebrush supports value classes defined by classdef files (on the path, in @-folders with method files, and in +package folders); handle classes, inheritance, operator overloading, events, enumerations and property validation are not supported yet, and refused when the class loads.",
+    "doc": "`p = properties(obj)` gives the names of the properties code outside the class can read, as a column cell array of char vectors, in the order the class defines them, its Constant properties last. Without an output it displays them under \"Properties for class Name:\". Sagebrush supports classes defined by classdef files (on the path, in @-folders with method files, and in +package folders), with inheritance, handle classes, events and enumerations; property validation, property get and set methods and destructors are refused when the class loads, and operator overloading is not supported yet.",
     "examples": [
       {
         "code": "fid = fopen('Pt.m', 'w');\nfprintf(fid, 'classdef Pt\\n  properties\\n    x = 1\\n    y = 2\\n  end\\n  methods\\n    function d = norm1(obj)\\n      d = abs(obj.x) + abs(obj.y);\\n    end\\n  end\\nend\\n');\nfclose(fid);\nproperties(Pt)",
@@ -12,7 +12,7 @@
       }
     ],
     "differs": [
-      "Objects of value classes only (classdef files): handle classes and MATLAB's own classes are not supported yet."
+      "Objects of classes that class files define: MATLAB's own classes are not supported yet."
     ],
     "status": "partial",
     "see_also": [
@@ -29,7 +29,7 @@
     "kind": "function",
     "signature": "methods(obj)\nmethods(classname)\nm = methods(___)",
     "summary": "The public methods of an object or of a class defined by a classdef file, its constructor included.",
-    "doc": "`m = methods(obj)` gives the names of the class's public methods, its constructor and its static methods included, sorted, as a column cell array. Without an output it lists them under \"Methods for class Name:\", the static methods after \"Static methods:\". Sagebrush supports value classes defined by classdef files (on the path, in @-folders with method files, and in +package folders); handle classes, inheritance, operator overloading, events, enumerations and property validation are not supported yet, and refused when the class loads.",
+    "doc": "`m = methods(obj)` gives the names of the class's public methods, its constructor and its static methods included, sorted, as a column cell array. Without an output it lists them under \"Methods for class Name:\", the static methods after \"Static methods:\". Sagebrush supports classes defined by classdef files (on the path, in @-folders with method files, and in +package folders), with inheritance, handle classes, events and enumerations; property validation, property get and set methods and destructors are refused when the class loads, and operator overloading is not supported yet.",
     "examples": [
       {
         "code": "fid = fopen('Pt.m', 'w');\nfprintf(fid, 'classdef Pt\\n  properties\\n    x = 1\\n    y = 2\\n  end\\n  methods\\n    function d = norm1(obj)\\n      d = abs(obj.x) + abs(obj.y);\\n    end\\n  end\\nend\\n');\nfclose(fid);\nmethods(Pt)",
@@ -37,7 +37,8 @@
       }
     ],
     "differs": [
-      "Objects of value classes only (classdef files)."
+      "Objects of classes that class files define; for a handle class, the names need an output, m = methods(obj).",
+      "The '-full' option, the methods' signatures and attributes, is refused."
     ],
     "status": "partial",
     "see_also": [
@@ -53,7 +54,7 @@
     "kind": "function",
     "signature": "tf = isobject(x)",
     "summary": "Whether a value is an object of a class defined by a classdef file.",
-    "doc": "True for an object of a class a classdef file defines, false for every other value: numbers, text, cells, structs and function handles. Sagebrush supports value classes defined by classdef files (on the path, in @-folders with method files, and in +package folders); handle classes, inheritance, operator overloading, events, enumerations and property validation are not supported yet, and refused when the class loads.",
+    "doc": "True for an object of a class a classdef file defines, false for every other value: numbers, text, cells, structs and function handles. Sagebrush supports classes defined by classdef files (on the path, in @-folders with method files, and in +package folders), with inheritance, handle classes, events and enumerations; property validation, property get and set methods and destructors are refused when the class loads, and operator overloading is not supported yet.",
     "examples": [
       {
         "code": "isobject(3)",
@@ -61,7 +62,7 @@
       }
     ],
     "differs": [
-      "Objects of handle classes and of MATLAB's own classes (graphics objects, containers.Map) are not objects here: isobject is false for them."
+      "Objects of MATLAB's own classes (graphics objects, containers.Map) are not objects here: isobject is false for them."
     ],
     "status": "partial",
     "see_also": [
@@ -77,7 +78,7 @@
     "kind": "function",
     "signature": "tf = isprop(obj, name)",
     "summary": "Whether an object has a property of that name, whatever its access.",
-    "doc": "True when the object's class defines the property, public or not, Constant properties included; a method's name is not a property. For an array of objects it is true or false for each element; for a value that is not an object it is false, element by element: `isprop([1 2 3], 'x')` is a 1-by-3 false array. Sagebrush supports value classes defined by classdef files (on the path, in @-folders with method files, and in +package folders); handle classes, inheritance, operator overloading, events, enumerations and property validation are not supported yet, and refused when the class loads.",
+    "doc": "True when the object's class defines the property, public or not, Constant properties included; a method's name is not a property. For an array of objects it is true or false for each element; for a value that is not an object it is false, element by element: `isprop([1 2 3], 'x')` is a 1-by-3 false array. Sagebrush supports classes defined by classdef files (on the path, in @-folders with method files, and in +package folders), with inheritance, handle classes, events and enumerations; property validation, property get and set methods and destructors are refused when the class loads, and operator overloading is not supported yet.",
     "examples": [
       {
         "code": "isprop([1 2 3], 'x')",
@@ -85,7 +86,7 @@
       }
     ],
     "differs": [
-      "Objects of handle classes and of MATLAB's own classes are not objects here: isprop is false for them."
+      "For objects of MATLAB's other built-in handle classes, such as containers.Map, isprop is false. For a graphics object it says whether its properties page lists the name."
     ],
     "status": "partial",
     "see_also": [

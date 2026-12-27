@@ -43,7 +43,7 @@
       }
     ],
     "differs": [
-      "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported."
+      "Tables, timetables, and gpuArray or distributed arrays are not supported."
     ],
     "status": "partial",
     "see_also": [

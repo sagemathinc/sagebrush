@@ -41,6 +41,26 @@ test("validation functions accept and refuse what their pages say", () => {
     ["Value must be greater than or equal to 0, and less than or equal to 1.", "Value must be within the range specified by 0 and 5."]);
 });
 
+test("the messages of mustBeA, mustBeMember, mustBeNonsparse and mustBeNonempty, alone and in an arguments block", () => {
+  const caught = (call: string) => `try, ${call}, catch e, disp(e.message), disp(e.identifier), end`;
+  assert.deepEqual(run([caught("mustBeA(int16(4), [\"cell\", \"logical\"])"), caught("mustBeA('x', {'double', 'struct'})")]), [
+    "Value must be of the following types: 'cell' or 'logical'.", "MATLAB:validators:mustBeA",
+    "Value must be of the following types: 'double' or 'struct'.", "MATLAB:validators:mustBeA"]);
+  assert.deepEqual(run([caught("mustBeMember('north', {'left', 'right'})"), caught("pick(1, 'up')"), caught("mustBeMember('no', \"yes\")"), "mustBeMember('left', {'left', 'right'})",
+    "function pick(n, side)", "arguments", "n", "side {mustBeMember(side, {'left', 'right'})}", "end", "end"]), [
+    "Value", "    'north'", "must be a member of this set:", "    'left'", "    'right'", "MATLAB:validators:mustBeMember",
+    "Invalid argument at position 2. Value", "    'up'", "must be a member of this set:", "    'left'", "    'right'", "MATLAB:validators:mustBeMember",
+    "Value", "    'no'", "must be a member of this set:", "    'yes'", "MATLAB:validators:mustBeMember"]);
+  assert.deepEqual(run([caught("mustBeNonsparse(sparse([0 7]))"), "mustBeNonsparse(sparse(0, 3))", caught("dense(sparse(2))"),
+    "function dense(S)", "arguments", "S {mustBeNonsparse}", "end", "end"]), [
+    "Value must not be sparse.", "MATLAB:validators:mustBeNonsparse",
+    "Invalid argument at position 1. Value must not be sparse.", "MATLAB:validators:mustBeNonsparse"]);
+  // (as isempty decides: a map without keys is empty)
+  assert.deepEqual(run(["m = containers.Map('KeyType', 'double', 'ValueType', 'any');", caught("mustBeNonempty(m)"), "m(3) = 'c'; mustBeNonempty(m)",
+    caught("mustBeNonempty(sparse(0, 2))"), "mustBeNonempty(sparse(2, 2)), mustBeNonempty(\"\"), mustBeNonempty(struct()), mustBeNonempty(NaN)"]), [
+    "Value must not be empty.", "MATLAB:validators:mustBeNonempty", "Value must not be empty.", "MATLAB:validators:mustBeNonempty"]);
+});
+
 test("fullfile: arrays of names, '.' parts, separators at the ends", () => {
   assert.deepEqual(run([
     "c = fullfile('a', {'b'; 'c'}); disp([size(c) iscellstr(c)]), fprintf('%s ', c{:}), fprintf('\\n')",

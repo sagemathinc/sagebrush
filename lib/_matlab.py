@@ -166,7 +166,8 @@ def _undefined(name):
 
 def _message(e):
     if isinstance(e, MatlabError):
-        return e.message
+        m = getattr(e, "_mexc", None)
+        return _errors().report_text(m) if m is not None and m.cause.a else e.message
     if isinstance(e, NameError):
         s = str(e)
         i = s.find("'")
@@ -318,9 +319,10 @@ def report(e, line):
         traceback.print_exception(type(e), e, e.__traceback__)
     st = list(getattr(e, "_mstack", None) or [])
     out = [_message(e)]
-    if getattr(e, "_using", False) and st:
+    using = getattr(e, "_using", False)
+    if using and (st or type(using) is str):
         # (error() or argument validation in a function: MATLAB names the function first)
-        out = ["Error using %s" % st[0][0], _message(e)]
+        out = ["Error using %s" % (using if type(using) is str else st[0][0]), _message(e)]
     lines = _src[1]
     # (no frame for line 0: the call that runs a function file, src/matlab.ts, is no line of the file)
     frames = list(getattr(e, "_mstack", None) or [])
@@ -355,10 +357,12 @@ def report_cell(e, line):
     if _os.environ.get("SAGEBRUSH_MATLAB_TRACEBACK") and not isinstance(e, MatlabError):
         import traceback
         traceback.print_exception(type(e), e, e.__traceback__)
+    _lasterr[:] = [caught(e)] * 2
     st = list(getattr(e, "_mstack", None) or [])
     out = [_message(e)]
-    if getattr(e, "_using", False) and st:
-        out = ["Error using %s" % st[0][0], _message(e)]
+    using = getattr(e, "_using", False)
+    if using and (st or type(using) is str):
+        out = ["Error using %s" % (using if type(using) is str else st[0][0]), _message(e)]
     for fname, ln in st:
         out.append("")
         out.append("Error in %s (line %d)" % (fname, ln))
@@ -520,6 +524,8 @@ def _own_op(a, b):
 def _value_refusal(v):
     """a datetime, duration or calendarDuration where only numbers go: arithmetic, comparisons and the numeric
     functions on them come next (design/matlab-datetime.md), refused clearly until then"""
+    if hasattr(v, "im"):
+        return v.refusal()
     return _err("Arithmetic, comparisons and numeric functions on %s values are not supported in Sagebrush yet."
                 % class_(v))
 
@@ -652,10 +658,10 @@ def _int_round(r, cls):
     dt, lo, hi = _INTS[cls]
     r = np.asarray(r)
     if r.dtype.kind == "c":
-        # (a complex integer array is not represented: refused rather than its imaginary part dropped;
-        # a zero imaginary part leaves a real array)
+        # (integer arithmetic takes no complex operand, the pages of plus and times say; a zero imaginary part
+        # leaves a real array)
         if np.any(r.imag != 0):
-            raise _err("Complex %s values are not supported in Sagebrush." % cls)
+            raise _err("Arithmetic that combines %s and complex values is not supported." % cls)
         r = r.real
     if r.dtype.kind in "iu":
         # (the bounds inside the source class's own range, which clip needs)
@@ -1869,6 +1875,8 @@ def _cmp(a, b, f, name):
 def _handle_eq(a, b):
     """whether each element of two values, one a handle object or an array of them, is the same object: a scalar against
     every element; None when neither is one"""
+    if type(a) in (Obj, ObjArr) or type(b) in (Obj, ObjArr):
+        return _cd().equal(a, b)
     h = [isinstance(v, HandleObj) or type(v) is HandleArr for v in (a, b)]
     if not any(h):
         return None
@@ -2082,6 +2090,8 @@ def _transposed(a):
     """a's rows as columns, whatever its class defines (rot90 and the others that only move elements)"""
     t = type(a)
     if isinstance(a, ValueObj):
+        if a.transposed:
+            return a.transposed(False)
         if a.operator is not None and not hasattr(a, "a"):
             return a.operator("transpose", a, None)
         # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
@@ -2114,14 +2124,11 @@ def ctranspose(a, ctx=None):
     """a' (ctx: as transpose's)"""
     t = type(a)
     if isinstance(a, ValueObj):
+        if a.transposed:
+            return a.transposed(True)
         if a.operator is not None and not hasattr(a, "a"):
             return a.operator("ctranspose", a, None)
-        # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
-        d = a.shape
-        if len(d) > 2:
-            raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
-        pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
-        return a._like(a.a[pos], (d[1], d[0]))
+        return _transposed(a)
     if t is float or t is bool:
         return a
     if t is Obj or t is ObjArr:
@@ -2420,6 +2427,10 @@ class Str:
         return "Str(%r)" % self.s
 
 
+class Kw(str):
+    """the name in obj.f(name=value), which a Python function gets as a keyword (src/matlab.ts)"""
+
+
 class ValueObj:
     """A MATLAB value class built into Sagebrush whose whole array is one object (datetime, duration,
     calendarDuration: lib/_matlab_datetime.py; design/matlab-datetime.md): `shape` (MATLAB's dims) and `a`, a numpy
@@ -2434,6 +2445,7 @@ class ValueObj:
     __slots__ = ()
     _value_class = True
     paren = None  # paren(args): v(args)
+    calls = None  # calls(nargout, args): v(args) as a call
     braces = None  # braces(args): the list v{args}
     set_paren = None  # set_paren(args, x): v with v(args) = x
     set_braces = None  # set_braces(args, x): v with v{args} = x
@@ -2442,9 +2454,11 @@ class ValueObj:
     join = None  # join(vals, dim): [..., v, ...]
     operator = None  # operator(name, a, b), every operator: v is a or b (b None: one operand; "colon": a is (start, step, stop))
     equal = None  # equal(other, nan_equal): isequal, isequaln
+    transposed = None  # transposed(conj): v.' and v'
     brief = None  # brief(in_cell): v in a cell or a structure
     methods = ()  # the built-ins that v.name(args) calls
     nameless = False  # the display is the blocks alone, without the variable's name
+    member = None  # member(name): v.name before (args) or .name, where that isn't getprop(name)
 
     def stored(self, name):
         """whether v.name is a value although a method has the name (a column named so)"""
@@ -2636,15 +2650,20 @@ class Struct:
 class Obj:
     """An object of a value class defined by a classdef file (lib/_matlab_classdef.py): its class, and its properties'
     values by name, in the class's order.  An assignment copies it (cp, _value_class), as MATLAB's value objects"""
-    __slots__ = ("cls", "props")
+    __slots__ = ("cls", "props", "aux")
     _value_class = True
 
     def __init__(self, cls, props):
         self.cls = cls
         self.props = props
+        self.aux = None  # (a handle's listeners and deletion, an enumeration member's name)
 
     def copy(self):
-        return Obj(self.cls, {k: cp(x) for k, x in self.props.items()})
+        if self.cls.handle:
+            return self
+        o = Obj(self.cls, {k: cp(x) for k, x in self.props.items()})
+        o.aux = self.aux
+        return o
 
 
 class ObjArr:
@@ -2675,6 +2694,12 @@ _CD_GEN = [0]
 _CD_CTX = [None, False]
 
 
+def _ci():
+    """lib/_matlab_fn/_complexint.py, loaded with the first complex integer"""
+    from _matlab_fn import _complexint
+    return _complexint
+
+
 def _cd():
     """lib/_matlab_classdef.py, loaded with the first class"""
     import _matlab_classdef
@@ -2702,7 +2727,7 @@ def mfield(obj, name, ctx=None):
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
     if t is Builtin and obj.name + "." + name in _B:
         return _B[obj.name + "." + name]
-    if (t is MapObj or isinstance(obj, ValueObj)) and _is_method(obj, name):
+    if (t is MException or isinstance(obj, (HandleObj, ValueObj))) and _is_method(obj, name):
         # (m.isKey(k) is isKey(m, k))
         return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
     return field_b(obj, name)
@@ -2753,6 +2778,7 @@ def _struct1(d):
 class MException:
     """A caught error (try ... catch err)."""
     __slots__ = ("identifier", "message", "stack", "cause", "thrown", "site")
+    methods = ("addCause", "getReport", "rethrow", "throw", "throwAsCaller")
 
     def __init__(self, identifier, message):
         self.identifier = identifier
@@ -2764,6 +2790,15 @@ class MException:
         # (where it was thrown, the stack isequal compares, innermost frame first, _throw_site; None until a catch
         # names it. The stack property itself stays empty in Sagebrush)
         self.site = None
+
+
+# the last error (lasterr, lasterror) and the last uncaught one (MException.last): lib/_matlab_fn/language_lasterror.py
+_lasterr = [None, None]
+
+
+def _errors():
+    from _matlab_fn import language_lasterror
+    return language_lasterror
 
 
 def _throw_site(e, at, outer):
@@ -2792,6 +2827,8 @@ def caught(e, at=None, outer=False):
         m = e._mexc
         if m.site is None and at is not None:
             m.site = _throw_site(e, at, outer)
+        if at is None:
+            _lasterr[0] = m
         return m
     m = MException(_identifier(e), _message(e))
     m.thrown = True
@@ -2803,6 +2840,8 @@ def caught(e, at=None, outer=False):
             e._mexc = m
         except Exception:
             pass
+    if at is None:
+        _lasterr[0] = m
     return m
 
 
@@ -2833,6 +2872,9 @@ def cp(v):
         return v.copy()
     if isinstance(v, Undef):
         raise _undefined(v.name)
+    if v is NOVAL:
+        # (s = x.reverse, a Python method that returns nothing)
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     return v
 
 
@@ -2845,12 +2887,14 @@ def _is_method(obj, name):
     """whether obj.name is a method (a property of that name comes first), a class's static method or a namespace's
     function, which obj.name calls"""
     t = type(obj)
-    if t is MapObj:
-        return name in obj.methods
     if isinstance(obj, ValueObj):
         return name in obj.methods and not obj.stored(name)
+    if t is MException or isinstance(obj, HandleObj):
+        return name in getattr(obj, "methods", ())
     if t is Namespace:
         return type(obj.member(name)) in (Builtin, Function)
+    if t is Builtin and obj.name + "." + name in _B:
+        return True
     cd = obj.cls if t is Obj or t is ObjArr else _CD_CTORS.get(obj) if t is Builtin else None
     return cd is not None and name in cd.methods and name not in cd.props and name not in cd.consts
 
@@ -3302,7 +3346,9 @@ _path_loaded = {}
 
 def _from_path(name):
     """the function (or script) in name.m on the search path, +ns/name.m for ns.name
-    (lib/_matlab_files.py)"""
+    (lib/_matlab_files.py); for py.name, Python's"""
+    if name.startswith("py."):
+        return val(_B["py"]).function(name)
     if name in _path_cache:
         return _path_cache[name]
     _path_cache[name] = None
@@ -3438,6 +3484,8 @@ def paren(obj, args, nargout=1):
         if len(args) != 1:
             raise _err("Only one level of indexing is supported by a containers.Map.", "MATLAB:Containers:Map:OneLevel")
         return obj.get(args[0])
+    if isinstance(obj, ValueObj) and obj.calls is not None:
+        return obj.calls(nargout, args)
     if nargout > 1:
         return [index(obj, args)] + [NOVAL] * (nargout - 1)
     return index(obj, args)
@@ -4110,6 +4158,10 @@ def brace_b(obj, args):
 
 def field_b(obj, name):
     """s.name as the base of a further index, s.name(k) or s.name.f: of one structure only"""
+    if type(obj) is Builtin and obj.name == "py":
+        obj = val(obj)
+    if isinstance(obj, ValueObj) and obj.member is not None:
+        return obj.member(name)
     if type(obj) is Struct or type(obj) is HandleArr:
         if type(obj) is Struct and name not in obj.fields:
             return field(obj, name)  # (its error)
@@ -4119,13 +4171,21 @@ def field_b(obj, name):
     return field(obj, name)
 
 
+class FieldNo(str):  # (t.(2), a table's variable by its number)
+    pass
+
+
 def fieldname(v):
+    if type(v) is float:
+        n = FieldNo(_num2str_g(v))
+        n.number = v
+        return n
     return _text(v, "field name")
 
 
 def field_cs(obj, name, ctx=None):
     if isinstance(obj, ValueObj):
-        return [field(obj, name)]
+        return obj.getprops(name) if hasattr(obj, "getprops") else [field(obj, name)]
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
@@ -4138,7 +4198,8 @@ def field_cs(obj, name, ctx=None):
     if type(obj) is Builtin and obj in _CD_CTORS:
         return [_cd().static(_CD_CTORS[obj], name, True, ctx)]
     if type(obj) is Builtin or type(obj) is Function:
-        return [field(obj, name)]
+        r = field(obj, name)
+        return [val(r) if r is _B["MException.last"] else r]
     if type(obj) is Namespace:
         # (a namespace's function named without arguments is called: geom.unit as an argument)
         m = obj.member(name)
@@ -4161,6 +4222,8 @@ def field_cs(obj, name, ctx=None):
         if name == "Correction":
             # (listed by properties; no error here suggests a fix, so it is empty)
             return [np.zeros((0, 0))]
+        if name in obj.methods:
+            return [_B[name].call(1, [obj])]
         raise _err("Unrecognized property \"%s\" for class \"MException\"." % name)
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
@@ -4791,6 +4854,8 @@ def _resize(cur, dims, filled=None):
         items = [Placeholder() for _ in range(total)]
         for k, p in enumerate(_combine([np.arange(x, dtype=np.int64) for x in o], nw).reshape(-1) if cur.a else ()):
             items[int(p)] = cur.a[k]
+        if not all(hasattr(x, "gaps") for x in cur.a) and any(type(x) is Placeholder for i, x in enumerate(items) if filled is None or i not in filled):
+            raise _err("Unable to grow an array of these objects with gaps: assign every element in order.")
         return HandleArr(items, tuple(nw))
     if t is ObjArr:
         return _cd().resize_array(cur, o, nw, total, filled)
@@ -4960,6 +5025,8 @@ def _assign_paren_any(cur, args, v, brace=False):
     if tc is np.ndarray or tc is Char:
         return _set_numeric(cur, pos, v)
     if tc is Cell:
+        if type(v) is Str:
+            v = Cell([v], (1, 1))
         if type(v) is not Cell:
             raise _err("Conversion to cell from %s is not possible." % class_(v), "MATLAB:invalidConversion")
         items = v.a
@@ -4980,6 +5047,8 @@ def _assign_paren_any(cur, args, v, brace=False):
         return _cd().assign_array(cur, pos, v, nv)
     if tc is HandleArr:
         items = _handles(v)
+        if grows and any(type(x) is MapObj for x in items):
+            raise _err("An array of containers.Map objects is not supported in Sagebrush: use a cell array.")
         for k, p in enumerate(pos):
             cur.a[int(p)] = items[0 if nv == 1 else k]
         return cur._like(cur.a, cur.shape) if len(cur.a) == 1 else cur
@@ -5069,6 +5138,8 @@ def _set_numeric(cur, pos, v):
     tv = type(v)
     if tv is Cell or tv is Struct or tv is Str or tv is StrArr or _iscallable(v):
         raise _err("Conversion to %s from %s is not possible." % (class_(cur), class_(v)), "MATLAB:invalidConversion")
+    if tc is np.ndarray and hasattr(v, "im"):
+        v = v.full()
     va = _arr(v) if tc is not Char or tv is Char else _char_codes(_arr(v))
     out = _contig(a)
     k = out.dtype.kind
@@ -5077,7 +5148,7 @@ def _set_numeric(cur, pos, v):
             if k == "b":
                 raise _err("Complex values cannot be converted to logicals.", "MATLAB:nologicalcomplex")
             if k in "iu":
-                _int_round(va, _dtclass(out.dtype))  # (refused there)
+                return _ci().put(out, pos, va)
             if k == "f":
                 out = out.astype(np.complex128 if out.dtype.itemsize == 8 else np.complex64)
         else:
@@ -5389,6 +5460,8 @@ def _cat(vals, dim, narrow=True, keep=None):
         out = np.concatenate([a if type(v) is Char else _char_codes(a) for a, v in zip(arrs, parts)], axis=axis)
         return Char(out)
     if cls in _INTS:
+        if any(a.dtype.kind == "c" for a in arrs):
+            return _ci().join(vals, dim)
         conv = [_int_round(a, cls) if a.dtype.kind not in "iu" or a.dtype != _INTS[cls][0] else a for a in arrs]
         return _canon(np.concatenate(conv, axis=axis))
     if cls == "logical":
@@ -5984,10 +6057,19 @@ def _brief(v, in_cell):
         if not in_cell and len(v.a) == 1 and _isnumlike(v.a[0]) and _numel(v.a[0]) == 1:
             # (a struct's field holding a 1-by-1 cell of a scalar: its element, b: {[1]})
             return "{%s}" % _brief(v.a[0], True)
+        if not in_cell and len(d) == 2 and d[0] == 1 and v.a and all(type(e) is Cell or type(e) is not Char and _isnumlike(e) and _numel(e) == 1 for e in v.a):
+            # (or a row of scalars and cells, when they fit: {[1]  {1×2 cell}})
+            text = "{%s}" % "  ".join("{%s}" % _brief(e, True) if type(e) is Cell else _brief(e, True) for e in v.a)
+            if _doc_layout() or len(text) <= _WIDTH - 12:
+                return text
+        if not in_cell and d == (0, 0):
+            return "{}"
         return "%s cell" % _dimstr(d) if in_cell else "{%s cell}" % _dimstr(d)
     if t is Struct:
         return "%s struct" % _dimstr(d) if in_cell else "[%s struct]" % _dimstr(d)
     if t is Obj:
+        if v.cls.enums:
+            return _cd().brief(v, in_cell)
         return "%s %s" % (_dimstr(d), cls) if in_cell else "[%s %s]" % (_dimstr(d), cls)
     if _iscallable(v):
         return func2str_text(v)
@@ -6183,17 +6265,12 @@ def _blocks(v):
         h, b = _handle_blocks(v)
         return h, b, True
     if t is HandleArr:
-        # (objects of different classes: a "graphics array", as MATLAB calls it)
-        kinds = set(o._mclass for o in v.a)
-        name = class_(v).split(".")[-1] if len(kinds) == 1 else "graphics"
-        if not v.a:
-            return [], ["  %s empty GraphicsPlaceholder array." % _dimstr(v.shape)], False
-        return ["  %s %s array:" % (_dimstr(v.shape), name)], ["\n".join(v.a[0].list_rows(v.a) if hasattr(v.a[0], "list_rows") else ["    %s" % o._mclass.split(".")[-1] for o in v.a])], False
+        return _plot_module().array_blocks(v)
     if t is MException:
         return ["  MException with properties:"], ["\n".join([
             "    identifier: '%s'" % v.identifier,
             "       message: '%s'" % v.message,
-            "         cause: {}",
+            "         cause: %s" % (_brief(v.cause, False) if v.cause.a else "{}"),
             "         stack: [0×1 struct]",
             "    Correction: []"])], True
     if isinstance(v, Undef):
@@ -6217,6 +6294,8 @@ def _doc_layout():
 def _nd_pages(v):
     """an N-D numeric, logical, char, cell or string array's pages: [(index text, 2-D value)]"""
     out = []
+    if hasattr(v, "im"):
+        return v.pages()
     if type(v) is Cell or type(v) is StrArr:
         d = v.shape
         r, c = d[0], d[1]
@@ -6238,11 +6317,22 @@ def _is_nd(v):
     t = type(v)
     if t is Cell or t is StrArr:
         return len(v.shape) > 2 and len(v.a) > 0
-    return (t is np.ndarray or t is Char) and _arr(v).ndim > 2 and _numel(v) > 0
+    return (t is np.ndarray or t is Char or hasattr(v, "im")) and len(_dims(v)) > 2 and _numel(v) > 0
+
+
+def _own_display(v):
+    """writes the display of handles whose class has one of its own, without a name line (timers)"""
+    a = v.a if type(v) is HandleArr else [v]
+    s = a[0].show(a, type(v) is not HandleArr) if a and hasattr(type(a[0]), "show") else None
+    if s:
+        _write(s)
+    return s
 
 
 def display(name, v, ctx=None):
     """a value's display under its name, or (display of an expression) with no name line for None (ctx: transpose's)"""
+    if _own_display(v):
+        return
     if type(v) is Obj or type(v) is ObjArr:
         # (a class's own display, or its disp under the name)
         m = _cd().overload("display", (v,), ctx)
@@ -6284,10 +6374,12 @@ def display(name, v, ctx=None):
             _write(("\n%s%s =\n\n%s\n\n" if loose else "%s%s =\n%s\n") % (name, suffix, body))
         return
     # (named: an inline function's display has the name in its body)
-    head, body, obj = v.named(name) if hasattr(v, "named") else _blocks(v)
+    head, body, obj = v.named_blocks(name) if hasattr(v, "named_blocks") else _blocks(v)
     if _doc_layout():
         t = type(v)
-        if head:
+        if t is HandleArr or hasattr(v, "brief_blocks"):
+            h, head = "", [""] + head
+        elif head:
             h = head[0].strip()
         elif (t is np.ndarray or t is complex) and _numel(v) > 1 and _format["num"] != "rational":
             # (with format rat the documentation's heading has no size: beta's, log2's, rat's pages)
@@ -6972,32 +7064,6 @@ def isa_(x, name):
     return False
 
 
-@_bi("validateattributes")
-def validateattributes_(nargout, value, classes, attributes, *names):
-    """Validate the input class. Attribute lists with validators are not supported yet; the function name,
-    variable name and argument index (names) are accepted, and a failure that would name them is refused by name."""
-    # (validateattributes has no outputs: x = validateattributes(...) is MATLAB:maxlhs)
-    if nargout >= 1:
-        raise _err("Too many output arguments.", "MATLAB:maxlhs")
-    if len(names) > 3:
-        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
-    # (an empty function or variable name is ignored, as MATLAB documents)
-    names = [n for n in names if not (type(n) is Char and _numel(n) == 0)]
-    if type(classes) is not Cell or not classes.a or any(type(c) is not Char for c in classes.a):
-        raise _err("validateattributes: classes must be a nonempty cell array of character vectors.",
-                   "Sagebrush:validateattributes:UnsupportedClasses")
-    if not any(isa_(value, c) for c in classes.a):
-        if names:
-            raise _err("validateattributes: a failure naming the function, variable or argument index is not "
-                       "supported yet.", "Sagebrush:validateattributes:UnsupportedAttributes")
-        raise _err("Expected input to be one of these types:\n\n%s\n\nInstead its type was %s."
-                   % (", ".join(c.text() for c in classes.a), class_(value)), "MATLAB:invalidType")
-    if type(attributes) is not Cell or attributes.a:
-        raise _err("validateattributes: only an empty cell array of attributes is supported.",
-                   "Sagebrush:validateattributes:UnsupportedAttributes")
-    return NOVAL
-
-
 @_bs("isnumeric")
 def isnumeric_(x):
     c = class_(x)
@@ -7090,9 +7156,8 @@ def _convert(x, cls):
             raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
         return _box(a != 0)
     if a.dtype.kind == "c":
-        # (complex stays complex, a zero imaginary part too, as int8(complex(1, 1e-48)) is 1 + 0i on its page: not
-        # represented, so refused rather than made real)
-        raise _err("Complex %s values are not supported in Sagebrush." % cls)
+        # (complex stays complex, a zero imaginary part too: int8's page)
+        return _ci().made(a, cls)
     return _canon(_int_round(a.astype(np.float64) if a.dtype.kind == "b" else a, cls))
 
 
@@ -7543,7 +7608,7 @@ _unary("sign", lambda A: np.sign(A) if A.dtype.kind != "c" else np.where(A == 0,
 
 
 @_bi("round")
-def round_(nargout, x, n=None, kind=None):
+def round_(nargout, x, n=None, kind=None, *opts):
     if n is None:
         if type(x) is float:
             if not abs(x) < 2.0 ** 52:
@@ -7554,9 +7619,9 @@ def round_(nargout, x, n=None, kind=None):
         if cls in _INTS:
             return cp(x)
         return _finish(_round_c(_farr(x)), "single" if cls == "single" else "double")
-    if _istext(n):
-        # (round(x, 'TieBreaker', ...) and other name-value options: not supported)
-        raise _err("round: the option '%s' is not supported in Sagebrush." % _text(n))
+    if opts or _istext(n) or kind is not None and _istext(kind) and _text(kind).lower() == "tiebreaker":
+        import _matlab_numeric_more as more
+        return more.round_ties(x, *[a for a in (n, kind) + opts if a is not None])
     d = _int_arg(n)
     # (the rounding type is one text: a character row or a string scalar, not a
     # character matrix such as ['deci'; 'mals'])
@@ -7791,9 +7856,7 @@ def complex_(a, b=None):
         raise _err("complex: the real and imaginary parts must have the same size, or one must be a scalar.", "MATLAB:sizeDimensionsMustMatch")
     ca, cb = class_(a), class_(b) if b is not None else class_(a)
     if ca in _INTS or cb in _INTS:
-        # (complex integers, as complex(uint8(1), uint8(2)) makes in MATLAB, are not
-        # represented: refused rather than made double)
-        raise _err("complex of %s values is not supported in Sagebrush: complex integers are not represented." % (ca if ca in _INTS else cb))
+        return _ci().from_parts(a, b)
     # (the parts set separately: x + 1j*y would add +0 to a -0 imaginary part, losing its sign,
     # and with it the side of a branch cut log, sqrt and angle take)
     def parts(x, y):
@@ -8433,8 +8496,18 @@ def _cdiv(s, n):
     return s / n
 
 
+def _weighted(x, args, name):
+    """mean(..., Weights=W) or median(..., Weights=W); None without Weights"""
+    if len(args) > 1 and _istext(args[-2]) and _text(args[-2]).lower() == "weights":
+        from _matlab_numeric_more import _weighted as f  # (loaded here: it isn't in MATLAB's start)
+        return f(x, args[:-2], args[-1], name)
+
+
 @_bs("mean")
 def mean_(x, *args):
+    r = _weighted(x, args, "mean")
+    if r is not None:
+        return r
     if _dims(x) == (0, 0) and not args:
         return _math.nan
     cls = class_(x)
@@ -8506,6 +8579,9 @@ def _median_middle(lo, hi):
 
 @_bs("median")
 def median_(x, *args):
+    r = _weighted(x, args, "median")
+    if r is not None:
+        return r
     if class_(x) == "char":
         # (median's page does not list char input)
         raise _err("median of a char array is not supported in Sagebrush; convert it with double().")
@@ -9368,12 +9444,16 @@ class _text_rows:
 
 
 @_bi("sortrows")
-def sortrows_(nargout, x, col=None, direction=None):
+def sortrows_(nargout, x, col=None, direction=None, *opts):
     text = type(x) in (Cell, StrArr, Str)
     M = _text_rows("sortrows", x) if text else _mat_kept(x)
+    place = by = None
+    if opts or direction is not None and any(_istext(a) and _text(a).lower() not in ("ascend", "descend") for a in (col, direction)):
+        import _matlab_numeric_more as more
+        col, direction, place, by = more.sortrows_options(x, [col, direction, *opts])
     if _istext(col) or type(col) in (StrArr, Cell):
         if direction is not None:
-            raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
+            raise _err("sortrows: the column indices must come before the direction.")
         direction, col = col, None
     if col is None:
         cols = list(range(1, M.shape[1] + 1))
@@ -9405,18 +9485,20 @@ def sortrows_(nargout, x, col=None, direction=None):
             j = abs(c) - 1
             lost = [i for i in idx if M.rows[i][j] is None]
             idx = sorted((i for i in idx if M.rows[i][j] is not None), key=lambda i: M.rows[i][j], reverse=c < 0)
-            idx = lost + idx if c < 0 else idx + lost
+            idx = lost + idx if (place == "first" if place else c < 0) else idx + lost
         nr = M.shape[0]
         vals = x.a if type(x) is not Str else [x.s]
         new = [cp(vals[i + j * nr]) for j in range(M.shape[1]) for i in idx]
         out = Cell(new, M.shape) if type(x) is Cell else _strarr(new, M.shape)
         return out if nargout <= 1 else [out, (np.array(idx, dtype=np.float64) + 1).reshape((1, -1))]
     idx = np.arange(M.shape[0], dtype=np.intp)
-    keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
+    keys = by or (_ckeys() if M.dtype.kind == "c" else (lambda v: v,))
     for c in reversed(cols if M.shape[0] else ()):
         j = abs(c) - 1
         for key in keys:
             idx = idx[_stable_order(key(M[idx, j]), c < 0)]
+        if place and M.dtype.kind in "fc":
+            idx = idx[_stable_order(np.isnan(M[idx, j]).astype(np.float64), place == "first")]
     out = _unmat_like(M[idx], x)
     if nargout <= 1:
         return out
@@ -9673,10 +9755,10 @@ def _is_container(x):
 
 
 def _flip(x, dim):
-    if type(x) is Obj or type(x) is Str:
+    if type(x) is Obj or type(x) is Str or isinstance(x, HandleObj):
         return x
     t = type(x)
-    if t is Cell or t is Struct or t is StrArr or t is ObjArr:
+    if t is Cell or t is Struct or t is StrArr or t is ObjArr or t is HandleArr:
         idx = np.arange(len(x.a), dtype=np.int64).reshape(_stored(x.shape))
         ax = idx.ndim - dim
         if ax < 0:
@@ -10092,7 +10174,8 @@ def disp_(nargout, x):
         h, b = _handle_blocks(x)
         _write(h[0] + "\n\n" + b[0] + "\n\n")
         return NOVAL
-    _write(_strip_links(_disp_text(x)))
+    if not _own_display(x):
+        _write(_strip_links(_disp_text(x)))
     return NOVAL
 
 
@@ -10104,6 +10187,8 @@ def display_b(nargout, x):
 
 def display_as(f, name):
     """the function of a call display(X), X the variable called name (src/matlab.ts): the built-in shows that name"""
+    if f is _B.get("celldisp"):
+        return Builtin(lambda nargout, x: f.call(nargout, [x, Char(_written(name))]), "celldisp")
     if f is not _B["display"]:
         # (a loaded class defines display: its method for its objects, the built-in with the name for the rest)
         g = _cd().builtin_after(f, "display") if "display" in _CDM else None
@@ -11081,7 +11166,12 @@ def _text_size_key(d):
 
 
 @_bs("strfind")
-def strfind_(s, pat):
+def strfind_(s, pat, *opts):
+    if opts:
+        if len(opts) != 2 or not _istext(opts[0]) or _text(opts[0]).lower() != "forcecelloutput":
+            raise _err("strfind: the only option is 'ForceCellOutput', with true or false.")
+        k = strfind_(s, pat)
+        return Cell([k], (1, 1)) if _flag_arg(opts[1], "ForceCellOutput") and type(k) is not Cell else k
     if type(s) is Cell:
         return Cell([strfind_(e, pat) for e in s.a], s.shape)
     if type(s) is StrArr:
@@ -11107,6 +11197,7 @@ def strsplit_(nargout, s, *args):
         raise _err("strsplit of a missing string is not supported in Sagebrush.")
     delims = None
     collapse = True
+    regex = False
     rest = list(args)
     if rest and _istext(rest[0]) and _text(rest[0]) is None:
         raise _err("strsplit: the text to split at must not be a missing string.")
@@ -11127,13 +11218,14 @@ def strsplit_(nargout, s, *args):
         if k == "collapsedelimiters":
             collapse = _flag_arg(v, "CollapseDelimiters")
         elif k == "delimitertype" and _istext(v) and _text(v).lower() == "simple":
-            pass
+            regex = False
         elif k == "delimitertype" and _istext(v) and _text(v).lower() == "regularexpression":
-            # (a regular expression's matching has no bound on its work in Sagebrush: refused,
-            # with regexp's 'split' for the cases a caller accepts that for)
-            raise _err("strsplit: 'DelimiterType', 'RegularExpression' is not supported in Sagebrush; use regexp(str, expression, 'split').")
+            regex = True
         else:
             raise _err("strsplit: the option '%s' is not supported." % (k if k is not None else "?"))
+    if regex and delims and "" not in delims:
+        import _matlab_textopts
+        return _matlab_textopts.strsplit_regex(nargout, s, t, delims, collapse)
     if delims is None:
         delims = [" ", "\f", "\n", "\r", "\t", "\v"]
     else:
@@ -11540,6 +11632,14 @@ def _regex_rep(r):
     return out
 
 
+def _rx_flags(p, flags):
+    """(p, flags) with the search flags that Python's re doesn't take where they are, (?-i) or one after the start"""
+    if _re.search(r"(?s)\(\?[a-zA-Z]*-|.\(\?[a-zA-Z]+\)", p):
+        import _matlab_textopts
+        return _matlab_textopts.flag_groups(p, flags)
+    return p, flags
+
+
 # (regexp's and regexprep's options that are flags: the flag, and whether the option sets or clears it)
 _RX_FLAGS = {"ignorecase": (_re.IGNORECASE, True), "matchcase": (_re.IGNORECASE, False),
              "dotall": (_re.DOTALL, True), "dotexceptnewline": (_re.DOTALL, False),
@@ -11565,7 +11665,7 @@ def regexprep_(s, pat, rep, *opts):
     # (the defaults, as regexp's: '.' matches newlines, zero-length matches are left alone)
     flags = _re.DOTALL
     nth = 0
-    empty_ok = False
+    empty_ok = keep = False
     for o in opts:
         if not _istext(o):
             # (N: the Nth match alone is replaced)
@@ -11582,15 +11682,21 @@ def regexprep_(s, pat, rep, *opts):
             nth = 0
         elif t in ("emptymatch", "noemptymatch"):
             empty_ok = t == "emptymatch"
+        elif t == "preservecase":
+            flags, keep = flags | _re.IGNORECASE, True
         elif t not in ("warnings", "nowarnings"):
-            # ('preservecase' changes the result: refused rather than ignored)
             raise _err("regexprep: the option '%s' is not supported in Sagebrush." % _text(o))
-    p, r = _outer_tokens(_text(pat), bool(flags & _re.VERBOSE)), _text(rep)
-    if _re.search(r"(?<!\\)(?:\\\\)*\$\{", r) or "(??@" in p or "(?@" in p:
-        # (dynamic expressions run MATLAB code on each match: not supported, and not left as text)
-        raise _err("regexprep: dynamic expressions ($" + "{...}, (??@...), (?@...)) are not supported in Sagebrush.")
+    p, flags = _rx_flags(_text(pat), flags)
+    p, r = _outer_tokens(p, bool(flags & _re.VERBOSE)), _text(rep)
+    if "(??@" in p or "(?@" in p:
+        # (dynamic expressions run MATLAB code while matching: not supported, and not left as text)
+        raise _err("regexprep: dynamic expressions in the match, (??@...) and (?@...), are not supported in Sagebrush.")
     rx = _re.compile(_regex(p, bool(flags & _re.VERBOSE)), flags)
-    segs = _regex_rep(r)
+    run = _re.search(r"(?<!\\)(?:\\\\)*\$\{", r)
+    if run or keep:
+        import _matlab_textopts
+    # (a ${...} command: a function of the match)
+    segs = _matlab_textopts.rep_segments(s, p, r, rx.groups, bool(rx.flags & _re.VERBOSE)) if run else _regex_rep(r)
     names = {}
     if any(type(g) is tuple and g[0] is not None for g in segs):
         for k, nm in _group_names(p, bool(rx.flags & _re.VERBOSE)):
@@ -11599,6 +11705,8 @@ def regexprep_(s, pat, rep, *opts):
         if type(g) is int and g > rx.groups or type(g) is tuple and g[0] is not None and g[0] not in names:
             raise _err("regexprep: the replacement refers to the token $%s, which the expression does not have." % (g if type(g) is int else "<%s>" % g[0]))
     fixed = "".join(segs) if all(type(g) is str for g in segs) else None
+    if keep and fixed is not None:
+        segs, fixed = [fixed], None
     seen = [0, 0]  # (the matches so far; the characters $` and $' have made, admitted before they are built)
 
     def one(m):
@@ -11615,13 +11723,15 @@ def regexprep_(s, pat, rep, *opts):
                 out.append(g)
             elif type(g) is int:
                 out.append(m.group(g) or "")
+            elif type(g) is not tuple:
+                out.append(g(m))
             elif g[0] is not None:
                 out.append(next((m.group(k) for k in names[g[0]] if m.group(k) is not None), ""))
             else:
                 seen[1] += m.start() if g[1] == "`" else len(m.string) - m.end()
                 _text_admit(seen[1], "regexprep")
                 out.append(m.string[:m.start()] if g[1] == "`" else m.string[m.end():])
-        return "".join(out)
+        return _matlab_textopts.keep_case(m.group(0), "".join(out)) if keep else "".join(out)
 
     def text(t):
         seen[0] = 0
@@ -11732,7 +11842,8 @@ def _regexp(nargout, s, pat, opts, flags):
             raise _err("regexp: the option '%s' is not supported in Sagebrush." % _text(o))
     if not wanted:
         wanted = ["start", "end", "tokenextents", "match", "tokens", "names", "split"]
-    p = _outer_tokens(_regexp_row(pat).text(), bool(flags & _re.VERBOSE))
+    p, flags = _rx_flags(_regexp_row(pat).text(), flags)
+    p = _outer_tokens(p, bool(flags & _re.VERBOSE))
     rx = _re.compile(_regex(p, bool(flags & _re.VERBOSE)), flags)
     # (the matches kept, and per match the outputs asked for, admitted as they are found:
     # each match holds its groups, start and end a number each, match and split a char
@@ -11997,7 +12108,6 @@ def cell2struct_(c, fields, dim=None):
     return Struct(items, tuple(shape), names)
 
 
-@_bs("num2cell")
 def num2cell_(x):
     t = type(x)
     if t is Obj:
@@ -12259,15 +12369,8 @@ def str2func_(s):
         raise _err("Expected a character vector or string argument, not %s." % class_(s), "MATLAB:string:MustBeStringScalarOrCharacterVector")
     t = _text(s).strip()
     if t.startswith("@"):
-        host = _sys.modules.get("_matlab_files")
-        if host is None:
-            try:
-                import _matlab_files as host
-            except ImportError:
-                host = None
-        if host is not None and hasattr(host, "anonymous"):
-            return host.anonymous(t)
-        raise _err("str2func of an anonymous function's text is not supported here.")
+        import _matlab_textopts
+        return _matlab_textopts.anonymous(t)
     return Handle(None, t)
 
 
@@ -12418,8 +12521,8 @@ def properties_b(nargout, x):
 
 
 @_bi("methods")
-def methods_b(nargout, x):
-    return _cd().methods_(nargout, x)
+def methods_b(nargout, x, *opts):
+    return _cd().methods_(nargout, x, *opts)
 
 
 @_bs("isvalid")
@@ -12449,6 +12552,8 @@ def isprop_b(x, name):
         except MatlabError:
             has = False
         return _box(np.full(tuple(reversed(_dims(x))), has, dtype=bool))
+    if type(x) is HandleArr or hasattr(x, "shown_handle"):
+        return _plot_module().isprop_(x, name)
     return _cd().isprop_(x, name) if type(x) is Obj else _box(np.zeros(tuple(reversed(_dims(x))), dtype=bool))
 
 
@@ -12681,7 +12786,7 @@ def assert_(nargout, c, *args):
 
 @_bi("getReport")
 def getreport_(nargout, err, *a):
-    return Char(err.message)
+    return _errors().getreport(err, *a)
 
 # ---- time, environment, output format
 
@@ -12720,7 +12825,7 @@ def _noop(nargout, *args):
     return NOVAL
 
 
-for _n in ("clc", "drawnow", "pause", "more", "commandwindow", "dbstop", "profile", "graphics_toolkit"):
+for _n in ("clc", "drawnow", "commandwindow", "dbstop", "graphics_toolkit"):
     _B[_n] = Builtin(_noop, _n)
 
 
@@ -12856,8 +12961,10 @@ def usejava_(*a):
 _VERSION = "9.14.0"
 
 
-@_bs("version")
-def version_(option=None):
+@_bi("version")
+def version_(nargout, option=None):
+    if nargout > 1:
+        raise _err("version: the release date (a second output) is not supported in Sagebrush.")
     if option is None:
         return Char(_VERSION + " (R2023a) (Sagebrush)")
     o = _text(option).lower().lstrip("-")
@@ -13042,6 +13149,12 @@ def ws_own(name, pv=None):
     return f
 
 
+def ev():
+    """eval and its kin, which run text in a workspace (src/matlab.ts evalFn)"""
+    import _matlab_fn.language_eval as e
+    return e
+
+
 def _local_running(name):
     """whether the program's own function (no path file's) of the name is being called now: its code's name is the
     translation's, with a prefix for a Python keyword or a nested function"""
@@ -13129,7 +13242,13 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
         if name == "clear" and tokens == ["import"] and "import" not in _ws_vars(ns):
             _base_imports.clear()
             return NOVAL
-        for v in clear_select(name, tokens, _ws_vars(ns), fns=True, pv=pv):
+        # (clearvars -global: chosen among every global, and gone for the functions that declare it too)
+        everywhere = name == "clearvars" and tokens[:1] != [] and tokens[0].lower() == "-global"
+        for v in clear_select(name, tokens[everywhere:], list(_globals) if everywhere else _ws_vars(ns), fns=True, pv=pv):
+            if everywhere:
+                del _globals[v]
+                if v not in _base_globals:
+                    continue
             key = "_k_" + v if v in _PYKW else v
             _base_globals.discard(v)
             if key in ns:
@@ -13213,7 +13332,7 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
             per = set(decl[1]) if decl else set()
 
         def cplx(x):
-            return not _sp.isreal(x) if type(x) is Sparse else _isnumlike(x) and _arr(x).dtype.kind == "c"
+            return not _sp.isreal(x) if type(x) is Sparse else hasattr(x, "im") or _isnumlike(x) and _arr(x).dtype.kind == "c"
         if nargout >= 1:
             # (whos's nine fields, as its page lists them; nesting: the base workspace, function '' at level 1)
             return Struct([{"name": Char(v), "size": _box(np.array([float(x) for x in _dims(x)]).reshape((-1, 1))),
@@ -13702,91 +13821,6 @@ def bounds_n(nargout, x, *args):
     return out if nargout > 1 else out[0]
 
 
-@_bs("getfield")
-def getfield_n(s, *path):
-    cur = s
-    for p in path:
-        if type(p) is Cell:
-            # (a map's key, which ':' can be)
-            cur = paren(cur, list(p.a)) if type(cur) is MapObj else index(cur, list(p.a))
-        else:
-            cur = field(cur, _text(p))
-    return cp(cur)
-
-
-@_bs("setfield")
-def setfield_n(s, *args):
-    *path, v = args
-    steps = [("p", list(p.a)) if type(p) is Cell else ("f", _text(p)) for p in path]
-    return assign(cp(s), steps, cp(v))
-
-
-@_bi("orderfields")
-def orderfields_n(nargout, s, order=None):
-    r = _orderfields(s, order)
-    if nargout < 2:
-        return r
-    # ([S, P] = orderfields(...): P, a column, gives each new field's position in S, orderfields's page)
-    P = [float(s.fields.index(f) + 1) for f in r.fields]
-    return [r, _box(np.array(P).reshape((1, len(P))))]
-
-
-def _orderfields(s, order):
-    r = cp(s)
-    if order is None:
-        r.fields = sorted(r.fields)
-        return r
-    # (another structure's field order, every name once, or a permutation of the
-    # positions: anything else would drop or repeat fields, so it is refused)
-    if type(order) is Struct:
-        new = list(order.fields)
-        if sorted(new) != sorted(s.fields):
-            raise _err("orderfields: S1 and S2 do not have the same fields.")
-    elif type(order) in (Cell, StrArr):
-        new = [_text(e) for e in order.a] if type(order) is Cell else [str(e) for e in order.a]
-        if sorted(new) != sorted(s.fields):
-            raise _err("orderfields: the cell array must list each field of S1 exactly once.")
-    else:
-        v = _farr(order).reshape(-1)
-        n = len(s.fields)
-        if len(v) != n or not all(k == _math.floor(k) and 1 <= k <= n for k in v) or len(set(int(k) for k in v)) != n:
-            raise _err("orderfields: the permutation vector must be a permutation of 1:%d." % n)
-        new = [s.fields[int(k) - 1] for k in v]
-    r.fields = new
-    return r
-
-
-@_bs("num2cell")
-def num2cell_n(x, dims=None):
-    if dims is None:
-        return num2cell_(x)
-    # the dimensions listed go into each cell
-    order = [_int_arg(float(k), "dimension") for k in _farr(dims).reshape(-1)]
-    ds = sorted(order)
-    if not ds or ds[0] < 1 or len(set(ds)) != len(ds):
-        raise _err("num2cell: the dimensions must be different positive integers.")
-    if order != ds and ds[-1] != len(ds):
-        raise _err("num2cell: Sagebrush reorders the dimensions of each cell only when they are the first ones, as in num2cell(A, [2 1]).")
-    d = list(_dims(x))
-    nd = max(len(d), max(ds))
-    d = d + [1] * (nd - len(d))
-    outer = [1 if (k + 1) in ds else d[k] for k in range(nd)]
-    cells = []
-    for lin in range(_prod(outer)):
-        sub = []
-        rem = lin
-        for k in range(nd):
-            sub.append(rem % outer[k])
-            rem //= outer[k]
-        args = [COLON if (k + 1) in ds else float(sub[k] + 1) for k in range(nd)]
-        cells.append(index(x, args))
-    if order != ds:
-        # (each cell's array has its dimensions in the order listed)
-        perm = _box(np.array([order], dtype=np.float64).reshape((len(order), 1)))
-        cells = [_B["permute"].call(1, [e, perm]) for e in cells]
-    return Cell(cells, outer)
-
-
 _CLEAR_ITEMTYPES = ("all", "classes", "functions", "global", "import", "java", "mex", "variables")
 
 
@@ -13835,7 +13869,7 @@ def clear_select(fn, tokens, defined, protected=(), fns=False, pv=None):
             chosen = _clear_match(tokens, defined + list(protected))
     else:
         if any(t.lower() == "-global" for t in tokens):
-            raise _err("clearvars -global is not supported.")
+            raise _err("clearvars: -global must be the first argument, and isn't supported inside a function.")
         lower = [t.lower() for t in tokens]
         cut = lower.index("-except") if "-except" in lower else len(tokens)
         targets, keep = tokens[:cut], tokens[cut + 1:]
@@ -14469,7 +14503,7 @@ def _bytes(v):
         return _sp.nbytes(v)
     c = class_(v)
     if c in _BYTES:
-        return _numel(v) * _BYTES[c] * (2 if _isnumlike(v) and _arr(v).dtype.kind == "c" else 1)
+        return _numel(v) * _BYTES[c] * (2 if _isnumlike(v) and _arr(v).dtype.kind == "c" or hasattr(v, "im") else 1)
     if type(v) is Cell:
         return sum(_bytes(e) + 112 for e in v.a)
     if type(v) is Struct:
@@ -14814,8 +14848,8 @@ _next_fid = [3]
 
 
 def _file_encoding(e):
-    """fopen's encoding argument as a Python codec: UTF-8, US-ASCII and ISO-8859-1 (latin-1); any other encoding is
-    refused rather than read as something else"""
+    """fopen's encoding argument as a Python codec: UTF-8, US-ASCII and ISO-8859-1 (latin-1); any other encoding a
+    Charset (lib/_matlab_textopts.py), or refused rather than read as something else"""
     import codecs
     name = _text(e) if _istext(e) else ""
     try:
@@ -14824,7 +14858,8 @@ def _file_encoding(e):
         c = ""
     if c in ("utf-8", "ascii", "latin-1", "iso8859-1"):
         return c
-    raise _err("fopen: the encoding '%s' is not supported in Sagebrush yet." % name)
+    import _matlab_textopts
+    return _matlab_textopts.charset(name)
 
 
 def _data_file(t):
@@ -14851,7 +14886,7 @@ def fopen_(nargout, f, mode=None, *rest):
         # ([filename, permission, machinefmt, encoding]: the permission with its b for a file opened in binary)
         return [Char(x) for x in ((h.name, h.mode if "t" in h.mode else h.mode[0] + "b" + h.mode[1:].replace("b", ""),
                                    ("ieee-be" if h.big else "ieee-le") + (".l64" if h.l64 else ""),
-                                   {"utf-8": "UTF-8", "ascii": "US-ASCII"}.get(h.fh.enc, "ISO-8859-1")) if h else ("",) * 4)]
+                                   {"utf-8": "UTF-8", "ascii": "US-ASCII"}.get(h.fh.enc, getattr(h.fh.enc, "name", "ISO-8859-1"))) if h else ("",) * 4)]
     t = _text(f)
     m = _text(mode) if mode is not None else "r"
     if _latex[0] and (set(m.lower()) - set("rtb") or "r" not in m.lower()):
@@ -14872,7 +14907,8 @@ def fopen_(nargout, f, mode=None, *rest):
         # (a file read: the current folder's, then the search path's; its name is then the full path)
         t = _data_file(t) or t
     try:
-        fh = _ByteFile(open(t, pm[0] + "b" + pm[1:]), enc)
+        fh = _ByteFile if type(enc) is str else _sys.modules["_matlab_textopts"].CharsetFile
+        fh = fh(open(t, pm[0] + "b" + pm[1:]), enc)
         if pm == "a+":
             fh.seek(0)  # (read from the beginning at first, as on Linux; each write still goes to the end)
     except OSError as e:
@@ -15256,7 +15292,7 @@ _lazy_family("_matlab_numeric_more", (
 _lazy_family("_matlab_everyday", (
     "atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr", "polyarea", "inpolygon",
     "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes", "pagetranspose", "pagectranspose",
-    "swapbytes", "rgb2hsv", "hsv2rgb"))
+    "swapbytes", "rgb2hsv", "hsv2rgb", "getfield", "setfield", "orderfields", "num2cell"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
@@ -15312,7 +15348,10 @@ for _n in ("dot", "kron", "var", "std"):
 
 
 def end_program():
-    """after a program (or a notebook cell): show the figures it drew or changed"""
+    """after a program (or a notebook cell): run its timers' tasks, and show the figures it drew or changed"""
+    mod = _sys.modules.get("_matlab_fn.time_timer")
+    if mod is not None:
+        mod.run_out()
     mod = _sys.modules.get("_matlab_plot")
     if mod is not None:
         mod.flush()
@@ -15325,7 +15364,10 @@ _FRESH_FORMAT = dict(_format)
 def fresh_session():
     """a new session's state, for a catalog example (lib/_matlab_examples.py run): no
     globals or persistent variables, the display format, generator and warnings a
-    session starts with, no figures and no failed cell"""
+    session starts with, no figures, no timers and no failed cell"""
+    mod = _sys.modules.get("_matlab_fn.time_timer")
+    if mod is not None:
+        mod.reset()
     _clear_globals()
     _persistents.clear()
     _format.clear()
@@ -15334,6 +15376,7 @@ def fresh_session():
     if "_rng_seed" in globals():
         globals()["_rng_seed"][0] = 0.0
     _lastwarn[:] = ["", ""]
+    _lasterr[:] = [None, None]
     _warn_last_shown[0] = None
     if "_matlab_plot" in _sys.modules:
         _plot_module().call("close", 0, [Char("all"), Char("force")])
@@ -15391,13 +15434,9 @@ def _handle_blocks(v):
         return ["  handle to deleted %s" % name], []
     if hasattr(v, "blocks"):
         return v.blocks()
-    if name == "Figure":
-        name = "Figure (%d)" % int(_scalar(v.props.get("Number", 1.0)))
-    keys = v.shown_keys() if hasattr(v, "shown_keys") else list(v.props)[:12]
-    if name == "Line":
-        # (a Line's short display in the order its page shows: the style first, then the data)
-        first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData", "ThetaData", "RData"]
-        keys = [k for k in first if k in v.props]
+    if hasattr(v, "brief_blocks"):
+        return v.brief_blocks()
+    keys = list(v.props)[:12]
     w = max([len(k) for k in keys] + [0])
     lines = ["    %s: %s" % (k.rjust(w), _brief(p, False) if p is not None else "[]") for k in keys
              for p in [getattr(v, "get_prop", v.props.get)(k) if v.props[k] is None else v.props[k]]]
@@ -15415,7 +15454,7 @@ _lazy_family("_matlab_validate", ("mustBeNumeric", "mustBeNumericOrLogical", "mu
                                   "mustBeVectorOrEmpty", "mustBeRow", "mustBeColumn",
                                   "mustBeMatrix", "mustBeScalar", "mustBeGreaterThan",
                                   "mustBeGreaterThanOrEqual", "mustBeLessThan",
-                                  "mustBeLessThanOrEqual", "mustBeFile", "mustBeFolder"))
+                                  "mustBeLessThanOrEqual", "mustBeFile", "mustBeFolder", "validateattributes"))
 
 # (lib/_matlab_sets.py, the set functions, lib/_matlab_random.py, the random numbers, and lib/_matlab_str2num.py: in the
 # chunks matlab-arrays and matlab-text; declared before the sparse matrices, whose file wraps some of them)

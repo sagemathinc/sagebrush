@@ -80,7 +80,10 @@ else:
     changed = {n for n in sp._NATIVE if n in m._SPARSE_START} - skip
     assert changed == set(before), sorted(changed ^ set(before))
     for n in sp._NATIVE:
-        assert m._B[n].f is sp._NATIVE[n], n
+        f = m._B[n].f
+        while hasattr(f, "_versions"):  # (a class's own version, as of complex integers, stands before it)
+            f = f._before
+        assert f is sp._NATIVE[n], n
     after = {n: results(n) for n in before}
     bad = [(n, a, b) for n in before for a, b in zip(before[n], after[n]) if a != b]
     assert not bad, bad[:5]

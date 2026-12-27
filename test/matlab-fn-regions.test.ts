@@ -126,7 +126,7 @@ test("rectangle: its position, limits, properties and rounded corners", () => {
     // (it has no legend entry)
     "l = legend; disp(numel(l.String))",
   ]), [
-    "r =", "Rectangle with properties:", "FaceColor: 'none'", "EdgeColor: [0 0 0]", "LineWidth: 0.5000", "LineStyle: '-'", "Curvature: [0 0]", "Position: [2 3 7 4]",
+    "r =", "Rectangle with properties:", "FaceColor: 'none'", "EdgeColor: [0 0 0]", "LineWidth: 0.5000", "LineStyle: '-'", "Curvature: [0 0]", "Position: [2 3 7 4]", "Show all properties",
     "0    10     0     7", "1", "{[1]}    {'auto'}    {'none'}    {'rectangle'}",
     "1     0     1", "manual", "0.5000    1.0000", "0     0     1     1", "1",
   ]);

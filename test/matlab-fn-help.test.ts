@@ -59,13 +59,13 @@ test("help: folders, namespaces and a file hidden by another of its name", () =>
 });
 
 test("help and doc: Sagebrush's own reference; variables come first for help, a program's file after it for doc", () => {
-  const parts = run(["help realpow", "doc realpow", "help eval", "help('+')", "help containers", "realpow = single(3);\nhelp realpow"].join("\ndisp('@@')\n") + "\n").split("@@\n");
+  const parts = run(["help realpow", "doc realpow", "help keyboard", "help('+')", "help containers", "realpow = single(3);\nhelp realpow"].join("\ndisp('@@')\n") + "\n").split("@@\n");
   const out = parts[0];
   assert.match(out, /^realpow - \S.*\n\n    Syntax\n      Z = realpow\(X, Y\)\n/);
   assert.match(out, /\n    Examples\n      >> /);
   assert.match(out, /\n    See also reallog, realsqrt, power\n\n$/);
   assert.equal(parts[1], out);
-  assert.match(parts[2], /^eval - .*\n\n    Sagebrush does not have this function yet\.\n    Instead: /);
+  assert.match(parts[2], /^keyboard - .*\n\n    Sagebrush does not have this function yet\.\n    Instead: /);
   assert.match(parts[3], /^plus/);
   assert.match(parts[4], /^Contents of containers:\n\n    containers\.Map {17}- /);
   assert.match(parts[5], /^--- help for single ---\n\nsingle/);

@@ -89,6 +89,6 @@ matlab(27, [
     "Expected input to be one of these types:  char  Instead its type was double."]],
   ["x=validateattributes(1,{'numeric'},{},'f')", ["MATLAB:maxlhs", "Too many output arguments."]],
   ["x=validateattributes(1,{'numeric'},{})", ["MATLAB:maxlhs", "Too many output arguments."]],
-  ["validateattributes(1,{'char'},{},'f','x',2)", ["Sagebrush:validateattributes:UnsupportedAttributes",
-    "validateattributes: a failure naming the function, variable or argument index is not supported yet."]],
+  ["validateattributes(1,{'char'},{},'f','x',2)", ["MATLAB:f:invalidType",
+    "Expected input number 2, x, to be one of these types:  char  Instead its type was double."]],
 ]);

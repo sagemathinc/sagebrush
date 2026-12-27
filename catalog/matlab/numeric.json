@@ -4,7 +4,7 @@
     "kind": "function",
     "signature": "x = fzero(fun, x0)\nx = fzero(fun, x0, options)\n[x, fval, exitflag, output] = fzero(___)",
     "summary": "A root of a function of one variable, near a starting point or within an interval where the function changes sign.",
-    "doc": "With a scalar x0, fzero first searches for an interval around it with a sign change. `options` from `optimset` take 'TolX' and 'Display'. A function name in a character vector works too. x0 is double or single.",
+    "doc": "With a scalar x0, fzero first searches for an interval around it with a sign change. `options` from `optimset` take 'TolX', 'Display', 'FunValCheck', 'OutputFcn' and 'PlotFcns'. A function name in a character vector works too. x0 is double or single.",
     "examples": [
       {
         "code": "fzero(@(x) x^2 - 2, 1)",
@@ -16,7 +16,7 @@
       }
     ],
     "differs": [
-      "The 'PlotFcns' option is refused.",
+      "With the 'PlotFcns' option, each run draws in a new figure, its axes one below the other.",
       "Its last iterate can differ from MATLAB's in the final digits.",
       "On some inputs its answer differs from Octave's: fzero('all', 1) gives printed 'fzero found no sign change: the search interval around 1 g... where Octave gives double 1x1 0.",
       "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."

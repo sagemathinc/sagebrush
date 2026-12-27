@@ -247,27 +247,6 @@
     ]
   },
   {
-    "name": "namelengthmax",
-    "kind": "function",
-    "signature": "l = namelengthmax",
-    "summary": "The greatest length of a name: 2048 characters.",
-    "examples": [
-      {
-        "code": "namelengthmax",
-        "expected": "\nans =\n\n        2048\n\n"
-      }
-    ],
-    "differs": [],
-    "status": "full",
-    "see_also": [
-      "isvarname"
-    ],
-    "tags": [
-      "environment",
-      "files"
-    ]
-  },
-  {
     "name": "filemarker",
     "kind": "function",
     "signature": "m = filemarker",

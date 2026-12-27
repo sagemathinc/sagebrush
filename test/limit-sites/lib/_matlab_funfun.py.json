@@ -49,10 +49,30 @@
   "owner": "MATLAB numerical methods",
   "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
  },
+ "lib/_matlab_funfun.py :: _multi :: raise _err(\"%s: the \\\"tiled\\\" method needs finite limits; use \\\"iterated\\\".\" % solver) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods"
+ },
+ "lib/_matlab_funfun.py :: _multi.plane.edge :: return lambda u: limit(v, [np.full(u.size, t) for t in at] + [u]) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods"
+ },
+ "lib/_matlab_funfun.py :: _multi.slices :: lo, hi = limit(lim[2], [xs]), limit(lim[3], [xs]) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods"
+ },
  "lib/_matlab_funfun.py :: _short_gaps :: out[-1] = w # (the limit stays, not the waypoint beside it) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
+ },
+ "lib/_matlab_funfun.py :: _tiled :: raise _err(\"%s: the \\\"tiled\\\" method needs finite limits; use \\\"iterated\\\".\" % solver) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods"
+ },
+ "lib/_matlab_funfun.py :: _tiled.tiles :: raise _err(\"%s: the \\\"tiled\\\" method needs finite limits; use \\\"iterated\\\".\" % solver) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods"
  },
  "lib/_matlab_funfun.py :: quad_ :: At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson #0": {
   "class": "3",

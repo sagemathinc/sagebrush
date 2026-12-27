@@ -500,6 +500,7 @@ def _attach(o, tb):
 
 class DataTipTextRow(_Object):
     _mclass = "matlab.graphics.datatip.DataTipTextRow"
+    gaps = True
     SPEC = {"Label": ("text", ""), "Value": ("source", ""), "Format": ("text", "auto")}
 
 

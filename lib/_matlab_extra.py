@@ -722,6 +722,10 @@ def readmatrix_(filename, *args):
     name = _text(filename)
     if len(args) % 2:
         raise _err("readmatrix: the options come in name, value pairs.")
+    if (os.path.splitext(name)[1].lower() in (".xls", ".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".ods")
+            or any(_istext(a) and _text(a).lower() == "spreadsheet" for a in args[1::2])):
+        from _matlab_fn import files_spreadsheet as _sheets
+        return _sheets.readmatrix(name, args)
     delim, header, otype = None, None, "double"
     for k in range(0, len(args), 2):
         nm = _text(args[k]).lower() if _istext(args[k]) else ""
@@ -736,8 +740,6 @@ def readmatrix_(filename, *args):
                 raise _err("readmatrix: the output type '%s' is not supported in Sagebrush." % _text(val))
         else:
             raise _err("readmatrix: the option '%s' is not supported in Sagebrush." % (_text(args[k]) if _istext(args[k]) else "?"))
-    if os.path.splitext(name)[1].lower() in (".xls", ".xlsx", ".xlsm", ".xlsb", ".ods"):
-        raise _err("readmatrix: spreadsheet files are not supported in Sagebrush; save the sheet as a .csv file.")
     try:
         with open(name, "rb") as fh:
             text = fh.read().decode("utf-8-sig", "replace")

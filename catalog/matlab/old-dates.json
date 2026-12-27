@@ -18,7 +18,7 @@
     "differs": [
       "Whether January 31 to February 28 is one month or 28 days isn't settled: with years, quarters or months among the components, a start on a day that the last month lacks and an end on that month's last day are refused.",
       "The option ArithmeticMethod takes \"default\" only.",
-      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
+      "With a time zone, years to days are those of the clock of `t1`'s zone and the time is what then elapses, so that `t1 + between(t1, t2)` is `t2` (the page doesn't name the zone when the two have different ones)."
     ],
     "status": "partial",
     "see_also": [
@@ -46,7 +46,7 @@
     "differs": [
       "Whether January 31 to February 28 is one month or 28 days isn't settled: with years, quarters or months among the components, a start on a day that the last month lacks and an end on that month's last day are refused.",
       "The option ArithmeticMethod takes \"default\" only.",
-      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
+      "With a time zone, years to days are those of its clock and the time is what then elapses, as in `between`."
     ],
     "status": "partial",
     "see_also": [
@@ -77,7 +77,8 @@
     "differs": [
       "'tt2000' is refused: it needs a time zone with leap seconds.",
       "For the 64-bit types, NaT, a time between two clock ticks, and a number that a double can't hold are refused.",
-      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
+      "With a time zone, 'datenum', 'excel' and 'excel1904' are the clock time's, as `datenum` gives (the page leaves it open; exceltime's takes no account of the zone).",
+      "An epoch without a time zone given as a datetime, for datetimes with one, is refused; text is a clock time in their zone."
     ],
     "status": "partial",
     "see_also": [
@@ -101,10 +102,8 @@
         "expected": "    20311205\n"
       }
     ],
-    "differs": [
-      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
-    ],
-    "status": "partial",
+    "differs": [],
+    "status": "full",
     "see_also": [
       "convertTo",
       "ymd",
@@ -208,10 +207,8 @@
         "expected": "       40179\n"
       }
     ],
-    "differs": [
-      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
-    ],
-    "status": "partial",
+    "differs": [],
+    "status": "full",
     "see_also": [
       "x2mdate",
       "convertTo",

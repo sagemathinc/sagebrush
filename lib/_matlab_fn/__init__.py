@@ -49,6 +49,21 @@ except ImportError:
     TABLE = _scan()
 
 
+NAMES = []  # the names a call's arguments were written with, while the call that asks for them runs
+
+
+def named(args, f, nargout, names):
+    """f(args) of a function that names its result after its arguments (table: src/matlab.ts).  names: the variable each
+    was written as, "" for an expression; the function takes them out of NAMES"""
+    import _matlab as m
+    if type(f) is m.Builtin:
+        NAMES[:] = [names]
+    try:
+        return m.paren(f, args, nargout)
+    finally:
+        del NAMES[:]
+
+
 def _register(names, f, arity, sparse):
     import sys
     import _matlab as m
@@ -98,6 +113,16 @@ def overload(cls, *names):
     return deco
 
 
+def loaded(name):
+    """the built-in itself, its file loaded: for a file that puts something before it"""
+    import _matlab as m
+    module = getattr(m._B[name].f, "_lazy_module", None)
+    if module is not None:
+        __import__(module)
+        overloads()
+    return m._B[name]
+
+
 def overloads():
     """puts the versions in _OVER before their built-ins: again after a file has registered its own over a stub"""
     if not _OVER:
@@ -127,7 +152,7 @@ def _put_before(m, b, versions):
                     return f(nargout, *args)
         return old.call(nargout, args)
     g.__doc__ = b.f.__doc__
-    g._versions = versions
+    g._versions, g._before = versions, b.f
     # (what the sparse matrices' file asks a built-in, and the stub's module)
     for k in ("_lazy_family", "_lazy_module", "_takes_sparse", "_expanding"):
         if hasattr(b.f, k):

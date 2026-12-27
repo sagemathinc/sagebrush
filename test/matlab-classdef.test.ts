@@ -260,7 +260,11 @@ test("files, packages, copies, a method named like a built-in, mfilename('class'
   assert.deepEqual(got.get("copies"), ["1 5 1 7 99 3"]);
   assert.deepEqual(got.get("scalar"), ["8 8 8 8 Bx"]);
   assert.deepEqual(got.get("selfhandle"), ["10"]);
-  for (const [k, what] of [["Hd", /superclasses/], ["Ev", /events/], ["En", /enumeration/], ["Va", /property validation/], ["Gs", /property get and set methods/]] as [string, RegExp][]) {
+  // (handle classes and enumerations: test/matlab-fn-classes.test.ts)
+  assert.deepEqual(got.get("refuse Hd"), ["made"]);
+  assert.match(got.get("refuse Ev")![0], /events can be defined only by a handle class/);
+  assert.match(got.get("refuse En")![0], /name one, En\.Red/);
+  for (const [k, what] of [["Va", /property validation/], ["Gs", /property get and set methods/]] as [string, RegExp][]) {
     const g = got.get(`refuse ${k}`)!;
     assert.match(g[0], what, k);
     assert.match(g[0], /not supported in Sagebrush yet/, k);

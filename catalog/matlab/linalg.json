@@ -119,9 +119,9 @@
   {
     "name": "qr",
     "kind": "function",
-    "signature": "[Q, R] = qr(A)",
+    "signature": "[Q, R] = qr(A)\n[Q, R, P] = qr(A)\n[Q, R, p] = qr(A, \"vector\")",
     "summary": "An orthogonal-triangular factorization A = Q*R, with Q unitary and R upper triangular.",
-    "doc": "With one output, `qr(A)` is R. `[Q, R] = qr(A)` gives both factors, so that `Q*R` reproduces A. With `\"econ\"` (or 0) and a matrix of more rows than columns, Q keeps only as many columns, and R as many rows, as A has columns. `[C, R] = qr(A, B)` gives `C = Q'*B`, from which `R\\C` is the least-squares solution of `A*x = B`. Single input gives single output.",
+    "doc": "With one output, `qr(A)` is R. `[Q, R] = qr(A)` gives both factors, so that `Q*R` reproduces A. With `\"econ\"` (or 0) and a matrix of more rows than columns, Q keeps only as many columns, and R as many rows, as A has columns. `[C, R] = qr(A, B)` gives `C = Q'*B`, from which `R\\C` is the least-squares solution of `A*x = B`. `[Q, R, P] = qr(A)` orders the columns so that `abs(diag(R))` decreases: `A*P = Q*R`, or with `\"vector\"` a row p with `A(:, p) = Q*R`; `qr(A, 0)` with three outputs means `\"econ\"` and `\"vector\"`. Single input gives single output.",
     "examples": [
       {
         "code": "A = [3 1; 4 2];\n[Q, R] = qr(A);\nnorm(Q*R - A) < 1e-12",
@@ -138,7 +138,7 @@
     ],
     "differs": [
       "The signs of Q's columns and R's rows can differ from MATLAB's. Where a column is already zero below the diagonal, Sagebrush still reflects it: qr(eye(2)) gives R = -eye(2), where MATLAB gives eye(2). Both are valid factorizations.",
-      "The column permutation, [Q, R, P] = qr(A), and its outputForm option are refused."
+      "The column permutation P of a sparse matrix, [C, R, P] = qr(S, B), and P for a matrix with Inf or NaN are refused."
     ],
     "status": "partial",
     "see_also": [

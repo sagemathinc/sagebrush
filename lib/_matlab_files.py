@@ -94,10 +94,12 @@ def _isvarname(t):
 
 
 def is_namespace(name):
-    """whether a namespace folder (+a/+b for a.b) is in a searched folder"""
+    """whether a namespace folder (+a/+b for a.b) is in a searched folder, or a built-in is in the namespace"""
     parts = name.split(".")
     if not all(_isvarname(p) for p in parts):
         return False
+    if any(k.startswith(name + ".") for k in _m._B):
+        return True
     rel = _os.path.join(*["+" + p for p in parts])
     for d in _dirs():
         try:
@@ -257,21 +259,27 @@ def _script(name, p, py, fnames):
                           "MATLAB:scriptNotAFunction")
         if code[0] is None:
             code[0] = compile(py, p, "exec")
-        run_script(code[0], _m._workspace(), fnames)
+        run_script(code[0], _m._workspace(), fnames, p)
         return _m.NOVAL
 
     return _m.Builtin(run, name, (0, None))
 
 
-def run_script(code, ws, fnames):
+# (the script files being run, innermost last: (file, its functions' names), for localfunctions and functions)
+running = []
+
+
+def run_script(code, ws, fnames, path=""):
     """a script's code run in the workspace ws.  Its local functions are its own: a
     name of the workspace they shadow is given back afterwards, as is the caller's
     line (_L), which the script's statements set."""
     keep = ["_L"] + fnames
     saved = {k: ws[k] for k in keep if k in ws}
+    running.append((path, fnames))
     try:
         exec(code, ws)
     finally:
+        running.pop()
         for k in keep:
             if k in saved:
                 ws[k] = saved[k]

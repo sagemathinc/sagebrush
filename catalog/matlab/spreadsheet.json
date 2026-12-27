@@ -1,0 +1,108 @@
+[
+  {
+    "name": "sheetnames",
+    "kind": "function",
+    "signature": "sheets = sheetnames(filename)",
+    "summary": "The names of the worksheets of a spreadsheet file.",
+    "doc": "A string array with one row for each worksheet of an .xlsx, .xlsm, .xltx, .xltm or .xls file, in the order of the file.",
+    "examples": [
+      {
+        "code": "writematrix([4 7], 'n.xlsx', 'Sheet', 'Runs')\nwritematrix(8, 'n.xlsx', 'Sheet', 'Notes')\nsheetnames('n.xlsx')",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"Runs\" \n    \"Notes\"\n\n"
+      }
+    ],
+    "differs": [
+      ".xlsb and .ods files, encrypted files, files with chart sheets and remote locations are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "readmatrix",
+      "writematrix",
+      "xlsread"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "xlsfinfo",
+    "kind": "function",
+    "signature": "status = xlsfinfo(filename)\n[status, sheets, xlFormat] = xlsfinfo(filename)",
+    "summary": "Whether a file is an Excel workbook, and the names of its worksheets.",
+    "doc": "`status` is `'Microsoft Excel Spreadsheet'` for a workbook that `xlsread` can read, and empty for another file, where `sheets` is a message. `sheets` is a row of a cell array. `xlFormat` is the name Excel for Windows gives: `'xlOpenXMLWorkbook'` for .xlsx and `'xlExcel8'` for .xls. `sheetnames` is the newer function.",
+    "examples": [
+      {
+        "code": "writematrix(1, 'i.xlsx')\n[s, names] = xlsfinfo('i.xlsx')",
+        "expected": "\ns =\n\n    'Microsoft Excel Spreadsheet'\n\n\nnames =\n\n  1×1 cell array\n\n    {'Sheet1'}\n\n"
+      }
+    ],
+    "differs": [
+      "xlFormat of .xlsm, .xltx and .xltm files is refused.",
+      "The message for a file that is no workbook is Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sheetnames",
+      "xlsread"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "xlsread",
+    "kind": "function",
+    "signature": "num = xlsread(filename)\nnum = xlsread(filename, sheet, xlRange)\n[num, txt, raw] = xlsread(filename, sheet, xlRange, 'basic')",
+    "summary": "Reads the numbers and texts of a worksheet.",
+    "doc": "`num` has the numbers, without the rows and columns around them that have none; a text or an empty cell among them is `NaN`. `txt` has the texts in the same way, and `raw` all cells. `sheet` is a name or a number; a second argument with a colon is a range. Dates are Excel's serial date numbers, as on a computer without Excel. `readmatrix` is the newer function.",
+    "examples": [
+      {
+        "code": "xlswrite('r.xlsx', {'t', 'p'; 10, 0.5; 20, 'off'})\nnum = xlsread('r.xlsx')",
+        "expected": "\nnum =\n\n   10.0000    0.5000\n   20.0000       NaN\n\n"
+      }
+    ],
+    "differs": [
+      "Choosing the data in a window (-1) and a function that processes the data need Excel for Windows: refused.",
+      "Named ranges, logical cells, and formulas without a current value in the file are refused.",
+      "txt of an .xls file with error values, or with columns of numbers before its texts, is refused.",
+      "An empty cell in raw is NaN, which the documentation doesn't say."
+    ],
+    "status": "partial",
+    "see_also": [
+      "readmatrix",
+      "xlswrite",
+      "sheetnames"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "xlswrite",
+    "kind": "function",
+    "signature": "xlswrite(filename, A)\nxlswrite(filename, A, sheet, xlRange)\n[status, message] = xlswrite(___)",
+    "summary": "Writes a matrix or a cell array to a worksheet.",
+    "doc": "`A` is a numeric matrix, a string array, or a cell array of scalar numbers and texts (anything else in it leaves its cell empty). `sheet` is a name or a number, and is added with a warning when it isn't there; `xlRange` is the first cell or two corners, and needs a colon when no sheet is given. In a range larger than `A` the rest is `#N/A`. `NaN` is an empty cell and `Inf` is 65535. No extension adds `.xls`. Other cells of the file stay as they are. `writematrix` is the newer function.",
+    "examples": [
+      {
+        "code": "xlswrite('w.xlsx', [1 2; 3 4], 1, 'B2')\nreadmatrix('w.xlsx', 'Range', 'A1:C3')",
+        "expected": "\nans =\n\n   NaN   NaN   NaN\n   NaN     1     2\n   NaN     3     4\n\n"
+      }
+    ],
+    "differs": [
+      "It writes a real .xlsx, .xlsm or .xls file without Excel, where MATLAB without Excel writes a .csv file; .csv and .xlsb are refused.",
+      "A new file has the worksheets Sheet1, Sheet2 and Sheet3; in Excel their number is a setting.",
+      "char and logical arrays, complex values and -Inf are refused.",
+      "Writing to a sheet with a table, to a part of an array formula, or to an .xls file with macros or embedded objects is refused.",
+      "Formulas elsewhere in the file are marked for recalculation: their values can be read again after a spreadsheet program has saved it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "writematrix",
+      "xlsread"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

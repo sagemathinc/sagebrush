@@ -430,6 +430,8 @@ def categorical_(A, *args):
         vkind, vals = _kind(pos[0])
         if len(values) and kind != vkind and kind != "missing" and vkind != "missing":
             raise _err("categorical: the value set must have the class of the input array.")
+        if kind == vkind == "datetime":
+            A.convert(pos[0])  # (it refuses a zone beside none, and another time standard)
         if kind == "missing" or not len(values):
             kind = vkind if vkind != "missing" else "text"
             values = [None] * len(values) if kind == "text" else np.full(len(values), NAN)

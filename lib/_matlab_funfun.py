@@ -50,8 +50,8 @@ def _check_value(name, v):
     Display and FunValCheck one of their words, stored in lower case;
     MaxFunEvals and MaxIter positive integers; TolFun and TolX nonnegative
     real scalars; OutputFcn a function handle or a cell array of them), or
-    [] for unset; PlotFcns, whose predefined plot functions Sagebrush does
-    not have, is refused"""
+    [] for unset; PlotFcns a function's name (kept as a character vector, as
+    the page's display shows it) or handle, or a cell array of them"""
     if v is None or _is_empty(v):
         return v
     if name in ("Display", "FunValCheck"):
@@ -75,7 +75,10 @@ def _check_value(name, v):
             raise _err("optimset: OutputFcn must be a function handle or a cell array of function handles.")
         return v
     if name == "PlotFcns":
-        raise _err("optimset: the PlotFcns option is not supported in Sagebrush.")
+        fs = v.a if type(v) is _m.Cell else [v]
+        if not all(_m._iscallable(f) or _istext(f) and _text(f) for f in fs):
+            raise _err("optimset: PlotFcns must be a function name or handle, or a cell array of function names or handles.")
+        return _m.Char(_text(v)) if _istext(v) else v
     return v
 
 
@@ -203,15 +206,60 @@ def _display(options, solver):
 
 
 def _output_fcns(options, solver):
-    """the OutputFcn option as a list of functions; PlotFcns, which would
-    need MATLAB's predefined plot functions, is refused"""
-    if _opt(options, "PlotFcns", solver) is not None:
-        raise _err("%s: the PlotFcns option is not supported in Sagebrush." % solver)
+    """the functions to call at each iteration: the OutputFcn option's, then
+    PlotFcns', each with its axes"""
     v = _opt(options, "OutputFcn", solver)
-    if v is None:
-        return []
-    fs = v.a if type(v) is _m.Cell else [v]
-    return [_m._fn_arg(f) for f in fs]
+    fs = [] if v is None else v.a if type(v) is _m.Cell else [v]
+    return [_m._fn_arg(f) for f in fs] + _plot_fcns(options, solver)
+
+
+def _plot_fcns(options, solver):
+    """the PlotFcns option as a list of _PlotFcn, all in one new figure.
+    optimplotfunccount is refused: the documentation does not say how its
+    figure looks, and that it is not for fzero"""
+    v = _opt(options, "PlotFcns", solver)
+    fs = [] if v is None else v.a if type(v) is _m.Cell else [_m.Char(v) if isinstance(v, str) else v]
+    for f in fs:
+        if (_text(f) if _istext(f) else getattr(f, "name", None)) == "optimplotfunccount":
+            raise _err("fzero: the plot function optimplotfunccount is not available for fzero." if solver == "fzero" else
+                       "%s: the plot function optimplotfunccount is not supported in Sagebrush (optimplotx and optimplotfval are)." % solver)
+    shared = {}
+    return [_PlotFcn(_m._fn_arg(f), shared, k + 1, len(fs)) for k, f in enumerate(fs)]
+
+
+_PLOT_NAME = "Optimization Plot Function"
+
+
+class _PlotFcn:
+    """a plot function of a solver's run: called as an output function is,
+    with its own axes the current one.  The figure's name is the documented
+    one.  Sagebrush's own choices, where the pages fix nothing: each run has
+    a new figure, the axes are one below the other, and after each call the
+    figure that was current before is current again (unless it is an earlier
+    run's), so that an output function or the program goes on drawing where
+    it was"""
+
+    def __init__(self, f, shared, k, n):
+        self.f, self.shared, self.k, self.n, self.ax = f, shared, k, n, None
+
+    def call(self, nargout, args):
+        p = _m._plot_module()
+        before = p._current_figure()
+        fig = self.shared.get("figure")
+        if fig is None:
+            fig = self.shared["figure"] = p.call("figure", 1, [_m.Char(t) for t in (
+                "Name", _PLOT_NAME, "NumberTitle", "off")])
+        if fig.valid:
+            p._select(fig)
+            if self.ax is None:
+                self.ax = p.call("subplot", 1, [float(self.n), 1.0, float(self.k)])
+            elif self.ax.valid and self.ax.figure() is fig:
+                fig.current_axes = self.ax
+        try:
+            return self.f.call(nargout, args)
+        finally:
+            if before is not None and before.valid and _text(before.props["Name"]) != _PLOT_NAME:
+                p._select(before)
 
 
 def _call_output(fcns, x, values, state):
@@ -435,7 +483,7 @@ def fzero_(nargout, *args):
     change (an error otherwise); from a scalar x0 it first searches outward
     for one (_fzero_search).  The zero itself is Brent's method
     (_fzero_brent), which the page cites.  The options are Display,
-    FunValCheck, OutputFcn and TolX (default eps, or eps('single') when x0
+    FunValCheck, OutputFcn, PlotFcns and TolX (default eps, or eps('single') when x0
     or fun(x0) is single, when the arithmetic is single too).
 
     Sagebrush's own choices, where the page fixes nothing: a NaN or
@@ -444,9 +492,8 @@ def fzero_(nargout, *args):
     detected) is given when abs(fval) is larger than at both ends of the
     interval that held the sign change, as at a pole, whose x and fval are
     still returned; output functions see
-    the search's steps as iterations too; the messages other than 'Zero
-    found in the interval [a, b]' are Sagebrush's own; and PlotFcns is
-    refused"""
+    the search's steps as iterations too; and the messages other than 'Zero
+    found in the interval [a, b]' are Sagebrush's own"""
     if len(args) == 1 and type(args[0]) is _m.Struct:
         p = args[0]
         if _m._numel(p) != 1:
@@ -527,7 +574,7 @@ def fzero_(nargout, *args):
         msg = ("fzero found a change of sign near x = %g, but no zero there: abs(f(x)) is larger than at the ends of the "
                "interval [%g, %g], so x may be a singular point." % (x, a0, b0))
     elif flag == -1:
-        msg = "fzero stopped: an output function asked it to stop."
+        msg = "fzero stopped: an output function or plot function asked it to stop."
     elif flag == -6:
         msg = "fzero found no sign change: the search interval around %g grew as far as [%g, %g]." % (xs[0], a0, b0)
     else:
@@ -613,7 +660,7 @@ def fminbnd_(nargout, *args):
     sqrt(eps)*|x| + TolX/3, the one whose bound
     2*(TolX + 3*abs(x)*sqrt(eps)) the page gives.  The options are Display,
     FunValCheck, MaxFunEvals and MaxIter (500 each), OutputFcn and TolX
-    (1e-4).  As the published displays show, the first evaluation is not
+    (1e-4), and PlotFcns.  As the published displays show, the first evaluation is not
     an iteration.
 
     Sagebrush's own choices, where the page fixes nothing: x1 > x2 returns
@@ -621,9 +668,8 @@ def fminbnd_(nargout, *args):
     error even with FunValCheck off; the limits are checked after the
     convergence test, before each new evaluation; output functions are
     called after each evaluation (the first with state 'init', then
-    'iter'); the
-    messages other than the converged one are Sagebrush's own; and
-    PlotFcns is refused"""
+    'iter'); and the
+    messages other than the converged one are Sagebrush's own"""
     fun, x1, x2, options = _problem(args, "fminbnd", ["objective", "x1", "x2"], 3)
     if nargout > 4:
         raise _err("Too many output arguments.")
@@ -680,7 +726,7 @@ def fminbnd_(nargout, *args):
     row(x, fx, "initial")
     if outs and _call_output(outs, x, {"funccount": 1.0, "fval": fx, "iteration": 0.0,
                                        "procedure": _m.Char("initial")}, "init"):
-        return result(x, fx, -1, "fminbnd stopped: an output function asked it to stop.")
+        return result(x, fx, -1, "fminbnd stopped: an output function or plot function asked it to stop.")
     while True:
         xm = 0.5 * (a + b)
         tol1 = seps * abs(x) + tolx / 3.0
@@ -733,7 +779,7 @@ def fminbnd_(nargout, *args):
                 v, fv = u, fu
         if outs and _call_output(outs, x, {"funccount": float(count), "fval": fx, "iteration": float(it),
                                            "procedure": _m.Char("golden" if golden else "parabolic")}, "iter"):
-            return result(x, fx, -1, "fminbnd stopped: an output function asked it to stop.")
+            return result(x, fx, -1, "fminbnd stopped: an output function or plot function asked it to stop.")
 
 
 # ------------------------------------------------------------------ fminsearch
@@ -759,8 +805,8 @@ def fminsearch_(nargout, *args):
     measures are Sagebrush's own: every vertex within TolX of the best in
     each component, and every value within TolFun of the best value.  The
     other options are Display, FunValCheck, MaxFunEvals and MaxIter (each
-    200 times the number of variables by default) and OutputFcn; PlotFcns
-    is refused.  Also Sagebrush's own: a complex value is an error even with
+    200 times the number of variables by default), OutputFcn and
+    PlotFcns.  Also Sagebrush's own: a complex value is an error even with
     FunValCheck off; output functions are called after each iteration
     (x0, iteration 0, with state 'init' and then 'iter'); and the messages
     other than the converged one"""
@@ -816,7 +862,7 @@ def fminsearch_(nargout, *args):
                                                         "algorithm": _m.Char(algorithm), "message": _m.Char(msg)})]
         return out[0] if nargout <= 1 else out[:nargout]
 
-    stopped = "fminsearch stopped: an output function asked it to stop."
+    stopped = "fminsearch stopped: an output function or plot function asked it to stop."
     if show:
         _m._write(" Iteration   Func-count         f(x)         Procedure\n")
     pts = [start.copy()]
@@ -1794,6 +1840,77 @@ def _quad1(g, a, b, atol, rtol, solver, warn):
     return float(Q) * sign / sc
 
 
+def _tiled(g, a, b, lower, upper, atol, rtol, solver, warn):
+    """the integral of g(x, y) over a <= x <= b, lower(x) <= y <= upper(x), by tiles of a rectangle, what integral2's page
+    says of its "tiled" method. Derived here: with w(s) = s (3 - s^2) / 2, which maps [-1, 1] onto itself with w' = 0 at
+    both ends (so a singularity on the region's edge is weakened),
+        x = (a + b)/2 + (b - a)/2 w(s),   y = (c + d)/2 + (d - c)/2 w(t),   c = lower(x), d = upper(x),
+    the integral is that of g (b - a)/2 w'(s) (d - c)/2 w'(t) over the square [-1, 1]^2. On a tile, the product of the
+    15-point Kronrod rule with itself gives the value, and its difference from the 7-point Gauss rule's the error
+    estimate. The sum is accepted when the estimates add up to at most max(atol, rtol |Q|); until then the tiles of the
+    largest estimates are cut in four, all but those whose estimates add up to at most half of that. Where a tile becomes too small for the arithmetic,
+    the value so far is returned with a warning."""
+    if a == b:
+        return 0.0
+    if not (_math.isfinite(a) and _math.isfinite(b)):
+        raise _err("%s: the \"tiled\" method needs finite limits; use \"iterated\"." % solver)
+    WK = (_GK_KRONROD.reshape((-1, 1)) * _GK_KRONROD).reshape(-1)
+    WG = (_GK_GAUSS.reshape((-1, 1)) * _GK_GAUSS).reshape(-1)
+
+    def tiles(s0, t0, h):
+        """(q, e) of each tile with its center at (s0, t0) and half-width h; None where g isn't finite"""
+        # (a tile's 15 values of x, with c and d there, then its 15 values of y at each)
+        h = h.reshape((-1, 1))
+        s = (s0.reshape((-1, 1)) + h * _GK_NODES).reshape(-1)
+        x = (a + b) / 2 + (b - a) / 2 * (s * (3 - s * s) / 2)
+        c, d = lower(x), upper(x)
+        if not (np.isfinite(c).all() and np.isfinite(d).all()):
+            raise _err("%s: the \"tiled\" method needs finite limits; use \"iterated\"." % solver)
+        t = np.repeat(t0.reshape((-1, 1)) + h * _GK_NODES, 15, axis=0)
+        y = ((c + d) / 2).reshape((-1, 1)) + ((d - c) / 2).reshape((-1, 1)) * (t * (3 - t * t) / 2)
+        jac = ((b - a) / 2 * 1.5 * (1 - s * s) * ((d - c) / 2)).reshape((-1, 1)) * (1.5 * (1 - t * t))
+        v = g(np.repeat(x, 15), y.reshape(-1))
+        if not np.isfinite(v).all():
+            return None
+        v = (v * jac.reshape(-1)).reshape((s0.size, 225)) * (h * h)
+        q = np.sum(v * WK, axis=1)
+        e = np.abs(q - np.sum(v * WG, axis=1))
+        # (no estimate can be smaller than the rounding of the sum itself)
+        return q, np.where(e <= 50 * _EPS * np.sum(np.abs(v) * WK, axis=1), 0.0, e)
+    # (every tile: center, half-width, value and error estimate; new: those still to be evaluated)
+    S, T, H, q, e = (np.zeros(0) for _ in range(5))
+    s0, t0, h = np.array([-0.5, -0.5, 0.5, 0.5]), np.array([-0.5, 0.5, -0.5, 0.5]), np.full(4, 0.5)
+    Q = E = None
+    while True:
+        # (1000 tiles at a time: the points of all the new ones needn't be in memory together)
+        for k in range(0, s0.size, 1000):
+            part = [v[k:k + 1000] for v in (s0, t0, h)]
+            got = tiles(*part)
+            if got is None:
+                if Q is None:
+                    raise _err("%s: the integrand is Inf or NaN at the first points tried; "
+                               "no approximation of the integral is possible." % solver)
+                warn("%s: the integrand is Inf or NaN at some points; the last approximation is "
+                     "returned. Approximate bound on error is %.1e." % (solver, E))
+                return Q
+            S, T, H, q, e = (np.concatenate(p) for p in zip((S, T, H, q, e), part + list(got)))
+        Q, E = float(np.sum(q)), float(np.sum(e))
+        tol = max(atol, rtol * abs(Q))
+        if E <= tol:
+            return Q
+        order = np.argsort(e, kind="stable")
+        n = int(np.sum(2 * np.cumsum(e[order]) <= tol))
+        keep, cut = order[:n], order[n:]
+        s0, t0, h = S[cut], T[cut], H[cut] / 2
+        if np.min(h) < 1e-12:
+            warn("%s: a tile became too small for the precision of the arithmetic. Approximate bound on error is %.1e. "
+                 "The tolerances may not be met." % (solver, E))
+            return Q
+        S, T, H, q, e = (v[keep] for v in (S, T, H, q, e))
+        s0, t0, h = (np.concatenate([s0 - h, s0 - h, s0 + h, s0 + h]), np.concatenate([t0 - h, t0 + h, t0 - h, t0 + h]),
+                     np.concatenate([h, h, h, h]))
+
+
 def _multi(nargout, solver, fun, lims, opts):
     """integral2 and integral3 by the iterated method their pages describe:
     integral over x of the integral over y (of the integral over z), each
@@ -1826,8 +1943,6 @@ def _multi(nargout, solver, fun, lims, opts):
     method = _text(o["Method"]).lower() if "Method" in o else "auto"
     if method not in ("auto", "tiled", "iterated"):
         raise _err("%s: Method must be \"auto\", \"tiled\" or \"iterated\"." % solver)
-    if method == "tiled":
-        raise _err("%s: the \"tiled\" method is not supported in Sagebrush; use \"iterated\" (which \"auto\" uses)." % solver)
     if "Waypoints" in o:
         raise _err("%s: Waypoints are not supported in Sagebrush." % solver)
     vectorized = _flag_opt(o, "Vectorized", True, solver)
@@ -1845,6 +1960,8 @@ def _multi(nargout, solver, fun, lims, opts):
             x = float(_m._scalar(v))
             if x != x:
                 raise _err("%s: the limits must not be NaN." % solver)
+            if method == "tiled" and _math.isinf(x):
+                raise _err("%s: the \"tiled\" method needs finite limits; use \"iterated\"." % solver)
             lim.append(x)
     for v in lim[:2]:
         if callable(getattr(v, "call", None)):
@@ -1894,6 +2011,28 @@ def _multi(nargout, solver, fun, lims, opts):
         # own choice; an infinite range keeps the outer AbsTol)
         w = abs(hi - lo)
         return tol / w if _math.isfinite(w) and w > 1 else tol
+    if method == "tiled":
+        def plane(k, at, a, b, atol, rtol):
+            """the double integral over the last two variables, the first of them from a to b; at: the values of those before"""
+            def g(*uv):
+                return call(f, [np.full(uv[0].size, t) for t in at] + list(uv))
+
+            def edge(v):
+                return lambda u: limit(v, [np.full(u.size, t) for t in at] + [u])
+            return _tiled(g, a, b, edge(lim[k]), edge(lim[k + 1]), atol, rtol, solver, warn)
+        if len(lim) == 4:
+            q = plane(2, [], lim[0], lim[1], atol, rtol)
+        else:
+            atol, rtol = atol / 2, rtol / 2
+            atol_x = inner_tol(atol, lim[0], lim[1])
+
+            def slices(xs):
+                lo, hi = limit(lim[2], [xs]), limit(lim[3], [xs])
+                return np.array([plane(4, [x], lo[i], hi[i], atol_x, rtol) for i, x in enumerate(xs)])
+            q = _quad1(slices, lim[0], lim[1], atol, rtol, solver, warn)
+        if failed:
+            _m.warning_(failed[-1])
+        return _m._canon(np.array([[q]], dtype=np.float32)) if single else q
     # (each of the 2 or 3 nested integrals gets its share of the tolerances: their errors add up)
     atol, rtol = atol / (len(lim) // 2), rtol / (len(lim) // 2)
     atol_y = inner_tol(atol, lim[0], lim[1])
@@ -1932,8 +2071,8 @@ def integral2_(nargout, fun=None, xmin=None, xmax=None, ymin=None, ymax=None, *o
     (AbsTol, 1e-10), RelativeTolerance (RelTol, 1e-6), Method and
     Vectorized.  The method is the page's "iterated" one: integral over x
     of integral over y, each by integral's (Shampine 2008).  Sagebrush's
-    own choices: "auto" is "iterated" (the "tiled" method, Shampine's 2-D
-    program, which its page cites, is not available here, and is refused),
+    own choices: "auto" is "iterated"; "tiled" (_tiled) has its own rule and
+    map, where its page only says that tiles are cut;
     the inner integrals use the same RelTol and an AbsTol divided by the
     outer range's length when that is finite and more than 1 (so that their
     errors, integrated, stay within AbsTol), and their warnings are

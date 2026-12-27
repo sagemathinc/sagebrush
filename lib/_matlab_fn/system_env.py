@@ -396,12 +396,6 @@ def mexext_(option=None):
     return Struct([{"arch": Char(a), "ext": Char(e)} for a, e in _MEX], (1, len(_MEX)), ["arch", "ext"])
 
 
-@bs("namelengthmax")
-def namelengthmax_():
-    """the longest name of a variable, field or function: 2048 characters"""
-    return 2048.0
-
-
 @bs("filemarker")
 def filemarker_():
     """the character between a file's name and that of a function in it"""

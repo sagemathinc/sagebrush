@@ -108,6 +108,22 @@ test("tiled layouts: growing, moving, resizing, and what subplot does to them", 
   ]);
 });
 
+test("arrays of graphics objects grow by assignment, with placeholders in the gaps", () => {
+  rows([
+    ["for k=1:3, a(k)=subplot(1,3,k); end; disp(size(a)); disp([a(1)==gca a(3)==gca]); subplot(a(1)); disp([a(1)==gca a(3)==gca])", "1 3 0 1 1 0"],
+    ["f(1)=figure(11); f(2)=figure(17); f(3)=f(1); disp(size(f)); disp([f.Number]); close(f(1:2)); disp(isgraphics(f))", "1 3 11 17 11 0 0 0"],
+    ["f=figure; f(2,1)=axes; disp(size(f)); f(3)=f(1); disp(size(f)); f(:,2)=f([3 2 1]); disp(size(f)); disp([f(1,1)==f(3,2) f(2,2)==f(2,1) f(1,1)==f(2,1)])", "2 1 3 1 3 2 1 1 0"],
+    ["f=figure; g=[]; g(1)=f; disp(size(g)); g(end+1)=axes; disp(size(g)); g([4 3])=[f g(2)]; disp([g(3)==g(2) g(4)==f])", "1 1 1 2 1 1"],
+    ["f=figure; h(1:3)=f; h([4 4])=axes; disp(size(h)); disp([h(3)==f h(4)==f])", "1 4 1 0"],
+    ["f=figure; k(1,1,1)=f; k(1,1,2)=axes; disp(size(k)); disp([k(1)==f k(2)==f])", "1 1 2 1 0"],
+    ["f=figure; g=f; g(2)=axes; disp([numel(f) numel(g)]); g(1)=[]; disp(g==gca)", "1 2 1"],
+    ["f=figure; f(3)=axes; disp(size(f)); disp(isgraphics(f))", "1 3 1 0 1"],
+    ["h(2)=figure; disp(size(h)); disp(isgraphics(h))", "1 2 0 1"],
+    ["f=figure; f(2)=axes; try, f([3 5])=f; catch e, disp(e.message), end; try, f(2,2)=f(1); catch e, disp(e.message), end; disp(size(f)); disp(isgraphics(f))", "2 5 1 1 1 0 1 0 1 0 0 0"],
+    ["m(1)=containers.Map;", "An array of containers.Map objects is not supported in Sagebrush: use a cell array."],
+  ]);
+});
+
 test("axes, lines and figures: moving, padding, set color indices, plot3's columns, zoom reset, vis3d and new figures", () => {
   rows([
     ["a=axes('Position',[.1 .2 .3 .4]); g=figure; a.Parent=g; disp(a.Position*10)", "1 2 3 4"],

@@ -53,7 +53,7 @@ const OPS = ["==", "~=", "!=", "<=", ">=", "&&", "||", ".*", "./", ".\\", ".^", 
 
 // Commands written without parentheses whose first argument starts with '-'
 // (save f -ascii); for any other name `x -1` is an expression.
-const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath"]);
+const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath", "profile", "geotickformat"]);
 
 // Commands whose arguments are paths, patterns or options: `ls ./q`, `delete *.tmp`, `who -file f`.  By MATLAB's rule
 // ("Choose Command Syntax or Function Syntax"), a name with a space before an operator and none after it is a command,
@@ -281,9 +281,9 @@ export function lex(src: string, octave = false): Tok[] {
         let k = j;
         while (src[k] === " " || src[k] === "\t") k++;
         const d = src[k] ?? "";
-        // (`x abc`, `x 1` and `x 'abc'` cannot be expressions)
+        // (`x abc`, `x 1`, `x 'abc'` and `x "abc"` cannot be expressions; MATLAB keeps double quotes in the words)
         let operand = false; // (a command by its spaces alone, `ls ./q`: with a variable ls it is ls./q)
-        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w))
+        const isCmd = /[A-Za-z0-9'"]/.test(d) || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w))
           || (operand = pathOperand(src, k, w) && !madeVariable(out, w))
           || (d === "+" && w === "format" && /^\+[ \t]*(\r?\n|[;,%]|$)/.test(src.slice(k, k + 200)));
         if (isCmd) {
@@ -363,7 +363,7 @@ const CHAIN_FLAT = 32;
 
 export type Expr =
   | { k: "num"; v: string }
-  | { k: "str"; v: string; dq: boolean }
+  | { k: "str"; v: string; dq: boolean; kw?: boolean } // (kw: the name in obj.f(name=value))
   | { k: "id"; name: string; line: number; col: number; token?: Tok }
   // (outer: the enclosing indexes, innermost first, each with the argument end is in: an
   // end inside a function call's arguments is the enclosing indexed variable's, as in MATLAB)
@@ -406,7 +406,9 @@ interface ClassSig { name: string; attrs: Record<string, string>; line: number; 
 interface ClassDefAst {
   name: string; attrs: Record<string, string>; supers: string[]; line: number;
   props: ClassProp[]; methods: ClassMethod[]; sigs: ClassSig[]; locals: FuncDef[];
-  // (what the class uses that Sagebrush doesn't do yet, refused when the class loads: events, enumeration, get./set.)
+  events: { name: string; attrs: Record<string, string> }[];
+  enums: { name: string; args: Expr[]; attrs: Record<string, string>; line: number }[];
+  // (what the class uses that Sagebrush doesn't do yet, refused when the class loads: get./set.)
   later: { what: string; line: number }[];
 }
 interface ArgEntry { name: string; field: string | null; dims: (number | null)[] | null; cls: string | null; validators: Expr[]; dflt: Expr | null; line: number }
@@ -835,7 +837,7 @@ class Parser {
         while (this.eat("&")) supers.push(this.dottedName());
       }
     }
-    const cd: ClassDefAst = { name, attrs, supers, line: head.line, props: [], methods: [], sigs: [], locals: [], later: [] };
+    const cd: ClassDefAst = { name, attrs, supers, line: head.line, props: [], methods: [], sigs: [], locals: [], events: [], enums: [], later: [] };
     while (true) {
       this.skipSeps();
       const t = this.peek();
@@ -846,10 +848,7 @@ class Parser {
       if (blk === "methods") { this.next(); this.methodsBlock(cd, this.attrList()); continue; }
       if (blk === "events" || blk === "enumeration") {
         this.next();
-        cd.later.push({ what: blk === "events" ? "events" : "enumeration", line: t.line });
-        // (its contents, to its end)
-        while (!this.at("end")) { if (this.peek().t === "eof") this.fail(`expected 'end' to close the ${blk} block`); this.next(); }
-        this.next();
+        this.namesBlock(cd, blk, this.attrList());
         continue;
       }
       this.fail(`expected properties, methods, events or enumeration in a classdef, but found ${desc(t)}`);
@@ -886,6 +885,21 @@ class Parser {
       }
       const dflt = this.eat("=") ? this.expr() : null;
       cd.props.push({ name, dflt, attrs, validated, line: t.line, col: t.col });
+      if (!this.at("end") && !this.sep() && this.peek().t !== "eof") this.fail(`unexpected ${desc(this.peek())}`);
+    }
+  }
+
+  /** an events block's names, or an enumeration block's members, Name or Name(args), separated by commas or lines */
+  namesBlock(cd: ClassDefAst, blk: "events" | "enumeration", attrs: Record<string, string>) {
+    while (true) {
+      this.skipSeps();
+      if (this.at("end")) { this.next(); return; }
+      const t = this.peek();
+      if (t.t === "eof") this.fail(`expected 'end' to close the ${blk} block`);
+      // (Name (args), a word and a space before a parenthesis, or a word alone on its line)
+      const name = this.ident();
+      if (blk === "events") cd.events.push({ name, attrs });
+      else cd.enums.push({ name, args: this.eat("(") ? this.args(")", { code: "", n: 0, cur: 0 }) : [], attrs, line: t.line });
       if (!this.at("end") && !this.sep() && this.peek().t !== "eof") this.fail(`unexpected ${desc(this.peek())}`);
     }
   }
@@ -1153,6 +1167,14 @@ class Parser {
   postfixExpr(): Expr {
     const prefix = this.octaveUpdates && (this.eat("++") || this.eat("--"));
     let e = this.primary();
+    // (obj@Super(args) and method@Super(obj, args), a superclass's constructor or method: an index of a name with an @,
+    // which lookup knows)
+    if (e.k === "id" && this.at("@") && !this.peek().sp && this.peek(1).t === "id" && !this.peek(1).sp) {
+      this.next();
+      const sup = this.dottedName();
+      e = { ...e, name: `${e.name}@${sup}` };
+      if (!this.at("(")) e = { k: "index", e, brace: false, args: [], frame: { code: "", n: 0, cur: 0 } };
+    }
     // (indexes and fields after an operand are a loop, each one a level of the result, charged to the nesting budget)
     let n = 0;
     try {
@@ -1161,7 +1183,7 @@ class Parser {
       if ((this.at("(") || this.at("{")) && !this.splits()) {
         const brace = this.next().v === "{";
         const frame: Frame = { code: "", n: 0, cur: 0 };
-        const args = this.args(brace ? "}" : ")", frame);
+        const args = this.args(brace ? "}" : ")", frame, e.k === "field" || e.k === "dynfield");
         e = { k: "index", e, brace, args, frame };
       } else if (this.at(".") && this.peek(1).t === "id" && !this.peek(1).sp) {
         this.next();
@@ -1195,7 +1217,7 @@ class Parser {
     }
   }
 
-  args(close: string, frame: Frame): Expr[] {
+  args(close: string, frame: Frame, dotted = false): Expr[] {
     this.mat.push(false);
     this.frames.push(frame);
     const args: Expr[] = [];
@@ -1208,7 +1230,7 @@ class Parser {
           if (this.at(":") && this.colonEnds(1)) { this.next(); args.push({ k: "colon" }); }
           else if (!this.octaveUpdates && close === ")" && this.peek().t === "id" && this.at("=", 1)) {
             // name=value (R2021a): the same as "name", value
-            args.push({ k: "str", v: this.next().v, dq: true });
+            args.push({ k: "str", v: this.next().v, dq: true, kw: dotted });
             this.next();
             frame.cur = args.length;
             args.push(this.expr());
@@ -1254,11 +1276,11 @@ class Parser {
       }
     }
     if (this.at("[") || this.at("{")) return this.matrix();
-    if (this.eat("?")) {
-      // (?Name, a class's meta.class object: kept as a handle named "?Name")
-      let name = "?" + this.ident();
-      while (this.at(".") && this.peek(1).t === "id") { this.next(); name += "." + this.next().v; }
-      return { k: "handle", name };
+    if (this.at("?") && this.peek(1).t === "id") {
+      // (?Name, the class's metaclass object)
+      this.next();
+      const name = this.dottedName();
+      return { k: "index", e: { k: "id", name: "metaclass__of", line: t.line, col: t.col, token: t }, brace: false, args: [{ k: "str", v: name, dq: false }], frame: { code: "", n: 0, cur: 0 } };
     }
     if (this.at("@")) {
       this.next();
@@ -1356,6 +1378,7 @@ interface Scope {
   anon?: boolean; // an anonymous function's body: its parameters and captures are Python locals
   imports?: string[]; // a function's or a script file's import list (import ns.name, import ns.*): its names' lookups get it
   nfns?: Map<string, string>; // the nested functions this code can call, by name: their Python names
+  dyn?: Set<string>; // a function whose workspace text may change (eval, callsEval): its own variables, the others in _dyn
 }
 
 /** The imports written in a function body or a script's statement list, in its control-flow blocks too (if, for,
@@ -1397,6 +1420,9 @@ function ownImport(s: Stmt): boolean {
 /** whether an import list names the function `name` itself (import ns.name): such an import comes before nested and
  * local functions, where import ns.* comes after them (MATLAB's function precedence order) */
 const importsName = (name: string, imports?: string[]): boolean => !!imports && imports.some((i) => i.endsWith("." + name));
+
+/** the functions that name a table's variables after the arguments (_matlab_fn.named) */
+const NAMES_AFTER = new Set(["table", "array2table", "cell2table", "timetable", "synchronize", "combinations", "innerjoin", "outerjoin", "summary"]);
 
 /** the built-ins whose first argument may be a function's name as text, which the calling code's scope resolves */
 // (cellfun is not one: the few names it takes as text are the built-ins, whatever the code has of the name)
@@ -1512,6 +1538,39 @@ const wsDecl = (name: string, scope: { globals: Set<string>; persistents: Set<st
     ? `, (${JSON.stringify([...scope.globals].sort())}, ${JSON.stringify([...scope.persistents].sort())})` : "";
 const WORKSPACE_FNS = new Set(["clear", "clearvars", "exist", "who", "whos", "load", "save", "isvarname_ws", "which", "run"]);
 
+// functions that run text, or name variables by text, in the workspace of the code calling them (lib/_matlab_fn/language_eval.py)
+const EVAL_FNS = new Set(["eval", "evalc", "evalin", "assignin", "input"]);
+
+const NAMES_CALLER = /\b(evalin|assignin)\b/;
+
+/** whether a function's code calls one of EVAL_FNS (a parameter of the name is a variable) */
+function callsEval(f: FuncDef): boolean {
+  const used = usedNames(f.body);
+  for (const a of f.args) { if (a.dflt) freeNames(a.dflt, used); for (const v of a.validators) freeNames(v, used); }
+  const cmd = (list: Stmt[]): boolean => list.some((s) => s.k === "cmd" ? EVAL_FNS.has(s.name) : bodies(s).some(cmd));
+  return [...EVAL_FNS].some((n) => used.has(n) && !f.params.includes(n)) || cmd(f.body);
+}
+
+/** the statement lists inside a statement */
+function bodies(s: Stmt): Stmt[][] {
+  switch (s.k) {
+    case "for": case "while": return [s.body];
+    case "if": return [...s.clauses.map(([, b]) => b), ...(s.els ? [s.els] : [])];
+    case "switch": return [...s.cases.map(([, b]) => b), ...(s.otherwise ? [s.otherwise] : [])];
+    case "try": return [s.body, s.handler];
+    default: return [];
+  }
+}
+
+/** the names a statement list declares with global or persistent */
+function declared(list: Stmt[], k: "global" | "persistent", out = new Set<string>()): Set<string> {
+  for (const s of list) {
+    if (s.k === k) for (const n of s.names) out.add(n);
+    for (const b of bodies(s)) declared(b, k, out);
+  }
+  return out;
+}
+
 /** an assignment target's subscripts, made before the assignment: x(i)'s one by one, or the name of its path's list */
 type Made = { subs: string[]; path?: undefined } | { path: string; subs?: undefined };
 
@@ -1544,6 +1603,8 @@ class Emitter {
   topLit = "True";
   // (the class whose methods are being emitted: their property reads and assignments pass its access checks)
   classCtx: string | null = null;
+  // (the constructor's output, while its body is emitted: obj in obj@Super(args))
+  private selfVar: string | undefined;
   /** whether that class has, or in a file of an @-folder may have, its own subsref or subsasgn: its methods index its
    * objects the built-in way, and say so to the runtime */
   ownIndex = false;
@@ -1561,6 +1622,14 @@ class Emitter {
   path = "";
   // (a script file on the path, which a function may run: a catch in it has callers, as a function's has)
   inScriptFile = false;
+  // (the file names evalin or assignin: its functions can be the caller whose variables these reach)
+  callers = false;
+  // (eval's text: the context it was given (evalCtx), and whether a function's, whose nargin is its own)
+  evalCtx: string | null = null;
+  evalInFn = false;
+  evalPersistents: string[] = [];
+  /** a prefix of the temporaries' names: eval's text runs among those of the code that called it */
+  pre = "";
 
   constructor(private funcs: FuncDef[], private filename: string, private cell = false) {
     for (const f of funcs) this.fnNames.add(f.name);
@@ -1575,7 +1644,7 @@ class Emitter {
     if (this.out.length === n) this.emit("pass");
     this.ind = saved;
   }
-  fresh(base = "_t") { return `${base}${++this.tmp}`; }
+  fresh(base = "_t") { return `${this.pre}${base}${++this.tmp}`; }
 
   /** a file of functions found on the path: its definitions only */
   functionFile(): string {
@@ -1611,18 +1680,33 @@ class Emitter {
       this.indent(() => this.emit(`return ${this.valueExpr(p.dflt!, scope)}`));
       defaults.push(`${JSON.stringify(p.name)}: _cdd${k}`);
     });
+    const enums: string[] = [];
+    cd.enums.forEach((m, k) => {
+      const fn: FuncDef = { name: cd.name, params: [], outs: [], body: [], line: m.line, args: [] };
+      const scope: Scope = { fn, vars: new Set(), globals: new Set(), persistents: new Set(), imports: importsOf([], this.fnNames) };
+      this.classCtx = qual;
+      this.emit(`def _cde${k}():`);
+      this.indent(() => this.emit(`return ${this.argList(m.args, scope)}`));
+      this.classCtx = null;
+      enums.push(`(${JSON.stringify(m.name)}, _cde${k}, ${pyLit(m.attrs)})`);
+    });
+    // (the superclasses whose constructors the constructor calls: the others are called with no arguments before it)
+    const ctor = cd.methods.find((m) => m.f.name === cd.name)?.f;
+    const supercalls = ctor?.outs.length ? superCalls(ctor.body, ctor.outs[0]) : [];
     const meta = {
+      events: cd.events, supercalls,
       name: cd.name, attrs: cd.attrs, supers: cd.supers, line: cd.line, file: path,
       props: cd.props.map((p) => ({ name: p.name, attrs: p.attrs, validated: p.validated, line: p.line, col: p.col })),
       sigs: cd.sigs, later: cd.later,
     };
-    this.emit(`_m.cd_define(${pyLit(meta)}, [${methods.join(", ")}], {${defaults.join(", ")}})`);
+    this.emit(`_m._cd().define(${pyLit(meta)}, [${methods.join(", ")}], {${defaults.join(", ")}}${enums.length ? `, [${enums.join(", ")}]` : ""})`);
     return this.out.join("\n") + "\n";
   }
 
   /** a script found on the path (lib/_matlab_files.py): its statements run in the caller's workspace, the
    * workspace's globals; an error leaves it with its frame; `return` ends it */
   scriptFile(stmts: Stmt[], src: string, name: string): string {
+    this.callers = NAMES_CALLER.test(src);
     this.mayClear = /\b(clear\w*|eval\w*|feval|run)\b/.test(src);
     this.inScriptFile = true;
     this.emit("import _matlab as _m");
@@ -1641,6 +1725,7 @@ class Emitter {
   }
 
   program(stmts: Stmt[], src: string): string {
+    this.callers = NAMES_CALLER.test(src);
     this.mayClear = /\b(clear\w*|eval\w*|feval|run)\b/.test(src);
     this.emit("import _matlab as _m");
     this.emit(`_m.begin(${JSON.stringify(this.filename)}, ${JSON.stringify(src)})`);
@@ -1661,6 +1746,46 @@ class Emitter {
     // (a notebook cell's error is reported without ending the session: lib/_matlab.py's report_cell)
     this.indent(() => this.emit(this.cell ? "_m.report_cell(_e, _L)" : "_m.report(_e, _L)"));
     return this.out.join("\n") + "\n";
+  }
+
+  /** eval's text (matlabEvalToPython): its statements, with the calling scope's globals */
+  evalText(stmts: Stmt[], scope: Scope): string {
+    this.emit("import _matlab as _m");
+    this.emit("_L = 0");
+    this.stmts(stmts, scope);
+    return this.out.join("\n") + "\n";
+  }
+
+  /** what eval's text needs to know of the code calling it, as a Python tuple of strings and, last, the private folder:
+   * (kind, globals, persistents, local functions, imports, private folder's code, mfilename's, path file, in a function) */
+  evalContext(kind: string, scope: Scope, globals = scope.globals, persistents = scope.persistents): string {
+    const own = this.fileFns ? [...this.fnNames] : [];
+    const words = [kind, [...globals].join(" "), [...persistents].join(" "), own.join(" "), (scope.imports ?? []).join(" "),
+      this.pv ?? "", this.mfile, this.fileFns ? "1" : "", scope.fn || this.evalInFn ? "1" : ""];
+    return `(${words.map((w) => JSON.stringify(w)).join(", ")}, ${this.pv ?? "None"})`;
+  }
+
+  /** eval and its kin, bound to the workspace of the code naming them */
+  evalFn(name: string, scope: Scope): string {
+    let ws = "None", ctx: string;
+    if (scope.anon) {
+      // (an anonymous function's workspace: its parameters and what it captured)
+      const vars = [...scope.vars].map((n) => `${JSON.stringify(pyName(n))}: ${pyName(n)}`);
+      if (scope.fn || this.evalInFn) vars.push('"_a": _a', '"_nargout": _nargout');
+      ws = `{${vars.join(", ")}}`;
+      ctx = this.evalContext("anon", scope);
+    } else if (this.evalCtx) ctx = this.evalCtx;
+    else if (!scope.fn) ctx = this.evalContext(this.inScriptFile ? "script" : "base", scope);
+    else if (scope.dyn) { ws = "_cw"; ctx = this.evalContext(scope.fn.nested ? "static" : "fn", scope); }
+    else ctx = this.evalContext(this.classCtx ? "refuse a method of a class" : "refuse a nested function", scope);
+    return `_m.ev().bound(${JSON.stringify(name)}, ${ws}, ${ctx}, globals())`;
+  }
+
+  /** in a function whose workspace text may change: whether the name, not a variable by the function's own text, has no
+   * value now, and the value it has (refused where a function has the name too) */
+  dynName(name: string, code: string, scope: Scope): [string, string] {
+    const v = scope.dyn!.has(name) ? pyName(name) : `_dyn.get(${JSON.stringify(pyName(name))}, _m.UNDEF)`;
+    return [`type(${v}) is _m.Undef`, `_m.ev().pick(${JSON.stringify(name)}, ${v}, lambda: ${code})`];
   }
 
   // -------- functions
@@ -1711,6 +1836,8 @@ class Emitter {
       // arguments the function changes in place are its own copies (value semantics)
       // (also those its nested functions use, which may change them, or keep them in a handle)
       const changed = nestedUsed(f, indexAssigned(f.body));
+      const dyn = !opts.nest && !this.classCtx && (this.callers || callsEval(f));
+      if (dyn) for (const p of f.params) changed.add(p);
       // (a nested function that changes a variable it shares may have been given that variable's value)
       if (shared.some((v) => changed.has(v))) for (const p of f.params) changed.add(p);
       // (not the name-value structure, which argumentChecks makes; an argument left out of the call stays undefined)
@@ -1726,13 +1853,16 @@ class Emitter {
         const nest: Nest = { has: [...(opts.nest?.has ?? []), has], fns: nfns, imports };
         for (const n of f.nested) this.funcDef(n, { py: nfns.get(n.name), nest });
       }
+      if (dyn) this.workspace(f, new Set([...f.params.filter((p) => p !== "~"), ...locals]), scope);
       this.emit(`_L = ${f.line}`);
       if (f.outArgs) this.outputChecks(f, scope);
       this.emit("try:");
       this.indent(() => {
         this.argumentChecks(f, scope);
         this.making = opts.self !== undefined;
+        this.selfVar = opts.self;
         this.stmts(f.body, scope);
+        this.selfVar = undefined;
         this.making = false;
         // (inside the try: an output's validation error is traced to its line)
         if (f.outArgs) this.emit(`return ${this.retExpr(f)}`);
@@ -1743,11 +1873,30 @@ class Emitter {
       this.indent(() => this.emit(`raise _m.trace(_e, ${fr}, _L)`));
       this.emit(`return ${this.retExpr(f)}`);
     });
+    if (this.callers && !opts.nest && !this.classCtx) this.emit(`${py} = _m.ev().caller(${py})`);
     // (with an arguments block: the positional arguments declared, nargin(fun)'s count)
     const npos = f.args.length ? `, ${f.params.filter((p) => !f.args.some((a) => a.field && a.name === p)).length}` : "";
     this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"}${npos})`);
     // (SAGEBRUSH_MATLAB_JIT=force compiles every function, as if each were marked: for tests)
-    if (f.jit || (typeof process !== "undefined" && process.env?.SAGEBRUSH_MATLAB_JIT === "force")) this.jitMark(f, py, imports?.length ? "import statements" : opts.nest || f.nested ? "nested functions" : this.classCtx ? "a class's method" : null);
+    if (f.jit || (typeof process !== "undefined" && process.env?.SAGEBRUSH_MATLAB_JIT === "force")) this.jitMark(f, py, imports?.length ? "import statements" : this.callers || callsEval(f) ? "eval or a function like it" : opts.nest || f.nested ? "nested functions" : this.classCtx ? "a class's method" : null);
+  }
+
+  /** _cw, a function's workspace for text (eval): _cw() gives its variables and _dyn, those only text has made;
+   * _cw(values, dyn) sets them */
+  private workspace(f: FuncDef, own: Set<string>, scope: Scope) {
+    scope.dyn = own;
+    const names = [...own].map(pyName);
+    const pers = [...declared(f.body, "persistent")].filter((n) => own.has(n));
+    this.emit("_dyn = {}");
+    this.emit("def _cw(_s=None, _d=None):");
+    this.indent(() => {
+      this.emit(`nonlocal ${[...names, "_dyn"].join(", ")}`);
+      this.emit(`if _s is None: return {${names.map((n) => `${JSON.stringify(n)}: ${n}`).join(", ")}}, _dyn, (_a, _nargout)`);
+      for (const n of own) this.emit(`${pyName(n)} = _s[${JSON.stringify(pyName(n))}] if ${JSON.stringify(pyName(n))} in _s else _m.Undef(${JSON.stringify(n)})`);
+      this.emit("_dyn = _d");
+      for (const n of pers) this.emit(`if type(${pyName(n)}) is not _m.Undef: _m.persistent_set(${this.persistKey(scope)}, ${JSON.stringify(n)}, ${pyName(n)})`);
+    });
+    if (this.callers) this.emit(`_m.ev().enter(_cw, ${this.evalContext(f.nested ? "static" : "fn", scope, declared(f.body, "global"), new Set(pers))}, globals())`);
   }
 
   // (whether a mark of this file has given its functions' names)
@@ -2054,7 +2203,7 @@ class Emitter {
       });
       return;
     }
-    if (e.k === "id" && !this.isFn(e.name, scope) && !scope.fn) {
+    if (e.k === "id" && (scope.dyn || (!this.isFn(e.name, scope) && !scope.fn))) {
       // a variable of the workspace, or a function called with no arguments
       this.emit(`${t} = _m.bare(${this.lookup(e.name, scope)}, ${JSON.stringify(e.name)}, ${print ? "True" : "False"})`);
     } else if (e.k === "id") {
@@ -2336,6 +2485,11 @@ class Emitter {
     return `(${JSON.stringify(py)} in globals() and _m.wsvar(${py}))`;
   }
 
+  /** the variables of scope by name, for the functions given the workspace */
+  wsNames(scope: Scope): string {
+    return scope.dyn ? "_m.ev().names(_cw)" : scope.fn ? "locals()" : "globals()";
+  }
+
   /** a variable's value where it is read: a global's from the shared
    * registry at that point, since any call (even earlier in the same
    * expression) may have changed it, as MATLAB's global page says */
@@ -2367,17 +2521,32 @@ class Emitter {
     return (scope.imports ? `, imports=${this.impLit(scope)}` : scope.fn || !this.ownTop ? "" : ", top=True") + file;
   }
 
+  /** a name an anonymous function captured: a value, or a function (_m.capf) */
+  capt(name: string, scope: Scope): string {
+    const py = pyName(name);
+    if (EVAL_FNS.has(name)) return `(${this.evalFn(name, scope)} if ${py} is _m.NOVAR else ${py})`;
+    return `_m.capf(${py}, ${JSON.stringify(name)}${this.pvArg()}${this.capImp(scope)})`;
+  }
+
   /** f(args) with f found when the code runs (base). Where f takes a function's name as text and this code's scope
    * decides which function that is (imports, a private folder, a path file's own functions), the name is resolved as
    * @name is here, the file's local functions included */
   callR(name: string, args: Expr[], base: string, nargout: string, scope: Scope): string {
     const list = this.argList(args, scope);
+    if (NAMES_AFTER.has(name)) return `_m._matlab_fn.named(${list}, ${base}, ${nargout}, [${this.argNames(args, scope)}])`;
     const k = args[0]?.k;
     if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !(this.fileFns || this.pv || scope.imports || this.ownTop)) return `_m.paren_r(${list}, ${base}, ${nargout})`;
     // (_m.handle's arguments, in order; one constant, so a call given a handle pays almost nothing for them)
     const scoped = `${this.classCtx ? this.ctxLit() : "None"}, ${this.pv ?? "None"}, ${this.impLit(scope)}, ${!scope.imports && !scope.fn && this.ownTop ? "True" : "False"}, ${this.fileFns ? "True" : "False"}`;
     const own = this.fnNames.size ? `(${[...this.fnNames].map((n) => JSON.stringify(n)).join(", ")},)` : "()";
     return `_m.paren_n(${list}, ${base}, ${nargout}, (${scoped}, ${own}))`;
+  }
+
+  /** the variable each argument is, "" for an expression; none from a comma-separated list on, whose length only the
+   * run knows (inputname's page) */
+  argNames(args: Expr[], scope: Scope): string {
+    const cut = args.findIndex((a) => (a.k === "index" && a.brace) || a.k === "field" || a.k === "dynfield");
+    return (cut < 0 ? args : args.slice(0, cut)).map((a) => (a.k === "id" && this.isVar(a.name, scope) ? JSON.stringify(a.name) : '""')).join(", ");
   }
 
   /** import where it is not a statement importsOf read, in a function or a script file: the code's own list, never the
@@ -2389,18 +2558,32 @@ class Emitter {
 
   /** a name that is not a known variable: the value it names when the code runs */
   lookup(name: string, scope: Scope): string {
+    const sup = name.indexOf("@");
+    if (sup > 0) {
+      // (obj@Super in the constructor whose object obj is, else method@Super)
+      const v = name.slice(0, sup), own = this.classCtx && scope.fn && v === this.selfVar;
+      if (!this.classCtx) throw new MatlabSyntaxError(`${name}: a superclass is called only in a class's methods`, 1, 1);
+      return `_m._cd().super_(${this.ctxLit()}, ${JSON.stringify(v)}, ${JSON.stringify(name.slice(sup + 1))}, ${own ? pyName(v) : "None"})`;
+    }
+    const code = this.lookupFn(name, scope);
+    if (!scope.dyn || EVAL_FNS.has(name)) return code;
+    const [none, value] = this.dynName(name, code, scope);
+    return `(${code} if ${none} else ${value})`;
+  }
+
+  private lookupFn(name: string, scope: Scope): string {
     const imported = this.imported(name, scope);
     const nf = imported ? undefined : scope.nfns?.get(name);
     if (nf) return nf;
     if (!imported && this.fnNames.has(name)) return pyName(name);
-    const imp = scope.imports ? `, ${scope.fn ? "False" : "True"}, ${this.impLit(scope)}` : "";
+    const imp = scope.imports ? `, ${scope.fn || this.evalInFn ? "False" : "True"}, ${this.impLit(scope)}` : "";
     // (mfilename: the file this code is in, known here, never the caller's)
     // (in a function, top=False: a script mfilename.m on the path is refused there, as any script named in a function)
-    const found = name === "mfilename" && !imported ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""}${this.pvArg()})` : null;
+    const found = EVAL_FNS.has(name) && !imported ? this.evalFn(name, scope) : name === "mfilename" && !imported ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""}${this.pvArg()})` : null;
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
     // (nargin and nargout, where they are called, nargin() or nargin;, and narginchk and nargoutchk read the counts of
     // the function they are in: _m.counted)
-    const counts = (f: string) => scope.fn && /^narg(in|out)(chk)?$/.test(name) ? `_m.counted(${f}, _a, _nargout)` : f;
+    const counts = (f: string) => (scope.fn || this.evalInFn) && /^narg(in|out)(chk)?$/.test(name) ? `_m.counted(${f}, _a, _nargout)` : f;
     if (scope.fn && this.classCtx && !found) {
       const imps = this.impLit(scope);
       return counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${this.ctxLit()}${this.pvArg()})`);
@@ -2408,7 +2591,7 @@ class Emitter {
     if (scope.fn) return found ?? counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp}${this.pvArg()})`);
     const py = pyName(name);
     // (True: named at the top level, where a script found on the path can run)
-    return `(${py} if ${this.inWs(py, name, scope)} else ${found ?? `_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp || `, ${this.topLit}`}${this.pvArg()})`})`;
+    return `(${py} if ${this.inWs(py, name, scope)} else ${found ?? counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp || `, ${this.topLit}`}${this.pvArg()})`)})`;
   }
 
   // -------- expressions
@@ -2453,9 +2636,9 @@ class Emitter {
     const suffix = isBase === "one" ? "_one" : isBase ? "_b" : "";
     switch (e.k) {
       case "num": return numLit(e.v);
-      case "str": return e.dq ? `_m.Str(${JSON.stringify(e.v)})` : `_m.Char(${JSON.stringify(e.v)})`;
+      case "str": return e.kw ? `_m.Str(_m.Kw(${JSON.stringify(e.v)}))` : e.dq ? `_m.Str(${JSON.stringify(e.v)})` : `_m.Char(${JSON.stringify(e.v)})`;
       case "id": {
-        if (scope.caps?.has(e.name)) return `_m.val(_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()}${this.capImp(scope)}))`;
+        if (scope.caps?.has(e.name)) return `_m.val(${this.capt(e.name, scope)})`;
         if (this.isVar(e.name, scope)) {
           // (at the top level, a variable that clear removed: the function of that name
           // again, as MATLAB's, so upper = 7; clear; upper('abc') works)
@@ -2465,9 +2648,9 @@ class Emitter {
           }
           return this.varRead(e.name, scope);
         }
-        if (e.name === "nargin" && scope.fn) return "_m.nargs(_a)";
-        if (e.name === "nargout" && scope.fn) return "_m.nargs(_nargout)";
-        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope) && !this.imported(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1${wsDecl(e.name, scope)}${this.pvArg()})`;
+        if (e.name === "nargin" && (scope.fn || this.evalInFn)) return "_m.nargs(_a)";
+        if (e.name === "nargout" && (scope.fn || this.evalInFn)) return "_m.nargs(_nargout)";
+        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope) && !this.imported(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${this.wsNames(scope)}, [], 1${wsDecl(e.name, scope)}${this.pvArg()})`;
         return this.importCall(e.name, [], "1", scope) ?? `_m.val(${this.lookup(e.name, scope)})`;
       }
       case "end": {
@@ -2529,6 +2712,10 @@ class Emitter {
         // (a handle made in a class's methods resolves with the class's access)
         // (beside a private folder, with the code's imports, which come before the private folder's functions)
         const himp = this.capImp(scope);
+        // (@obj.method, obj a variable: the method of the object it holds now)
+        const root = e.name.split(".")[0];
+        if (root !== e.name && this.isVar(root, scope) && !scope.caps?.has(root) && !scope.anon && !this.clearable(root, scope))
+          return `_m._cd().method_handle(${this.varRead(root, scope)}, ${JSON.stringify(e.name)}, ${this.classCtx ? this.ctxLit() : "None"})`;
         return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${this.ctxLit()}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
       }
     }
@@ -2551,10 +2738,10 @@ class Emitter {
   /** what `.name` applies to: a name that is not a variable is the function
    * itself (uint8.empty, a class's static method; or f.x, f called first) */
   fieldBase(e: Expr, scope: Scope): string {
-    if (e.k === "id" && !this.isVar(e.name, scope) && !(scope.caps?.has(e.name)) && !(scope.fn && (e.name === "nargin" || e.name === "nargout"))) return this.lookup(e.name, scope);
+    if (e.k === "id" && !this.isVar(e.name, scope) && !(scope.caps?.has(e.name)) && !((scope.fn || this.evalInFn) && (e.name === "nargin" || e.name === "nargout"))) return this.lookup(e.name, scope);
     // (a name an anonymous function captured, before a dot: its value, or the function it names, uncalled, which
     // field() calls unless it is a class, Name.x a static member, never an object made)
-    if (e.k === "id" && scope.caps?.has(e.name)) return `_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()}${this.capImp(scope)})`;
+    if (e.k === "id" && scope.caps?.has(e.name)) return this.capt(e.name, scope);
     // (at the top level, a variable that clear may have removed: the function or namespace of that name again)
     if (e.k === "id" && this.clearable(e.name, scope)) {
       const py = pyName(e.name);
@@ -2601,6 +2788,12 @@ class Emitter {
         // (clear inside a function: a function's variables are Python locals, which
         // locals() cannot delete, so the names chosen become undefined again here: the
         // names given literally at compile time, the rest at run time)
+        if ((scope.dyn || this.evalInFn || this.evalCtx?.startsWith('("anon"')) && (f.name === "clear" || f.name === "clearvars")) {
+          // (a function's workspace that text may change, or its text itself: chosen at run time)
+          e.frame.code = "_m.UNDEF";
+          const prot = JSON.stringify([...new Set([...scope.globals, ...scope.persistents, ...this.evalPersistents])]);
+          return `_m.ev().clear(${JSON.stringify(f.name)}, ${scope.dyn ? "_cw" : "None"}, globals(), ${this.argList(e.args, scope)}, ${nargout}, ${prot}${this.pvArg()})`;
+        }
         if (scope.fn && (f.name === "clear" || f.name === "clearvars")) {
           // (a program's own clear.m or clearvars.m on the path comes before the built-in: called, at run time, with
           // the variables left alone, Codex train review on #12160)
@@ -2651,7 +2844,7 @@ class Emitter {
           const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout}${this.pvArg()})`;
           return `(${own} if _m.ws_own(${JSON.stringify(f.name)}${this.pvArg()}) is not None else ${lowered})`;
         }
-        const ns = scope.fn ? "locals()" : "globals()";
+        const ns = this.wsNames(scope);
         // (clear import in a script file: an error, as in a function, never the caller's list cleared)
         const a0 = e.args[0];
         if (f.name === "clear" && this.inScriptFile && e.args.length === 1 && a0.k === "str" && a0.v === "import" && !this.isVar("import", scope)) return `_m.clear_functions(["import"], kw=True)`;
@@ -2667,8 +2860,8 @@ class Emitter {
       // (an end in them, x(min(end, 5)), reads the call's frame: its code is the lookup itself)
       if (!this.isFn(f.name, scope)) {
         e.frame.code = base;
-        // (display(X) of a variable shows its name)
-        const shown = f.name === "display" && e.args.length === 1 ? e.args[0] : undefined;
+        // (display(X) and celldisp(X) of a variable show its name)
+        const shown = (f.name === "display" || f.name === "celldisp") && e.args.length === 1 ? e.args[0] : undefined;
         if (shown?.k === "id" && this.isVar(shown.name, scope)) base = `_m.display_as(${base}, ${JSON.stringify(shown.name)})`;
         // (maskedPattern(X) and namedPattern(X) of a variable take its name)
         const x = (f.name === "maskedPattern" || f.name === "namedPattern") && e.args.length === 1 ? e.args[0] : undefined;
@@ -2676,10 +2869,12 @@ class Emitter {
         return this.callR(f.name, e.args, base, nargout, scope);
       }
     } else if (f.k === "id" && scope.caps?.has(f.name)) {
-      base = `_m.capf(${pyName(f.name)}, ${JSON.stringify(f.name)}${this.pvArg()}${this.capImp(scope)})`;
+      base = this.capt(f.name, scope);
       e.frame.fn = true;
       // (as a named function's call above: its arguments first)
       e.frame.code = base;
+      const shown = f.name === "celldisp" && e.args.length === 1 ? e.args[0] : undefined;
+      if (shown?.k === "id" && this.isVar(shown.name, scope)) base = `_m.display_as(${base}, ${JSON.stringify(shown.name)})`;
       return this.callR(f.name, e.args, base, nargout, scope);
     }
     // (at the top level, x(args) after clear x is the function x again)
@@ -2757,6 +2952,12 @@ class Emitter {
         captured.push(`${pyName(n)}=(_m.cp(${pyName(n)}) if ${this.inWs(pyName(n), n, scope)} else _m.NOVAR)`);
         inner.vars.add(n);
         inner.caps!.add(n);
+      } else if (scope.dyn && !this.isFn(n, scope) && !EVAL_FNS.has(n) && !WORKSPACE_FNS.has(n) && !/^(narg(in|out)(chk)?|import|mfilename)$/.test(n)) {
+        // (a variable that text has made, now, else a function)
+        const [none, value] = this.dynName(n, this.lookupFn(n, scope), scope);
+        captured.push(`${pyName(n)}=(_m.NOVAR if ${none} else _m.cp(${value}))`);
+        inner.vars.add(n);
+        inner.caps!.add(n);
       }
     }
     // (a call in the body gets the handle's nargout: [a, b] = f())
@@ -2776,9 +2977,31 @@ function isNullLiteral(e: Expr): boolean {
   return e.k === "matrix" && !e.cell && (e.rows.length === 0 || (e.rows.length === 1 && e.rows[0].length === 1 && isNullLiteral(e.rows[0][0])));
 }
 
+/** the superclasses named in the calls obj@Super(...) of a constructor whose object is obj */
+function superCalls(body: Stmt[], obj: string): string[] {
+  const out = new Set<string>();
+  let nested = 0;
+  const walk = (x: unknown) => {
+    if (Array.isArray(x)) { x.forEach(walk); return; }
+    if (!x || typeof x !== "object") return;
+    const e = x as { k?: string; name?: unknown };
+    if (e.k === "id" && typeof e.name === "string" && e.name.startsWith(obj + "@")) {
+      if (nested) throw new MatlabSyntaxError(`${e.name}: a superclass's constructor can't be called inside a loop, an if, a switch or a try`, (x as { line?: number }).line ?? 1, 1);
+      out.add(e.name.slice(obj.length + 1));
+    }
+    for (const [k, v] of Object.entries(x)) if (k !== "frame" && k !== "token") walk(v);
+  };
+  for (const st of body) {
+    nested = ["if", "for", "while", "switch", "try"].includes(st.k) ? 1 : 0;
+    walk(st);
+  }
+  return [...out];
+}
+
 function freeNames(e: Expr, out: Set<string>) {
   switch (e.k) {
-    case "id": out.add(e.name); break;
+    // (method@Super is no variable)
+    case "id": if (!e.name.includes("@")) out.add(e.name); break;
     case "bin": {
       // (down a chain's left spine in a loop, so a long a+b+c+... is never a deep recursion, then its operands left to
       // right, the leftmost first, as the recursive walk visited them: the captures' order is unchanged)
@@ -2849,7 +3072,9 @@ export function unparse(e: Expr, prec = 0): string {
     case "un": return wrap(`${e.op}${unparse(e.e, 9)}`, 9);
     case "post": return wrap(`${unparse(e.e, 10)}${e.op}`, 10);
     case "range": return wrap(`${unparse(e.a, 7)}:${e.step ? unparse(e.step, 7) + ":" : ""}${unparse(e.b, 7)}`, 6);
-    case "index": return `${unparse(e.e, 11)}${e.brace ? "{" : "("}${e.args.map((a) => unparse(a)).join(",")}${e.brace ? "}" : ")"}`;
+    case "index":
+      if (e.e.k === "id" && e.e.name === "metaclass__of" && e.args[0]?.k === "str") return `?${e.args[0].v}`;
+      return `${unparse(e.e, 11)}${e.brace ? "{" : "("}${e.args.map((a) => unparse(a)).join(",")}${e.brace ? "}" : ")"}`;
     case "field": return `${unparse(e.e, 11)}.${e.name}`;
     case "dynfield": return `${unparse(e.e, 11)}.(${unparse(e.name)})`;
     case "matrix": return `${e.cell ? "{" : "["}${e.rows.map((r) => r.map((a) => unparse(a)).join(",")).join(";")}${e.cell ? "}" : "]"}`;
@@ -3046,6 +3271,7 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
     em.fileFns = true;
     em.path = path;
     em.mfile = JSON.stringify(path);
+    em.callers = NAMES_CALLER.test(src);
     if (priv) em.pv = privateOf(path);
     if (/[\\/]private[\\/][^\\/]+$/.test(path)) em.privFile = JSON.stringify(path);
     // (a method file of a class's @-folder: its own name is the method, which a call or a handle in it reaches by
@@ -3067,6 +3293,62 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
   em.topLit = "2";
   em.fileFns = true;
   return ["#script", ...p.functions.map((f) => pyName(f.name))].join(" ") + "\n" + checkPython(em.scriptFile(stmts, src, name));
+}
+
+/**
+ * The text given to eval (and evalc, evalin, input) as Python, run in the calling code's workspace as a namespace
+ * (lib/_matlab_fn/language_eval.py): with nout outputs, one expression whose values are left in _ev1, _ev2, ...; with none,
+ * statements.  ctx: Emitter.evalContext's words, but its last.
+ */
+export function matlabEvalToPython(src: string, nout: number, pre: string, ctx: string[]): string {
+  const [kind, globals, persistents, fns, imports, pv, mfile, file, infn] = ctx;
+  const words = (t: string) => t.split(" ").filter((w) => w);
+  const refuse = (s: { line: number; col: number }, msg: string): never => { throw new MatlabSyntaxError(msg, s.line, s.col); };
+  const p = new Parser(lex(src));
+  let stmts = p.program();
+  if (p.functions.length) refuse({ line: p.functions[0].line, col: 1 }, "a function cannot be defined in the text of eval");
+  const known = new Set([...words(globals), ...words(persistents)]);
+  const check = (list: Stmt[], loop: boolean) => {
+    for (const s of list) {
+      if (s.k === "return" || (!loop && (s.k === "break" || s.k === "continue"))) refuse(s, `${s.k} in the text of eval, for the code outside it, is not supported in Sagebrush`);
+      if ((s.k === "global" || s.k === "persistent") && !s.names.every((n) => known.has(n))) refuse(s, `declaring a ${s.k} variable in the text of eval is not supported in Sagebrush: declare it in the code itself`);
+      for (const b of bodies(s)) check(b, loop || s.k === "for" || s.k === "while");
+    }
+  };
+  check(stmts, false);
+  // (declared by the code itself: nothing to do)
+  const drop = (list: Stmt[]): Stmt[] => list.filter((s) => s.k !== "global" && s.k !== "persistent");
+  stmts = drop(stmts);
+  const inner = (list: Stmt[]): boolean => list.some((s) => s.k === "global" || s.k === "persistent" || bodies(s).some(inner));
+  if (inner(stmts)) refuse(stmts[0], "global and persistent inside a block of the text of eval are not supported in Sagebrush");
+  if (kind === "anon") {
+    if (stmts.length && /\bclear(vars)?\b/.test(src)) refuse(stmts[0], "clear in the text of eval in an anonymous function is not supported in Sagebrush");
+    const set = [...assigned(stmts)].filter((n) => n !== "ans");
+    if (set.length) refuse(stmts[0], `eval in an anonymous function makes no variables: '${set[0]}' cannot be assigned there`);
+  }
+  if (nout > 0) {
+    const s = stmts[0];
+    if (stmts.length !== 1 || s.k !== "expr") refuse(s ?? { line: 1, col: 1 }, "with an output, the text must be one expression, without an assignment");
+    const lhs: LValue[] = Array.from({ length: nout }, (_, k) => ({ name: `_ev${k + 1}`, path: [], line: s.line, col: s.col }));
+    stmts = [{ line: s.line, col: s.col, k: "assign", lhs, rhs: (s as Extract<Stmt, { k: "expr" }>).e, print: false, multi: nout > 1 }];
+  }
+  checkTreeDepth(stmts, []);
+  const em = new Emitter([], "eval");
+  for (const n of words(fns)) em.fnNames.add(n);
+  em.mayClear = true;
+  em.mfile = mfile;
+  em.pv = pv || null;
+  em.fileFns = file === "1";
+  em.pre = pre;
+  em.evalInFn = infn === "1";
+  em.evalPersistents = words(persistents);
+  em.inScriptFile = kind !== "base";
+  em.ownTop = kind === "base";
+  em.topLit = kind === "base" ? "True" : kind === "script" ? "2" : "False";
+  em.evalCtx = `(${ctx.map((w) => JSON.stringify(w)).join(", ")}, ${pv || "None"})`;
+  const imps = words(imports);
+  const scope: Scope = { fn: null, vars: new Set(), globals: new Set(words(globals)), persistents: new Set(), imports: imps.length ? imps : undefined };
+  return checkPython(em.evalText(stmts, scope));
 }
 
 /** a JSON-like value as a Python literal */
@@ -3134,6 +3416,15 @@ export function matlabHostOps(): Record<string, (...args: any[]) => any> {
         return `import sys\nsys.stderr.write(${JSON.stringify(matlabSyntaxMessage(e, s, f))})\n`;
       }
     },
+    // (eval's text, lib/_matlab_fn/language_eval.py: its Python, or after a first line "#error" why there is none)
+    matlab_eval(src: unknown, nout: unknown, pre: unknown, ...ctx: unknown[]) {
+      try {
+        return matlabEvalToPython(String(src), Number(nout), String(pre), ctx.map(String));
+      } catch (e) {
+        if (!(e instanceof MatlabSyntaxError)) throw e;
+        return `#error\n${e.message}`;
+      }
+    },
     matlab_path_file(src: unknown, file: unknown, path?: unknown, priv?: unknown) {
       const s = String(src), f = String(file);
       const name = f.replace(/\\/g, "/").split("/").pop()!.replace(/\.m$/, "");
@@ -3143,6 +3434,17 @@ export function matlabHostOps(): Record<string, (...args: any[]) => any> {
         if (!(e instanceof MatlabSyntaxError)) throw e;
         return `#function\nimport _matlab as _m\nraise _m.MatlabError(${JSON.stringify(matlabSyntaxMessage(e, s, f).trimEnd())}, "MATLAB:syntax")\n`;
       }
+    },
+    // (a character set's table for fopen's encodings, lib/_matlab_textopts.py: the character of each byte, then of each
+    // pair 81-FE, 40-FE, U+FFFD where there is none; "" for a label this host's TextDecoder doesn't have)
+    matlab_charset(label: unknown) {
+      let d: TextDecoder;
+      try { d = new TextDecoder(String(label), { ignoreBOM: true }); } catch { return ""; }
+      const out: string[] = [];
+      const put = (...b: number[]) => { const c = d.decode(Uint8Array.from(b)); out.push(c.length === 1 ? c : "\ufffd"); };
+      for (let b = 0; b < 256; b++) put(b);
+      for (let a = 0x81; a < 0xff; a++) for (let b = 0x40; b < 0xff; b++) put(a, b);
+      return out.join("");
     },
   };
 }

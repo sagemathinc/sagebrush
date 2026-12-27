@@ -209,6 +209,16 @@
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
  },
+ "lib/_matlab_plot.py :: render :: ax.draw(max_, mfig) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "max_ is the renderer's axes, not a limit"
+ },
+ "lib/_matlab_plot.py :: render :: ax.draw2d(max_, mfig) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "max_ is the renderer's axes, not a limit"
+ },
  "lib/_matlab_plot.py :: render :: ax.draw_polar(max_, mfig) #0": {
   "class": "none",
   "owner": "MATLAB front end",
@@ -229,6 +239,10 @@
   "owner": "MATLAB front end",
   "reason": "axis limits of a plot, not a resource limit"
  },
+ "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes(box) #0": {
+  "class": "none",
+  "owner": "matlab"
+ },
  "lib/_matlab_plot.py :: render :: max_._opts[\"log_autoscale\"] = \"domain\" #0": {
   "class": "none",
   "owner": "matplotlib",
@@ -238,6 +252,10 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "the drawn axes of a figure, not a resource limit"
+ },
+ "lib/_matlab_plot.py :: render :: max_._opts[\"markup\"] = _mtex.Markup(_own_font(ax)) if _own_font(ax) else _mtex.MARKUP #0": {
+  "class": "none",
+  "owner": "matlab"
  },
  "lib/_matlab_plot.py :: zoom_ :: \"\"\"zoom(factor): the current axes' limits, factor times closer about their middle; zoom reset: these limits are the #0": {
   "class": "none",

@@ -190,10 +190,6 @@ def fliplightness_(colors):
 
 # ------------------------------------------------------------------ palettes
 
-_PICTURED = ("gem12", "glow", "glow12", "sail", "meadow", "dye", "earth")
-# (the values that orderedcolors's page prints)
-_REEF = ((0.866, 0.329, 0.0), (0.329, 0.713, 1.0), (0.066, 0.443, 0.745), (0.996, 0.564, 0.262), (0.454, 0.921, 0.854), (0.0, 0.639, 0.639))
-
 
 @bs("orderedcolors")
 def orderedcolors_(name):
@@ -201,11 +197,8 @@ def orderedcolors_(name):
     w = _text(name).lower() if _istext(name) else None
     if w == "gem":
         rows = _plot().COLOR_ORDER  # (the axes' colors here, those of releases before R2025a: design/matlab.md)
-    elif w == "reef":
-        rows = _REEF
-    elif w in _PICTURED:
-        raise _err("The color palette \"%s\" is not supported in Sagebrush: its colors are published only as a picture. \"gem\" and \"reef\" "
-                   "are available." % w)
+    elif w in _plot()._PALETTES:
+        rows = _plot()._order_named(w)
     else:
         raise _err("orderedcolors: the palette must be \"gem\", \"gem12\", \"glow\", \"glow12\", \"sail\", \"reef\", \"meadow\", \"dye\" or \"earth\".")
     return _box(_contig(np.array(rows, dtype=np.float64).T))

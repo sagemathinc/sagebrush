@@ -65,8 +65,8 @@ test("complex(a, b) with a complex part is refused, not its imaginary part dropp
     "try, complex(1, 2i), catch e, fprintf('b|%s\\n', e.message), end",
     "try, complex([1 2], [1i 0]), catch e, fprintf('c|%s\\n', e.message), end",
     "try, complex(1+1i, []), catch e, fprintf('d|%s\\n', e.message), end",
-    "try, complex(int8(3)), catch e, fprintf('e|%s\\n', e.message), end",
+    "try, complex(int8(3), int16(2)), catch e, fprintf('e|%s\\n', e.message), end",
   ]);
   for (const id of ["a", "b", "c", "d"]) assert.match(got.get(id)?.[0] ?? "", /must both be real/, id);
-  assert.match(got.get("e")?.[0] ?? "", /complex integers are not represented/);
+  assert.match(got.get("e")?.[0] ?? "", /the other must be int8 too/);
 });

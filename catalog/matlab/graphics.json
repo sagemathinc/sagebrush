@@ -118,7 +118,7 @@
     "kind": "function",
     "signature": "contourslice(X, Y, Z, V, Sx, Sy, Sz)\ncontourslice(V, Sx, Sy, Sz)\ncontourslice(___, n)\ncontourslice(___, levels)\ncontourslice(___, method)\nh = contourslice(___)",
     "summary": "Contour lines on planes through a 3-D volume, colored by their levels.",
-    "doc": "Each value of Sx is the plane x = Sx(k), and likewise for Sy and Sz ([] for none), as slice's planes are; on each, V interpolated as interp3 does it (method 'linear', the default, 'nearest', 'cubic' or 'spline') is contoured. The levels: n of them evenly inside V's range, the vector levels ([v v] for the one level v), or by default as contour chooses them, from V's range, the same on every plane. Each line is a patch, its points down XData, YData and ZData and ended by a NaN, its edges colored by its level (EdgeColor 'flat', its CData the level).",
+    "doc": "Each value of Sx is the plane x = Sx(k), and likewise for Sy and Sz ([] for none), as slice's planes are; on each, V interpolated as interp3 does it (method 'linear', the default, 'nearest', 'cubic' or 'spline') is contoured. Three matrices Sx, Sy and Sz of one size are one surface instead: V is interpolated at its points, and the lines run along it. The levels: n of them evenly inside V's range, the vector levels ([v v] for the one level v), or by default as contour chooses them, from V's range, the same on every plane. Each line is a patch, its points down XData, YData and ZData and ended by a NaN, its edges colored by its level (EdgeColor 'flat', its CData the level).",
     "examples": [
       {
         "code": "[x, y, z] = meshgrid(-2:0.5:2); V = x.^2 + y.^2 + z.^2;\nh = contourslice(x, y, z, V, 0, [], [-1 1], [1 2 3]);\nnumel(h), h(1).CData(1)",
@@ -126,7 +126,6 @@
       }
     ],
     "differs": [
-      "Contours on a surface given by matrices Xi, Yi and Zi are refused.",
       "The default levels are contour's (Sagebrush's rule, which MATLAB doesn't document), and the lines' order and their patches' properties have not been checked against MATLAB yet."
     ],
     "status": "partial",

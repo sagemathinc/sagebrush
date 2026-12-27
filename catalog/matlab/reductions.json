@@ -102,7 +102,7 @@
       }
     ],
     "differs": [
-      "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
+      "Tables, timetables, and gpuArray or distributed arrays are not supported.",
       "Single running sums accumulate in single precision, from the first element on.",
       "It accepts some inputs Octave refuses: cumsum('abc') gives double 1x3 [97 195 294].",
       "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
@@ -175,7 +175,7 @@
     ],
     "differs": [
       "The 'ComparisonMethod' option is refused.",
-      "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
+      "Tables, timetables, and gpuArray or distributed arrays are not supported.",
       "max(A, B) with complex values is refused.",
       "It refuses some inputs Octave accepts, e.g. max(1 + 2i, [3 2]).",
       "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
@@ -193,9 +193,9 @@
   {
     "name": "mean",
     "kind": "function",
-    "signature": "M = mean(A)\nM = mean(A, dim)\nM = mean(A, vecdim)\nM = mean(A, 'all')\nM = mean(___, outtype)\nM = mean(___, nanflag)",
+    "signature": "M = mean(A)\nM = mean(A, dim)\nM = mean(A, vecdim)\nM = mean(A, 'all')\nM = mean(___, outtype)\nM = mean(___, nanflag)\nM = mean(___, Weights=W)",
     "summary": "The arithmetic mean of an array's elements along its first non-singleton dimension, a given dimension or dimensions, or all of them.",
-    "doc": "The mean of an integer, logical or char array is double, unless `outtype` is `'native'` for an integer class (rounded to it). With `'omitnan'`, NaN elements are left out. `mean([])` is NaN.",
+    "doc": "The mean of an integer, logical or char array is double, unless `outtype` is `'native'` for an integer class (rounded to it). With `'omitnan'`, NaN elements are left out. `mean([])` is NaN. With `Weights=W`, a vector with one nonnegative weight for each element along the dimension or an array of A's size, it is the weighted mean `sum(W.*A)/sum(W)`.",
     "examples": [
       {
         "code": "mean([2 4 9])",
@@ -207,9 +207,9 @@
       }
     ],
     "differs": [
-      "The 'Weights' option is refused.",
+      "'Weights' with a weight that is NaN and 'omitnan', or with 'native' for an integer class, is refused.",
       "'native' with a logical array is refused.",
-      "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
+      "Tables, timetables, and gpuArray or distributed arrays are not supported.",
       "It accepts some inputs Octave refuses: mean([1 2; 3 4], true) gives double 1x2 [2 3].",
       "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
     ],
@@ -227,9 +227,9 @@
   {
     "name": "median",
     "kind": "function",
-    "signature": "M = median(A)\nM = median(A, dim)\nM = median(A, vecdim)\nM = median(A, 'all')\nM = median(___, nanflag)",
+    "signature": "M = median(A)\nM = median(A, dim)\nM = median(A, vecdim)\nM = median(A, 'all')\nM = median(___, nanflag)\nM = median(___, Weights=W)",
     "summary": "The median of an array's elements: the middle value once sorted, or the mean of the two middle values.",
-    "doc": "By default a NaN makes the median NaN; `'omitnan'` leaves NaN elements out. The median of an integer class is in that class. `median([])` is NaN. Logical input gives a logical median.",
+    "doc": "By default a NaN makes the median NaN; `'omitnan'` leaves NaN elements out. The median of an integer class is in that class. `median([])` is NaN. Logical input gives a logical median. With `Weights=W`, a vector with one nonnegative weight for each element along the dimension or an array of A's size, it is the value at which the weights, summed in sorted order, pass half of their sum.",
     "examples": [
       {
         "code": "median([3 1 2 10])",
@@ -241,8 +241,9 @@
       }
     ],
     "differs": [
-      "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
+      "Tables, timetables, and gpuArray or distributed arrays are not supported.",
       "The median of logical data whose two middle values differ is refused, and char input is refused.",
+      "'Weights' is refused where half of the weights lie on each side, between two different values, for weights that are NaN or whose sum is 0, and for complex data.",
       "It accepts some inputs Octave refuses: median([]) gives double 1x1 NaN.",
       "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
     ],
@@ -278,7 +279,7 @@
     ],
     "differs": [
       "The 'ComparisonMethod' option is refused.",
-      "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
+      "Tables, timetables, and gpuArray or distributed arrays are not supported.",
       "min(A, B) with complex values is refused.",
       "It refuses some inputs Octave accepts, e.g. min(1 + 2i, 3).",
       "It accepts some inputs Octave refuses: min('abc', 3) gives double 1x3 [3 3 3].",
@@ -314,7 +315,7 @@
       }
     ],
     "differs": [
-      "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
+      "Tables, timetables, and gpuArray or distributed arrays are not supported.",
       "Char input is refused.",
       "On some inputs its answer differs from Octave's: mode(zeros(1, 0)) gives double 1x1 NaN where Octave gives double 1x0 [].",
       "It refuses some inputs Octave accepts, e.g. mode(1 + 2i).",
@@ -487,7 +488,7 @@
     ],
     "differs": [
       "Integer data (int8 to uint32) is refused.",
-      "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
+      "Tables, timetables, and gpuArray or distributed arrays are not supported.",
       "It refuses some inputs Octave accepts, e.g. std([2 4 4 4 5 5 7 9], '').",
       "It accepts some inputs Octave refuses: std([2 4 4 4 5 5 7 9], true) gives double 1x1 2.",
       "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
@@ -523,7 +524,7 @@
       }
     ],
     "differs": [
-      "Tables and timetables, durations and datetimes, and gpuArray inputs are not supported.",
+      "Tables, timetables and gpuArray inputs are not supported.",
       "'native' with a char array is refused, as MATLAB refuses it.",
       "A single sum accumulates in single precision, as MATLAB's does, but in Sagebrush's order: MATLAB does not document its order, so the last bits of a long single sum can differ."
     ],
@@ -603,9 +604,9 @@
   {
     "name": "movsum",
     "kind": "function",
-    "signature": "M = movsum(A, k)\nM = movsum(A, [kb kf])\nM = movsum(___, dim)\nM = movsum(___, nanflag)\nM = movsum(___, 'Endpoints', e)",
+    "signature": "M = movsum(A, k)\nM = movsum(A, [kb kf])\nM = movsum(___, dim)\nM = movsum(___, nanflag)\nM = movsum(___, 'Endpoints', e)\nM = movsum(___, 'SamplePoints', t)",
     "summary": "Moving sums: the sum of each element's window along a dimension, the window cut at the data's ends by default.",
-    "doc": "The sum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "doc": "The sum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. With 'SamplePoints', t holds the places of the elements (sorted numbers, datetimes or durations) and the window is a length there, a duration for datetimes and durations.",
     "examples": [
       {
         "code": "movsum([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
@@ -617,7 +618,8 @@
       }
     ],
     "differs": [
-      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Not supported: tables or timetables, and 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding.",
+      "Not yet checked against MATLAB: with 'SamplePoints', a point exactly k/2 before an element's belongs to its window and one exactly k/2 after doesn't, as with an even k and no 'SamplePoints'.",
       "Checked against MATLAB for movmean and movmedian, not yet for movsum: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's sum with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once."
     ],
     "status": "partial",
@@ -635,9 +637,9 @@
   {
     "name": "movmean",
     "kind": "function",
-    "signature": "M = movmean(A, k)\nM = movmean(A, [kb kf])\nM = movmean(___, dim)\nM = movmean(___, nanflag)\nM = movmean(___, 'Endpoints', e)",
+    "signature": "M = movmean(A, k)\nM = movmean(A, [kb kf])\nM = movmean(___, dim)\nM = movmean(___, nanflag)\nM = movmean(___, 'Endpoints', e)\nM = movmean(___, 'SamplePoints', t)",
     "summary": "Moving averages: the mean of each element's window along a dimension, the window cut at the data's ends by default.",
-    "doc": "The mean of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "doc": "The mean of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. With 'SamplePoints', t holds the places of the elements (sorted numbers, datetimes or durations) and the window is a length there, a duration for datetimes and durations.",
     "examples": [
       {
         "code": "movmean([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
@@ -653,7 +655,8 @@
       }
     ],
     "differs": [
-      "Not supported: 'SamplePoints', and tables or timetables."
+      "Not supported: tables or timetables, and 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding.",
+      "Not yet checked against MATLAB: with 'SamplePoints', a point exactly k/2 before an element's belongs to its window and one exactly k/2 after doesn't, as with an even k and no 'SamplePoints'."
     ],
     "status": "partial",
     "see_also": [
@@ -669,9 +672,9 @@
   {
     "name": "movprod",
     "kind": "function",
-    "signature": "M = movprod(A, k)\nM = movprod(A, [kb kf])\nM = movprod(___, dim)\nM = movprod(___, nanflag)\nM = movprod(___, 'Endpoints', e)",
+    "signature": "M = movprod(A, k)\nM = movprod(A, [kb kf])\nM = movprod(___, dim)\nM = movprod(___, nanflag)\nM = movprod(___, 'Endpoints', e)\nM = movprod(___, 'SamplePoints', t)",
     "summary": "Moving products: the product of each element's window along a dimension, the window cut at the data's ends by default.",
-    "doc": "The product of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "doc": "The product of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. With 'SamplePoints', t holds the places of the elements (sorted numbers, datetimes or durations) and the window is a length there, a duration for datetimes and durations.",
     "examples": [
       {
         "code": "movprod([1 2 3 4 5], 2)",
@@ -679,7 +682,8 @@
       }
     ],
     "differs": [
-      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Not supported: tables or timetables, and 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding.",
+      "Not yet checked against MATLAB: with 'SamplePoints', a point exactly k/2 before an element's belongs to its window and one exactly k/2 after doesn't, as with an even k and no 'SamplePoints'.",
       "Checked against MATLAB for movmean and movmedian, not yet for movprod: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's product with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once."
     ],
     "status": "partial",
@@ -697,9 +701,9 @@
   {
     "name": "movmax",
     "kind": "function",
-    "signature": "M = movmax(A, k)\nM = movmax(A, [kb kf])\nM = movmax(___, dim)\nM = movmax(___, nanflag)\nM = movmax(___, 'Endpoints', e)",
+    "signature": "M = movmax(A, k)\nM = movmax(A, [kb kf])\nM = movmax(___, dim)\nM = movmax(___, nanflag)\nM = movmax(___, 'Endpoints', e)\nM = movmax(___, 'SamplePoints', t)",
     "summary": "Moving maxima: the largest value in each element's window along a dimension, the window cut at the data's ends by default.",
-    "doc": "The maximum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'omitmissing' or 'omitnan' (the default: a NaN is left out, and a window of nothing else gives NaN), or 'includemissing' or 'includenan' (a window with a NaN gives NaN). 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as -Inf or that value. A window longer than the data is cut at its length, the same result.",
+    "doc": "The maximum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'omitmissing' or 'omitnan' (the default: a NaN is left out, and a window of nothing else gives NaN), or 'includemissing' or 'includenan' (a window with a NaN gives NaN). 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as -Inf or that value. A window longer than the data is cut at its length, the same result. With 'SamplePoints', t holds the places of the elements (sorted numbers, datetimes or durations) and the window is a length there, a duration for datetimes and durations.",
     "examples": [
       {
         "code": "movmax([4 8 6 -1 -2 -3 -1 3 4 5], [2 0])",
@@ -707,7 +711,8 @@
       }
     ],
     "differs": [
-      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Not supported: tables or timetables, and 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding.",
+      "Not yet checked against MATLAB: with 'SamplePoints', a point exactly k/2 before an element's belongs to its window and one exactly k/2 after doesn't, as with an even k and no 'SamplePoints'.",
       "Complex data is refused in Sagebrush.",
       "Checked against MATLAB for movmean and movmedian, not yet for movmax: with 'Endpoints' a value v (or 'fill', -Inf), Sagebrush reads the elements past the ends as v, taking part in each window's maximum with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once."
     ],
@@ -726,9 +731,9 @@
   {
     "name": "movmin",
     "kind": "function",
-    "signature": "M = movmin(A, k)\nM = movmin(A, [kb kf])\nM = movmin(___, dim)\nM = movmin(___, nanflag)\nM = movmin(___, 'Endpoints', e)",
+    "signature": "M = movmin(A, k)\nM = movmin(A, [kb kf])\nM = movmin(___, dim)\nM = movmin(___, nanflag)\nM = movmin(___, 'Endpoints', e)\nM = movmin(___, 'SamplePoints', t)",
     "summary": "Moving minima: the smallest value in each element's window along a dimension, the window cut at the data's ends by default.",
-    "doc": "The minimum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'omitmissing' or 'omitnan' (the default: a NaN is left out, and a window of nothing else gives NaN), or 'includemissing' or 'includenan' (a window with a NaN gives NaN). 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as Inf or that value. A window longer than the data is cut at its length, the same result.",
+    "doc": "The minimum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'omitmissing' or 'omitnan' (the default: a NaN is left out, and a window of nothing else gives NaN), or 'includemissing' or 'includenan' (a window with a NaN gives NaN). 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as Inf or that value. A window longer than the data is cut at its length, the same result. With 'SamplePoints', t holds the places of the elements (sorted numbers, datetimes or durations) and the window is a length there, a duration for datetimes and durations.",
     "examples": [
       {
         "code": "movmin([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
@@ -736,7 +741,8 @@
       }
     ],
     "differs": [
-      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Not supported: tables or timetables, and 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding.",
+      "Not yet checked against MATLAB: with 'SamplePoints', a point exactly k/2 before an element's belongs to its window and one exactly k/2 after doesn't, as with an even k and no 'SamplePoints'.",
       "Complex data is refused in Sagebrush.",
       "Checked against MATLAB for movmean and movmedian, not yet for movmin: with 'Endpoints' a value v (or 'fill', Inf), Sagebrush reads the elements past the ends as v, taking part in each window's minimum with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once."
     ],
@@ -755,9 +761,9 @@
   {
     "name": "movmedian",
     "kind": "function",
-    "signature": "M = movmedian(A, k)\nM = movmedian(A, [kb kf])\nM = movmedian(___, dim)\nM = movmedian(___, nanflag)\nM = movmedian(___, 'Endpoints', e)",
+    "signature": "M = movmedian(A, k)\nM = movmedian(A, [kb kf])\nM = movmedian(___, dim)\nM = movmedian(___, nanflag)\nM = movmedian(___, 'Endpoints', e)\nM = movmedian(___, 'SamplePoints', t)",
     "summary": "Moving medians: the median of each element's window along a dimension, the window cut at the data's ends by default.",
-    "doc": "The median of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "doc": "The median of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. With 'SamplePoints', t holds the places of the elements (sorted numbers, datetimes or durations) and the window is a length there, a duration for datetimes and durations.",
     "examples": [
       {
         "code": "movmedian([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
@@ -769,7 +775,8 @@
       }
     ],
     "differs": [
-      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Not supported: tables or timetables, and 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding.",
+      "Not yet checked against MATLAB: with 'SamplePoints', a point exactly k/2 before an element's belongs to its window and one exactly k/2 after doesn't, as with an even k and no 'SamplePoints'.",
       "Complex data is refused, as in MATLAB."
     ],
     "status": "partial",
@@ -787,9 +794,9 @@
   {
     "name": "movvar",
     "kind": "function",
-    "signature": "M = movvar(A, k)\nM = movvar(A, [kb kf])\nM = movvar(A, k, w)\nM = movvar(___, dim)\nM = movvar(___, nanflag)\nM = movvar(___, 'Endpoints', e)",
+    "signature": "M = movvar(A, k)\nM = movvar(A, [kb kf])\nM = movvar(A, k, w)\nM = movvar(___, dim)\nM = movvar(___, nanflag)\nM = movvar(___, 'Endpoints', e)\nM = movvar(___, 'SamplePoints', t)",
     "summary": "Moving variances of each element's window along a dimension, normalized by n - 1 (w 0) or n (w 1); the window cut at the ends.",
-    "doc": "The variance of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. `w` 0 (the default) normalizes by $n - 1$, 1 by $n$.",
+    "doc": "The variance of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. `w` 0 (the default) normalizes by $n - 1$, 1 by $n$. With 'SamplePoints', t holds the places of the elements (sorted numbers, datetimes or durations) and the window is a length there, a duration for datetimes and durations.",
     "examples": [
       {
         "code": "movvar([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
@@ -801,7 +808,8 @@
       }
     ],
     "differs": [
-      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Not supported: tables or timetables, and 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding.",
+      "Not yet checked against MATLAB: with 'SamplePoints', a point exactly k/2 before an element's belongs to its window and one exactly k/2 after doesn't, as with an even k and no 'SamplePoints'.",
       "Checked against MATLAB for movmean and movmedian, not yet for movvar: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's variance with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once.",
       "Values may differ from MATLAB's by rounding of order eps times the window's values (MATLAB's arithmetic for each window isn't documented). A window of equal finite values gives exactly 0, as MATLAB's does."
     ],
@@ -820,9 +828,9 @@
   {
     "name": "movstd",
     "kind": "function",
-    "signature": "M = movstd(A, k)\nM = movstd(A, [kb kf])\nM = movstd(A, k, w)\nM = movstd(___, dim)\nM = movstd(___, nanflag)\nM = movstd(___, 'Endpoints', e)",
+    "signature": "M = movstd(A, k)\nM = movstd(A, [kb kf])\nM = movstd(A, k, w)\nM = movstd(___, dim)\nM = movstd(___, nanflag)\nM = movstd(___, 'Endpoints', e)\nM = movstd(___, 'SamplePoints', t)",
     "summary": "Moving standard deviations of each element's window along a dimension, normalized by n - 1 (w 0) or n (w 1).",
-    "doc": "The standard deviation of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. `w` 0 (the default) normalizes by $n - 1$, 1 by $n$.",
+    "doc": "The standard deviation of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. `w` 0 (the default) normalizes by $n - 1$, 1 by $n$. With 'SamplePoints', t holds the places of the elements (sorted numbers, datetimes or durations) and the window is a length there, a duration for datetimes and durations.",
     "examples": [
       {
         "code": "movstd([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
@@ -830,7 +838,8 @@
       }
     ],
     "differs": [
-      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Not supported: tables or timetables, and 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding.",
+      "Not yet checked against MATLAB: with 'SamplePoints', a point exactly k/2 before an element's belongs to its window and one exactly k/2 after doesn't, as with an even k and no 'SamplePoints'.",
       "Checked against MATLAB for movmean and movmedian, not yet for movstd: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's standard deviation with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once.",
       "Values may differ from MATLAB's by rounding of order eps times the window's values (MATLAB's arithmetic for each window isn't documented). A window of equal finite values gives exactly 0, as MATLAB's does."
     ],

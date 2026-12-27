@@ -32,8 +32,8 @@
   {
     "name": "validateattributes",
     "kind": "function",
-    "signature": "validateattributes(A, classes, attributes)",
-    "summary": "Checks that an array has one of the given classes, erroring otherwise.",
+    "signature": "validateattributes(A, classes, attributes, funcName, varName, argIndex)",
+    "summary": "Checks that an array has one of the given classes and all of the given attributes, erroring otherwise.",
     "examples": [
       {
         "code": "validateattributes(int8(5), {'numeric'}, {})",
@@ -46,11 +46,20 @@
       {
         "code": "validateattributes(1, {'char'}, {})",
         "expected": "Expected input to be one of these types:\n\nchar\n\nInstead its type was double.\n"
+      },
+      {
+        "code": "validateattributes([4 7; 6 9], {'numeric'}, {'increasing', 'size', [NaN 2], '<=', 9})",
+        "expected": ""
+      },
+      {
+        "code": "validateattributes([3 -5], {'numeric'}, {'row', 'positive'}, 'area', 'sides', 2)",
+        "expected": "Error using area\nExpected input number 2, sides, to be positive.\n"
       }
     ],
     "differs": [
-      "Only the class check is supported: attributes must be an empty cell array ({}); attributes such as 'positive' or 'size' are refused by name (Sagebrush:validateattributes:UnsupportedAttributes). The optional function name, variable name and argument index are accepted: an input that passes passes, and one that fails is refused by the same name instead of MATLAB's message naming them.",
-      "classes must be a nonempty cell array of character vectors; string arrays there are refused (Sagebrush:validateattributes:UnsupportedClasses)."
+      "Refused by name (Sagebrush:validateattributes:UnsupportedAttributes), because MATLAB's page doesn't say what holds: 'increasing' and its like for a row that is not in that order; a 'size' that differs from the input's only in further dimensions of 1; attributes about values for text, cells and other classes that are not numeric or logical.",
+      "Refused by the same name: complex values in 'integer', 'even', 'odd', 'binary', the bounds and the orders; a complex value without an imaginary part in 'real', 'positive' and 'nonnegative'.",
+      "Not confirmed: the wording for the attributes whose message MATLAB's documentation doesn't show, such as 'square' and 'even'. Where MATLAB's error identifier isn't known, it begins with Sagebrush: instead of MATLAB:."
     ],
     "status": "partial",
     "see_also": [

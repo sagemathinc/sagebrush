@@ -11,7 +11,7 @@ import numpy as np
 import _matlab as _m
 import _matlab_datetime as _d
 from _matlab import _err, Char, Str, StrArr, Cell
-from _matlab_fn import bs
+from _matlab_fn import _zones, bs
 
 _DAY = _d._MS_DAY
 _EPOCH = _d._EPOCH_DATENUM          # the date number of 1970-01-01
@@ -134,9 +134,10 @@ def _options(name, args):
     return args
 
 
-def _between(name, a, b, ks):
+def _between(name, a, b, ks, tz=None):
     """the rows (months, days, milliseconds) that lead from the datetimes a to b (milliseconds, one length): the largest
-    component first, as many of it as fit between them, then the next from the date reached"""
+    component first, as many of it as fit between them, then the next from the date reached.  In a time zone the months and
+    days are those of its clock, as plus adds them, and the time is what then elapses: a plus the row is b"""
     if np.any(np.isinf(a) | np.isinf(b)):
         raise _err("%s of an infinite datetime is not supported in Sagebrush." % name)
     out = np.full((a.size, 3), np.nan)
@@ -144,45 +145,43 @@ def _between(name, a, b, ks):
     if not ok.any():
         return out
     a, b = a[ok], b[ok]
+    wa, wb = _zones.wall(a, tz), _zones.wall(b, tz)
     rows = np.zeros((a.size, 3))
-    at = a
+    sign = np.where(b >= a, 1.0, -1.0)
+
+    def fit(col, k, unit):
+        # (k counts by the clock's dates; where the clock changes, or by the day of the month and time of day, one of them more
+        # or less leads as far as b and not past it)
+        def past(k):
+            rows[:, col] = k
+            return (_d._add_cal(a, rows, 1.0, "default", tz) - b) * sign > 0
+        k = np.where(past(k) & (k != 0), k - sign * unit, k)
+        if tz is not None:
+            k = np.where(past(k) & (k != 0), k - sign * unit, k)
+            k = np.where(past(k + sign * unit), k, k + sign * unit)
+        rows[:, col] = k
     # (years, quarters and months are multiples of each other, and so are weeks and days: the counts of the larger ones
     # follow from that of the smallest one asked for)
     unit = 1 if 2 in ks else 3 if 1 in ks else 12 if 0 in ks else 0
     if unit:
-        day, day_b = _d._day_of(a), _d._day_of(b)
-        ya, ma, da = _d._civil_from_days(day)
+        day_b = _d._day_of(wb)
+        ya, ma, da = _d._civil_from_days(_d._day_of(wa))
         yb, mb, _ = _d._civil_from_days(day_b)
-        span = (yb - ya) * 12 + (mb - ma)
-        sign = np.where(b >= a, 1.0, -1.0)
-
-        def add(k):
-            # (a plus k months, as plus adds them: the day kept, or the last one of a shorter month)
-            tot = ya * 12 + ma - 1 + k
-            y = np.floor(tot / 12)
-            m = tot - y * 12 + 1
-            d = np.minimum(da, _d._days_in_month(y, m))
-            to = _d._days_from_civil(y, m, d)
-            return to * _DAY + (a - day * _DAY), to, d
-        k = sign * np.floor(np.abs(span) / unit) * unit
-        k = np.where((b - add(k)[0]) * sign < 0, k - sign * unit, k)
-        at, to, d = add(k)
+        span = np.maximum(((yb - ya) * 12 + (mb - ma)) * sign, 0.0)
+        fit(0, sign * np.floor(span / unit) * unit, unit)
+        to = _d._day_of(_d._add_cal(wa, rows))
         # (31 January to 28 February: a month, by 31 January plus a month, or 28 days, by the days of the month?  The
         # page doesn't say)
-        if np.any((d < da) & (sign > 0) & (to == day_b)):
+        if np.any((_d._civil_from_days(to)[2] < da) & (sign > 0) & (to == day_b)):
             raise _err("%s: whether whole months lead from a day such as January 31 to the last day of a shorter month is not "
                        "settled in Sagebrush. Ask for the 'days' alone, or subtract the datetimes." % name)
-        rows[:, 0] = k
-    left = b - at
     step = 1 if 4 in ks else 7 if 3 in ks else 0
     if step:
         # (whole days by the calendar: the time of day decides about the last one)
-        n = np.trunc(left / (step * _DAY))
-        n = n - np.where(np.abs(n) * step * _DAY > np.abs(left), np.sign(n), 0.0)
-        rows[:, 1] = n * step
-        left = left - rows[:, 1] * _DAY
+        left = np.maximum((wb - _d._add_cal(wa, rows)) * sign, 0.0)
+        fit(1, sign * np.floor(left / (step * _DAY)) * step, step)
     if 5 in ks:
-        rows[:, 2] = left
+        rows[:, 2] = b - _d._add_cal(a, rows, 1.0, "default", tz)
     out[ok] = rows + 0.0
     return out
 
@@ -191,6 +190,11 @@ def _cal_format(ks):
     """the format showing the components asked for; a calendarDuration's always has m, d and t"""
     f = "".join(c for k, c in enumerate("yqmwdt") if k in ks or c in "mdt")
     return None if f == "ymdt" or not ks & {0, 1, 2, 3} else f
+
+
+def _in_zone_of(t, v):
+    """date text as datetime reads it, in the time zone of the datetimes t if they have one"""
+    return _d.datetime_(1, v, *([Char("TimeZone"), Char(t.tz)] if type(t.tz) is str else []))
 
 
 @bs("between")
@@ -207,16 +211,17 @@ def between_(t1, t2, *rest):
         if type(v) is _d.Datetime:
             return v
         if type(v) is Cell:
-            return _d.datetime_(1, v)
+            return _in_zone_of(other, v)
         if type(v) in (Char, Str, StrArr):
             return other.convert(v)
         raise _err("between: the inputs must be datetimes or date text, not %s." % _m.class_(v))
     a, b = read(t1, t2), read(t2, t1)
+    _d._alike(a, b)
     na, nb = len(a.a), len(b.a)
     if na != 1 and nb != 1 and a.shape != b.shape:
         raise _err("between: the two inputs must be the same size, or one of them a scalar.")
     n, shape = (na, a.shape) if nb == 1 else (nb, b.shape)
-    return _d.CalDuration(_between("between", np.broadcast_to(a.a, (n,)), np.broadcast_to(b.a, (n,)), ks), shape, _cal_format(ks))
+    return _d.CalDuration(_between("between", np.broadcast_to(a.a, (n,)), np.broadcast_to(b.a, (n,)), ks, a.tz), shape, _cal_format(ks))
 
 
 @bs("caldiff")
@@ -244,7 +249,7 @@ def caldiff_(t, *rest):
     if A.shape[0] < 2:
         shape[dim - 1] = 0
         return _d.CalDuration(np.zeros((0, 3)), shape, _cal_format(ks))
-    rows = _between("caldiff", A[:-1].reshape(-1), A[1:].reshape(-1), ks).reshape((A.shape[0] - 1,) + A.shape[1:] + (3,))
+    rows = _between("caldiff", A[:-1].reshape(-1), A[1:].reshape(-1), ks, t.tz).reshape((A.shape[0] - 1,) + A.shape[1:] + (3,))
     shape[dim - 1] -= 1
     return _d.CalDuration(np.moveaxis(rows, 0, len(shape) - dim).reshape((-1, 3)), shape, _cal_format(ks))
 
@@ -290,6 +295,8 @@ def convertto_(D, kind, *rest):
     """X = convertTo(D, dateType), convertTo(D, 'epochtime', 'Epoch', e, 'TicksPerSecond', n): datetimes as numbers"""
     _d._need(D, _d.Datetime, "convertTo")
     k = _m._text(kind).lower() if _m._istext(kind) else ""
+    if k not in ("yyyymmdd", "datenum", "excel", "excel1904"):
+        _d._own_clock(D, "convertTo of")
     if k == "epochtime":
         if len(rest) % 2:
             raise _err("convertTo: 'Epoch' and 'TicksPerSecond' each need a value.")
@@ -297,9 +304,13 @@ def convertto_(D, kind, *rest):
         for name, v in zip(rest[::2], rest[1::2]):
             name = _m._text(name).lower() if _m._istext(name) else ""
             if name == "epoch":
-                e = v if type(v) is _d.Datetime else _d.datetime_(1, v) if type(v) in (Char, Str) else None
+                # (text is a clock time in D's zone, as the page's example with Asia/Tokyo has it)
+                e = v if type(v) is _d.Datetime else _in_zone_of(D, v) if type(v) in (Char, Str) else None
                 if e is None or len(e.a) != 1 or not np.isfinite(e.a[0]):
                     raise _err("convertTo: the epoch must be one finite datetime, or its text.")
+                _d._own_clock(e, "convertTo with")
+                if e.tz is None and D.tz is not None:
+                    raise _err("convertTo: an epoch without a time zone for datetimes with one is not supported in Sagebrush: set its TimeZone.")
                 epoch = float(e.a[0])
             elif name == "tickspersecond":
                 rate = _m._real_scalar(v, "TicksPerSecond")
@@ -316,8 +327,11 @@ def convertto_(D, kind, *rest):
         return yyyymmdd_(D)
     if k == "posixtime":
         return _d._num_out(D, D.a / 1000.0)
+    # (day numbers of Excel and of datenum are the clock's: exceltime's page says that it takes no account of the zone, and
+    # convertTo's names UTC for the other types only)
+    w = _d._wall(D)
     if k in ("excel", "excel1904"):
-        us = np.round(D.a * 1000.0) / 1000.0  # (to the nearest microsecond)
+        us = np.round(w * 1000.0) / 1000.0  # (to the nearest microsecond)
         if k == "excel1904":
             return _d._num_out(D, (us + 24107 * _DAY) / _DAY)
         # (Excel's 29 February 1900 is day 60: the days before it are counted one less than from 30 December 1899)
@@ -325,7 +339,7 @@ def convertto_(D, kind, *rest):
         return _d._num_out(D, (n - _DAY * (n < 61 * _DAY)) / _DAY)
     days = {"datenum": _EPOCH, "juliandate": 2440587.5, "modifiedjuliandate": 40587.0}.get(k)
     if days is not None:
-        return _d._num_out(D, (D.a + days * _DAY) / _DAY)
+        return _d._num_out(D, ((w if k == "datenum" else D.a) + days * _DAY) / _DAY)
     if k == "tt2000":
         raise _err("convertTo: 'tt2000' needs the time zone UTCLeapSeconds, and time zones are not supported in Sagebrush yet.")
     raise _err("convertTo: the type must be 'excel', 'excel1904', 'juliandate', 'modifiedjuliandate', 'posixtime', 'yyyymmdd', "
@@ -344,7 +358,7 @@ def m2xdate_(d, convention=0.0):
     """x = m2xdate(d, convention): date numbers, date text or datetimes as Excel's date numbers"""
     c = _convention("m2xdate", convention)
     if type(d) is _d.Datetime:
-        n, shape = d.a, d.shape
+        n, shape = _d._wall(d), d.shape
     else:
         n, shape = _numbers(d, "m2xdate", False)
     # (the convention a scalar, or one for each date)
@@ -487,7 +501,7 @@ def weeknum_(d, w=1.0, e=0.0):
     if type(d) is _d.Datetime:
         if np.any(np.isinf(d.a)):
             raise _err("weeknum: the dates must be finite.")
-        n, shape = _d._day_of(d.a) + _EPOCH, d.shape
+        n, shape = _d._day_of(_d._wall(d)) + _EPOCH, d.shape
     else:
         n, shape = _numbers(d, "weeknum")
         n = np.floor(n)

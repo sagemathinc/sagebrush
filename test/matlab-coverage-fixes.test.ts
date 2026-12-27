@@ -291,7 +291,7 @@ test("errors that leaked from the implementation: the documented forms, or MATLA
     "0",
     "regexp: the option 'bogus' is not supported in Sagebrush.",
     "intmax: specify the name of an integer class, or \"like\", p.",
-    "sortrows with 4 inputs is not supported in Sagebrush (it takes at most 3 here).",
+    "sortrows: name-value arguments come in pairs, after the columns and the direction.",
     "Not enough input arguments.",
     // (bar's page: x = [1 2 3] with a 2-by-3 vals is two series of three bars)
     "2 3",
@@ -308,8 +308,8 @@ test("more outputs and string arrays: log2, mode, polyfit, deal into cells, strj
     "[M, F, C] = mode([1 2 2 3 3 NaN NaN NaN]); fprintf('%d %d %d %d %s\\n', M, F, C{1}, class(C));",
     "[M, F, C] = mode(int8([1 1 2 2; 3 3 3 4]), 2); fprintf('%s %d %d %d %d %d\\n', class(M), M, F, numel(C{1}));",
     "v = intmax(like=int16(4)); w = intmin('like', uint8(1)); fprintf('%s %d %s %d\\n', class(v), v, class(w), w);",
-    // (complex integers are not represented: refused, not their imaginary parts dropped)
-    "try, p = int8([-12 3+2i 2]), catch e, disp(e.message), end",
+    // (complex integers: arithmetic of an integer and a complex number is an error)
+    "p = int8([-12 3+2i 2]); fprintf('%s %d\\n', class(p), isreal(p));",
     "try, t = int16(2) * 1i, catch e, disp(e.message), end",
     // (polyfit's page: Normalize=true, then polyval(coeffsNorm, x, [], centerScale))
     "x = 1750:25:2000; y = 1e6*[791 856 978 1050 1262 1544 1650 2532 6122 8170 11560];",
@@ -337,8 +337,8 @@ test("more outputs and string arrays: log2, mode, polyfit, deal into cells, strj
     "2 2 2 3 cell",
     "int8 1 3 2 3 2",
     "int16 32767 uint8 0",
-    "Complex int8 values are not supported in Sagebrush.",
-    "Complex int16 values are not supported in Sagebrush.",
+    "int8 0",
+    "Arithmetic that combines int16 and complex values is not supported.",
     // (numpy's least-squares fit of the normalized x gives the same coefficients and residual)
     "1875.0000 82.9156 -5.9431e+08 6.9883e+08",
     "1.0000 0 1",

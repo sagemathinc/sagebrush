@@ -20,8 +20,14 @@
       "Not confirmed, as the documentation doesn't say: the automatic color is a neutral dark gray, and a region doesn't widen automatic axis limits."
     ],
     "status": "partial",
-    "see_also": ["yregion", "xline", "constantplane"],
-    "tags": ["plots"]
+    "see_also": [
+      "yregion",
+      "xline",
+      "constantplane"
+    ],
+    "tags": [
+      "plots"
+    ]
   },
   {
     "name": "yregion",
@@ -40,8 +46,14 @@
       "Not confirmed, as the documentation doesn't say: the automatic color is a neutral dark gray, and a region doesn't widen automatic axis limits."
     ],
     "status": "partial",
-    "see_also": ["xregion", "yline", "constantplane"],
-    "tags": ["plots"]
+    "see_also": [
+      "xregion",
+      "yline",
+      "constantplane"
+    ],
+    "tags": [
+      "plots"
+    ]
   },
   {
     "name": "constantplane",
@@ -65,8 +77,14 @@
       "A surface's face that a plane crosses is drawn whole, in front or behind; lines and markers are drawn over the planes. The figure has no interactive 3-D view."
     ],
     "status": "partial",
-    "see_also": ["xregion", "yregion", "surf"],
-    "tags": ["plots"]
+    "see_also": [
+      "xregion",
+      "yregion",
+      "surf"
+    ],
+    "tags": [
+      "plots"
+    ]
   },
   {
     "name": "rectangle",
@@ -77,7 +95,7 @@
     "examples": [
       {
         "code": "r = rectangle('Position', [1 1 6 3], 'Curvature', [1 1])",
-        "expected": "\nr = \n\n  Rectangle with properties:\n\n    FaceColor: 'none'\n    EdgeColor: [0 0 0]\n    LineWidth: 0.5000\n    LineStyle: '-'\n    Curvature: [1 1]\n     Position: [1 1 6 3]\n\n"
+        "expected": "\nr = \n\n  Rectangle with properties:\n\n    FaceColor: 'none'\n    EdgeColor: [0 0 0]\n    LineWidth: 0.5000\n    LineStyle: '-'\n    Curvature: [1 1]\n     Position: [1 1 6 3]\n\n  Show all properties\n\n"
       }
     ],
     "differs": [
@@ -86,7 +104,13 @@
       "Its Parent can only be an axes: there are no groups or transforms."
     ],
     "status": "partial",
-    "see_also": ["patch", "fill", "line"],
-    "tags": ["plots"]
+    "see_also": [
+      "patch",
+      "fill",
+      "line"
+    ],
+    "tags": [
+      "plots"
+    ]
   }
 ]

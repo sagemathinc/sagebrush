@@ -1393,6 +1393,8 @@ def _sparse_out(name):
     def g(nargout, *args):
         if not _has_sparse(args):
             return f(nargout, *args)
+        if name == "qr" and nargout > 2:
+            raise _err("qr: the column permutation P of a sparse matrix (chosen to reduce fill-in) is not supported in Sagebrush.")
         r = f(nargout, *[full(a) if type(a) is Sparse else a for a in args])
         if name == "chol" and type(r) is list and len(r) == 2 and float(r[1]) > 0:
             lower = len(args) > 1 and _m._istext(args[1]) and _m._text(args[1]) == "lower"

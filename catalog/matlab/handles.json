@@ -1,0 +1,280 @@
+[
+  {
+    "name": "addlistener",
+    "kind": "function",
+    "signature": "lh = addlistener(src, eventName, callback)\nlh = addlistener(src, propertyName, 'PostSet', callback)",
+    "summary": "A listener for an event of a handle object, kept as long as the object.",
+    "doc": "The callback, a function handle, is called with the object and the event's data (Source, EventName) when notify triggers the event. With a property's name, 'PreSet' or 'PostSet', it is called before or after the SetObservable property is set, with the property's metaclass object and data whose AffectedObject is the object. Set the listener's Enabled to false to silence it, or delete it.",
+    "examples": [
+      {
+        "code": "fid = fopen('Bell.m', 'w');\nfprintf(fid, 'classdef Bell < handle\\n  properties (SetObservable)\\n    Tone = 3\\n  end\\n  events\\n    Rung\\n  end\\nend\\n');\nfclose(fid);\nb = Bell;\naddlistener(b, 'Rung', @(src, evt) fprintf('%s, tone %d\\n', evt.EventName, src.Tone));\nnotify(b, 'Rung')",
+        "expected": "Rung, tone 3\n"
+      },
+      {
+        "code": "fid = fopen('Bell.m', 'w');\nfprintf(fid, 'classdef Bell < handle\\n  properties (SetObservable)\\n    Tone = 3\\n  end\\n  events\\n    Rung\\n  end\\nend\\n');\nfclose(fid);\nb = Bell;\naddlistener(b, 'Tone', 'PostSet', @(p, evt) fprintf('%s is %d\\n', p.Name, evt.AffectedObject.Tone));\nb.Tone = 8;",
+        "expected": "Tone is 8\n"
+      }
+    ],
+    "differs": [
+      "Objects of classes that class files define; MATLAB's own objects (graphics, containers.Map) are not supported yet.",
+      "'PreGet', 'PostGet' and ObjectBeingDestroyed listeners are not supported yet.",
+      "Listeners are called in the order they were added; MATLAB leaves the order open."
+    ],
+    "status": "partial",
+    "see_also": [
+      "notify",
+      "event.listener",
+      "event.hasListener"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "notify",
+    "kind": "function",
+    "signature": "notify(src, eventName)\nnotify(src, eventName, data)",
+    "summary": "Triggers an event of a handle object: its listeners are called.",
+    "doc": "data, an object of a class derived from event.EventData, is what the callbacks get as the event's data, with Source and EventName set. An error in a callback becomes a warning, and the program goes on.",
+    "examples": [
+      {
+        "code": "fid = fopen('Bell.m', 'w');\nfprintf(fid, 'classdef Bell < handle\\n  properties (SetObservable)\\n    Tone = 3\\n  end\\n  events\\n    Rung\\n  end\\nend\\n');\nfclose(fid);\nb = Bell;\naddlistener(b, 'Rung', @(src, evt) disp('ding'));\nnotify(b, 'Rung')",
+        "expected": "ding\n"
+      }
+    ],
+    "differs": [
+      "Objects of classes that class files define; MATLAB's own objects (graphics, containers.Map) are not supported yet.",
+      "A listener of event.listener is called while the workspace, or an object it leads to, holds it; when only a function's variable may hold it, notify stops with an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addlistener"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "event.listener",
+    "kind": "function",
+    "signature": "lh = event.listener(src, eventName, callback)",
+    "summary": "A listener for an event that lasts as long as a variable holds it.",
+    "doc": "Like addlistener, but the source doesn't keep the listener: it ends with the last variable that holds it.",
+    "examples": [
+      {
+        "code": "fid = fopen('Bell.m', 'w');\nfprintf(fid, 'classdef Bell < handle\\n  properties (SetObservable)\\n    Tone = 3\\n  end\\n  events\\n    Rung\\n  end\\nend\\n');\nfclose(fid);\nb = Bell;\nlh = event.listener(b, 'Rung', @(src, evt) disp('ding'));\nnotify(b, 'Rung')\nlh.Enabled",
+        "expected": "ding\n\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Objects of classes that class files define; MATLAB's own objects (graphics, containers.Map) are not supported yet.",
+      "A listener of event.listener is called while the workspace, or an object it leads to, holds it; when only a function's variable may hold it, notify stops with an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addlistener",
+      "notify"
+    ],
+    "tags": [
+      "data types"
+    ],
+    "aliases": [
+      "listener"
+    ]
+  },
+  {
+    "name": "event.hasListener",
+    "kind": "function",
+    "signature": "tf = event.hasListener(src, eventName)",
+    "summary": "Whether a handle object has an enabled listener for an event.",
+    "doc": "For an array of objects, a logical array of its size.",
+    "examples": [
+      {
+        "code": "fid = fopen('Bell.m', 'w');\nfprintf(fid, 'classdef Bell < handle\\n  properties (SetObservable)\\n    Tone = 3\\n  end\\n  events\\n    Rung\\n  end\\nend\\n');\nfclose(fid);\nb = Bell;\naddlistener(b, 'Rung', @(src, evt) disp('ding'));\nevent.hasListener(b, 'Rung')",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Objects of classes that class files define; MATLAB's own objects (graphics, containers.Map) are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addlistener",
+      "events"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "events",
+    "kind": "function",
+    "signature": "events(obj)\nevents(className)\nev = events(___)",
+    "summary": "The names of a class's events.",
+    "doc": "The events that any code can listen to, inherited ones too, as a column cell array, or displayed without an output.",
+    "examples": [
+      {
+        "code": "fid = fopen('Bell.m', 'w');\nfprintf(fid, 'classdef Bell < handle\\n  properties (SetObservable)\\n    Tone = 3\\n  end\\n  events\\n    Rung\\n  end\\nend\\n');\nfclose(fid);\nev = events('Bell')",
+        "expected": "\nev =\n\n  2×1 cell array\n\n    {'Rung'                }\n    {'ObjectBeingDestroyed'}\n\n"
+      }
+    ],
+    "differs": [
+      "Objects of classes that class files define; MATLAB's own objects (graphics, containers.Map) are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addlistener",
+      "notify"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "findprop",
+    "kind": "function",
+    "signature": "mp = findprop(h, propertyName)",
+    "summary": "The metaclass object of a handle object's property.",
+    "doc": "A matlab.metadata.Property, whose GetAccess, SetAccess, HasDefault, DefaultValue and other attributes say how the class defines the property; a 0-by-1 array when it has none of the name.",
+    "examples": [
+      {
+        "code": "fid = fopen('Bell.m', 'w');\nfprintf(fid, 'classdef Bell < handle\\n  properties (SetObservable)\\n    Tone = 3\\n  end\\n  events\\n    Rung\\n  end\\nend\\n');\nfclose(fid);\nmp = findprop(Bell, 'Tone');\nmp.SetObservable\nmp.DefaultValue",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "Objects of classes that class files define; MATLAB's own objects (graphics, containers.Map) are not supported yet.",
+      "The metaclass object is not displayed whole, and its descriptions, Validation and PartialMatchPriority are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "metaclass",
+      "isprop"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "metaclass",
+    "kind": "function",
+    "signature": "mc = metaclass(obj)\nmc = ?ClassName",
+    "summary": "The metaclass object of a class: its name, properties, events and superclasses.",
+    "doc": "A matlab.metadata.Class with Name, Abstract, Sealed, Enumeration, PropertyList, EventList, EnumerationMemberList and SuperclassList. ?A == ?B says whether two classes are one, and ?A < ?B whether A is derived from B.",
+    "examples": [
+      {
+        "code": "fid = fopen('Pet.m', 'w');\nfprintf(fid, 'classdef Pet\\n  properties\\n    Legs = 4\\n  end\\nend\\n');\nfclose(fid);\nfid = fopen('Dog.m', 'w');\nfprintf(fid, 'classdef Dog < Pet\\nend\\n');\nfclose(fid);\nmc = metaclass(Dog);\nmc.SuperclassList.Name\n?Dog < ?Pet",
+        "expected": "\nans =\n\n    'Pet'\n\n\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Classes that class files define, and handle, matlab.mixin.Copyable, matlab.mixin.Heterogeneous and matlab.lang.OnOffSwitchState; MATLAB's other classes are not supported yet.",
+      "The metaclass object is not displayed whole, and MethodList, descriptions and Namespace are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "findprop",
+      "superclasses"
+    ],
+    "tags": [
+      "data types"
+    ],
+    "aliases": [
+      "metaclass__of"
+    ]
+  },
+  {
+    "name": "superclasses",
+    "kind": "function",
+    "signature": "superclasses(obj)\nsuperclasses(className)\ns = superclasses(___)",
+    "summary": "The names of the classes that a class is derived from.",
+    "doc": "The nearest first, as a column cell array, or displayed without an output.",
+    "examples": [
+      {
+        "code": "fid = fopen('Pet.m', 'w');\nfprintf(fid, 'classdef Pet\\n  properties\\n    Legs = 4\\n  end\\nend\\n');\nfclose(fid);\nfid = fopen('Dog.m', 'w');\nfprintf(fid, 'classdef Dog < Pet\\nend\\n');\nfclose(fid);\nsuperclasses('Dog')",
+        "expected": "\nSuperclasses for class Dog:\n\n    Pet\n\n"
+      }
+    ],
+    "differs": [
+      "Classes that class files define, each with one direct superclass."
+    ],
+    "status": "partial",
+    "see_also": [
+      "metaclass",
+      "isa"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "enumeration",
+    "kind": "function",
+    "signature": "enumeration(className)\nenumeration(obj)\n[m, s] = enumeration(___)",
+    "summary": "The members of an enumeration class, and their names.",
+    "doc": "m is a column of the members, s a column cell array of their names, in the order the class defines them; without an output, the names are displayed. Hidden members are left out.",
+    "examples": [
+      {
+        "code": "fid = fopen('Suit.m', 'w');\nfprintf(fid, 'classdef Suit\\n  enumeration\\n    Clubs, Hearts\\n  end\\nend\\n');\nfclose(fid);\nenumeration Suit",
+        "expected": "\nEnumeration members for class 'Suit':\n\n    Clubs\n    Hearts\n\n"
+      },
+      {
+        "code": "fid = fopen('Suit.m', 'w');\nfprintf(fid, 'classdef Suit\\n  enumeration\\n    Clubs, Hearts\\n  end\\nend\\n');\nfclose(fid);\nm = Suit.Hearts\nm == 'Hearts'",
+        "expected": "\nm = \n\n  Suit enumeration\n\n    Hearts\n\n\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Enumerations derived from a built-in class (classdef Name < uint8) are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isenum"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "isenum",
+    "kind": "function",
+    "signature": "tf = isenum(x)",
+    "summary": "Whether a value is a member, or an array of members, of an enumeration.",
+    "doc": "False for every other value.",
+    "examples": [
+      {
+        "code": "fid = fopen('Suit.m', 'w');\nfprintf(fid, 'classdef Suit\\n  enumeration\\n    Clubs, Hearts\\n  end\\nend\\n');\nfclose(fid);\nisenum(Suit.Clubs)\nisenum('Clubs')",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "enumeration"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "event.EventData",
+    "kind": "class",
+    "signature": "classdef Name < event.EventData",
+    "summary": "What an event's listeners get about it: Source and EventName.",
+    "doc": "notify makes one for each event, or takes an object of a class derived from it, whose own properties carry more to the callbacks.",
+    "examples": [
+      {
+        "code": "fid = fopen('Bell.m', 'w');\nfprintf(fid, 'classdef Bell < handle\\n  properties (SetObservable)\\n    Tone = 3\\n  end\\n  events\\n    Rung\\n  end\\nend\\n');\nfclose(fid);\nb = Bell;\naddlistener(b, 'Rung', @(src, evt) disp(class(evt)));\nnotify(b, 'Rung')",
+        "expected": "event.EventData\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "notify",
+      "addlistener"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]
