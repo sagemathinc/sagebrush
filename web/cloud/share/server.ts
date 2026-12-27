@@ -1039,7 +1039,7 @@ async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSess
 async function endAllSessions(env: ShareEnv, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<EndedSession[]> {
   const t = now(), db = env.SHARE_DB!, reading = endReading(env as HostDriveEnv, account);
   const all = [
-    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1`).bind(account, ...(disable ? [t] : [])),
+    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = COALESCE(disabled, ?2)" : ""} WHERE account_id = ?1`).bind(account, ...(disable ? [t] : [])),
     db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, reason, t),
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
@@ -1053,7 +1053,7 @@ async function endAllSessions(env: ShareEnv, account: string, reason: "everywher
   return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
 }
 
-/** Disable an account: no sign-in, every session ended at once (the admin action that needs I3's proof calls this).
+/** Disable an account: no sign-in, every session ended at once; one disabled already keeps the time it was (the admin action that needs I3's proof calls this).
  * The registered `ending` hook first; a disable always happens, even if it fails (D1's disable is the authoritative
  * stop, and `ended` still gets every deleted session). */
 export async function disableAccount(env: ShareEnv, account: string): Promise<void> {

@@ -55,8 +55,8 @@ LEFT JOIN vb ON vb.owner = a.account_id
 LEFT JOIN cn ON cn.owner = a.account_id
 LEFT JOIN sn ON sn.account_id = a.account_id
 WHERE a.account_id = ?4`,
-  // whether an account exists and is being deleted, before it is blocked or unblocked (?1 = its id)
-  STATE: `SELECT deleting FROM accounts WHERE account_id = ?1`,
+  // whether an account exists, is being deleted and is blocked, before it is blocked or unblocked (?1 = its id)
+  STATE: `SELECT deleting, disabled FROM accounts WHERE account_id = ?1`,
   // Q-A3: sync's rows for the shown accounts (?1 = a JSON array of their hashes)
   A3: `SELECT account_hash, state, generation, claim_bytes FROM sync_accounts
 WHERE account_hash IN (SELECT value FROM json_each(?1))`,

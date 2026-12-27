@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { tokenAccount } from "../../../hostrelay/tokens.ts";
 import { sharedFiles } from "../../../files/src/shared.ts";
 import { migrations } from "../../../share/migrations.mjs";
-import { handleShare, sharePreview } from "../../../share/server.ts";
+import { disableAccount, handleShare, sharePreview } from "../../../share/server.ts";
 import { handleAdmin } from "./server.ts";
 
 const J = JSON.stringify, SITE = "https://sagebrush.test";
@@ -125,7 +125,7 @@ const others = () => J([db.query("SELECT account_id, disabled, deleting, generat
   ok(same(await links(A), shown(A)) && !!(await tokenAccount(env, A.relay)) && (await mk(B)).status === 201, "before: the link works, the host is admitted, and a share can be made", await links(A));
   db.query("DELETE FROM collections WHERE title = 'Another'").run();
   const v = await admin(`/admin/account/${A.id}`);
-  ok(/<td>active<\/td>/.test(v.text) && /Nothing is deleted, and unblocking undoes it/.test(v.text) && /within 10 minutes/.test(v.text), "the account's view says what blocking does");
+  ok(/<td>active<\/td>/.test(v.text) && /Nothing is deleted, and unblocking undoes it/.test(v.text) && /within 10 minutes/.test(v.text) && /own hosts may go on saving to their own copies here for up to an hour/.test(v.text.replace(/&#39;/g, "'")), "the account's view says what blocking does");
   const r = await act(A, "block");
   await settle();
   ok(r.status === 303 && r.headers.get("location") === `/admin/account/${A.id}`, "blocked: back to the account's view", r);
@@ -145,6 +145,23 @@ const others = () => J([db.query("SELECT account_id, disabled, deleting, generat
   ok(sessions(A) === 0 && (await signIn(A)) === 200, "undone: the person signs in again (the sessions that ended stay ended)");
   ok(same(views(), ["block", "unblock"].map((view) => ({ admin_id: ADM.id, view, target_hash: A.hash, shown: A.hash }))), "the log has both, by whom and about which account", views());
   ok((await admin(`/admin/log?account=${A.id}`)).text.includes(">unblock<"), "…and the account's own log shows them");
+}
+
+// ---- two admins with the same account's page open
+{
+  make();
+  const [t1, t2] = [await tokenOf(A, "block", ADM), await tokenOf(A, "block", ADM2)], since = () => count1("SELECT disabled FROM accounts WHERE account_id = ?", A.id);
+  ok((await post(A, "block", { confirm: "yes", form_token: t1 })).status === 303, "the first blocks it");
+  const [u1, u2] = [await tokenOf(A, "unblock", ADM), await tokenOf(A, "unblock", ADM2)], first = since(), gen = () => count1("SELECT generation FROM accounts WHERE account_id = ?", A.id), g1 = gen();
+  clock += 60_000;
+  const again = await post(A, "block", { confirm: "yes", form_token: t2 }, { who: ADM2 });
+  ok(first === s0 && since() === first && gen() === g1 && again.status === 200 && again.text.includes(`blocked already, since ${new Date(s0 * 1000).toISOString().replace(".000Z", "Z")}. Nothing was changed.`), "the second, a minute later: it was blocked already, since the first, and nothing changes", [first, since(), again]);
+  await disableAccount(env, A.id);
+  ok(since() === first, "…also where both got as far as the change", [first, since()]);
+  ok((await post(A, "unblock", { confirm: "yes", form_token: u1 })).status === 303 && since() === null, "the first unblocks it");
+  const none = await post(A, "unblock", { confirm: "yes", form_token: u2 }, { who: ADM2 });
+  ok(none.status === 200 && none.text.includes("isn&#39;t blocked. Nothing was changed.") && since() === null, "the second: it isn't blocked, and nothing changes", none);
+  await settle();
 }
 
 // ---- a share being made as the block happens
@@ -201,6 +218,9 @@ const others = () => J([db.query("SELECT account_id, disabled, deleting, generat
   const v = await admin(`/admin/account/${A.id}`);
   ok(v.status === 200 && !/<h2>Block<\/h2>/.test(v.text) && (await post(A, "block", { confirm: "yes" })).status === 405, "a self-hosted site: the page has no such action", v.status);
   db.query("UPDATE accounts SET disabled = 1 WHERE account_id = ?").run(A.id);
+  db.query("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at) VALUES ('i', 'local', 's', ?, ?, 'ann@example.org', ?)").run(A.id, s0, s0);
+  const body = "q=ann%40example&page=0", pages = [await admin(`/admin/account/${A.id}`), await admin("/admin/accounts"), await admin("/admin/accounts/search", { method: "POST", headers: { ...FORM, "content-length": String(body.length) }, body })];
+  ok(pages.every((x) => x.status === 200 && x.text.includes(A.id) && x.text.includes("<td>active</td>") && !/blocked/i.test(x.text)), "…and an account disabled there for a moment isn't called blocked: on its view, in the list, in the search", pages.map((x) => [x.status, /blocked/i.exec(x.text)?.index]));
   ok(same(await links(A), shown(A)), "…and an account disabled there keeps its links", await links(A));
 }
 

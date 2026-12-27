@@ -14,14 +14,15 @@ const FORM_BODY_MAX = 2048;
 const page = (id: string) => `/admin/account/${id}`;
 /** a form's name in its token's row: one account's, one action's */
 const formOf = (op: BlockOp, id: string) => `${op}:${id}`;
+const when = (s: unknown) => new Date(Number(s) * 1000).toISOString().replace(".000Z", "Z");
 const recent = (g: LtiGate) => { const t = reauthAt(g.who); return t !== null && g.now() * 1000 - t <= LTI_REAUTH_MS; };
 
 /** The account view's section: what blocking does, and the form for it, or why there is none. */
 export async function blockSection(g: LtiGate, r: { account_id: string; deleting?: unknown; disabled?: unknown }, listed: boolean, head: boolean): Promise<string> {
   const op: BlockOp = r.disabled == null ? "block" : "unblock", id = r.account_id;
   const said = op === "block"
-    ? "Blocking ends this account's sessions and its hosts' connections, and refuses its sign-in. What it published answers \"not available\". Addresses already given out for its stored files stop within 10 minutes. Nothing is deleted, and unblocking undoes it."
-    : `Blocked since ${new Date(Number(r.disabled) * 1000).toISOString().replace(".000Z", "Z")}. Unblocking lets the person sign in again, lets their hosts connect again, and shows what they published again.`;
+    ? "Blocking ends this account's sessions and its hosts' connections, and refuses its sign-in. What it published answers \"not available\". Addresses already given out for its stored files stop within 10 minutes. This account's own hosts may go on saving to their own copies here for up to an hour. Nothing is deleted, and unblocking undoes it."
+    : `Blocked since ${when(r.disabled)}. Unblocking lets the person sign in again, lets their hosts connect and save again, and shows what they published again.`;
   const section = (what: string) => `<h2>Block</h2><p>${esc(said)}</p>${what}`;
   if (r.deleting != null) return "<h2>Block</h2><p>This account is being deleted.</p>";
   if (op === "block" && listed) return section("<p>This account is on the admin list (ADMIN_ACCOUNTS). Take it off the list first.</p>");
@@ -57,9 +58,14 @@ export async function handleBlock(req: Request, env: ShareEnv, ctx: Ctx, g: LtiG
   }
   if (op === "block" && listed) return g.refuse(409, "this account is on the admin list (ADMIN_ACCOUNTS): take it off the list first");
   try {
-    const a = await g.db.prepare(SQL.STATE).bind(id).first<{ deleting: number | null }>();
+    const a = await g.db.prepare(SQL.STATE).bind(id).first<{ deleting: number | null; disabled: number | null }>();
     if (!a) return g.refuse(404, "no such account");
     if (a.deleting !== null) return g.refuse(409, "this account is being deleted");
+    // (done by another form since this one was made: nothing is changed, the time of the first block neither)
+    if ((a.disabled !== null) === (op === "block")) {
+      const said = a.disabled === null ? "This account isn't blocked. Nothing was changed." : `This account was blocked already, since ${when(a.disabled)}. Nothing was changed.`;
+      return g.respond(200, g.page("Account", `<p>${esc(said)}</p><p><a href="${esc(page(id))}">Back to the account</a></p>`));
+    }
     if (op === "block") {
       await disableAccount(env, id);
       ctx.waitUntil(drainRevokes(env, 25, 6000));

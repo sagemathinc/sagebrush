@@ -212,6 +212,8 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
     read += Number((r.meta as { rows_read?: number } | undefined)?.rows_read ?? 0);
     return r.results;
   };
+  // (blocked, only where an admin blocks: a self-hosted site also disables an account while its password is being changed)
+  const people = async (q: ReturnType<D1["prepare"]>) => (await all<html.AccountRow>(q)).map((r) => (workosMode(env) ? r : { ...r, disabled: null }));
   let title: string, body: string;
   // (the hashes of the accounts whose emails the page holds: recorded below, before the page is sent)
   let shownTargets: string[] = [];
@@ -230,7 +232,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
       body = html.overview(o1 ?? {}, o2 ?? {}, o3, o4);
     } else if (v.view === "accounts") {
       // (one row past the page: whether there is a next)
-      const rows = await all<html.AccountRow>(db.prepare(SQL.A1.replace("<ORDER>", ORDER[v.sort])).bind(t, PAGE + 1, v.page * PAGE));
+      const rows = await people(db.prepare(SQL.A1.replace("<ORDER>", ORDER[v.sort])).bind(t, PAGE + 1, v.page * PAGE));
       const shown = rows.slice(0, PAGE);
       const hashes = await Promise.all(shown.map((r) => hashOf(r.account_id)));
       const sync = new Map<string, Record<string, unknown>>();
@@ -239,7 +241,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
       shownTargets = hashes;
       body = html.accounts(shown, sync, await whoOf(shown.map((r) => r.account_id)), v.sort, v.page, rows.length > PAGE);
     } else if (v.view === "account") {
-      const [r] = await all<html.AccountRow>(db.prepare(SQL.A2).bind(t, null, null, v.id));
+      const [r] = await people(db.prepare(SQL.A2).bind(t, null, null, v.id));
       if (!r) return refuse(404, "no such account");
       const [sync] = await all<Record<string, unknown>>(db.prepare(SQL.A3).bind(JSON.stringify([target])));
       const purges = await all<Record<string, unknown>>(db.prepare(SQL.A5).bind(target));
@@ -262,7 +264,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
       body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, usage, purges, syncReqs, note, workosMode(env) ? await blockSection(gate, r, isAdmin(env, v.id), req.method === "HEAD") : "");
     } else if (v.view === "search") {
       // (one row past the page: whether there is a next)
-      const rows = await all<html.AccountRow>(db.prepare(EMAIL_SQL.SEARCH).bind(t, PAGE + 1, v.page * PAGE, v.q));
+      const rows = await people(db.prepare(EMAIL_SQL.SEARCH).bind(t, PAGE + 1, v.page * PAGE, v.q));
       const shown = rows.slice(0, PAGE);
       const hashes = await Promise.all(shown.map((r) => hashOf(r.account_id)));
       const sync = new Map<string, Record<string, unknown>>();
