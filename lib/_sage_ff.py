@@ -5417,6 +5417,16 @@ class Polynomial_ff:
         return c
 
     # ---- data
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; ~(2*x), ~R(2)
+            (3/x, 3)
+        """
+        return self.parent().fraction_field()(1) / self
+
     def is_constant(self):
         """Whether the degree is at most 0.
 

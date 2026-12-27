@@ -976,6 +976,16 @@ class _TowerPolynomial:
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
         return _multi._sylvester(self._c[::-1], b._c[::-1], self.base_ring(), self._divide)
 
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); ~y, ~(y + 1)
+            (1/y, 1/(y + 1))
+        """
+        return self.parent().fraction_field()(1) / self
+
     def nth_root(self, n):
         """The n-th root, a ValueError where there is none.  Its lowest
         coefficient is 1 when self's is, else the root that the ring of coefficients gives.

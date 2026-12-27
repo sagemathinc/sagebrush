@@ -1665,6 +1665,16 @@ class Polynomial_nf:
         f = self.factor()
         return len(f) == 1 and f[0][1] == 1
 
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]; ~y, ~(y + a)
+            (1/y, 1/(y + a))
+        """
+        return self.parent().fraction_field()(1) / self
+
     def nth_root(self, n):
         """The n-th root, a ValueError where there is none.  Its lowest
         coefficient is 1 when self's is, else the root that the ring of coefficients gives.

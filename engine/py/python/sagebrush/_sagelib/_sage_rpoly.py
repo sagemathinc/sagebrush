@@ -1210,6 +1210,16 @@ class PolynomialInexact:
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]; ~t, ~(2*t)
+            (1.00000000000000/t, 1.00000000000000/(2.00000000000000*t))
+        """
+        return self._ring.fraction_field()(self._ring(1), self)
+
     def nth_root(self, n):
         """The n-th root, a ValueError where there is none.  Its lowest
         coefficient is 1 when self's is, else the root that the ring of coefficients gives.

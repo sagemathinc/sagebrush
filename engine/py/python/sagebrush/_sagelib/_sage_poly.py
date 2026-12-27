@@ -3665,6 +3665,16 @@ class Polynomial:
             return all(e == 1 for _, e in self.factor())
         return all(e == 1 for _, e in self.factor())
 
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; ~x, ~(2*x + 1), parent(~R(2)) is R.fraction_field()
+            (1/x, 1/2/(x + 1/2), True)
+        """
+        return self.parent().fraction_field()(1) / self
+
     def radical(self):
         """The product of the distinct irreducible factors, with the
         leading coefficient; over ZZ times the radical of the content.
