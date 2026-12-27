@@ -144,7 +144,7 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
   // (…the one its agent wrote, where the chat has it)
   const its = async (t: Thread) => {
     const id = art.location ? art.id : await oneTab(t, e.path);
-    return (art.location && t.artifacts.find((a) => a.turn_id && a.location === art.location && a.path === art.path)) || (t.artifacts.find((a) => a.id === id) ?? art);
+    return (art.location && t.artifacts.find((a) => a.turn_id && a.location === art.location && a.path === art.path)) || (t.artifacts.find((a) => a.id === id) ?? t.artifacts.find((a) => art.location && a.location === art.location && a.path === art.path) ?? art);
   };
   // (the person's: through addTab, which leaves the chat shown as it is where that isn't the one it was opened in)
   if (threadId === undefined) return void placeFor(into).then(async (t) => { if (t) await addTab(t, await its(t), how); });
@@ -401,6 +401,8 @@ const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 const askFor = (a: Artifact) => void locations().find((l) => l.id === a.location)?.reach?.();
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
+  // (a tab kept from version 47, which opened a host's "~/x" by that name and found nothing: the file at /x of its home)
+  if (atHost(a) && a.path!.startsWith("~/")) a.path = a.path!.slice(1);
   let path = a.path!; // (this, its name and its key: a notebook that runs is renamed as it is, h.moved)
   h.el.toggleAttribute("data-at-host", atHost(a));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)

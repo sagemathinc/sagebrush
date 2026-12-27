@@ -87,6 +87,26 @@ export function chipify(root: ParentNode, p: ChipPlaces) {
     t.replaceWith(frag);
   }
 }
+/** In a line across the chat (what woke its agent): an address in quotation marks made a chip, which stands for them too.
+ *  One cut short ("…") isn't one. */
+export function chipQuoted(line: Element, p: ChipPlaces) {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const texts: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (MAYBE.test(n.nodeValue ?? "")) texts.push(n as Text);
+  for (const t of texts) {
+    const s = t.nodeValue ?? "", frag = document.createDocumentFragment();
+    let at = 0;
+    for (const m of s.matchAll(/"(?:[^"\\]|\\.)*"/g)) {
+      let text = "";
+      try { text = JSON.parse(m[0]); } catch {}
+      const a = text.endsWith("…") ? null : parseKnown(text, p.known);
+      if (a) { frag.append(s.slice(at, m.index), chipFor(a, p, text)); at = m.index + m[0].length; }
+    }
+    if (!at) continue;
+    frag.append(s.slice(at));
+    t.replaceWith(frag);
+  }
+}
 /** The page's Markdown renderer's HTML (already its own, sanitised) with its addresses as chips: the composer's blocks.
  *  Worked on in an inert template (nothing in it loads or runs), the chips made as DOM, then written out again. */
 export function chipHtml(html: string, p: ChipPlaces): string {
