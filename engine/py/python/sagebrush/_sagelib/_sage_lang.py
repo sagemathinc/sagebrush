@@ -556,7 +556,7 @@ class RealNumber(float):
             plain = getattr(self, "_lit", None) is None and getattr(self, "_lit_ambiguous", None) is None
             return self if plain else float.__new__(RealNumber, float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real._asked_prec(prec, digits), 53)
         mp = getattr(self, "_mp", None)
         return _sage_real.RealField(p)(mp if mp is not None else float(self))
 
@@ -2333,7 +2333,7 @@ def _int_n(n, prec=None, digits=None):
     if prec is None and digits is None:
         return RealNumber(n)
     import _sage_real
-    p = _sage_real.digits_to_prec(digits) if digits is not None else prec
+    p = _sage_real._asked_prec(prec, digits)
     return _sage_real.RealField(p)(int(n))
 
 

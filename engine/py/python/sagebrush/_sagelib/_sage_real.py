@@ -42,6 +42,12 @@ def digits_to_prec(d):
     return int(math.ceil(x - 1e-12))
 
 
+def _asked_prec(prec, digits):
+    """The precision x.n(prec, digits) asks for, in bits: prec when it is given, whatever digits says, as in Sage;
+    None for neither."""
+    return prec if prec is not None or digits is None else digits_to_prec(digits)
+
+
 # ------------------------------------------------------------------ rounding
 
 _RND = ("RNDN", "RNDZ", "RNDU", "RNDD", "RNDA")
@@ -2170,11 +2176,8 @@ class RealNumberMP:
             sage: RealField(100)(1/3).n(20)
             0.33333
         """
-        if digits is not None:
-            prec = digits_to_prec(digits)
-        if prec is None:
-            prec = 53
-        prec = _approx_prec(prec, self._R._prec)
+        prec = _asked_prec(prec, digits)
+        prec = _approx_prec(53 if prec is None else prec, self._R._prec)
         return RealField(prec)(self) if prec != 53 else _sa().RR(self)
 
     n = N = numerical_approx
@@ -5257,7 +5260,7 @@ class ComplexNumberMP:
             sage: ComplexField(100)(1, 2).n(20)
             1.0000 + 2.0000*I
         """
-        if digits is not None:
+        if prec is None and digits is not None:
             prec = digits_to_prec(digits)
         prec = _approx_prec(53 if prec is None else prec, self._C._prec)
         return ComplexField(prec)(self) if prec != 53 else _cc_from_mp(self if self._C._prec == 53 else _cc_mp()(self))
@@ -5931,6 +5934,10 @@ def _certified_n(expr, prec):
             if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
                 proof = "proof"
         if w == limit:
+            # (enclosures never decide that algebraic numbers cancel: CC((AA(2).sqrt() - sqrt(2))^(1/3)) is 0)
+            t = _sage_expr._atoms()._without_zeros(expr._s) if "@aa:" in expr._s else None
+            if t is not None:
+                return _certified_n(_sage_expr.Expression(t), prec)
             raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
         w = min(limit, 2 * w)
 
@@ -5969,8 +5976,7 @@ def N(x, prec=None, digits=None):
         sage: _N(pi, digits=30)  # sagebrush only
         3.14159265358979323846264338328
     """
-    if digits is not None:
-        prec = digits_to_prec(digits)
+    prec = _asked_prec(prec, digits)
     if prec is None:
         prec = 53
     from _sage_lang import RealNumber

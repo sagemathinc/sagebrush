@@ -497,6 +497,8 @@ class _TowerPolynomial:
         requires compatible variables and a common coefficient domain.
         """
         R = self._ring
+        if _parents.in_no_ring(other):
+            raise TypeError("no arithmetic of %r with %r" % (R, other))
         if _is_series(other):
             import _sage_series_poly
             if not _sage_series_poly.meets(self, other):
@@ -602,6 +604,8 @@ class _TowerPolynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        if _parents.in_no_ring(other):
+            return NotImplemented
         if type(other) is _TowerPolynomial and self._ring._symbolic != other._ring._symbolic:
             return self._order(other, _parents._op.eq)
         if self._ring._symbolic and _parents._is_a(other, _parents._POLYNOMIALS) and (

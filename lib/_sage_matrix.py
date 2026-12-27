@@ -30,6 +30,8 @@ def _norm(c):
     try:
         f = _F(c)
     except (TypeError, ValueError):
+        if _parents.in_no_ring(c):
+            raise TypeError("unable to find a common ring for all elements")
         return c  # a symbolic expression or other ring element: as it is
     if f.denominator == 1:
         return int(f.numerator)
@@ -97,8 +99,8 @@ def _symbolic_equal(u, v):
 
 def _nf_rational(x):
     """x, or the rational number it is when x is an element of a number field
-    (its TypeError when it is irrational): vector(QQ, [K(1), 2])."""
-    return _norm(x._rational_()) if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") else x
+    or a cusp (its TypeError when it is no rational number): vector(QQ, [K(1), 2])."""
+    return _norm(x._rational_()) if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement", "_Cusp") else x
 
 
 def _sr_rational(x):
@@ -3565,7 +3567,7 @@ class Matrix:
         d = self.det()
         if self._base is _sa().ZZ:
             return d in (1, -1)
-        return d != 0
+        return bool(d != 0)  # (over SR d != 0 is a relation)
 
     def is_symmetric(self):
         """Whether the matrix is square and equal to its transpose.
@@ -6439,7 +6441,7 @@ def matrix(*args, **kwds):
                 for j in range(c):
                     v = ent(i, j)
                     if base is sa.ZZ or base is sa.QQ:
-                        q = _F(v)
+                        q = _F(_nf_rational(v))
                         if base is sa.ZZ and q.denominator != 1:
                             raise TypeError("no conversion of this rational to integer")
                         x = _norm(q)
@@ -6516,12 +6518,14 @@ def matrix(*args, **kwds):
             try:
                 return 0 if _F(x).denominator == 1 else 1
             except (TypeError, ValueError):
+                if _parents.in_no_ring(x):
+                    raise TypeError("no common canonical parent for objects with parents: %s" % (_sa().parent(x),))
                 return 2
         k = max([kind(x) for r in rows for x in r] + [vkind])
         base = (sa.ZZ, sa.QQ, sa.SR)[k]
     elif base is sa.SR:
         rows = [[_sr_entry(x) for x in r] for r in rows]
-    elif (base is sa.ZZ or base is sa.QQ) and _sys.modules.get("_sage_nf") is not None:
+    elif (base is sa.ZZ or base is sa.QQ) and (_sys.modules.get("_sage_nf") is not None or _sys.modules.get("_sage_modsym") is not None):
         rows = [[_nf_rational(x) for x in r] for r in rows]
     return Matrix(base, _in_one_series_ring(rows, sa.QQ) if vkind == 1 and base is sa.SR else rows, ncols)
 

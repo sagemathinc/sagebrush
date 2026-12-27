@@ -752,7 +752,7 @@ class RealDoubleElement(float):
         if prec is None and digits is None:
             return _sa().RR(float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real._asked_prec(prec, digits), 53)
         return _sage_real.N(float(self), p)
 
     numerical_approx = N = n
@@ -1376,7 +1376,7 @@ class ComplexDoubleElement:
         if prec is None and digits is None:
             return _sa().CC(self._z.real, self._z.imag)
         import _sage_real
-        p = _sage_real.digits_to_prec(digits) if digits is not None else int(prec)
+        p = int(_sage_real._asked_prec(prec, digits))
         return _sage_real.ComplexField(p)(self._z.real, self._z.imag)
 
 

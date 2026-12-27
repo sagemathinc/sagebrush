@@ -50,6 +50,7 @@ __all__ = [
     "Gamma0",
     "Gamma1",
     "Cusp",
+    "Cusps",
     "DirichletGroup",
     "EllipticCurve",
     "EllipticCurve_from_j",
@@ -2936,7 +2937,7 @@ def n(x, prec=None, digits=None, algorithm=None):
         import _sage_real
         # (the precision as given goes to N, which names it in a refusal:
         # 54.2 bits, not 54)
-        q = _sage_real.digits_to_prec(digits) if digits is not None else prec
+        q = _sage_real._asked_prec(prec, digits)
         # (converted once: an __int__ is called once, as in Sage)
         p = _sage_real._prec_int(q)
         q = _sage_real._Bits(p, q)

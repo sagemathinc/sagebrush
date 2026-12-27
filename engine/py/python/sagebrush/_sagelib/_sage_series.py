@@ -2389,6 +2389,8 @@ class Series:
                 return self._R(convert(o, self._R._base))
         if _residues(self._R._base) and (isinstance(o, float) or _inexact_parent(o) is not None):
             return None
+        if _parents.in_no_ring(o):
+            return None
         if type(self._R._base).__name__ == "_TowerRing" and _polynomial(o) or type(o).__name__ == "_TowerPolynomial" and not o.parent()._symbolic:
             # (nested polynomials convert by the names of the variables, y of ZZ['y'] in ZZ['x']['y'])
             import _sage_common_ring
@@ -3608,7 +3610,7 @@ class Series:
             sage: L = LaurentSeriesRing(RIF, 'x'); L(RIF(1, 2)) == L(RIF(1, 2)), L(RIF(1, 2)) == L(RIF(3, 4))
             (True, False)
         """
-        if type(o).__name__ == "ndarray":
+        if type(o).__name__ == "ndarray" or _parents.in_no_ring(o):
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ == "MFraction":
             return self._several_variables(o, _parents._op.eq)
