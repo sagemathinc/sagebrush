@@ -438,11 +438,18 @@ try {
   await go(`${origin}/agents/?speed=20&chat=${F1}`);
   await until(`/tool example\\.txt/.test(${log})`, 15000);
   await until(`!!document.querySelector("#log [data-artifact]")`, 8000); await click("#log [data-artifact]");
-  let wrong = false; for (let i = 0; i < 20; i++) { wrong ||= await ev(`/LOCAL CONTENT/.test(${pane})`); await sleep(100); }
+  let wrong = false; const look = async () => { wrong ||= await ev(`/LOCAL CONTENT/.test(${pane})`); };
+  for (let i = 0; i < 20; i++) { await look(); await sleep(100); }
   const early2 = await ev(pane), unlisted = asked;
+  // (the file is another by now: what the page has of it so far came with the chat, and only the host's own file has these
+  //  words)
+  const file = join(hostOpts.work, "example.txt"), had = readFileSync(file, "utf8"), theirsNow = `/changed on the host since/.test(${pane})`;
+  writeFileSync(file, "changed on the host since\n");
   // (then the line drops, and joined again the page asks for the list again, and gets it)
   delete at["chat.list"]; await ev(`(window.__line.close(), true)`);
-  ok("HM-same-name", unlisted > 0 && !wrong && await seen(theirs, 10000) && !(await ev(`/LOCAL CONTENT/.test(${pane})`)), "a file the agent on the host made, of a name this browser has too, before the host has said its folder: never this browser's, and the host's once it has", { unlisted, wrong, early: early2, pane: await ev(pane) });
+  let read = false; for (const t = Date.now(); !read && Date.now() - t < 10000; await sleep(50)) { await look(); read = await ev(theirsNow); }
+  await sleep(300); await look();
+  ok("HM-same-name", unlisted > 0 && /written by the stub/.test(had) && /written by the stub/.test(early2) && read && !wrong, "a file the agent on the host made, of a name this browser has too, before the host has said its folder: never this browser's, and the host's own once it has", { unlisted, wrong, read, had, early: early2, pane: await ev(pane) });
 
   // ---- a file beside a chat there, typed in while the host is away, and the host forgotten
   writeFileSync(join(home, "notes.txt"), "first line\n");
