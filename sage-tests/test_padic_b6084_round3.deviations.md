@@ -4,6 +4,8 @@ Lines of `test_padic_b6084_round3.out` that are Sagebrush's; every other line is
 
 Two series, or a series and a number, that have the same digits in their common ring are equal, whichever stands first (`design/sage-deviations.md`, "p-adic zeros keep their precision"). Sage says so of Laurent series, of series with an O-term and of 0, but not of two exact power series over different rings. For two elements `O(3^-1)`, one of `Zp(3, 2)` and one of its extension, Sage raises an error.
 
+In `mem(c, Q)`, the first two answers are for unramified extensions. Sage finds no truncated series over one in `ZZ['x']` unless its coefficients are 0, though `K(1) in ZZ`, `f in QQ['x']` and `f == ZZ['x'].gen()` are True.
+
 | Line | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
 | 388 | `both(PowerSeriesRing(B,"s")([1,2]), PowerSeriesRing(K,"s")([1,2])) => (False, False, True, True)` | `both(PowerSeriesRing(B,"s")([1,2]), PowerSeriesRing(K,"s")([1,2])) => (True, True, False, False)` |
@@ -43,3 +45,6 @@ Two series, or a series and a number, that have the same digits in their common 
 | 422 | `both(PowerSeriesRing(K,"s")(0),a-a) => (False, False, True, True)` | `both(PowerSeriesRing(K,"s")(0),a-a) => (True, True, False, False)` |
 | 425 | `C(1,-1)==Z(1,-1) => ValueError` | `C(1,-1)==Z(1,-1) => True` |
 | 426 | `Z(1,-1)==C(1,-1) => ValueError` | `Z(1,-1)==C(1,-1) => True` |
+| 427 | `mem([0,1],ZZ) => [False, False, True, True]` | `mem([0,1],ZZ) => [True, True, True, True]` |
+| 428 | `mem([2,1],ZZ) => [False, False, True, True]` | `mem([2,1],ZZ) => [True, True, True, True]` |
+| 429 | `mem([0,3],ZZ) => [False, False, False, False]` | `mem([0,3],ZZ) => [True, True, False, False]` |

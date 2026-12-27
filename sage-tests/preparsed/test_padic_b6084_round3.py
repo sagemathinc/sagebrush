@@ -507,3 +507,22 @@ p('ZK(1,-1)==Z(1,-1)', lambda: ZK(_sage_const_1 ,-_sage_const_1 )==Z(_sage_const
 p('Z(1,-1)==ZK(1,-1)', lambda: Z(_sage_const_1 ,-_sage_const_1 )==ZK(_sage_const_1 ,-_sage_const_1 ))
 p('C(1,-1)==Z(1,-1)', lambda: C(_sage_const_1 ,-_sage_const_1 )==Z(_sage_const_1 ,-_sage_const_1 ))
 p('Z(1,-1)==C(1,-1)', lambda: Z(_sage_const_1 ,-_sage_const_1 )==C(_sage_const_1 ,-_sage_const_1 ))
+
+# truncated series over an extension as members of ZZ['x'] and QQ['x']: when their coefficients are members of ZZ and QQ
+def ser(R, c): return PowerSeriesRing(R,'x')(c, _sage_const_3 )
+KU=Qq(_sage_const_9 ,_sage_const_2 ,names='t'); ZU=Zq(_sage_const_9 ,_sage_const_2 ,names='u'); KE=Qp(_sage_const_3 ,_sage_const_2 ).extension(QQ['y'].gen()**_sage_const_2 -_sage_const_3 ,names='w'); ZE=Zp(_sage_const_3 ,_sage_const_2 ).extension(QQ['y'].gen()**_sage_const_2 -_sage_const_3 ,names='w')
+def mem(c, Q): return [ser(R, c) in Q['x'] for R in (KU, ZU, KE, ZE)]
+p('mem([0,1],ZZ)', lambda: mem([_sage_const_0 ,_sage_const_1 ],ZZ))
+p('mem([2,1],ZZ)', lambda: mem([_sage_const_2 ,_sage_const_1 ],ZZ))
+p('mem([0,3],ZZ)', lambda: mem([_sage_const_0 ,_sage_const_3 ],ZZ))
+p('mem([0,0],ZZ)', lambda: mem([_sage_const_0 ,_sage_const_0 ],ZZ))
+p("ser(KU,[1,1/3]) in ZZ['x']", lambda: ser(KU,[_sage_const_1 ,_sage_const_1 /_sage_const_3 ]) in ZZ['x'])
+p("ser(KE,[1,1/3]) in ZZ['x']", lambda: ser(KE,[_sage_const_1 ,_sage_const_1 /_sage_const_3 ]) in ZZ['x'])
+p("ser(KU,[1,1/3]) in QQ['x']", lambda: ser(KU,[_sage_const_1 ,_sage_const_1 /_sage_const_3 ]) in QQ['x'])
+p("ser(KE,[1,1/3]) in QQ['x']", lambda: ser(KE,[_sage_const_1 ,_sage_const_1 /_sage_const_3 ]) in QQ['x'])
+p("ser(KU,[0,1]) in QQ['x']", lambda: ser(KU,[_sage_const_0 ,_sage_const_1 ]) in QQ['x'])
+p("ser(KE,[0,3]) in QQ['x']", lambda: ser(KE,[_sage_const_0 ,_sage_const_3 ]) in QQ['x'])
+p("ser(KU,[0,KU.gen()]) in QQ['x']", lambda: ser(KU,[_sage_const_0 ,KU.gen()]) in QQ['x'])
+p("ser(KU,[0,1]) in Qp(3,2)['x']", lambda: ser(KU,[_sage_const_0 ,_sage_const_1 ]) in Qp(_sage_const_3 ,_sage_const_2 )['x'])
+p("ser(KU,[0,KU.gen()]) in Qp(3,2)['x']", lambda: ser(KU,[_sage_const_0 ,KU.gen()]) in Qp(_sage_const_3 ,_sage_const_2 )['x'])
+p("ser(KU,[0,1])==ZZ['x'].gen()", lambda: ser(KU,[_sage_const_0 ,_sage_const_1 ])==ZZ['x'].gen())

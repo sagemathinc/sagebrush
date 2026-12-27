@@ -1838,6 +1838,10 @@ stands first. With `b = PowerSeriesRing(Qp(3, 2), 's').gen()` and `k = PowerSeri
 `k - b` is `0` in both, to the precision of its coefficients. As in Sage no series over an extension is a member of a power series
 ring over `Zp`, `Qp`, `ZZ` or `QQ`, though it can be equal to one that is; in a Laurent series ring it is a member.
 
+A truncated series over an extension is in `ZZ['x']` when its coefficients are in ZZ. With `K = Qq(9, 2)`, `k = PowerSeriesRing(K, 'x').gen()`
+and `f = k + O(k^3)`, `f in ZZ['x']` is True, as are `K(1) in ZZ`, `f in QQ['x']` and `f == ZZ['x'].gen()`. Sage says True of the last three
+and False of the first; for a ramified extension it says True of all four.
+
 Pinned by `sage-tests/test_padic_b6084.sage`, `test_padic_b6084_round2.sage` and `test_padic_b6084_round3.sage`.
 
 ## Functions of callable expressions keep the arguments
