@@ -140,3 +140,20 @@ bad
 bad
 7 7
 [1.0, 2.0] 5 2 2.0 ['get', 'set']
+staticmethod annd ann ann __main__ ['__doc__', '__module__', '__name__', '__qualname__'] {'a': <class 'int'>, 'return': <class 'int'>} True True False
+1 1 nn ann 2 True
+'staticmethod' object has no attribute '__name__'
+classmethod annd ann ann __main__ ['__doc__', '__module__', '__name__', '__qualname__'] {'a': <class 'int'>, 'return': <class 'int'>} True True False
+1 1 nn ann 2 True
+'classmethod' object has no attribute '__name__'
+StatA annd ann ann __main__ ['__doc__', '__module__', '__name__', '__qualname__'] {'a': <class 'int'>, 'return': <class 'int'>} True True False
+1 1 nn ann 2 True
+'StatA' object has no attribute '__name__'
+ClsA annd ann ann __main__ ['__doc__', '__module__', '__name__', '__qualname__'] {'a': <class 'int'>, 'return': <class 'int'>} True True False
+1 1 nn ann 2 True
+'ClsA' object has no attribute '__name__'
+ann annd <staticmethod(<built-in function len>)> <staticmethod(<built-in function len>)>
+2 ('k', ('Users', 3)) ('u', 3) ('k', ('Users', 3)) 4 ('m', 5) m q qd
+True len
+False
+{'m': 1} 1 True

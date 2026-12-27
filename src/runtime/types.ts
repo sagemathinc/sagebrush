@@ -851,8 +851,36 @@ export class PyClassMethod {
     return (this.$d ??= pyfn((self: any, ...a: any[]) => callObj(this.f, [isType(self) ? self : typeOf(self), ...a]), "classmethod"));
   }
 }
-const staticmethod = builtinType("staticmethod", [object], (f: any) => new PyStaticMethod(f));
+// staticmethod(f) and classmethod(f) have an attribute dict, and in it f's __module__, __name__, __qualname__ and __doc__
+// (those f has), as CPython's functools_wraps copies them; f itself is __wrapped__ and __func__. The runtime's own, made
+// with `new`, have none of these.
+function wrapsFunction<W extends PyStaticMethod | PyClassMethod>(w: W, f: any): W {
+  w.f = f;
+  const own = typeOf(w).$ctor === null; // (nobody's __setattr__)
+  const plain = typeof f === "function" && typeOf(f) === fnType; // (as fnType's own getsets read them)
+  for (const name of ["__module__", "__name__", "__qualname__", "__doc__"]) {
+    const v = plain ? f[name] ?? null : getattr(f, name, NO_ATTR);
+    if (v === NO_ATTR) continue;
+    if (own) (w as any)[name] = v;
+    else setattr(w, name, v);
+  }
+  return w;
+}
+// (f's annotations, read when asked for and then kept, as CPython's)
+function wrappedAnnotations(type: PyType): void {
+  for (const name of ["__annotations__", "__annotate__"])
+    getset(type, name, (w) => {
+      if (!hasOwn.call(w, name)) putAttr(w, name, getattr(w.f, name));
+      return w[name];
+    }, (w, v) => putAttr(w, name, v), (w) => {
+      if (!hasOwn.call(w, name)) raise(T.AttributeError, `'${typeName(w)}' object has no attribute '${name}'`);
+      delete w[name];
+    });
+  getset(type, "__wrapped__", (w) => w.f);
+}
+const staticmethod: PyType = builtinType("staticmethod", [object], (f: any) => wrapsFunction(new PyStaticMethod(f), f));
 bindClass(PyStaticMethod, staticmethod);
+wrappedAnnotations(staticmethod);
 method(staticmethod, "__get__", (s: PyStaticMethod, _o: any, _t: any = null) => s.f);
 // (callable since CPython 3.10: a staticmethod used directly, as a __get__)
 const staticCall = method(staticmethod, "__call__", (s: PyStaticMethod, ...a: any[]) => callObj(s.f, a));
@@ -861,8 +889,9 @@ getset(staticmethod, "__func__", (s) => s.f);
 // (whether the wrapped function is abstract, as CPython's sm_get___isabstractmethod__: abc counts the wrapper)
 const isAbstractAttr = (f: any): boolean => f !== null && f !== undefined && O.truth(getattr(f, "__isabstractmethod__", false));
 getset(staticmethod, "__isabstractmethod__", (s: PyStaticMethod) => isAbstractAttr(s.f));
-const classmethod = builtinType("classmethod", [object], (f: any) => new PyClassMethod(f));
+const classmethod: PyType = builtinType("classmethod", [object], (f: any) => wrapsFunction(new PyClassMethod(f), f));
 bindClass(PyClassMethod, classmethod);
+wrappedAnnotations(classmethod);
 {
   const h = pyfn((_c: any, ..._a: any[]) => NotImplemented, "__subclasshook__");
   h.$default = true;
@@ -6146,8 +6175,19 @@ subclassable(T.enumerate, Enumerate, ["it", "i"]);
 // (a reversed subclass's instance only from the generic sequence path, as CPython's reversed_new_impl: a list's own
 // reverse iterator, or what a __reversed__ hook returns, is returned as it is, whatever the class called)
 subclassable(T.reversed, ReversedIter, [], false, (o: any) => o instanceof ReversedIter && o.$fresh && !(o instanceof ListRevIter) && !(o.$fresh = false));
-subclassable(staticmethod, PyStaticMethod, ["f"]);
-subclassable(classmethod, PyClassMethod, ["f"]);
+for (const [type, Layout] of [[staticmethod, PyStaticMethod], [classmethod, PyClassMethod]] as const) {
+  subclassable(type, Layout, ["f"]);
+  (type as any).$hasDict = true;
+  // (the function is given to __init__, which a subclass may define with arguments of its own)
+  const blank = (cls: PyType) => {
+    const w = cls === type ? new Layout(null) : new cls.$ctor!();
+    w.f = null;
+    return w;
+  };
+  allocator(type, (cls: PyType, ..._args: any[]) => blank(cls), (pos) => blank(pos[0]));
+  method(type, "__init__", (w: any, f: any) => (wrapsFunction(w, f), null));
+  method(type, "__repr__", (w: any) => `<${type.$name}(${repr(w.f)})>`);
+}
 // property subclasses commonly override __init__ and call super().__init__.
 property.$jsBase = PyProperty;
 property.$impl = new Set(["fget", "fset", "fdel", "doc", "name", "getterDoc"]);

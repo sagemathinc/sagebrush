@@ -295,3 +295,38 @@ print(staticmethod(kdoc).__get__(1)(2), classmethod(kdoc).__get__(1)())
 import array
 class ArrA(array.array): pass
 z = ArrA("d", [1, 2]); z.get = 5; z.set = 4; print(list(z), z.get, len(z), z[1], sorted(vars(z)))
+
+# staticmethod(f) and classmethod(f) have f's name and docstring, its annotations, f as __wrapped__, and a __dict__; a
+# class made from one gives its __init__ its own arguments.
+import functools
+def ann(a: int = 1) -> int:
+    "annd"
+    return a
+ann.tag = 3
+class StatA(staticmethod): pass
+class ClsA(classmethod): "own"
+for K in (staticmethod, classmethod, StatA, ClsA):
+    w = K(ann); print(K.__name__, w.__doc__, w.__name__, w.__qualname__, w.__module__, sorted(vars(w)), w.__annotations__, w.__wrapped__ is ann, w.__func__ is ann, hasattr(w, "tag"))
+    w.x = 1; w.__name__ = "nn"; w.f = 2; print(w.x, vars(w)["x"], w.__name__, ann.__name__, w.f, w.__func__ is ann)
+    try: K(5).__name__
+    except AttributeError as e: print(e)
+@functools.wraps(staticmethod(ann))
+def wrapped(): pass
+print(wrapped.__name__, wrapped.__doc__, staticmethod(len), StatA(len))
+class StatX(staticmethod):
+    def __init__(self, f, unit): super().__init__(f); self.unit = unit
+    def __call__(self, *a): return (self.unit, super().__call__(*a))
+class ClsX(classmethod):
+    def __init__(self, f, unit="u"): super().__init__(f); self.unit = unit
+    def __get__(self, o, t=None): return (self.unit, super().__get__(o, t)(3))
+class Users:
+    a = StatX(ann, "m"); b = ClsX(lambda c, x: (c.__name__, x), unit="k")
+    @ClsX
+    def c(cls, x): return x
+    @staticmethod
+    @functools.lru_cache
+    def q(x): "qd"; return x
+    t = q(4)
+print(Users.a(2), Users.b, Users.c, Users().b, Users.t, Users.__dict__["a"](5), Users.__dict__["a"].unit, Users.__dict__["q"].__name__, Users.__dict__["q"].__doc__)
+o = staticmethod(ann); o.__init__(len); print(o.__func__ is len, o.__name__); del o.__name__; print(hasattr(o, "__name__"))
+o.__dict__ = {"m": 1}; print(vars(o), o.m, o.__func__ is len)
