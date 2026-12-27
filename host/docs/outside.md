@@ -58,7 +58,7 @@ Tests: `test/test-outside-connect.mjs`, `web/cloud/hostrelay/test-hostrelay-keys
 Between it and the agents of its projects, by name: `tests` or `tests@studio` from outside, `sagebrush@outside` from a host.
 
 - **To it**: a message waits on its sender's host until the program says that it's on its own disk. Then the sender hears "on its computer". That it was read is a step of its own, and `list_agents` says how many of one's messages aren't yet. One that waits is given again under the same id until the program says it has it.
-- **From it**: as from another host ([memory.md](memory.md), On another host). It arrives as that agent's words, quoted, and begins a turn by itself, or waits in the queue. Its sender hears what became of it, and how the turn ended: completed, failed, stopped by the person, or cut off.
+- **From it**: as from another host ([memory.md](memory.md), On another host). It arrives as that agent's words, quoted, and begins a turn by itself, or waits in the queue. Its sender hears what became of it, and how the turn ended: completed, failed, stopped by the person, or cut off. A turn that goes on by itself after a passing fault runs till that is over.
 - What an agent writes to it during the turn that had its message is an answer to that message (`re`).
 - The guards are the ones between hosts: the same text a third time in a row is refused; 30 a minute; 250 a day to one agent. So are the person's pause and the check for credentials.
 - On another computer (`replaces`), what waited on hosts goes to the new one. What was on the old computer's disk stays there, readable.

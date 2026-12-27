@@ -78,7 +78,7 @@ try {
   await send("Runtime.enable");
   await send("Page.enable");
   // (window.lag: so many ms for each message from a computer to come in, in their order)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); const q = []; let due = 0; this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; q.push(e); due = Math.max(due, Date.now() + window.lag); setTimeout(() => { left--; const e = q.shift(), x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(due - Date.now(), 1)); }); } }; })()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -420,8 +420,9 @@ try {
     { const x = await first(); ok("B-edit-whom-back", x.text === "For whom it is for." && x.to?.join() === "docs", "whom it's for chosen and taken back, then narrowed elsewhere: it stays narrowed", x); }
     await verb(c1, "board.edit", { post, to: [] }); await seen(`!/for @docs|@docs/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000); }
   // (one agent is given it with a turn of its own: it isn't counted, or woken for it)
+  ok("B-received", await has(mine, /no agent has received it yet: each gets it as its next turn starts/, 5000), "a post no turn started with yet: nobody has received it, and when they will", await text(mine));
   await c1.call("chat.send", { conversation: builder.id, id: "m-builder-000002", text: "echo hello" });
-  await has(mine, /1 of 3 agents have it/, 30000);
+  await has(mine, /1 of 3 agents have received it; the others/, 30000);
   await press("Wake them now", mine);
   ok("B-wake-ask", await has(mine, /2 agents start a turn with it now\./, 5000) && H.watches.held().length === 0, "Wake them now: says how many first, and wakes none by that", await text(mine));
   await press("Wake 2 agents", mine);
