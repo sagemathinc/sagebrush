@@ -1776,32 +1776,6 @@ _POW_ENTRY_BITS = 1 << 21
 _POW_TOTAL_BITS = 1 << 23
 
 
-def _base_extend(obj, R):
-    """The matrix or space obj over R, where its ring maps into R.
-
-    TESTS::
-
-        sage: M = matrix(QQ, [[1, 2]]).change_ring(QQ[['t']]); M.base_extend(QQ[['t']]) == M
-        True
-        sage: M.base_extend(LaurentSeriesRing(QQ, 't')).base_ring()
-        Laurent Series Ring in t over Rational Field
-        sage: M.base_extend(QQ)
-        Traceback (most recent call last):
-        ...
-        TypeError: no base extension defined
-    """
-    # (obj._base is SR for a matrix over many another ring; SR and the padics don't implement the parents' map API)
-    B = obj.base_ring()
-    if R is B or R == B:
-        return obj
-    if R is not _sa().SR:
-        import _sage_entries
-        held = _takes_entries(R) or _takes_entries(B) or _is_padic(R) or _is_padic(B)
-        if not (_sage_entries._goes(B, R, _ffmat()) if held else R.has_coerce_map_from(B)):
-            raise TypeError("no base extension defined")
-    return obj.change_ring(R)
-
-
 def _empty_space_list(space):
     # Only enumerated matrix spaces expose list(), even in dimension zero.
     if space._base is not _sa().ZZ and not _ffmat()._mod_ring(space._base):
@@ -1851,7 +1825,7 @@ class MatrixSpace_:
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
-        return _base_extend(self, R)
+        return _entries().base_extend(self, R)
 
     def change_ring(self, R):
         """The same dimensions over R."""
@@ -2379,31 +2353,8 @@ class Matrix:
             [4 2]
             [2 0]
         """
-        if self._poly is not None and (args or kw) and self._rows and self.ncols():
-            return _mp()._called(self, args, kw)
-        if self._held() is not None:
-            # (a series at a point; without one, the matrix)
-            return _sa().matrix([[e(*args, **kw) for e in r] for r in self._rows]) if args or kw else self.__copy__()
-        from _sage_expr import _expr
-        rows = []
-        for r in self._rows:
-            row = []
-            for e in r:
-                if _is_symbolic_function(e):
-                    row.append(e(*args, **kw))
-                else:
-                    ex = _expr(e)
-                    if args:
-                        names = sorted(ex._names())
-                        row.append(ex.subs(**dict(zip(names, args))) if names else ex)
-                    else:
-                        row.append(ex.subs(**kw))
-            rows.append(row)
-        sa = _sa()
-        try:
-            return Matrix(sa.QQ, rows, self.ncols()) if all(_F(x) is not None for r in rows for x in r) else Matrix(sa.SR, rows, self.ncols())
-        except (TypeError, ValueError):
-            return Matrix(sa.SR, rows, self.ncols())
+        import _sage_matrix_more
+        return _sage_matrix_more.called(self, args, kw)
 
     # ---- data
     def base_ring(self):
@@ -2938,7 +2889,7 @@ class Matrix:
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
-        return _base_extend(self, R)
+        return _entries().base_extend(self, R)
 
     def matrix_from_rows_and_columns(self, rows, columns):
         """Select rows and columns in the given orders, retaining repeats."""
@@ -4114,15 +4065,8 @@ class Matrix:
             sage: matrix(ZZ, [[2, 3]]).apply_map(lambda e: e/(e*e)), matrix(ZZ, 0, 2).apply_map(lambda e: e/2, QQ).base_ring()
             ([1/2 1/3], Integer Ring)
         """
-        if not self.nrows() or not self.ncols():
-            # (as Sage: nothing to map, whatever R is)
-            return self.change_ring(self.base_ring())
-        out = self._out
-        rows = [[phi(out(e)) for e in r] for r in self._rows]
-        M = _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
-        if self._subdiv is not None:
-            M.subdivide(*[list(p) for p in self._subdiv])
-        return M
+        import _sage_matrix_more
+        return _sage_matrix_more.apply_map(self, phi, R)
 
     def variables(self):
         """The variables of the entries, sorted.

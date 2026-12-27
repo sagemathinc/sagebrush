@@ -4358,8 +4358,8 @@ class FFMatrix:
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
-        from _sage_matrix import _base_extend
-        return _base_extend(self, R)
+        import _sage_entries
+        return _sage_entries.base_extend(self, R)
 
     def maxspin(self, v):
         """The independent initial segment of the row Krylov sequence."""
@@ -4896,8 +4896,8 @@ class FFMatrixSpace:
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
-        from _sage_matrix import _base_extend
-        return _base_extend(self, R)
+        import _sage_entries
+        return _sage_entries.base_extend(self, R)
 
     def change_ring(self, R):
         """The same dimensions over R."""

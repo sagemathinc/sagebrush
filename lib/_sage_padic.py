@@ -1892,8 +1892,8 @@ class PadicMatrix:
         return matrix(R, self.nrows(), self._ncols, [x for r in self._rows for x in r]) if _is_padic_ring(R) else matrix(R, self)
 
     def base_extend(self, R):
-        from _sage_matrix import _base_extend
-        return _base_extend(self, R)
+        import _sage_entries
+        return _sage_entries.base_extend(self, R)
 
     def list(self):
         return [x for r in self._rows for x in r]

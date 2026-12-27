@@ -453,3 +453,28 @@ def from_constants(f, A, args, kw):
             return C
         return type(x)(map(into, x)) if isinstance(x, (list, tuple)) else R(x)
     return into(f(B, *args, **kw))
+
+
+def base_extend(obj, R):
+    """The matrix or space obj over R, where its ring maps into R.
+
+    TESTS::
+
+        sage: M = matrix(QQ, [[1, 2]]).change_ring(QQ[['t']]); M.base_extend(QQ[['t']]) == M
+        True
+        sage: M.base_extend(LaurentSeriesRing(QQ, 't')).base_ring()
+        Laurent Series Ring in t over Rational Field
+        sage: M.base_extend(QQ)
+        Traceback (most recent call last):
+        ...
+        TypeError: no base extension defined
+    """
+    # (obj._base is SR for a matrix over many another ring; SR and the padics don't implement the parents' map API)
+    B = obj.base_ring()
+    if R is B or R == B:
+        return obj
+    if R is not _sm._sa().SR:
+        held = _sm._takes_entries(R) or _sm._takes_entries(B) or _sm._is_padic(R) or _sm._is_padic(B)
+        if not (_goes(B, R, _sm._ffmat()) if held else R.has_coerce_map_from(B)):
+            raise TypeError("no base extension defined")
+    return obj.change_ring(R)
