@@ -169,7 +169,7 @@ export function make(j: Make): Made {
     if (never) left.push(`${never} ${never === 1 ? "message" : "messages"} of yours that never reached the agent`);
     const lost = missing.size;
     if (lost) left.push(`${lost} attached ${lost === 1 ? "file" : "files"}: not there any more, too large, or not readable`);
-    if (keys) left.push(`What looks like a key, in ${keys} ${keys === 1 ? "place" : "places"}. The file says [key] there or leaves out the signed block. A password in ordinary words can't be recognised: look for those yourself`);
+    if (keys) left.push(`What looks like a key, in ${keys} ${keys === 1 ? "place" : "places"}: it says [key] there now unless the whole signed block was left out. A password in ordinary words can't be recognised: look for those yourself`);
     left.push("What it may do, its project, notes, sensors, watches and schedules, and the files it worked on", "Sign-ins and keys");
     const messages = events.filter((e) => e.method === "chat.message").length;
     f.finish({ made: Date.now(), by: j.by, from: { kind: "sagebrush", ...(j.other ? { id: j.from.id } : j.from) }, agent: { ...j.agent, title }, counts: { messages, events: events.length }, left_out: left });
