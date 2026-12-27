@@ -15,7 +15,7 @@ import { LOC_SHARD, R2_AUTH, r2Config } from "./r2-auth.mjs";
 import { pastEnd, sessionEnd, SESSION_CHECK_DUE } from "./session-end.ts";
 import { wireText } from "./wire.ts";
 import { VolumeFeed, ofAccount } from "./feed.ts";
-import { AccountUse, VolumeUse, fullFor, limitsOf, type Full, type LimitsEnv, type Use } from "./cloud-limits.ts";
+import { AccountUse, VolumeUse, limitsOf, type Full, type LimitsEnv, type Told } from "./cloud-limits.ts";
 import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
 
 /** The account object's methods called here (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
@@ -250,9 +250,13 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!testMode(this.env)) return;
     this.sql.exec("UPDATE pushes SET expires = 0 WHERE push_id = ?", a.push_id);
   }
+  /** (tests, of the account's object: the leases its volumes told of have run out) */
+  async testRunOut(): Promise<void> {
+    if (testMode(this.env)) this.sql.exec("UPDATE volume_held SET until = 0");
+  }
   /** (tests: as if nothing here had ever been counted) */
   async testUncounted(): Promise<void> {
-    if (testMode(this.env)) this.sql.exec("DELETE FROM uses");
+    if (testMode(this.env)) this.sql.exec("DELETE FROM uses WHERE k = 'stored'");
   }
   async testWaiting(a: { name: string }): Promise<boolean> {
     return testMode(this.env) && this.waitingAt.has(a.name);
@@ -562,50 +566,99 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
   private get accountUse(): AccountUse { return (this.accountUse_ ??= new AccountUse(this.sql)); }
   private accountUse_: AccountUse | null = null;
-  /** (the account's object) A volume's numbers, told by it: the account's. */
-  async volumeUse(a: { vid: string; use: Use }): Promise<Use> { return this.accountUse.told(a.vid, a.use, Date.now()); }
-  /** What this volume's account uses, with this volume as it is when the answer is here. */
-  private async accountUses(owner: string, vid: string): Promise<Use> {
-    // (a volume from before this was counted: once, and no commit beside it)
-    if (!this.use.counted)
-      await this.inTurn(async () => {
-        let n = 0;
-        for (let cursor: string | undefined; !this.use.counted; ) {
-          const page = await this.bucket().list({ prefix: keys.volume(vid), cursor, limit: 1000 });
-          for (const x of page.objects) n += x.size;
-          if (!page.truncated) this.use.count(n);
-          cursor = page.cursor;
-        }
-      });
-    const told = this.use.now, ns = this.env.SYNC_VOLUME;
-    const all = ns ? await ns.get(ns.idFromName("own:" + owner)).volumeUse({ vid, use: told }) : told, now = this.use.now;
-    return { stored: all.stored + now.stored - told.stored, commits: all.commits + now.commits - told.commits, sent: all.sent + now.sent - told.sent };
+  /** (the account's object) A volume's numbers, told by it. */
+  async volumeTold(a: { vid: string; told: Told }): Promise<void> { this.accountUse.told(a.vid, a.told); }
+  /** (the account's object) Whether `bytes` more of `device`'s push, held in `told`, have room; and what the account has stored. */
+  async volumeAsks(a: { owner: string; vid: string; told: Told; device: string; bytes: number; deletes: boolean }): Promise<{ stored: number; full: Full | null }> {
+    // (a push of another volume's that ran out: what it sent is asked for. No answer: it counts as all it said)
+    const ns = this.env.SYNC_VOLUME;
+    if (ns) for (const vid of this.accountUse.unheard(a.vid, Date.now())) try { this.accountUse.told(vid, await ns.get(ns.idFromName("vol:" + vid)).useNow({ owner: a.owner })); } catch {}
+    return this.accountUse.ask(a.vid, a.told, a.device, a.bytes, a.deletes, limitsOf(this.env), Date.now());
+  }
+  /** This volume's numbers, for its account's object. */
+  async useNow(a: { owner: string }): Promise<Told> {
+    const o = this.own(a.owner);
+    if ("error" in o) throw new Error("not this account's");
+    await this.pushesOver(o.ok, null);
+    return this.use.tell(Date.now(), VOLUME.leaseCapMs);
+  }
+  private accountObject(owner: string) { const ns = this.env.SYNC_VOLUME!; return ns.get(ns.idFromName("own:" + owner)); }
+  /** …told to it now. Not heard, it asks once this volume's pushes have run out, or is told at the next push. */
+  private async tellUse(owner: string, vid: string): Promise<void> {
+    await this.accountObject(owner).volumeTold({ vid, told: this.use.tell(Date.now(), VOLUME.leaseCapMs) }).catch(() => {});
+  }
+  /** What pushes that ended without a commit have uploaded, and `device`'s own from before, is counted; those that ended are forgotten. */
+  private async pushesOver(vid: string, device: string | null): Promise<void> {
+    for (const { push_id, ended } of this.use.over(Date.now(), VOLUME.leaseCapMs, device)) {
+      const prefix = keys.staging(vid, push_id);
+      for (let cursor: string | undefined; ; ) {
+        const page = await this.bucket().list({ prefix, cursor, limit: 1000 });
+        this.arrived(push_id, prefix, page.objects);
+        if (!page.truncated) break;
+        cursor = page.cursor;
+      }
+      if (ended) { this.use.forget(push_id); this.endPush(push_id); }
+    }
+  }
+  private arrived(push: string, prefix: string, objects: Iterable<R2Obj>): void {
+    const now = Date.now();
+    this.use.arrived(push, [...objects].map((x) => ({ name: x.key.slice(prefix.length), size: x.size, at: x.uploaded?.getTime() ?? now })), now);
+  }
+  /** One question to the account's object at a time, each with all that was answered before. */
+  private asking<T>(f: () => Promise<T>): Promise<T> {
+    const run = this.askTail.then(f);
+    this.askTail = run.then(() => {}, () => {});
+    return run;
+  }
+  private askTail: Promise<void> = Promise.resolve();
+  private refused(full: Full): VolErr {
+    return { error: { status: full.what === "stored" ? 507 : 429, code: "full", message: full.what === "stored" ? "this account's room in Cloud is used up" : "this account has sent as much as it may in one day", full } };
   }
 
   /** A push in progress (§3): its staging prefix is writable while its lease lives, at most leaseCapMs in all.  `bytes`: of all it
    *  will upload, and no more is taken; `deletes`: it only deletes files.  Refused when the account's limits (cloud-limits.ts)
    *  have no room for it. */
   async push(a: { owner: string; device: string; base_generation: number; bytes?: number; deletes?: boolean }): Promise<VolResult<{ push_id: string; lease_ms: number; stored: number; stored_max: number }>> {
-    let o = this.ownToWrite(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
     if (a.bytes !== undefined && (!Number.isSafeInteger(a.bytes) || a.bytes < 0)) return err(400, "invalid", "bytes");
-    let use: Use;
-    try { use = await this.accountUses(a.owner, o.ok); } catch { return err(503, "unavailable", "what this account uses isn't known just now"); }
-    o = this.ownToWrite(a.owner);
-    if ("error" in o) return o;
-    // (nothing is awaited from here on: two pushes can't both be given the last of it)
-    const now = Date.now(), id = randomId();
-    this.sql.exec("DELETE FROM pushes WHERE expires < ?", now);
-    this.sql.exec("DELETE FROM push_sets WHERE push_id NOT IN (SELECT push_id FROM pushes)");
-    this.use.tidy();
-    const max = limitsOf(this.env), taken = this.use.taken(a.device), all = { stored: use.stored + taken.stored, commits: use.commits, sent: use.sent + taken.sent };
-    const full = fullFor(all, max, a.bytes ?? 0, a.deletes === true, now);
-    if (full) return { error: { status: full.what === "stored" ? 507 : 429, code: "full", message: full.what === "stored" ? "this account's room in Cloud is used up" : "this account has sent as much as it may in one day", full } };
-    // (a client that doesn't say: what there is room for)
-    this.use.begin(id, a.bytes ?? null, a.bytes ?? Math.min(max.stored - all.stored, max.day - all.sent));
-    this.sql.exec("INSERT INTO pushes (push_id, device, base_generation, started, expires) VALUES (?, ?, ?, ?, ?)", id, a.device, a.base_generation, now, now + VOLUME.leaseMs);
-    return { ok: { push_id: id, lease_ms: VOLUME.leaseMs, stored: use.stored, stored_max: max.stored } };
+    const device = a.device, said = a.bytes ?? null, deletes = a.deletes === true;
+    return this.asking(async () => {
+      const id = randomId();
+      let answer: { stored: number; full: Full | null };
+      try {
+        // (a volume from before this was counted: once, and no commit beside it)
+        if (!this.use.counted)
+          await this.inTurn(async () => {
+            let n = 0;
+            for (let cursor: string | undefined; !this.use.counted; ) {
+              const page = await this.bucket().list({ prefix: keys.volume(o.ok), cursor, limit: 1000 });
+              for (const x of page.objects) n += x.size;
+              if (!page.truncated) this.use.count(n);
+              cursor = page.cursor;
+            }
+          });
+        await this.pushesOver(o.ok, device);
+        const still = this.ownToWrite(a.owner);
+        if ("error" in still) return still;
+        // (it is there before it is asked for, so that all that is told of this volume meanwhile holds it)
+        const now = Date.now();
+        this.sql.exec("DELETE FROM pushes WHERE expires < ?", now);
+        this.sql.exec("DELETE FROM push_sets WHERE push_id NOT IN (SELECT push_id FROM pushes)");
+        this.sql.exec("INSERT INTO pushes (push_id, device, base_generation, started, expires) VALUES (?, ?, ?, ?, ?)", id, device, a.base_generation, now, now + VOLUME.leaseMs);
+        this.use.begin(id, device, said, deletes);
+        answer = await this.accountObject(a.owner).volumeAsks({ owner: a.owner, vid: o.ok, told: this.use.tell(now, VOLUME.leaseCapMs), device, bytes: said ?? 0, deletes });
+      } catch {
+        this.use.forget(id); this.endPush(id);
+        return err(503, "unavailable", "what this account uses isn't known just now");
+      }
+      const still = this.ownToWrite(a.owner);
+      if (answer.full || "error" in still) { this.use.forget(id); this.endPush(id); }
+      if ("error" in still) return still;
+      if (answer.full) return this.refused(answer.full);
+      return { ok: { push_id: id, lease_ms: VOLUME.leaseMs, stored: answer.stored, stored_max: limitsOf(this.env).stored } };
+    });
   }
   async renew(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ lease_ms: number }>> {
     const o = this.ownToWrite(a.owner);
@@ -624,7 +677,16 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if ("error" in o) return o;
     const p = this.livePush(a.push_id, a.device);
     if (!p) return err(410, "gone", "this push's lease has ended");
-    if (a.objects && !this.use.sends(a.push_id, a.objects)) return err(413, "limit", "this is more than the push said it would upload, or has room for");
+    const more = a.objects && this.use.sends(a.push_id, a.objects);
+    if (more === "said") return err(413, "limit", "this is more than the push said it would upload");
+    // (a client that doesn't say how much it will send: what it is about to is asked for each time)
+    if (more && more.more > 0) {
+      const answer = await this.asking(() => this.accountObject(a.owner).volumeAsks({ owner: a.owner, vid: o.ok, told: this.use.tell(Date.now(), VOLUME.leaseCapMs), device: a.device, bytes: more.more, deletes: more.deletes })).catch(() => null);
+      if (!answer || answer.full) more.undo();
+      if (!answer) return err(503, "unavailable", "what this account uses isn't known just now");
+      if (answer.full) return this.refused(answer.full);
+      if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
+    }
     // (until_ms: when the lease ends as it stands now, never past its 24-hour cap; A2's upload URLs expire by then)
     return { ok: { vid: o.ok, until_ms: p.until } };
   }
@@ -705,6 +767,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       if (!page.truncated) break;
       cursor = page.cursor;
     }
+    this.arrived(a.push_id, prefix, staged.values());
     await this.gate("listed");
     const names = roles.filter((n) => staged.has(n));
     const wrong = await firstRefused(names, async (name) => {
@@ -730,7 +793,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     try {
       const lost = await firstRefused(names, async (name) => {
         const to = name === a.snapshot ? keys.snapshot(vid, name) : index.has(name) ? keys.index(vid, name) : keys.data(vid, name);
-        return (await copyStaged(b, prefix + name, to, name, (n) => this.use.add("stored", n))) ? null : err(410, "gone", "a staged object expired during the commit; nothing was committed");
+        return (await copyStaged(b, prefix + name, to, name, (n) => this.use.copied(a.push_id, n))) ? null : err(410, "gone", "a staged object expired during the commit; nothing was committed");
       });
       if (lost) return lost;
     } catch {
@@ -753,7 +816,9 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       return err(409, "conflict", "HEAD has moved", again ? now(again.head) : undefined);
     }
     this.endPush(a.push_id);
-    this.use.add("commits", 1);
+    this.use.forget(a.push_id);
+    this.use.committed(Date.now());
+    const told = this.tellUse(a.owner, vid);
     this.set("declared_bytes", String(a.declared_bytes));
     this.feedTell(next);
     // (the account's sockets are told; a failure to tell is a later pull's, never the commit's)
@@ -764,6 +829,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     // (…and the account's open browsers, on their feeds, without keeping this commit's answer waiting for them)
     const feeds = this.env.SYNC_VOLUME;
     if (feeds) this.ctx.waitUntil(feeds.get(feeds.idFromName("own:" + a.owner)).accountFeedMoved({ vid, generation: next.generation }).catch(() => {}));
+    // (…and what it uses now, before the answer: the next push may be another volume's)
+    await told;
     return { ok: { generation: next.generation } };
   }
 
@@ -826,7 +893,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       if (!from) return err(410, "gone", "a shard isn't staged: its staging may have expired");
       if (sha(from) !== sha256) return err(400, "invalid", "a staged object isn't the object its name says");
       if (from.size > VOLUME.shardMax) return err(400, "invalid", "a shard is at most 1 MiB");
-      return (await copyStaged(b, staging + sha256, to + shard, sha256, (n) => this.use.add("stored", n))) ? stored(shard) : err(410, "gone", "a shard's staging expired");
+      return (await copyStaged(b, staging + sha256, to + shard, sha256, (n) => this.use.copied(a.push_id, n))) ? stored(shard) : err(410, "gone", "a shard's staging expired");
     };
     // (a set has something in it, and shards of this width, only once one is there)
     const stored = (shard: string) => {

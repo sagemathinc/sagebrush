@@ -1259,7 +1259,7 @@ try {
     await sb.sync();
     fb.put("theirs", "from b"); await sb.sync();
     full = { what: "stored", used: 1000, max: 50e9 };
-    fa.del("gone"); fa.del("moved"); fa.put("moved-to", "moved"); fa.put("new", "new"); fa.put("kept", "changed");
+    fa.del("gone"); fa.del("moved"); fa.put("moved-to", "moved"); fa.put("new.md", "new"); fa.put("kept", "changed");
     const r = await sa.sync();
     await sb.sync();
     ok(r.state === "error" && r.full && /50 GB/.test(r.message) && /Nothing was lost/.test(r.message) && fa.text("theirs") === "from b", "no room: said, and what another device sent is here: " + JSON.stringify([r, fa.names()]));
@@ -1271,7 +1271,27 @@ try {
     ok(/20 GB/.test((await sa.sync()).message) && /in 3 hours/.test((await sa.sync()).message), "a day's limit: said, and when it goes on");
     full = null;
     const then = await sa.sync(); await sb.sync();
-    ok(then.state === "idle" && !then.full && fb.names() === "kept,moved-to,new,theirs" && fb.text("kept") === "changed", "…and with room again all of it goes up: " + fb.names());
+    ok(then.state === "idle" && !then.full && fb.names() === "kept,moved-to,new.md,theirs" && fb.text("kept") === "changed", "…and with room again all of it goes up: " + fb.names());
+    // (renamed and changed since: which one it was isn't known, so none of its kind goes; and of two alike, one renamed, the other goes)
+    fa.put("a.txt", "a"); fa.put("b.md", "b"); fa.put("t1", "twin"); fa.put("t2", "twin"); await sa.sync();
+    full = { what: "stored", used: 1000, max: 50e9 };
+    fa.del("a.txt"); fa.put("a2.txt", "a, and more"); fa.del("b.md"); fa.del("t1"); fa.del("t2"); fa.put("t3", "twin");
+    const some = await sa.sync(); await sb.sync();
+    ok(some.full && fb.text("a.txt") === "a" && !fb.names().includes("b.md") && [fb.text("t1"), fb.text("t2")].filter((x) => x === "twin").length === 1, "no room, a file renamed and changed: it stays there under its old name, and of two alike one: " + fb.names());
+    full = null; await sa.sync(); await sb.sync();
+    ok(fb.names() === fa.names() && fb.text("a2.txt") === "a, and more" && fb.text("t3") === "twin", "…until there is room: " + fb.names());
+    // (what couldn't be uploaded isn't stored)
+    stored = 100; const put = client.putObject;
+    fa.put("big", "x".repeat(700)); client.putObject = async () => { throw new Error("the line is cut"); };
+    const cut = await sa.sync(); fa.del("big"); client.putObject = put;
+    const quiet = await sa.sync();
+    ok(cut.state === "error" && quiet.state === "idle" && quiet.stored?.used === 100, "an upload that failed isn't counted as stored: " + JSON.stringify([cut, quiet.stored]));
+    // (nor is there room for a deletion)
+    const all = { ...client, async push() { throw Object.assign(new CloudError(507, "full", "no room"), { full: { what: "stored", used: 55e9, max: 50e9 } }); } };
+    const fc = memFiles(), sc = await open(fc, "dev-c", all); await sc.sync();
+    fc.del("kept");
+    const none = await sc.sync();
+    ok(none.full && /What you delete here isn't deleted in Cloud either/.test(none.message) && !/is deleted in Cloud too/.test(none.message) && /What you delete is deleted in Cloud too/.test(some.message), "no room for a deletion either: said: " + JSON.stringify([none, some.message]));
   }
 
   // ---- an index file, or a snapshot, that came broken once: that look ends in an error, the next one asks again

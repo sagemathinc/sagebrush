@@ -213,8 +213,8 @@ const stateIn = (b: Base | null, p: string): States => [b?.files[p] ?? b?.owed?.
 
 const size = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`);
 /** Why nothing more goes up, for the status line. */
-function fullWords({ what, max, again_ms }: Full): string {
-  if (what === "stored") return `the ${size(max)} this account has in Cloud are used up: what changes here stays here. Nothing was lost. Deleting files still works, in Cloud too, but makes no room yet: Cloud keeps their earlier versions`;
+function fullWords({ what, max, again_ms }: Full, deletions: boolean): string {
+  if (what === "stored") return `the ${size(max)} this account has in Cloud are used up: what changes here stays here. Nothing was lost. ${deletions ? "What you delete here isn't deleted in Cloud either" : "What you delete is deleted in Cloud too, unless it may be a file you renamed, but that makes no room yet: Cloud keeps earlier versions"}`;
   const hours = Math.max(1, Math.ceil((again_ms ?? 0) / 3600_000));
   return `this account has sent as much to Cloud as it may in a day (${what === "day" ? size(max) : `${max.toLocaleString("en-US")} times`}): the rest goes up in ${hours === 1 ? "an hour at most" : `${hours} hours`}. Nothing was lost`;
 }
@@ -873,6 +873,8 @@ export class VolumeSync {
   private stored: { used: number; max: number } | null = null;
   /** the account's limits left no room for a push: this sync sends only what deletes files */
   private full: CloudError | null = null;
+  /** …nor for that */
+  private fullToo = false;
   /** the packs read of late, while a sync runs */
   private parts: ReturnType<typeof keepParts>;
   /** the files left only in the volume for being unreadable here were tried again: once by this page (a newer one may take them) */
@@ -1145,6 +1147,7 @@ export class VolumeSync {
   private async once(): Promise<SyncState> {
     const attempts = this.o.attempts ?? 5;
     this.full = null;
+    this.fullToo = false;
     try {
       for (let i = 0; i < attempts; ) {
         const r = await this.attempt().catch((e) => { this.journal.flush(); this.journal.yield(this.loadBase()); if (e instanceof Moved) return "moved" as const; throw e; });
@@ -1157,7 +1160,7 @@ export class VolumeSync {
     } catch (e) {
       if (e instanceof CloudError && (e.status === 404 || e.status === 410) && e.code !== "gone")
         return this.tell({ state: "volume-missing", status: e.status });
-      if (e instanceof CloudError && e.full) return this.tell({ state: "error", message: fullWords(e.full), full: true });
+      if (e instanceof CloudError && e.full) return this.tell({ state: "error", message: fullWords(e.full, this.fullToo), full: true });
       const quota = (e as { name?: string })?.name === "QuotaExceededError" || /quota/i.test(String((e as Error)?.message ?? ""));
       return this.tell({ state: "error", message: e instanceof Error ? e.message : String(e), ...(quota ? { quota: true as const } : {}), ...(e instanceof CloudError && (e.code === "device" || e.code === "removed") ? { access: true as const } : {}) });
     }
@@ -1839,10 +1842,15 @@ export class VolumeSync {
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
     const time_ms = headSnap ? Math.max(this.now(), headSnap.time_ms + 1) : this.now();
     let units = inOrder(changes, (p) => agreed[p], (p) => pushed[p]), batch = changes, staged: Staged;
-    // (no room for all of it: what deletes files still goes, but for a file that only has another name now, which is to go up first)
+    // (no room for all of it: what deletes files still goes, but for a file that has another name now, which is to go up first.
+    //  One with the same bytes is that file, once each; a new one with others may be one renamed and changed, and which one isn't
+    //  known: none of its kind goes)
     if (this.full) {
-      const written = new Set(changes.map((c) => (c.bytes === null ? null : pushed[c.path])));
-      units = units.filter((u) => u.every((c) => c.bytes === null && !written.has(agreed[c.path])));
+      const kind = (p: string) => /\.[^./]*$/.exec(p)?.[0].toLowerCase() ?? "", as = new Map<string, string[]>();
+      for (const c of changes) if (c.bytes !== null) { const sha = pushed[c.path]!; as.set(sha, [...(as.get(sha) ?? []), c.path]); }
+      units = units.filter((u) => u.every((c) => c.bytes === null)).filter((u) => u.every((c) => !as.get(agreed[c.path])?.pop()));
+      const unknown = new Set([...as.values()].flat().filter((p) => !(p in agreed)).map(kind));
+      units = units.filter((u) => u.every((c) => !unknown.has(kind(c.path))));
       batch = units.flat();
       if (batch.length === 0) throw this.full;
     }
@@ -1877,7 +1885,9 @@ export class VolumeSync {
         return "moved";
       }
       // (no room for what changed: what deletes files goes up all the same)
-      if (!(e instanceof CloudError && e.full) || this.full) throw e;
+      if (!(e instanceof CloudError && e.full)) throw e;
+      this.fullToo = batch.every((c) => c.bytes === null);
+      if (this.full || this.fullToo) throw e;
       this.full = e;
       return "more";
     }
@@ -1971,10 +1981,12 @@ export class VolumeSync {
   private async push(base: number, staged: Staged, deletes: boolean, sending: () => Promise<void>): Promise<number | "moved"> {
     const { client } = this.o;
     for (let round = 0; ; round++) {
-      let push_id: string, renew: number;
+      let push_id: string, renew: number, room: { used: number; max: number } | null;
+      const bytes = staged.objects.reduce((n, o) => n + o.bytes.length, 0);
       try {
-        const bytes = staged.objects.reduce((n, o) => n + o.bytes.length, 0), lease = await client.push(this.vid, base, { bytes, ...(deletes ? { deletes } : {}) });
-        this.stored = lease.stored === undefined || !lease.stored_max ? null : { used: lease.stored + bytes, max: lease.stored_max };
+        const lease = await client.push(this.vid, base, { bytes, ...(deletes ? { deletes } : {}) });
+        room = lease.stored === undefined || !lease.stored_max ? null : { used: lease.stored, max: lease.stored_max };
+        this.stored = room;
         push_id = lease.push_id;
         renew = this.now() + lease.lease_ms / 3;
       } catch (e) {
@@ -1994,6 +2006,7 @@ export class VolumeSync {
       await sending();
       try {
         const r = await client.commit(this.vid, { push_id, base_generation: base, snapshot: staged.snapshot, index: staged.index, packs: staged.packs, declared_bytes: staged.declared_bytes, on_conflict: "reject" });
+        if (room) this.stored = { ...room, used: room.used + bytes }; // (there now)
         return r.generation;
       } catch (e) {
         if (e instanceof CloudError && e.status === 409) return "moved";

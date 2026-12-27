@@ -8,19 +8,20 @@ import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const { CloudClient, CloudError } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-client.ts")));
-const { AccountUse, fullFor, limitsOf } = await import("data:text/javascript," + encodeURIComponent(buildEntry("cloud-limits.ts")));
-const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E] = [11, 12, 13, 14, 15].map(account);
+const { AccountUse, VolumeUse, fullFor, limitsOf } = await import("data:text/javascript," + encodeURIComponent(buildEntry("cloud-limits.ts")));
+const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map(account);
 let count = 0, failures = 0;
 function ok(cond, what) {
   count++;
   if (!cond) { failures++; console.log("FAIL", what); }
 }
 const sha = (b) => createHash("sha256").update(b).digest("hex"), b64 = (s) => Buffer.from(s).toString("base64");
+const hashOf = (id) => sha("sagebrush-account\n" + id);
 const refused = (p) => p.then(() => null, (e) => e);
 let made = 0;
 const object = (n) => { const b = Buffer.alloc(n, 7); b.write(`object ${++made} `); return new Uint8Array(b); };
 const STORED = 100_000, COMMITS = 20, DAY = 150_000, CONFIG = 12;
-const h = await startCloud({ accounts: [A, B, C, D, E], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
+const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
 try {
   /** a browser of that account, signed in by itself */
   const browser = async (a) => {
@@ -29,6 +30,8 @@ try {
   };
   const volume = async (c) => (await c.createVolume({ sealed_meta: "sealed", config: b64("x".repeat(CONFIG)), key_commitment: "kc" })).vid;
   let generation = 0;
+  const objects = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync"), vol = (vid) => objects.get(objects.idFromName("vol:" + vid)), own = (a) => objects.get(objects.idFromName("own:" + hashOf(a)));
+  const upload = async (c, vid, push, ...sizes) => { for (const n of sizes) { const b = object(n); await c.putObject(vid, push, sha(b), b); } };
   /** a push of a snapshot of `size` bytes, and of `also`, committed on `base` */
   const send = async (c, vid, base, size, { said = true, deletes = false, also = [] } = {}) => {
     const snap = object(size), bytes = size + also.reduce((n, b) => n + b.length, 0);
@@ -69,7 +72,7 @@ try {
     await send(b, vid, 0, 90_000, { said: false });
     const p = await b.push(vid, 1), some = object(9_000), more = object(2_000);
     await b.putObject(vid, p.push_id, sha(some), some);
-    ok((await refused(b.putObject(vid, p.push_id, sha(more), more)))?.status === 413, "a client that doesn't say how much uploads what there is room for, no more");
+    ok((await refused(b.putObject(vid, p.push_id, sha(more), more)))?.full?.what === "stored", "a client that doesn't say how much uploads what there is room for, no more");
     // ---- one that only deletes files, beyond it: a tenth
     const d = await send(b, vid, 1, 14_000, { deletes: true });
     ok(d.stored === CONFIG + 90_000 && generation === 2, "a push that only deletes files goes through beyond the limit: " + d.stored);
@@ -114,17 +117,77 @@ try {
     ok((await e.push(vid, 2, { bytes: 1 })).stored === CONFIG + 3_500 + head, "…and what comes after");
   }
 
-  // ---- the settings, and the account's sum, by themselves
+  // ---- one account, two volumes: what one has done, or is about to do, counts for the other at once
+  {
+    const f = await browser(F), one = await volume(f), two = await volume(f);
+    await send(f, one, 0, 60_000);
+    const e = await refused(f.push(two, 0, { bytes: 50_000 }));
+    ok(e?.status === 507 && e.full.used === 60_000 + 2 * CONFIG, "what was just committed to another volume: " + JSON.stringify([e?.status, e?.full]));
+    const g = await browser(G), g2 = await browser(G), v1 = await volume(g), v2 = await volume(g2);
+    ok((await g.push(v1, 0, { bytes: 60_000 })).push_id && (await refused(g2.push(v2, 0, { bytes: 60_000 })))?.status === 507, "two browsers, each with its own volume: not both given the last of it");
+    // (sent and never committed, also once its lease has run out unheard of)
+    const h1 = await browser(H), w1 = await volume(h1), w2 = await volume(h1), p = await h1.push(w1, 0, { bytes: 90_000 });
+    await upload(h1, w1, p.push_id, 50_000, 40_000);
+    const now = await refused(h1.push(w2, 0, { bytes: 70_000 }));
+    await vol(w1).testEndLease({ push_id: p.push_id }); await own(H).testRunOut();
+    const later = await refused(h1.push(w2, 0, { bytes: 70_000 }));
+    ok(now?.full && later?.full?.what === "day" && later.full.used === 90_000 && (await h1.push(w2, 0, { bytes: 60_000 })).stored === 2 * CONFIG, "…sent to another volume today and never committed: " + JSON.stringify([now?.full, later?.full]));
+    const i = await browser(I), x1 = await volume(i), x2 = await volume(i);
+    for (let n = 0; n < COMMITS; n++) await send(i, x1, n, 50);
+    ok((await refused(i.push(x2, 0, { bytes: 50 })))?.full?.what === "commits", "…and the day's commits");
+  }
+
+  // ---- two browsers of one volume
+  {
+    const a = await browser(K), b = await browser(K), vid = await volume(a);
+    // (one that begins again leaves nothing behind)
+    await a.push(vid, 0, { bytes: 40_000 }); await a.push(vid, 0, { bytes: 40_000 });
+    ok((await b.push(vid, 0, { bytes: 30_000 })).push_id, "a browser that begins again: what it said first isn't kept for it");
+    await send(b, vid, 0, 100);
+    const lost = await a.push(vid, 0, { bytes: 40_000 }), o = object(40_000);
+    await a.putObject(vid, lost.push_id, sha(o), o);
+    const moved = await refused(a.commit(vid, { push_id: lost.push_id, base_generation: 0, snapshot: sha(o), index: [], packs: [], locator: null, declared_bytes: 1, on_conflict: "reject" }));
+    // (and what a commit has stored already isn't also still to come)
+    const p = await a.push(vid, 1, { bytes: 40_000 }), kept = object(40_000);
+    ok(moved?.status === 409 && (await b.push(vid, 1, { bytes: 30_000 })).push_id, "…nor after a commit that came too late");
+    await a.putObject(vid, p.push_id, sha(kept), kept);
+    await vol(vid).testHold({ name: "swap" });
+    const commit = a.commit(vid, { push_id: p.push_id, base_generation: 1, snapshot: sha(kept), index: [], packs: [], locator: null, declared_bytes: 1, on_conflict: "reject" });
+    while (!(await vol(vid).testWaiting({ name: "swap" }))) await new Promise((r) => setTimeout(r, 20));
+    const during = await b.push(vid, 1, { bytes: 30_000 }).catch((e) => e);
+    await vol(vid).testOpen({ name: "swap" });
+    ok(during.push_id && (await commit).generation === 2, "…and a commit under way counts what it has stored once: " + JSON.stringify(during.full ?? null));
+    // (80,000 sent today: two that don't say how much can't both have what is left)
+    const p1 = await a.push(vid, 2), p2 = await b.push(vid, 2);
+    await upload(a, vid, p1.push_id, 25_000);
+    await upload(b, vid, p2.push_id, 25_000);
+    const e = await refused(upload(a, vid, p1.push_id, 25_000));
+    ok(e?.status === 429 && e.full.what === "day" || e?.status === 507, "two clients that don't say how much: what one uploads isn't there for the other: " + JSON.stringify([e?.status, e?.full]));
+  }
+
+  // ---- the settings, and the numbers, by themselves
   {
     ok(JSON.stringify(limitsOf({})) === JSON.stringify({ stored: 50e9, commits: 20_000, day: 20e9 }) && limitsOf({ CLOUD_STORED_BYTES: "7" }).stored === 7 && limitsOf({ CLOUD_STORED_BYTES: "lots" }).stored === 50e9, "the server's settings, and what holds without them");
     ok(limitsOf({ CLOUD_COMMITS_A_DAY: "0" }).commits === 0 && fullFor({ stored: 0, commits: 0, sent: 0 }, limitsOf({ CLOUD_COMMITS_A_DAY: "0" }), 0, false, 0)?.what === "commits", "…0 is none");
-    const { DatabaseSync } = await import("node:sqlite"), db = new DatabaseSync(":memory:");
-    const u = new AccountUse({ exec: (q, ...x) => { const s = db.prepare(q), rows = /^SELECT/.test(q) ? s.all(...x) : (s.run(...x), []); return { toArray: () => rows }; } }), day = 24 * 3600_000;
-    u.told("v1", { stored: 10, commits: 1, sent: 10 }, 5);
-    const twice = u.told("v1", { stored: 10, commits: 1, sent: 10 }, 6), late = u.told("v1", { stored: 5, commits: 0, sent: 5 }, 7), two = u.told("v2", { stored: 1, commits: 1, sent: 1 }, 8), next = u.told("v1", { stored: 30, commits: 3, sent: 30 }, day + 1);
-    u.forget("v1");
-    const gone = u.told("v2", { stored: 1, commits: 1, sent: 1 }, day + 2);
-    ok(JSON.stringify([twice, late, two, next, gone]) === JSON.stringify([{ stored: 10, commits: 1, sent: 10 }, { stored: 10, commits: 1, sent: 10 }, { stored: 11, commits: 2, sent: 11 }, { stored: 31, commits: 2, sent: 20 }, { stored: 1, commits: 2, sent: 20 }]), "told twice, told late, another volume, the next day, one deleted: " + JSON.stringify([twice, late, two, next, gone]));
+    const { DatabaseSync } = await import("node:sqlite"), day = 24 * 3600_000, J = JSON.stringify;
+    const sql = () => { const db = new DatabaseSync(":memory:"); return { exec: (q, ...x) => { const s = db.prepare(q), rows = /^SELECT/.test(q) ? s.all(...x) : (s.run(...x), []); return { toArray: () => rows }; } }; };
+    const u = new AccountUse(sql()), told = (n, stored, commits, sent, on = 0, held = []) => ({ n, stored, commits, sent, day: on, held }), use = (now, held) => { const { pushes: _, ...x } = u.use(now, held); return x; };
+    u.told("v1", told(2, 10, 1, 10)); u.told("v1", told(2, 10, 1, 10)); u.told("v1", told(1, 5, 0, 5));
+    const late = use(5); u.told("v2", told(1, 1, 1, 1));
+    const two = use(6), next = use(day + 1); u.told("v1", told(3, 30, 2, 20, 1));
+    const then = use(day + 1); u.forget("v1"); u.told("v1", told(4, 30, 2, 20, 1));
+    ok(J([late, two, next, then, use(day + 2)]) === J([{ stored: 10, commits: 1, sent: 10 }, { stored: 11, commits: 2, sent: 11 }, { stored: 11, commits: 0, sent: 0 }, { stored: 31, commits: 2, sent: 20 }, { stored: 1, commits: 2, sent: 20 }]), "told twice, told late, another volume, the next day, one deleted: " + J([late, two, next, then, use(day + 2)]));
+    // (a commit just before midnight is that day's)
+    const q = sql(); q.exec("CREATE TABLE pushes (push_id TEXT PRIMARY KEY, device TEXT, started INTEGER, expires INTEGER)");
+    const v = new VolumeUse(q), push = (id, at, said) => { q.exec("INSERT INTO pushes VALUES (?, 'dev', ?, ?)", id, at, at + 1000); v.begin(id, "dev", said, false); };
+    v.count(0); push("p", day - 60_000, 1000); v.sends("p", [{ name: "x", size: 1000 }]); v.arrived("p", [{ name: "x", size: 1000, at: day - 60_000 }], day - 60_000); v.committed(day - 60_000);
+    const eve = v.tell(day - 60_000, day), new_ = (q.exec("DELETE FROM pushes"), v.forget("p"), v.tell(day + 1000, day));
+    ok(J([eve.commits, eve.sent, eve.held[0].sent, new_.commits, new_.sent, new_.day]) === "[1,1000,0,0,0,1]", "a commit just before midnight is that day's: " + J([eve, new_]));
+    // (given leave to upload, and nothing came: held while the lease lives, then nothing)
+    push("w", day + 2000, null); v.sends("w", [{ name: "y", size: 700 }]);
+    const live = v.tell(day + 2500, day), over = v.over(day + 9000, day, null); v.arrived("w", [], day + 9000); v.forget("w");
+    const after = v.tell(day + 9000, day);
+    ok(live.held[0]?.sent === 700 && live.sent === 0 && over[0]?.ended && after.sent === 0 && after.held.length === 0, "leave to upload that wasn't used counts for nothing once the lease has ended: " + J([live, after]));
   }
 } finally {
   await h.stop();
