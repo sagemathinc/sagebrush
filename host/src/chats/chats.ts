@@ -1674,7 +1674,7 @@ export class Chats {
           event = { ...event, ...(by ? { ended: (ended = by as Ended) } : {}), kind, ...(again ? { again } : {}) };
         }
       } else if (event.type === "turn_error" && isEndKind(event.kind)) said = event.kind;
-      if (event.type === "turn_finished" && stopped && live()) this.readByStop(l, turnId);
+      if (event.type === "turn_finished" && stopped && live() && this.running.get(chat)?.id === turnId) this.readByStop(l, turnId);
       if (WORK.has(String(event.type))) worked = true;
       if (event.type === "model_prep" && event.state === "failed") { ungiven = true; said = "program"; }
       if (event.type === "turn_usage") {
