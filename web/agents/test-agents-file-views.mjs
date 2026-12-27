@@ -610,7 +610,7 @@ try {
   const atWords = () => ev(`(${positions})(${shown}.querySelector('.place-view, .me-c'), ${body})`);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
   await size(390, 844);
-  for (const [name, sample] of Object.entries(samples)) {
+  for (const [name, sample] of Object.entries({ ...samples, quote: "> paragraph one\n>\n> paragraph two\n>\n> * a\n> * b" })) {
     await theirs("Start " + name + "\n\n" + sample + "\n\nFinish.");
     await until(`${shown}.querySelector('.place-view')?.textContent.includes('Start ${name}')`);
     const before = await atWords();

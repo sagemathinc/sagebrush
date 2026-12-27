@@ -28,6 +28,7 @@ const PAGE_CSS = `
 .me.doc .me-im { vertical-align: baseline; max-width: 100%; } .me.doc .me-im:not(.me-lost, .me-held) { font-size: 0; } .me.doc .me-im img { border-radius: 0; } .me.doc .me-im img:not([style*="width"]) { max-height: none; } .me.doc .me-mb .math.display { margin: 0; } .me.doc .me-mb .me-tex { display: block; } .me.doc .me-c a { color: LinkText; text-underline-offset: auto; } .me.doc .me-mb:not(.me-on) > .me-atom { padding: 0; } .me.doc .me-c :not(pre) > code { font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 4px; }
 .me.doc .me-c :is(h1, h2, h3, h4, h5, h6) { line-height: inherit; font-size: 1em; margin: 1.33em 0; } .me.doc .me-c h1 { font-size: 2em; margin: .67em 0; } .me.doc .me-c h2 { font-size: 1.5em; margin: .83em 0; }
 .me.doc .me-c h3 { font-size: 1.17em; margin: 1em 0; } .me.doc .me-c h5 { font-size: .83em; margin: 1.67em 0; } .me.doc .me-c h6 { font-size: .67em; margin: 2.33em 0; }
+.me.doc .me-c blockquote > :is(p, ul, ol) { margin: 1em 0; }
 .me.doc .me-c blockquote { border: 0; padding: 0; color: inherit; margin: 1em 40px; } .me.doc .me-c :is(ul, ol) { padding-left: 40px; } .me.doc .me-c li :is(p, ul, ol) { margin: 0; }
 .me.doc .me-c .me-loose > li { margin: 0; } .me.doc .me-c .me-loose > li > .me-li > :is(p, ul, ol) { margin: 1em 0; }
 .me.doc .me-rawh { background: none; padding: 0; border-radius: 0; overflow: visible; } /* (over the field, letter by letter: not as a block of code) */
