@@ -198,7 +198,7 @@ export const newProject = () => nameWindow("New project", "", "Make it", async (
 export const rename = (id: string) => nameWindow("Rename project", calledTag(id), "Rename", async (n) => { const p = await globalPart(true), r = p && (await p.projects.rename(id, n)); return !r ? LOST : "why" in r ? r.why : null; });
 
 /** The sidebar lists a chat only once. Its other projects still have it in their windows. */
-const emptyProject = (id: string) => !state.threads.some((t) => t.project === id) && !where([id]).length;
+export const emptyProject = (id: string) => !state.threads.some((t) => t.project === id) && !where([id]).length;
 
 /** A project's ⋯ in the chat list. */
 export function projectMenu(id: string, at: HTMLElement) {
