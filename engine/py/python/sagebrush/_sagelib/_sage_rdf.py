@@ -353,6 +353,8 @@ class RealDoubleElement(float):
     def __mod__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
+        if type(o).__module__ == "numpy" and type(o).__name__.startswith("float"):
+            return float(self) % o  # (NumPy's remainder of floats, as Sage)
         if type(o) in (float, bool):
             raise TypeError("unsupported operand type(s) for %%: %s and '%s'" % (self._GSL, type(o).__name__))
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") or self._num(o) is not None:

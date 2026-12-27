@@ -24,11 +24,6 @@
   "owner": "number fields",
   "reason": "An unsupported exponent type, independent of input size."
  },
- "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
-  "class": "none",
-  "owner": "coercion between rings",
-  "reason": "Sage's own NotImplementedError for a power that has no meaning in the ring; refuses nothing for size"
- },
  "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: sage: a^K(3) # sagebrush only (Sage: NotImplementedError) #0": {
   "class": "none",
   "owner": "number fields",

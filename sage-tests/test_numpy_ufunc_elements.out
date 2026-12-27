@@ -555,3 +555,1500 @@ positive(Amount) -> ['3', '6'] object
 negative([Broken]) -> ['-3'] object
 add([Broken], 1) -> ['4', '2'] object
 positive(Broken) -> ['3', '6'] object
+# the logarithm of an interval to a base: the quotient of two logarithms, both rounded outward
+-3 in the logarithms of (4/3)^-3 to its base, 5 bits -> [True, True, True, True]
+-3 in the logarithms of (4/3)^-3 to its base, 24 bits -> [True, True, True, True]
+-3 in the logarithms of (4/3)^-3 to its base, 53 bits -> [True, True, True, True]
+-3 in the logarithms of (4/3)^-3 to its base, 100 bits -> [True, True, True, True]
+1 in the logarithms of (4/3)^1 to its base, 5 bits -> [True, True, True, True]
+1 in the logarithms of (4/3)^1 to its base, 24 bits -> [True, True, True, True]
+1 in the logarithms of (4/3)^1 to its base, 53 bits -> [True, True, True, True]
+1 in the logarithms of (4/3)^1 to its base, 100 bits -> [True, True, True, True]
+2 in the logarithms of (4/3)^2 to its base, 5 bits -> [True, True, True, True]
+2 in the logarithms of (4/3)^2 to its base, 24 bits -> [True, True, True, True]
+2 in the logarithms of (4/3)^2 to its base, 53 bits -> [True, True, True, True]
+2 in the logarithms of (4/3)^2 to its base, 100 bits -> [True, True, True, True]
+5 in the logarithms of (4/3)^5 to its base, 5 bits -> [True, True, True, True]
+5 in the logarithms of (4/3)^5 to its base, 24 bits -> [True, True, True, True]
+5 in the logarithms of (4/3)^5 to its base, 53 bits -> [True, True, True, True]
+5 in the logarithms of (4/3)^5 to its base, 100 bits -> [True, True, True, True]
+-3 in the logarithms of (6/5)^-3 to its base, 5 bits -> [True, True, True, True]
+-3 in the logarithms of (6/5)^-3 to its base, 24 bits -> [True, True, True, True]
+-3 in the logarithms of (6/5)^-3 to its base, 53 bits -> [True, True, True, True]
+-3 in the logarithms of (6/5)^-3 to its base, 100 bits -> [True, True, True, True]
+1 in the logarithms of (6/5)^1 to its base, 5 bits -> [True, True, True, True]
+1 in the logarithms of (6/5)^1 to its base, 24 bits -> [True, True, True, True]
+1 in the logarithms of (6/5)^1 to its base, 53 bits -> [True, True, True, True]
+1 in the logarithms of (6/5)^1 to its base, 100 bits -> [True, True, True, True]
+2 in the logarithms of (6/5)^2 to its base, 5 bits -> [True, True, True, True]
+2 in the logarithms of (6/5)^2 to its base, 24 bits -> [True, True, True, True]
+2 in the logarithms of (6/5)^2 to its base, 53 bits -> [True, True, True, True]
+2 in the logarithms of (6/5)^2 to its base, 100 bits -> [True, True, True, True]
+5 in the logarithms of (6/5)^5 to its base, 5 bits -> [True, True, True, True]
+5 in the logarithms of (6/5)^5 to its base, 24 bits -> [True, True, True, True]
+5 in the logarithms of (6/5)^5 to its base, 53 bits -> [True, True, True, True]
+5 in the logarithms of (6/5)^5 to its base, 100 bits -> [True, True, True, True]
+-3 in the logarithms of (3)^-3 to its base, 5 bits -> [True, True, True, True]
+-3 in the logarithms of (3)^-3 to its base, 24 bits -> [True, True, True, True]
+-3 in the logarithms of (3)^-3 to its base, 53 bits -> [True, True, True, True]
+-3 in the logarithms of (3)^-3 to its base, 100 bits -> [True, True, True, True]
+1 in the logarithms of (3)^1 to its base, 5 bits -> [True, True, True, True]
+1 in the logarithms of (3)^1 to its base, 24 bits -> [True, True, True, True]
+1 in the logarithms of (3)^1 to its base, 53 bits -> [True, True, True, True]
+1 in the logarithms of (3)^1 to its base, 100 bits -> [True, True, True, True]
+2 in the logarithms of (3)^2 to its base, 5 bits -> [True, True, True, True]
+2 in the logarithms of (3)^2 to its base, 24 bits -> [True, True, True, True]
+2 in the logarithms of (3)^2 to its base, 53 bits -> [True, True, True, True]
+2 in the logarithms of (3)^2 to its base, 100 bits -> [True, True, True, True]
+5 in the logarithms of (3)^5 to its base, 5 bits -> [True, True, True, True]
+5 in the logarithms of (3)^5 to its base, 24 bits -> [True, True, True, True]
+5 in the logarithms of (3)^5 to its base, 53 bits -> [True, True, True, True]
+5 in the logarithms of (3)^5 to its base, 100 bits -> [True, True, True, True]
+-3 in the logarithms of (1/2)^-3 to its base, 5 bits -> [True, True, True, True]
+-3 in the logarithms of (1/2)^-3 to its base, 24 bits -> [True, True, True, True]
+-3 in the logarithms of (1/2)^-3 to its base, 53 bits -> [True, True, True, True]
+-3 in the logarithms of (1/2)^-3 to its base, 100 bits -> [True, True, True, True]
+1 in the logarithms of (1/2)^1 to its base, 5 bits -> [True, True, True, True]
+1 in the logarithms of (1/2)^1 to its base, 24 bits -> [True, True, True, True]
+1 in the logarithms of (1/2)^1 to its base, 53 bits -> [True, True, True, True]
+1 in the logarithms of (1/2)^1 to its base, 100 bits -> [True, True, True, True]
+2 in the logarithms of (1/2)^2 to its base, 5 bits -> [True, True, True, True]
+2 in the logarithms of (1/2)^2 to its base, 24 bits -> [True, True, True, True]
+2 in the logarithms of (1/2)^2 to its base, 53 bits -> [True, True, True, True]
+2 in the logarithms of (1/2)^2 to its base, 100 bits -> [True, True, True, True]
+5 in the logarithms of (1/2)^5 to its base, 5 bits -> [True, True, True, True]
+5 in the logarithms of (1/2)^5 to its base, 24 bits -> [True, True, True, True]
+5 in the logarithms of (1/2)^5 to its base, 53 bits -> [True, True, True, True]
+5 in the logarithms of (1/2)^5 to its base, 100 bits -> [True, True, True, True]
+-3 in the logarithms of (7/11)^-3 to its base, 5 bits -> [True, True, True, True]
+-3 in the logarithms of (7/11)^-3 to its base, 24 bits -> [True, True, True, True]
+-3 in the logarithms of (7/11)^-3 to its base, 53 bits -> [True, True, True, True]
+-3 in the logarithms of (7/11)^-3 to its base, 100 bits -> [True, True, True, True]
+1 in the logarithms of (7/11)^1 to its base, 5 bits -> [True, True, True, True]
+1 in the logarithms of (7/11)^1 to its base, 24 bits -> [True, True, True, True]
+1 in the logarithms of (7/11)^1 to its base, 53 bits -> [True, True, True, True]
+1 in the logarithms of (7/11)^1 to its base, 100 bits -> [True, True, True, True]
+2 in the logarithms of (7/11)^2 to its base, 5 bits -> [True, True, True, True]
+2 in the logarithms of (7/11)^2 to its base, 24 bits -> [True, True, True, True]
+2 in the logarithms of (7/11)^2 to its base, 53 bits -> [True, True, True, True]
+2 in the logarithms of (7/11)^2 to its base, 100 bits -> [True, True, True, True]
+5 in the logarithms of (7/11)^5 to its base, 5 bits -> [True, True, True, True]
+5 in the logarithms of (7/11)^5 to its base, 24 bits -> [True, True, True, True]
+5 in the logarithms of (7/11)^5 to its base, 53 bits -> [True, True, True, True]
+5 in the logarithms of (7/11)^5 to its base, 100 bits -> [True, True, True, True]
+-3 in the logarithms of (2)^-3 to its base, 5 bits -> [True, True, True, True]
+-3 in the logarithms of (2)^-3 to its base, 24 bits -> [True, True, True, True]
+-3 in the logarithms of (2)^-3 to its base, 53 bits -> [True, True, True, True]
+-3 in the logarithms of (2)^-3 to its base, 100 bits -> [True, True, True, True]
+1 in the logarithms of (2)^1 to its base, 5 bits -> [True, True, True, True]
+1 in the logarithms of (2)^1 to its base, 24 bits -> [True, True, True, True]
+1 in the logarithms of (2)^1 to its base, 53 bits -> [True, True, True, True]
+1 in the logarithms of (2)^1 to its base, 100 bits -> [True, True, True, True]
+2 in the logarithms of (2)^2 to its base, 5 bits -> [True, True, True, True]
+2 in the logarithms of (2)^2 to its base, 24 bits -> [True, True, True, True]
+2 in the logarithms of (2)^2 to its base, 53 bits -> [True, True, True, True]
+2 in the logarithms of (2)^2 to its base, 100 bits -> [True, True, True, True]
+5 in the logarithms of (2)^5 to its base, 5 bits -> [True, True, True, True]
+5 in the logarithms of (2)^5 to its base, 24 bits -> [True, True, True, True]
+5 in the logarithms of (2)^5 to its base, 53 bits -> [True, True, True, True]
+5 in the logarithms of (2)^5 to its base, 100 bits -> [True, True, True, True]
+-3 in the logarithms of (10)^-3 to its base, 5 bits -> [True, True, True, True]
+-3 in the logarithms of (10)^-3 to its base, 24 bits -> [True, True, True, True]
+-3 in the logarithms of (10)^-3 to its base, 53 bits -> [True, True, True, True]
+-3 in the logarithms of (10)^-3 to its base, 100 bits -> [True, True, True, True]
+1 in the logarithms of (10)^1 to its base, 5 bits -> [True, True, True, True]
+1 in the logarithms of (10)^1 to its base, 24 bits -> [True, True, True, True]
+1 in the logarithms of (10)^1 to its base, 53 bits -> [True, True, True, True]
+1 in the logarithms of (10)^1 to its base, 100 bits -> [True, True, True, True]
+2 in the logarithms of (10)^2 to its base, 5 bits -> [True, True, True, True]
+2 in the logarithms of (10)^2 to its base, 24 bits -> [True, True, True, True]
+2 in the logarithms of (10)^2 to its base, 53 bits -> [True, True, True, True]
+2 in the logarithms of (10)^2 to its base, 100 bits -> [True, True, True, True]
+5 in the logarithms of (10)^5 to its base, 5 bits -> [True, True, True, True]
+5 in the logarithms of (10)^5 to its base, 24 bits -> [True, True, True, True]
+5 in the logarithms of (10)^5 to its base, 53 bits -> [True, True, True, True]
+5 in the logarithms of (10)^5 to its base, 100 bits -> [True, True, True, True]
+RIF(1, 16/9).log(4/3) -> [0.0000000000000000 .. 2.0000000000000014]
+RIF(1, 36/25).log(6/5) -> [0.0000000000000000 .. 2.0000000000000018]
+RIF(9).log(3) -> [1.9999999999999995 .. 2.0000000000000005]
+RIF(8).log(2) -> [3.0000000000000000 .. 3.0000000000000000]
+RIF(100).log(RR(10)) -> [2.0000000000000000 .. 2.0000000000000000]
+RIF(8).log(1/2) -> [-3.0000000000000009 .. -2.9999999999999991]
+RIF(2, 3).log(pi) -> [0.60551156139827999 .. 0.95971311856939035]
+RIF(2, 3).log(RIF(2, 3)) -> [0.63092975357145730 .. 1.5849625007211566]
+RIF(0, 1).log(3) -> [-infinity .. -0.0000000000000000]
+RIF(0, 1).log(1/3) -> [0.0000000000000000 .. +infinity]
+RIF(1, infinity).log(1/3) -> [-infinity .. -0.0000000000000000]
+RIF(1/2, 1).log() -> [-0.69314718055994540 .. -0.0000000000000000]
+RIF(1).log10() -> [0.0000000000000000 .. -0.0000000000000000]
+RIF(-1, 2).log(3) -> [.. NaN ..]
+NaN, sin -> [.. NaN ..]
+NaN, cos -> [.. NaN ..]
+NaN, tan -> [.. NaN ..]
+NaN, arcsin -> [.. NaN ..]
+NaN, arctan -> [.. NaN ..]
+NaN, sinh -> [.. NaN ..]
+NaN, cosh -> [.. NaN ..]
+NaN, exp2 -> [.. NaN ..]
+NaN, log -> [.. NaN ..]
+NaN, abs -> [.. NaN ..]
+# // and % beside a float: a real number's floor and remainder are the float's, a complex number's // is the quotient
+AA(3) // 2.0r -> 1 float
+2.0r // AA(3) -> 0 float
+AA(3) % 2.0r -> 1 float
+2.0r % AA(3) -> 2 float
+floor_divide(array(AA(3)), 2.0r) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + AA(3), 2.0r) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + AA(3), 2.0r) -> ['0 float', '1 float', '0 float']
+AA(3) // -0.75r -> -4 float
+-0.75r // AA(3) -> -1 float
+AA(3) % -0.75r -> 0 float
+-0.75r % AA(3) -> 2.25 float
+floor_divide(array(AA(3)), -0.75r) -> ['-4 float', '-2 float']
+floor_divide([1, 2, 3] + AA(3), -0.75r) -> ['-6 float', '-7 float', '-8 float']
+remainder([1, 2, 3] + AA(3), -0.75r) -> ['-0.5 float', '-0.25 float', '0 float']
+AA(3) // np.float64(2) -> 1 float
+np.float64(2) // AA(3) -> 0 float
+AA(3) % np.float64(2) -> 1 float
+np.float64(2) % AA(3) -> 2 float
+floor_divide(array(AA(3)), np.float64(2)) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + AA(3), np.float64(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + AA(3), np.float64(2)) -> ['0 float', '1 float', '0 float']
+AA(3) // 2.0 -> TypeError
+2.0 // AA(3) -> TypeError
+AA(3) % 2.0 -> -1 Real Field with 53 bits of precision
+2.0 % AA(3) -> -1 Real Field with 53 bits of precision
+floor_divide(array(AA(3)), 2.0) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + AA(3), 2.0) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + AA(3), 2.0) -> ['0 float', '1 float', '0 float']
+AA(3) // RDF(2) -> 1.5 Real Double Field
+RDF(2) // AA(3) -> 0.666666666667 Real Double Field
+AA(3) % RDF(2) -> TypeError
+RDF(2) % AA(3) -> TypeError
+floor_divide(array(AA(3)), RDF(2)) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + AA(3), RDF(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + AA(3), RDF(2)) -> ['0 float', '1 float', '0 float']
+AA(-7/2) // 2.0r -> -2 float
+2.0r // AA(-7/2) -> -1 float
+AA(-7/2) % 2.0r -> 0.5 float
+2.0r % AA(-7/2) -> -1.5 float
+floor_divide(array(AA(-7/2)), 2.0r) -> ['-2 float', '0 float']
+floor_divide([1, 2, 3] + AA(-7/2), 2.0r) -> ['-2 float', '-1 float', '-1 float']
+remainder([1, 2, 3] + AA(-7/2), 2.0r) -> ['1.5 float', '0.5 float', '1.5 float']
+AA(-7/2) // -0.75r -> 4 float
+-0.75r // AA(-7/2) -> 0 float
+AA(-7/2) % -0.75r -> -0.5 float
+-0.75r % AA(-7/2) -> -0.75 float
+floor_divide(array(AA(-7/2)), -0.75r) -> ['4 float', '-2 float']
+floor_divide([1, 2, 3] + AA(-7/2), -0.75r) -> ['3 float', '2 float', '0 float']
+remainder([1, 2, 3] + AA(-7/2), -0.75r) -> ['-0.25 float', '0 float', '-0.5 float']
+AA(-7/2) // np.float64(2) -> -2 float
+np.float64(2) // AA(-7/2) -> -1 float
+AA(-7/2) % np.float64(2) -> 0.5 float
+np.float64(2) % AA(-7/2) -> -1.5 float
+floor_divide(array(AA(-7/2)), np.float64(2)) -> ['-2 float', '0 float']
+floor_divide([1, 2, 3] + AA(-7/2), np.float64(2)) -> ['-2 float', '-1 float', '-1 float']
+remainder([1, 2, 3] + AA(-7/2), np.float64(2)) -> ['1.5 float', '0.5 float', '1.5 float']
+AA(-7/2) // 2.0 -> TypeError
+2.0 // AA(-7/2) -> TypeError
+AA(-7/2) % 2.0 -> 0.5 Real Field with 53 bits of precision
+2.0 % AA(-7/2) -> -1.5 Real Field with 53 bits of precision
+floor_divide(array(AA(-7/2)), 2.0) -> ['-2 float', '0 float']
+floor_divide([1, 2, 3] + AA(-7/2), 2.0) -> ['-2 float', '-1 float', '-1 float']
+remainder([1, 2, 3] + AA(-7/2), 2.0) -> ['1.5 float', '0.5 float', '1.5 float']
+AA(-7/2) // RDF(2) -> -1.75 Real Double Field
+RDF(2) // AA(-7/2) -> -0.571428571429 Real Double Field
+AA(-7/2) % RDF(2) -> TypeError
+RDF(2) % AA(-7/2) -> TypeError
+floor_divide(array(AA(-7/2)), RDF(2)) -> ['-2 float', '0 float']
+floor_divide([1, 2, 3] + AA(-7/2), RDF(2)) -> ['-2 float', '-1 float', '-1 float']
+remainder([1, 2, 3] + AA(-7/2), RDF(2)) -> ['1.5 float', '0.5 float', '1.5 float']
+AA(2).sqrt() // 2.0r -> 0 float
+2.0r // AA(2).sqrt() -> 1 float
+AA(2).sqrt() % 2.0r -> 1.41421356237 float
+2.0r % AA(2).sqrt() -> 0.585786437627 float
+floor_divide(array(AA(2).sqrt()), 2.0r) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + AA(2).sqrt(), 2.0r) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + AA(2).sqrt(), 2.0r) -> ['0.414213562373 float', '1.41421356237 float', '0.414213562373 float']
+AA(2).sqrt() // -0.75r -> -2 float
+-0.75r // AA(2).sqrt() -> -1 float
+AA(2).sqrt() % -0.75r -> -0.0857864376269 float
+-0.75r % AA(2).sqrt() -> 0.664213562373 float
+floor_divide(array(AA(2).sqrt()), -0.75r) -> ['-2 float', '-2 float']
+floor_divide([1, 2, 3] + AA(2).sqrt(), -0.75r) -> ['-4 float', '-5 float', '-6 float']
+remainder([1, 2, 3] + AA(2).sqrt(), -0.75r) -> ['-0.585786437627 float', '-0.335786437627 float', '-0.0857864376269 float']
+AA(2).sqrt() // np.float64(2) -> 0 float
+np.float64(2) // AA(2).sqrt() -> 1 float
+AA(2).sqrt() % np.float64(2) -> 1.41421356237 float
+np.float64(2) % AA(2).sqrt() -> 0.585786437627 float
+floor_divide(array(AA(2).sqrt()), np.float64(2)) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + AA(2).sqrt(), np.float64(2)) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + AA(2).sqrt(), np.float64(2)) -> ['0.414213562373 float', '1.41421356237 float', '0.414213562373 float']
+AA(2).sqrt() // 2.0 -> TypeError
+2.0 // AA(2).sqrt() -> TypeError
+AA(2).sqrt() % 2.0 -> -0.585786437627 Real Field with 53 bits of precision
+2.0 % AA(2).sqrt() -> 0.585786437627 Real Field with 53 bits of precision
+floor_divide(array(AA(2).sqrt()), 2.0) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + AA(2).sqrt(), 2.0) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + AA(2).sqrt(), 2.0) -> ['0.414213562373 float', '1.41421356237 float', '0.414213562373 float']
+AA(2).sqrt() // RDF(2) -> 0.707106781187 Real Double Field
+RDF(2) // AA(2).sqrt() -> 1.41421356237 Real Double Field
+AA(2).sqrt() % RDF(2) -> TypeError
+RDF(2) % AA(2).sqrt() -> TypeError
+floor_divide(array(AA(2).sqrt()), RDF(2)) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + AA(2).sqrt(), RDF(2)) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + AA(2).sqrt(), RDF(2)) -> ['0.414213562373 float', '1.41421356237 float', '0.414213562373 float']
+QQbar(3) // 2.0r -> 1.5 Complex Double Field
+2.0r // QQbar(3) -> 0.666666666667 Complex Double Field
+QQbar(3) % 2.0r -> TypeError
+2.0r % QQbar(3) -> TypeError
+floor_divide(array(QQbar(3)), 2.0r) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(3), 2.0r) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + QQbar(3), 2.0r) -> TypeError
+QQbar(3) // -0.75r -> -4 Complex Double Field
+-0.75r // QQbar(3) -> -0.25 Complex Double Field
+QQbar(3) % -0.75r -> TypeError
+-0.75r % QQbar(3) -> TypeError
+floor_divide(array(QQbar(3)), -0.75r) -> ['-4 Complex Double Field', '-2 float']
+floor_divide([1, 2, 3] + QQbar(3), -0.75r) -> ['-5.33333333333 Complex Double Field', '-6.66666666667 Complex Double Field', '-8 Complex Double Field']
+remainder([1, 2, 3] + QQbar(3), -0.75r) -> TypeError
+QQbar(3) // np.float64(2) -> 1.5 Complex Double Field
+np.float64(2) // QQbar(3) -> 0.666666666667 Complex Double Field
+QQbar(3) % np.float64(2) -> TypeError
+np.float64(2) % QQbar(3) -> TypeError
+floor_divide(array(QQbar(3)), np.float64(2)) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(3), np.float64(2)) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + QQbar(3), np.float64(2)) -> TypeError
+QQbar(3) // 2.0 -> 1.5 Complex Field with 53 bits of precision
+2.0 // QQbar(3) -> 0.666666666667 Complex Field with 53 bits of precision
+QQbar(3) % 2.0 -> TypeError
+2.0 % QQbar(3) -> TypeError
+floor_divide(array(QQbar(3)), 2.0) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(3), 2.0) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + QQbar(3), 2.0) -> TypeError
+QQbar(3) // RDF(2) -> 1.5 Complex Double Field
+RDF(2) // QQbar(3) -> 0.666666666667 Complex Double Field
+QQbar(3) % RDF(2) -> TypeError
+RDF(2) % QQbar(3) -> TypeError
+floor_divide(array(QQbar(3)), RDF(2)) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(3), RDF(2)) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + QQbar(3), RDF(2)) -> TypeError
+QQbar(-7/2) // 2.0r -> -1.75 Complex Double Field
+2.0r // QQbar(-7/2) -> -0.571428571429 Complex Double Field
+QQbar(-7/2) % 2.0r -> TypeError
+2.0r % QQbar(-7/2) -> TypeError
+floor_divide(array(QQbar(-7/2)), 2.0r) -> ['-1.75 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(-7/2), 2.0r) -> ['-1.25 Complex Double Field', '-0.75 Complex Double Field', '-0.25 Complex Double Field']
+remainder([1, 2, 3] + QQbar(-7/2), 2.0r) -> TypeError
+QQbar(-7/2) // -0.75r -> 4.66666666667 Complex Double Field
+-0.75r // QQbar(-7/2) -> 0.214285714286 Complex Double Field
+QQbar(-7/2) % -0.75r -> TypeError
+-0.75r % QQbar(-7/2) -> TypeError
+floor_divide(array(QQbar(-7/2)), -0.75r) -> ['4.66666666667 Complex Double Field', '-2 float']
+floor_divide([1, 2, 3] + QQbar(-7/2), -0.75r) -> ['3.33333333333 Complex Double Field', '2 Complex Double Field', '0.666666666667 Complex Double Field']
+remainder([1, 2, 3] + QQbar(-7/2), -0.75r) -> TypeError
+QQbar(-7/2) // np.float64(2) -> -1.75 Complex Double Field
+np.float64(2) // QQbar(-7/2) -> -0.571428571429 Complex Double Field
+QQbar(-7/2) % np.float64(2) -> TypeError
+np.float64(2) % QQbar(-7/2) -> TypeError
+floor_divide(array(QQbar(-7/2)), np.float64(2)) -> ['-1.75 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(-7/2), np.float64(2)) -> ['-1.25 Complex Double Field', '-0.75 Complex Double Field', '-0.25 Complex Double Field']
+remainder([1, 2, 3] + QQbar(-7/2), np.float64(2)) -> TypeError
+QQbar(-7/2) // 2.0 -> -1.75 Complex Field with 53 bits of precision
+2.0 // QQbar(-7/2) -> -0.571428571429 Complex Field with 53 bits of precision
+QQbar(-7/2) % 2.0 -> TypeError
+2.0 % QQbar(-7/2) -> TypeError
+floor_divide(array(QQbar(-7/2)), 2.0) -> ['-1.75 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(-7/2), 2.0) -> ['-1.25 Complex Double Field', '-0.75 Complex Double Field', '-0.25 Complex Double Field']
+remainder([1, 2, 3] + QQbar(-7/2), 2.0) -> TypeError
+QQbar(-7/2) // RDF(2) -> -1.75 Complex Double Field
+RDF(2) // QQbar(-7/2) -> -0.571428571429 Complex Double Field
+QQbar(-7/2) % RDF(2) -> TypeError
+RDF(2) % QQbar(-7/2) -> TypeError
+floor_divide(array(QQbar(-7/2)), RDF(2)) -> ['-1.75 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(-7/2), RDF(2)) -> ['-1.25 Complex Double Field', '-0.75 Complex Double Field', '-0.25 Complex Double Field']
+remainder([1, 2, 3] + QQbar(-7/2), RDF(2)) -> TypeError
+QQbar(I) // 2.0r -> 0+0.5j Complex Double Field
+2.0r // QQbar(I) -> 0-2j Complex Double Field
+QQbar(I) % 2.0r -> TypeError
+2.0r % QQbar(I) -> TypeError
+floor_divide(array(QQbar(I)), 2.0r) -> ['0+0.5j Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(I), 2.0r) -> ['0.5+0.5j Complex Double Field', '1+0.5j Complex Double Field', '1.5+0.5j Complex Double Field']
+remainder([1, 2, 3] + QQbar(I), 2.0r) -> TypeError
+QQbar(I) // -0.75r -> 0-1.33333333333j Complex Double Field
+-0.75r // QQbar(I) -> 0+0.75j Complex Double Field
+QQbar(I) % -0.75r -> TypeError
+-0.75r % QQbar(I) -> TypeError
+floor_divide(array(QQbar(I)), -0.75r) -> ['0-1.33333333333j Complex Double Field', '-2 float']
+floor_divide([1, 2, 3] + QQbar(I), -0.75r) -> ['-1.33333333333-1.33333333333j Complex Double Field', '-2.66666666667-1.33333333333j Complex Double Field', '-4-1.33333333333j Complex Double Field']
+remainder([1, 2, 3] + QQbar(I), -0.75r) -> TypeError
+QQbar(I) // np.float64(2) -> 0+0.5j Complex Double Field
+np.float64(2) // QQbar(I) -> 0-2j Complex Double Field
+QQbar(I) % np.float64(2) -> TypeError
+np.float64(2) % QQbar(I) -> TypeError
+floor_divide(array(QQbar(I)), np.float64(2)) -> ['0+0.5j Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(I), np.float64(2)) -> ['0.5+0.5j Complex Double Field', '1+0.5j Complex Double Field', '1.5+0.5j Complex Double Field']
+remainder([1, 2, 3] + QQbar(I), np.float64(2)) -> TypeError
+QQbar(I) // 2.0 -> 0+0.5j Complex Field with 53 bits of precision
+2.0 // QQbar(I) -> 0-2j Complex Field with 53 bits of precision
+QQbar(I) % 2.0 -> TypeError
+2.0 % QQbar(I) -> TypeError
+floor_divide(array(QQbar(I)), 2.0) -> ['0+0.5j Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(I), 2.0) -> ['0.5+0.5j Complex Double Field', '1+0.5j Complex Double Field', '1.5+0.5j Complex Double Field']
+remainder([1, 2, 3] + QQbar(I), 2.0) -> TypeError
+QQbar(I) // RDF(2) -> 0+0.5j Complex Double Field
+RDF(2) // QQbar(I) -> 0-2j Complex Double Field
+QQbar(I) % RDF(2) -> TypeError
+RDF(2) % QQbar(I) -> TypeError
+floor_divide(array(QQbar(I)), RDF(2)) -> ['0+0.5j Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + QQbar(I), RDF(2)) -> ['0.5+0.5j Complex Double Field', '1+0.5j Complex Double Field', '1.5+0.5j Complex Double Field']
+remainder([1, 2, 3] + QQbar(I), RDF(2)) -> TypeError
+K(3) // 2.0r -> 1 float
+2.0r // K(3) -> 0 float
+K(3) % 2.0r -> 1 float
+2.0r % K(3) -> 2 float
+floor_divide(array(K(3)), 2.0r) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + K(3), 2.0r) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + K(3), 2.0r) -> ['0 float', '1 float', '0 float']
+K(3) // -0.75r -> -4 float
+-0.75r // K(3) -> -1 float
+K(3) % -0.75r -> 0 float
+-0.75r % K(3) -> 2.25 float
+floor_divide(array(K(3)), -0.75r) -> ['-4 float', '-2 float']
+floor_divide([1, 2, 3] + K(3), -0.75r) -> ['-6 float', '-7 float', '-8 float']
+remainder([1, 2, 3] + K(3), -0.75r) -> ['-0.5 float', '-0.25 float', '0 float']
+K(3) // np.float64(2) -> 1 float
+np.float64(2) // K(3) -> 0 float
+K(3) % np.float64(2) -> 1 float
+np.float64(2) % K(3) -> 2 float
+floor_divide(array(K(3)), np.float64(2)) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + K(3), np.float64(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + K(3), np.float64(2)) -> ['0 float', '1 float', '0 float']
+K(3) // 2.0 -> TypeError
+2.0 // K(3) -> TypeError
+K(3) % 2.0 -> -1 Real Field with 53 bits of precision
+2.0 % K(3) -> -1 Real Field with 53 bits of precision
+floor_divide(array(K(3)), 2.0) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + K(3), 2.0) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + K(3), 2.0) -> ['0 float', '1 float', '0 float']
+K(3) // RDF(2) -> 1.5 Real Double Field
+RDF(2) // K(3) -> 0.666666666667 Real Double Field
+K(3) % RDF(2) -> TypeError
+RDF(2) % K(3) -> TypeError
+floor_divide(array(K(3)), RDF(2)) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + K(3), RDF(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + K(3), RDF(2)) -> ['0 float', '1 float', '0 float']
+K(-7/2) // 2.0r -> -2 float
+2.0r // K(-7/2) -> -1 float
+K(-7/2) % 2.0r -> 0.5 float
+2.0r % K(-7/2) -> -1.5 float
+floor_divide(array(K(-7/2)), 2.0r) -> ['-2 float', '0 float']
+floor_divide([1, 2, 3] + K(-7/2), 2.0r) -> ['-2 float', '-1 float', '-1 float']
+remainder([1, 2, 3] + K(-7/2), 2.0r) -> ['1.5 float', '0.5 float', '1.5 float']
+K(-7/2) // -0.75r -> 4 float
+-0.75r // K(-7/2) -> 0 float
+K(-7/2) % -0.75r -> -0.5 float
+-0.75r % K(-7/2) -> -0.75 float
+floor_divide(array(K(-7/2)), -0.75r) -> ['4 float', '-2 float']
+floor_divide([1, 2, 3] + K(-7/2), -0.75r) -> ['3 float', '2 float', '0 float']
+remainder([1, 2, 3] + K(-7/2), -0.75r) -> ['-0.25 float', '0 float', '-0.5 float']
+K(-7/2) // np.float64(2) -> -2 float
+np.float64(2) // K(-7/2) -> -1 float
+K(-7/2) % np.float64(2) -> 0.5 float
+np.float64(2) % K(-7/2) -> -1.5 float
+floor_divide(array(K(-7/2)), np.float64(2)) -> ['-2 float', '0 float']
+floor_divide([1, 2, 3] + K(-7/2), np.float64(2)) -> ['-2 float', '-1 float', '-1 float']
+remainder([1, 2, 3] + K(-7/2), np.float64(2)) -> ['1.5 float', '0.5 float', '1.5 float']
+K(-7/2) // 2.0 -> TypeError
+2.0 // K(-7/2) -> TypeError
+K(-7/2) % 2.0 -> 0.5 Real Field with 53 bits of precision
+2.0 % K(-7/2) -> -1.5 Real Field with 53 bits of precision
+floor_divide(array(K(-7/2)), 2.0) -> ['-2 float', '0 float']
+floor_divide([1, 2, 3] + K(-7/2), 2.0) -> ['-2 float', '-1 float', '-1 float']
+remainder([1, 2, 3] + K(-7/2), 2.0) -> ['1.5 float', '0.5 float', '1.5 float']
+K(-7/2) // RDF(2) -> -1.75 Real Double Field
+RDF(2) // K(-7/2) -> -0.571428571429 Real Double Field
+K(-7/2) % RDF(2) -> TypeError
+RDF(2) % K(-7/2) -> TypeError
+floor_divide(array(K(-7/2)), RDF(2)) -> ['-2 float', '0 float']
+floor_divide([1, 2, 3] + K(-7/2), RDF(2)) -> ['-2 float', '-1 float', '-1 float']
+remainder([1, 2, 3] + K(-7/2), RDF(2)) -> ['1.5 float', '0.5 float', '1.5 float']
+K.gen() // 2.0r -> 0 float
+2.0r // K.gen() -> 1 float
+K.gen() % 2.0r -> 1.41421356237 float
+2.0r % K.gen() -> 0.585786437627 float
+floor_divide(array(K.gen()), 2.0r) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + K.gen(), 2.0r) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + K.gen(), 2.0r) -> ['0.414213562373 float', '1.41421356237 float', '0.414213562373 float']
+K.gen() // -0.75r -> -2 float
+-0.75r // K.gen() -> -1 float
+K.gen() % -0.75r -> -0.0857864376269 float
+-0.75r % K.gen() -> 0.664213562373 float
+floor_divide(array(K.gen()), -0.75r) -> ['-2 float', '-2 float']
+floor_divide([1, 2, 3] + K.gen(), -0.75r) -> ['-4 float', '-5 float', '-6 float']
+remainder([1, 2, 3] + K.gen(), -0.75r) -> ['-0.585786437627 float', '-0.335786437627 float', '-0.0857864376269 float']
+K.gen() // np.float64(2) -> 0 float
+np.float64(2) // K.gen() -> 1 float
+K.gen() % np.float64(2) -> 1.41421356237 float
+np.float64(2) % K.gen() -> 0.585786437627 float
+floor_divide(array(K.gen()), np.float64(2)) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + K.gen(), np.float64(2)) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + K.gen(), np.float64(2)) -> ['0.414213562373 float', '1.41421356237 float', '0.414213562373 float']
+K.gen() // 2.0 -> TypeError
+2.0 // K.gen() -> TypeError
+K.gen() % 2.0 -> -0.585786437627 Real Field with 53 bits of precision
+2.0 % K.gen() -> 0.585786437627 Real Field with 53 bits of precision
+floor_divide(array(K.gen()), 2.0) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + K.gen(), 2.0) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + K.gen(), 2.0) -> ['0.414213562373 float', '1.41421356237 float', '0.414213562373 float']
+K.gen() // RDF(2) -> 0.707106781187 Real Double Field
+RDF(2) // K.gen() -> 1.41421356237 Real Double Field
+K.gen() % RDF(2) -> TypeError
+RDF(2) % K.gen() -> TypeError
+floor_divide(array(K.gen()), RDF(2)) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + K.gen(), RDF(2)) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + K.gen(), RDF(2)) -> ['0.414213562373 float', '1.41421356237 float', '0.414213562373 float']
+z // 2.0r -> 0 float
+2.0r // z -> 1 float
+z % 2.0r -> 1.25992104989 float
+2.0r % z -> 0.740078950105 float
+floor_divide(array(z), 2.0r) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + z, 2.0r) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + z, 2.0r) -> ['0.259921049895 float', '1.25992104989 float', '0.259921049895 float']
+z // -0.75r -> -2 float
+-0.75r // z -> -1 float
+z % -0.75r -> -0.240078950105 float
+-0.75r % z -> 0.509921049895 float
+floor_divide(array(z), -0.75r) -> ['-2 float', '-2 float']
+floor_divide([1, 2, 3] + z, -0.75r) -> ['-4 float', '-5 float', '-6 float']
+remainder([1, 2, 3] + z, -0.75r) -> ['-0.740078950105 float', '-0.490078950105 float', '-0.240078950105 float']
+z // np.float64(2) -> 0 float
+np.float64(2) // z -> 1 float
+z % np.float64(2) -> 1.25992104989 float
+np.float64(2) % z -> 0.740078950105 float
+floor_divide(array(z), np.float64(2)) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + z, np.float64(2)) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + z, np.float64(2)) -> ['0.259921049895 float', '1.25992104989 float', '0.259921049895 float']
+z // 2.0 -> TypeError
+2.0 // z -> TypeError
+z % 2.0 -> -0.740078950105 Real Field with 53 bits of precision
+2.0 % z -> -0.51984209979 Real Field with 53 bits of precision
+floor_divide(array(z), 2.0) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + z, 2.0) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + z, 2.0) -> ['0.259921049895 float', '1.25992104989 float', '0.259921049895 float']
+z // RDF(2) -> 0.629960524947 Real Double Field
+RDF(2) // z -> 1.58740105197 Real Double Field
+z % RDF(2) -> TypeError
+RDF(2) % z -> TypeError
+floor_divide(array(z), RDF(2)) -> ['0 float', '0 float']
+floor_divide([1, 2, 3] + z, RDF(2)) -> ['1 float', '1 float', '2 float']
+remainder([1, 2, 3] + z, RDF(2)) -> ['0.259921049895 float', '1.25992104989 float', '0.259921049895 float']
+L(3) // 2.0r -> 1.5 Complex Double Field
+2.0r // L(3) -> 0.666666666667 Complex Double Field
+L(3) % 2.0r -> TypeError
+2.0r % L(3) -> TypeError
+floor_divide(array(L(3)), 2.0r) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + L(3), 2.0r) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + L(3), 2.0r) -> TypeError
+L(3) // -0.75r -> -4 Complex Double Field
+-0.75r // L(3) -> -0.25 Complex Double Field
+L(3) % -0.75r -> TypeError
+-0.75r % L(3) -> TypeError
+floor_divide(array(L(3)), -0.75r) -> ['-4 Complex Double Field', '-2 float']
+floor_divide([1, 2, 3] + L(3), -0.75r) -> ['-5.33333333333 Complex Double Field', '-6.66666666667 Complex Double Field', '-8 Complex Double Field']
+remainder([1, 2, 3] + L(3), -0.75r) -> TypeError
+L(3) // np.float64(2) -> 1.5 Complex Double Field
+np.float64(2) // L(3) -> 0.666666666667 Complex Double Field
+L(3) % np.float64(2) -> TypeError
+np.float64(2) % L(3) -> TypeError
+floor_divide(array(L(3)), np.float64(2)) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + L(3), np.float64(2)) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + L(3), np.float64(2)) -> TypeError
+L(3) // 2.0 -> 1.5 Complex Field with 53 bits of precision
+2.0 // L(3) -> 0.666666666667 Complex Field with 53 bits of precision
+L(3) % 2.0 -> TypeError
+2.0 % L(3) -> TypeError
+floor_divide(array(L(3)), 2.0) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + L(3), 2.0) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + L(3), 2.0) -> TypeError
+L(3) // RDF(2) -> 1.5 Complex Double Field
+RDF(2) // L(3) -> 0.666666666667 Complex Double Field
+L(3) % RDF(2) -> TypeError
+RDF(2) % L(3) -> TypeError
+floor_divide(array(L(3)), RDF(2)) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + L(3), RDF(2)) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + L(3), RDF(2)) -> TypeError
+L.gen() // 2.0r -> 0+0.5j Complex Double Field
+2.0r // L.gen() -> 0-2j Complex Double Field
+L.gen() % 2.0r -> TypeError
+2.0r % L.gen() -> TypeError
+floor_divide(array(L.gen()), 2.0r) -> ['0+0.5j Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + L.gen(), 2.0r) -> ['0.5+0.5j Complex Double Field', '1+0.5j Complex Double Field', '1.5+0.5j Complex Double Field']
+remainder([1, 2, 3] + L.gen(), 2.0r) -> TypeError
+L.gen() // -0.75r -> 0-1.33333333333j Complex Double Field
+-0.75r // L.gen() -> 0+0.75j Complex Double Field
+L.gen() % -0.75r -> TypeError
+-0.75r % L.gen() -> TypeError
+floor_divide(array(L.gen()), -0.75r) -> ['0-1.33333333333j Complex Double Field', '-2 float']
+floor_divide([1, 2, 3] + L.gen(), -0.75r) -> ['-1.33333333333-1.33333333333j Complex Double Field', '-2.66666666667-1.33333333333j Complex Double Field', '-4-1.33333333333j Complex Double Field']
+remainder([1, 2, 3] + L.gen(), -0.75r) -> TypeError
+L.gen() // np.float64(2) -> 0+0.5j Complex Double Field
+np.float64(2) // L.gen() -> 0-2j Complex Double Field
+L.gen() % np.float64(2) -> TypeError
+np.float64(2) % L.gen() -> TypeError
+floor_divide(array(L.gen()), np.float64(2)) -> ['0+0.5j Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + L.gen(), np.float64(2)) -> ['0.5+0.5j Complex Double Field', '1+0.5j Complex Double Field', '1.5+0.5j Complex Double Field']
+remainder([1, 2, 3] + L.gen(), np.float64(2)) -> TypeError
+L.gen() // 2.0 -> 0+0.5j Complex Field with 53 bits of precision
+2.0 // L.gen() -> 0-2j Complex Field with 53 bits of precision
+L.gen() % 2.0 -> TypeError
+2.0 % L.gen() -> TypeError
+floor_divide(array(L.gen()), 2.0) -> ['0+0.5j Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + L.gen(), 2.0) -> ['0.5+0.5j Complex Double Field', '1+0.5j Complex Double Field', '1.5+0.5j Complex Double Field']
+remainder([1, 2, 3] + L.gen(), 2.0) -> TypeError
+L.gen() // RDF(2) -> 0+0.5j Complex Double Field
+RDF(2) // L.gen() -> 0-2j Complex Double Field
+L.gen() % RDF(2) -> TypeError
+RDF(2) % L.gen() -> TypeError
+floor_divide(array(L.gen()), RDF(2)) -> ['0+0.5j Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + L.gen(), RDF(2)) -> ['0.5+0.5j Complex Double Field', '1+0.5j Complex Double Field', '1.5+0.5j Complex Double Field']
+remainder([1, 2, 3] + L.gen(), RDF(2)) -> TypeError
+CDF(3) // 2.0r -> 1.5 Complex Double Field
+2.0r // CDF(3) -> 0.666666666667 Complex Double Field
+CDF(3) % 2.0r -> TypeError
+2.0r % CDF(3) -> TypeError
+floor_divide(array(CDF(3)), 2.0r) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + CDF(3), 2.0r) -> TypeError
+remainder([1, 2, 3] + CDF(3), 2.0r) -> TypeError
+CDF(3) // -0.75r -> -4 Complex Double Field
+-0.75r // CDF(3) -> -0.25 Complex Double Field
+CDF(3) % -0.75r -> TypeError
+-0.75r % CDF(3) -> TypeError
+floor_divide(array(CDF(3)), -0.75r) -> ['-4 Complex Double Field', '-2 float']
+floor_divide([1, 2, 3] + CDF(3), -0.75r) -> TypeError
+remainder([1, 2, 3] + CDF(3), -0.75r) -> TypeError
+CDF(3) // np.float64(2) -> 1.5 Complex Double Field
+CDF(3) % np.float64(2) -> TypeError
+np.float64(2) % CDF(3) -> TypeError
+floor_divide(array(CDF(3)), np.float64(2)) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + CDF(3), np.float64(2)) -> TypeError
+remainder([1, 2, 3] + CDF(3), np.float64(2)) -> TypeError
+CDF(3) // 2.0 -> 1.5 Complex Double Field
+2.0 // CDF(3) -> 0.666666666667 Complex Double Field
+CDF(3) % 2.0 -> TypeError
+2.0 % CDF(3) -> TypeError
+floor_divide(array(CDF(3)), 2.0) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + CDF(3), 2.0) -> TypeError
+remainder([1, 2, 3] + CDF(3), 2.0) -> TypeError
+CDF(3) // RDF(2) -> 1.5 Complex Double Field
+RDF(2) // CDF(3) -> 0.666666666667 Complex Double Field
+CDF(3) % RDF(2) -> TypeError
+RDF(2) % CDF(3) -> TypeError
+floor_divide(array(CDF(3)), RDF(2)) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + CDF(3), RDF(2)) -> TypeError
+remainder([1, 2, 3] + CDF(3), RDF(2)) -> TypeError
+RDF(7/2) // 2.0r -> 1.75 Real Double Field
+2.0r // RDF(7/2) -> 0.571428571429 Real Double Field
+RDF(7/2) % 2.0r -> TypeError
+2.0r % RDF(7/2) -> TypeError
+floor_divide(array(RDF(7/2)), 2.0r) -> ['1.75 Real Double Field', '0 float']
+floor_divide([1, 2, 3] + RDF(7/2), 2.0r) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + RDF(7/2), 2.0r) -> ['0.5 float', '1.5 float', '0.5 float']
+RDF(7/2) // -0.75r -> -4.66666666667 Real Double Field
+-0.75r // RDF(7/2) -> -0.214285714286 Real Double Field
+RDF(7/2) % -0.75r -> TypeError
+-0.75r % RDF(7/2) -> TypeError
+floor_divide(array(RDF(7/2)), -0.75r) -> ['-4.66666666667 Real Double Field', '-2 float']
+floor_divide([1, 2, 3] + RDF(7/2), -0.75r) -> ['-6 float', '-8 float', '-9 float']
+remainder([1, 2, 3] + RDF(7/2), -0.75r) -> ['0 float', '-0.5 float', '-0.25 float']
+RDF(7/2) // np.float64(2) -> 1.75 Real Double Field
+np.float64(2) // RDF(7/2) -> 0 float
+RDF(7/2) % np.float64(2) -> 1.5 float
+np.float64(2) % RDF(7/2) -> 2 float
+floor_divide(array(RDF(7/2)), np.float64(2)) -> ['1.75 Real Double Field', '0 float']
+floor_divide([1, 2, 3] + RDF(7/2), np.float64(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + RDF(7/2), np.float64(2)) -> ['0.5 float', '1.5 float', '0.5 float']
+RDF(7/2) // 2.0 -> 1.75 Real Double Field
+2.0 // RDF(7/2) -> TypeError
+RDF(7/2) % 2.0 -> TypeError
+2.0 % RDF(7/2) -> -1.5 Real Field with 53 bits of precision
+floor_divide(array(RDF(7/2)), 2.0) -> ['1.75 Real Double Field', '0 float']
+floor_divide([1, 2, 3] + RDF(7/2), 2.0) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + RDF(7/2), 2.0) -> ['0.5 float', '1.5 float', '0.5 float']
+RDF(7/2) // RDF(2) -> 1.75 Real Double Field
+RDF(2) // RDF(7/2) -> 0.571428571429 Real Double Field
+RDF(7/2) % RDF(2) -> TypeError
+RDF(2) % RDF(7/2) -> TypeError
+floor_divide(array(RDF(7/2)), RDF(2)) -> ['1.75 Real Double Field', '0 float']
+floor_divide([1, 2, 3] + RDF(7/2), RDF(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + RDF(7/2), RDF(2)) -> ['0.5 float', '1.5 float', '0.5 float']
+RR(7/2) // 2.0r -> TypeError
+2.0r // RR(7/2) -> TypeError
+RR(7/2) % 2.0r -> -0.5 Real Field with 53 bits of precision
+2.0r % RR(7/2) -> -1.5 Real Field with 53 bits of precision
+floor_divide(array(RR(7/2)), 2.0r) -> TypeError
+floor_divide([1, 2, 3] + RR(7/2), 2.0r) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + RR(7/2), 2.0r) -> ['0.5 float', '1.5 float', '0.5 float']
+RR(7/2) // -0.75r -> TypeError
+-0.75r // RR(7/2) -> TypeError
+RR(7/2) % -0.75r -> -0.25 Real Field with 53 bits of precision
+-0.75r % RR(7/2) -> -0.75 Real Field with 53 bits of precision
+floor_divide(array(RR(7/2)), -0.75r) -> TypeError
+floor_divide([1, 2, 3] + RR(7/2), -0.75r) -> ['-6 float', '-8 float', '-9 float']
+remainder([1, 2, 3] + RR(7/2), -0.75r) -> ['0 float', '-0.5 float', '-0.25 float']
+RR(7/2) // np.float64(2) -> 1 float
+np.float64(2) // RR(7/2) -> 0 float
+RR(7/2) % np.float64(2) -> 1.5 float
+np.float64(2) % RR(7/2) -> 2 float
+floor_divide(array(RR(7/2)), np.float64(2)) -> TypeError
+floor_divide([1, 2, 3] + RR(7/2), np.float64(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + RR(7/2), np.float64(2)) -> ['0.5 float', '1.5 float', '0.5 float']
+RR(7/2) // 2.0 -> TypeError
+2.0 // RR(7/2) -> TypeError
+RR(7/2) % 2.0 -> -0.5 Real Field with 53 bits of precision
+2.0 % RR(7/2) -> -1.5 Real Field with 53 bits of precision
+floor_divide(array(RR(7/2)), 2.0) -> TypeError
+floor_divide([1, 2, 3] + RR(7/2), 2.0) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + RR(7/2), 2.0) -> ['0.5 float', '1.5 float', '0.5 float']
+RR(7/2) // RDF(2) -> TypeError
+RDF(2) // RR(7/2) -> 0.571428571429 Real Double Field
+RR(7/2) % RDF(2) -> -0.5 Real Field with 53 bits of precision
+RDF(2) % RR(7/2) -> TypeError
+floor_divide(array(RR(7/2)), RDF(2)) -> TypeError
+floor_divide([1, 2, 3] + RR(7/2), RDF(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + RR(7/2), RDF(2)) -> ['0.5 float', '1.5 float', '0.5 float']
+R(7/2) // 2.0r -> 1 float
+2.0r // R(7/2) -> 0 float
+R(7/2) % 2.0r -> 1.5 float
+2.0r % R(7/2) -> 2 float
+floor_divide(array(R(7/2)), 2.0r) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + R(7/2), 2.0r) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + R(7/2), 2.0r) -> ['0.5 float', '1.5 float', '0.5 float']
+R(7/2) // -0.75r -> -5 float
+-0.75r // R(7/2) -> -1 float
+R(7/2) % -0.75r -> -0.25 float
+-0.75r % R(7/2) -> 2.75 float
+floor_divide(array(R(7/2)), -0.75r) -> ['-5 float', '-2 float']
+floor_divide([1, 2, 3] + R(7/2), -0.75r) -> ['-6 float', '-8 float', '-9 float']
+remainder([1, 2, 3] + R(7/2), -0.75r) -> ['0 float', '-0.5 float', '-0.25 float']
+R(7/2) // np.float64(2) -> 1 float
+np.float64(2) // R(7/2) -> 0 float
+R(7/2) % np.float64(2) -> 1.5 float
+np.float64(2) % R(7/2) -> 2 float
+floor_divide(array(R(7/2)), np.float64(2)) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + R(7/2), np.float64(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + R(7/2), np.float64(2)) -> ['0.5 float', '1.5 float', '0.5 float']
+R(7/2) // 2.0 -> TypeError
+2.0 // R(7/2) -> TypeError
+R(7/2) % 2.0 -> -0.5 Real Field with 53 bits of precision
+2.0 % R(7/2) -> -1.5 Real Field with 53 bits of precision
+floor_divide(array(R(7/2)), 2.0) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + R(7/2), 2.0) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + R(7/2), 2.0) -> ['0.5 float', '1.5 float', '0.5 float']
+R(7/2) // RDF(2) -> 1.75 Real Double Field
+RDF(2) // R(7/2) -> 0.571428571429 Real Double Field
+R(7/2) % RDF(2) -> TypeError
+RDF(2) % R(7/2) -> TypeError
+floor_divide(array(R(7/2)), RDF(2)) -> ['1 float', '0 float']
+floor_divide([1, 2, 3] + R(7/2), RDF(2)) -> ['2 float', '2 float', '3 float']
+remainder([1, 2, 3] + R(7/2), RDF(2)) -> ['0.5 float', '1.5 float', '0.5 float']
+CyclotomicField(3)(3) // 2.0r -> 1.5 Complex Double Field
+2.0r // CyclotomicField(3)(3) -> 0.666666666667 Complex Double Field
+CyclotomicField(3)(3) % 2.0r -> TypeError
+2.0r % CyclotomicField(3)(3) -> TypeError
+floor_divide(array(CyclotomicField(3)(3)), 2.0r) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + CyclotomicField(3)(3), 2.0r) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + CyclotomicField(3)(3), 2.0r) -> TypeError
+CyclotomicField(3)(3) // -0.75r -> -4 Complex Double Field
+-0.75r // CyclotomicField(3)(3) -> -0.25 Complex Double Field
+CyclotomicField(3)(3) % -0.75r -> TypeError
+-0.75r % CyclotomicField(3)(3) -> TypeError
+floor_divide(array(CyclotomicField(3)(3)), -0.75r) -> ['-4 Complex Double Field', '-2 float']
+floor_divide([1, 2, 3] + CyclotomicField(3)(3), -0.75r) -> ['-5.33333333333 Complex Double Field', '-6.66666666667 Complex Double Field', '-8 Complex Double Field']
+remainder([1, 2, 3] + CyclotomicField(3)(3), -0.75r) -> TypeError
+CyclotomicField(3)(3) // np.float64(2) -> 1.5 Complex Double Field
+np.float64(2) // CyclotomicField(3)(3) -> 0.666666666667 Complex Double Field
+CyclotomicField(3)(3) % np.float64(2) -> TypeError
+np.float64(2) % CyclotomicField(3)(3) -> TypeError
+floor_divide(array(CyclotomicField(3)(3)), np.float64(2)) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + CyclotomicField(3)(3), np.float64(2)) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + CyclotomicField(3)(3), np.float64(2)) -> TypeError
+CyclotomicField(3)(3) // 2.0 -> 1.5 Complex Field with 53 bits of precision
+2.0 // CyclotomicField(3)(3) -> 0.666666666667 Complex Field with 53 bits of precision
+CyclotomicField(3)(3) % 2.0 -> TypeError
+2.0 % CyclotomicField(3)(3) -> TypeError
+floor_divide(array(CyclotomicField(3)(3)), 2.0) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + CyclotomicField(3)(3), 2.0) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + CyclotomicField(3)(3), 2.0) -> TypeError
+CyclotomicField(3)(3) // RDF(2) -> 1.5 Complex Double Field
+RDF(2) // CyclotomicField(3)(3) -> 0.666666666667 Complex Double Field
+CyclotomicField(3)(3) % RDF(2) -> TypeError
+RDF(2) % CyclotomicField(3)(3) -> TypeError
+floor_divide(array(CyclotomicField(3)(3)), RDF(2)) -> ['1.5 Complex Double Field', '0 float']
+floor_divide([1, 2, 3] + CyclotomicField(3)(3), RDF(2)) -> ['2 Complex Double Field', '2.5 Complex Double Field', '3 Complex Double Field']
+remainder([1, 2, 3] + CyclotomicField(3)(3), RDF(2)) -> TypeError
+# a high-precision real beside Python's and NumPy's complex numbers: a complex number, on both sides
+RealField(100)(2) + complex(1, 2) and back -> ['3+2j float', '3+2j float']
+add of RealField(100)(2), complex(1, 2) and back -> ['3+2j float', '3+2j float']
+RealField(100)(2) - complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+subtract of RealField(100)(2), complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+RealField(100)(2) * complex(1, 2) and back -> ['2+4j float', '2+4j float']
+multiply of RealField(100)(2), complex(1, 2) and back -> ['2+4j float', '2+4j float']
+RealField(100)(2) / complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of RealField(100)(2), complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+RealField(100)(2) + np.complex128 and back -> ['3+2j float', '3+2j float']
+add of RealField(100)(2), np.complex128 and back -> ['3+2j float', '3+2j float']
+RealField(100)(2) - np.complex128 and back -> ['1-2j float', '-1+2j float']
+subtract of RealField(100)(2), np.complex128 and back -> ['1-2j float', '-1+2j float']
+RealField(100)(2) * np.complex128 and back -> ['2+4j float', '2+4j float']
+multiply of RealField(100)(2), np.complex128 and back -> ['2+4j float', '2+4j float']
+RealField(100)(2) / np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of RealField(100)(2), np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RealField(100)(2), np.complex64 and back -> ['3+2j float', '3+2j float']
+subtract of RealField(100)(2), np.complex64 and back -> ['1-2j float', '-1+2j float']
+multiply of RealField(100)(2), np.complex64 and back -> ['2+4j float', '2+4j float']
+add of RealField(100)(2), 0-d and back -> ['3+2j float', '3+2j float']
+subtract of RealField(100)(2), 0-d and back -> ['1-2j float', '-1+2j float']
+multiply of RealField(100)(2), 0-d and back -> ['2+4j float', '2+4j float']
+divide of RealField(100)(2), 0-d and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RealField(100)(2), fft and back -> ["object ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']", "object ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']"]
+subtract of RealField(100)(2), fft and back -> ["object ['-5 float', '4-1.73205080757j float', '4+1.73205080757j float']", "object ['5 float', '-4+1.73205080757j float', '-4-1.73205080757j float']"]
+multiply of RealField(100)(2), fft and back -> ["object ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']", "object ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']"]
+divide of RealField(100)(2), fft and back -> ["object ['0.285714285714 float', '-0.571428571429-0.494871659305j float', '-0.571428571429+0.494871659305j float']", "object ['3.5 float', '-1+0.866025403784j float', '-1-0.866025403784j float']"]
+add of RealField(100)(2), [complex] and back -> ["object ['3+2j float', '3 float']", "object ['3+2j float', '3 float']"]
+subtract of RealField(100)(2), [complex] and back -> ["object ['1-2j float', '1 float']", "object ['-1+2j float', '-1 float']"]
+multiply of RealField(100)(2), [complex] and back -> ["object ['2+4j float', '2 float']", "object ['2+4j float', '2 float']"]
+divide of RealField(100)(2), [complex] and back -> ["object ['0.4-0.8j float', '2 float']", "object ['0.5+1j float', '0.5 float']"]
+RealField(100)(2) + 1.5r and back -> ['3.5 float', '3.5 float']
+add of RealField(100)(2), 1.5r and back -> ['3.5 float', '3.5 float']
+RealField(100)(2) - 1.5r and back -> ['0.5 float', '-0.5 float']
+subtract of RealField(100)(2), 1.5r and back -> ['0.5 float', '-0.5 float']
+RealField(100)(2) * 1.5r and back -> ['3 float', '3 float']
+multiply of RealField(100)(2), 1.5r and back -> ['3 float', '3 float']
+RealField(100)(2) / 1.5r and back -> ['1.33333333333 float', '0.75 float']
+divide of RealField(100)(2), 1.5r and back -> ['1.33333333333 float', '0.75 float']
+add of RealField(100)(2), np.float32 and back -> ['3.5 float', '3.5 float']
+subtract of RealField(100)(2), np.float32 and back -> ['0.5 float', '-0.5 float']
+multiply of RealField(100)(2), np.float32 and back -> ['3 float', '3 float']
+RealField(100)(2) + np.int64 and back -> ['5 Real Field with 100 bits of precision', '5 Real Field with 100 bits of precision']
+add of RealField(100)(2), np.int64 and back -> ['5 Real Field with 100 bits of precision', '5 Real Field with 100 bits of precision']
+RealField(100)(2) - np.int64 and back -> ['-1 Real Field with 100 bits of precision', '1 Real Field with 100 bits of precision']
+subtract of RealField(100)(2), np.int64 and back -> ['-1 Real Field with 100 bits of precision', '1 Real Field with 100 bits of precision']
+RealField(100)(2) * np.int64 and back -> ['6 Real Field with 100 bits of precision', '6 Real Field with 100 bits of precision']
+multiply of RealField(100)(2), np.int64 and back -> ['6 Real Field with 100 bits of precision', '6 Real Field with 100 bits of precision']
+RealField(100)(2) / np.int64 and back -> ['0.666666666667 Real Field with 100 bits of precision', '1.5 Real Field with 100 bits of precision']
+divide of RealField(100)(2), np.int64 and back -> ['0.666666666667 Real Field with 100 bits of precision', '1.5 Real Field with 100 bits of precision']
+add of RealField(100)(2), 0-d real and back -> ['3.5 float', '3.5 float']
+subtract of RealField(100)(2), 0-d real and back -> ['0.5 float', '-0.5 float']
+multiply of RealField(100)(2), 0-d real and back -> ['3 float', '3 float']
+divide of RealField(100)(2), 0-d real and back -> ['1.33333333333 float', '0.75 float']
+RealField(53, rnd='RNDU')(2) + complex(1, 2) and back -> ['3+2j float', '3+2j float']
+add of RealField(53, rnd='RNDU')(2), complex(1, 2) and back -> ['3+2j float', '3+2j float']
+RealField(53, rnd='RNDU')(2) - complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+subtract of RealField(53, rnd='RNDU')(2), complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+RealField(53, rnd='RNDU')(2) * complex(1, 2) and back -> ['2+4j float', '2+4j float']
+multiply of RealField(53, rnd='RNDU')(2), complex(1, 2) and back -> ['2+4j float', '2+4j float']
+RealField(53, rnd='RNDU')(2) / complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of RealField(53, rnd='RNDU')(2), complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+RealField(53, rnd='RNDU')(2) + np.complex128 and back -> ['3+2j float', '3+2j float']
+add of RealField(53, rnd='RNDU')(2), np.complex128 and back -> ['3+2j float', '3+2j float']
+RealField(53, rnd='RNDU')(2) - np.complex128 and back -> ['1-2j float', '-1+2j float']
+subtract of RealField(53, rnd='RNDU')(2), np.complex128 and back -> ['1-2j float', '-1+2j float']
+RealField(53, rnd='RNDU')(2) * np.complex128 and back -> ['2+4j float', '2+4j float']
+multiply of RealField(53, rnd='RNDU')(2), np.complex128 and back -> ['2+4j float', '2+4j float']
+RealField(53, rnd='RNDU')(2) / np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of RealField(53, rnd='RNDU')(2), np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RealField(53, rnd='RNDU')(2), np.complex64 and back -> ['3+2j float', '3+2j float']
+subtract of RealField(53, rnd='RNDU')(2), np.complex64 and back -> ['1-2j float', '-1+2j float']
+multiply of RealField(53, rnd='RNDU')(2), np.complex64 and back -> ['2+4j float', '2+4j float']
+add of RealField(53, rnd='RNDU')(2), 0-d and back -> ['3+2j float', '3+2j float']
+subtract of RealField(53, rnd='RNDU')(2), 0-d and back -> ['1-2j float', '-1+2j float']
+multiply of RealField(53, rnd='RNDU')(2), 0-d and back -> ['2+4j float', '2+4j float']
+divide of RealField(53, rnd='RNDU')(2), 0-d and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RealField(53, rnd='RNDU')(2), fft and back -> ["complex128 ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']", "complex128 ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']"]
+subtract of RealField(53, rnd='RNDU')(2), fft and back -> ["complex128 ['-5 float', '4-1.73205080757j float', '4+1.73205080757j float']", "complex128 ['5 float', '-4+1.73205080757j float', '-4-1.73205080757j float']"]
+multiply of RealField(53, rnd='RNDU')(2), fft and back -> ["complex128 ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']", "complex128 ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']"]
+divide of RealField(53, rnd='RNDU')(2), fft and back -> ["complex128 ['0.285714285714 float', '-0.571428571429-0.494871659305j float', '-0.571428571429+0.494871659305j float']", "complex128 ['3.5 float', '-1+0.866025403784j float', '-1-0.866025403784j float']"]
+add of RealField(53, rnd='RNDU')(2), [complex] and back -> ["complex128 ['3+2j float', '3 float']", "complex128 ['3+2j float', '3 float']"]
+subtract of RealField(53, rnd='RNDU')(2), [complex] and back -> ["complex128 ['1-2j float', '1 float']", "complex128 ['-1+2j float', '-1 float']"]
+multiply of RealField(53, rnd='RNDU')(2), [complex] and back -> ["complex128 ['2+4j float', '2 float']", "complex128 ['2+4j float', '2 float']"]
+divide of RealField(53, rnd='RNDU')(2), [complex] and back -> ["complex128 ['0.4-0.8j float', '2 float']", "complex128 ['0.5+1j float', '0.5 float']"]
+RealField(53, rnd='RNDU')(2) + 1.5r and back -> ['3.5 Real Field with 53 bits of precision and rounding RNDU', '3.5 Real Field with 53 bits of precision and rounding RNDU']
+add of RealField(53, rnd='RNDU')(2), 1.5r and back -> ['3.5 float', '3.5 float']
+RealField(53, rnd='RNDU')(2) - 1.5r and back -> ['0.5 Real Field with 53 bits of precision and rounding RNDU', '-0.5 Real Field with 53 bits of precision and rounding RNDU']
+subtract of RealField(53, rnd='RNDU')(2), 1.5r and back -> ['0.5 float', '-0.5 float']
+RealField(53, rnd='RNDU')(2) * 1.5r and back -> ['3 Real Field with 53 bits of precision and rounding RNDU', '3 Real Field with 53 bits of precision and rounding RNDU']
+multiply of RealField(53, rnd='RNDU')(2), 1.5r and back -> ['3 float', '3 float']
+RealField(53, rnd='RNDU')(2) / 1.5r and back -> ['1.33333333333 Real Field with 53 bits of precision and rounding RNDU', '0.75 Real Field with 53 bits of precision and rounding RNDU']
+divide of RealField(53, rnd='RNDU')(2), 1.5r and back -> ['1.33333333333 float', '0.75 float']
+add of RealField(53, rnd='RNDU')(2), np.float32 and back -> ['3.5 float', '3.5 float']
+subtract of RealField(53, rnd='RNDU')(2), np.float32 and back -> ['0.5 float', '-0.5 float']
+multiply of RealField(53, rnd='RNDU')(2), np.float32 and back -> ['3 float', '3 float']
+RealField(53, rnd='RNDU')(2) + np.int64 and back -> ['5 Real Field with 53 bits of precision and rounding RNDU', '5 float']
+add of RealField(53, rnd='RNDU')(2), np.int64 and back -> ['5 float', '5 float']
+RealField(53, rnd='RNDU')(2) - np.int64 and back -> ['-1 Real Field with 53 bits of precision and rounding RNDU', '1 float']
+subtract of RealField(53, rnd='RNDU')(2), np.int64 and back -> ['-1 float', '1 float']
+RealField(53, rnd='RNDU')(2) * np.int64 and back -> ['6 Real Field with 53 bits of precision and rounding RNDU', '6 float']
+multiply of RealField(53, rnd='RNDU')(2), np.int64 and back -> ['6 float', '6 float']
+RealField(53, rnd='RNDU')(2) / np.int64 and back -> ['0.666666666667 Real Field with 53 bits of precision and rounding RNDU', '1.5 float']
+divide of RealField(53, rnd='RNDU')(2), np.int64 and back -> ['0.666666666667 float', '1.5 float']
+add of RealField(53, rnd='RNDU')(2), 0-d real and back -> ['3.5 float', '3.5 float']
+subtract of RealField(53, rnd='RNDU')(2), 0-d real and back -> ['0.5 float', '-0.5 float']
+multiply of RealField(53, rnd='RNDU')(2), 0-d real and back -> ['3 float', '3 float']
+divide of RealField(53, rnd='RNDU')(2), 0-d real and back -> ['1.33333333333 float', '0.75 float']
+RealField(20)(2) + complex(1, 2) and back -> ['3+2j Complex Field with 20 bits of precision', '3+2j Complex Field with 20 bits of precision']
+add of RealField(20)(2), complex(1, 2) and back -> ['3+2j float', '3+2j float']
+RealField(20)(2) - complex(1, 2) and back -> ['1-2j Complex Field with 20 bits of precision', '-1+2j Complex Field with 20 bits of precision']
+subtract of RealField(20)(2), complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+RealField(20)(2) * complex(1, 2) and back -> ['2+4j Complex Field with 20 bits of precision', '2+4j Complex Field with 20 bits of precision']
+multiply of RealField(20)(2), complex(1, 2) and back -> ['2+4j float', '2+4j float']
+RealField(20)(2) / complex(1, 2) and back -> ['0.400000095367-0.800000190735j Complex Field with 20 bits of precision', '0.5+1j Complex Field with 20 bits of precision']
+divide of RealField(20)(2), complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+RealField(20)(2) + np.complex128 and back -> ['3+2j Complex Field with 20 bits of precision', '3+2j float']
+add of RealField(20)(2), np.complex128 and back -> ['3+2j float', '3+2j float']
+RealField(20)(2) - np.complex128 and back -> ['1-2j Complex Field with 20 bits of precision', '-1+2j float']
+subtract of RealField(20)(2), np.complex128 and back -> ['1-2j float', '-1+2j float']
+RealField(20)(2) * np.complex128 and back -> ['2+4j Complex Field with 20 bits of precision', '2+4j float']
+multiply of RealField(20)(2), np.complex128 and back -> ['2+4j float', '2+4j float']
+RealField(20)(2) / np.complex128 and back -> ['0.400000095367-0.800000190735j Complex Field with 20 bits of precision', '0.5+1j float']
+divide of RealField(20)(2), np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RealField(20)(2), np.complex64 and back -> ['3+2j float', '3+2j float']
+subtract of RealField(20)(2), np.complex64 and back -> ['1-2j float', '-1+2j float']
+multiply of RealField(20)(2), np.complex64 and back -> ['2+4j float', '2+4j float']
+add of RealField(20)(2), 0-d and back -> ['3+2j float', '3+2j float']
+subtract of RealField(20)(2), 0-d and back -> ['1-2j float', '-1+2j float']
+multiply of RealField(20)(2), 0-d and back -> ['2+4j float', '2+4j float']
+divide of RealField(20)(2), 0-d and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RealField(20)(2), fft and back -> ["complex128 ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']", "complex128 ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']"]
+subtract of RealField(20)(2), fft and back -> ["complex128 ['-5 float', '4-1.73205080757j float', '4+1.73205080757j float']", "complex128 ['5 float', '-4+1.73205080757j float', '-4-1.73205080757j float']"]
+multiply of RealField(20)(2), fft and back -> ["complex128 ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']", "complex128 ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']"]
+divide of RealField(20)(2), fft and back -> ["complex128 ['0.285714285714 float', '-0.571428571429-0.494871659305j float', '-0.571428571429+0.494871659305j float']", "complex128 ['3.5 float', '-1+0.866025403784j float', '-1-0.866025403784j float']"]
+add of RealField(20)(2), [complex] and back -> ["complex128 ['3+2j float', '3 float']", "complex128 ['3+2j float', '3 float']"]
+subtract of RealField(20)(2), [complex] and back -> ["complex128 ['1-2j float', '1 float']", "complex128 ['-1+2j float', '-1 float']"]
+multiply of RealField(20)(2), [complex] and back -> ["complex128 ['2+4j float', '2 float']", "complex128 ['2+4j float', '2 float']"]
+divide of RealField(20)(2), [complex] and back -> ["complex128 ['0.4-0.8j float', '2 float']", "complex128 ['0.5+1j float', '0.5 float']"]
+RealField(20)(2) + 1.5r and back -> ['3.5 Real Field with 20 bits of precision', '3.5 Real Field with 20 bits of precision']
+add of RealField(20)(2), 1.5r and back -> ['3.5 float', '3.5 float']
+RealField(20)(2) - 1.5r and back -> ['0.5 Real Field with 20 bits of precision', '-0.5 Real Field with 20 bits of precision']
+subtract of RealField(20)(2), 1.5r and back -> ['0.5 float', '-0.5 float']
+RealField(20)(2) * 1.5r and back -> ['3 Real Field with 20 bits of precision', '3 Real Field with 20 bits of precision']
+multiply of RealField(20)(2), 1.5r and back -> ['3 float', '3 float']
+RealField(20)(2) / 1.5r and back -> ['1.33333396912 Real Field with 20 bits of precision', '0.75 Real Field with 20 bits of precision']
+divide of RealField(20)(2), 1.5r and back -> ['1.33333333333 float', '0.75 float']
+add of RealField(20)(2), np.float32 and back -> ['3.5 float', '3.5 float']
+subtract of RealField(20)(2), np.float32 and back -> ['0.5 float', '-0.5 float']
+multiply of RealField(20)(2), np.float32 and back -> ['3 float', '3 float']
+RealField(20)(2) + np.int64 and back -> ['5 Real Field with 20 bits of precision', '5 float']
+add of RealField(20)(2), np.int64 and back -> ['5 float', '5 float']
+RealField(20)(2) - np.int64 and back -> ['-1 Real Field with 20 bits of precision', '1 float']
+subtract of RealField(20)(2), np.int64 and back -> ['-1 float', '1 float']
+RealField(20)(2) * np.int64 and back -> ['6 Real Field with 20 bits of precision', '6 float']
+multiply of RealField(20)(2), np.int64 and back -> ['6 float', '6 float']
+RealField(20)(2) / np.int64 and back -> ['0.666666984558 Real Field with 20 bits of precision', '1.5 float']
+divide of RealField(20)(2), np.int64 and back -> ['0.666666666667 float', '1.5 float']
+add of RealField(20)(2), 0-d real and back -> ['3.5 float', '3.5 float']
+subtract of RealField(20)(2), 0-d real and back -> ['0.5 float', '-0.5 float']
+multiply of RealField(20)(2), 0-d real and back -> ['3 float', '3 float']
+divide of RealField(20)(2), 0-d real and back -> ['1.33333333333 float', '0.75 float']
+RR(2) + complex(1, 2) and back -> ['3+2j float', '3+2j float']
+add of RR(2), complex(1, 2) and back -> ['3+2j float', '3+2j float']
+RR(2) - complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+subtract of RR(2), complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+RR(2) * complex(1, 2) and back -> ['2+4j float', '2+4j float']
+multiply of RR(2), complex(1, 2) and back -> ['2+4j float', '2+4j float']
+RR(2) / complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of RR(2), complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RR(2), np.complex128 and back -> ['3+2j float', '3+2j float']
+subtract of RR(2), np.complex128 and back -> ['1-2j float', '-1+2j float']
+multiply of RR(2), np.complex128 and back -> ['2+4j float', '2+4j float']
+divide of RR(2), np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RR(2), np.complex64 and back -> ['3+2j float', '3+2j float']
+subtract of RR(2), np.complex64 and back -> ['1-2j float', '-1+2j float']
+multiply of RR(2), np.complex64 and back -> ['2+4j float', '2+4j float']
+add of RR(2), 0-d and back -> ['3+2j float', '3+2j float']
+subtract of RR(2), 0-d and back -> ['1-2j float', '-1+2j float']
+multiply of RR(2), 0-d and back -> ['2+4j float', '2+4j float']
+divide of RR(2), 0-d and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RR(2), fft and back -> ["complex128 ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']", "complex128 ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']"]
+subtract of RR(2), fft and back -> ["complex128 ['-5 float', '4-1.73205080757j float', '4+1.73205080757j float']", "complex128 ['5 float', '-4+1.73205080757j float', '-4-1.73205080757j float']"]
+multiply of RR(2), fft and back -> ["complex128 ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']", "complex128 ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']"]
+divide of RR(2), fft and back -> ["complex128 ['0.285714285714 float', '-0.571428571429-0.494871659305j float', '-0.571428571429+0.494871659305j float']", "complex128 ['3.5 float', '-1+0.866025403784j float', '-1-0.866025403784j float']"]
+add of RR(2), [complex] and back -> ["complex128 ['3+2j float', '3 float']", "complex128 ['3+2j float', '3 float']"]
+subtract of RR(2), [complex] and back -> ["complex128 ['1-2j float', '1 float']", "complex128 ['-1+2j float', '-1 float']"]
+multiply of RR(2), [complex] and back -> ["complex128 ['2+4j float', '2 float']", "complex128 ['2+4j float', '2 float']"]
+divide of RR(2), [complex] and back -> ["complex128 ['0.4-0.8j float', '2 float']", "complex128 ['0.5+1j float', '0.5 float']"]
+RR(2) + 1.5r and back -> ['3.5 Real Field with 53 bits of precision', '3.5 Real Field with 53 bits of precision']
+add of RR(2), 1.5r and back -> ['3.5 float', '3.5 float']
+RR(2) - 1.5r and back -> ['0.5 Real Field with 53 bits of precision', '-0.5 Real Field with 53 bits of precision']
+subtract of RR(2), 1.5r and back -> ['0.5 float', '-0.5 float']
+RR(2) * 1.5r and back -> ['3 Real Field with 53 bits of precision', '3 Real Field with 53 bits of precision']
+multiply of RR(2), 1.5r and back -> ['3 float', '3 float']
+RR(2) / 1.5r and back -> ['1.33333333333 Real Field with 53 bits of precision', '0.75 Real Field with 53 bits of precision']
+divide of RR(2), 1.5r and back -> ['1.33333333333 float', '0.75 float']
+add of RR(2), np.float32 and back -> ['3.5 float', '3.5 float']
+subtract of RR(2), np.float32 and back -> ['0.5 float', '-0.5 float']
+multiply of RR(2), np.float32 and back -> ['3 float', '3 float']
+RR(2) + np.int64 and back -> ['5 Real Field with 53 bits of precision', '5 float']
+add of RR(2), np.int64 and back -> ['5 float', '5 float']
+RR(2) - np.int64 and back -> ['-1 Real Field with 53 bits of precision', '1 float']
+subtract of RR(2), np.int64 and back -> ['-1 float', '1 float']
+RR(2) * np.int64 and back -> ['6 Real Field with 53 bits of precision', '6 float']
+multiply of RR(2), np.int64 and back -> ['6 float', '6 float']
+RR(2) / np.int64 and back -> ['0.666666666667 Real Field with 53 bits of precision', '1.5 float']
+divide of RR(2), np.int64 and back -> ['0.666666666667 float', '1.5 float']
+add of RR(2), 0-d real and back -> ['3.5 float', '3.5 float']
+subtract of RR(2), 0-d real and back -> ['0.5 float', '-0.5 float']
+multiply of RR(2), 0-d real and back -> ['3 float', '3 float']
+divide of RR(2), 0-d real and back -> ['1.33333333333 float', '0.75 float']
+RDF(2) + complex(1, 2) and back -> ['3+2j float', '3+2j float']
+add of RDF(2), complex(1, 2) and back -> ['3+2j float', '3+2j float']
+RDF(2) - complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+subtract of RDF(2), complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+RDF(2) * complex(1, 2) and back -> ['2+4j float', '2+4j float']
+multiply of RDF(2), complex(1, 2) and back -> ['2+4j float', '2+4j float']
+RDF(2) / complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of RDF(2), complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RDF(2), np.complex128 and back -> ['3+2j float', '3+2j float']
+subtract of RDF(2), np.complex128 and back -> ['1-2j float', '-1+2j float']
+multiply of RDF(2), np.complex128 and back -> ['2+4j float', '2+4j float']
+divide of RDF(2), np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RDF(2), np.complex64 and back -> ['3+2j float', '3+2j float']
+subtract of RDF(2), np.complex64 and back -> ['1-2j float', '-1+2j float']
+multiply of RDF(2), np.complex64 and back -> ['2+4j float', '2+4j float']
+add of RDF(2), 0-d and back -> ['3+2j float', '3+2j float']
+subtract of RDF(2), 0-d and back -> ['1-2j float', '-1+2j float']
+multiply of RDF(2), 0-d and back -> ['2+4j float', '2+4j float']
+divide of RDF(2), 0-d and back -> ['0.4-0.8j float', '0.5+1j float']
+add of RDF(2), fft and back -> ["complex128 ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']", "complex128 ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']"]
+subtract of RDF(2), fft and back -> ["complex128 ['-5 float', '4-1.73205080757j float', '4+1.73205080757j float']", "complex128 ['5 float', '-4+1.73205080757j float', '-4-1.73205080757j float']"]
+multiply of RDF(2), fft and back -> ["complex128 ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']", "complex128 ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']"]
+divide of RDF(2), fft and back -> ["complex128 ['0.285714285714 float', '-0.571428571429-0.494871659305j float', '-0.571428571429+0.494871659305j float']", "complex128 ['3.5 float', '-1+0.866025403784j float', '-1-0.866025403784j float']"]
+add of RDF(2), [complex] and back -> ["complex128 ['3+2j float', '3 float']", "complex128 ['3+2j float', '3 float']"]
+subtract of RDF(2), [complex] and back -> ["complex128 ['1-2j float', '1 float']", "complex128 ['-1+2j float', '-1 float']"]
+multiply of RDF(2), [complex] and back -> ["complex128 ['2+4j float', '2 float']", "complex128 ['2+4j float', '2 float']"]
+divide of RDF(2), [complex] and back -> ["complex128 ['0.4-0.8j float', '2 float']", "complex128 ['0.5+1j float', '0.5 float']"]
+RDF(2) + 1.5r and back -> ['3.5 Real Double Field', '3.5 Real Double Field']
+add of RDF(2), 1.5r and back -> ['3.5 float', '3.5 float']
+RDF(2) - 1.5r and back -> ['0.5 Real Double Field', '-0.5 Real Double Field']
+subtract of RDF(2), 1.5r and back -> ['0.5 float', '-0.5 float']
+RDF(2) * 1.5r and back -> ['3 Real Double Field', '3 Real Double Field']
+multiply of RDF(2), 1.5r and back -> ['3 float', '3 float']
+RDF(2) / 1.5r and back -> ['1.33333333333 Real Double Field', '0.75 Real Double Field']
+divide of RDF(2), 1.5r and back -> ['1.33333333333 float', '0.75 float']
+add of RDF(2), np.float32 and back -> ['3.5 float', '3.5 float']
+subtract of RDF(2), np.float32 and back -> ['0.5 float', '-0.5 float']
+multiply of RDF(2), np.float32 and back -> ['3 float', '3 float']
+RDF(2) + np.int64 and back -> ['5 Real Double Field', '5 float']
+add of RDF(2), np.int64 and back -> ['5 float', '5 float']
+RDF(2) - np.int64 and back -> ['-1 Real Double Field', '1 float']
+subtract of RDF(2), np.int64 and back -> ['-1 float', '1 float']
+RDF(2) * np.int64 and back -> ['6 Real Double Field', '6 float']
+multiply of RDF(2), np.int64 and back -> ['6 float', '6 float']
+RDF(2) / np.int64 and back -> ['0.666666666667 Real Double Field', '1.5 float']
+divide of RDF(2), np.int64 and back -> ['0.666666666667 float', '1.5 float']
+add of RDF(2), 0-d real and back -> ['3.5 float', '3.5 float']
+subtract of RDF(2), 0-d real and back -> ['0.5 float', '-0.5 float']
+multiply of RDF(2), 0-d real and back -> ['3 float', '3 float']
+divide of RDF(2), 0-d real and back -> ['1.33333333333 float', '0.75 float']
+ComplexField(100)(2, 1) + complex(1, 2) and back -> ['3+3j float', '3+3j float']
+add of ComplexField(100)(2, 1), complex(1, 2) and back -> ['3+3j float', '3+3j float']
+ComplexField(100)(2, 1) - complex(1, 2) and back -> ['1-1j float', '-1+1j float']
+subtract of ComplexField(100)(2, 1), complex(1, 2) and back -> ['1-1j float', '-1+1j float']
+ComplexField(100)(2, 1) * complex(1, 2) and back -> ['0+5j float', '0+5j float']
+multiply of ComplexField(100)(2, 1), complex(1, 2) and back -> ['0+5j float', '0+5j float']
+ComplexField(100)(2, 1) / complex(1, 2) and back -> ['0.8-0.6j float', '0.8+0.6j float']
+divide of ComplexField(100)(2, 1), complex(1, 2) and back -> ['0.8-0.6j float', '0.8+0.6j float']
+add of ComplexField(100)(2, 1), np.complex128 and back -> ['3+3j float', '3+3j float']
+subtract of ComplexField(100)(2, 1), np.complex128 and back -> ['1-1j float', '-1+1j float']
+multiply of ComplexField(100)(2, 1), np.complex128 and back -> ['0+5j float', '0+5j float']
+divide of ComplexField(100)(2, 1), np.complex128 and back -> ['0.8-0.6j float', '0.8+0.6j float']
+add of ComplexField(100)(2, 1), np.complex64 and back -> ['3+3j float', '3+3j float']
+subtract of ComplexField(100)(2, 1), np.complex64 and back -> ['1-1j float', '-1+1j float']
+multiply of ComplexField(100)(2, 1), np.complex64 and back -> ['0+5j float', '0+5j float']
+add of ComplexField(100)(2, 1), 0-d and back -> ['3+3j float', '3+3j float']
+subtract of ComplexField(100)(2, 1), 0-d and back -> ['1-1j float', '-1+1j float']
+multiply of ComplexField(100)(2, 1), 0-d and back -> ['0+5j float', '0+5j float']
+divide of ComplexField(100)(2, 1), 0-d and back -> ['0.8-0.6j float', '0.8+0.6j float']
+add of ComplexField(100)(2, 1), fft and back -> ["object ['9+1j float', '0+2.73205080757j float', '0-0.732050807569j float']", "object ['9+1j float', '0+2.73205080757j float', '0-0.732050807569j float']"]
+subtract of ComplexField(100)(2, 1), fft and back -> ["object ['-5+1j float', '4-0.732050807569j float', '4+2.73205080757j float']", "object ['5-1j float', '-4+0.732050807569j float', '-4-2.73205080757j float']"]
+multiply of ComplexField(100)(2, 1), fft and back -> ["object ['14+7j float', '-5.73205080757+1.46410161514j float', '-2.26794919243-5.46410161514j float']", "object ['14+7j float', '-5.73205080757+1.46410161514j float', '-2.26794919243-5.46410161514j float']"]
+divide of ComplexField(100)(2, 1), fft and back -> ["object ['0.285714285714+0.142857142857j float', '-0.323992741776-0.78058594502j float', '-0.818864401081+0.209157373591j float']", "object ['2.8-1.4j float', '-0.453589838486+1.09282032303j float', '-1.14641016151-0.292820323028j float']"]
+add of ComplexField(100)(2, 1), [complex] and back -> ["object ['3+3j float', '3+1j float']", "object ['3+3j float', '3+1j float']"]
+subtract of ComplexField(100)(2, 1), [complex] and back -> ["object ['1-1j float', '1+1j float']", "object ['-1+1j float', '-1-1j float']"]
+multiply of ComplexField(100)(2, 1), [complex] and back -> ["object ['0+5j float', '2+1j float']", "object ['0+5j float', '2+1j float']"]
+divide of ComplexField(100)(2, 1), [complex] and back -> ["object ['0.8-0.6j float', '2+1j float']", "object ['0.8+0.6j float', '0.4-0.2j float']"]
+ComplexField(100)(2, 1) + 1.5r and back -> ['3.5+1j Complex Field with 53 bits of precision', '3.5+1j Complex Field with 53 bits of precision']
+add of ComplexField(100)(2, 1), 1.5r and back -> ['3.5+1j Complex Field with 53 bits of precision', '3.5+1j Complex Field with 53 bits of precision']
+ComplexField(100)(2, 1) - 1.5r and back -> ['0.5+1j Complex Field with 53 bits of precision', '-0.5-1j Complex Field with 53 bits of precision']
+subtract of ComplexField(100)(2, 1), 1.5r and back -> ['0.5+1j Complex Field with 53 bits of precision', '-0.5-1j Complex Field with 53 bits of precision']
+ComplexField(100)(2, 1) * 1.5r and back -> ['3+1.5j Complex Field with 53 bits of precision', '3+1.5j Complex Field with 53 bits of precision']
+multiply of ComplexField(100)(2, 1), 1.5r and back -> ['3+1.5j Complex Field with 53 bits of precision', '3+1.5j Complex Field with 53 bits of precision']
+ComplexField(100)(2, 1) / 1.5r and back -> ['1.33333333333+0.666666666667j Complex Field with 53 bits of precision', '0.6-0.3j Complex Field with 53 bits of precision']
+divide of ComplexField(100)(2, 1), 1.5r and back -> ['1.33333333333+0.666666666667j Complex Field with 53 bits of precision', '0.6-0.3j Complex Field with 53 bits of precision']
+add of ComplexField(100)(2, 1), np.float32 and back -> ['3.5+1j Complex Field with 53 bits of precision', '3.5+1j Complex Field with 53 bits of precision']
+subtract of ComplexField(100)(2, 1), np.float32 and back -> ['0.5+1j Complex Field with 53 bits of precision', '-0.5-1j Complex Field with 53 bits of precision']
+multiply of ComplexField(100)(2, 1), np.float32 and back -> ['3+1.5j Complex Field with 53 bits of precision', '3+1.5j Complex Field with 53 bits of precision']
+ComplexField(100)(2, 1) + np.int64 and back -> ['5+1j Complex Field with 100 bits of precision', '5+1j Complex Field with 100 bits of precision']
+add of ComplexField(100)(2, 1), np.int64 and back -> ['5+1j Complex Field with 100 bits of precision', '5+1j Complex Field with 100 bits of precision']
+ComplexField(100)(2, 1) - np.int64 and back -> ['-1+1j Complex Field with 100 bits of precision', '1-1j Complex Field with 100 bits of precision']
+subtract of ComplexField(100)(2, 1), np.int64 and back -> ['-1+1j Complex Field with 100 bits of precision', '1-1j Complex Field with 100 bits of precision']
+ComplexField(100)(2, 1) * np.int64 and back -> ['6+3j Complex Field with 100 bits of precision', '6+3j Complex Field with 100 bits of precision']
+multiply of ComplexField(100)(2, 1), np.int64 and back -> ['6+3j Complex Field with 100 bits of precision', '6+3j Complex Field with 100 bits of precision']
+ComplexField(100)(2, 1) / np.int64 and back -> ['0.666666666667+0.333333333333j Complex Field with 100 bits of precision', '1.2-0.6j Complex Field with 100 bits of precision']
+divide of ComplexField(100)(2, 1), np.int64 and back -> ['0.666666666667+0.333333333333j Complex Field with 100 bits of precision', '1.2-0.6j Complex Field with 100 bits of precision']
+add of ComplexField(100)(2, 1), 0-d real and back -> ['3.5+1j Complex Field with 53 bits of precision', '3.5+1j Complex Field with 53 bits of precision']
+subtract of ComplexField(100)(2, 1), 0-d real and back -> ['0.5+1j Complex Field with 53 bits of precision', '-0.5-1j Complex Field with 53 bits of precision']
+multiply of ComplexField(100)(2, 1), 0-d real and back -> ['3+1.5j Complex Field with 53 bits of precision', '3+1.5j Complex Field with 53 bits of precision']
+divide of ComplexField(100)(2, 1), 0-d real and back -> ['1.33333333333+0.666666666667j Complex Field with 53 bits of precision', '0.6-0.3j Complex Field with 53 bits of precision']
+CC(2, 1) + complex(1, 2) and back -> ['3+3j Complex Field with 53 bits of precision', '3+3j Complex Field with 53 bits of precision']
+add of CC(2, 1), complex(1, 2) and back -> ['3+3j float', '3+3j float']
+CC(2, 1) - complex(1, 2) and back -> ['1-1j Complex Field with 53 bits of precision', '-1+1j Complex Field with 53 bits of precision']
+subtract of CC(2, 1), complex(1, 2) and back -> ['1-1j float', '-1+1j float']
+CC(2, 1) * complex(1, 2) and back -> ['0+5j Complex Field with 53 bits of precision', '0+5j Complex Field with 53 bits of precision']
+multiply of CC(2, 1), complex(1, 2) and back -> ['0+5j float', '0+5j float']
+CC(2, 1) / complex(1, 2) and back -> ['0.8-0.6j Complex Field with 53 bits of precision', '0.8+0.6j Complex Field with 53 bits of precision']
+divide of CC(2, 1), complex(1, 2) and back -> ['0.8-0.6j float', '0.8+0.6j float']
+add of CC(2, 1), np.complex128 and back -> ['3+3j float', '3+3j float']
+subtract of CC(2, 1), np.complex128 and back -> ['1-1j float', '-1+1j float']
+multiply of CC(2, 1), np.complex128 and back -> ['0+5j float', '0+5j float']
+divide of CC(2, 1), np.complex128 and back -> ['0.8-0.6j float', '0.8+0.6j float']
+add of CC(2, 1), np.complex64 and back -> ['3+3j float', '3+3j float']
+subtract of CC(2, 1), np.complex64 and back -> ['1-1j float', '-1+1j float']
+multiply of CC(2, 1), np.complex64 and back -> ['0+5j float', '0+5j float']
+add of CC(2, 1), 0-d and back -> ['3+3j float', '3+3j float']
+subtract of CC(2, 1), 0-d and back -> ['1-1j float', '-1+1j float']
+multiply of CC(2, 1), 0-d and back -> ['0+5j float', '0+5j float']
+divide of CC(2, 1), 0-d and back -> ['0.8-0.6j float', '0.8+0.6j float']
+add of CC(2, 1), fft and back -> ["complex128 ['9+1j float', '0+2.73205080757j float', '0-0.732050807569j float']", "complex128 ['9+1j float', '0+2.73205080757j float', '0-0.732050807569j float']"]
+subtract of CC(2, 1), fft and back -> ["complex128 ['-5+1j float', '4-0.732050807569j float', '4+2.73205080757j float']", "complex128 ['5-1j float', '-4+0.732050807569j float', '-4-2.73205080757j float']"]
+multiply of CC(2, 1), fft and back -> ["complex128 ['14+7j float', '-5.73205080757+1.46410161514j float', '-2.26794919243-5.46410161514j float']", "complex128 ['14+7j float', '-5.73205080757+1.46410161514j float', '-2.26794919243-5.46410161514j float']"]
+divide of CC(2, 1), fft and back -> ["complex128 ['0.285714285714+0.142857142857j float', '-0.323992741776-0.78058594502j float', '-0.818864401081+0.209157373591j float']", "complex128 ['2.8-1.4j float', '-0.453589838486+1.09282032303j float', '-1.14641016151-0.292820323028j float']"]
+add of CC(2, 1), [complex] and back -> ["complex128 ['3+3j float', '3+1j float']", "complex128 ['3+3j float', '3+1j float']"]
+subtract of CC(2, 1), [complex] and back -> ["complex128 ['1-1j float', '1+1j float']", "complex128 ['-1+1j float', '-1-1j float']"]
+multiply of CC(2, 1), [complex] and back -> ["complex128 ['0+5j float', '2+1j float']", "complex128 ['0+5j float', '2+1j float']"]
+divide of CC(2, 1), [complex] and back -> ["complex128 ['0.8-0.6j float', '2+1j float']", "complex128 ['0.8+0.6j float', '0.4-0.2j float']"]
+CC(2, 1) + 1.5r and back -> ['3.5+1j Complex Field with 53 bits of precision', '3.5+1j Complex Field with 53 bits of precision']
+add of CC(2, 1), 1.5r and back -> ['3.5+1j float', '3.5+1j float']
+CC(2, 1) - 1.5r and back -> ['0.5+1j Complex Field with 53 bits of precision', '-0.5-1j Complex Field with 53 bits of precision']
+subtract of CC(2, 1), 1.5r and back -> ['0.5+1j float', '-0.5-1j float']
+CC(2, 1) * 1.5r and back -> ['3+1.5j Complex Field with 53 bits of precision', '3+1.5j Complex Field with 53 bits of precision']
+multiply of CC(2, 1), 1.5r and back -> ['3+1.5j float', '3+1.5j float']
+CC(2, 1) / 1.5r and back -> ['1.33333333333+0.666666666667j Complex Field with 53 bits of precision', '0.6-0.3j Complex Field with 53 bits of precision']
+divide of CC(2, 1), 1.5r and back -> ['1.33333333333+0.666666666667j float', '0.6-0.3j float']
+add of CC(2, 1), np.float32 and back -> ['3.5+1j float', '3.5+1j float']
+subtract of CC(2, 1), np.float32 and back -> ['0.5+1j float', '-0.5-1j float']
+multiply of CC(2, 1), np.float32 and back -> ['3+1.5j float', '3+1.5j float']
+CC(2, 1) + np.int64 and back -> ['5+1j Complex Field with 53 bits of precision', '5+1j float']
+add of CC(2, 1), np.int64 and back -> ['5+1j float', '5+1j float']
+CC(2, 1) - np.int64 and back -> ['-1+1j Complex Field with 53 bits of precision', '1-1j float']
+subtract of CC(2, 1), np.int64 and back -> ['-1+1j float', '1-1j float']
+CC(2, 1) * np.int64 and back -> ['6+3j Complex Field with 53 bits of precision', '6+3j float']
+multiply of CC(2, 1), np.int64 and back -> ['6+3j float', '6+3j float']
+CC(2, 1) / np.int64 and back -> ['0.666666666667+0.333333333333j Complex Field with 53 bits of precision', '1.2-0.6j float']
+divide of CC(2, 1), np.int64 and back -> ['0.666666666667+0.333333333333j float', '1.2-0.6j float']
+add of CC(2, 1), 0-d real and back -> ['3.5+1j float', '3.5+1j float']
+subtract of CC(2, 1), 0-d real and back -> ['0.5+1j float', '-0.5-1j float']
+multiply of CC(2, 1), 0-d real and back -> ['3+1.5j float', '3+1.5j float']
+divide of CC(2, 1), 0-d real and back -> ['1.33333333333+0.666666666667j float', '0.6-0.3j float']
+AA(2) + complex(1, 2) and back -> ['3+2j float', '3+2j float']
+add of AA(2), complex(1, 2) and back -> ['3+2j float', '3+2j float']
+AA(2) - complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+subtract of AA(2), complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+AA(2) * complex(1, 2) and back -> ['2+4j float', '2+4j float']
+multiply of AA(2), complex(1, 2) and back -> ['2+4j float', '2+4j float']
+AA(2) / complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of AA(2), complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+AA(2) + np.complex128 and back -> ['3+2j float', '3+2j float']
+add of AA(2), np.complex128 and back -> ['3+2j float', '3+2j float']
+AA(2) - np.complex128 and back -> ['1-2j float', '-1+2j float']
+subtract of AA(2), np.complex128 and back -> ['1-2j float', '-1+2j float']
+AA(2) * np.complex128 and back -> ['2+4j float', '2+4j float']
+multiply of AA(2), np.complex128 and back -> ['2+4j float', '2+4j float']
+AA(2) / np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of AA(2), np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+add of AA(2), np.complex64 and back -> ['3+2j float', '3+2j float']
+subtract of AA(2), np.complex64 and back -> ['1-2j float', '-1+2j float']
+multiply of AA(2), np.complex64 and back -> ['2+4j float', '2+4j float']
+add of AA(2), 0-d and back -> ['3+2j float', '3+2j float']
+subtract of AA(2), 0-d and back -> ['1-2j float', '-1+2j float']
+multiply of AA(2), 0-d and back -> ['2+4j float', '2+4j float']
+divide of AA(2), 0-d and back -> ['0.4-0.8j float', '0.5+1j float']
+add of AA(2), fft and back -> ["object ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']", "object ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']"]
+subtract of AA(2), fft and back -> ["object ['-5 float', '4-1.73205080757j float', '4+1.73205080757j float']", "object ['5 float', '-4+1.73205080757j float', '-4-1.73205080757j float']"]
+multiply of AA(2), fft and back -> ["object ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']", "object ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']"]
+divide of AA(2), fft and back -> ["object ['0.285714285714 float', '-0.571428571429-0.494871659305j float', '-0.571428571429+0.494871659305j float']", "object ['3.5 float', '-1+0.866025403784j float', '-1-0.866025403784j float']"]
+add of AA(2), [complex] and back -> ["object ['3+2j float', '3 float']", "object ['3+2j float', '3 float']"]
+subtract of AA(2), [complex] and back -> ["object ['1-2j float', '1 float']", "object ['-1+2j float', '-1 float']"]
+multiply of AA(2), [complex] and back -> ["object ['2+4j float', '2 float']", "object ['2+4j float', '2 float']"]
+divide of AA(2), [complex] and back -> ["object ['0.4-0.8j float', '2 float']", "object ['0.5+1j float', '0.5 float']"]
+AA(2) + 1.5r and back -> ['3.5 float', '3.5 float']
+add of AA(2), 1.5r and back -> ['3.5 float', '3.5 float']
+AA(2) - 1.5r and back -> ['0.5 float', '-0.5 float']
+subtract of AA(2), 1.5r and back -> ['0.5 float', '-0.5 float']
+AA(2) * 1.5r and back -> ['3 float', '3 float']
+multiply of AA(2), 1.5r and back -> ['3 float', '3 float']
+AA(2) / 1.5r and back -> ['1.33333333333 float', '0.75 float']
+divide of AA(2), 1.5r and back -> ['1.33333333333 float', '0.75 float']
+add of AA(2), np.float32 and back -> ['3.5 float', '3.5 float']
+subtract of AA(2), np.float32 and back -> ['0.5 float', '-0.5 float']
+multiply of AA(2), np.float32 and back -> ['3 float', '3 float']
+AA(2) + np.int64 and back -> ['5 Algebraic Real Field', '5 Algebraic Real Field']
+add of AA(2), np.int64 and back -> ['5 Algebraic Real Field', '5 Algebraic Real Field']
+AA(2) - np.int64 and back -> ['-1 Algebraic Real Field', '1 Algebraic Real Field']
+subtract of AA(2), np.int64 and back -> ['-1 Algebraic Real Field', '1 Algebraic Real Field']
+AA(2) * np.int64 and back -> ['6 Algebraic Real Field', '6 Algebraic Real Field']
+multiply of AA(2), np.int64 and back -> ['6 Algebraic Real Field', '6 Algebraic Real Field']
+AA(2) / np.int64 and back -> ['0.666666666667 Algebraic Real Field', '1.5 Algebraic Real Field']
+divide of AA(2), np.int64 and back -> ['0.666666666667 Algebraic Real Field', '1.5 Algebraic Real Field']
+add of AA(2), 0-d real and back -> ['3.5 float', '3.5 float']
+subtract of AA(2), 0-d real and back -> ['0.5 float', '-0.5 float']
+multiply of AA(2), 0-d real and back -> ['3 float', '3 float']
+divide of AA(2), 0-d real and back -> ['1.33333333333 float', '0.75 float']
+QQbar(2) + complex(1, 2) and back -> ['3+2j float', '3+2j float']
+add of QQbar(2), complex(1, 2) and back -> ['3+2j float', '3+2j float']
+QQbar(2) - complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+subtract of QQbar(2), complex(1, 2) and back -> ['1-2j float', '-1+2j float']
+QQbar(2) * complex(1, 2) and back -> ['2+4j float', '2+4j float']
+multiply of QQbar(2), complex(1, 2) and back -> ['2+4j float', '2+4j float']
+QQbar(2) / complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of QQbar(2), complex(1, 2) and back -> ['0.4-0.8j float', '0.5+1j float']
+QQbar(2) + np.complex128 and back -> ['3+2j float', '3+2j float']
+add of QQbar(2), np.complex128 and back -> ['3+2j float', '3+2j float']
+QQbar(2) - np.complex128 and back -> ['1-2j float', '-1+2j float']
+subtract of QQbar(2), np.complex128 and back -> ['1-2j float', '-1+2j float']
+QQbar(2) * np.complex128 and back -> ['2+4j float', '2+4j float']
+multiply of QQbar(2), np.complex128 and back -> ['2+4j float', '2+4j float']
+QQbar(2) / np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+divide of QQbar(2), np.complex128 and back -> ['0.4-0.8j float', '0.5+1j float']
+add of QQbar(2), np.complex64 and back -> ['3+2j float', '3+2j float']
+subtract of QQbar(2), np.complex64 and back -> ['1-2j float', '-1+2j float']
+multiply of QQbar(2), np.complex64 and back -> ['2+4j float', '2+4j float']
+add of QQbar(2), 0-d and back -> ['3+2j float', '3+2j float']
+subtract of QQbar(2), 0-d and back -> ['1-2j float', '-1+2j float']
+multiply of QQbar(2), 0-d and back -> ['2+4j float', '2+4j float']
+divide of QQbar(2), 0-d and back -> ['0.4-0.8j float', '0.5+1j float']
+add of QQbar(2), fft and back -> ["object ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']", "object ['9 float', '0+1.73205080757j float', '0-1.73205080757j float']"]
+subtract of QQbar(2), fft and back -> ["object ['-5 float', '4-1.73205080757j float', '4+1.73205080757j float']", "object ['5 float', '-4+1.73205080757j float', '-4-1.73205080757j float']"]
+multiply of QQbar(2), fft and back -> ["object ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']", "object ['14 float', '-4+3.46410161514j float', '-4-3.46410161514j float']"]
+divide of QQbar(2), fft and back -> ["object ['0.285714285714 float', '-0.571428571429-0.494871659305j float', '-0.571428571429+0.494871659305j float']", "object ['3.5 float', '-1+0.866025403784j float', '-1-0.866025403784j float']"]
+add of QQbar(2), [complex] and back -> ["object ['3+2j float', '3 float']", "object ['3+2j float', '3 float']"]
+subtract of QQbar(2), [complex] and back -> ["object ['1-2j float', '1 float']", "object ['-1+2j float', '-1 float']"]
+multiply of QQbar(2), [complex] and back -> ["object ['2+4j float', '2 float']", "object ['2+4j float', '2 float']"]
+divide of QQbar(2), [complex] and back -> ["object ['0.4-0.8j float', '2 float']", "object ['0.5+1j float', '0.5 float']"]
+QQbar(2) + 1.5r and back -> ['3.5 Complex Double Field', '3.5 Complex Double Field']
+add of QQbar(2), 1.5r and back -> ['3.5 Complex Double Field', '3.5 Complex Double Field']
+QQbar(2) - 1.5r and back -> ['0.5 Complex Double Field', '-0.5 Complex Double Field']
+subtract of QQbar(2), 1.5r and back -> ['0.5 Complex Double Field', '-0.5 Complex Double Field']
+QQbar(2) * 1.5r and back -> ['3 Complex Double Field', '3 Complex Double Field']
+multiply of QQbar(2), 1.5r and back -> ['3 Complex Double Field', '3 Complex Double Field']
+QQbar(2) / 1.5r and back -> ['1.33333333333 Complex Double Field', '0.75 Complex Double Field']
+divide of QQbar(2), 1.5r and back -> ['1.33333333333 Complex Double Field', '0.75 Complex Double Field']
+add of QQbar(2), np.float32 and back -> ['3.5 Complex Double Field', '3.5 Complex Double Field']
+subtract of QQbar(2), np.float32 and back -> ['0.5 Complex Double Field', '-0.5 Complex Double Field']
+multiply of QQbar(2), np.float32 and back -> ['3 Complex Double Field', '3 Complex Double Field']
+QQbar(2) + np.int64 and back -> ['5 Algebraic Field', '5 Algebraic Field']
+add of QQbar(2), np.int64 and back -> ['5 Algebraic Field', '5 Algebraic Field']
+QQbar(2) - np.int64 and back -> ['-1 Algebraic Field', '1 Algebraic Field']
+subtract of QQbar(2), np.int64 and back -> ['-1 Algebraic Field', '1 Algebraic Field']
+QQbar(2) * np.int64 and back -> ['6 Algebraic Field', '6 Algebraic Field']
+multiply of QQbar(2), np.int64 and back -> ['6 Algebraic Field', '6 Algebraic Field']
+QQbar(2) / np.int64 and back -> ['0.666666666667 Algebraic Field', '1.5 Algebraic Field']
+divide of QQbar(2), np.int64 and back -> ['0.666666666667 Algebraic Field', '1.5 Algebraic Field']
+add of QQbar(2), 0-d real and back -> ['3.5 Complex Double Field', '3.5 Complex Double Field']
+subtract of QQbar(2), 0-d real and back -> ['0.5 Complex Double Field', '-0.5 Complex Double Field']
+multiply of QQbar(2), 0-d real and back -> ['3 Complex Double Field', '3 Complex Double Field']
+divide of QQbar(2), 0-d real and back -> ['1.33333333333 Complex Double Field', '0.75 Complex Double Field']
+2/3 + complex(1, 2) and back -> ['1.66666666667+2j float', '1.66666666667+2j float']
+add of 2/3, complex(1, 2) and back -> ['1.66666666667+2j float', '1.66666666667+2j float']
+2/3 - complex(1, 2) and back -> ['-0.333333333333-2j float', '0.333333333333+2j float']
+subtract of 2/3, complex(1, 2) and back -> ['-0.333333333333-2j float', '0.333333333333+2j float']
+2/3 * complex(1, 2) and back -> ['0.666666666667+1.33333333333j float', '0.666666666667+1.33333333333j float']
+multiply of 2/3, complex(1, 2) and back -> ['0.666666666667+1.33333333333j float', '0.666666666667+1.33333333333j float']
+2/3 / complex(1, 2) and back -> ['0.133333333333-0.266666666667j float', '1.5+3j float']
+divide of 2/3, complex(1, 2) and back -> ['0.133333333333-0.266666666667j float', '1.5+3j float']
+add of 2/3, np.complex128 and back -> ['1.66666666667+2j float', '1.66666666667+2j float']
+subtract of 2/3, np.complex128 and back -> ['-0.333333333333-2j float', '0.333333333333+2j float']
+multiply of 2/3, np.complex128 and back -> ['0.666666666667+1.33333333333j float', '0.666666666667+1.33333333333j float']
+divide of 2/3, np.complex128 and back -> ['0.133333333333-0.266666666667j float', '1.5+3j float']
+add of 2/3, np.complex64 and back -> ['1.66666666667+2j float', '1.66666666667+2j float']
+subtract of 2/3, np.complex64 and back -> ['-0.333333333333-2j float', '0.333333333333+2j float']
+multiply of 2/3, np.complex64 and back -> ['0.666666666667+1.33333333333j float', '0.666666666667+1.33333333333j float']
+add of 2/3, 0-d and back -> ['1.66666666667+2j float', '1.66666666667+2j float']
+subtract of 2/3, 0-d and back -> ['-0.333333333333-2j float', '0.333333333333+2j float']
+multiply of 2/3, 0-d and back -> ['0.666666666667+1.33333333333j float', '0.666666666667+1.33333333333j float']
+divide of 2/3, 0-d and back -> ['0.133333333333-0.266666666667j float', '1.5+3j float']
+add of 2/3, fft and back -> ["complex128 ['7.66666666667 float', '-1.33333333333+1.73205080757j float', '-1.33333333333-1.73205080757j float']", "complex128 ['7.66666666667 float', '-1.33333333333+1.73205080757j float', '-1.33333333333-1.73205080757j float']"]
+subtract of 2/3, fft and back -> ["complex128 ['-6.33333333333 float', '2.66666666667-1.73205080757j float', '2.66666666667+1.73205080757j float']", "complex128 ['6.33333333333 float', '-2.66666666667+1.73205080757j float', '-2.66666666667-1.73205080757j float']"]
+multiply of 2/3, fft and back -> ["complex128 ['4.66666666667 float', '-1.33333333333+1.15470053838j float', '-1.33333333333-1.15470053838j float']", "complex128 ['4.66666666667 float', '-1.33333333333+1.15470053838j float', '-1.33333333333-1.15470053838j float']"]
+divide of 2/3, fft and back -> ["complex128 ['0.0952380952381 float', '-0.190476190476-0.164957219768j float', '-0.190476190476+0.164957219768j float']", "complex128 ['10.5 float', '-3+2.59807621135j float', '-3-2.59807621135j float']"]
+add of 2/3, [complex] and back -> ["complex128 ['1.66666666667+2j float', '1.66666666667 float']", "complex128 ['1.66666666667+2j float', '1.66666666667 float']"]
+subtract of 2/3, [complex] and back -> ["complex128 ['-0.333333333333-2j float', '-0.333333333333 float']", "complex128 ['0.333333333333+2j float', '0.333333333333 float']"]
+multiply of 2/3, [complex] and back -> ["complex128 ['0.666666666667+1.33333333333j float', '0.666666666667 float']", "complex128 ['0.666666666667+1.33333333333j float', '0.666666666667 float']"]
+divide of 2/3, [complex] and back -> ["complex128 ['0.133333333333-0.266666666667j float', '0.666666666667 float']", "complex128 ['1.5+3j float', '1.5 float']"]
+2/3 + 1.5r and back -> ['2.16666666667 float', '2.16666666667 float']
+add of 2/3, 1.5r and back -> ['2.16666666667 float', '2.16666666667 float']
+2/3 - 1.5r and back -> ['-0.833333333333 float', '0.833333333333 float']
+subtract of 2/3, 1.5r and back -> ['-0.833333333333 float', '0.833333333333 float']
+2/3 * 1.5r and back -> ['1 float', '1 float']
+multiply of 2/3, 1.5r and back -> ['1 float', '1 float']
+2/3 / 1.5r and back -> ['0.444444444444 float', '2.25 float']
+divide of 2/3, 1.5r and back -> ['0.444444444444 float', '2.25 float']
+add of 2/3, np.float32 and back -> ['2.16666666667 float', '2.16666666667 float']
+subtract of 2/3, np.float32 and back -> ['-0.833333333333 float', '0.833333333333 float']
+multiply of 2/3, np.float32 and back -> ['1 float', '1 float']
+2/3 + np.int64 and back -> ['3.66666666667 Rational Field', '3.66666666667 float']
+add of 2/3, np.int64 and back -> ['3.66666666667 float', '3.66666666667 float']
+2/3 - np.int64 and back -> ['-2.33333333333 Rational Field', '2.33333333333 float']
+subtract of 2/3, np.int64 and back -> ['-2.33333333333 float', '2.33333333333 float']
+2/3 * np.int64 and back -> ['2 Rational Field', '2 float']
+multiply of 2/3, np.int64 and back -> ['2 float', '2 float']
+2/3 / np.int64 and back -> ['0.222222222222 Rational Field', '4.5 float']
+divide of 2/3, np.int64 and back -> ['0.222222222222 float', '4.5 float']
+add of 2/3, 0-d real and back -> ['2.16666666667 float', '2.16666666667 float']
+subtract of 2/3, 0-d real and back -> ['-0.833333333333 float', '0.833333333333 float']
+multiply of 2/3, 0-d real and back -> ['1 float', '1 float']
+divide of 2/3, 0-d real and back -> ['0.444444444444 float', '2.25 float']
+pi + complex(1, 2) and back -> ['4.14159265359+2j Symbolic Ring', '4.14159265359+2j Symbolic Ring']
+add of pi, complex(1, 2) and back -> ['4.14159265359+2j Symbolic Ring', '4.14159265359+2j Symbolic Ring']
+pi - complex(1, 2) and back -> ['2.14159265359-2j Symbolic Ring', '-2.14159265359+2j Symbolic Ring']
+subtract of pi, complex(1, 2) and back -> ['2.14159265359-2j Symbolic Ring', '-2.14159265359+2j Symbolic Ring']
+pi * complex(1, 2) and back -> ['3.14159265359+6.28318530718j Symbolic Ring', '3.14159265359+6.28318530718j Symbolic Ring']
+multiply of pi, complex(1, 2) and back -> ['3.14159265359+6.28318530718j Symbolic Ring', '3.14159265359+6.28318530718j Symbolic Ring']
+pi / complex(1, 2) and back -> ['0.628318530718-1.25663706144j Symbolic Ring', '0.318309886184+0.636619772368j Symbolic Ring']
+divide of pi, complex(1, 2) and back -> ['0.628318530718-1.25663706144j Symbolic Ring', '0.318309886184+0.636619772368j Symbolic Ring']
+add of pi, np.complex128 and back -> ['4.14159265359+2j Symbolic Ring', '4.14159265359+2j Symbolic Ring']
+subtract of pi, np.complex128 and back -> ['2.14159265359-2j Symbolic Ring', '-2.14159265359+2j Symbolic Ring']
+multiply of pi, np.complex128 and back -> ['3.14159265359+6.28318530718j Symbolic Ring', '3.14159265359+6.28318530718j Symbolic Ring']
+divide of pi, np.complex128 and back -> ['0.628318530718-1.25663706144j Symbolic Ring', '0.318309886184+0.636619772368j Symbolic Ring']
+add of pi, np.complex64 and back -> ['4.14159265359+2j Symbolic Ring', '4.14159265359+2j Symbolic Ring']
+subtract of pi, np.complex64 and back -> ['2.14159265359-2j Symbolic Ring', '-2.14159265359+2j Symbolic Ring']
+multiply of pi, np.complex64 and back -> ['3.14159265359+6.28318530718j Symbolic Ring', '3.14159265359+6.28318530718j Symbolic Ring']
+add of pi, 0-d and back -> ['4.14159265359+2j Symbolic Ring', '4.14159265359+2j Symbolic Ring']
+subtract of pi, 0-d and back -> ['2.14159265359-2j Symbolic Ring', '-2.14159265359+2j Symbolic Ring']
+multiply of pi, 0-d and back -> ['3.14159265359+6.28318530718j Symbolic Ring', '3.14159265359+6.28318530718j Symbolic Ring']
+divide of pi, 0-d and back -> ['0.628318530718-1.25663706144j Symbolic Ring', '0.318309886184+0.636619772368j Symbolic Ring']
+add of pi, fft and back -> ["object ['10.1415926536 Symbolic Ring', '1.14159265359+1.73205080757j Symbolic Ring', '1.14159265359-1.73205080757j Symbolic Ring']", "object ['10.1415926536 Symbolic Ring', '1.14159265359+1.73205080757j Symbolic Ring', '1.14159265359-1.73205080757j Symbolic Ring']"]
+subtract of pi, fft and back -> ["object ['-3.85840734641 Symbolic Ring', '5.14159265359-1.73205080757j Symbolic Ring', '5.14159265359+1.73205080757j Symbolic Ring']", "object ['3.85840734641 Symbolic Ring', '-5.14159265359+1.73205080757j Symbolic Ring', '-5.14159265359-1.73205080757j Symbolic Ring']"]
+multiply of pi, fft and back -> ["object ['21.9911485751 Symbolic Ring', '-6.28318530718+5.4413980927j Symbolic Ring', '-6.28318530718-5.4413980927j Symbolic Ring']", "object ['21.9911485751 Symbolic Ring', '-6.28318530718+5.4413980927j Symbolic Ring', '-6.28318530718-5.4413980927j Symbolic Ring']"]
+divide of pi, fft and back -> ["object ['0.448798950513 Symbolic Ring', '-0.897597901026-0.777342584672j Symbolic Ring', '-0.897597901026+0.777342584672j Symbolic Ring']", "object ['2.22816920329 Symbolic Ring', '-0.636619772368+0.551328895422j Symbolic Ring', '-0.636619772368-0.551328895422j Symbolic Ring']"]
+add of pi, [complex] and back -> ["object ['4.14159265359+2j Symbolic Ring', '4.14159265359 Symbolic Ring']", "object ['4.14159265359+2j Symbolic Ring', '4.14159265359 Symbolic Ring']"]
+subtract of pi, [complex] and back -> ["object ['2.14159265359-2j Symbolic Ring', '2.14159265359 Symbolic Ring']", "object ['-2.14159265359+2j Symbolic Ring', '-2.14159265359 Symbolic Ring']"]
+multiply of pi, [complex] and back -> ["object ['3.14159265359+6.28318530718j Symbolic Ring', '3.14159265359 Symbolic Ring']", "object ['3.14159265359+6.28318530718j Symbolic Ring', '3.14159265359 Symbolic Ring']"]
+divide of pi, [complex] and back -> ["object ['0.628318530718-1.25663706144j Symbolic Ring', '3.14159265359 Symbolic Ring']", "object ['0.318309886184+0.636619772368j Symbolic Ring', '0.318309886184 Symbolic Ring']"]
+pi + 1.5r and back -> ['4.64159265359 Symbolic Ring', '4.64159265359 Symbolic Ring']
+add of pi, 1.5r and back -> ['4.64159265359 Symbolic Ring', '4.64159265359 Symbolic Ring']
+pi - 1.5r and back -> ['1.64159265359 Symbolic Ring', '-1.64159265359 Symbolic Ring']
+subtract of pi, 1.5r and back -> ['1.64159265359 Symbolic Ring', '-1.64159265359 Symbolic Ring']
+pi * 1.5r and back -> ['4.71238898038 Symbolic Ring', '4.71238898038 Symbolic Ring']
+multiply of pi, 1.5r and back -> ['4.71238898038 Symbolic Ring', '4.71238898038 Symbolic Ring']
+pi / 1.5r and back -> ['2.09439510239 Symbolic Ring', '0.477464829276 Symbolic Ring']
+divide of pi, 1.5r and back -> ['2.09439510239 Symbolic Ring', '0.477464829276 Symbolic Ring']
+add of pi, np.float32 and back -> ['4.64159265359 Symbolic Ring', '4.64159265359 Symbolic Ring']
+subtract of pi, np.float32 and back -> ['1.64159265359 Symbolic Ring', '-1.64159265359 Symbolic Ring']
+multiply of pi, np.float32 and back -> ['4.71238898038 Symbolic Ring', '4.71238898038 Symbolic Ring']
+pi + np.int64 and back -> ['6.14159265359 Symbolic Ring', '6.14159265359 Symbolic Ring']
+add of pi, np.int64 and back -> ['6.14159265359 Symbolic Ring', '6.14159265359 Symbolic Ring']
+pi - np.int64 and back -> ['0.14159265359 Symbolic Ring', '-0.14159265359 Symbolic Ring']
+subtract of pi, np.int64 and back -> ['0.14159265359 Symbolic Ring', '-0.14159265359 Symbolic Ring']
+pi * np.int64 and back -> ['9.42477796077 Symbolic Ring', '9.42477796077 Symbolic Ring']
+multiply of pi, np.int64 and back -> ['9.42477796077 Symbolic Ring', '9.42477796077 Symbolic Ring']
+pi / np.int64 and back -> ['1.0471975512 Symbolic Ring', '0.954929658551 Symbolic Ring']
+divide of pi, np.int64 and back -> ['1.0471975512 Symbolic Ring', '0.954929658551 Symbolic Ring']
+add of pi, 0-d real and back -> ['4.64159265359 Symbolic Ring', '4.64159265359 Symbolic Ring']
+subtract of pi, 0-d real and back -> ['1.64159265359 Symbolic Ring', '-1.64159265359 Symbolic Ring']
+multiply of pi, 0-d real and back -> ['4.71238898038 Symbolic Ring', '4.71238898038 Symbolic Ring']
+divide of pi, 0-d real and back -> ['2.09439510239 Symbolic Ring', '0.477464829276 Symbolic Ring']
+# functions of one such number as of an array of them
+exp of complex(1, 2)*pi -> 23.1406926328 Symbolic Ring
+sin of complex(1, 2)*pi -> 0-267.744894041j Symbolic Ring
+cos of complex(1, 2)*pi -> -267.746761484 Symbolic Ring
+sqrt of complex(1, 2)*pi -> 2.25459612621+1.3934170369j Symbolic Ring
+log of complex(1, 2)*pi -> 1.94944884207+1.10714871779j Symbolic Ring
+square of complex(1, 2)*pi -> -29.6088132033+39.4784176044j Symbolic Ring
+negative of complex(1, 2)*pi -> -3.14159265359-6.28318530718j Symbolic Ring
+conjugate of complex(1, 2)*pi -> 3.14159265359-6.28318530718j Symbolic Ring
+exp of complex(1, 2) + pi -> -26.1768529494+57.1974671891j Symbolic Ring
+sin of complex(1, 2) + pi -> -3.16577851322-1.95960104142j Symbolic Ring
+cos of complex(1, 2) + pi -> -2.03272300702+3.05189779915j Symbolic Ring
+sqrt of complex(1, 2) + pi -> 2.09055122629+0.478342739191j Symbolic Ring
+log of complex(1, 2) + pi -> 1.52588589895+0.44987914116j Symbolic Ring
+square of complex(1, 2) + pi -> 13.1527897083+16.5663706144j Symbolic Ring
+negative of complex(1, 2) + pi -> -4.14159265359-2j Symbolic Ring
+conjugate of complex(1, 2) + pi -> 4.14159265359-2j Symbolic Ring
+exp of [complex(1, 2)*pi] -> object ['23.1406926328 Symbolic Ring']
+sin of [complex(1, 2)*pi] -> object ['0-267.744894041j Symbolic Ring']
+cos of [complex(1, 2)*pi] -> object ['-267.746761484 Symbolic Ring']
+sqrt of [complex(1, 2)*pi] -> object ['2.25459612621+1.3934170369j Symbolic Ring']
+log of [complex(1, 2)*pi] -> object ['1.94944884207+1.10714871779j Symbolic Ring']
+square of [complex(1, 2)*pi] -> object ['-29.6088132033+39.4784176044j Symbolic Ring']
+negative of [complex(1, 2)*pi] -> object ['-3.14159265359-6.28318530718j Symbolic Ring']
+conjugate of [complex(1, 2)*pi] -> object ['3.14159265359-6.28318530718j Symbolic Ring']
+exp of complex(1, 2)*RealField(100)(2) -> -4.82980938327-5.59205609364j float
+sin of complex(1, 2)*RealField(100)(2) -> 24.8313058489-11.3566127112j float
+cos of complex(1, 2)*RealField(100)(2) -> -11.3642347064-24.8146514856j float
+sqrt of complex(1, 2)*RealField(100)(2) -> 1.79890743995+1.1117859405j float
+log of complex(1, 2)*RealField(100)(2) -> 1.49786613678+1.10714871779j float
+square of complex(1, 2)*RealField(100)(2) -> -12+16j float
+negative of complex(1, 2)*RealField(100)(2) -> -2-4j float
+conjugate of complex(1, 2)*RealField(100)(2) -> 2-4j float
+exp of complex(1, 2)*ComplexField(100)(2, 1) -> 0.283662185463-0.958924274663j float
+sin of complex(1, 2)*ComplexField(100)(2, 1) -> 0+74.2032105778j float
+cos of complex(1, 2)*ComplexField(100)(2, 1) -> 74.2099485248 float
+sqrt of complex(1, 2)*ComplexField(100)(2, 1) -> 1.58113883008+1.58113883008j float
+log of complex(1, 2)*ComplexField(100)(2, 1) -> 1.60943791243+1.57079632679j float
+square of complex(1, 2)*ComplexField(100)(2, 1) -> -25 float
+negative of complex(1, 2)*ComplexField(100)(2, 1) -> 0-5j float
+conjugate of complex(1, 2)*ComplexField(100)(2, 1) -> 0-5j float
+exp of 1.5r*QQbar(I) -> 0.0707372016677+0.997494986604j float
+sin of 1.5r*QQbar(I) -> 0+2.12927945509j float
+cos of 1.5r*QQbar(I) -> 2.35240961524 float
+sqrt of 1.5r*QQbar(I) -> 0.866025403784+0.866025403784j float
+log of 1.5r*QQbar(I) -> 0.405465108108+1.57079632679j float
+square of 1.5r*QQbar(I) -> -2.25 float
+negative of 1.5r*QQbar(I) -> 0-1.5j float
+conjugate of 1.5r*QQbar(I) -> 0-1.5j float
+exp of -1.5r*RealField(100)(2) -> 0.0497870683679 float
+sin of -1.5r*RealField(100)(2) -> -0.14112000806 float
+cos of -1.5r*RealField(100)(2) -> -0.9899924966 float
+sqrt of -1.5r*RealField(100)(2) -> nan float
+log of -1.5r*RealField(100)(2) -> nan float
+square of -1.5r*RealField(100)(2) -> 9 float
+negative of -1.5r*RealField(100)(2) -> 3 float
+conjugate of -1.5r*RealField(100)(2) -> -3 float
+arctan of 1.5r + QQbar(2) -> 1.29249666779 float
+sinh of 1.5r + QQbar(2) -> 16.5426272876 float
+tanh of 1.5r + QQbar(2) -> 0.998177897611 float
+log2 of 1.5r + QQbar(2) -> 1.80735492206 float
+log1p of 1.5r + QQbar(2) -> 1.50407739678 float
+expm1 of 1.5r + QQbar(2) -> 32.1154519587 float
+exp2 of 1.5r + QQbar(2) -> 11.313708499 float
+rint of 1.5r + QQbar(2) -> 4 float
+arcsinh of 1.5r + QQbar(2) -> 1.96572047165 float
+# a coarse real number is a float64 to NumPy, a fine one an object
+add, 20 bits -> float64 ['3 float', '4 float']
+np.float32 * x, 20 bits -> float64 3 float
+add, 53 bits -> float64 ['3 float', '4 float']
+add, 54 bits -> object ['3 Real Field with 54 bits of precision', '4 Real Field with 54 bits of precision']
+np.float32 * x, 54 bits -> 3 float
+# powers with a float or a complex number on one side
+K(4) ** 0.5r -> 2 float
+0.5r ** K(4) -> 0.0625 float
+K(4) ** 0.0r -> 1 Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0.0r ** K(4) -> 0 float
+K(4) ** 2.0r -> NotImplementedError
+2.0r ** K(4) -> 16 float
+K(4) ** np.float64(0.5) -> 2 float
+np.float64(0.5) ** K(4) -> 0.0625 float
+K(4) ** RR(0.5) -> 2 Real Field with 53 bits of precision
+RR(0.5) ** K(4) -> 0.0625 Real Field with 53 bits of precision
+K(4) ** RDF(0.5) -> 2 Real Double Field
+RDF(0.5) ** K(4) -> 0.0625 Real Double Field
+K(4) ** complex(1, 2) -> -3.73074830734+1.44274636276j float
+complex(1, 2) ** K(4) -> -7-24j float
+K(4) ** np.complex128 -> -3.73074830734+1.44274636276j float
+np.complex128 ** K(4) -> -7-24j float
+K.gen() ** 0.5r -> 1.189207115 float
+0.5r ** K.gen() -> 0.375214227246 float
+K.gen() ** 0.0r -> 1 Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0.0r ** K.gen() -> 0 float
+K.gen() ** 2.0r -> NotImplementedError
+2.0r ** K.gen() -> 2.66514414269 float
+K.gen() ** np.float64(0.5) -> 1.189207115 float
+np.float64(0.5) ** K.gen() -> 0.375214227246 float
+K.gen() ** RR(0.5) -> 1.189207115 Real Field with 53 bits of precision
+RR(0.5) ** K.gen() -> 0.375214227246 Real Field with 53 bits of precision
+K.gen() ** RDF(0.5) -> 1.189207115 Real Double Field
+RDF(0.5) ** K.gen() -> 0.375214227246 Real Double Field
+K.gen() ** complex(1, 2) -> 1.08786808701+0.903627702794j float
+complex(1, 2) ** K.gen() -> 0.0157642410431+3.12062000747j float
+K.gen() ** np.complex128 -> 1.08786808701+0.903627702794j float
+np.complex128 ** K.gen() -> 0.0157642410431+3.12062000747j float
+K(0) ** 0.5r -> 0 float
+0.5r ** K(0) -> 1 float
+K(0) ** 0.0r -> 1 Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0.0r ** K(0) -> 1 float
+K(0) ** 2.0r -> NotImplementedError
+2.0r ** K(0) -> 1 float
+K(0) ** np.float64(0.5) -> 0 float
+np.float64(0.5) ** K(0) -> 1 float
+K(0) ** RR(0.5) -> 0 Real Field with 53 bits of precision
+RR(0.5) ** K(0) -> 1 Real Field with 53 bits of precision
+K(0) ** RDF(0.5) -> 0 Real Double Field
+RDF(0.5) ** K(0) -> 1 Real Double Field
+K(0) ** complex(1, 2) -> ZeroDivisionError
+complex(1, 2) ** K(0) -> 1 float
+K(0) ** np.complex128 -> 0 float
+np.complex128 ** K(0) -> 1 float
+L.gen() ** 0.5r -> 0.707106781187+0.707106781187j Complex Double Field
+L.gen() ** 0.0r -> 1 Number Field in a with defining polynomial x^2 + 1 with a = 1*I
+L.gen() ** 2.0r -> NotImplementedError
+L.gen() ** np.float64(0.5) -> 0.707106781187+0.707106781187j Complex Double Field
+L.gen() ** RR(0.5) -> 0.707106781187+0.707106781187j Complex Field with 53 bits of precision
+L.gen() ** RDF(0.5) -> 0.707106781187+0.707106781187j Complex Double Field
+L.gen() ** complex(1, 2) -> 0+0.0432139182638j float
+L.gen() ** np.complex128 -> 0+0.0432139182638j float
+AA(4) ** 0.5r -> 2 float
+0.5r ** AA(4) -> 0.0625 float
+AA(4) ** 0.0r -> 1 float
+0.0r ** AA(4) -> 0 float
+AA(4) ** 2.0r -> 16 float
+2.0r ** AA(4) -> 16 float
+AA(4) ** np.float64(0.5) -> 2 float
+np.float64(0.5) ** AA(4) -> 0.0625 float
+AA(4) ** RR(0.5) -> 2 Real Field with 53 bits of precision
+RR(0.5) ** AA(4) -> 0.0625 Real Field with 53 bits of precision
+AA(4) ** RDF(0.5) -> 2 Real Double Field
+RDF(0.5) ** AA(4) -> 0.0625 Real Double Field
+AA(4) ** complex(1, 2) -> -3.73074830734+1.44274636276j float
+complex(1, 2) ** AA(4) -> -7-24j float
+AA(4) ** np.complex128 -> -3.73074830734+1.44274636276j float
+np.complex128 ** AA(4) -> -7-24j float
+QQbar(4) ** 0.5r -> 2 Complex Double Field
+0.5r ** QQbar(4) -> 0.0625 Complex Double Field
+QQbar(4) ** 0.0r -> 1 Complex Double Field
+0.0r ** QQbar(4) -> 0 Complex Double Field
+QQbar(4) ** 2.0r -> 16 Complex Double Field
+2.0r ** QQbar(4) -> 16 Complex Double Field
+QQbar(4) ** np.float64(0.5) -> 2 Complex Double Field
+np.float64(0.5) ** QQbar(4) -> 0.0625 Complex Double Field
+QQbar(4) ** RR(0.5) -> 2 Complex Field with 53 bits of precision
+RR(0.5) ** QQbar(4) -> 0.0625 Complex Field with 53 bits of precision
+QQbar(4) ** RDF(0.5) -> 2 Complex Double Field
+QQbar(4) ** complex(1, 2) -> -3.73074830734+1.44274636276j float
+complex(1, 2) ** QQbar(4) -> -7-24j float
+QQbar(4) ** np.complex128 -> -3.73074830734+1.44274636276j float
+np.complex128 ** QQbar(4) -> -7-24j float
+QQbar(I) ** 0.5r -> 0.707106781187+0.707106781187j Complex Double Field
+QQbar(I) ** 0.0r -> 1 Complex Double Field
+QQbar(I) ** 2.0r -> -1 Complex Double Field
+QQbar(I) ** np.float64(0.5) -> 0.707106781187+0.707106781187j Complex Double Field
+QQbar(I) ** RR(0.5) -> 0.707106781187+0.707106781187j Complex Field with 53 bits of precision
+QQbar(I) ** RDF(0.5) -> 0.707106781187+0.707106781187j Complex Double Field
+QQbar(I) ** complex(1, 2) -> 0+0.0432139182638j float
+QQbar(I) ** np.complex128 -> 0+0.0432139182638j float
+z ** 0.5r -> 1.12246204831 float
+0.5r ** z -> 0.417566810033 float
+z ** 0.0r -> 1 Number Field in z with defining polynomial x^3 - 2 with z = 1.259921049894873?
+0.0r ** z -> 0 float
+z ** 2.0r -> NotImplementedError
+2.0r ** z -> 2.39482635107 float
+z ** np.float64(0.5) -> 1.12246204831 float
+np.float64(0.5) ** z -> 0.417566810033 float
+z ** RR(0.5) -> 1.12246204831 Real Field with 53 bits of precision
+RR(0.5) ** z -> 0.417566810033 Real Field with 53 bits of precision
+z ** RDF(0.5) -> 1.12246204831 Real Double Field
+RDF(0.5) ** z -> 0.417566810033 Real Double Field
+z ** complex(1, 2) -> 1.12777935768+0.561707016485j float
+complex(1, 2) ** z -> 0.482269368078+2.71376157563j float
+z ** np.complex128 -> 1.12777935768+0.561707016485j float
+np.complex128 ** z -> 0.482269368078+2.71376157563j float
+power(True, QQbar(2)) -> 1
+RIF(2) ** True -> 2
+# infinity, end points and scalars
+sum(infinity) -> +Infinity
+0.0r + infinity -> +Infinity
+polyval([1, 2], RIF(2)) -> 4
+linspace(0, I*pi, 3) -> ['0', '1/2*I*pi', 'I*pi'] object
+positive(ComplexField(100)(1, 2)) -> 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I
+isscalar -> [True, True, True, True, True, True, True, False, True, False, False]
+ComplexField(100)(1, 2) // 2 -> 0.5+1j Complex Field with 100 bits of precision

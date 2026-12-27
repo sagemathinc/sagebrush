@@ -2233,6 +2233,10 @@ class RealNumberMP:
     def __int__(self):
         return int(self.trunc())
 
+    def _is_float64(self):
+        # (a number of at most 53 bits is a float64 to NumPy, one of more an object, as in Sage)
+        return self._R._prec <= 53
+
     def __complex__(self):
         return complex(float(self))
 
@@ -2311,6 +2315,13 @@ class RealNumberMP:
             return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y
         b, R = self._other(o)
         if b is None:
+            if isinstance(o, complex) and not hasattr(o, "parent"):
+                # (a Python or NumPy complex: its own arithmetic, that of ComplexField(p) for p < 53, as Sage)
+                F = complex if self._R._prec >= 53 else ComplexField(self._R._prec)
+                a, b = F(self), o if F is complex else F(o)
+                if rev:
+                    a, b = b, a
+                return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b
             return NotImplemented
         if self._in_rr(o, rev):
             R = RealField_(53, "RNDN")
@@ -2352,7 +2363,8 @@ class RealNumberMP:
             r = {"%": o.__mod__, "//": o.__floordiv__, "divmod": o.__divmod__}[op](self)
             if r is not NotImplemented:
                 return r
-        if self._R._prec > 53 and type(o) is float:
+        from _sage_lang import _numpy_float
+        if self._R._prec > 53 and type(o) is float or _numpy_float(o) and (op == "//" or op == "%" and (rev or self._R._prec >= 53)):
             a, b = (o, float(self)) if rev else (float(self), o)
             return a % b if op == "%" else a // b if op == "//" else divmod(a, b)
         if self._R._prec > 53 and isinstance(o, RealDoubleElement):
@@ -5140,6 +5152,31 @@ class ComplexNumberMP:
     def __rtruediv__(self, o):
         return self._operate("div", o, True)
 
+    def __pos__(self):
+        return self
+
+    def __floordiv__(self, o):
+        """The quotient, as in Sage.
+
+        EXAMPLES::
+
+            sage: C = ComplexField(100); C(3, 1) // 2, 1 // C(0, 2), C(1) // 0
+            (1.5000000000000000000000000000 + 0.50000000000000000000000000000*I, -0.50000000000000000000000000000*I, NaN + NaN*I)
+        """
+        return self._quotient(o, False)
+
+    def __rfloordiv__(self, o):
+        return self._quotient(o, True)
+
+    def _quotient(self, o, swap):
+        if self._C._prec >= 53 and isinstance(o, complex) and not hasattr(o, "parent"):
+            return NotImplemented  # (Python's complex numbers have no //)
+        r = self._operate("div", o, swap)
+        if r is NotImplemented or not (self == 0 if swap else o == 0):
+            return r
+        nan = float("nan")
+        return r.parent()(nan, nan)
+
     def __invert__(self):
         """1/self, each part rounded once.
 
@@ -6769,11 +6806,32 @@ class RealIntervalElement:
         EXAMPLES::
 
             sage: RIF(2, 3).log(), RIF(8).log(2), RIF(1/2, 2).log(1/2).endpoints(), RIF(-1, 1).log()
-            (1.?, 3, (-1.00000000000000, 1.00000000000000), [.. NaN ..])
+            (1.?, 3, (-1.00000000000001, 1.00000000000001), [.. NaN ..])
+
+        The two logarithms are rounded outward, so an exact value at an end is inside::
+
+            sage: 2 in RIF(1, 16/9).log(4/3), RIF(9).log(3)
+            (True, 2.000000000000000?)
         """
         if self._hi < 0:
             raise NotImplementedError("the logarithm of a negative interval, an interval of complex numbers, is not available in sagebrush yet")
-        return self._by_ends("log", *(() if base is None else (base,)), flip=base is not None and bool(base < 1))
+        r = self._by_ends("log") if base is None else self._log_base(self._F_(base))
+        r._z = 0  # (an upper end 0 prints as -0, as in Sage)
+        return r
+
+    def _log_base(self, b):
+        """The logarithm to the base in the interval b: the quotient of two logarithms, both rounded outward, as in Sage."""
+        if type(b._lo) is float or type(b._hi) is float or b._lo <= 0:
+            raise NotImplementedError("the logarithm to a base that isn't positive and finite is not available in sagebrush yet")
+        if b._lo == b._hi and b._lo in (2, 10):
+            return self._by_ends("log", int(b._lo))
+        if b._lo <= 1 <= b._hi:
+            raise ZeroDivisionError("a logarithm to base 1")
+        x, y = self._by_ends("log"), b._by_ends("log")
+        if x._lo != x._lo:
+            return x
+        q = [(u if v > 0 else -u) if type(u) is float else u / v for u in (x._lo, x._hi) for v in (y._lo, y._hi)]
+        return self._F_._join(min(q), max(q))
 
     def log2(self):
         """The logarithm to base 2."""
@@ -6830,6 +6888,8 @@ class RealIntervalElement:
 
     def _wave(self, name, top):
         """The sine or cosine, whose value at k*pi/2 is 1 for k = top modulo 4, and -1 for k = top + 2."""
+        if self._lo != self._lo or self._hi != self._hi:
+            return self._F_("NaN")
         k, n = self._quarters()
         within = [(j - top) % 4 for j in range(k + 1, k + min(n, 5))]
         if len(within) == 4:
@@ -6849,6 +6909,8 @@ class RealIntervalElement:
             sage: RIF(-1, 1).tan().endpoints(), RIF(1, 2).tan()
             ((-1.55740772465491, 1.55740772465491), [-infinity .. +infinity])
         """
+        if self._lo != self._lo or self._hi != self._hi:
+            return self._F_("NaN")
         k, n = self._quarters()
         if any(j % 2 for j in range(k + 1, k + min(n, 3))):
             return self._F_(-math.inf, math.inf)
@@ -7049,6 +7111,8 @@ class RealIntervalElement:
         return self._F_(o)
 
     def __add__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented
         o = self._o(o)
         r = self._F_._mk(self._lo + o._lo, self._hi + o._hi)
         # (beside the point 0 the other one stays as it is, the signs of its zeros too; the first of two points 0)
@@ -7067,12 +7131,16 @@ class RealIntervalElement:
         return RealIntervalElement(self._F_, -self._hi, -self._lo, 2 * (self._z & 1) + (self._z >> 1))
 
     def __sub__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented
         return self + -self._o(o)
 
     def __rsub__(self, o):
         return self._o(o) - self
 
     def __mul__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented
         o = self._o(o)
         p = [self._lo * o._lo, self._lo * o._hi, self._hi * o._lo, self._hi * o._hi]
         r = self._F_._mk(min(p), max(p))
@@ -7090,6 +7158,8 @@ class RealIntervalElement:
         return self._o(o) * self
 
     def __truediv__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented
         o = self._o(o)
         if o._lo <= 0 <= o._hi:
             raise ZeroDivisionError("interval contains 0")
@@ -7106,8 +7176,8 @@ class RealIntervalElement:
         once for n >= 0; a negative power is the reciprocal of that, rounded
         outward again, so it may be an ulp wider than tight (examples in the
         class's docstring)."""
-        if isinstance(n, bool) or not isinstance(n, int):
-            if isinstance(n, _F) and n.denominator == 1:
+        if type(n) is not int:
+            if isinstance(n, (int, _F)) and n.denominator == 1:
                 n = int(n)
             else:
                 raise NotImplementedError("a power of an interval with a non-integer exponent is not available in sagebrush yet")

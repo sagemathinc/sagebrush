@@ -433,6 +433,33 @@ function pyScalar(x: any, exactWide = false): Weak | null {
   if (q !== null && q.inexact && !exactWide) wideRefuse(D.int64);
   return q;
 }
+// ------------------------------------------------------------------ complex functions on the real axis
+// The functions of UN that have no loop for complex numbers here, of a + b i for a finite a and b = 0 or -0, the side of a
+// branch cut: the function's value of a, and on a cut the principal value as the C standard's annex G and NumPy's manual
+// define it (the cut of arccos beyond 1 and -1, say, continuous from the side b names). Any other number is refused.
+const REAL_AXIS: Record<string, (a: number, b: number, s: number) => [number, number]> = {
+  tan: (a, b) => [CR.tan(a), b],
+  arctan: (a, b) => [CR.atan(a), b],
+  sinh: (a, b) => [FD.sinh(a), b],
+  cosh: (a, b) => [FD.cosh(a), a < 0 || Object.is(a, -0) ? -b : b],
+  tanh: (a, b) => [FD.tanh(a), b],
+  arcsinh: (a, b) => [CR.asinh(a), b],
+  arcsin: (a, b, s) => (Math.abs(a) <= 1 ? [CR.asin(a), b] : [(Math.sign(a) * Math.PI) / 2, s * CR.acosh(Math.abs(a))]),
+  arccos: (a, b, s) => (Math.abs(a) <= 1 ? [CR.acos(a), -b] : [a > 0 ? 0 : Math.PI, -s * CR.acosh(Math.abs(a))]),
+  arccosh: (a, b, s) => (a >= 1 ? [CR.acosh(a), b] : a >= -1 ? [0, s * CR.acos(a)] : [CR.acosh(-a), s * Math.PI]),
+  arctanh: (a, b, s) => (Math.abs(a) <= 1 ? [CR.atanh(a), b] : [CR.atanh(1 / a), (s * Math.PI) / 2]),
+  exp2: (a, b) => [glibcExp2(a), b],
+  expm1: (a, b) => [FD.expm1(a), b],
+  log2: (a, b, s) => (a > 0 || Object.is(a, 0) ? [CR.log2(a), b] : [CR.log2(-a), s * (Math.PI / Math.LN2)]),
+  log10: (a, b, s) => (a > 0 || Object.is(a, 0) ? [FD.log10(a), b] : [FD.log10(-a), s * (Math.PI / Math.LN10)]),
+  log1p: (a, b, s) => (a >= -1 ? [glibcLog1p(a), b] : [glibcLog(-1 - a), s * Math.PI]),
+  rint: (a, b) => [roundHalfEven(a), b],
+  sign: (a, b) => [Math.sign(a) || 0, a === 0 ? 0 : b],
+};
+function onRealAxis(op: string): ((a: number, b: number) => [number, number]) | undefined {
+  const f = REAL_AXIS[op];
+  return f && ((a, b) => (b === 0 && Number.isFinite(a) ? f(a, b, Object.is(b, -0) ? -1 : 1) : raise(T.TypeError, `ufunc '${op}' not supported for complex input`)));
+}
 // ------------------------------------------------------------------ Sage's Rational
 // Rewritten from public sources: NumPy's manual, "The array interface protocol" (a typestr without data: the object
 // assigned as a scalar into an array of no dimensions) and "Data type promotion in NumPy"; NEP 50; NumPy 2.4.4's
@@ -498,12 +525,16 @@ function rationalArray(w: Weak, dt: DType): NDArray {
   r.data[0] = w.kind === "i" ? wideItemTo(dt, scalarBig(w)) : w.v;
   return asarray(r, dt);
 }
+// (an element of RealField(p) for p <= 53, whose array in Sage is a float64 one; the element of a finer field is an object)
+function isCoarseReal(x: any): boolean {
+  if (x === null || typeof x !== "object" || Array.isArray(x) || x instanceof NDArray || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox) return false;
+  return Obj.lookupType(Obj.typeOf(x), "_is_float64") !== undefined && O.truth(Obj.callObj(Obj.getattr(x, "_is_float64"), []));
+}
 // (an operand read once, where an operator or a ufunc receives it: a Rational as its array of no dimensions, or, beside
 // no array, as NumPy's scalar of that dtype. One no int64 array holds, past int64 or past the doubles' exact integers,
 // stays itself, and so does any other value)
 function readRational(x: any, scalar = false): any {
-  if (!isRational(x)) return x;
-  const w = rationalScalar(x);
+  const w: Weak | null = isRational(x) ? rationalScalar(x) : isCoarseReal(x) ? { kind: "f", v: pyScalar(Obj.callObj(T.float, [x]))!.v, dt: D.float64 } : null;
   if (w === null || w.inexact) return x;
   if (scalar) return scalarCtors[scalarName(w.dt!)] === undefined ? x : pyScalarOf(w.dt!, [w.v], 0);
   const r = empty([], w.dt!);
@@ -6804,7 +6835,7 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
     if (rt === D.complex64 && !a.ndim) computed64.add(out);
     const square = a.dt === D.complex64 && op === "square" ? complexMultiplyKernel(a.dt, [a], call) : null;
     const fc = square ? (re: number, im: number) => square(re, im, re, im)
-      : (a.dt === D.complex64 && spec.c32) || spec.c;
+      : (a.dt === D.complex64 && spec.c32) || spec.c || onRealAxis(op);
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const [dims, src] = rt === D.complex64 ? complexLayout(out, [a.strides], call) : [a.shape, a.strides];
     loop1(dims, src, a.offset, (p, k) => {
@@ -13321,7 +13352,7 @@ newBuiltinModule("_numpy", (m) => {
   // or an element of a ring of Sage's that has none. Not a number of Python's, NumPy's or Sage's that has a dtype, nor a
   // string, a sequence or anything with an array of its own; a Rational is read elsewhere)
   const isElement = (v: any): boolean => {
-    if (v === null || typeof v !== "object" || v instanceof Obj.FloatBox || v instanceof Obj.PrimBox || v instanceof PyComplex || v.$npscalar !== undefined || anyArray(v) || isRational(v)) return false;
+    if (v === null || typeof v !== "object" || v instanceof Obj.FloatBox || v instanceof Obj.PrimBox || v instanceof PyComplex || v.$npscalar !== undefined || anyArray(v) || isRational(v) || isCoarseReal(v)) return false;
     const t = Obj.typeOf(v), module = String(t.$dict.get("__module__"));
     return (Obj.lookupType(t, "__float__") !== undefined || /^_?sage[_.]/.test(module)) && !strLike(v) && !seqLike(v) && !hasArrayProtocol(v);
   };
@@ -13351,11 +13382,23 @@ newBuiltinModule("_numpy", (m) => {
   };
   // (a ufunc of such objects: NumPy's object loop, the operators of the objects themselves. A function they have no
   // method for is computed from their floats, undefined here; of a residue it is refused, as NumPy does)
+  // (and op's value there: the square root or logarithm of a negative one is a complex number to its own method)
+  const inFloats = (op: string, v: any): boolean => {
+    try {
+      const x = pyScalar(Obj.callObj(T.float, [v]))!.v;
+      const r = f64Unary(op, x);
+      return !(r !== undefined && Number.isNaN(r) && Number.isFinite(x));
+    } catch (e) {
+      if (Obj.isinstance(e, T.TypeError)) return false;
+      throw e;
+    }
+  };
   const elementUnary = (op: string, x: any): any => {
     const a = elementArray(x);
     if (a === undefined) return undefined;
     const residue = a.data.some(isResidue);
-    if (!residue && OBJ_UNARY[op] === undefined && !/^(floor|ceil|trunc)$/.test(op)) return undefined;
+    // (one element without a float, i pi or a number of ComplexField(100), as an array of it)
+    if (!residue && OBJ_UNARY[op] === undefined && !/^(floor|ceil|trunc)$/.test(op) && (a.ndim || inFloats(op, a.data[a.offset]))) return undefined;
     try {
       return objItem(objUnary(op, a));
     } catch (e) {
@@ -13373,6 +13416,11 @@ newBuiltinModule("_numpy", (m) => {
       return objValue(objArith(B, E, (u, v) => objOp(u, isResidue(v) ? Obj.callObj(T.int, [v]) : v, "pow")));
     }
     if (X === undefined && Y === undefined) return undefined;
+    // (an exponent in RR or RDF: NumPy's float64 of it, a Python float to the element)
+    if (op === "power" && y !== null && typeof y === "object" && sageElement(y)) {
+      const w = pyScalar(y);
+      if (w !== null && w.kind === "f") y = O.mkfloat(w.v);
+    }
     if (BINOPS.some((b) => b[1] === op) || /^(f?(max|min)imum|f(max|min)|logical_(and|or))$/.test(op)) return objResult(op, X ?? x, Y ?? y);
     return X?.data.some(isResidue) || Y?.data.some(isResidue) ? unsupportedInput(op) : undefined;
   };
@@ -14447,6 +14495,8 @@ newBuiltinModule("_numpy", (m) => {
   const binaryFn = (op: string, x: any, y: any, operator: boolean, ufunc: boolean, order: any, target: any, where: NDArray | true | null): any => {
     // (a Rational beside an array or a number)
     const number = (v: any): boolean => typeof v === "number" || v instanceof Obj.FloatBox || isRational(v);
+    if (isCoarseReal(x)) x = readRational(x, true);
+    if (isCoarseReal(y)) y = readRational(y, true);
     if (isRational(x) || isRational(y)) {
       const xa = x instanceof NDArray, ya = y instanceof NDArray;
       if ((xa || number(x)) && (ya || number(y))) [x, y] = [readRational(x, !ya), readRational(y, !xa)];

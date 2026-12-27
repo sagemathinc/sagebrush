@@ -1325,14 +1325,18 @@ class AlgebraicNumber:
     def __truediv__(self, o): return self._binop(o, "/")
     def __rtruediv__(self, o): return self._binop(o, "/", True)
 
-    # (of two algebraic numbers the quotient itself, as in Sage: AA(3)//2 is 3/2)
-    def __floordiv__(self, o):
-        r = float(self) // o if type(o) is float else self._binop(o, "/")
-        return r if type(o) is float or isinstance(r, AlgebraicNumber) and type(o).__name__ != "Expression" else NotImplemented
+    # (of two algebraic numbers the quotient itself, as in Sage: AA(3)//2 is 3/2; beside an inexact number, _floor_beside)
+    def __floordiv__(self, o): return self._floor(o, False)
+    def __rfloordiv__(self, o): return self._floor(o, True)
+    def __mod__(self, o): return _floor_beside(self, o, "%", False, type(self) is AlgebraicReal)
+    def __rmod__(self, o): return _floor_beside(self, o, "%", True, type(self) is AlgebraicReal)
 
-    def __rfloordiv__(self, o):
-        r = o // float(self) if type(o) is float else self._binop(o, "/", True)
-        return r if type(o) is float or isinstance(r, AlgebraicNumber) and type(o).__name__ != "Expression" else NotImplemented
+    def _floor(self, o, rev):
+        r = _floor_beside(self, o, "//", rev, type(self) is AlgebraicReal)
+        if r is not NotImplemented:
+            return r
+        r = self._binop(o, "/", rev)
+        return r if isinstance(r, AlgebraicNumber) and type(o).__name__ != "Expression" else NotImplemented
 
     def __neg__(self):
         return self._new(self._gen, [-x for x in self._c], -self._civ, self._gauss)
@@ -1395,19 +1399,22 @@ class AlgebraicNumber:
                 b = b * b
         return r
 
-    def _inexact_pow(self, e):
+    def _inexact_pow(self, e, real=None):
         """self^e for an inexact real exponent, as Sage's (audit B1876, Codex review of #9255), else
         NotImplemented: a Python float gives Python's own power of float(self) for an algebraic real
         (8.0; a complex number for a negative base) and CDF's for any other; an RDF or RealField(p)
         exponent computes in that field for an algebraic real and in CDF or ComplexField(p) otherwise.
-        An int, rational or algebraic exponent (an int subclass included, whatever its name) is exact."""
+        A NumPy scalar gives NumPy's power of that number, a float one of a number not in AA CDF's.
+        An int, rational or algebraic exponent (an int subclass included, whatever its name) is exact.
+        real: whether self's field is a real one, for an element of a number field."""
         if isinstance(e, (int, _F, AlgebraicNumber)):
             return NotImplemented
         sa = _sa_mod()
-        real = isinstance(self, AlgebraicReal)
-        if type(e) is float:
-            return float(self) ** e if real else sa.CDF(self) ** sa.RDF(e)
-        if type(e) is complex:
+        real = isinstance(self, AlgebraicReal) if real is None else real
+        numpy = type(e).__module__ == "numpy"
+        if type(e) is float or numpy and isinstance(e, float) or numpy and type(e).__name__.startswith("float"):
+            return float(self) ** e if real else sa.CDF(self) ** sa.RDF(float(e))
+        if type(e) is complex or numpy and type(e).__name__.startswith("complex"):
             return complex(self) ** e
         P = e.parent() if hasattr(e, "parent") else None
         if P is not None and type(P).__name__ in ("ComplexField_", "ComplexDoubleField_"):
@@ -1431,6 +1438,8 @@ class AlgebraicNumber:
             (1.77431468418219, Complex Field with 53 bits of precision)
         """
         from _sage_matrix import _inexact_parent
+        if type(self) is AlgebraicNumber and isinstance(b, (int, _F)) and b == 1:
+            return QQbar(1)  # (the one exact number Sage raises to an element of QQbar)
         if type(b).__name__ == "Expression":
             if self and b.is_numeric() and not b:
                 return _zero_power(self)  # (SR(0)^sqrt(2) and SR(0.0)^sqrt(2) are 0)
@@ -2183,6 +2192,41 @@ def _apply(op, a, b, rev):
     if rev:
         a, b = b, a
     return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b if op == "/" else a ** b
+
+
+def _floor_beside(x, o, op, rev, real):
+    """x // o or x % o (o // x or o % x when rev) of an exact number x, real or not, beside an inexact number o, as Sage:
+    of a real number and a Python float (or NumPy's) the float's floor and remainder; else in o's field, or its complex
+    field if x is not real, where // is the quotient. NotImplemented for another o, and where the field has no such
+    operation: RealField(p) has no //, RDF and the complex fields no %.
+
+    EXAMPLES::
+
+        sage: AA(3) // float(2), QQbar(3) // float(2), QuadraticField(2).gen() // float(2), float(2) // QQbar(I)
+        (1.0, 1.5, 0.0, -2.0*I)
+        sage: AA(7/2) % float(2), AA(7/2) % 2.0, AA(3) // RDF(2), QQbar(3) // 2.0
+        (1.5, -0.500000000000000, 1.5, 1.50000000000000)
+    """
+    if isinstance(o, (int, _F, AlgebraicNumber)):
+        return NotImplemented
+    from _sage_lang import _numpy_float
+    if type(o) is float or _numpy_float(o):
+        if real:
+            a, b = (o, float(x)) if rev else (float(x), o)
+            return a // b if op == "//" else a % b
+        P, o = _sa().CDF, float(o)
+    else:
+        from _sage_matrix import _ffmat, _inexact_parent
+        P = _inexact_parent(o)
+        if P is None or type(o) is complex:
+            return NotImplemented
+        if not real:
+            P = _ffmat()._complexified(P)
+    field = type(P).__name__ in ("_RealField", "RealField_")
+    if field == (op == "//") or op == "%" and not field:
+        return NotImplemented
+    a, b = (P(o), P(x)) if rev else (P(x), P(o))
+    return a / b if op == "//" else a % b
 
 
 def _complex_like(o):

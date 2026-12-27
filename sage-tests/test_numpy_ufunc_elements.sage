@@ -108,3 +108,75 @@ for C in (Amount, Broken):
     show("negative([%s])" % C.__name__, lambda: np.negative([C("3")]))
     show("add([%s], 1)" % C.__name__, lambda: np.add([C("3"), one], one))
     show("positive(%s)" % C.__name__, lambda: np.multiply(C("3"), [one, two]))
+
+print("# the logarithm of an interval to a base: the quotient of two logarithms, both rounded outward")
+for x, r in ((4/3, "4/3"), (6/5, "6/5"), (3, "3"), (1/2, "1/2"), (7/11, "7/11"), (2, "2"), (10, "10")):
+    for k in (-3, 1, 2, 5):
+        for p in (5, 24, 53, 100):
+            F = RealIntervalField(p); y = x^k
+            show("%s in the logarithms of (%s)^%s to its base, %s bits" % (k, r, k, p), lambda: [k in F(min(1, y), max(1, y)).log(x), k in F(y).log(x), k in F(min(y, y*x), max(y, y*x)).log(x), k/2 in F(min(1, y), max(1, y)).log(x^2)])
+def brackets(name, f): show(name, lambda: f().str(style="brackets"))
+for name, f in (("RIF(1, 16/9).log(4/3)", lambda: RIF(1, 16/9).log(4/3)), ("RIF(1, 36/25).log(6/5)", lambda: RIF(1, 36/25).log(6/5)), ("RIF(9).log(3)", lambda: RIF(9).log(3)), ("RIF(8).log(2)", lambda: RIF(8).log(2)), ("RIF(100).log(RR(10))", lambda: RIF(100).log(RR(10))),
+        ("RIF(8).log(1/2)", lambda: RIF(8).log(1/2)), ("RIF(2, 3).log(pi)", lambda: RIF(2, 3).log(pi)), ("RIF(2, 3).log(RIF(2, 3))", lambda: RIF(2, 3).log(RIF(2, 3))), ("RIF(0, 1).log(3)", lambda: RIF(0, 1).log(3)), ("RIF(0, 1).log(1/3)", lambda: RIF(0, 1).log(1/3)),
+        ("RIF(1, infinity).log(1/3)", lambda: RIF(1, infinity).log(1/3)), ("RIF(1/2, 1).log()", lambda: RIF(1/2, 1).log()), ("RIF(1).log10()", lambda: RIF(1).log10()), ("RIF(-1, 2).log(3)", lambda: RIF(-1, 2).log(3))):
+    brackets(name, f)
+for m in "sin cos tan arcsin arctan sinh cosh exp2 log abs".split():
+    brackets("NaN, " + m, lambda: getattr(RIF("NaN"), m)())
+
+print("# // and % beside a float: a real number's floor and remainder are the float's, a complex number's // is the quotient")
+K = QuadraticField(2); C.<z> = NumberField(polygen(QQ)^3 - 2, embedding=1.2); L = QuadraticField(-1)
+E = {"AA(3)": AA(3), "AA(-7/2)": AA(-7/2), "AA(2).sqrt()": AA(2).sqrt(), "QQbar(3)": QQbar(3), "QQbar(-7/2)": QQbar(-7/2), "QQbar(I)": QQbar(I), "K(3)": K(3), "K(-7/2)": K(-7/2), "K.gen()": K.gen(), "z": z, "L(3)": L(3), "L.gen()": L.gen(), "CDF(3)": CDF(3), "RDF(7/2)": RDF(7/2), "RR(7/2)": RR(7/2), "R(7/2)": RealField(100)(7/2), "CyclotomicField(3)(3)": CyclotomicField(3)(3)}
+def digits(x):
+    # (to 12 digits, with the field or type; more would be the last place of a division, as is a part 1e12 times smaller)
+    if isinstance(x, (list, tuple)): return [digits(v) for v in x]
+    w = complex(x)
+    if abs(w) < infinity: w = complex(*(0.0r if abs(p) < 1e-12*abs(w) else p for p in (w.real, w.imag)))
+    return "%.12g%s %s" % (w.real + 0.0r, "%+.12gj" % w.imag if w.imag else "", x.parent() if hasattr(x, "parent") else "float")
+for name, v in E.items():
+    for o in ("2.0r", "-0.75r", "np.float64(2)", "2.0", "RDF(2)"):
+        w = {"2.0r": 2.0r, "-0.75r": -0.75r, "np.float64(2)": np.float64(2), "2.0": 2.0, "RDF(2)": RDF(2)}[o]
+        show("%s // %s" % (name, o), lambda: digits(v // w))
+        if (o, name) != ("np.float64(2)", "CDF(3)"): show("%s // %s" % (o, name), lambda: digits(w // v))
+        show("%s %% %s" % (name, o), lambda: digits(v % w))
+        show("%s %% %s" % (o, name), lambda: digits(w % v))
+        show("floor_divide(array(%s), %s)" % (name, o), lambda: digits(np.floor_divide(np.array([v, 1], dtype=object), w).tolist()))
+        show("floor_divide([1, 2, 3] + %s, %s)" % (name, o), lambda: digits(np.floor_divide(np.add([1, 2, 3], v), w).tolist()))
+        show("remainder([1, 2, 3] + %s, %s)" % (name, o), lambda: digits(np.remainder(np.add([1, 2, 3], v), w).tolist()))
+
+print("# a high-precision real beside Python's and NumPy's complex numbers: a complex number, on both sides")
+import operator
+def digits_of(x):
+    # (an array: its dtype and its entries)
+    return "%s %s" % (x.dtype, digits(x.tolist())) if isinstance(x, np.ndarray) else digits(x)
+c = complex(1, 2)
+R = {"RealField(100)(2)": RealField(100)(2), "RealField(53, rnd='RNDU')(2)": RealField(53, rnd="RNDU")(2), "RealField(20)(2)": RealField(20)(2), "RR(2)": RR(2), "RDF(2)": RDF(2), "ComplexField(100)(2, 1)": ComplexField(100)(2, 1), "CC(2, 1)": CC(2, 1), "AA(2)": AA(2), "QQbar(2)": QQbar(2), "2/3": 2/3, "pi": pi}
+Z = {"complex(1, 2)": c, "np.complex128": np.complex128(c), "np.complex64": np.complex64(c), "0-d": np.array(c), "fft": np.fft.fft([1.0r, 2.0r, 4.0r]), "[complex]": [c, 1.0r], "1.5r": 1.5r, "np.float32": np.float32(1.5), "np.int64": np.int64(3), "0-d real": np.array(1.5r)}
+for name, v in R.items():
+    for o, w in Z.items():
+        for s, op, u in (("+", operator.add, np.add), ("-", operator.sub, np.subtract), ("*", operator.mul, np.multiply), ("/", operator.truediv, np.true_divide)):
+            if o in ("complex(1, 2)", "1.5r", "np.int64") or name[:2] in ("Re", "AA", "QQ") and o == "np.complex128": show("%s %s %s and back" % (name, s, o), lambda: [digits_of(op(v, w)), digits_of(op(w, v))])
+            if o not in ("np.complex64", "np.float32") or s != "/": show("%s of %s, %s and back" % (u.__name__, name, o), lambda: [digits_of(u(v, w)), digits_of(u(w, v))])
+
+print("# functions of one such number as of an array of them")
+P = {"complex(1, 2)*pi": np.multiply(c, pi), "complex(1, 2) + pi": np.add(c, pi), "[complex(1, 2)*pi]": np.multiply([c], pi), "complex(1, 2)*RealField(100)(2)": np.multiply(c, RealField(100)(2)), "complex(1, 2)*ComplexField(100)(2, 1)": np.multiply(c, ComplexField(100)(2, 1)), "1.5r*QQbar(I)": np.multiply(1.5r, QQbar(I)), "-1.5r*RealField(100)(2)": np.multiply(-1.5r, RealField(100)(2))}
+for name, v in P.items():
+    for f in (np.exp, np.sin, np.cos, np.sqrt, np.log, np.square, np.negative, np.conjugate): show("%s of %s" % (f.__name__, name), lambda: digits_of(f(v)))
+for f in (np.arctan, np.sinh, np.tanh, np.log2, np.log1p, np.expm1, np.exp2, np.rint, np.arcsinh): show("%s of 1.5r + QQbar(2)" % f.__name__, lambda: digits_of(f(np.add(1.5r, QQbar(2)))))
+
+print("# a coarse real number is a float64 to NumPy, a fine one an object")
+for p in (20, 53, 54):
+    for name, f in (("add", lambda x: np.add(x, [1, 2])), ("np.float32 * x", lambda x: np.float32(1.5) * x)):
+        if (name[:2], p) != ("np", 53): show("%s, %s bits" % (name, p), lambda: (lambda r: "%s %s" % (r.dtype, digits(r.tolist())) if hasattr(r, "dtype") else digits(r))(f(RealField(p)(2))))
+
+print("# powers with a float or a complex number on one side")
+for name, v in {"K(4)": K(4), "K.gen()": K.gen(), "K(0)": K(0), "L.gen()": L.gen(), "AA(4)": AA(4), "QQbar(4)": QQbar(4), "QQbar(I)": QQbar(I), "z": z}.items():
+    for o, w in {"0.5r": 0.5r, "0.0r": 0.0r, "2.0r": 2.0r, "np.float64(0.5)": np.float64(0.5), "RR(0.5)": RR(0.5), "RDF(0.5)": RDF(0.5), "complex(1, 2)": c, "np.complex128": np.complex128(c)}.items():
+        show("%s ** %s" % (name, o), lambda: digits(v ** w))
+        if "I" not in name and "L" not in name and (o, name) != ("RDF(0.5)", "QQbar(4)"): show("%s ** %s" % (o, name), lambda: digits(w ** v))
+show("power(True, QQbar(2))", lambda: np.power(True, QQbar(2)))
+show("RIF(2) ** True", lambda: RIF(2) ** True)
+
+print("# infinity, end points and scalars")
+for name, f in (("sum(infinity)", lambda: np.sum(infinity)), ("0.0r + infinity", lambda: np.add(0.0r, infinity)), ("polyval([1, 2], RIF(2))", lambda: np.polyval([1, 2], RIF(2))), ("linspace(0, I*pi, 3)", lambda: np.linspace(0, I*pi, 3)), ("positive(ComplexField(100)(1, 2))", lambda: np.positive(ComplexField(100)(1, 2))),
+        ("isscalar", lambda: [np.isscalar(x) for x in (RealField(100)(2), ComplexField(100)(2), CDF(2), CC(2), RDF(2), AA(2), QQbar(2), pi, 2/3, infinity, RIF(2))]), ("ComplexField(100)(1, 2) // 2", lambda: digits(ComplexField(100)(1, 2) // 2))):
+    show(name, f)

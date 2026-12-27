@@ -60,6 +60,15 @@ def _algebraic(x):
     return _sage_qqbar._convert(x)
 
 
+def _floor_beside(x, o, op, rev):
+    """x // o or x % o (o first when rev) beside an inexact number o, by the embedding of x's field (as for AA and
+    QQbar); else NotImplemented."""
+    if isinstance(o, (int, _F, NumberFieldElement)) or not isinstance(x, NumberFieldElement) or not _nf_embedded(x._K):
+        return NotImplemented
+    import _sage_qqbar
+    return _sage_qqbar._floor_beside(_algebraic(x), o, op, rev, _nf_real(x._K))
+
+
 def _embedded_image(x, K):
     """The element of the number field K that is the same complex number as x, an element of another field, when
     x's field lies in K by the two embeddings; None otherwise.
@@ -227,6 +236,33 @@ def _power(x, e):
         r = _sa().QQ(q) ** _sa().QQ(e)
         return x._K(r) if isinstance(r, (int, _F)) else r
     return _sa().SR(x) ** e if _nf_embedded(x._K) else None
+
+
+def _inexact_power(x, e):
+    """x^e for an inexact number e, by the embedding of x's field, as for AA and QQbar.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); L.<i> = QuadraticField(-1)
+        sage: a^RR(1.5), i^RealField(20)(1.5), a^RDF(0.5), K(4)^float(0.5), a^RR(0)
+        (1.68179283050743, -0.70711 + 0.70711*I, 1.189207115002721, 2.0, 1)
+    """
+    element = hasattr(e, "parent")
+    complex_e = _is_complex_number(e) if element else type(e).__name__.startswith("complex")
+    if not complex_e and e == e and abs(e) != float("inf") and e == int(e):
+        # (a whole one but 0 is refused, in Sage too)
+        if not e:
+            return x._K(1)
+        raise NotImplementedError("non-integral exponents not supported")
+    if not _nf_embedded(x._K):
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'"
+                        % (x._K, _sa().parent(e) if element else type(e)))
+    real = _nf_real(x._K)
+    if not x and (complex_e or not real) and (element or not complex_e):
+        import _sage_ffmat
+        C = _sage_ffmat._complexified(e.parent()) if element else _sa().CDF
+        return C(0) if C is _sa().CDF else C(float("nan"), float("nan"))
+    return _algebraic(x)._inexact_pow(e, real)
 
 
 def _imaginary_unit(K):
@@ -904,6 +940,9 @@ class RationalValueMethods:
 
     def __floordiv__(self, other):
         # (in a field the quotient itself, as Sage)
+        r = _floor_beside(self, other, "//", False)
+        if r is not NotImplemented:
+            return r
         if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
             return self / other
         try:
@@ -913,6 +952,9 @@ class RationalValueMethods:
         return a / b
 
     def __rfloordiv__(self, other):
+        r = _floor_beside(self, other, "//", True)
+        if r is not NotImplemented:
+            return r
         if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
             return other / self
         try:
@@ -926,8 +968,27 @@ class RationalValueMethods:
             sage: K.<a> = QuadraticField(2); 2^a, 2.0^a
             (2^sqrt(2), 2.66514414269023)
         """
-        if not isinstance(self, NumberFieldElement) or not _nf_embedded(self._K):
+        if not isinstance(self, NumberFieldElement):
             return NotImplemented
+        embedded, K = _nf_embedded(self._K), self._K
+        if self._is_rational() and isinstance(b, (int, _F)):
+            # (in the field, as Sage; where that has no root of b, the root in SR)
+            if embedded or self._c[0].denominator == 1:
+                return K(b) ** self
+            r = _sa().QQ(b) ** _sa().QQ(self._c[0])
+            return K(r) if isinstance(r, (int, _F)) else r
+        if not embedded:
+            return K(0) if self._is_rational() and self._c[0] > 0 and isinstance(b, float) and b == 0 else NotImplemented
+        if not hasattr(b, "parent") and type(b).__name__.startswith(("float", "complex")):
+            # (a Python or NumPy number: Python's power, CDF's of a float where the field isn't real)
+            v = _algebraic(self)
+            if type(b).__name__.startswith("complex"):
+                return complex(b) ** complex(v)
+            if _nf_real(K):
+                import _sage_real
+                return _sage_real._cpow(float(b), float(v))
+            C, b = _sa().CDF, float(b)
+            return C(b) ** C(v) if b and abs(b) < float("inf") else C(not self) if b == 0 else C(float("nan"), float("nan"))
         if _inexact_number(b):
             v = _value_beside(self, b)
             return v.parent()(b) ** v

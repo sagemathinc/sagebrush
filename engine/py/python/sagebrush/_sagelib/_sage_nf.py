@@ -2525,7 +2525,13 @@ class NumberFieldElement(_RationalValue):
         # wrong precedence; the Sage preparser (and pyjs) make it a power
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
+    def __mod__(self, other):
+        return _more()._floor_beside(self, other, "%", False)
+
     def __rmod__(self, other):
+        r = _more()._floor_beside(self, other, "%", True)
+        if r is not NotImplemented:
+            return r
         # QQ vectors and matrices reduce entries modulo an integer,
         # including an integer represented in a number field.
         mat = _sys.modules.get("_sage_matrix")
@@ -2596,12 +2602,8 @@ class NumberFieldElement(_RationalValue):
         if type(e) is not int:
             if type(e) is _F or isinstance(e, str):
                 raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._K, type(e)))
-            if isinstance(e, float) or _sa()._real_kind(e) is not None:
-                # (a real exponent, 2.0 too, as Sage)
-                if self._K._emb is None and not (e == e and abs(e) != float("inf") and e == int(e)):
-                    raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'"
-                                    % (self._K, type(e) if type(e) is float else _sa().parent(e)))
-                raise NotImplementedError("non-integral exponents not supported")
+            if isinstance(e, float) or _more()._inexact_number(e) or type(e).__module__ == "numpy" and type(e).__name__.startswith(("complex", "float")):
+                return _more()._inexact_power(self, e)
             e = _exact_int(e, "an exponent")
         if e < 0:
             return (~self) ** (-e)
