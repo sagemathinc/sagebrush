@@ -100,6 +100,8 @@ try {
   await open();
   ok("HU-claude-menu", (await row("Thinking"))?.on === "medium (default)" && (await row("Thinking")).all.join() === "low,medium (default),high,xhigh,max", "…and so does the menu: the default level by name, in its place", await row("Thinking"));
   await set("Agent", "codex");
+  // (the host asks Codex for its models once it's paired: on a busy computer that's still on its way here)
+  for (let i = 0; i < 300 && !((await row("Model"))?.all.length > 1); i++) await sleep(50);
   ok("HU-codex-menu", (await row("Model"))?.on === "Stub (default)" && (await row("Model")).all.join() === "Stub (default),Stub Mini" && (await row("Thinking"))?.on === "medium (default)", "Codex: its default model and level by name, never only Default", [await row("Model"), await row("Thinking")]);
   await shot("menu");
   await set("Model", "gpt-stub-mini");

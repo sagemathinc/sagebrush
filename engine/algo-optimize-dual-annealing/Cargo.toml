@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-optimize-dual-annealing"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Global minimization around a local minimizer: dual annealing and basin hopping, following SciPy"
+
+[lib]
+name = "annealing"
+
+[lints]
+workspace = true
