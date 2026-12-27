@@ -98,7 +98,7 @@ try {
   // ---- while it draws, then drawn; its bytes held on their way, to see the room it has till then
   writeFileSync(join(home, "drawing"), "");
   say(A, "draw wait a numbat at dusk");
-  ok("DR-draws", await seen(`/^Drawing a picture$/m.test(document.querySelector("#log details.tool.running > summary")?.innerText ?? "") && !document.querySelector("#log .drawn")`), "while it draws: a step says so", await ev(text("#log")));
+  ok("DR-draws", await seen(`/^Drawing a picture\\b/.test(document.querySelector("#log .status.working .now")?.innerText ?? "") && !document.querySelector("#log .drawn")`), "while it draws: the turn's last line says so", await ev(text("#log")));
   await shot("1-draws");
   let go_; const held = new Promise((r) => (go_ = r));
   at["fs.read"] = async (raw) => { if (/Attachments/.test(JSON.stringify(raw))) await held; };
