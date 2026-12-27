@@ -12,12 +12,6 @@ const UNARY: Record<string, string> = { "-": "neg", "+": "pos", "~": "invert" };
 const ANNOT_FORMAT = "$afmt";
 
 const REUSING = new Set(["add", "sub", "mul", "truediv"]);
-// Sage source's operators whose ints are Sage's Integers beside NumPy's numbers (runtime/index.ts); but int(x) and
-// len(x), written in the operator itself, are Python's ints
-const SAGE_NP = new Set(["add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"]);
-const pythonInt = (e: A.Expr) => e.k === "Call" && e.func.k === "Name" && (e.func.id === "int" || e.func.id === "len");
-const besideNp = (op: string, sage: boolean | undefined, a: A.Expr, b?: A.Expr) =>
-  sage === true && SAGE_NP.has(op) && !pythonInt(a) && !(b && (pythonInt(b) || (a.k === "Const" && b.k === "Const"))) ? "s" : "";
 const FRESH_OPS = new Set(["add", "sub", "mul", "truediv", "floordiv", "mod", "pow"]);
 const tmpOperand = (e: A.Expr) => (e.k === "BinOp" && FRESH_OPS.has(BIN[e.op])) || (e.k === "UnaryOp" && e.op === "-");
 
@@ -476,9 +470,8 @@ export class Emitter {
         // an operand that is itself an operator expression may be a
         // temporary array the operation can reuse (FRESH in runtime/ops.ts)
         const w = (tmpOperand(e.left) ? 1 : 0) | (tmpOperand(e.right) ? 2 : 0);
-        const op = besideNp(BIN[e.op], e.sage, e.left, e.right) + BIN[e.op];
-        if (w && REUSING.has(BIN[e.op])) return `${op}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w})`;
-        return `${op}(${this.ex(e.left)}, ${this.ex(e.right)})`;
+        if (w && REUSING.has(BIN[e.op])) return `${BIN[e.op]}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w})`;
+        return `${BIN[e.op]}(${this.ex(e.left)}, ${this.ex(e.right)})`;
       }
       case "UnaryOp":
         if (e.op === "not") return `!${this.bool(e.operand)}`;
@@ -1450,7 +1443,7 @@ export class Emitter {
   }
 
   augAssign(st: Extract<A.Stmt, { k: "AugAssign" }>) {
-    const op = besideNp(BIN[st.op], st.sage, st.value) + "i" + BIN[st.op];
+    const op = "i" + BIN[st.op];
     const t = st.target;
     if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id, false, t.alt)}, ${this.ex(st.value)})`));
     if (t.k === "Attribute") {
@@ -1882,8 +1875,6 @@ const RUNTIME_NAMES = [
   "iadd", "isub", "imul", "itruediv", "ifloordiv", "imod", "ipow", "ilshift", "irshift", "iand", "ior", "ixor", "imatmul",
   "addT", "subT", "mulT", "truedivT",
   "sagediv", "isagediv", "sagepow", "isagepow",
-  "sadd", "ssub", "smul", "sfloordiv", "smod", "slshift", "srshift", "sand", "sor", "sxor", "saddT", "ssubT", "smulT",
-  "siadd", "sisub", "simul", "sifloordiv", "simod", "silshift", "sirshift", "siand", "sior", "sixor",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
   "iter", "DONE", "unpack", "unpackEx", "toArray", "listItems", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",

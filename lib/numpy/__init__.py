@@ -424,11 +424,6 @@ def _binop(name, rev=False, py=None):
             op = "//" if name == "floor_divide" else "%"
             raise TypeError(f"unsupported operand type(s) for {op}: '{a}' and '{b}'")
         if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
-            if not rev and getattr(type(other), "_meets_numpy", False):
-                # (a matrix or vector of Sage's with entries of a NumPy type: the operation with its array)
-                o = asarray(other)
-                if o.dtype.kind in "biufc":
-                    return getattr(array(self), py or "__mul__")(o)
             if not rev and _np.is_rational(other):
                 # (a Sage Rational: as the NumPy scalar its array of no dimensions holds)
                 r = _np.scalar_rational(name, self, other)

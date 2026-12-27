@@ -6,8 +6,7 @@ export type Expr =
   | { k: "Name"; line: number; id: string; alt?: string }
   | { k: "Const"; line: number; value: Constant }
   | { k: "FString"; line: number; parts: FPart[] }
-  // (sage: an operator of Sage source other than sage/ and sage**, whose ints are Sage's Integers beside NumPy's numbers)
-  | { k: "BinOp"; line: number; op: string; left: Expr; right: Expr; sage?: boolean }
+  | { k: "BinOp"; line: number; op: string; left: Expr; right: Expr }
   | { k: "UnaryOp"; line: number; op: string; operand: Expr }
   | { k: "BoolOp"; line: number; op: "and" | "or"; values: Expr[] }
   | { k: "Compare"; line: number; left: Expr; ops: string[]; comparators: Expr[] }
@@ -83,7 +82,7 @@ export interface Alias {
 export type Stmt =
   | { k: "Expr"; line: number; value: Expr }
   | { k: "Assign"; line: number; targets: Expr[]; value: Expr }
-  | { k: "AugAssign"; line: number; target: Expr; op: string; value: Expr; sage?: boolean }
+  | { k: "AugAssign"; line: number; target: Expr; op: string; value: Expr }
   // (simple: the target is a name, not in parentheses: only then is the
   // name annotated, and bound in a function by a bare annotation)
   // (stringized: under `from __future__ import annotations`, the annotation
