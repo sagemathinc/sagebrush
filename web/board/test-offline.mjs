@@ -46,7 +46,7 @@ const own = JSON.parse(readFileSync(join(dist, "engine", "latest.json"), "utf8")
 const ownDir = join(dist, "engine", own.id);
 // (the engine's Python library: its chunks' sources, and Sage's compiled modules: web/lib-chunks.mts)
 const ownFiles = Object.keys(JSON.parse(readFileSync(join(ownDir, "manifest.json"), "utf8")).files);
-const runtimeParts = ["sagebrush-analyze.js", "sagebrush-engine.wasm", "sagebrush-notebook.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-worker.js", ...(ownFiles.includes("sagebrush-plotly.js") ? ["sagebrush-plotly.js"] : [])];
+const runtimeParts = ["sagebrush-analyze.js", "sagebrush-engine.wasm", "sagebrush-notebook.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-worker.js", "sagebrush-licenses.txt", ...(ownFiles.includes("sagebrush-plotly.js") ? ["sagebrush-plotly.js"] : [])];
 const libSrc = ownFiles.filter((f) => /^lib\/.*\.src\./.test(f)).sort(), libSage = ownFiles.filter((f) => /^lib\/(core|sci|sage)\.pre\./.test(f)).sort();
 
 let port = Number(process.env.CDP_PORT) || 0;
