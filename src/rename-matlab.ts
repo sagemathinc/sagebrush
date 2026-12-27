@@ -149,7 +149,7 @@ export function matlabNamesInWorkspace(source: string, name: string, rebound = f
   try {
     const toks = lex(source, octave);
     const named = word(name);
-    if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return true;
+    if (toks.some((t) => t.t === "cmd" && (t.v === name || readsAsExpression(t, name) || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return true;
     // (a variable the cell assigns, exist = 7, is no lookup: callsLookup, the Codex review of #10359)
     // (a string spelling it only as a field name, an argument of isfield, strcmp and the like, doesn't: namedByString,
     // as renameMatlabCell's check, #7560)
@@ -208,6 +208,10 @@ function bracketDepth(toks: Tok[], k: number): number {
 const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_\u02b9])`);
 
 const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
+
+/** Whether a command's line reads the name where the command's own name is a variable, and is then an expression
+ * (dir *x, which with a variable dir is dir*x): not renamed, since the same text may be the command's word. */
+const readsAsExpression = (t: Tok, name: string) => !!t.alt?.some((a) => a.t === "id" && a.v === name);
 
 /** Whether a cell calls a function that looks names up in the workspace (DYNAMIC), other than through a variable of
  * that name the cell assigns first (`exist = 7`). */
@@ -311,7 +315,7 @@ export function matlabRebindsFieldOnly(source: string, octave = false): boolean 
  */
 function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; localFns?: string[]; rebound?: boolean } = {}): Occ[] | null {
   const named = word(name);
-  if (opts.lookups !== false && toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
+  if (opts.lookups !== false && toks.some((t) => t.t === "cmd" && (t.v === name || readsAsExpression(t, name) || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
   const dynamic = opts.lookups !== false && callsLookup(toks);
   if (opts.lookups !== false && reachesWorkspace(toks)) return null;
   const own = anonScopes(toks, new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
@@ -541,6 +545,7 @@ export function matlabSpellings(source: string, name: string): number | null {
   let depth = 0;
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k], prev = toks[k - 1];
+    for (const a of t.alt ?? []) if (a.t === "id" && re.test(a.v)) seen.add(a.v);
     if (t.t === "op" && "([{".includes(t.v)) depth++;
     else if (t.t === "op" && ")]}".includes(t.v)) depth--;
     if (t.t !== "id" || !re.test(t.v)) continue;

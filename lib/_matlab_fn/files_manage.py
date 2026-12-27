@@ -1,6 +1,7 @@
 """copyfile, movefile, fileattrib and recycle: a person's own files, changed only as the command says.
 
-The rules are those of the functions' documentation pages.  Every source is checked before the first file is touched."""
+The rules are those of the functions' documentation pages.  Everything that can be known to fail is checked for every
+source before the first file is touched (_check_copies, _may_move)."""
 
 import errno as _errno
 import os as _os
@@ -83,6 +84,18 @@ def _parent(p):
     return _os.path.dirname(p.rstrip("/")) or "."
 
 
+def _identity(p):
+    """what tells the file at p, its links followed, from every other"""
+    st = _os.stat(p)
+    return (st.st_dev, st.st_ino) if st.st_ino else real(p)
+
+
+def _may_add(folder, force):
+    """an error where nothing can be made in, or taken out of, a folder that is there"""
+    if not force and _os.path.isdir(folder) and not _os.access(folder, _os.W_OK | _os.X_OK):
+        raise _Failed("the folder %s is read-only" % folder)
+
+
 def _links_in(d):
     """a link in the folder d or below it, or None"""
     for top, dirs, files in _os.walk(d):
@@ -95,23 +108,67 @@ def _links_in(d):
 # ---- copying
 
 
-def _copy_file(src, dst, force):
-    """the contents, and the time of the last change; a new file gets the source's permissions, one that was there
-    keeps its own"""
+def _may_copy(src, dst, force):
+    """an error where src can't be copied to dst"""
     if not _os.path.isfile(src):
         raise _Failed("it is not a regular file" if _os.path.exists(src) else "it does not exist")
     if _os.path.isdir(dst):
         raise _Failed("%s is a folder" % dst)
-    new = not _os.path.lexists(dst)
-    if not new and not _os.path.exists(dst):
+    if not _os.path.lexists(dst):
+        _may_add(_parent(dst), force)
+    elif not _os.path.exists(dst):
         raise _Failed("%s is a link to nothing" % dst)
-    if not new:
-        if not _os.path.isfile(dst):
-            raise _Failed("%s is not a regular file" % dst)
-        if _same(src, dst):
-            raise _Failed("source and destination are the same file")
-        if not force and _read_only(dst):
-            raise _Failed("%s is read-only" % dst)
+    elif not _os.path.isfile(dst):
+        raise _Failed("%s is not a regular file" % dst)
+    elif _same(src, dst):
+        raise _Failed("source and destination are the same file")
+    elif not force and _read_only(dst):
+        raise _Failed("%s is read-only" % dst)
+    if not _os.access(src, _os.R_OK):
+        raise _Failed("it can't be read")
+
+
+def _check_copies(pairs, force):
+    """what stands in the way of the copies, files into folders below them too: checked before the first is made"""
+    problems, files = [], []
+
+    def look(a, b):
+        try:
+            if not _os.path.isdir(a):
+                _may_copy(a, b, force)
+                files.append((a, b))
+                return
+            if _os.path.lexists(b) and not _os.path.isdir(b):
+                raise _Failed("%s is not a folder" % b)
+            names = sorted(_os.listdir(a))
+            if not _os.path.lexists(b):
+                _may_add(_parent(b), force)
+        except (OSError, _Failed) as e:
+            problems.append("Unable to copy %s: %s." % (a, _why(e)))
+            return
+        for n in names:
+            look(_os.path.join(a, n), _os.path.join(b, n))
+    for a, b in pairs:
+        look(a, b)
+    # (a destination that is a link, or has another name: to a file that is copied too, or written to already)
+    over = [(a, b, _identity(b)) for a, b in files if _os.path.exists(b)]
+    if over:
+        sources = {_identity(a): a for a, _ in files}
+        written = {}
+        for a, b, i in over:
+            if i in sources:
+                problems.append("Unable to copy %s: %s is the same file as %s, which is copied too." % (a, b, sources[i]))
+            elif i in written:
+                problems.append("Unable to copy %s: %s and %s are the same file." % (a, b, written[i]))
+            written[i] = b
+    return problems
+
+
+def _copy_file(src, dst, force):
+    """the contents, and the time of the last change; a new file gets the source's permissions, one that was there
+    keeps its own"""
+    _may_copy(src, dst, force)
+    new = not _os.path.lexists(dst)
     # (read before the destination is opened, which empties it)
     with open(src, "rb"):
         pass
@@ -215,6 +272,17 @@ def _targets(fname, source, dest):
     return out, not isdir
 
 
+def _fresh(pairs):
+    """the destinations of several items that aren't there yet"""
+    return {b for _, b in pairs if not _os.path.lexists(b)} if len(pairs) > 1 else ()
+
+
+def _still(b, fresh):
+    """an error where an item before made b, as on a disk that takes X.txt and x.txt for one name"""
+    if b in fresh and _os.path.lexists(b):
+        raise _Failed("another item was already put at %s" % b)
+
+
 @bi("copyfile")
 def copyfile_(nargout, *args):
     """copyfile(source, destination, 'f'): a file, a folder's contents, or all that a wildcard fits, copied; status, msg
@@ -225,7 +293,6 @@ def copyfile_(nargout, *args):
     source, dest, force, link = _plan("copyfile", args, "CopyLinkBehavior")
     if link == "preserve":
         raise _err('copyfile: CopyLinkBehavior="preserve" is not supported in Sagebrush, which can\'t make symbolic links.')
-    problems = []
     try:
         if "*" not in source and _os.path.isdir(source):
             # (a folder: its contents go into the destination)
@@ -244,6 +311,10 @@ def copyfile_(nargout, *args):
                                'with it is not documented: CopyLinkBehavior="resolve" copies what links lead to.' % p)
             elif _cycle(a):
                 raise _Failed("A symbolic link in '%s' leads back to a folder it is in." % a)
+        problems = _check_copies(pairs, force)
+        if problems:
+            return _result(nargout, "copyfile", problems)
+        fresh = _fresh(pairs)
         if make:
             with _Opened(_parent(dest), force):
                 _os.mkdir(dest)
@@ -251,6 +322,7 @@ def copyfile_(nargout, *args):
         return _result(nargout, "copyfile", [_why(e) if isinstance(e, _Failed) else "Unable to copy '%s': %s." % (source, _why(e))])
     for a, b in pairs:
         try:
+            _still(b, fresh)
             if _os.path.isdir(a):
                 _copy_tree(a, b, force, problems)
             else:
@@ -264,24 +336,59 @@ def copyfile_(nargout, *args):
 # ---- moving
 
 
-def _move(src, dst, force):
+def _other_spelling(src, dst):
+    """whether dst names the very entry src in its folder, on a disk that takes Name and name for one: then no entry is
+    spelled as dst is"""
+    if real(_parent(src)) != real(_parent(dst)):
+        return False
+    return _os.path.basename(dst) not in _os.listdir(_parent(dst))
+
+
+def _may_move(src, dst, force):
+    """an error where src can't be moved to dst"""
     if _os.path.isdir(src) and not _os.path.islink(src) and _inside(dst, src) and not _same(src, dst):
         raise _Failed("a folder can't be moved into itself")
-    keep = None
     if _os.path.lexists(dst):
-        if _same(src, dst) and not (src != dst and src.lower() == dst.lower()):
-            raise _Failed("source and destination are the same")
-        if not _same(src, dst):
+        if _same(src, dst):
+            # (two names of one file, by a link: the file would be lost to a link to itself)
+            if not _other_spelling(src, dst):
+                raise _Failed("source and destination are the same")
+        else:
             if _os.path.isdir(dst) and not _os.path.islink(dst):
                 raise _Failed("there is already a folder %s" % dst)
             if _os.path.isdir(src):
                 raise _Failed("there is already a file %s" % dst)
             if not _os.path.exists(dst):
                 raise _Failed("%s is a link to nothing" % dst)
-            if _read_only(dst):
-                if not force:
-                    raise _Failed("%s is read-only" % dst)
-                keep = _mode(dst)
+            if not force and _read_only(dst):
+                raise _Failed("%s is read-only" % dst)
+    _may_add(_parent(src), False)
+    _may_add(_parent(dst), force)
+    # (a folder's own entry for the folder it is in changes)
+    if _os.path.isdir(src) and not _os.path.islink(src) and real(_parent(src)) != real(_parent(dst)):
+        _may_add(src, False)
+
+
+def _check_moves(pairs, dest, force):
+    """what stands in the way of the moves, checked before the first is made"""
+    problems = []
+    for a, b in pairs:
+        try:
+            _may_move(a, b, force)
+            to = _parent(b) if _os.path.isdir(_parent(b)) else _parent(dest)
+            if _os.path.isdir(to) and _os.lstat(a).st_dev != _os.stat(to).st_dev:
+                # (to another file system: a copy)
+                if _os.path.islink(a) or _os.path.isdir(a) and _links_in(a) is not None:
+                    raise _Failed(_LINK_ACROSS)
+                problems += _check_copies([(a, b + ".moving")], force)
+        except (OSError, _Failed) as e:
+            problems.append("Unable to move %s: %s." % (a, _why(e)))
+    return problems
+
+
+def _move(src, dst, force):
+    _may_move(src, dst, force)
+    keep = _mode(dst) if _os.path.exists(dst) and not _same(src, dst) and _read_only(dst) else None
     with _Opened(_parent(dst), force):
         try:
             _os.rename(src, dst)
@@ -293,10 +400,13 @@ def _move(src, dst, force):
             _os.chmod(dst, keep)
 
 
+_LINK_ACROSS = "moving a symbolic link to another file system is not supported in Sagebrush"
+
+
 def _move_across(src, dst):
     """to another file system: a copy, complete before the source goes"""
     if _os.path.islink(src) or _os.path.isdir(src) and _links_in(src) is not None:
-        raise _Failed("moving a symbolic link to another file system is not supported in Sagebrush")
+        raise _Failed(_LINK_ACROSS)
     tmp = dst + ".moving"
     while _os.path.lexists(tmp):
         tmp += "_"
@@ -338,14 +448,18 @@ def movefile_(nargout, *args):
             # (a folder among them that is the destination, or holds it, before anything has moved)
             if _os.path.isdir(a) and not _os.path.islink(a) and _inside(b, a) and not _same(a, b):
                 raise _Failed("Unable to move the folder '%s' into itself." % a)
+        problems = _check_moves(pairs, dest, force)
+        if problems:
+            return _result(nargout, "movefile", problems)
+        fresh = _fresh(pairs)
         if make:
             with _Opened(_parent(dest), force):
                 _os.mkdir(dest)
     except (OSError, _Failed) as e:
         return _result(nargout, "movefile", [_why(e) if isinstance(e, _Failed) else "Unable to move '%s': %s." % (source, _why(e))])
-    problems = []
     for a, b in pairs:
         try:
+            _still(b, fresh)
             _move(a, b, force)
         except (OSError, _Failed) as e:
             problems.append("Unable to move %s: %s." % (a, _why(e)))

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lex } from "../src/matlab";
@@ -127,6 +127,26 @@ test("ls, what and userpath", () => inFolder((d, run) => {
     "    {'a.m'}    {'b.mat'}    {'cl'}    {'ns'}\n     0     1\n     0     1\n     1\n     0     0\n   1\n   1   1\nrefused\n");
 }));
 
+test("copyfile, movefile: one item that can't go stops all of them, and no name of a file replaces the file", () => inFolder((d, run) => {
+  for (const x of ["a", "b", "t/in", "u", "ab"]) mkdirSync(join(d, x), { recursive: true });
+  for (const x of ["a/x.txt", "b/y.txt", "t/1", "t/2", "name", "file", "ab/k1", "ab/k2"]) writeFileSync(join(d, x), x);
+  mkdirSync(join(d, "u/2"));
+  symlinkSync("name", join(d, "Name"));
+  linkSync(join(d, "file"), join(d, "File"));
+  symlinkSync("../ab/k2", join(d, "u/k1"));
+  const before = () => [readdirSync(d), ...["a", "b", "t", "u", "ab"].map((x) => readdirSync(join(d, x)))];
+  const was = before();
+  assert.equal(run([
+    "s = copyfile('*/*.txt', 'b'); disp(s)", "s = movefile('*/*.txt', 'b'); disp(s)", "[s, m] = movefile('*/*.txt', 'b', 'f'); disp(s), disp(contains(m, 'y.txt'))",
+    // (a folder where one file of the tree would go; a link whose target is another of the sources)
+    "s = copyfile('t', 'u'); disp(s)", "s = copyfile('ab/*', 'u'); disp(s)",
+    "s = movefile('Name', 'name'); disp(s)", "s = movefile('name', 'Name'); disp(s)", "s = movefile('File', 'file', 'f'); disp(s)", "s = movefile('Name', './name'); disp(s)",
+  ]), "   0\n   0\n   0\n   1\n   0\n   0\n   0\n   0\n   0\n   0\n");
+  assert.deepEqual(before(), was);
+  assert.deepEqual([text(d, "name"), readlinkSync(join(d, "Name")), text(d, "ab/k2"), text(d, "file")], ["name", "name", "ab/k2", "file"]);
+  assert.equal(run(["movefile name NAME", "movefile a/*.txt b", "disp(isfile({'NAME', 'name', 'b/x.txt'}))"]), "   1   0   1\n");
+}));
+
 test("links: isSymbolicLink, resolveFilePath, and what copying and moving do with them", () => inFolder((d, run) => {
   mkdirSync(join(d, "a"));
   writeFileSync(join(d, "a/t.txt"), "T");
@@ -157,6 +177,16 @@ test("openedFiles, filePermissions and setPermissions", () => inFolder((d, run) 
     "try, setPermissions(filePermissions('.'), 'Writable', false), catch e, disp('refused'), end", "cd ..",
   ]), "     1     0\n   1\n   1\nmatlab.io.UnixPermissions\n     1     2\nFile\n   1   0   1   0\n   1\nrefused\nrefused\nrefused\nrefused\n");
   assert.deepEqual(["e", "f"].map((x) => statSync(join(d, x)).mode & 0o777), [0o704, 0o720]);
+}));
+
+test("filePermissions: an object holds its paths itself, joined, indexed and assigned", () => inFolder((d, run) => {
+  for (const x of ["e", "f"]) writeFileSync(join(d, x), "");
+  assert.equal(run([
+    "p = filePermissions([\"e\" \"f\"]); q = [p filePermissions('.')]; disp(size([p;p])), r = q([3 1]); disp(r(1).Type), disp(class(r(2).AbsolutePath))",
+    "q(2) = []; disp(size(q)), q(1) = filePermissions('f'); disp(endsWith(q(1).AbsolutePath, \"/f\"))", "disp([isequal(p(1), filePermissions('e')) isequal(p(1), p(2)) isequal(p, 3)])",
+  ]), "     2     2\nFolder\nstring\n     1     2\n   1\n   1   0   0\n");
+  // (nothing is kept for the objects that are gone: the module has no table of paths)
+  assert.doesNotMatch(readFileSync(join(__dirname, "../../lib/_matlab_fn/files_permissions.py"), "utf8"), /^\w+ = (\[\]|\{\}|dict\(\)|list\(\))$/m);
 }));
 
 test("command syntax of the file commands: a word that starts with * . / ~ + or @", () => {
