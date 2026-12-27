@@ -493,7 +493,7 @@ try {
   await sleep(400);
   const markers = () => ev(`[...document.querySelectorAll('#log .marker')].map((m) => m.textContent)`);
   const m1 = await markers();
-  ok("CLR-menu", cd.h === "Start this agent fresh?" && cd.go === "Clear" && /Agent 1B · OpenRouter forgets this conversation/.test(cd.p) && m1.length === 1 && /^Context cleared · /.test(m1[0]), "Clear context…: asked first, then a \"Context cleared\" line in the log", { cd, m1 });
+  ok("CLR-menu", /^Clear context .+ in this browser$/.test(cd.h) && /^Start this agent fresh\?/.test(cd.p) && cd.go === "Clear" && /Agent 1B · OpenRouter forgets this conversation/.test(cd.p) && m1.length === 1 && /^Context cleared · /.test(m1[0]), "Clear context…: asked first, then a \"Context cleared\" line in the log", { cd, m1 });
   // ("/clear": the same confirm; Cancel clears nothing; the command is never sent)
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
