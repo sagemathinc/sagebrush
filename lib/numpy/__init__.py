@@ -2419,6 +2419,8 @@ def _fromiter_item(d, v):
     a value array(values, d) takes as it is, or NumPy's error for v. (The items _fromiter_fast lets through need
     nothing; anything else is converted alone)"""
     k = d.kind
+    if isinstance(v, _matrix_type):
+        v = v._a  # (an array as any)
     # (a sequence is no dimension: NumPy's error for it, not one for its contents)
     if isinstance(v, (list, tuple, range)) or (isinstance(v, ndarray) and v.ndim > 0):
         raise _fromiter_item_error(d, v)
@@ -2528,7 +2530,7 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
             append(v)
         elif k == "b":
             # (its truth, as NumPy's bool, but for an array of other than one element)
-            if isinstance(v, ndarray) and v.size != 1:
+            if isinstance(v, (ndarray, _matrix_type)) and v.size != 1:
                 raise ValueError("setting an array element with a sequence.")
             append(_builtins.bool(v))
         else:

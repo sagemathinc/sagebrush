@@ -99,3 +99,7 @@ run("lists of matrices, for strings and for objects with ndmax",
 run("frombuffer reads a matrix's memory",
     "np.frombuffer(m, int, like=m)", "np.frombuffer(m, int)", "np.frombuffer(n, int)", "np.frombuffer(n, int, 2, 8)", "np.frombuffer(n.T, int)", "np.frombuffer(m.T, int)",
     "np.frombuffer(np.matrix([[1.5]]))", "np.frombuffer(S([1]), int)", "(np.frombuffer(q, int).__setitem__(0, 9), q.tolist())")
+
+run("a matrix among fromiter's items is an array there",
+    "np.fromiter([m], int, like=m)", "np.fromiter([m], int)", "np.fromiter([m], float)", "np.fromiter([m], complex)", "np.fromiter([m], bool)", "np.fromiter([q], bool)",
+    "np.fromiter([m], object)[0] is m", "np.fromiter([m], 'U3')", "np.fromiter(m, int)", "np.fromiter(n, int)", "np.fromiter(n, bool)", message=True)
