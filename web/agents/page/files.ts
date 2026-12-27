@@ -31,7 +31,6 @@ import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } 
 import { placeIOOf } from "../../workspace/place-io";
 import { copyPath } from "../../workspace/copy-name";
 import { lf, withEnds } from "../../workspace/line-ends";
-import { sha256Hex } from "../../workspace/sha256-hex";
 import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
@@ -42,7 +41,7 @@ import { bySideOrder, moveSection, onSideOrder } from "./side-order";
 import { openMyFiles } from "./my-files-window";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
-import { mergeText, resolveText } from "../../workspace/review/merge3";
+import { mergeBoth } from "../../workspace/merge-both";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
 import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
@@ -62,7 +61,7 @@ export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // appears once the file and its revision are read, so no write goes without a base and no late read replaces an
 // edit; writes are tracked, so flush waits for them. A change made elsewhere meanwhile (another tab, another of the
 // person's browsers, an agent) is put together with what was typed here, by lines, and the typing goes on; the same
-// lines changed on both sides, the text here is a copy beside the file from then on, and what is typed goes there. (The
+// lines changed on both sides, or lines next to each other (merge-lines.ts), the text here is a copy beside the file from then on, and what is typed goes there. (The
 // classic page: after a conflict nothing more is written, and the text stays here.) dispose saves the editor's latest text (the LaTeX editor's own debounce included), then destroys it.
 /** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ... */
 async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<string> {
@@ -76,6 +75,13 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
     }
   }
 }
+/** A text file's two texts since `base`, put together as My files' sync does it (merge-both.ts), or null: never a guess. */
+const joined = (path: string, base: string, mine: string, theirs: string): string | null => {
+  if (mine === theirs || theirs === base) return mine;
+  if (mine === base) return theirs;
+  const enc = new TextEncoder(), b = mergeBoth(path.slice(1), enc.encode(base), enc.encode(mine), enc.encode(theirs));
+  return b && new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
+};
 export type Released = { ok: true } | { ok: false; why: string };
 type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
@@ -97,7 +103,6 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   let inflight: Promise<void> = Promise.resolve();
   let writes = 0; // (those not ended yet: until then, what the file has isn't known)
   let stopped = false; // (a conflict or refusal: nothing more is written from here)
-  const opened = Date.now();
   let since = 0; // (when what isn't written yet was first typed)
   let latest: () => string = () => text; // (the editor's current text, its unsent edits included)
   // (an editor may give the file's text in a form of its own: without its last line end or first blank lines, with \n for
@@ -126,15 +131,11 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const together = async (raw: string, now: string) => {
     const name = path.split("/").pop();
     let base = savedText!;
-    // (this file under another name: moved by the person, or by the sync, which keeps both of two versions of it)
-    const all = fid === undefined ? [] : (await workspace!.list("/", { recursive: true })).filter((e) => e.kind === "file" && !e.trashed);
-    let own = fid === undefined ? at : all.find((e) => e.fid === fid)?.path;
-    why = `${name} was deleted or replaced elsewhere`;
-    // (moved in another of the person's browsers: gone here, and the same text came under another name since it was opened)
-    if (!own) {
-      const sha = await sha256Hex(new TextEncoder().encode(base)), came = all.filter((e) => e.sha256 === sha && e.created >= opened);
-      if (came.length === 1) { own = came[0].path; fid = came[0].fid; rev = came[0].rev ?? 0; }
-    }
+    // (this file under another name: moved by the person, or by the sync, which keeps both of two versions of it: its
+    //  identity says so. Moved in another of the person's browsers, it is gone here, and nothing tells the one that came
+    //  from any other with the same text: what was typed is kept beside where it was)
+    const own = fid === undefined ? at : (await workspace!.list("/", { recursive: true })).find((e) => e.kind === "file" && !e.trashed && e.fid === fid)?.path;
+    why = `${name} was deleted, moved or replaced elsewhere`;
     if (own && own !== at) {
       why = (await workspace!.stat(path)) ? `${name} was changed elsewhere too` : `${name} was moved`;
       at = own;
@@ -145,9 +146,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     for (let i = 0; own && draw && i < 20; i++) {
       const r = await workspace!.read(mine).catch((e) => { if ((e as { code?: string }).code === "missing") return null; throw e; });
       const theirs = r && r.entry.kind === "file" && r.entry.fid === fid ? textOf(r.content) : null;
-      const m = theirs === null ? null : mergeText(base, now, theirs);
-      if (!r || !m || m.conflicts) { why = m ? `${name} was changed elsewhere meanwhile, in the same lines` : `${name} was deleted or moved elsewhere`; break; }
-      const all = resolveText(m, {});
+      const all = theirs === null ? null : joined(mine, base, now, theirs);
+      if (!r || all === null) { why = theirs === null ? `${name} was deleted or moved elsewhere` : `${name} was changed elsewhere meanwhile, in the same lines or right beside them`; break; }
       let to = r.rev;
       if (all !== theirs) {
         const w = await workspace!.write(mine, all, { base: to, ...(fid ? { fid } : {}), admit }).catch((e) => { if ((e as { code?: string }).code === "conflict") return null; throw e; });
@@ -178,10 +178,11 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const write = () => {
     clearTimeout(timer);
     since = 0;
-    const raw = latest(), now = value(); // (the text as it is now: what this write writes, whenever its turn comes)
     writes++;
     inflight = inflight.then(async () => {
       if (!open || stopped || rev < 0) return;
+      // (the text as it is at this one's turn: a write before it may have put a change made elsewhere into it)
+      const raw = latest(), now = value();
       // (nothing new to write: said as saved once the text shown is the file's, so no "Saving…" stays, #1617)
       if (now === savedText) return void (value() === savedText && guard === "open" && say(said()));
       try {

@@ -126,8 +126,8 @@ try {
   const kept = next.replace("first, from b", "first, from b" + more);
   ok((await has(a, "/draft (copy).md", kept)) && (await has(b, "/draft (copy).md", kept)) && (await get(a, "/draft.md")) === null, "deleted on the other browser while it's typed in: every word is in a copy beside where it was, on both", { said: await said(a), names: await names(a), copy: await get(a, "/draft (copy).md") });
 
-  // ---- 5b. its folder given another name on the other browser, the file open here and saved: what is typed next is in the
-  //          file under its new name (one that was there before with the same text isn't it)
+  // ---- 5b. its folder given another name on the other browser, the file open here and saved: nothing here tells where it
+  //          went, so what is typed next is in a copy where it was, said; no other file with its text is written to
   await put(a, "/old/list.md", "same\n\nlast\n");
   await put(a, "/lab/list.md", "same\n\nlast\n");
   await a.until(`/^saved/.test((${PLACE})?.line ?? "")`, 40000);
@@ -142,7 +142,7 @@ try {
   await a.until(`${W}.stat("/lab/list.md").then((e) => !e, () => true)`, 30000);
   await keys(a, " and more");
   const now5 = "same\n\nlast and more\n";
-  ok((await has(b, "/lab 2026/list.md", now5)) && (await get(a, "/old/list.md")) === "same\n\nlast\n" && (await get(a, "/lab/list.md")) === null && !(await a.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path))`)).some((p) => /list \(/.test(p)) && (await said(a)) === "Saved in lab 2026/list.md: list.md was moved", "its folder renamed on the other browser: what is typed next is in the file where it is now, with no copy", { said: await said(a), there: await get(b, "/lab 2026/list.md"), all: await a.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path))`) });
+  ok((await has(b, "/lab/list (copy).md", now5)) && (await get(a, "/old/list.md")) === "same\n\nlast\n" && (await get(a, "/lab 2026/list.md")) === "same\n\nlast\n" && (await get(a, "/lab/list.md")) === null && (await said(a)).startsWith("Saved in list (copy).md: list.md was deleted, moved or replaced elsewhere"), "its folder renamed on the other browser: what is typed next is in a copy where it was, said, and no other file with its text is written to", { said: await said(a), there: await get(b, "/lab 2026/list.md"), all: await a.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path))`) });
 
   // (the folder it was in: nothing is in it any more. What went to Trash there comes back where it was)
   const folders = (P) => P.ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => e.kind === "folder").map((e) => e.path).sort())`);
@@ -153,7 +153,7 @@ try {
   await a.until(`${W}.stat("/deep").then((e) => !e, () => true)`, 30000).catch(() => {});
   const left = await folders(a);
   const back = await a.ev(`${W}.list("/Trash").then((l) => ${W}.restore(l.find((e) => e.trashed?.from === "/deep/er/one.txt").path)).then((e) => e.path, (e) => String(e))`);
-  ok(J(left) === J(["/empty", "/lab 2026", "/old"]) && back === "/deep/er/one.txt", "a folder renamed or deleted on the other browser isn't left here with nothing in it (an empty one made here stays), and a file of it comes back from Trash", { left, back });
+  ok(J(left) === J(["/empty", "/lab", "/lab 2026", "/old"]) && back === "/deep/er/one.txt", "a folder renamed or deleted on the other browser isn't left here with nothing in it (an empty one made here stays), and a file of it comes back from Trash", { left, back });
   await a.ev(`${W}.remove("/deep").then(() => ${W}.remove("/empty")).then(() => true)`);
   await b.until(`${W}.stat("/deep").then((e) => !e, () => true)`, 30000).catch(() => {});
 
