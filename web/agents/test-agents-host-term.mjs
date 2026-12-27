@@ -43,12 +43,12 @@ VerbTable.prototype.register = function (v) { if (!v.name.startsWith("term.")) r
 const OLD = startHost(opts("old box", ".host-old"));
 VerbTable.prototype.register = register;
 
-// (the way to it: 60 ms each way, and cut and refused while `down`)
+// (the way to it: 60 ms each way, what was sent before a close too, and cut and refused while `down`)
 const link = { down: false, ms: 60, socks: new Set() };
 const flush = (s) => { if (!s.up || !s.q?.length) return; const n = s.write(s.q); s.q = s.q.subarray(Math.max(0, n)); };
 const later = (s, d) => { const b = Buffer.from(d); setTimeout(() => { s.q = Buffer.concat([s.q ?? Buffer.alloc(0), b]); flush(s); }, link.ms); };
 const way = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: {
-  open(c) { if (link.down) { c.end(); return; } link.socks.add(c); c.up = true; c.early = []; void Bun.connect({ hostname: "127.0.0.1", port: H.transport.loopbackPort, socket: { open(h) { h.up = true; h.peer = c; c.peer = h; for (const d of c.early) later(h, d); }, data(h, d) { later(c, d); }, drain: flush, close() { c.end(); } } }); },
+  open(c) { if (link.down) { c.end(); return; } link.socks.add(c); c.up = true; c.early = []; void Bun.connect({ hostname: "127.0.0.1", port: H.transport.loopbackPort, socket: { open(h) { h.up = true; h.peer = c; c.peer = h; for (const d of c.early) later(h, d); }, data(h, d) { later(c, d); }, drain: flush, close() { setTimeout(() => c.end(), link.ms + 20); } } }).catch(() => c.end()); },
   data(c, d) { if (c.peer) later(c.peer, d); else c.early?.push(Buffer.from(d)); }, drain: flush, close(c) { link.socks.delete(c); c.peer?.end(); } } });
 const cut = () => { link.down = true; for (const s of link.socks) { s.peer?.terminate?.(); s.terminate?.(); } };
 
