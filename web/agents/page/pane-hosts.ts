@@ -113,6 +113,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.copy = nb.copyText;
     h.flush = nb.flush;
     h.leave = nb.leave;
+    h.saved = nb.saved;
     h.release = nb.release;
     h.dispose = nb.dispose;
     h.download = nb.download;
@@ -236,6 +237,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.stay = f.stay;
     h.flush = f.flush;
     h.leave = f.leave;
+    h.saved = f.saved;
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;

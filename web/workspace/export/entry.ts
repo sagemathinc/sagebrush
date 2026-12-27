@@ -83,7 +83,7 @@ async function flow(w: Workspace, host: ExportHost, box: HTMLElement, free: () =
       : p.phase === "writing" ? `${p.files.toLocaleString()} of ${p.of.toLocaleString()} files and folders · ${fmt(p.bytes)} written`
       : `Finishing the archive's index… ${fmt(p.bytes)} written`;
   };
-  const again = (done: () => void) => [btn("Export again", () => { done(); void openExport(w, host, box); }), " ", btn("Close", () => { box.replaceChildren(); done(); })];
+  const again = (done: () => void) => [btn("Export again", () => { done(); openExport(w, host, box).catch(stopped); }), " ", btn("Close", () => { box.replaceChildren(); done(); })];
   // (what the panel shows at the end, shown once this export no longer owns the page's state: its Export again then
   // starts a new one)
   let end: (() => Promise<void> | void) | null = null;
