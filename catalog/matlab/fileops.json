@@ -18,7 +18,8 @@
     "differs": [
       "The messages and identifiers of failures are Sagebrush's own (Sagebrush:copyfile:Failed): the documentation gives none.",
       "A wildcard leaves out names that start with a dot unless the pattern starts with one, and a note says so.",
-      "Two items that would get the same name, a folder into itself and a file onto itself are refused before anything is copied.",
+      "Two items that would get the same name, a folder into itself and a file onto itself are refused before anything is copied, as is a copy over a file that is copied too.",
+      "Everything is checked before the first item is copied: if one can't be, none is, and the message names each.",
       "CopyLinkBehavior=\"preserve\" is refused, and a folder with symbolic links in it needs CopyLinkBehavior=\"resolve\".",
       "A wildcard that fits a single item needs a destination that exists.",
       "Files at a URL are refused."
@@ -50,6 +51,7 @@
       "The messages and identifiers of failures are Sagebrush's own (Sagebrush:movefile:Failed): the documentation gives none.",
       "A wildcard leaves out names that start with a dot unless the pattern starts with one, and a note says so.",
       "Two items that would get the same name are refused before anything is moved, and a folder is never merged into another of its name.",
+      "Everything is checked before the first item is moved: if one can't be, none is, and the message names each. A file is never moved onto another name of itself, such as a link to it.",
       "MoveLinkBehavior=\"resolve\" is refused.",
       "A wildcard that fits a single item needs a destination that exists.",
       "Files at a URL are refused."
