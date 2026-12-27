@@ -4,7 +4,6 @@ factorization (sagebrush.poly: the Rust engine's Zassenhaus factoring),
 printed as Sage prints them.  Dense, coefficients constant term first."""
 
 from fractions import Fraction as _F
-import operator as _operator
 import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
@@ -2463,8 +2462,14 @@ class Polynomial:
             o = self._coerce(other)
         except TypeError:
             # polynomials in different variables are different
-            return op is _operator.ne
+            return False
         if o is None:
+            import _sage_rpoly
+            if type(other).__name__ != "RealIntervalElement" and not _sage_rpoly._known(type(other), _sage_rpoly._FINITE):
+                # (a real or complex number: over its field, each coefficient converted first)
+                r = _sage_rpoly.equals_number(iter(self._c), other)
+                if r is not None:
+                    return r
             if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
                 return self[0] == other
             return NotImplemented

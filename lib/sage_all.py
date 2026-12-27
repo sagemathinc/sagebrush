@@ -993,23 +993,6 @@ def _q_double(q):
         return float("inf") if q > 0 else float("-inf")
 
 
-def _past_doubles(q, a):
-    """Whether the double q nearest the rational a may not be a's value in RR
-    or CC, whose exponents have no such bounds: an infinity, 0, a subnormal or
-    the least normal double (which a double below it can round up to)."""
-    return q in (float("inf"), float("-inf")) or -2.0**-1022 <= q <= 2.0**-1022 and a != 0
-
-
-def _round53(a):
-    """The nonzero rational a rounded to 53 bits (ties to even), as in RR."""
-    n, d = abs(a.numerator), a.denominator
-    s = 53 - n.bit_length() + d.bit_length()
-    if n * _Fraction(2)**s >= d * 2**53:
-        s -= 1
-    r = round(_Fraction(n, d) * _Fraction(2)**s) / _Fraction(2)**s
-    return -r if a < 0 else r
-
-
 def _rational_cmp(name):
     # Rational's comparisons: exact with an integer or a rational; with a
     # float in RDF, the pushout of QQ and float (QQ(1/3) == float(1/3) is

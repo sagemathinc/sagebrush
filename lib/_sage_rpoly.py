@@ -1613,7 +1613,7 @@ def _known(t, table):
     return False
 
 
-_REAL_COMPLEX = _LIFT_NUMBERS + (("_sage_real", ("RealIntervalElement",)),
+_REAL_COMPLEX = _LIFT_NUMBERS + (("_sage_real", ("RealIntervalElement", "_WideComplex")),
                                  ("_sage_qqbar", ("AlgebraicNumber", "AlgebraicReal")))
 _DOUBLES = (("_sage_rdf", ("RealDoubleElement", "ComplexDoubleElement")),)
 _FINITE = (("_sage_ff", ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")),)

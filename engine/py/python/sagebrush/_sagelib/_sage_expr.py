@@ -1675,7 +1675,7 @@ class Expression:
             try:
                 num, den = s[1:-1].split("/")
                 value = _Fraction(int(num), int(den))
-                h = hash(value) if value._denominator == 1 else hash((value._numerator, value._denominator))
+                h = hash(value)
             except ValueError:
                 pass
         if h is None:
@@ -3573,6 +3573,7 @@ class Expression:
     def _algebraic_terms(self, x):
         if not isinstance(self._s, _AlgebraicWire) or "P{" not in self._s:
             return None
+        from _sage_poly import hash_key
         name = _sym_s(_var_name(x))
         terms = {}
         held = False
@@ -3591,6 +3592,8 @@ class Expression:
                 else:
                     c *= f
             k = n.pyobject()
+            if _algebraic(k) and k._gen is None:
+                k = hash_key(k._q())  # (QQbar(2) and 2 are one exponent, with two hashes)
             if k in terms:
                 c += terms[k][0]
             terms[k] = [c, n]
