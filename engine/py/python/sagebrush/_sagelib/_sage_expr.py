@@ -2543,6 +2543,9 @@ class Expression:
         for k, v in kw.items():
             pairs.extend((_sym_s(k), replacement(v)))
         numbers = any(k[:1] in _NUMBER_WIRES for k in pairs[::2])
+        if numbers and any(k[:1] == "P" for k in pairs[::2]):
+            # (0, 1 and -1 are never replaced)
+            pairs = [t for k, v in zip(pairs[::2], pairs[1::2]) if k not in ("n0/1;", "n1/1;", "n-1/1;") for t in (k, v)]
         if not pairs:
             return self
         # (one expression with two values: Sage's error; the first value won,
@@ -2694,6 +2697,8 @@ class Expression:
             r = _atoms()._function_value(self, prec, digits)
             if r is not None:
                 return r
+        if _HELD_CALLS:
+            self = _release(self, True)
         if _is_directed(self._s):
             raise TypeError("Python infinity cannot have complex phase.")
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
@@ -2915,7 +2920,7 @@ class Expression:
             return v
         if v is not None and not isinstance(v, complex) and _is_real_element(v):
             from sage_all import QQ
-            return QQ(v)  # (SR(0.1) is 1/10, as QQ(0.1))
+            return QQ(self.pyobject())  # (SR(0.1) is 1/10, as QQ(0.1))
         if v is None and not self.is_relational():
             if self._names():
                 r = self.simplify_rational()  # ((5*x + 5)/(x + 1))
@@ -3508,17 +3513,18 @@ class Expression:
     trig_expand = expand_trig
 
     def unhold(self, exclude=None):
-        """The expression with its held calls evaluated.  Only calls at algebraic numbers are held in Sagebrush; any
-        other is evaluated when it is written.
+        """The expression with the calls that hold=True left as they are evaluated.
 
         EXAMPLES::
 
+            sage: f = log(1, hold=True) + x; f, f.unhold(), gamma(3, hold=True).unhold()
+            (x + log(1), x, 2)
             sage: sin(-AA(2).sqrt(), hold=True).unhold(), (sin(x) + 1).unhold()
             (-sin(1.414213562373095?), sin(x) + 1)
         """
         if exclude is not None:
             raise NotImplementedError("unhold with exclude= is not available in Sagebrush yet")
-        return _atoms()._released(self) if isinstance(self._s, _AlgebraicWire) else self
+        return _atoms()._released(self)
 
     def reduce_trig(self, var=None):
         """Products and powers of sin and cos (and sinh, cosh) as sums of
@@ -5677,23 +5683,18 @@ _MP_SYMBOLIC = {
 }
 
 
-def _by_a_pole(name, s, x, prec):
-    """gamma of the exact constant with the wire form s and the approximate value x next to -1, -2, ..., or zeta next to 1,
-    as a number of prec bits: from the argument with the bits that its distance to the pole takes, where x itself is the
-    pole or keeps only a few bits of that distance (gamma(-1 + 1/10^20)).  None elsewhere and at the poles."""
-    if isinstance(x, complex) or not -10 ** 6 < x < 1.5 or abs(x - round(x)) > 1e-2 or (round(x) != 1 if name == "zeta" else round(x) >= 0):
+def _by_a_pole(s, x):
+    """gamma or zeta (the call s) of an exact constant with the approximate value x next to a pole, where x keeps few
+    bits of the distance or none (gamma(-1 + 1/10^20)): proved to 53 bits, as a float or complex; else None."""
+    z = complex(x)
+    if abs(z.imag) > 1e-2 or not abs(z.real) < 1e6 or abs(z.real - round(z.real)) > 1e-2 or (round(z.real) != 1 if ":zeta" in s else round(z.real) > 0):
         return None
-    e, k = Expression(s), -round(x)
-    if _has_float(e):
+    from _sage_expr_const import proved
+    try:
+        v = proved(Expression(s), 53)
+    except NotImplementedError:
         return None
-    from sage_all import RealField
-    for bits in (128, 512, 2048):
-        d = RealField(bits)(e) + k
-        lost = bits if d == 0 else max(0, 2 - int(d.abs().log2().floor()))
-        if lost < bits // 2:
-            W = RealField(prec + 2 * lost + 40)
-            return RealField(prec)(getattr(W(e), name)())
-    return None
+    return None if v is None else complex(v) if hasattr(v, "_im") else float(v)
 
 
 def _lower_special(s):
@@ -5707,8 +5708,8 @@ def _lower_special(s):
         name, args = op[0][4:], op[1:]
         vals = [_py_val(*_num_pair(_lower_special(t))) for t in args]
         try:
-            v = _by_a_pole(name, args[0], vals[0], 53) if name in ("gamma", "zeta") else None
-            v = _special_value(name, vals, kinds=False) if v is None else float(v)
+            v = _by_a_pole(c, vals[0]) if name in ("gamma", "zeta") and len(args) == 1 else None
+            v = _special_value(name, vals, kinds=False) if v is None else v
         except _Keep:
             raise ValueError("cannot evaluate %s numerically" % _call("str", c)[0])
         rules += [c, _encode_value(v)]
@@ -5934,12 +5935,29 @@ def _size_bound(r):
     return None
 
 
+_KEPT = [[], {}]
+
+
+def _kept(name, make):
+    """make(), worked out once for the present assumptions."""
+    if len(_KEPT[0]) != len(_ASSUMPTIONS) or any(a is not b for a, b in zip(_KEPT[0], _ASSUMPTIONS)):
+        _KEPT[:] = [list(_ASSUMPTIONS), {}]
+    known = _KEPT[1]
+    if name not in known:
+        known[name] = make()
+    return known[name]
+
+
 def _facts():
     """The assumptions, and what those about abs(u) say of u: abs(u) < c is u < c and u > -c, and abs(u) > c is u > c
     where u is known to be positive.  They bound u where it is real, and don't tell that it is: _implied_bounds.  A u
     with a variable assumed imaginary or complex has none."""
     if not any(isinstance(r, Expression) and "F3:abs" in r._s for r in _ASSUMPTIONS):
         return _ASSUMPTIONS
+    return _kept("facts", _facts_of_sizes)
+
+
+def _facts_of_sizes():
     out, boxes = list(_ASSUMPTIONS), None
     for r in _ASSUMPTIONS:
         t = _size_bound(r)
@@ -5962,12 +5980,17 @@ def _facts():
 
 
 def _var_boxes(facts=None):
+    """_boxes_of the assumptions with what follows from those about abs(u), or of the assumptions alone."""
+    return dict(_kept(facts is None, lambda: _boxes_of(_facts() if facts is None else facts)))
+
+
+def _boxes_of(facts):
     """{variable name: interval} from the assumptions in one variable and
     the features (integrality isn't used, as Sage's backend doesn't: assume(n,
     'integer'), assume(n > 1/2) leave n >= 1 undecided in Sage); the bounds of
     an assumed abs(u) stand under "|" and the text of u."""
     boxes = {}
-    for r in _facts() if facts is None else facts:
+    for r in facts:
         if isinstance(r, _Feature):
             v = str(r._v)
             i = {"positive": (0, True, _INF, True), "negative": (-_INF, True, 0, True)}.get(r._kind)
@@ -6351,6 +6374,7 @@ def forget(*args):
     """
     if not args:
         del _ASSUMPTIONS[:]
+        _KEPT[:] = [[], {}]
         return
     args = list(args)
     i = 0
@@ -7207,7 +7231,7 @@ def _rr_function(name, args, numeric):
                               % (name, ", ".join(map(str, args))))
 
 
-# the keywords of Sage's BuiltinFunction.__call__ (hold is not acted on yet: #18359)
+# the keywords of Sage's BuiltinFunction.__call__
 _CALL_KEYWORDS = frozenset(("hold", "coerce", "dont_call_method_on_arg"))
 
 
@@ -7215,6 +7239,22 @@ def _check_keywords(kw):
     for k in kw:
         if k not in _CALL_KEYWORDS:
             raise TypeError("__call__() got an unexpected keyword argument '%s'" % k)
+
+
+def _held_call(name, args, kw):
+    """The call as it is written with hold=True, sin(0) and gamma(3), else None."""
+    global _HELD, _HELD_CALLS
+    if not kw.get("hold"):
+        return None
+    ss = [_operand(a)._s for a in args]
+    if any(isinstance(s, _AlgebraicWire) for s in ss):
+        ss = [_atoms()._function_argument(s) for s in ss]
+    if any(isinstance(s, _AlgebraicWire) for s in ss):
+        return Expression(_atoms()._held(name, ss))
+    if name == "exp" and ss[0] == "n1/1;":
+        return Expression("ce")
+    _HELD = _HELD_CALLS = True
+    return Expression("P{ce}{%s}" % ss[0] if name == "exp" else "F%d:%s%d{%s}" % (len(name), name, len(ss), "}{".join(ss)))
 
 
 def _nargs(name):
@@ -7314,7 +7354,7 @@ def _function(name, numeric=None, cnumeric=None):
         else:
             _check_call(name, args, kw)
             _no_strings(args)
-        r = _lifted(f, args, kw)
+        r = _lifted(f, args, kw) or _held_call(name, args, kw)
         if r is not None:
             return r
         if len(args) == 1 and not kw and type(args[0]).__name__ in ("ComplexNumber", "_WideComplex"):
@@ -7380,10 +7420,8 @@ def _function(name, numeric=None, cnumeric=None):
             if name in ("sgn", "heaviside", "dirac_delta") and _algebraic(args[0]):
                 return _atoms()._sign_function(name, args[0])
             ss = [_operand(a)._s for a in args]
-        if kw.get("hold") and any(isinstance(s, _AlgebraicWire) for s in ss):
-            return Expression(_atoms()._held(name, ss))
         r = Expression(_call("fun", name, *ss)[0])
-        if r._s[:1] in "FP" and not kw.get("hold") and (name == "arctan2" or _FOR_IDENTITIES.search(ss[0])):
+        if r._s[:1] in "FP" and (name == "arctan2" or _FOR_IDENTITIES.search(ss[0])):
             import _sage_identities
             v = _sage_identities.value(name, [Expression(s) for s in ss])
             if v is not None:
@@ -7459,7 +7497,7 @@ def _special_function(name, nargs=(1,)):
         if len(args) not in nargs:
             raise TypeError("%s() takes %s arguments (%d given)" % (name, " or ".join(map(str, nargs)), len(args)))
         _no_strings(args)
-        r = _lifted(f, args)
+        r = _lifted(f, args, kw) or _held_call(name, args, kw)
         if r is not None:
             return r
         if name == "zeta" and type(args[0]) is not bool and isinstance(args[0], int) and args[0] < 0 and args[0] % 2 == 0:
@@ -8551,6 +8589,8 @@ def log(v, b=None, base=None, hold=False):
         if b is not None:
             raise TypeError("log() got both b and base")
         b = base
+    if hold and b is None:
+        return _functions["log"](v, hold=True)
     ff = _sys.modules.get("_sage_ff")
     if ff is not None and isinstance(v, (ff.IntegerMod, ff.FiniteFieldElement)):
         return v.log() if b is None else v.log(b)
@@ -10640,9 +10680,13 @@ _FAMILY = [0]   # the last integer variable z<k> a solution family took
 _FAMILY_INTEGERS = set()   # the names of those variables, integers (is_integer)
 
 
+_ENTIRE = frozenset("fun:" + f for f in ("sin", "cos", "sinh", "cosh"))
+
+
 def _factor_roots(eq, x):
-    """The solutions of eq from those of its factors, where one of them can be solved; else None."""
-    import _sage_expr_more
+    """The solutions of eq from those of its factors, where one of them can be solved; else None.  Only for a side that
+    is a polynomial in x and in exp, sin, cos, sinh and cosh of polynomials in x: it is defined everywhere, so each
+    solution of a factor is one of eq, and there are no others."""
     d, kernels = eq.lhs() - eq.rhs(), {}
     if len(d._s) > 5000:
         return None
@@ -10653,13 +10697,15 @@ def _factor_roots(eq, x):
         if op[0] in ("add", "mul"):
             for t in e.operands():
                 visit(t)
-        elif op[0] == "pow" and _small_int(Expression(op[2])) is not None:
+        elif op[0] == "pow" and (_small_int(Expression(op[2])) or 0) > 0:
             visit(Expression(op[1]))
         elif op[0] != "symbol" and str(x) in e._names():
+            if op[0] not in _ENTIRE and op[1] != "ce" or not Expression(op[-1]).is_polynomial(x):
+                raise ValueError("not defined everywhere")
             kernels.setdefault(e, Expression(_sym_s("_solve_k%d" % len(kernels))))
 
-    visit(d)
     try:
+        visit(d)
         p = _outer_first(d, dict(sorted(kernels.items(), key=lambda kv: -len(kv[0]._s)))).factor()
         back = {v: k for k, v in kernels.items()}
         factors = []
@@ -10667,18 +10713,20 @@ def _factor_roots(eq, x):
             if f._op()[0] == "pow" and (_small_int(f.operands()[1]) or 0) > 0:
                 f = f.operands()[0]
             f = _outer_first(f, back)
-            if str(x) in f._names() and f._op()[0] != "pow":
+            if str(x) in f._names():
                 factors.append(f)
     except (ValueError, TypeError, ArithmeticError, NotImplementedError):
         return None
     if len(factors) < 2:
         return None
-    out = []
+    out, seen = [], set()
     for f in factors:
         for s in solve(f == 0, x):
-            if str(s.lhs()) != str(x) or _sage_expr_more._has_value_at(eq, x, s):
-                if all(s._s != t._s for t in out):
-                    out.append(s)
+            # (cos(x) == 1 and e^(I*x) == 1 have the same family)
+            key = s.subs({v: Expression(_sym_s("_solve_z")) for v in s.variables() if str(v) in _FAMILY_INTEGERS})._s
+            if key not in seen:
+                seen.add(key)
+                out.append(s)
     return out if any(str(s.lhs()) == str(x) for s in out) else None
 
 
@@ -11607,6 +11655,7 @@ integral = integrate
 
 
 _HELD = False   # (True once integrate(hold=True) has made an integral)
+_HELD_CALLS = False   # (and once hold=True has made a call)
 
 
 def _release(e, quiet=False):
@@ -11618,6 +11667,8 @@ def _release(e, quiet=False):
             return _release(e)
         except (ValueError, TypeError, ArithmeticError, NotImplementedError):
             return e
+    if _HELD_CALLS:
+        e = _atoms()._released(e)
     if not _HELD or ":integrate" not in e._s:
         return e
     op = e._op()

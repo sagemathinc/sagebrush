@@ -248,6 +248,13 @@ def constant_part(e, k):
                 other = constant_part(r, 1 - k)
                 p = c.real_part() * p + (c.imag_part() if k else -c.imag_part()) * other
             return _product_of(reals) * p
+    if not about and box is None and not _has_float(e):
+        # (a part below the doubles: imag(gamma(1 + I/10^400)))
+        from _sage_expr_const import proved
+        try:
+            about = proved(_one("fun", ("real_part", "imag_part")[k], e._s), 53) or 0.0
+        except NotImplementedError:
+            pass
     if _has_float(e) or not about or box is not None and abs(about) < 1e-12:
         return _expr(about)
     # (as Sage's: a double would lose the other digits)

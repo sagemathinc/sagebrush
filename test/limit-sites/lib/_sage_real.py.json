@@ -304,14 +304,9 @@
   "owner": "Sage kernel",
   "reason": "complex gamma, zeta and erf past 53 bits are mpmath's; without that package they are refused, as before"
  },
- "lib/_sage_real.py :: _evaluate_twice :: raise NotImplementedError(\"the value of %s at %d bits: its terms cancel\" % (x, prec)) #0": {
-  "class": "coverage",
-  "owner": "real/complex arithmetic",
-  "reason": "a value whose terms cancel at every precision that was tried (16 times the bits asked for, and 2000 more): refused rather than given with wrong digits; not a resource cap"
- },
- "lib/_sage_real.py :: _to_real :: except NotImplementedError: #0": {
+ "lib/_sage_real.py :: N :: except NotImplementedError as e: #0": {
   "class": "none",
   "owner": "real/complex arithmetic",
-  "reason": "a value whose terms cancel at every precision is asked of the certified enclosure (an exact 0), and the refusal raised again without one; not a cap"
+  "reason": "the refusal of the enclosure is kept, and raised again if the evaluation with error bounds has no value either"
  }
 }

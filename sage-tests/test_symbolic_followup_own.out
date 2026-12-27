@@ -19,3 +19,19 @@ sgn(real(exp(I*10^20*Ei(2)))), sgn(real(exp(I*Ei(2)))) -> (sgn(real_part(e^(1000
 bool(real(x+gamma(1+I)).subs(x=1)>1) -> True
 bool(real(x+gamma(1+I)).subs(x=1)<1.5) -> True
 (sqrt(x)*y).subs({1/2:y}), sqrt(x).subs({1/2:y}) -> (x^y*y, x^y)
+real(10^17*gamma(1+I)-49801566811835607).n(150) -> -2.7286308882537801908047037032412349907107357
+imag(gamma(1+I/10^400)).n(100), gamma(1+I/10^400).n(100) -> (-5.7721566490153286060651209008e-401, 1.0000000000000000000000000000 - 5.7721566490153286060651209008e-401*I)
+(10^250*(zeta(3)-zeta(3+10^-250))).n(120), (10^250*(zeta(3)-zeta(3+10^-250))).n(100) -> (0.19812624288563685333068182150328580, 0.19812624288563685333068182150)
+gamma(zeta(3)-zeta(3+10^-30)).n(100), gamma(-1+10^-400).n(100), zeta(1+10^-400).n(100) -> (5.0472869491459726395120526837e30, -1.0000000000000000000000000000e400, 1.0000000000000000000000000000e400)
+real(gamma(-1+I*10^-25)).n(), int(real(gamma(-1+I*10^-25))), CC(gamma(-1+I*10^-25)) -> (-0.422784335098467, 0, -0.422784335098467 + 1.00000000000000e25*I)
+(gamma(1/3)*gamma(2/3)-2*pi/sqrt(3)).n(100) -> NotImplementedError
+RIF(zeta(3)), RIF(real(gamma(1+I))) -> (1.202056903159595?, 0.4980156681183561?)
+assume(a>-1, a<0) ;; limit(a^x,x=-oo) -> ValueError
+assume(a>-1, a<0) ;; limit(a^x+3,x=-oo), limit(-a^x,x=-oo) -> ValueError
+assume(a>0, a<1) ;; limit((-a)^x,x=-oo) -> ValueError
+assume(a>-1, a<0) ;; limit(a^x,x=oo), limit(-a^x,x=oo) -> (0, 0)
+assume(abs(a)>1) ;; limit(a^x,x=oo) -> ValueError
+assume(abs(a)>1, a>0) ;; limit(a^x,x=oo), limit(a^x,x=-oo), limit((1/a)^x,x=oo) -> (+Infinity, 0, 0)
+solve(x*(exp(x)-2)*sqrt(x-1)==0,x) -> [0 == sqrt(x - 1)*x*e^x - 2*sqrt(x - 1)*x]
+[str(s).replace(str(s.variables()[-1]),'z') if len(s.variables())>1 else str(s) for s in solve((x+3)*(cos(x)-1)*(exp(I*x)-1)==0,x)] -> ['x == 2*pi*z', 'x == -3']
+len(solve(x*(exp(x)-2)*(cos(x)-x)==0,x,explicit_solutions=True)) -> 2

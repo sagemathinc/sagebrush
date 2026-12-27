@@ -27,6 +27,16 @@
   "class": "coverage",
   "owner": "Sage order and equality"
  },
+ "lib/_sage_expr_atoms.py :: _function_value :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a handler of a refusal: the numbers are then taken as decimals; refuses nothing"
+ },
+ "lib/_sage_expr_atoms.py :: _function_value :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a handler of a refusal: n() goes on in its own way, as before; refuses nothing"
+ },
  "lib/_sage_expr_atoms.py :: _numeric_op :: raise NotImplementedError(\"Cannot combine these numeric fields. Choose a common precision first.\") #0": {
   "class": "coverage",
   "owner": "Sage order and equality"

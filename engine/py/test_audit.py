@@ -241,7 +241,7 @@ assert str(limit(abs(y) + x, x=0)) == "abs(y)" and str(integrate(abs(y), x, 0, 1
 for e, a, d in [((abs(1 + I * x) - 1) / x, 0, None), (sexp(-x) * sin(I * x), oo, None), (log(-1 + I * x), 0, "-"), (sqrt(-1 + I * x), 0, "-"), (abs(x + sin(10**20 + 1)), 0, None)]:
     try:
         r = limit(e, x=a, dir=d) if d else limit(e, x=a)
-        assert str(r) in ("0", "-I*pi", "-I", "abs(sin(100000000000000000001))"), (e, r)
+        assert str(r) in ("0", "1/2*I", "-I*pi", "-I", "abs(sin(100000000000000000001))"), (e, r)
     except ValueError:
         pass
 try:
@@ -820,7 +820,8 @@ assume(_xs, "real"); assert str(solve(abs(_xs) == 2, _xs)) == "[x == 2, x == -2]
 # with a free); a branch's unresolved equation keeps its sign condition
 # (ABS-F2: the leftover held at x = 1, no solution)
 assume(_xs, "real")
-for _f in (abs(_xs + I) == 1, abs(I*_xs) == 1, abs(sqrt(_xs)) == 1, abs(var("a")*_xs) == 1):
+assert str(solve(abs(I*_xs) == 1, _xs)) == "[x == 1, x == -1]"  # abs(I*x) is abs(x), as in Sage
+for _f in (abs(_xs + I) == 1, abs(sqrt(_xs)) == 1, abs(var("a")*_xs) == 1):
     assert str(solve(_f, _xs)) == "[0 == %s]" % (_f.lhs() - _f.rhs()), _f
 _ss = solve(abs(_xs) == _xs + exp(_xs) - exp(1) - 2, _xs)
 assert str(_ss[-1]) == "0 == -2*x + e - e^x + 2 if x < 0", _ss
@@ -828,8 +829,13 @@ assert str(solve(abs(_xs**2 - 2) == _xs, _xs)) == "[x == 2, x == 1]"
 forget()
 # an inequality mentioning x makes x real only through a side c*x + d
 # (assume(x*x < 0) left [] for abs(x) == 1, with x = I a solution: ABS-F1)
-for _a in (_xs*_xs < 0, I*_xs > 0, (_xs - 1)**2 < 0):
-    assume(_a); assert str(solve(abs(_xs) == 1, _xs)) == "[0 == abs(x) - 1]", _a; forget()
+assume(I*_xs > 0); assert str(solve(abs(_xs) == 1, _xs)) == "[0 == abs(x) - 1]"; forget()
+for _a in (_xs*_xs < 0, (_xs - 1)**2 < 0):  # (refused, as in Sage: no real number has a negative square)
+    try:
+        assume(_a)
+        raise AssertionError(_a)
+    except ValueError as _e:
+        assert "inconsistent" in str(_e)
 assume(-_xs >= 1); assert str(solve(abs(_xs) == 1, _xs)) == "[x == -1]"; forget()
 # ... with c proved nonzero (log(2) + log(3) - log(6) is 0)
 assume((log(2) + log(3) - log(6))*_xs > -1); assert str(solve(abs(_xs) == 1, _xs)) == "[0 == abs(x) - 1]"; forget()

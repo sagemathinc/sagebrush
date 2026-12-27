@@ -20,6 +20,6 @@ Sage's branch, $i\pi-\operatorname{arccosh}2$ (`design/sage-deviations.md`).
 
 ## Known gaps
 
-`.n()` of `arcsec` and `arccsc` of an irrational algebraic number is `NotImplementedError`, also for `SR` of that number;
-Sage gives the value. The real part of `log(w - 1/2).n()` is exactly 0, which Sagebrush can't certify, so that is
-`NotImplementedError` too; Sage prints `-1.11022302462516e-16 + 2.09439510239320*I`.
+`arcsec(QQbar(-3).sqrt()).n(100)` is `NotImplementedError`: `arcsec` and `arccsc` of an algebraic number that
+isn't real have a value at 53 bits only. Sage gives it to 100 bits. The real part of `log(w - 1/2).n()` is
+exactly 0, which Sagebrush can't certify, so that is `NotImplementedError` too; Sage prints `-1.11022302462516e-16 + 2.09439510239320*I`.

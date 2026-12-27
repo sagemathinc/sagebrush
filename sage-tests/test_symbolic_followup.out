@@ -70,3 +70,42 @@ bool(gamma(AA(2).sqrt())<gamma(-AA(2).sqrt())), bool(arccsc(AA(2).sqrt())>0) -> 
 sin(g), sin(g)(3), sin(g).diff(x) -> (x |--> sin(x), sin(3), x |--> cos(x))
 tan(arctan(f)), tan(arctan(f))(3), cosh(arccosh(f)), cos(f+pi) -> (x |--> a*x, 3*a, x |--> a*x, x |--> cos(pi + a*x))
 arctan2(AA(2).sqrt(),2).n(100,digits=5), real(gamma(1+I)).n(100,digits=5) -> (0.61547970867038734106746458912, 0.49801566811835604271369111746)
+solve(x*(exp(x)-2)*sqrt(x-1)==0,x,explicit_solutions=True) -> [x == 0, x == 1, x == log(2)]
+solve(x*(exp(x)-1)/(x-2*pi*I)==0,x,explicit_solutions=True) -> [x == 0]
+sorted(map(str,solve((x-1)*(exp(1/x)-2)==0,x,explicit_solutions=True))) -> ['x == (1/log(2))', 'x == 1']
+assume(abs(a)<1) ;; limit(a^x,x=-oo) -> ValueError
+assume(abs(a)<1) ;; limit(a^x,x=oo) -> 0
+assume(abs(a)<1) ;; limit(a^(-x),x=oo), limit((-a)^x,x=-oo) -> ValueError
+assume(abs(a)<1) ;; limit(a^(2*x),x=-oo) -> ValueError
+assume(abs(a)<1) ;; limit(a^x+3,x=-oo) -> ValueError
+assume(abs(a)<1) ;; limit(abs(a)^x,x=-oo) -> ValueError
+assume(abs(a)<1, abs(b)<1) ;; limit(a^x+b^x,x=-oo) -> ValueError
+assume(a<1) ;; limit(a^x,x=oo) -> ValueError
+assume(a>1) ;; limit(a^x,x=oo), limit(a^(-x),x=oo), limit(a^x,x=-oo), limit(a^(-x),x=-oo) -> (+Infinity, 0, 0, +Infinity)
+assume(a>0, a<1) ;; limit(a^x,x=oo), limit(a^(-x),x=oo), limit(a^x,x=-oo), limit(a^(-x),x=-oo) -> (0, +Infinity, +Infinity, 0)
+assume(a>1) ;; limit((1/a)^x,x=oo), limit((1/a)^x,x=-oo) -> (0, +Infinity)
+assume(a>1, b<0) ;; limit(b*a^x+3,x=oo) -> -Infinity
+assume(a<-1) ;; limit((-a)^x,x=oo) -> +Infinity
+RIF(zeta(2+3*I)) -> TypeError
+RIF(zeta(1/2+I)) -> TypeError
+(10^36*(arctan(AA(3).sqrt())-pi/3)).n(100), arctan(AA(3).sqrt()).n(100), arcsin(QQbar(2).sqrt()).n() -> (0.00000000000000000000000000000, 1.0471975511965977461542144611, 1.57079632679490 - 0.881373587019543*I)
+zeta(AA(2).sqrt()).n(100), zeta(AA(2).sqrt()).n(), erf(AA(2).sqrt()).n(), arcsec(AA(3).sqrt()).n(100) -> (3.0207376794860326682709922837, 3.02073767948603, 0.954499736103642, 0.95531661812450927816385710252)
+RealField(120)((10^250*(zeta(3)-zeta(3+10^-250))).n(1500)) -> 0.19812624288563685333068182150328580
+RealField(100)(gamma(zeta(3)-zeta(3+10^-30)).n(300)) -> 5.0472869491459726395120526837e30
+RealField(100)(gamma(-1+10^-400).n(1800)), RealField(100)(zeta(1+10^-400).n(1800)) -> (-1.0000000000000000000000000000e400, 1.0000000000000000000000000000e400)
+(gamma(I)+gamma(-I)).n(100), (zeta(1/2+14*I)-zeta(1/2-14*I)).n(100), (gamma(1/3+I)*gamma(1/3-I)).n(100) -> (-0.30989965660362137024991026097, -0.20651624653290011580472619111*I, 0.27541857168824364734485746640)
+sin(arccot(x)).subs(x=0), cos(arccot(x)).subs(x=0), csc(arccot(x)).subs(x=0) -> (1, 0, 1)
+sin(arccot(y*(x-1))).subs(x=1), tan(arccot(x)), cot(arccot(x)) -> (1, 1/x, x)
+sin(x+2).subs({x:3,sin(x+2):9,2:5}), (2*x+1).subs({x:y,2*x:9,2:5}), sin(x+2).subs({sin(x+2):9,2:5}) -> (sin(8), 5*y + 1, 9)
+(2*x*y+3*x).subs({x*y:5,3:7}), (2*x*y+3*x).subs({2*x*y:5,3:7}), (2*x*y+3*x).subs({2:5,3:7}) -> (2*x*y + 3*x, 3*x + 5, 5*x*y + 7*x)
+(2*x+3).subs({2*x+3:9,2:5}), (2*x*y).subs({x:3,2*x*y:9,2:5}), (-x*y+y).subs({x*y:3,7:5}) -> (5*x + 3, 15*y, -x*y + y)
+sin(10^400).subs({10^400:2}), (10^400*x).subs({10^400:2,x:1}), sin(3*x).subs({2.0:3,x:1}) -> (sin(2), 2, sin(3))
+(x+1+y^2).subs({x:1,1:2,y^2:5}), (x+1.0).subs({1:5,x:y}) -> (7, y + 5)
+SR(RDF(0.5)) in ZZ['t'].fraction_field(), SR(RealField(100)(1/2)) in ZZ['t'].fraction_field(), SR(3) in ZZ['t'].fraction_field() -> (False, False, True)
+QQ(SR(1e-20)) == QQ(1e-20), QQ(SR(3.3e-300)) == QQ(3.3e-300), QQ(SR(RDF(1e-20))) == QQ(RDF(1e-20)), QQ(SR(1e-20)) -> (True, True, True, 1/99999999999999990439)
+log(1,hold=True), gamma(3,hold=True), log(1,hold=True).unhold(), gamma(3,hold=True).unhold() -> (log(1), gamma(3), 0, 2)
+sin(arcsin(x),hold=True), sin(arcsin(x),hold=True).unhold(), sin(arcsin(x),hold=True).simplify() -> (sin(arcsin(x)), x, x)
+sin(0,hold=True)*2+x, (sin(0,hold=True)*2+x).unhold(), exp(0,hold=True), exp(0,hold=True).unhold(), exp(1,hold=True) -> (x + 2*sin(0), x, e^0, 1, e)
+zeta(2,hold=True), zeta(2,hold=True).unhold(), sin(cos(0,hold=True)), arctan2(1,1,hold=True), log(1.0,hold=True)+1 -> (zeta(2), 1/6*pi^2, sin(cos(0)), arctan2(1, 1), log(1.00000000000000) + 1)
+bool(gamma(3,hold=True)==2), log(1,hold=True).n(100), erf(0,hold=True).n(), sin(pi,hold=True).simplify() -> (True, 0.00000000000000000000000000000, 0.000000000000000, 0)
+factorial(3,hold=True), factorial(3,hold=True).unhold(), log(e^x,hold=True), log(AA(1),hold=True) -> (factorial(3), 6, log(e^x), log(1))

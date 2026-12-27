@@ -15,3 +15,13 @@
 | `sin(10^30*zeta(3)).n(100)` | `0.7646...` | `0.40825614157075728677316589227` | The argument needs 100 bits more. `cos(1)^2 + sin(1)^2 - 1` is 0 in both |
 | `(sqrt(x)*y).subs({1/2: y})` | `x*y^2` | `x^y*y` | The exponent 1/2 becomes `y`, as in `sqrt(x).subs({1/2: y})`, which is `x^y` in both |
 | `sgn(real(exp(I*10^20*Ei(2))))` | `sgn(cos(...real_part(Ei(2)))*e^(...))` | `sgn(real_part(e^(100000000000000000000*I*Ei(2))))` | Undecided in both, printed in another form |
+| `real(10^17*gamma(1+I) - 49801566811835607).n(150)` | `-2.72863088825378019080470370322...` | `-2.7286308882537801908047037032412349907107357` | 17 digits cancel, as above |
+| `(10^250*(zeta(3) - zeta(3 + 10^-250))).n(120)`, `.n(100)` | `0`, `0` | `0.19812624288563685333068182150328580`, and 29 digits of it | Sage has these digits too when it works with 1500 bits |
+| `gamma(zeta(3) - zeta(3 + 10^-30)).n(100)`, `gamma(-1 + 10^-400).n(100)`, `zeta(1 + 10^-400).n(100)` | `+infinity`, `NaN`, `TypeError` | `5.0472869491459726395120526837e30`, `-1e400`, `1e400` | Sage has these values too when it works with 300 and 1800 bits |
+| `real(gamma(-1 + I*10^-25)).n()`, `int()` of it, `CC(gamma(-1 + I*10^-25))` | `6.262...e19`, `ValueError`, `6.262...e19 + 3.92...e14*I` | `-0.422784335098467`, `0`, `-0.422784335098467 + 1.00000000000000e25*I` | The real part is $\gamma - 1$ up to $10^{-50}$ |
+| `(gamma(1/3)*gamma(2/3) - 2*pi/sqrt(3)).n(100)` | `-3.155...e-30` | `NotImplementedError` | It is 0, which no number of digits proves |
+| `RIF(zeta(3))`, `RIF(real(gamma(1+I)))` | `1.202056903159594?`, `TypeError` | `1.202056903159595?`, `0.4980156681183561?` | Another interval about the same number; the part is real |
+| `assume(a > -1, a < 0)`; `limit(a^x, x=-oo)`, with `+ 3`, with a minus sign; `assume(a > 0, a < 1)`; `limit((-a)^x, x=-oo)`; `assume(abs(a) > 1)`; `limit(a^x, x=oo)` | `Infinity` | `ValueError` | The power has no limit; its size grows |
+| `assume(abs(a) > 1, a > 0)`; `limit(a^x, x=oo)` and the like | `ValueError` | `+Infinity`, `0`, `0` | `a` is more than 1 |
+| `solve(x*(exp(x) - 2)*sqrt(x - 1) == 0, x)` | `[x == 0, x == 1, x == log(2)]` | the equation | These aren't all solutions. `explicit_solutions=True` gives the three |
+| `solve((x + 3)*(cos(x) - 1)*(exp(I*x) - 1) == 0, x)`, `solve(x*(exp(x) - 2)*(cos(x) - x) == 0, x, explicit_solutions=True)` | one solution of each factor | also `x == 2*pi*z` and `x == 2*I*pi*z + log(2)` for the integers `z` | All solutions of the factors that can be solved |

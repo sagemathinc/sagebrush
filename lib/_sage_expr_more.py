@@ -1316,7 +1316,7 @@ def _explicit_solutions(f, args, kw):
             # x == 0, as solve(..., algorithm='maxima') finds and checks them)
             more = solve(f, *args, **dict(kw, algorithm="maxima"))
             more, ms = more if mu else (more, [1] * len(more))
-            have = {str(sols[i]) for i in keep}
+            have = {str(t) for i in keep for t in (sols[i], _principal_member(sols[i]))}
             new = [(s, m) for s, m in zip(more, ms) if explicit(s) and str(s) not in have]
             keep += range(len(sols), len(sols) + len(new))
             sols = sols + [s for s, _ in new]
@@ -1334,6 +1334,14 @@ def _explicit_solutions(f, args, kw):
                 return _SolutionDict(d, conds, []) if conds else d
             sols = [as_dict(s) for s in sols]
     return (sols, mults) if mu else sols
+
+
+def _principal_member(s):
+    """The member of a family of solutions where its integers are 0: x == log(2) of x == 2*I*pi*z1 + log(2)."""
+    if not isinstance(s, Expression) or getattr(s, "_conds", None):
+        return s
+    zs = [v for v in s.variables() if str(v) in _E._FAMILY_INTEGERS]
+    return s.subs({v: 0 for v in zs}) if zs else s
 
 
 def _roots_apart(f, t):
@@ -1372,7 +1380,7 @@ def _limit_exponentials(f, v, a):
                 rate = e.diff(x)
                 if v in rate._names():
                     return None
-                signs.add(_rate_sign(b, rate))
+                signs.add(_rate_sign(b, rate, up))
                 e = e.subs({x: 0})
                 p = b**e
             others = others * p
@@ -1397,9 +1405,9 @@ def _limit_exponentials(f, v, a):
     return Expression("c+" if c > 0 else "c-") if c else None
 
 
-def _rate_sign(b, rate):
+def _rate_sign(b, rate, up):
     """The sign of rate*log(b), so that b^(rate*v) grows with v (1) or decreases (-1), 0 for a constant, or None if the
-    assumptions don't tell; -1 also for abs(b) < 1 and a positive integer rate."""
+    assumptions don't tell.  A b that can be negative or 0 counts only where the power goes to 0 (abs(b) < 1)."""
     r = _E._const_sign(rate) if not rate.variables() else 1 if bool(rate > 0) else -1 if bool(rate < 0) else None
     if r == 0:
         return 0
@@ -1412,7 +1420,7 @@ def _rate_sign(b, rate):
         return None if s is None else s * r
     if bool(b > 1):
         return r
-    if bool(b < 1) and (bool(b >= 0) or r > 0 and bool(b > -1)):
+    if bool(b < 1) and (bool(b > 0) or r == up and bool(b > -1)):
         return -r
     return None
 

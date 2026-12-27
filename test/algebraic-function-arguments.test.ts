@@ -18,7 +18,7 @@ for f in [lambda: arcsec(r).n(), lambda: log(w - 1/2).n()]:
 `), [
     "True True False",
     "arccosh(-1.732050807568878?) 1.414213562373095? Symbolic Ring -1 Integer Ring",
-    "NotImplementedError",
+    "0.955316618124509",   // (Sage's, refused before)
     "NotImplementedError",
   ]);
 });

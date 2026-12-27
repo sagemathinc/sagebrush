@@ -2,7 +2,7 @@
 
 | Input | Sage 10.10 | Sagebrush | Why |
 |---|---|---|---|
-| `tan(arcsec(x))`, `sin(arccot(x))`, `cos(arccsc(x))` and the others of `arccot(x)`, `arcsec(x)`, `arccsc(x)` | `sqrt(x^2 - 1)`, `1/sqrt(x^2 + 1)`, `sqrt(x^2 - 1)/x` | `x*sqrt(-1/x^2 + 1)`, `1/(x*sqrt(1/x^2 + 1))`, `sqrt(-1/x^2 + 1)` | Sage's have the wrong sign for $x < 0$. With `assume(x > 0)` ours are Sage's |
+| `tan(arcsec(x))`, `sin(arccot(x))`, `cos(arccsc(x))` and the others of `arccot(x)`, `arcsec(x)`, `arccsc(x)` | `sqrt(x^2 - 1)`, `1/sqrt(x^2 + 1)`, `sqrt(x^2 - 1)/x` | `x*sqrt(-1/x^2 + 1)`, the call, `sqrt(-1/x^2 + 1)` | Sage's have the wrong sign for $x < 0$. With `assume(x > 0)` ours are Sage's. The sine, cosine, secant and cosecant of `arccot(x)` stay as they are, because the right form has no value at 0 |
 | `tan(arcsec(-2))`, `sin(arcsec(-2))`, `cos(arccsc(-2))`, `tan(arccsc(-2))` | `sqrt(3)`, `-1/2*sqrt(3)`, `-1/2*sqrt(3)`, `1/3*sqrt(3)` | `-sqrt(3)`, `1/2*sqrt(3)`, `1/2*sqrt(3)`, `-1/3*sqrt(3)` | arcsec(-2) is $2\pi/3$ and arccsc(-2) is $-\pi/6$ |
 | `csch(arcsinh(x))`, `csch(arcsinh(2))` | `1/sqrt(x^2 - 1)`, `1/3*sqrt(3)` | `1/x`, `1/2` | csch is 1/sinh |
 | `tanh(arctanh(1/2))`, `cosh(arccosh(-2))`, `coth(arctanh(x))`, `sin(arccos(-3/5))`, `cot(2*pi + 1)` and the like | the call, or one with logarithms in it | the value | The same number, simplified. `sqrt(-3)` is `I*sqrt(3)` here |

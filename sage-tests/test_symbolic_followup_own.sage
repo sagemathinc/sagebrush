@@ -49,3 +49,25 @@ T('bool(real(x+gamma(1+I)).subs(x=1)<1.5)', lambda: bool(real(x+gamma(1+I)).subs
 
 # a number that is the exponent of a factor
 T('(sqrt(x)*y).subs({1/2:y}), sqrt(x).subs({1/2:y})', lambda: ((sqrt(x)*y).subs({1/2:y}), sqrt(x).subs({1/2:y})))
+
+# the review: the digits asked for are proved, where Sage loses them
+T('real(10^17*gamma(1+I)-49801566811835607).n(150)', lambda: (real(10^17*gamma(1+I)-49801566811835607).n(150)))
+T('imag(gamma(1+I/10^400)).n(100), gamma(1+I/10^400).n(100)', lambda: (imag(gamma(1+I/10^400)).n(100), gamma(1+I/10^400).n(100)))
+T('(10^250*(zeta(3)-zeta(3+10^-250))).n(120), (10^250*(zeta(3)-zeta(3+10^-250))).n(100)', lambda: ((10^250*(zeta(3)-zeta(3+10^-250))).n(120), (10^250*(zeta(3)-zeta(3+10^-250))).n(100)))
+T('gamma(zeta(3)-zeta(3+10^-30)).n(100), gamma(-1+10^-400).n(100), zeta(1+10^-400).n(100)', lambda: (gamma(zeta(3)-zeta(3+10^-30)).n(100), gamma(-1+10^-400).n(100), zeta(1+10^-400).n(100)))
+T('real(gamma(-1+I*10^-25)).n(), int(real(gamma(-1+I*10^-25))), CC(gamma(-1+I*10^-25))', lambda: (real(gamma(-1+I*10^-25)).n(), int(real(gamma(-1+I*10^-25))), CC(gamma(-1+I*10^-25))))
+T('(gamma(1/3)*gamma(2/3)-2*pi/sqrt(3)).n(100)', lambda: ((gamma(1/3)*gamma(2/3)-2*pi/sqrt(3)).n(100)))
+T('RIF(zeta(3)), RIF(real(gamma(1+I)))', lambda: (RIF(zeta(3)), RIF(real(gamma(1+I)))))
+
+# powers of a number between -1 and 1, which can be 0 or negative
+T('assume(a>-1, a<0) ;; limit(a^x,x=-oo)', lambda: (limit(a^x,x=-oo)), (a>-1,), (a<0,))
+T('assume(a>-1, a<0) ;; limit(a^x+3,x=-oo), limit(-a^x,x=-oo)', lambda: (limit(a^x+3,x=-oo), limit(-a^x,x=-oo)), (a>-1,), (a<0,))
+T('assume(a>0, a<1) ;; limit((-a)^x,x=-oo)', lambda: (limit((-a)^x,x=-oo)), (a>0,), (a<1,))
+T('assume(a>-1, a<0) ;; limit(a^x,x=oo), limit(-a^x,x=oo)', lambda: (limit(a^x,x=oo), limit(-a^x,x=oo)), (a>-1,), (a<0,))
+T('assume(abs(a)>1) ;; limit(a^x,x=oo)', lambda: (limit(a^x,x=oo)), (abs(a)>1,))
+T('assume(abs(a)>1, a>0) ;; limit(a^x,x=oo), limit(a^x,x=-oo), limit((1/a)^x,x=oo)', lambda: (limit(a^x,x=oo), limit(a^x,x=-oo), limit((1/a)^x,x=oo)), (abs(a)>1,), (a>0,))
+
+# every solution, or the equation as it is
+T('solve(x*(exp(x)-2)*sqrt(x-1)==0,x)', lambda: (solve(x*(exp(x)-2)*sqrt(x-1)==0,x)))
+T("[str(s).replace(str(s.variables()[-1]),'z') if len(s.variables())>1 else str(s) for s in solve((x+3)*(cos(x)-1)*(exp(I*x)-1)==0,x)]", lambda: ([str(s).replace(str(s.variables()[-1]),'z') if len(s.variables())>1 else str(s) for s in solve((x+3)*(cos(x)-1)*(exp(I*x)-1)==0,x)]))
+T('len(solve(x*(exp(x)-2)*(cos(x)-x)==0,x,explicit_solutions=True))', lambda: (len(solve(x*(exp(x)-2)*(cos(x)-x)==0,x,explicit_solutions=True))))

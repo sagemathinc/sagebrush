@@ -7967,8 +7967,9 @@ class ComplexField_(_ParentMethods):
             # complex, not the argument itself when it is an element of CDF)
             z = complex(a.real, a.imag)
             s = getattr(re, "_s", "")
-            if s and s[0] in "AMPF" and any(p - p or not p and ("z" in s or not z) or abs(p) < _MIN_NORMAL and p
-                                            for p in (z.real, z.imag)):
+            p, q = abs(z.real), abs(z.imag)
+            if s and s[0] in "AMPF" and (p - p or q - q or p < _MIN_NORMAL and (p or "z" in s or not z)
+                                         or q < _MIN_NORMAL and (q or "z" in s or not z)):
                 # (a constant with a part past the doubles: CC(log(-2^1024)) is 709.78... + pi*I, CC(exp(-1000)*I) not 0)
                 import _sage_cc
                 try:

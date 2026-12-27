@@ -1254,7 +1254,8 @@ rational. `(log(1/4)/log(2)).is_integer()` is `True` (Sage: `False`), since it i
 `sin(arccos(x))` is `sqrt(-x^2 + 1)` and `cos(arctan(x))` is `1/sqrt(x^2 + 1)`, as in Sage 10.10. Of `arccot(x)`,
 `arcsec(x)` and `arccsc(x)` Sage's forms have the wrong sign for a negative `x`: it gives `tan(arcsec(-2))` as `sqrt(3)`,
 where arcsec(-2) is $2\pi/3$ and the tangent is $-\sqrt3$. Sagebrush writes `x*sqrt(-1/x^2 + 1)`, right for every `x`,
-and Sage's `sqrt(x^2 - 1)` with `assume(x > 0)`. Sage's `csch(arcsinh(x))`, `1/sqrt(x^2 - 1)`, is wrong everywhere: it is
+and Sage's `sqrt(x^2 - 1)` with `assume(x > 0)`. `sin(arccot(x))` and `cos(arccot(x))` stay as they are, because
+`1/(x*sqrt(1/x^2 + 1))` has no value at 0, where they are 1 and 0. Sage's `csch(arcsinh(x))`, `1/sqrt(x^2 - 1)`, is wrong everywhere: it is
 `1/x`. On the cuts of `arccosh` and `arctanh`, where the number that `arccosh(-2).n()` gives isn't the principal value,
 `sinh(arccosh(-2))` stays as it is. The rows are in `sage-tests/test_symbolic_identities_own.sage`.
 
@@ -1269,6 +1270,18 @@ gives it back. The rows are in `sage-tests/test_symbolic_followup_own.sage`.
 `gamma(-1 + 1/10^20).n(100)` is `-1.0000000000000000000042278434e20` ($-1/h - (1 - \gamma)$ for $h = 10^{-20}$). Sage
 10.10 rounds the argument to the precision asked for, which loses its distance to the pole: `-1.00000000002226...e20`,
 and `NaN` at 53 bits. An exact argument is evaluated here with the bits that this distance takes.
+
+Sums, products, integer powers and parts of `gamma` and `zeta` of exact arguments, and exp, sin, cos, arctan and log of
+such real numbers, are evaluated at more than 53 bits with an error bound, in more and more bits until the bound proves the
+digits asked for. `(10^250*(zeta(3) - zeta(3 + 10^-250))).n(100)` is `0.19812624288563685333068182150` (Sage: 0). Where no
+precision settles it, as for `gamma(1/3)*gamma(2/3) - 2*pi/sqrt(3)`, which is 0, the answer is a `NotImplementedError`
+(Sage: `-3.155...e-30`). If only one part of a complex number stays undecided, it is shown as it came out. The other
+functions without an enclosure (erf) have no such bound.
+
+## Limits of a power whose base can be negative
+
+With `assume(abs(a) < 1)`, `limit(a^x, x=oo)` is 0. At `-oo` there is no limit for a negative `a` or for 0: a `ValueError`, as
+in Sage. With `assume(a > -1, a < 0)` Sage gives the unsigned `Infinity` at `-oo`; Sagebrush refuses that too.
 
 ## Geometric series with a variable in the ratio: the formula, for a ratio below 1 in size
 

@@ -86,6 +86,9 @@ def _of_inverse(name, u):
         return None
     if name == inner:
         return v
+    if inner == "cot" and name not in ("tan", "cot") and v._names() and not _positive(v):
+        # (1/(x*sqrt(1/x^2 + 1)) has no value at 0, where sin(arccot(x)) is 1)
+        return None
     if inner in ("sinh", "cosh", "tanh"):
         s, c, t = _hyperbolic_parts(inner, v)
         names = _HYPERBOLIC
@@ -405,10 +408,13 @@ def _shifted(name, u):
 def with_numbers(e, rules):
     """e with the replacements of rules, {wire: wire}, some of whose keys are numbers.  As in Sage, a number that is an
     argument or an exponent is replaced, and so is the coefficient of a term of a sum; the coefficient of a product
-    and the number in a sum only where something beside it changes; the integers 0, 1 and -1 never; and 0.1 is the
-    same key as 1/10."""
+    (and of a term, if a key is a product) and the number in a sum only where something beside it changes; the integers
+    0, 1 and -1 never; and 0.1 is the same key as 1/10.  A sum or product that changes isn't a key any more."""
     def double(s):
-        return float(_py_number(s)) if s[:1] in "nfd" else None
+        try:
+            return float(_py_number(s)) if s[:1] in "nfd" else None
+        except OverflowError:
+            return _py_number(s)
 
     doubles = {double(k): (k, v) for k, v in rules.items() if k[:1] in "nfd"}
 
@@ -420,13 +426,13 @@ def with_numbers(e, rules):
             return Expression(v if k[:1] + s[:1] != "nn" else s)
         return Expression(rules.get(s, s))
 
+    products = any(k[:1] == "M" for k in rules)
+
     def go(e):
-        if e.is_numeric() or e._s in rules:
-            return new_of(e._s)
         op = e._op()
         kind = op[0]
-        if len(op) < 2:
-            return e
+        if e.is_numeric() or len(op) < 2:
+            return new_of(e._s)
         if kind in ("add", "mul"):
             out, number, changed = _expr(kind == "mul"), None, False
             for t in e.operands():
@@ -434,7 +440,7 @@ def with_numbers(e, rules):
                     number = t
                     continue
                 c = None
-                if kind == "add" and t._s[:1] == "M" and t._s not in rules:
+                if kind == "add" and t._s[:1] == "M" and not products:
                     c = next((f for f in t.operands() if f.is_numeric()), None)
                 if c is None:
                     new = go(t)
@@ -443,16 +449,16 @@ def with_numbers(e, rules):
                     for f in t.operands():
                         rest = rest * f if f._s != c._s else rest
                     new = new_of(c._s) * go(rest)
-                changed = changed or new._s != t._s
+                changed = changed or new._s != t._s or c is not None and c._s in rules
                 out = out + new if kind == "add" else out * new
             if not changed:
-                return e
+                return new_of(e._s)
             if number is not None:
                 out = out + new_of(number._s) if kind == "add" else out * new_of(number._s)
             return out
         new = [go(Expression(t))._s for t in op[1:]]
         if new == list(op[1:]):
-            return e
+            return new_of(e._s)
         r = (_one("pow", *new) if kind == "pow" else _one("rel", _relop(kind[4:]), *new) if kind[:4] == "rel:"
              else _one("fun", kind[4:], *new))
         return r if r.is_numeric() else new_of(r._s)
