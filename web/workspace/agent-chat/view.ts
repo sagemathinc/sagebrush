@@ -49,6 +49,8 @@ export interface TurnHooks {
   ended?(turn: Turn): { /** when it goes on by itself, unless it isn't to (dontGoOn) */ again?: number; goOn?: () => void; afresh?: { why: "filter" | "stuck" | "full"; go: (again: boolean) => Promise<void>; back?: { further: boolean; go: () => Promise<void> } } } | null;
   /** Stop, beside what a running turn has cost so far (null: not here, or it can't be now) */
   stop?(turn: Turn): (() => void) | null;
+  /** a turn's node is to be drawn anew (the person pressed what runs in it now, to see it) */
+  redraw?(turn: Turn): void;
   /** its agent's sign-in on its host: opened there (offered beside Retry) */
   signIn?(turn: Turn): void;
 }
@@ -167,8 +169,11 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (data-k: a disclosure's key for keepDetails, below; the next UI's only)
   const k = (key: string) => (h.next ? ` data-k="${key}"` : "");
   const rows = new Set<string>(); // (the next UI: the calls drawn: one started again, an agent's retry, has its one row)
-  // (what may go into a line of steps, by its place in `parts`: a tool call that's over, or the thinking between two)
-  const steps: (ToolCall | "thinking" | undefined)[] = [];
+  // (what may go into a line of steps, by its place in `parts`: a tool call, the thinking before, between or after them, a
+  //  file's card)
+  const steps: Step[] = [];
+  // (the disclosures' keys, by their place in `parts`)
+  const keys: string[] = [];
   // (a thinking block's key: the event that began it (`at`); one kept from before has none, so its count among the
   //  turn's thinking blocks; never its place among all the parts, which moves when a steer revises the reply)
   let thinkN = 0;
@@ -184,7 +189,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       if (!p.text.trim()) continue;
       thinkN++;
       steps[parts.length] = "thinking";
-      parts.push(`<details class="thinking"${k(`think:${typeof p.at === "number" ? p.at : `n${thinkN}`}`)}><summary>Thinking</summary><div>${esc(p.text.replace(/^\s*\n/, ""))}</div></details>`);
+      keys[parts.length] = `think:${typeof p.at === "number" ? p.at : `n${thinkN}`}`;
+      parts.push(`<details class="thinking"${k(keys[parts.length])}><summary>Thinking</summary><div>${esc(p.text.replace(/^\s*\n/, ""))}</div></details>`);
     } else if (p.kind === "prep") {
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
       // (a program that couldn't be installed, tried again since: no longer what's wrong)
@@ -199,7 +205,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       if (h.next && rows.has(p.call)) continue;
       rows.add(p.call);
       const t = own(turn.tools, p.call);
-      if (t && t.status !== "running" && !leaves(t)) steps[parts.length] = t;
+      if (t) steps[parts.length] = t;
+      if (t) keys[parts.length] = `tool:${esc(String(t.call))}`;
       if (t) parts.push(toolHtml(t, !!h.next, pi));
       const drawn = t && h.picture && drawnHtml(t, h.picture);
       if (drawn) parts.push(drawn);
@@ -228,10 +235,17 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       else if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${answersTag(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
+      if (a) steps[parts.length] = "card";
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
     }
   }
-  if (h.next) foldSteps(parts, steps);
+  const scope = `${thread.id}|${turn.turn_id}`, going = !turn.outcome && !turn.away && !h.lost;
+  // (what goes on now is said in the turn's last line, not in a row that comes and goes)
+  const now = h.next ? nowAtEnd(parts, steps, keys, going, scope) : null;
+  if (h.next) foldSteps(parts, steps, going);
+  // (its last line stands under a line of steps: that one takes the turn's own space below, so it moves nothing as it comes)
+  if (h.next && /^<details class="(?:steps|tool)\b/.test(parts.at(-1) ?? "")) div.classList.add("step-last");
+  if (going) div.classList.add("going");
   // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
   const failed = turn.outcome === "error" || turn.outcome === "interrupted";
   // (the provider refuses every message: another try is no way on)
@@ -263,7 +277,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       : !turn.outcome && h.lost
         ? `<div class="status">${esc(h.lost)}</div>`
       : !turn.outcome
-        ? `<div class="status working"><span class="spinner"></span>Working…${h.next ? liveWords(turn) : ""}</div>`
+        ? `<div class="status working"><span class="spinner"></span>${h.next ? nowWords(turn, nowShown(scope, now), !!h.redraw) : "Working…"}</div>`
         : turn.usage
           ? turnMeta(turn, !!h.next, h.place)
           : "";
@@ -296,7 +310,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
   div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
   if (h.lost && !turn.outcome) div.classList.add("lost");
-  if (h.next) keepDetails(div, `${thread.id}|${turn.turn_id}`);
+  if (h.next) keepDetails(div, scope);
+  if (h.next && going) keepNow(div, turn, scope, now, h);
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-approve]")) {
     b.onclick = () => {
       const card = b.closest<HTMLElement>("[data-attention]")!;
@@ -318,28 +333,103 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   return div;
 }
 
+type Step = ToolCall | "thinking" | "card" | undefined;
+/** The end of a running turn, what came since its last words: one line of steps, of whatever they are, the files it changes
+ *  and their cards too (which have rows of their own as before once it says more, or ends); and nothing at all where
+ *  there's only thinking, or one step that hasn't ended, unless the person opened it. The turn's last line says what goes
+ *  on now, which is given back (its key): so a step that begins or ends moves nothing. */
+function nowAtEnd(parts: string[], steps: Step[], keys: string[], going: boolean, scope: string): string | null {
+  const call = (x: Step): x is ToolCall => typeof x === "object";
+  let from = parts.length;
+  while (going && from > 0 && steps[from - 1]) from--;
+  // (what isn't a step of its own outside that end; a card with no step beside it isn't one there either)
+  if (!steps.slice(from).some(call)) from = Math.max(from, steps.lastIndexOf("card") + 1);
+  for (let i = 0; i < from; i++) { const x = steps[i]; if (x === "card" || (call(x) && leaves(x))) steps[i] = undefined; }
+  if (from === parts.length) return null;
+  const at = steps.slice(from), runs = at.findIndex((x) => call(x) && x.status === "running"), calls = at.filter(call);
+  const now = runs >= 0 ? keys[from + runs] : at.at(-1) === "thinking" ? keys[parts.length - 1] : null;
+  if (!calls.length || (at.length === 1 && calls[0].status === "running")) {
+    for (let i = parts.length - 1; i >= from; i--) if (!openChoice.get(`${scope}|${keys[i]}`)) for (const l of [parts, steps, keys]) l.splice(i, 1);
+  }
+  return now;
+}
+
+/** What each running turn's last line says now: a step only once it has gone on for a second, then for a second at least,
+ *  so nothing flashes by. By chat and turn. */
+const NOW_MS = 1000;
+type Said = { want: string | null; since: number; shown: string | null; at: number; /** its words as it began: what came of it may change them */ words?: string };
+const nowSaid = new Map<string, Said>();
+function nowShown(scope: string, want: string | null): Said {
+  const t = performance.now(), s: Said = nowSaid.get(scope) ?? { want, since: t, shown: null, at: -Infinity };
+  if (s.want !== want) { s.want = want; s.since = t; }
+  if (s.shown !== want && (s.shown === null || t - s.at >= NOW_MS - 5)) {
+    const next = want !== null && t - s.since >= NOW_MS - 5 ? want : null;
+    if (next !== s.shown) { s.shown = next; s.at = t; s.words = undefined; }
+  }
+  remember(nowSaid, scope, s);
+  return s;
+}
+/** The running turn's last line: what goes on (a click opens it), or that it works; and its figures. */
+function nowWords(turn: Turn, s: Said, opens: boolean): string {
+  const key = s.shown;
+  const t = key?.startsWith("tool:") ? Object.values(turn.tools).find((x) => `tool:${esc(String(x.call))}` === key) : undefined;
+  if (!t && !key?.startsWith("think:")) return `<span class="more">Working…${liveWords(turn)}</span>`;
+  const words = s.words ??= t ? stepWords(t, true, true) : "Thinking…";
+  return (opens ? `<button type="button" class="now" data-now="${key}" title="Show it">${words}</button>` : `<span class="now">${words}</span>`) + `<span class="more">${liveWords(turn)}</span>`;
+}
+/** That line, as long as its turn's node is in the page: what it says changes by itself after a while (nowShown), and a
+ *  click opens what it says. */
+function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string | null, h: TurnHooks) {
+  const line = div.querySelector<HTMLElement>(".status.working");
+  if (!line) return;
+  const press = () => {
+    const b = line.querySelector<HTMLElement>("[data-now]");
+    if (b) b.onclick = () => {
+      const key = b.dataset.now!, det = [...div.querySelectorAll<HTMLElement>("details")].find((d) => d.dataset.k === key)?.closest<HTMLElement>("details.steps");
+      if (det) stepsLine(det, scope).choose(true);
+      remember(openChoice, `${scope}|${key}`, true);
+      h.redraw?.(turn);
+    };
+  };
+  press();
+  const again = () => {
+    const s = nowSaid.get(scope);
+    if (!s || s.shown === now) return;
+    const t = performance.now(), due = Math.max(s.shown === null ? 0 : s.at + NOW_MS, s.shown === null && now !== null ? s.since + NOW_MS : 0);
+    setTimeout(() => {
+      if (!div.isConnected) return;
+      const was = s.shown;
+      // (never from under a press)
+      if (!line.matches(":active") && nowShown(scope, now).shown !== was) { const on = line.contains(document.activeElement); line.innerHTML = `<span class="spinner"></span>${nowWords(turn, s, !!h.redraw)}`; press(); if (on) line.querySelector<HTMLElement>("[data-now]")?.focus({ preventScroll: true }); }
+      again();
+    }, Math.max(30, due - t));
+  };
+  again();
+}
+
 /** Whether a call left something the person should see without opening anything: a file it changed or kept (the words are
  *  the agents' own for it: host/src/agents/tools.ts, web/agents/om). */
 const CHANGES = /^(?:wrote|edited|copied|moved|trashed|write|edit|multiedit|notebookedit|copy|move|trash|diff|image)$/i;
 const leaves = (t: ToolCall) => (t.tool === DREW && t.status !== "ok") || !!t.diff || !!t.left?.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
 /** A length of time, in short: "0.9 s", "2 min 5 s". */
 const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
-/** The next UI: two or more finished calls one after the other, with any thinking between them, made one quiet line in
- *  `parts` ("3 steps, 1 failed · 0.9 s") that opens to their rows. One alone is a line already. */
-function foldSteps(parts: string[], steps: (ToolCall | "thinking" | undefined)[]): void {
+/** The next UI: calls one after the other, with any thinking before, between and after them, made one quiet line in
+ *  `parts` ("3 steps, 1 failed · 0.9 s") that opens to their rows. One alone is a line already, except at the end of a running turn,
+ *  where more may come: however many there are, and whatever comes between them, it's one line there. */
+function foldSteps(parts: string[], steps: Step[], going: boolean): void {
   for (let i = parts.length - 1; i >= 0; i--) {
     if (typeof steps[i] !== "object") continue;
-    const end = i;
-    let from = i;
-    for (; i > 0 && steps[i - 1]; i--) if (typeof steps[i - 1] === "object") from = i - 1;
+    let end = i, from = i;
+    while (steps[end + 1]) end++;
+    while (from > 0 && steps[from - 1]) from--;
     i = from;
     const calls = steps.slice(from, end + 1).filter((x): x is ToolCall => typeof x === "object");
-    if (calls.length < 2) continue;
-    const n = (s: string) => calls.filter((t) => (s === "error" ? t.status === s : t.status !== "ok" && t.status !== "error")).length;
+    if (end === from && !(going && end === parts.length - 1)) continue;
+    const n = (s: string) => calls.filter((t) => (s === "error" ? t.status === s : t.status !== "ok" && t.status !== "error" && t.status !== "running")).length;
     const bad = [[n("error"), "failed"], [n(""), "unknown"]].filter(([k]) => k).map(([k, w]) => `, <span class="bad">${k} ${w}</span>`).join("");
     const ms = calls.reduce((sum, t) => sum + (count(t.duration_ms) ?? 0), 0);
     // (its key is its first call's, which stays as more are added)
-    parts.splice(from, end + 1 - from, `<details class="steps" data-k="steps:${esc(String(calls[0].call))}"><summary>${calls.length} steps${bad}${ms ? ` · ${secs(ms)}` : ""}</summary>${parts.slice(from, end + 1).join("")}</details>`);
+    parts.splice(from, end + 1 - from, `<details class="steps" data-k="steps:${esc(String(calls[0].call))}"><summary>${calls.length} step${calls.length === 1 ? "" : "s"}${bad}${ms ? ` · ${secs(ms)}` : ""}</summary>${parts.slice(from, end + 1).join("")}</details>`);
   }
 }
 
@@ -347,7 +437,7 @@ function foldSteps(parts: string[], steps: (ToolCall | "thinking" | undefined)[]
 // whole whenever anything in it changes (a step starts, output streams, the turn ends), and when the person switches
 // chats and back; each disclosure in it (a tool's row, a thinking block, a card's text, the time and token lines) has a
 // stable key (data-k: the tool call's id, the part's index, ...), and its open state is the person's choice once they've
-// made one, else the default it was drawn with (a running tool's row open, a finished one closed). An expanded output's
+// made one, else the default it was drawn with (closed; in the classic view a running tool's row open). An expanded output's
 // scroll is kept too. In memory only: for this page's life, at most KEEP_MAX choices.
 const KEEP_MAX = 4000;
 const openChoice = new Map<string, boolean>();
@@ -418,25 +508,29 @@ function attButtons(a: Attention): string {
 /** A step's words while it runs ("Ran Python": "Running Python"). */
 const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching", Drew: "Drawing", Looked: "Looking" };
 const doing = (name: string) => { const [first] = name.split(" ", 1); return Object.hasOwn(DOING, first) ? DOING[first] + name.slice(first.length) : name; };
+/** What a step is, on its row, and on a running turn's last line (`now`). */
+function stepWords(t: ToolCall, next: boolean, now = false): string {
+  // (the next UI: a Python call without a line of its own says its code's; no empty code chip, which drew as a dash:
+  //  "Ran Python —")
+  const line = next && !t.summary?.trim() ? codeLine(toolInput(t.tool, t.name, t.input)) : t.summary ?? "";
+  const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
+  return t.tool === "terminal" ? `${now ? "Running " : ""}<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(now ? doing(t.name ?? t.tool).replace(/^Running command$/, "Running") : next && t.status === "running" ? doing(t.name ?? t.tool) : t.tool === DREW && t.status !== "ok" ? "Picture" : t.name ?? t.tool)}${chip}`;
+}
 export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
   const mark = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
   // (the next UI: one mark a row, what kind of step it was or, while it runs or if it failed, that)
   const state = !next ? `${mark}<span class="ti">${icon}</span>` : t.status === "ok" ? `<span class="ti">${icon}</span>` : mark;
-  // (the next UI: a Python call without a line of its own says its code's; no empty code chip, which drew as a dash:
-  //  "Ran Python —")
   const ran = next ? toolInput(t.tool, t.name, t.input) : undefined;
-  const line = next && !t.summary?.trim() ? codeLine(ran) : t.summary ?? "";
-  const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
-  const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(next && t.status === "running" ? doing(t.name ?? t.tool) : t.tool === DREW && t.status !== "ok" ? "Picture" : t.name ?? t.tool)}${chip}`;
+  const label = stepWords(t, next);
   const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
   // (what isn't here is asked for as the row is opened (page/left-out.ts); the start of a long code is all that came of it)
   const input = t.left?.in ? "" : ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
   const body = input + (t.left ? `<p class="left-out" data-call="${esc(String(t.call))}" data-seqs="${[t.left.in, t.left.out].filter(Boolean).join()}">Loading…</p>` : t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
-  // (open while it runs, so its output streams in view; closed once it's done)
-  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
+  // (the classic view: open while it runs, so its output streams in view; closed once it's done)
+  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" && !next ? " open" : ""}><summary>${state}${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }
 
 /** The picture a call drew, under its row, in a box of its own size before it's there: a click opens it beside. */
