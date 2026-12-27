@@ -296,6 +296,14 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     0.1 s per GB", William, Oct 25 2026). Sagebrush's own code still checks
     for Stop at least every 250 ms; the exception covers only engine
     garbage-collection pauses longer than that.
+  - Subscripts and many functions work on the stored elements, so that they
+    take a matrix too large to be made full (lib/_matlab_sparse_large.py):
+    a sparse logical subscript (`S(S < 0) = 0`), `isequal`, `max`, `min`,
+    `prod`, `sort`, `unique`, `trace`, `dot`, `sum(S, 'omitnan')`,
+    `circshift`, `rot90`, `permute`, `accumarray` with a sparse result, and
+    elementwise functions that take 0 to 0 (`mod(S, 3)`, `max(S, 0)`,
+    `round(S, 2)`, `single(S)`). An option these don't know goes to the full
+    matrix's function, as everything below does.
   - Every other function sees the full matrix a sparse one stands for. The
     first sparse matrix a program makes wraps the built-ins for this, so
     programs without one pay nothing. Those MATLAB keeps sparse convert
