@@ -1007,7 +1007,7 @@ class FractionFieldElement:
         if self._den == 1 or not self._num:
             return _plain_repr(self._num)
         n, d = _plain_repr(self._num), _plain_repr(self._den)
-        if not _atomic_num(n) or n[0] == "-" and type(self._num).__name__ == "_SeriesPolynomial":
+        if not _atomic_num(n) or n[0] == "-" and (type(self._num).__name__ == "_SeriesPolynomial" or getattr(self._num.parent(), "_complex", False)):
             n = "(" + n + ")"
         if not _atomic_den(d):
             d = "(" + d + ")"

@@ -547,8 +547,6 @@ class PolynomialRingInexact:
         return _sage_poly._bracket_ring(self, names)
 
     def fraction_field(self):
-        if type(self._base).__name__ not in ("_RealField", "RealField_"):
-            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self,))
         from _sage_frac import FractionField_
         return FractionField_(self)
 
@@ -1429,12 +1427,15 @@ class PolynomialInexact:
         if isinstance(other, PolynomialInexact):
             return self._operands(other, False, name)
         if hasattr(other, "variable_name") and hasattr(other, "list"):
-            # (a polynomial over ZZ, QQ, AA: its coefficients in this field)
+            # (a polynomial over ZZ, QQ, AA, QQbar: its coefficients in the common field)
             if other.variable_name() != self._ring._name:
                 self._refuse_parents(other, False, name)
             if other.base_ring().characteristic():
                 raise TypeError("no conversion of %r to %r" % (other, self._ring))
-            return self, self._ring([_conv(self._ring._base, c) for c in other.list()])
+            S = self._ring
+            if other.base_ring() is _sa().QQbar:
+                S = self._ring_over(_meet_scalar(S._base, "I", None))
+            return self._in(S), S([_conv(S._base, c) for c in other.list()])
         p = None if isinstance(other, (str, type(None))) or type(other).__name__ == "Expression" else self._operands(other, False, name)
         if p is None:
             raise TypeError("no conversion of %r to %r" % (other, self._ring))
@@ -1588,6 +1589,8 @@ class PolynomialInexact:
             raise TypeError("%r is no polynomial" % (p,))
         f, g = self._meeting(p, "valuation")
         A, B = _integral(f)[0], _integral(g)[0]
+        if not B:
+            raise ZeroDivisionError("the valuation at 0 is not defined")
         if len(B) < 2:
             raise ArithmeticError("the polynomial must have positive degree")
         B, n = _primitive(B), 0
@@ -1596,6 +1599,185 @@ class PolynomialInexact:
             if A is None:
                 return sa.Integer(n)
             n += 1
+
+    def items(self):
+        """The pairs (exponent, coefficient) of the terms."""
+        return self.dict().items()
+
+    def padded_list(self, n=None):
+        """The first n coefficients, with zeros after the last one (without n all of them).
+
+        EXAMPLES::
+
+            sage: x = RDF['x'].gen(); (x^2 + 3).padded_list(4), (x^2 + 3).padded_list(1)
+            ([3.0, 0.0, 1.0, 0.0], [3.0])
+        """
+        if n is None:
+            return list(self._c)
+        n = int(_sa().Integer(n))
+        if n < 0:
+            raise ValueError("the length must not be negative")
+        return (self._c + [self._ring._base(0)] * (n - len(self._c)))[:n]
+
+    def trailing_coefficient(self):
+        """The coefficient of the lowest term."""
+        for c in self._c:
+            if _nonzero(c):
+                return c
+        raise ValueError("0 has no trailing coefficient")
+
+    def monomial_coefficient(self, m):
+        """The coefficient at the degree of the polynomial m."""
+        if not hasattr(m, "variable_name"):
+            raise TypeError("%r is no polynomial" % (m,))
+        m = self._ring(m)
+        return self[m.degree()] if m else self._ring._base(0)
+
+    def is_one(self):
+        return self == 1
+
+    def is_term(self):
+        """Whether self has exactly one term.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); [(f.is_term(), f.is_monomial(), f.is_gen()) for f in (2*x^3, x^3, x, x + 1)]
+            [(True, False, False), (True, True, False), (True, True, True), (False, False, False)]
+        """
+        return self.number_of_terms() == 1
+
+    def is_monomial(self):
+        return self.is_term() and self._c[-1] == 1
+
+    def is_gen(self):
+        return len(self._c) == 2 and self.is_monomial()
+
+    def is_irreducible(self):
+        """Whether self is irreducible: of degree 1, or real of degree 2
+        with a negative discriminant, whose sign is decided as in gcd.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); [f.is_irreducible() for f in (x - 1/3, x^2 + 1, x^2 - 2*x + 1, x^4 + 1, 5*x^0)]
+            [True, True, False, False, False]
+        """
+        A = _integral(self)[0]
+        return len(A) == 2 or len(A) == 3 and not self._ring._complex and A[1] ** 2 < 4 * A[0] * A[2]
+
+    def multiplication_trunc(self, other, n):
+        """The terms of self*other of degree below n (all of them for n < 0).
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^2 + x + 1).multiplication_trunc(x - 2, 2)
+            -x - 2.00000000000000
+        """
+        f, g = self._meeting(other, "multiplication_trunc")
+        n = int(_sa().Integer(n))
+        return f * g if n < 0 else (f.truncate(n) * g.truncate(n)).truncate(n)
+
+    def pseudo_quo_rem(self, other):
+        """(q, r) with l^k*self = q*other + r, l the leading coefficient of
+        other and k = deg(self) - deg(other) + 1, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^2 + 1).pseudo_quo_rem(3*x - 1), x.pseudo_quo_rem(x^2)
+            ((3.00000000000000*x + 1.00000000000000, 10.0000000000000), (0, x))
+        """
+        f, g = self._meeting(other, "pseudo_quo_rem")
+        if not g:
+            raise ZeroDivisionError("pseudo-division by zero")
+        S = f._ring
+        k = len(f._c) - len(g._c) + 1
+        if not f or k == 0:
+            return S.zero(), f
+        (A, c), (B, d) = _integral(f), _integral(g)
+        if k < 0:
+            return S.zero(), S([_rounded(S._base, x, B[-1] ** -k, c / d ** -k) for x in A])
+        Q, R, m = _pseudo_quo_rem(A, B)
+        return tuple(S([_rounded(S._base, x, m ** 0, e) for x in C]) for C, e in ((Q, c * d ** (k - 1)), (R, c * d ** k)))
+
+    def sylvester_matrix(self, other):
+        """The Sylvester matrix.
+
+        EXAMPLES::
+
+            sage: x = RDF['x'].gen(); (x^2 + 3).sylvester_matrix(2*x - 1)
+            [ 1.0  0.0  3.0]
+            [ 2.0 -1.0  0.0]
+            [ 0.0  2.0 -1.0]
+        """
+        f, g = self._meeting(other, "sylvester_matrix")
+        if not f or not g:
+            raise ValueError("the Sylvester matrix is not defined for 0")
+        m, n, z = f.degree(), g.degree(), f._ring._base(0)
+        rows = [[z] * i + h._c[::-1] + [z] * (k - 1 - i) for h, k in ((f, n), (g, m)) for i in range(k)]
+        return _sa().matrix(f._ring._base, m + n, m + n, [c for r in rows for c in r])
+
+    def subresultants(self, other):
+        """The subresultants that are not 0, the lowest first, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^3 + 2*x + 1).subresultants(x^2 + 1), (x^2 - 1).subresultants(x - 1)
+            ([2.00000000000000, x + 1.00000000000000], [])
+        """
+        # (L. Ducos, Optimizations of the subresultant algorithm, J. Pure Appl. Algebra 145, 2000)
+        f, g = self._meeting(other, "subresultants")
+        if not f or not g:
+            raise ZeroDivisionError("pseudo-division by zero")
+        if len(f._c) < len(g._c):
+            f, g = g, f
+        S, m, n = f._ring, f.degree(), g.degree()
+        (A, c), (B, d) = _integral(f), _integral(g)
+        r = []
+
+        def found(i, C):  # (the i-th has degree n - i in A's coefficients and m - i in B's)
+            r.append(S([_rounded(S._base, x, s ** 0, c ** (n - i) * d ** (m - i)) for x in C]))
+
+        def remainder(A, B):
+            C = _pseudo_quo_rem(A, B)[1]
+            return C if (len(A) - len(B)) % 2 else [-x for x in C]
+
+        if n:
+            s = B[-1] ** (m - n)
+            A, B = B, remainder(A, B)
+            while B:
+                k = len(A) - len(B)
+                found(len(A) - 2, B)
+                C = B
+                if k > 1:
+                    C = [x * B[-1] ** (k - 1) // s ** (k - 1) for x in B]
+                    found(len(B) - 1, C)
+                if len(B) == 1:
+                    break
+                e = s ** k * A[-1]
+                A, B = C, [x // e for x in remainder(A, B)]
+                s = A[-1]
+        return r[::-1]
+
+    def inverse_mod(self, m):
+        """The inverse modulo m, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); x.inverse_mod(x^2 + 2), power_mod(x + 1, 3, x^2 + 2)
+            (-0.500000000000000*x, x - 5.00000000000000)
+            sage: (x - 1).inverse_mod(x^2 - 1)
+            Traceback (most recent call last):
+            ...
+            ValueError: x - 1.00000000000000 is not invertible modulo x^2 - 1.00000000000000
+        """
+        f, g = self._meeting(m, "inverse_mod")
+        if not g:
+            raise ZeroDivisionError("the modulus is 0")
+        if len(g._c) == 1:
+            raise ArithmeticError("the modulus must have positive degree")
+        d, s, _ = f.xgcd(g)
+        if not d or d.degree():
+            raise ValueError("%s is not invertible modulo %s" % (f, g))
+        return s if len(s._c) < len(g._c) else s % g
 
     def _symbolic_(self, R=None):
         return _sa().SR(self)
