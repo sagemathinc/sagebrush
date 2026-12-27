@@ -584,18 +584,39 @@ try {
   //  typed changes in the file, its line ends and the way it's written stay; a change made elsewhere is shown, the caret
   //  at its words; the Markdown itself from the menu)
   const toggle = `[...${shown}.querySelectorAll('.place-head .mode-toggle')].find((b) => !b.hidden && /Edit|^View$/.test(b.textContent))`, body = `${shown}.querySelector('.file-body')`;
-  const many = "Title\n=====\n\nSome *text* with $x^2$, `code` and a [link](https://example.com/), and it\ngoes on in the next line.\n\n## Lists\n\n* one\n* two\n  * inner\n* three\n\n1. first\n\n2. second\n\n- [ ] to do\n- [x] done\n\n### Code\n\n```python\ndef f(x):\n    return x\n```\n\n> A quotation\n> of two lines.\n\n| a | b |\n|--|:-:|\n| 1 | $\\alpha$ |\n\n***\n\n$$\\int_0^1 x\\,dx = \\frac12$$\n\n![a dot](pic.png)\n\n#### Four\n\n".replaceAll("\n", "\r\n") + Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of many.\r\n\r\n`).join("") + "__The end.__\r\n";
-  const spots = () => ev(`(() => [...${shown}.querySelector('.place-view, .me-c').children].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }))()`);
+  const many = "Title\n=====\n\nSome *text* with $x^2$, `code` and a [link](https://example.com/), and it\ngoes on in the next line.\n\n## Lists\n\n* one\n* two\n  * inner\n* three\n\n1. first\n\n2. second\n\n- [ ] to do\n- [x] done\n\n### Code\n\n```python\ndef f(x):\n    return x\n```\n\n> A quotation\n> of two lines.\n\n| a | b |\n|--|:-:|\n| 1 | $\\alpha$ |\n\n***\n\n$$\\int_0^1 x\\,dx = \\frac12$$\n\n![a dot](pic.png)\n\nBefore a long formula: $a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + b_1 + b_2 + b_3 + b_4 + b_5 + b_6 + b_7 + b_8 + b_9 + c_1 + c_2 + c_3 = d$, and those after it.\n\n#### Four\n\n".replaceAll("\n", "\r\n") + Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of many.\r\n\r\n`).join("") + "__The end.__\r\n";
+  const spots = () => ev(`(() => [...${shown}.querySelector('.place-view, .me-c').children].map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.height]; }))()`);
+  // (…and where the words in it begin, by the first of each piece of text, its checkboxes, pictures and formulas)
+  const words = () => ev(`(() => { const at = {}, w = document.createTreeWalker(${shown}.querySelector('.place-view, .me-c'), 4); for (let t; (t = w.nextNode()); ) { const i = t.data.search(/[\\w,_]/); if (i < 0 || t.parentElement.closest(".katex, pre, .me-ch, button")) continue; const g = document.createRange(); g.setStart(t, i); g.setEnd(t, i + 1); const r = g.getBoundingClientRect(), k = t.data.slice(i).split(/\\s/)[0]; let n = 0; while (k + n in at) n++; if (r.width) at[k + n] = [r.top, r.left]; } for (const q of ["li input", "img", ".katex-html"]) w.root.querySelectorAll(q).forEach((e, i) => { const r = e.getBoundingClientRect(); at[q + i] = [r.top, r.left]; }); return at; })()`);
+  // (to a tenth of a pixel, as Chrome lays it out: the ones that differ, with both)
+  const apart = (x, y) => !y || Math.abs(x[0] - y[0]) > .1 || Math.abs(x[1] - y[1]) > .1;
+  const where = async () => ({ blocks: await spots(), words: await words() });
+  const moved = (a, b) => [...(a.blocks.length === b.blocks.length ? [] : [["blocks", a.blocks.length, b.blocks.length]]), ...a.blocks.map((x, i) => [i, x, b.blocks[i]]), ...Object.entries(a.words).map(([k, x]) => [k, x, b.words[k]])].filter(([, x, y]) => typeof x === "number" || apart(x, y));
   const text = () => ev(`window.__testLoc.text("/words.md")`), theirs = (t) => ev(`(window.__testLoc.theirs("/words.md", ${JSON.stringify(t)}), true)`);
+  // (KaTeX's fonts come 700 ms after they are asked for: a formula is shown once they're there, and nothing moves after)
+  const paused = cdp.onmessage;
+  cdp.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Fetch.requestPaused") setTimeout(() => send("Fetch.continueRequest", { requestId: m.params.requestId }), 700); else paused(e); };
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*KaTeX_*" }] });
   await press(toggle); await theirs(many);
   await until(`!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view td .katex')`, 10000);
   const dot = (at) => until(`${shown}.querySelector('${at} img')?.naturalWidth > 0 && /^blob:/.test(${shown}.querySelector('${at} img').src)`, 5000).then(() => true, () => false);
   const dots = [await dot(".place-view")];
-  // (measured once KaTeX's fonts are there: until then a line with a formula is half a pixel lower)
-  await ev(`document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 300, true)))`);
-  const was = await spots(); await press(toggle); await until(`!!${shown}.querySelector('.me-c .katex-display')`, 5000); await sleep(200);
-  const are = await spots(), off = was.map((x, i) => [i, x, are[i]]).filter(([, x, y]) => !y || Math.abs(x[0] - y[0]) > 1 || Math.abs(x[1] - y[1]) > 1);
-  ok("FV-md-blocks", was.length > 50 && are.length === was.length && !off.length, "✎ Edit: every kind of block where it was, and as large", off.slice(0, 6));
+  const drawn = await where(); await ev(`document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 1000, true)))`);
+  const was = await where(), late = moved(drawn, was);
+  ok("FV-md-fonts", was.blocks.length > 50 && Object.keys(was.words).length > 60 && !late.length, "a Markdown file with formulas: nothing moves once they're drawn, their fonts slow to come", late.slice(0, 6));
+  await send("Fetch.disable"); cdp.onmessage = paused;
+  // (read, Edit, read, at each size of a screen's pixels; 1.1: the browser's zoom at 110%)
+  const reads = `!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view img')?.naturalWidth`, edits = `!!${shown}.querySelector('.me-c .katex-display') && !!${shown}.querySelector('.me-c img')?.naturalWidth`;
+  const off = [];
+  for (const scale of [1.25, 2, 1.1, 1]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: Math.round(1440 / (scale === 1.1 ? 1.1 : 1)), height: Math.round(900 / (scale === 1.1 ? 1.1 : 1)), deviceScaleFactor: scale, mobile: false }); await sleep(200);
+    const read = await where(); await press(toggle); await until(edits, 5000); await sleep(200);
+    const edit = await where(); off.push(...moved(read, edit).map((x) => [scale, "Edit", ...x]));
+    if (scale === 1) break;
+    await press(toggle); await until(reads, 5000); await sleep(200);
+    off.push(...moved(read, await where()).map((x) => [scale, "back", ...x]));
+  }
+  ok("FV-md-blocks", !off.length, "✎ Edit: every kind of block and its words where they were, and as large, to a tenth of a pixel, and so again as it's read", off.slice(0, 6));
   dots.push(await dot(".me-c"));
   ok("FV-md-picture", dots[0] && dots[1], "…a picture beside the file: shown, read and edited", dots);
   await shot("md-edit");
@@ -604,7 +625,7 @@ try {
   const midEdit = await spots(); await send("Input.insertText", { text: "My " });
   await until(`/My Paragraph/.test(window.__testLoc.text("/words.md"))`, 5000).catch(() => {});
   const typed = /My Paragraph (\d+)/.exec(await text())?.[1], at = await ev(`(() => { const e = [...${shown}.querySelectorAll('.me-c > p')].find((e) => /^My /.test(e.textContent)), h = ${shown}.querySelector('.place-head').getBoundingClientRect().bottom, t = e?.getBoundingClientRect().top; return e ? t - h : null; })()`);
-  ok("FV-md-mid", mid[0][0] < -500 && Math.abs(mid[0][0] - midEdit[0][0]) <= 1 && at !== null && at >= 0 && at < 60, "…scrolled: the same, the head still there, and what's typed goes into the first line shown", { view: mid[0], edit: midEdit[0], at });
+  ok("FV-md-mid", mid[0][0] < -500 && Math.abs(mid[0][0] - midEdit[0][0]) <= .1 && at !== null && at >= 0 && at < 60, "…scrolled: the same, the head still there, and what's typed goes into the first line shown", { view: mid[0], edit: midEdit[0], at });
   ok("FV-md-exact", (await text()) === many.replace(`Paragraph ${typed} `, `My Paragraph ${typed} `), "…only that changed in the file: its line ends, and how the rest is written, as they were");
   await theirs((await text()).replace("Title\r\n", "Their title\r\n").replace(`Paragraph ${typed} of`, `Paragraph ${typed} of very`));
   await until(`/Their title/.test(${body}.textContent)`, 5000).catch(() => {}); await send("Input.insertText", { text: "own " });
