@@ -320,9 +320,9 @@ async function any(tabs, seed) {
       // (in this tab one open of another account's stays as it is, and one that nobody told goes on under its old name)
       say(tabs.indexOf(t), "rename", from, to, who); await t.T.rename(from, to); going.push([from, to, t]);
       if (!paths.includes(to)) { paths.push(to); ever.set(to, new Set()); }
-      // (its own of that name goes along, and another's unless that one has one of the new name)
+      // (its own of that name goes along, and another's unless that one has one of the new name; nobody's may be somebody's by then)
       for (const x of texts.values()) if (x.right.has(from)) {
-        const of = x.of ?? next(x.n) ?? null, sure = (of === who || !(ever.get(to).has(of) || ever.get(to).has(null))) && (x.t === t || !x.waits);
+        const of = x.of ?? next(x.n) ?? null, sure = (of === null ? !ever.get(to).size : of === who || !(ever.get(to).has(of) || ever.get(to).has(null))) && (x.t === t || !x.waits);
         x.right.add(to); if (sure) x.right.delete(from);
       }
       for (const w of ever.get(from)) ever.get(to).add(w);
@@ -352,7 +352,7 @@ async function any(tabs, seed) {
   }
   for (const [t, m] of texts) { const of = m.of ?? next(m.n) ?? null; if (!m.late && !m.maybe && of !== null && !seen.get(of).has(t)) wrong.push(`${t}, of ${of}, made at ${[...m.paths][0]}, is lost`); }
   // (it may be under another one too: a version typed later in a tab that wasn't told has all that its notebook had)
-  for (const [v, l] of seen) for (const [t, at] of l) { const m = texts.get(t); if (m && (m.of ?? next(m.n) ?? null) === v && ![...at].some((p) => m.right.has(p))) wrong.push(`${t}, seen by ${v}, is at ${[...at]}, not at ${[...m.right]}`); }
+  for (const [v, l] of seen) for (const [t, at] of l) { const m = texts.get(t); if (m && !m.maybe && (m.of ?? next(m.n) ?? null) === v && ![...at].some((p) => m.right.has(p))) wrong.push(`${t}, seen by ${v}, is at ${[...at]}, not at ${[...m.right]}`); }
   ok(`HA-any-${seed}`, !wrong.length, `${texts.size} versions in any order (${[...texts.values()].filter((x) => !x.late && !x.maybe).length} to find): everyone's own, and all of it`, wrong.slice(0, 6));
   if (wrong.length && process.env.LOG) console.log(log.join("\n"), "\n" + (await tabs[0].T.rows()).map((r) => r.join(" ").replace("place:machine:a:", "")).join("\n"));
 }
