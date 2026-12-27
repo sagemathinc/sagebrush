@@ -739,6 +739,8 @@ class SeriesRing_(_ParentMethods):
             return False  # (a symbolic q converts, but is not equal to the series q)
         if not self._laurent and not _is_extension(self._base) and (_is_extension(x._R._base) if isinstance(x, Series) else type(x).__name__ in _PADIC[1:]):
             return False  # (as Sage: an extension's elements and series convert, but none is in a power series ring over ZZ, QQ, Zp or Qp)
+        if isinstance(x, Series) and not self._laurent and _is_extension(self._base) and (_poly_base(x._R._base) or _series_base(x._R._base)):
+            return False  # (as Sage: the series 1 over QQ['a'] converts, but is in the ring of Laurent series alone)
         if isinstance(x, Series) and not self._laurent:
             B, S = _bottom_ring(self), _bottom_ring(x._R)
             T = _residue_ring(B, S) if _residues(S) else False
@@ -3679,6 +3681,17 @@ class Series:
             (False, True, True)
             sage: L = LaurentSeriesRing(RIF, 'x'); L(RIF(1, 2)) == L(RIF(1, 2)), L(RIF(1, 2)) == L(RIF(3, 4))
             (True, False)
+
+        Over p-adic rings and their extensions both orders have one answer, the second time too, and a
+        ring of power series over an extension has no series over QQ['a']::
+
+            sage: a = PowerSeriesRing(Zp(3, 4), 'z').gen(); b = LaurentSeriesRing(Qp(3, 4), 'z').gen(); c = LaurentSeriesRing(Zq(9, 4, names='u'), 'z').gen()
+            sage: [f + O(f^3) == g + O(g^3) for f in (a, b, c) for g in (a, b, c)] == [True]*9
+            True
+            sage: d = PowerSeriesRing(Zq(9, 3, names='u'), 'z').gen(); [bool(f == g) for k in range(2) for f, g in ((d, a), (a, d))]
+            [False, False, False, False]
+            sage: PowerSeriesRing(QQ['a'], 'z').gen() in d.parent(), PowerSeriesRing(GF(3), 'z')(0) == d.parent()(0), d.parent()(0) == PowerSeriesRing(GF(3), 'z')(0)
+            (False, False, False)
         """
         if type(o).__name__ == "ndarray" or _parents.in_no_ring(o):
             return NotImplemented  # (the array answers for each of its values)
@@ -3705,7 +3718,7 @@ class Series:
         if _defers(self, o):
             return o.__eq__(self)
         try:
-            if isinstance(o, Series) and _is_extension(self._R._base) and not _is_extension(o._R._base):
+            if isinstance(o, Series) and _is_extension(self._R._base) and not _is_extension(o._R._base) and not _finite(o._R._base):
                 return o == self  # (one rule for both orders)
             L = _extension_base(self._R._base, o)
             if L is not None:
@@ -3735,6 +3748,14 @@ class Series:
                     return False
                 if T is not self._R._base:
                     return self._over(T) == o
+            if isinstance(o, Series):
+                # (equal() leaves p-adic series to _lift_base: Zp[[z]] and Qp((z)) meet in Qp((z)))
+                try:
+                    f = self._lift_base(o)
+                except TypeError:
+                    return False
+                if f is not self:
+                    return f == o
         return self._equal(o)
 
     def _equal(self, o):
@@ -5119,6 +5140,8 @@ def _stays(f, o, Q, op):
             return False
     if type(o) is Series and o._R._name != R._name:
         return False
+    if op == "==" and type(o) is Series and (_is_extension(R._base) or _is_extension(o._R._base)):
+        return False  # (__eq__ has rules of its own there)
     try:
         if f._residue_target(o, op) is not None or f._lift_base(o, op) is not f:
             return False
