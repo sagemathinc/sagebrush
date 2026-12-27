@@ -1376,4 +1376,5 @@ The rest:
   from the mean, not the data; zscore (lib/_matlab_rescale.py) scales the data
   by powers of 2, the two parts of complex data each by its own. Ordinary data take the usual arithmetic, with
   the same digits as before. Equal values have deviations of exactly 0 in
-  zscore (whose page asks for zeros); corrcoef gives NaN for such a variable.
+  zscore (whose page asks for zeros); corrcoef gives NaN for such a variable,
+  on the diagonal too (its page: "the respective row and column value is NaN").

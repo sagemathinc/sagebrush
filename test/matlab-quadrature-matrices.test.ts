@@ -135,6 +135,17 @@ test("magic, invhilb and few-point splines: the pages' squares, exact inverses",
   refuses([["spline(1, 2, 3)", /^spline: at least two/], ["spline([1 2], [2 Inf], 3)", /^spline: .*finite/], ["magic(-1)", /negative/], ["invhilb(2.5)", /integer/]]);
 });
 
+test("corrcoef: data on a line give exactly 1 or -1, data beside it keep their distance", () => {
+  const out = run([
+    "R = corrcoef([0 3; 2 1; 4 -1]); disp(R(2) == -1)",
+    "x = (1:40)' * 0.5; bad = 0; for k = [-7 -3 -0.5 0.75 3 11], R = corrcoef(x, k * x + 2); bad = bad + (R(1,2) ~= sign(k)) + (R(2,1) ~= sign(k)); end, disp(bad)",
+    "R = corrcoef([1 2;2 4;3 6;4 8;7 14], 'Rows', 'pairwise'); disp(R(2) == 1)",
+    // (1 - r of 1:4 beside [1 2 3 4+h] is 3 h^2 / 100 but for terms in h^3)
+    "h = 2^-20; R = corrcoef([1 2 3 4], [1 2 3 4+h]); disp(abs((1 - R(2)) / (3 * h^2 / 100) - 1) < 0.01)",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim()).filter(Boolean), ["1", "0", "1", "1"]);
+});
+
 test("del2, corrcoef and normest: the pages' numbers and exact values", () => {
   holds(["[X, Y] = meshgrid((0:5)*.5, 0:4); A = [.5377 -1.3077 NaN; 1.8339 -.4336 3.0349; -2.2588 NaN .7254; .8622 3.5784 -.0631; .3188 2.7694 .7147];",
     "R = corrcoef(A, 'Rows', 'complete'); S = corrcoef(A, 'Rows', 'pairwise'); [T, P, L, U] = corrcoef([1 2 3 4 5 6]', [2 1 4 3 6 5]');", "k = 1:6; c = sqrt(k.*fliplr(k)); [e, n] = normest(diag(c, 1) + diag(c, -1));"], [

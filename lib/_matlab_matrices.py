@@ -502,15 +502,53 @@ def _centred(Z):
     return Z, square.sum(axis=1)
 
 
+def _near_one(U, i, j, c):
+    """The correlations c of the unit rows i and j of U, all with |c| near 1, anew.
+
+    Our own rule.  With p = c/|c| (the sign of c, for real data)
+        |v - p*u|^2 = (|u| - |v|)^2 + 2 |u| |v| (1 - |c|),
+    so 1 - |c| is half the squared length of v - p*u.  The rounding of u and v,
+    a few units of 2^-53, enters squared, where in the sum u'*v it enters as it
+    is.  Data exactly on a line leave only that square, about 1e-32, and
+    1 - 1e-32 rounds to 1; data just off a line keep their distance from 1.
+    Nothing is compared with a tolerance, and |c| > 1 cannot come out."""
+    p = c / np.abs(c)
+    if len(c) <= 8 or np.iscomplexobj(U):
+        out = []
+        for a, b, t in zip(i.tolist(), j.tolist(), p.tolist()):
+            w = U[a] * t
+            w -= U[b]
+            out.append(t * (1 - float(np.vdot(w, w).real) / 2))
+        return np.array(out)
+    # Many pairs, real: for rows a, b near the row o (up to sign) the lengths
+    # |a - b|^2 = |a-o|^2 + |b-o|^2 - 2 (a-o)'*(b-o) come from one matrix
+    # product.  Its factors are below 2^-9, so its rounding is harmless.
+    out, todo = np.empty_like(c), np.ones(len(c), dtype=bool)
+    while todo.any():
+        o = int(i[np.flatnonzero(todo)[0]])
+        mine = todo & (i == o)
+        rows = np.concatenate([[o], j[mine]])
+        place = np.full(len(U), -1)
+        place[rows] = np.arange(len(rows))
+        W = U[rows] * np.concatenate([[1.0], p[mine]])[:, None]
+        W -= U[o]
+        G = W @ W.T
+        a, b = place[i], place[j]
+        at = np.flatnonzero(todo & (a >= 0) & (b >= 0))
+        a, b = a[at], b[at]
+        out[at] = p[at] * (1 - np.maximum(G[a, a] + G[b, b] - 2 * G[a, b], 0) / 2)
+        todo[at] = False
+    return out
+
+
 def _products(Z, square):
     """The correlations of the centred rows of Z (which is overwritten)."""
     Z /= np.sqrt(square)[:, None]
     C = (Z.conj() if np.iscomplexobj(Z) else Z) @ Z.T     # conjugates the first, as cov does
-    size = np.abs(C)
-    over = size > 1
-    if over.any():
-        C[over] /= size[over]
     C = np.triu(C, 1)                            # one triangle decides both
+    i, j = np.nonzero(np.abs(C) > 1 - 2.0 ** -20)
+    if i.size:
+        C[i, j] = _near_one(Z, i, j, C[i, j])
     C = C + C.conj().T
     index = np.arange(len(C))
     C[index, index] = 1
@@ -523,7 +561,7 @@ def corrcoef(A, B=None, *, alpha=0.05, rows="all", nargout=1, pvalue=None):
 
     nargout 1: R; 2: (R, P); 3: (R, P, RL); 4: (R, P, RL, RU).  Columns are
     variables; two inputs are flattened.  ``pvalue(r, N)`` replaces the built-in
-    p-value for N >= 3.  |r| is clipped to 1 and the diagonal is set to 1; a
+    p-value for N >= 3.  |r| is at most 1 and the diagonal is set to 1; a
     constant variable has NaN in its whole row and column, a constant vector
     alone gives NaN.
     """
