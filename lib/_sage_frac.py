@@ -1211,13 +1211,13 @@ class FractionFieldElement:
         return NotImplemented if o is None else o / self
 
     def __floordiv__(self, o):
-        """The quotient self/o: in a field nothing remains.
+        """The quotient self/o: in a field nothing remains.  A polynomial on the left stays in its ring, as in Sage.
 
         EXAMPLES::
 
             sage: R.<x> = QQ[]; F = R.fraction_field()
-            sage: F(1)//x, (1/x)//2, x//F(2*x), (x//F(2)).parent() is F
-            (1/x, 1/2/x, 1/2, True)
+            sage: F(1)//x, (1/x)//2, 2//F(x), x//F(x^2), x//F(x + 1), (x//F(2)).parent() is R
+            (1/x, 1/2/x, 2/x, 0, 1, True)
         """
         t = _within(self, o, "//")
         if t:
@@ -1225,6 +1225,8 @@ class FractionFieldElement:
         return self.__truediv__(o)
 
     def __rfloordiv__(self, o):
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "_TowerPolynomial"):
+            return o // o.parent()(self)
         return self.__rtruediv__(o)
 
     def __pow__(self, n):

@@ -2606,6 +2606,8 @@ class MPolynomial:
             t = _symbolic(self, o)
         elif op == "*" or op == "/" and not reflected:
             t = _frac_more()._scaled(self, o)
+        if op in ("//", "%") and getattr(o, "_gaussian", False) and self._ring._base is not _sa().SR and self._ring._base.is_exact():
+            o = _sa().QuadraticField(-1, "I")(o._gaussian_value().list())  # (in QQ(I), as Sage)
         if t is None:
             try:
                 t = _operands(self, o, op == "==")

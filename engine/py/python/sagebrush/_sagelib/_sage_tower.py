@@ -549,7 +549,9 @@ class _TowerPolynomial:
             if getattr(other, "_ring", None) is A and not R._field and R._name not in A.variable_names():
                 return self, _TowerPolynomial(R, [other])
             P = None if type(other) is int else _multi._number_parent(other)
-            if _multi._ring_kind(P) in ("real", "complex", "mod", "ff") and op != "==":
+            if _multi._ring_kind(P) in ("real", "complex") and op == "//" and P is not None:
+                pass  # (the quotient is in this ring, as in Sage: x//0.1 is 10*x)
+            elif _multi._ring_kind(P) in ("real", "complex", "mod", "ff") and op != "==":
                 # (over the number's field: x/3 + 1.0 is 0.333333333333333*x + 1.00000000000000)
                 try:
                     C = _multi._common_base(A.base_ring(), P)
@@ -928,7 +930,10 @@ class _TowerPolynomial:
         return self.quo_rem(other)[1]
 
     def __floordiv__(self, other):
-        return self.quo_rem(other)[0]
+        if isinstance(other, _frac.FractionFieldElement) and other.parent().ring() == self._ring:
+            other = self._ring(other)  # (a polynomial, as Sage)
+        a, b = self._pair(other, "//")
+        return a.quo_rem(b)[0]
 
     def __truediv__(self, other):
         if _is_series(other):
