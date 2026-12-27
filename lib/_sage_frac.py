@@ -500,8 +500,31 @@ def _apart(p, q):
     return not (a <= b or b <= a)
 
 
+def _doubled(f):
+    """Whether f has a variable of its ring whose name one of the coefficients' has too.
+
+    EXAMPLES::
+
+        sage: from _sage_frac import _doubled
+        sage: R = QQ['x,z']['y,z']; y, z = R.gens(); _doubled(z), _doubled(y/z), _doubled(y), _doubled(R(R.base_ring().gen(1)))
+        (True, True, False, False)
+    """
+    p = _sys.modules["_sage_mpoly"]
+    f = (f._num, f._den) if type(f).__name__ == "MFraction" else (f,)
+    if type(f[0]).__name__ != "MPolynomial":
+        return False
+    R = f[0]._ring
+    q, inner = p._nested(R._base), set()
+    while q:
+        inner.update(p._own_names(q[0]))
+        q = p._nested(q[0].base_ring())
+    at = [i for i, n in enumerate(R._names) if n in inner]
+    return any(e[i] for g in f for e in g._d for i in at)
+
+
 def _cancels(a, b):
     """Whether a - b is 0: how == compares two of which neither ring has the other. False where they have no common one.
+    Where the difference is not available here, == isn't either.
 
     EXAMPLES::
 
@@ -510,10 +533,17 @@ def _cancels(a, b):
     """
     if type(b).__name__ not in _MEET:
         return False
-    try:
-        return not a - b
-    except (TypeError, ValueError, NotImplementedError):
-        return False
+    refused = None
+    for u, v in (a, b), (b, a):
+        try:
+            return not u - v
+        except (TypeError, ValueError):
+            pass
+        except NotImplementedError as e:
+            refused = e
+    if refused:
+        raise refused
+    return False
 
 
 def _converted(a, b):
@@ -692,6 +722,12 @@ def _paired(a, b, op, reverse=False):
         except ValueError:
             return a, None  # (an irrational algebraic number)
         except TypeError:
+            if type(b).__name__ == "MFraction":
+                try:  # (a and b's numerator and denominator meet: 1/x + 1/y + 1/x for x of QQ['s,t']['x'] and y over Frac(QQ['x']))
+                    (n, m), (d, _), (_, q) = a._num._pair(b._num, op), a._den._pair(b._num, op), a._num._pair(b._den, op)
+                    return n / d, m / q
+                except TypeError:
+                    pass
             if op == "==" or type(b).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
                 return a, None  # (its own sum with a: over ZZ['x,z'] the conversion's error is this one)
             raise
@@ -719,8 +755,11 @@ def _paired(a, b, op, reverse=False):
                 return _beside_real(a, b if type(b).__name__ == "PolynomialInexact" else m, op, reverse)
         elif type(b).__name__ in _MEET:
             # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed;
-            # if that has two of one name, b is read in a's field)
-            return _sys.modules["_sage_mpoly"]._twice(n) and _converted(a, b) or (n / a._den._pair(b, op)[0], m)
+            # if b has a variable that is there twice, it is read in a's field)
+            t, d = _doubled(m) and _converted(a, b), a._den._pair(b, op)[0]
+            if not t and op == "==" and type(n.parent().base_ring()).__name__ == "PolynomialRing_padic_":
+                return n, m * d  # (a domain without fractions here)
+            return t or (n / d, m)
     if _tower(a) or _tower(b):
         # (a fraction and a nested polynomial: that one's own arithmetic)
         return a, None if isinstance(a, FractionFieldElement) and type(b).__name__ == "_TowerPolynomial" and not _tower(a) else a._coerce(b)
@@ -1267,7 +1306,8 @@ class FractionFieldElement:
             elif tower and den.is_constant() and den[0].degree() == 0 and den[0].base_ring().is_field():
                 k = den[0].constant_coefficient()
                 if k != 1:
-                    num, den = num * (1 / k), den.parent()(1)
+                    T = num.parent()
+                    num, den = num * T(T._inner(1 / k)), den.parent()(1)
         elif reduce:
             num, den = self._monic_pair(num, den)
         self._num, self._den = num, den
@@ -1320,6 +1360,8 @@ class FractionFieldElement:
             sage: t = SR['t'].gen(); T, U = SR['t,u'].gens(); f = 1/(2*t); f, f*1, f + 1, f^2, (T/U)(t, 2), (T/U)(t, 2)*1
             (1/(2*t), 1/2/t, (t + 1/2)/t, 1/4/t^2, t/2, 1/2*t)
         """
+        if type(den).__name__ == "MPolynomial":
+            return den.parent().fraction_field()(num, den)  # (1/t + 1/T for t of QQ['z']['t'] and T of QQ['t,w']['y'])
         if type(den).__name__ == "PolynomialInexact" and den:
             lc = den.leading_coefficient()
             if lc != 1:

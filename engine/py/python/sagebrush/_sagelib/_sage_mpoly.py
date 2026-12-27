@@ -598,6 +598,9 @@ class MPolynomialRing_(_ParentMethods):
             sage: GF(7)['x,y'].characteristic()
             7
         """
+        if self._dom.generic and not hasattr(self._base, "characteristic"):
+            from _parents import _ring_characteristic
+            return _sa().Integer(_ring_characteristic(self._base))  # (intervals, p-adic polynomials)
         return _sa().Integer(self._dom.p or 0) if not self._dom.generic else self._base.characteristic()
 
     def is_field(self, proof=True):
@@ -1740,6 +1743,22 @@ def _over_fraction_field(T, L, S):
     return p[1]
 
 
+def _cleared(G, f):
+    """(g, h) in the ring G of all the variables with f = g/h, for a polynomial f grouped as it may be: (z, x) for
+    1/x*z over QQ(x)."""
+    p = _nested(f._ring._base)
+    if not p or not any(_is_fraction(c) for c in f._d.values()):
+        return _regroup(G, f), G.one()
+    S, D, h, rows = f._ring.change_ring(p[0]), p[0], p[0](1), []
+    for e, c in f._d.items():
+        c, d = (D(c.numerator()), D(c.denominator())) if _is_fraction(c) else (D(c), D(1))
+        # (over h*d, or h if that is d: rounded coefficients don't cancel)
+        if d != h:
+            rows, c, h = [(t, a * d) for t, a in rows], c * h, h * d
+        rows.append((e, c))
+    return _regroup(G, S(dict(rows))), _regroup(G, S(h))
+
+
 def _over_fractions(T, n, d, fraction):
     """n/d in the ring T over the field of fractions of a ring A, or a fraction over T, for polynomials n and d
     in variables of A and T, grouped as they may be."""
@@ -1747,9 +1766,10 @@ def _over_fractions(T, n, d, fraction):
     A, x = K.ring(), T.gens()
     k = A.ngens()
     G, r = _sa().PolynomialRing(A.base_ring(), [str(g) for g in A.gens() + x]), []
-    for f in (n, d):
+    (n, a), (d, b) = _cleared(G, n), _cleared(G, d)
+    for f in (n * b, d * a):
         t = {}
-        for e, c in _regroup(G, f).dict().items():
+        for e, c in f.dict().items():
             t.setdefault(tuple(e[k:]), {})[tuple(e[:k]) if k > 1 else e[0]] = c
         r.append({e: K(A(c)) for e, c in t.items()})
     zero = (0,) * len(x)
@@ -3278,6 +3298,8 @@ class MPolynomial:
             return self.change_ring(SR) == o.change_ring(SR)
         elif isinstance(o, MPolynomial) and _varies_over_symbols(self, o):
             return False
+        elif type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial" and not o._num._ring._symbolic:
+            return o.__eq__(self)  # (as for a fraction, below)
         elif getattr(type(o), "_no_scalar", False):
             return NotImplemented
         else:
@@ -5622,7 +5644,8 @@ def _primitive_rational(h):
 def _gcd_field(f, g):
     """gcd over a field, recursively: as polynomials in one variable with
     coefficients in the others, by contents and primitive remainder
-    sequences (pseudo-division)."""
+    sequences (pseudo-division).  It is 1 where rounded coefficients leave
+    no exact quotient by a content."""
     R = f._ring
     vs = [i for i in range(R._n) if any(e[i] for e in f._d) or any(e[i] for e in g._d)]
     if not vs:
@@ -5641,6 +5664,8 @@ def _gcd_field(f, g):
     cf, cg = _content(f, i), _content(g, i)
     c = _gcd_field(cf, cg)
     pf, pg = _exact_div(f, cf), _exact_div(g, cg)
+    if pf is None or pg is None:
+        return R.one()
     # primitive PRS in variable i
     a, b = pf, pg
     if _deg(a, i) < _deg(b, i):
@@ -5652,11 +5677,13 @@ def _gcd_field(f, g):
             b = r
             break
         a, b = b, _primitive_part(r, i)
+        if b is None:
+            return R.one()
     if b._d and _deg(b, i) == 0:
         h = R.one()
     else:
         h = _primitive_part(a, i)
-    return _normalize_unit(c * h)
+    return R.one() if h is None else _normalize_unit(c * h)
 
 
 def _deg(f, i):
