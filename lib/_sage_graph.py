@@ -3886,8 +3886,7 @@ class Graph(GenericGraph):
     def is_hamiltonian(self, solver=None, constraint_generation=None, verbose=0,
                        verbose_constraints=False, *, integrality_tolerance=0.001):
         """Whether a spanning cycle exists."""
-        if solver is not None:
-            raise NotImplementedError("Hamiltonian cycle solver selection")
+        _search.solver(solver, "Hamiltonian cycle")
         _search.guard(2048 * len(self))
         if len(self) == 2:  # (there and back needs two edges)
             u, v = self
@@ -4101,6 +4100,8 @@ class Graph(GenericGraph):
             if operation == "lengths":
                 raise ValueError("the 'BFS' algorithm does not work on weighted graphs")
             raise ValueError("algorithm 'BFS' does not work with weights")
+        if algorithm == "Floyd-Warshall-Cython" and weighted and operation != "lengths":
+            raise ValueError("algorithm 'Floyd-Warshall-Cython' does not work with weights")
         # A disconnected Wiener sum still validates the weights, but
         # does not need to select an all-pairs algorithm.
         disconnected = operation == "wiener" and len(self._bfs_lengths(next(iter(self)))) < len(self)
@@ -4116,8 +4117,6 @@ class Graph(GenericGraph):
         if algorithm == "iFUB" or ((floyd or table) and operation == "lengths"):
             raise ValueError('unknown algorithm "%s"' % algorithm)
         if table:
-            if weighted:
-                raise ValueError("algorithm 'Floyd-Warshall-Cython' does not work with weights")
             return self._bfs_lengths
         if not floyd and algorithm not in (None, "BFS", "Dijkstra_Boost", "DHV"):
             raise NotImplementedError("distance algorithm %r" % algorithm)
@@ -4158,23 +4157,24 @@ class Graph(GenericGraph):
                 unit_default = weight_function is None and label is None
             if d < 0:
                 negative.add(x)
+            if d != d or d == float("inf"):
+                continue  # (an edge of weight NaN, or of infinite weight, is as if it weren't there)
             if rational is not None:
                 if not isinstance(w, (int, type(_sa().Integer(0)), _sa().Rational)):
                     rational = None
                 elif y not in rational[x] or w < rational[x][y]:
                     rational[x][y] = rational[y][x] = w
             w = w if floyd else d
-            # (of parallel edges the lightest; one of weight NaN is as if it weren't there)
-            if y not in adj[x] or w < adj[x][y] or adj[x][y] != adj[x][y]:
+            # (of parallel edges the lightest)
+            if y not in adj[x] or w < adj[x][y]:
                 adj[x][y] = adj[y][x] = w
         if negative and algorithm == "Dijkstra_Boost" and operation != "lengths":
             raise RuntimeError("Dijkstra requires nonnegative weights")
         if disconnected:
-            # (there and back along an edge of negative weight there is no shortest walk)
-            if not negative.isdisjoint(self._bfs_lengths(next(iter(self)))):
-                raise ValueError("the graph contains a negative cycle")
             return None
         if negative and operation != "lengths":
+            if operation == "wiener" and len(self._bfs_lengths(next(iter(self)), adj)) < len(self):
+                return None
             if algorithm == "DHV":
                 raise ValueError("negative edge weights are unsupported by DHV")
             raise ValueError("the graph contains a negative cycle")
@@ -4201,7 +4201,8 @@ class Graph(GenericGraph):
         def distances(u):
             if u not in adj:
                 raise ValueError("the starting vertex %s is not in the graph" % (u,))
-            if negative and not negative.isdisjoint(self._bfs_lengths(u)):
+            # (there and back along an edge of negative weight there is no shortest walk)
+            if negative and not negative.isdisjoint(self._bfs_lengths(u, adj)):
                 if algorithm == "Dijkstra_Boost":
                     raise RuntimeError("Dijkstra requires nonnegative weights")
                 raise ValueError("the graph contains a negative cycle")
@@ -4257,14 +4258,16 @@ class Graph(GenericGraph):
                     heapq.heappush(heap, (candidate, k, y))
         return dist
 
-    def _bfs_lengths(self, u):
-        if u not in self._adj:
+    def _bfs_lengths(self, u, adj=None):
+        """The numbers of edges from u to the vertices it reaches, along the edges of adj ({vertex: neighbours}) or all."""
+        adj = self._adj if adj is None else adj
+        if u not in adj:
             label = "(%s)" % u if isinstance(u, int) else repr(u)
             raise LookupError("vertex %s is not a vertex of the graph" % label)
         dist = {u: 0}
         queue = [u]
         for x in queue:
-            for y in self._adj[x]:
+            for y in adj[x]:
                 if y not in dist:
                     dist[y] = dist[x] + 1
                     queue.append(y)
@@ -4319,10 +4322,10 @@ class Graph(GenericGraph):
         return [values[u] for u in vs]
 
     def _extreme_distance(self, which, vertices, by_weight, algorithm, weight_function, check_weight):
+        if algorithm in ("BFS", "Floyd-Warshall-Cython") and (by_weight or weight_function is not None):
+            raise ValueError("algorithm %r does not work with weights" % algorithm)
         if not self:
             if vertices:
-                if algorithm == "BFS" and (by_weight or weight_function is not None):
-                    raise ValueError("algorithm 'BFS' does not work with weights")
                 return []
             name = "diameter" if which is max else "radius"
             raise ValueError("%s is not defined for the empty graph" % name)
@@ -4582,8 +4585,9 @@ class Graph(GenericGraph):
             _search.embedding(self, self, True, root=v, edge_labels=edge_labels) is not None
             for v in self)
 
-    def coloring(self, algorithm="DLX", hex_colors=False):
+    def coloring(self, algorithm="DLX", hex_colors=False, solver=None, verbose=0, *, integrality_tolerance=0.001):
         """A minimum partition into independent sets."""
+        _search.solver(solver, "coloring")
         if algorithm not in ("DLX", "MILP"):
             raise ValueError("The 'algorithm' keyword must be set to either 'DLX' or 'MILP'.")
         groups = _search.vertex_classes(self)
@@ -4604,28 +4608,47 @@ class Graph(GenericGraph):
         result = _search.independent(self)
         return _sa().Integer(len(result)) if value_only else _sorted(result)
 
-    def matching(self, value_only=False, algorithm="Edmonds", by_weight=False, solver=None, verbose=0,
-                 *, integrality_tolerance=0.001):
+    def _no_weights(self, by_weight, weight_function, check_weight, what):
+        """Refuse weights where the weighted problem isn't written; a weight function without a value, as Sage does."""
+        if weight_function is not None and check_weight:
+            for edge in self.edges(sort=False):
+                try:
+                    float(weight_function(edge))
+                except MemoryError:
+                    raise
+                except Exception:
+                    raise ValueError("the weight function cannot find the weight of %r" % (edge,)) from None
+        if by_weight or weight_function is not None:
+            raise NotImplementedError("weighted %s" % what)
+
+    def matching(self, value_only=False, algorithm="Edmonds", by_weight=False, weight_function=None, check_weight=True,
+                 solver=None, verbose=0, *, integrality_tolerance=0.001):
         """Maximum cardinality matching."""
         _search.solver(solver, "matching")
-        if by_weight:
-            raise NotImplementedError("weighted matching")
+        self._no_weights(by_weight, weight_function, check_weight, "matching")
         if algorithm not in ("Edmonds", "LP"):
             raise ValueError("unknown matching algorithm")
         result = _search.matching(self)
         return _sa().Integer(len(result)) if value_only else result
 
-    def minor(self, H, *, induced=False):
-        """A model of H by pairwise disjoint connected branch sets."""
+    def minor(self, H, solver=None, verbose=0, induced=False, *, integrality_tolerance=0.001):
+        """A model of H by pairwise disjoint connected branch sets. Of a directed H: this graph joins its vertices in
+        both directions, so an induced minor needs both edges between two vertices, or none."""
+        _search.solver(solver, "minor")
         self._single_edges()
+        _search.simple(H)
+        _search.single(H)
         if H.is_directed():
-            # (only which vertices are joined matters)
-            pairs = {frozenset(e): e for e in H.edges(labels=False, sort=False) if e[0] != e[1]}
+            pairs = {frozenset(e): e for e in H.edges(labels=False, sort=False)}
+            if induced and H.size() != 2 * len(pairs):
+                raise ValueError("This graph has no minor isomorphic to H !")
             H = Graph([list(H), list(pairs.values())])
         return _search.minor(self, H, induced)
 
-    def hamiltonian_cycle(self, algorithm="tsp"):
+    def hamiltonian_cycle(self, algorithm="tsp", solver=None, constraint_generation=None, verbose=0,
+                          verbose_constraints=False, *, integrality_tolerance=0.001):
         """A spanning cycle as a graph with the original edge labels."""
+        _search.solver(solver, "Hamiltonian cycle")
         if algorithm != "tsp":
             raise NotImplementedError("the Hamiltonian cycle algorithm %r is not available in sagebrush yet" % (algorithm,))
         self._single_edges()
@@ -4670,14 +4693,13 @@ class Graph(GenericGraph):
             raise ValueError("sort keyword is False, yet a key function is given")
         return sorted(out, key=key) if sort else out
 
-    def edge_connectivity(self, value_only=True, algorithm=None, by_weight=False, *, vertices=False,
-                          solver=None, verbose=0, integrality_tolerance=0.001):
+    def edge_connectivity(self, value_only=True, algorithm=None, by_weight=False, weight_function=None, check_weight=True,
+                          vertices=False, solver=None, verbose=0, *, integrality_tolerance=0.001):
         """Minimum number of edges disconnecting the graph, parallel ones
         counted each. vertices=True gives [the number, the edges, the sets of
         vertices of the components without them]."""
         _search.solver(solver, "edge connectivity")
-        if by_weight:
-            raise NotImplementedError("weighted edge connectivity")
+        self._no_weights(by_weight, weight_function, check_weight, "edge connectivity")
         if algorithm is not None:
             raise NotImplementedError("explicit edge connectivity algorithm")
         edges, side = _search.mincut(self)
@@ -4706,6 +4728,7 @@ class Graph(GenericGraph):
         weights = {}
         weighted = weight_function is not None or by_weight or self._weighted
         if weighted:
+            negative = set()
             # Check every edge, even in components Prim won't reach. Call
             # the user's function in graph orientation, not traversal order.
             for edge in self.edges(sort=False):
@@ -4723,8 +4746,13 @@ class Graph(GenericGraph):
                     raise ValueError("the weight function cannot find the weight of %r" % (edge,)) from None
                 if u == v or double != double or double == float("inf"):
                     continue
+                if weight < 0:
+                    negative.add(u)
                 if (u, v) not in weights or not weights[u, v][0] < weight:
                     weights[u, v] = weights[v, u] = weight, label
+            # (one in the first vertex's component, also behind an edge of infinite weight)
+            if not negative.isdisjoint(self._bfs_lengths(next(iter(self)))):
+                raise RuntimeError("negative edge weight")
         order = {v: i for i, v in enumerate(self)}
         v = next(iter(order))
         used = set()
@@ -4739,8 +4767,6 @@ class Graph(GenericGraph):
                         weight, label = 1, None if None in labels else labels[0]
                     elif (v, w) in weights:
                         weight, label = weights[v, w]
-                        if weight < 0:
-                            raise RuntimeError("negative edge weight")
                     else:
                         continue
                     serial += 1

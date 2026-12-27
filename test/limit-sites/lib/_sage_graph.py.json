@@ -79,6 +79,11 @@
   "owner": "Sage kernel",
   "reason": "The graph diameter is the largest eccentricity."
  },
+ "lib/_sage_graph.py :: Graph._no_weights :: raise NotImplementedError(\"weighted %s\" % what) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
  "lib/_sage_graph.py :: Graph._single_edges :: raise NotImplementedError(\"this method does not support multiple edges yet\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -104,11 +109,6 @@
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm or weighting option is unavailable."
  },
- "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"weighted edge connectivity\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "The requested graph algorithm or weighting option is unavailable."
- },
  "lib/_sage_graph.py :: Graph.hamiltonian_cycle :: raise NotImplementedError(\"the Hamiltonian cycle algorithm %r is not available in sagebrush yet\" % (algorithm,)) #0": {
   "class": "coverage",
   "owner": "Sage graphs",
@@ -119,11 +119,6 @@
   "owner": "Sage kernel",
   "reason": "The docstring describes the optimisation objective."
  },
- "lib/_sage_graph.py :: Graph.is_hamiltonian :: raise NotImplementedError(\"Hamiltonian cycle solver selection\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
- },
  "lib/_sage_graph.py :: Graph.is_planar :: raise NotImplementedError(\"a Kuratowski subgraph is not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "Sage graphs",
@@ -133,11 +128,6 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The docstring describes the optimisation objective."
- },
- "lib/_sage_graph.py :: Graph.matching :: raise NotImplementedError(\"weighted matching\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "The requested graph algorithm or weighting option is unavailable."
  },
  "lib/_sage_graph.py :: Graph.min_spanning_tree :: raise NotImplementedError(\"the spanning tree algorithm %r is not available in sagebrush yet\" % (algorithm,)) #0": {
   "class": "coverage",

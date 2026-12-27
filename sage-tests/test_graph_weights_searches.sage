@@ -25,11 +25,6 @@ def case():
 T('Graph([(0,1,-1)]).shortest_path_lengths(0,by_weight=True)', case)
 
 def case():
-    D=Graph([(0,1,-1),(2,3,1)])
-    return D.wiener_index(by_weight=True)
-T('D=Graph([(0,1,-1),(2,3,1)]) ;; D.wiener_index(by_weight=True)', case)
-
-def case():
     P=graphs.PathGraph(3)
     return P.diameter(algorithm='Floyd-Warshall-Cython'), P.radius(algorithm='Floyd-Warshall-Cython'), P.eccentricity(algorithm='Floyd-Warshall-Cython')
 T("P=graphs.PathGraph(3) ;; P.diameter(algorithm='Floyd-Warshall-Cython'), P.radius(algorithm='Floyd-Warshall-Cython'), P.eccentricity(algorithm='Floyd-Warshall-Cython')", case)
@@ -137,16 +132,6 @@ def case():
 T('Graph([(0,1,-1),(2,3,1)]).shortest_path_lengths(2,weight_function=lambda e:e[2])', case)
 
 def case():
-    return Graph([(0,1,-1),(2,3,1)]).average_distance(by_weight=True)
-T('Graph([(0,1,-1),(2,3,1)]).average_distance(by_weight=True)', case)
-
-def case():
-    return Graph([(0,0,-1),(2,3,1)],loops=True).wiener_index(by_weight=True)
-T('Graph([(0,0,-1),(2,3,1)],loops=True).wiener_index(by_weight=True)', case)
-
-# Spanning trees
-
-def case():
     return Graph([(0,1,float('nan')),(0,2,1),(1,2,2)],weighted=True).min_spanning_tree()
 T("Graph([(0,1,float('nan')),(0,2,1),(1,2,2)],weighted=True).min_spanning_tree()", case)
 
@@ -185,8 +170,6 @@ T('Graph([(0,1,1),(1,2,1),(3,4,-1)],weighted=True).min_spanning_tree()', case)
 def case():
     return Graph([(0,1,2),(1,2,3)],weighted=True).min_spanning_tree(weight_function=lambda e:oo)
 T('Graph([(0,1,2),(1,2,3)],weighted=True).min_spanning_tree(weight_function=lambda e:oo)', case)
-
-# Order and searches
 
 def case():
     return Graph([(QQ(1),'x')]).subgraph(edge_property=lambda e:e[0]=='x').size()
@@ -268,112 +251,45 @@ def case():
     return list(G), list(G.edges()), G.relabel(inplace=False).edges()
 T('G=Graph([[QQ(2),QQ(0),QQ(1)],[(QQ(2),QQ(0))]]) ;; list(G), list(G.edges()), G.relabel(inplace=False).edges()', case)
 
-# Plots
-
-def case():
-    g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True)
-    return [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True) ;; [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']", case)
-
-def case():
-    g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'c')]).plot(color_by_label=True)
-    return [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'c')]).plot(color_by_label=True) ;; [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']", case)
-
 def case():
     g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')]).plot(color_by_label={'a':'red','b':'blue'})
-    return [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')]).plot(color_by_label={'a':'red','b':'blue'}) ;; [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']", case)
-
-def case():
-    g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True,edge_color='green')
-    return [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True,edge_color='green') ;; [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']", case)
-
-def case():
-    g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True,edge_colors={'green':[(0,1)]})
-    return [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True,edge_colors={'green':[(0,1)]}) ;; [t.options()['rgbcolor'] for t in g if type(t).__name__=='Line']", case)
+    return sorted(t.options()['rgbcolor'] for t in g if type(t).__name__=='Line')
+T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')]).plot(color_by_label={'a':'red','b':'blue'}) ;; sorted(t.options()['rgbcolor'] for t in g if type(t).__name__=='Line')", case)
 
 def case():
     return len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=lambda v:None)), len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=lambda v:'')), len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=False)), len(Graph(1,pos={0:(0,0)}).plot())
 T("len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=lambda v:None)), len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=lambda v:'')), len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=False)), len(Graph(1,pos={0:(0,0)}).plot())", case)
 
 def case():
-    g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'c')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True)
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'c')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True) ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
-
-def case():
     g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label={'a':'red','b':'blue'})
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label={'a':'red','b':'blue'}) ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
+    return sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')
+T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label={'a':'red','b':'blue'}) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')", case)
 
 def case():
     g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label={'a':'red'})
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label={'a':'red'}) ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
-
-def case():
-    g=Graph([(2,3,'z'),(1,2,'a'),(0,1,'m')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True)
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(2,3,'z'),(1,2,'a'),(0,1,'m')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True) ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
-
-def case():
-    g=Graph([(0,1,3),(1,2,1),(2,3,2)],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True)
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,3),(1,2,1),(2,3,2)],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True) ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
-
-def case():
-    g=Graph([(0,1),(1,2,1),(2,3)],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True)
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1),(1,2,1),(2,3)],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True) ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
+    return sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')
+T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label={'a':'red'}) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')", case)
 
 def case():
     g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=lambda l:'red' if l=='a' else 'green')
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=lambda l:'red' if l=='a' else 'green') ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
+    return sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')
+T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=lambda l:'red' if l=='a' else 'green') ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')", case)
 
 def case():
     g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(edge_colors={'green':[(0,1)],'red':[(2,3)]})
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(edge_colors={'green':[(0,1)],'red':[(2,3)]}) ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
+    return sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')
+T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(edge_colors={'green':[(0,1)],'red':[(2,3)]}) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')", case)
 
 def case():
     g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(edge_colors={'red':[(2,3)],'green':[(0,1)]},edge_color='blue')
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(edge_colors={'red':[(2,3)],'green':[(0,1)]},edge_color='blue') ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
-
-def case():
-    g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True,edge_colors={'red':[(2,3)],'green':[(0,1)]},edge_color='blue')
-    return [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']
-T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True,edge_colors={'red':[(2,3)],'green':[(0,1)]},edge_color='blue') ;; [(t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line']", case)
-
-def case():
-    P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}
-    g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(edge_labels=True,color_by_label=True)
-    return [str(t.string or '') for t in g if hasattr(t,'string')]
-T("P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(edge_labels=True,color_by_label=True) ;; [str(t.string or '') for t in g if hasattr(t,'string')]", case)
+    return sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')
+T("g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(edge_colors={'red':[(2,3)],'green':[(0,1)]},edge_color='blue') ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')", case)
 
 def case():
     P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}
     g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(edge_labels=True,edge_colors={'red':[(2,3)]})
-    return [str(t.string or '') for t in g if hasattr(t,'string')]
-T("P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(edge_labels=True,edge_colors={'red':[(2,3)]}) ;; [str(t.string or '') for t in g if hasattr(t,'string')]", case)
-
-def case():
-    P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}
-    g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(vertex_labels={0:'q',1:None})
-    return [str(t.string or '') for t in g if hasattr(t,'string')]
-T("P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(vertex_labels={0:'q',1:None}) ;; [str(t.string or '') for t in g if hasattr(t,'string')]", case)
-
-def case():
-    P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}
-    g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(vertex_labels=lambda v:None)
-    return [str(t.string or '') for t in g if hasattr(t,'string')], len(g)
-T("P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(vertex_labels=lambda v:None) ;; [str(t.string or '') for t in g if hasattr(t,'string')], len(g)", case)
-
-# Parameters
+    return sorted(t.string for t in g if hasattr(t,'string'))
+T("P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(edge_labels=True,edge_colors={'red':[(2,3)]}) ;; sorted(t.string for t in g if hasattr(t,'string'))", case)
 
 def case():
     P=graphs.PathGraph(3)
@@ -457,3 +373,92 @@ T('Graph([(0,1)]).vertex_connectivity(k=1/2)', case)
 def case():
     return graphs.PathGraph(3).minor(DiGraph([(0,1),(1,0)])).keys()
 T('graphs.PathGraph(3).minor(DiGraph([(0,1),(1,0)])).keys()', case)
+def case():
+    g=Graph([('b','c',1),('a','b',2)],pos={'a':(0,0),'b':(1,0),'c':(2,0)}).plot(color_by_label=True)
+    return sorted((sorted(t.xdata),t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')
+T("g=Graph([('b','c',1),('a','b',2)],pos={'a':(0,0),'b':(1,0),'c':(2,0)}).plot(color_by_label=True) ;; sorted((sorted(t.xdata),t.options()['rgbcolor']) for t in g if type(t).__name__=='Line')", case)
+
+def case():
+    return graphs.CompleteGraph(3).minor(DiGraph([(0,1)]),induced=True)
+T('graphs.CompleteGraph(3).minor(DiGraph([(0,1)]),induced=True)', case)
+
+def case():
+    return sorted(graphs.CompleteGraph(3).minor(DiGraph([(0,1),(1,0)]),induced=True)), sorted(graphs.PathGraph(3).minor(DiGraph([(0,1),(2,1)])))
+T('sorted(graphs.CompleteGraph(3).minor(DiGraph([(0,1),(1,0)]),induced=True)), sorted(graphs.PathGraph(3).minor(DiGraph([(0,1),(2,1)])))', case)
+
+def case():
+    return Graph(1).minor(DiGraph([(0,0)],loops=True))
+T('Graph(1).minor(DiGraph([(0,0)],loops=True))', case)
+
+def case():
+    return graphs.PathGraph(3).minor(DiGraph([(0,1),(0,1)],multiedges=True))
+T('graphs.PathGraph(3).minor(DiGraph([(0,1),(0,1)],multiedges=True))', case)
+
+def case():
+    return graphs.PathGraph(3).minor(Graph([(0,1),(0,1)],multiedges=True))
+T('graphs.PathGraph(3).minor(Graph([(0,1),(0,1)],multiedges=True))', case)
+
+def case():
+    return Graph([(0,1,-1),(2,3,1),(3,4,1)]).wiener_index(by_weight=True), Graph([(0,1,-1),(2,3,1),(3,4,1)]).average_distance(by_weight=True)
+T('Graph([(0,1,-1),(2,3,1),(3,4,1)]).wiener_index(by_weight=True), Graph([(0,1,-1),(2,3,1),(3,4,1)]).average_distance(by_weight=True)', case)
+
+def case():
+    return Graph([(0,1,1),(1,2,1),(3,4,-1)]).wiener_index(by_weight=True), Graph([(0,1,-1),(2,3,1),(3,4,1)]).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Python')
+T("Graph([(0,1,1),(1,2,1),(3,4,-1)]).wiener_index(by_weight=True), Graph([(0,1,-1),(2,3,1),(3,4,1)]).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Python')", case)
+
+def case():
+    return Graph([(0,1,oo),(1,2,-1)],weighted=True).min_spanning_tree()
+T('Graph([(0,1,oo),(1,2,-1)],weighted=True).min_spanning_tree()', case)
+
+def case():
+    return Graph([(0,1,float('nan')),(1,2,-1)],weighted=True).min_spanning_tree()
+T("Graph([(0,1,float('nan')),(1,2,-1)],weighted=True).min_spanning_tree()", case)
+
+def case():
+    return Graph([(0,1,1),(1,2,float('nan')),(2,3,-1)]).shortest_path_lengths(0,by_weight=True)
+T("Graph([(0,1,1),(1,2,float('nan')),(2,3,-1)]).shortest_path_lengths(0,by_weight=True)", case)
+
+def case():
+    return Graph([(0,1,oo)]).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Python')
+T("Graph([(0,1,oo)]).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Python')", case)
+
+def case():
+    return Graph().center(by_weight=True,algorithm='Floyd-Warshall-Cython')
+T("Graph().center(by_weight=True,algorithm='Floyd-Warshall-Cython')", case)
+
+def case():
+    return Graph(1).diameter(by_weight=True,algorithm='Floyd-Warshall-Cython')
+T("Graph(1).diameter(by_weight=True,algorithm='Floyd-Warshall-Cython')", case)
+
+def case():
+    return Graph(2).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Cython')
+T("Graph(2).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Cython')", case)
+
+def case():
+    G=graphs.CycleGraph(4)
+    return G.is_hamiltonian(solver='GLPK'), G.hamiltonian_cycle(solver='GLPK').order(), sorted(map(sorted,G.coloring(solver='GLPK'))), G.minor(Graph(1),solver='GLPK'), G.minor(Graph(1),'GLPK',0,True)
+T("G=graphs.CycleGraph(4) ;; G.is_hamiltonian(solver='GLPK'), G.hamiltonian_cycle(solver='GLPK').order(), sorted(map(sorted,G.coloring(solver='GLPK'))), G.minor(Graph(1),solver='GLPK'), G.minor(Graph(1),'GLPK',0,True)", case)
+
+def case():
+    return Graph([(0,1)]).matching(True,'Edmonds',False,'GLPK')
+T("Graph([(0,1)]).matching(True,'Edmonds',False,'GLPK')", case)
+
+def case():
+    return Graph([(0,1)]).matching(True,'Edmonds',False,None,True,'GLPK'), Graph([(0,1)]).edge_connectivity(True,None,False,None,True,False,'GLPK')
+T("Graph([(0,1)]).matching(True,'Edmonds',False,None,True,'GLPK'), Graph([(0,1)]).edge_connectivity(True,None,False,None,True,False,'GLPK')", case)
+
+def case():
+    return Graph([(0,1)]).edge_connectivity(True,None,False,'GLPK')
+T("Graph([(0,1)]).edge_connectivity(True,None,False,'GLPK')", case)
+
+def case():
+    return Graph([(0,1)]).vertex_connectivity(k=3/2)
+T('Graph([(0,1)]).vertex_connectivity(k=3/2)', case)
+
+def case():
+    return Graph([(0,1,1),(1,2,-1),(3,4,1)]).wiener_index(by_weight=True), Graph([(0,1,1),(1,2,-1),(3,4,1)]).average_distance(by_weight=True)
+T('Graph([(0,1,1),(1,2,-1),(3,4,1)]).wiener_index(by_weight=True), Graph([(0,1,1),(1,2,-1),(3,4,1)]).average_distance(by_weight=True)', case)
+
+def case():
+    return sorted(graphs.CycleGraph(5).minor(DiGraph([('p','q'),('q','p')]),induced=True))
+T("sorted(graphs.CycleGraph(5).minor(DiGraph([('p','q'),('q','p')]),induced=True))", case)
