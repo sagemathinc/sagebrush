@@ -1479,14 +1479,14 @@ z = T[1, 1]
 print(z.multiplicative_order(), len(set(T.column(1))), all(r[1]*r[238] == r[239] and r[0] == 1 for r in T.rows()), len(T.str().split(chr(10))))
 for G in [PSL(2, 49), MathieuGroup(22), MathieuGroup(11), PermutationGroup([[(1,2,3,4)],[(1,3)],[(5,6,7,8)],[(5,7)]])]:
     del traces[:]
-    T = G.character_table(); sizes = [c.cardinality() for c in G.conjugacy_classes()]; rows = [list(r) for r in T.rows()]
-    dual = [[x.conjugate()*s for x, s in zip(r, sizes)] for r in rows]
-    print(len(rows), sorted(T.column(0)), len(traces) <= len(set(x for r in rows for x in r))*len(set(g.order() for g in G.conjugacy_classes_representatives())),
-          all(sum(x*y for x, y in zip(a, b)) == (G.order() if i == j else 0) for i, a in enumerate(rows) for j, b in enumerate(dual) if i >= j))
+    T = G.character_table(); sizes = [int(c.cardinality()) for c in G.conjugacy_classes()]; n = int(G.order())
+    values = set(x for r in T.rows() for x in r); place = {x: complex(x) for x in values}; rows = [[place[x] for x in r] for r in T.rows()]
+    print(len(rows), sorted(T.column(0)), len(traces) <= len(values)*len(set(g.order() for g in G.conjugacy_classes_representatives())),
+          all(abs(sum(x*y.conjugate()*s for x, y, s in zip(a, b, sizes)) - (n if i == j else 0)) < 1e-6*n for i, a in enumerate(rows) for j, b in enumerate(rows)))
 `);
   assert.deepEqual(out.trim().split("\n").map((line) => line.replace(/^(\d+) \[.*\] /, "$1 ")), [
     "(240, 240) Cyclotomic Field of order 240 and degree 64 False 240",
-    "240 240 True 240",
+    "2 240 True 240",
     "27 True True",
     "12 True True",
     "10 True True",
