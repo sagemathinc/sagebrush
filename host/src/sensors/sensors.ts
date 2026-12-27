@@ -273,7 +273,9 @@ export function openSensors(o: SensorsOptions) {
   //   which are always for the conversation's agent)
   function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string, spec?: Spec): boolean {
     const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`, fresh: Fresh | undefined = spec?.fresh && { sensor: s.id, title, instructions: spec.fresh.instructions };
-    if (!o.watches.wakeSaved(s.chat, text, key, fresh)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh); }
+    // (into the turn its agent runs, if one does; but a scheduled prompt is work of its own, for a turn of its own)
+    const into = !fresh && spec?.kind !== "prompt";
+    if (!o.watches.wakeSaved(s.chat, text, key, fresh, into)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh, into); }
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
     return true;
   }

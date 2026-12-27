@@ -421,7 +421,7 @@ export function startHost(o: HostOptions) {
       },
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta), signedInNow: (meta) => accounts.signedInNow(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
-      onEvent: (e) => { lists?.happened(String(e.params.conversation), e); chatIndex?.added(e); usage?.added(e); if (e.method === "chat.receipt" || e.method === "chat.stop" || e.method === "chat.cleared" || OF_TURNS.has(String((e.params.event as { type?: unknown } | undefined)?.type))) messages?.outside.happened(String(e.params.conversation)); },
+      onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); lists?.happened(String(e.params.conversation), e); chatIndex?.added(e); usage?.added(e); if (e.method === "chat.receipt" || e.method === "chat.stop" || e.method === "chat.cleared" || OF_TURNS.has(String((e.params.event as { type?: unknown } | undefined)?.type))) messages?.outside.happened(String(e.params.conversation)); },
       onList: tellList,
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
@@ -560,7 +560,7 @@ export function startHost(o: HostOptions) {
     sourcesChanged(); // also those kept over a restart
     registerSensorTools(tools, ss, heldBack, {
       run: (chat) => ch.freshRun(chat),
-      wake: (chat, text) => { if (!watches!.wakeSaved(chat, text)) watches!.wake(chat, text); },
+      wake: (chat, text) => { if (!watches!.wakeSaved(chat, text, undefined, undefined, true)) watches!.wake(chat, text, undefined, undefined, undefined, true); },
       note: (chat, text) => ch.leaveNote(chat, text),
     });
     registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);

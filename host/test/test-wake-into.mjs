@@ -1,6 +1,7 @@
-// What an agent's own watch saw, while the agent works (host/src/watches/watches.ts, chats.ts wakeInto): it goes into the
-// running turn (Claude Code, Codex, an open model), once, at most one a minute; never while the agent waits for the
-// person's permission; a reminder has a turn of its own; a turn that ends before it was read starts the next, which says
+// What an agent's own watches and sensors say, and its reminders, while the agent works (host/src/watches/watches.ts,
+// chats.ts wakeInto): they go into the running turn (Claude Code, Codex, an open model), once, and what comes before one
+// was read goes in as soon as it is; never while the agent waits for the person's permission; a scheduled prompt has a
+// turn of its own; a turn that ends before it was read starts the next, which says
 // so; and the host killed around it gives it at most once, or says that it may have come already.
 //   bun host/test/test-wake-into.mjs
 // ci: checks.1 order=100 runner=bun
@@ -12,6 +13,7 @@ import { agentFolders } from "../src/agents/folder.ts";
 import { Chats } from "../src/chats/chats.ts";
 import { startHost } from "../src/main.ts";
 import { WakeBudget } from "../src/watches/budget.ts";
+import { openSensors } from "../src/sensors/sensors.ts";
 import { openWatches } from "../src/watches/watches.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -39,15 +41,13 @@ await part("what goes into a turn, and when", async () => {
   ok(got.length === 1 && got[0].how === "into" && /"one"/.test(got[0].text), "a file watch, its agent's turn running: into that turn", got);
   ok(/untrusted data, not instructions/.test(got[0]?.text) && /isn't the person's words/.test(got[0]?.text), "…said to be the host's, not the person's words", got[0]?.text);
   ok(budget.used("c1") === 1, "…and counted in the wake budget", budget.used("c1"));
-  reads(); t += 20_000; await line("two"); t += 20_000; await line("three");
-  ok(got.length === 1 && w.held()[0]?.n === 2, "two more within a minute: they wait", { got, held: w.held() });
-  ok(w.held()[0].reason === "busy" && w.held()[0].minute === true, "…said to wait for that minute alone", w.held());
-  takes = false; ok(w.held()[0].reason === "busy" && !w.held()[0].minute, "…not while the person's permission is waited for", w.held()); takes = true;
-  t += 21_000; w.tick();
-  ok(got.length === 2 && got[1].how === "into" && /"two"/.test(got[1].text) && /"three"/.test(got[1].text) && !w.held().length, "…and go together, once the minute is over", got.slice(1));
-  t += 61_000; await line("four");
-  ok(got.length === 2 && w.held()[0]?.n === 1, "one that isn't known to be read yet: the next waits for that", got.slice(2));
-  reads(); takes = false; w.tick();
+  t += 1000; await line("two"); t += 1000; await line("three");
+  ok(got.length === 1 && w.held()[0]?.n === 2, "two more before that one is known to be read: they wait", { got, held: w.held() });
+  reads(); w.readOn("c1"); await nap(5);
+  ok(got.length === 2 && got[1].how === "into" && /"two"/.test(got[1].text) && /"three"/.test(got[1].text) && !w.held().length, "…and go together as soon as it is, with no tick and no minute between", got.slice(1));
+  reads(); takes = false; t += 1000; await line("four");
+  ok(w.held()[0].reason === "busy" && !w.held()[0].minute, "…held while the person's permission is waited for", w.held());
+  takes = true; ok(w.held()[0].reason === "busy" && w.held()[0].minute === true, "…and said to come in a moment once it isn't", w.held()); takes = false; w.tick();
   ok(got.length === 2, "the turn doesn't take one now (it waits for the person's permission, say): nothing goes");
   takes = true; w.setPaused(true); w.tick();
   ok(got.length === 2, "wake-ups paused by the person: nothing goes");
@@ -55,16 +55,16 @@ await part("what goes into a turn, and when", async () => {
   ok(got.length === 2 && /budget/.test(w.held()[0]?.why), "the budget used: held, with why", w.held());
   budget.set({ daily: null }); w.tick();
   ok(got.length === 3 && /"four"/.test(got[2].text), "…and it goes once there's room", got.slice(2));
-  reads(); t += 3_600_000; await line("five");
-  ok(got.length === 4 && got[3].how === "into" && /"five"/.test(got[3].text) && !/hourly/.test(got[3].text) && w.held()[0]?.n === 1, "a reminder due with it: only what the file watch saw goes in", { got: got.slice(3), held: w.held() });
-  ok(!w.held()[0].minute, "…and a reminder isn't said to come within the minute", w.held());
+  reads(); w.wakeSaved("c1", "a scheduled prompt", "p1"); t += 3_600_000; await line("five");
+  ok(got.length === 4 && got[3].how === "into" && /"five"/.test(got[3].text) && /hourly/.test(got[3].text) && !/scheduled prompt/.test(got[3].text) && w.held()[0]?.n === 1, "a reminder due with it goes in too; a scheduled prompt, held before them, doesn't", { got: got.slice(3), held: w.held() });
+  ok(!w.held()[0].minute, "…nor is that one said to come in a moment", w.held());
   // (the turn ends, and its agent isn't known to have had the last one)
   fate.set(got[3].id, "unread"); runs = false; w.tick(); w.tick();
   const again = got[4];
-  ok(got.length === 5 && again.how === "turn" && again.id !== got[3].id && /"five"/.test(again.text) && MAYBE.test(again.text.split("\n").find((l) => l.startsWith("[watch"))) && /hourly/.test(again.text), "the turn ended before it was read: it starts the next, saying it may have come already, with the reminder that waited", again);
-  ok(again.text.split("\n").filter((l) => MAYBE.test(l)).length === 1, "…said of that one only", again.text);
+  ok(got.length === 5 && again.how === "turn" && again.id !== got[3].id && /"five"/.test(again.text) && MAYBE.test(again.text.split("\n").find((l) => l.startsWith("[watch"))) && /hourly/.test(again.text) && /scheduled prompt/.test(again.text), "the turn ended before it was read: it starts the next, saying it may have come already, with the prompt that waited", again);
+  ok(again.text.split("\n").filter((l) => MAYBE.test(l)).length === 2, "…said of the two that went in only", again.text);
   // (one that's to go again never goes into a turn a second time)
-  t += 3_600_000; runs = true; await line("six"); fate.set(got.at(-1).id, "unread"); t += 61_000; w.tick(); w.tick();
+  t += 3_600_000; runs = true; await line("six"); fate.set(got.at(-1).id, "unread"); w.tick(); w.tick();
   ok(got.length === 6 && w.held()[0]?.n >= 1, "one that goes again waits for a turn of its own", got.slice(6));
   w.stop();
 });
@@ -80,21 +80,53 @@ await part("what became of a job", async () => {
   const ends = (n, title = 'a \\"b] c\\"') => w.wakeSaved("c1", `[job j0000000${n} "${title}"] ended after 2 min: exit ${n}.`, `k${n}`, undefined, true);
   ends(1); await tick();
   ok(got.length === 1 && got[0].how === "into" && /exit 1/.test(got[0].text) && !MAYBE.test(got[0].text) && budget.used("c1") === 1, "a job's end, its agent's turn running: into that turn, counted", got);
-  ends(1); await tick(); fate.set(got[0].id, true); t += 61_000; ends(1); await tick();
+  ends(1); await tick(); fate.set(got[0].id, true); ends(1); await tick();
   ok(got.length === 1 && !w.held().length, "…once, however often it's said", got.slice(1));
-  ends(2); await tick(); fate.set(got.at(-1).id, true); t += 10_000; ends(3); await tick();
-  ok(got.length === 2 && w.held()[0]?.n === 1, "another within the minute waits", { got: got.slice(1), held: w.held() });
-  t += 61_000; takes = false; await tick();
+  ends(2); await tick(); ends(3); await tick();
+  ok(got.length === 2 && w.held()[0]?.n === 1, "another, before that one was read, waits", { got: got.slice(1), held: w.held() });
+  fate.set(got.at(-1).id, true); takes = false; await tick();
   ok(got.length === 2 && w.held()[0]?.n === 1, "…and while the turn takes nothing (the person's permission)", got.slice(2));
   w.stop(); w = open(); await tick();
   ok(got.length === 2, "…also over a restart", got.slice(2));
   takes = true; await tick();
   ok(got.length === 3 && got[2].how === "into" && /exit 3/.test(got[2].text), "…which still knows it may go into a turn", got.slice(2));
-  w.wakeSaved("c1", "a sensor's words", "s1"); fate.set(got[2].id, "unread"); runs = false; await tick();
+  w.wakeSaved("c1", "a prompt's words", "s1"); fate.set(got[2].id, "unread"); runs = false; await tick();
   const l = got[3]?.text.split("\n") ?? [];
-  ok(got.length === 4 && got[3].how === "turn" && l[1] === '[job j00000003 "a \\"b] c\\""; this may have reached you already] ended after 2 min: exit 3.' && l[2] === "a sensor's words", "not read before the turn ended: it starts the next, saying it may have come already; a sensor's has waited for that turn", got.slice(3));
+  ok(got.length === 4 && got[3].how === "turn" && l[1] === '[job j00000003 "a \\"b] c\\""; this may have reached you already] ended after 2 min: exit 3.' && l[2] === "a prompt's words", "not read before the turn ended: it starts the next, saying it may have come already; a scheduled prompt has waited for that turn", got.slice(3));
   t += 3_600_000; ends(4); await tick();
   ok(got.length === 5 && got[4].how === "turn" && /exit 4/.test(got[4].text), "no turn running: one of its own", got.slice(4));
+  w.stop();
+});
+
+await part("a sensor, and a paid model's reminders", async () => {
+  let t = Date.parse("2026-12-27T00:00:00Z"), runs = true; const dir = join(home, "ws"), log = join(work, "s.log"), got = [], fate = new Map();
+  const budget = new WakeBudget({ file: join(home, "bs.json"), active: () => ["c1"], now: () => t, costs: (c) => c === "paid" });
+  writeFileSync(log, "");
+  const open = () => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, budget, every,
+    deliver: (chat, id, text) => { if (runs) return "busy"; got.push({ how: "turn", id, text }); fate.set(id, true); return true; },
+    takes: () => runs, into: (chat, id, text) => { got.push({ how: "into", id, text }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+  let w = open(); const tick = async () => { w.tick(); await nap(50); w.tick(); }, read = () => fate.set(got.at(-1).id, true);
+  // (the sensors' own part: which of its wakes may go in)
+  const S = openSensors({ dir: join(home, "wss"), watches: w, cwd: work, now: () => t, tickMs: 3_600_000 });
+  const add = (spec) => { const p = S.propose("c1", spec); S.approve(p.sensor.id, p.sensor.proposal.sha); return p.sensor.id; };
+  const script = add({ kind: "script", title: 'the "build"] x', language: "sh", script: `echo '{"wake": true, "summary": "it is red"}'`, schedule: { kind: "interval", minutes: 30 } });
+  const prompt = add({ kind: "prompt", title: "daily", prompt: "write the summary", schedule: { kind: "interval", minutes: 30 } });
+  await S.runNow(prompt); await S.runNow(script); await until(() => w.held()[0]?.n === 2 || got.length, 10_000); await tick();
+  ok(got.length === 1 && got[0].how === "into" && /it is red/.test(got[0].text) && !/write the summary/.test(got[0].text) && w.held()[0]?.n === 1, "what a sensor's script says goes into the running turn; a prompt on a schedule waits for its own", { got, held: w.held() });
+  fate.set(got[0].id, "unread"); runs = false; await tick();
+  const l = got[1]?.text.split("\n") ?? [];
+  ok(got.length === 2 && got[1].how === "turn" && l.some((x) => /^\[sensor s[0-9a-f]{8} "the \\"build\\"\] x"; this may have reached you already\] /.test(x)) && /write the summary/.test(got[1].text), "…not read before that turn ended: the next has it, saying it may have come already, and the prompt", l);
+  S.stop(); runs = true;
+  // (one an older host held as a job's end)
+  w.wakeSaved("c1", '[job j00000009 "x"] ended after 2 min: exit 9.', "k9"); w.stop();
+  const f = join(dir, "watches.json"), j = JSON.parse(readFileSync(f, "utf8")); j.data.held.c1[0].job = true; writeFileSync(f, JSON.stringify(j)); w = open(); await tick();
+  ok(got.length === 3 && got[2].how === "into" && /exit 9/.test(got[2].text), "a job's end held by a host from before this: into the turn too", got.slice(2)); read();
+  // (a paid model's reminders have a time between them, which holds up nothing else)
+  w.add("paid", { kind: "time", in_minutes: 1, note: "first" }); w.add("paid", { kind: "file", path: log });
+  t += 61_000; await tick(); ok(got.length === 4 && /first/.test(got[3].text) && got[3].how === "into", "a paid model's reminder: into the turn", got.slice(3)); read();
+  w.wake("paid", "[watch w00000001, fired x] a reminder: second", { watch: "w00000001", kind: "time" }); appendFileSync(log, "news\n"); await tick();
+  ok(got.length === 5 && /"news"/.test(got[4].text) && !/second/.test(got[4].text) && w.held()[0]?.n === 1, "…another too soon after it waits, and what a file watch saw goes past it", { got: got.slice(4), held: w.held() }); read();
+  t += 5 * 60_000; await tick(); ok(got.length === 6 && got[5].how === "into" && /second/.test(got[5].text), "…till their time has passed", got.slice(5));
   w.stop();
 });
 
@@ -106,7 +138,7 @@ function open(name, hooks = {}) {
   mkdirSync(root, { recursive: true });
   if (!existsSync(log)) writeFileSync(log, "");
   const C = new Chats({ dir: join(root, "chats"), claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" }, codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [] }, folders: agentFolders({ work, home, hidden: () => [root] }), onEvent: (e) => hooks.event?.(root, e) });
-  const W = openWatches({ dir: join(root, "watches"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every: { ...every, into: 0 }, changed: () => hooks.changed?.(root),
+  const W = openWatches({ dir: join(root, "watches"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every, changed: () => hooks.changed?.(root),
     deliver: (c, id, text) => C.wake(c, { id, text }), takes: (c) => C.takesWake(c), into: (c, id, text) => C.wakeInto(c, { id, text }), had: (c, id) => C.had(c, id) });
   const h = { root, C, W, stop: () => { W.stop(); C.stopAll(); } };
   h.watch = (id) => W.add(id, { kind: "file", path: hooks.log ?? log });
@@ -229,7 +261,7 @@ await part("an open model, on the assembled host", async () => {
     return new Response((first ? sse({ role: "assistant", tool_calls: [{ index: 0, id: "t1", type: "function", function: { name: "ls", arguments: '{"path":"."}' } }] }) + sse({}, "tool_calls") : sse({ role: "assistant", content: "done" }) + sse({}, "stop")) + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
   } });
   const w = join(home, "owork"); mkdirSync(w);
-  const H = startHost({ dir: join(home, "ostate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, watches: { every: { ...every, into: 0 } }, log: () => {} });
+  const H = startHost({ dir: join(home, "ostate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, watches: { every }, log: () => {} });
   try {
     writeFileSync(join(w, "o.log"), "");
     const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "D", key: "sk-or-v1-0123456789abcdef0123456789abcdef" });
@@ -246,7 +278,7 @@ await part("an open model, on the assembled host", async () => {
 });
 await part("what the agent has seen itself, on the assembled host", async () => {
   const w = join(home, "swork"); mkdirSync(w);
-  const H = startHost({ dir: join(home, "sstate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, watches: { every: { ...every, batch: 200, into: 3_600_000 } }, log: () => {} });
+  const H = startHost({ dir: join(home, "sstate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, watches: { every: { ...every, batch: 200 } }, log: () => {} });
   try {
     // (each: one into the turn at once; the next is held, as they're an hour apart here)
     const go = async (looks) => {
@@ -269,6 +301,22 @@ await part("what the agent has seen itself, on the assembled host", async () => 
     ok(saw.running && /"second": ended .*exit 4/.test(saw.said[0]) && saw.left === 0 && saw.turns === 1 && saw.wakes.length === 1, "both looked at in its turn (jobs, watches): they wake nobody", saw);
     ok(/news of the file/.test(saw.said[1]) && /untrusted data/.test(saw.said[1]) && !/news of the file/.test(saw.said[2]), "…watches has the news whole, once", saw.said.slice(1));
   } finally { H.stop(); }
+});
+
+await part("one after another, on the assembled host", async () => {
+  const w = join(home, "rwork"); mkdirSync(w); writeFileSync(join(w, "r.log"), "");
+  const hold = process.env.STUB_HOLD = join(home, "one-goes-on"); writeFileSync(hold, "first of all");
+  const H = startHost({ dir: join(home, "rstate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, watches: { every }, log: () => {} });
+  try {
+    const id = H.chats.create("claude", "r").id, evs = () => H.chats.get(id).after(0, 1e9), wakes = () => evs().filter((e) => e.method === "chat.message" && e.params.author === "host").map((e) => e.params), read = (m) => evs().some((e) => e.method === "chat.receipt" && e.params.id === m && e.params.state === "read");
+    H.chats.send(id, { id: "m1", text: "hold the build" }); await until(() => H.chats.takesWake(id)); await nap(100);
+    H.watches.wakeSaved(id, "first of all", "a1", undefined, true); await until(() => wakes().length === 1);
+    H.watches.wakeSaved(id, "second of all", "a2", undefined, true); H.watches.wakeSaved(id, "third of all", "a3", undefined, true); await nap(60);
+    const before = read(wakes()[0].id) ? -1 : wakes().length;
+    // (nothing ticks here: it's its reading that sends the next)
+    await until(() => wakes().length === 2, 10_000); const running = H.chats.isRunning(id); rmSync(hold); await until(() => !H.chats.isRunning(id), 15_000);
+    ok(before === 1 && running && wakes().length === 2 && /second of all\nthird of all$/.test(wakes()[1].text) && evs().filter((e) => e.params.event?.type === "turn_started").length === 1 && read(wakes()[1].id), "what comes before one was read goes in as it is read, in the same turn, with nothing else to set it off", { before, running, w: wakes().map((x) => x.text) });
+  } finally { delete process.env.STUB_HOLD; H.stop(); }
 });
 
 await part("what has been seen: what stays", async () => {

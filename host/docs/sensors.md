@@ -40,9 +40,9 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
   - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
   - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
-- **Into a running turn** (`chats.ts` `wakeInto`): what an agent's own `pr`, `repo` or `file` watch saw, and what became of a job of its own, reaches the agent at the next step of the turn it runs (Claude Code, Codex, open models), so it needn't end its turn to hear it.
-  - A reminder, a sensor and a schedule wait for a turn of their own.
-  - At most one message a minute goes into a turn; what comes meanwhile goes together in the next. None goes while the agent waits for the person's permission, nor before it's known to have read the last one.
+- **Into a running turn** (`chats.ts` `wakeInto`): what an agent's own watches saw, its reminders, what its sensors say, and what became of a job of its own, reach the agent at the next step of the turn it runs (Claude Code, Codex, open models), so it needn't end its turn to hear it.
+  - A scheduled prompt waits for a turn of its own, as it's work of its own; so does a sensor's fresh run. Other news of the host's (another agent's turn that ended, the board) waits for the next turn too.
+  - None goes while the agent waits for the person's permission, nor before it's known to have read the last one. What comes meanwhile goes together as soon as it has (`watches.ts` `readOn`).
   - The pause and the wake budget hold these as they hold every wake, and each counts as one.
   - Never twice: it's recorded as on its way before the agent is given it. A host that stops just then finds out at its next start whether the agent has it (chats.md): if it surely hasn't, it comes again; if nobody can say, that's said (`possibly_delivered`, and a notice), and it isn't given again.
   - A turn that ends, or is stopped, before its agent is known to have read it doesn't lose it: it's marked `unread` and starts the next turn, saying "this may have reached you already".
