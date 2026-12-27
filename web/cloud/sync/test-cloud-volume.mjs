@@ -3335,6 +3335,29 @@ try {
     await new VolumeSync(there, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-c", store: memStore() }).sync();
     ok(lost.state === "error" && no.no_room?.join() === "x" && l.every((x) => x.state === "idle" && !x.unread) && there.names() === "y,z", "one there was no room for, deleted by a commit whose answer was lost: not asked for any more, and the rest goes on: " + JSON.stringify([lost.state, no, l, there.names()]));
   }
+  // (…nor is one that commit says nothing of forgotten with it, whatever it is called: the note of what was sent is read back
+  //  from the storage by the next page. Without room here, or with something that isn't synced under its name)
+  for (const name of ["constructor", "toString", "__proto__"]) for (const how of ["no room", "its name taken"]) {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = how === "no room" ? FOLDERS.mine("later") : FOLDERS.workspace(), store = memStore();
+    let loses = false;
+    const client = { ...base, commit: async (...a) => { const r = await base.commit(...a); if (loses) { loses = false; throw new CloudError(503, "unavailable", "timed out"); } return r; } };
+    const page = async (f, c, device, s) => new VolumeSync(f, { vid, client: c, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: s });
+    const o = await page(there, base, "dev-b", memStore());
+    d.put("y", "one");
+    if (how === "no room") d.sync.most = 1; else d.notebook(name);
+    await (await page(d.sync, client, "dev-a", store)).sync();
+    there.put(name, "theirs");
+    await o.sync();
+    const first = await (await page(d.sync, client, "dev-a", store)).sync();
+    d.put("y", "two"); loses = true;
+    const lost = await (await page(d.sync, client, "dev-a", store)).sync(), next = await (await page(d.sync, client, "dev-a", store)).sync();
+    const left = (s) => (how === "no room" ? s.no_room : s.name_taken)?.join();
+    if (how === "no room") { d.sync.most = 9; d.put(name, "mine"); }
+    const then = await (await page(d.sync, client, "dev-a", store)).sync();
+    await o.sync();
+    ok(left(first) === name && lost.state === "error" && left(next) === name && there.text("y") === "two" && there.text(name) === "theirs" && (how !== "no room" || (then.conflicts.length === 1 && there.text(then.conflicts[0]) === "mine")),
+      `a file named ${name} that isn't here (${how}), after a commit of another whose answer was lost: still known, and never written over: ` + JSON.stringify([left(first), lost.state, left(next), then.conflicts, there.names()]));
+  }
   // (one of them deleted there, one renamed into a full folder there, one of its names made here)
   {
     const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
