@@ -35,3 +35,11 @@ test("one that changes its first argument takes that one alone by reference", ()
     ["a := [1,2]; Append(~a,3); a; Include(~a,1); a; Exclude(~a,1); a; Remove(~a,1); a; Insert(~a,1,7); a; Reverse(~a); a; Sort(~a); a; Sort(~a, func<x,y|y-x>); a;", "[ 1, 2, 3 ] [ 1, 2, 3 ] [ 2, 3 ] [ 3 ] [ 7, 3 ] [ 3, 7 ] [ 3, 7 ] [ 7, 3 ]"],
   ]);
 });
+
+test("jInvariant, aInvariants and qExpansion change nothing", () => {
+  rows([
+    ["E := EllipticCurve([0,0,0,-1,0]); jInvariant(~E);", "Runtime error in 'jInvariant': Bad argument types Argument types given: CrvEll[FldRat] ~"],
+    ["E; aInvariants(~E);", "Elliptic Curve defined by y^2 = x^3 - x over Rational Field Runtime error in 'aInvariants': Bad argument types Argument types given: CrvEll[FldRat] ~"],
+    ["E; jInvariant(E); aInvariants(E); g := jInvariant; g(E); f := Newforms(CuspForms(11,2))[1][1]; g := qExpansion(f,3); f;", "Elliptic Curve defined by y^2 = x^3 - x over Rational Field 1728 [ 0, 0, 0, -1, 0 ] 1728 q - 2*q^2 - q^3 + 2*q^4 + q^5 + 2*q^6 - 2*q^7 - 2*q^9 - 2*q^10 + q^11 + O(q^12)"],
+  ]);
+});

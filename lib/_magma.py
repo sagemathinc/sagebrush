@@ -20195,7 +20195,7 @@ for _n in _SIGNATURES:
 
 
 for _n, _f in list(globals().items()):
-    if _n[:1].isupper() and not _n.endswith("_") and type(_f) is type(_guarded) \
+    if (_n[:1].isupper() or _n in ("aInvariants", "jInvariant", "qExpansion")) and not _n.endswith("_") and type(_f) is type(_guarded) \
             and getattr(_f, "__module__", None) == __name__:
         globals()[_n] = _guarded(_n, _f)
 
