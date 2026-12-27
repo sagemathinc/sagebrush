@@ -240,7 +240,13 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
       return was.slice(was.indexOf(a) + 1).find((c) => stays.has(c)) ?? null;
     });
     if (now.length) requestAnimationFrame(() => release(now));
-    for (const c of next) c.old = null;
+    // Replacing the paragraph being read needn't cause a scroll. Keep the resize
+    // observer's place attached to its replacement even when no scroll event follows.
+    for (const c of next) {
+      if (read && c.old === read.c) read.c = c;
+      c.old = null;
+    }
+    if (read && !read.c.in) { read = null; seen(); }
     // (a piece at a time: a large chunk's whole subtree is never torn down in one task)
     const drop = () => {
       const c = old[old.length - 1];
