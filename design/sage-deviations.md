@@ -1751,6 +1751,31 @@ Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_fun
 
 `round(x, n)` of a number of AA is the decimal nearest to `x` itself; one exactly halfway goes where its double goes. Pinned by `sage-tests/test_qqbar_branches.sage` where the two agree.
 
+## Integers beside NumPy that the text doesn't show
+
+Sage's Integer meets a small NumPy type as an `int64` of its own: `np.uint8(250) + 10` is `260`. Python's int takes the
+array's type. On the command line and in the browser both are one type, so the program's text decides (`src/sage-invert.ts`):
+an Integer is a literal, arithmetic with one, a call such as `ZZ(1)`, or a name of the same source whose every value is one,
+so `k = 2; u*k` and `s = 0; for v in u: s = s + v` are as in Sage. Elsewhere the integer takes the array's type, as
+Python's does. With `u = np.array([0, 255], dtype='uint8')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `f(2)` for `def f(k): return u*k`; a name from an earlier cell or line of a session, or a `global` one | `[0, 510]` | `[0, 254]` |
+| `u*L[0]`, `[u*i for i in L]` for `L = [2, 3]`; `u*max(1, 2)`, `u + sum([1, 2])` | `int64` | `uint8`; `[u*i for i in [2, 3]]` as in Sage |
+| `np.add(u, 1)`, `np.maximum(u, 300)` | `[1, 256]`, `[300, 300]` | `[1, 0]`, an `OverflowError`: the number is handed to a function |
+| `u + +3` | `int64` | `uint8`, as for `3r` |
+| `u += 1` | an error: an `int64` doesn't go into `uint8` | `[1, 0]`, NumPy's for Python's int |
+| `u + 2^54`, `5^np.array([30], dtype='int8')` | `[18014398509481984, 18014398509482239]`, `[8985370930000934825]` | an error: an `int64` array holds integers up to 2^53 |
+| `5 & u`, `5 << u` | `TypeError` | the array, as for `u & 5` |
+| `1.0 + np.float32(16777216)` | `1.6777216e+07` | `1.67772170000000e7`, the real field's sum |
+| `np.array(vector([AA(1), AA(2)]), dtype=int)` | `TypeError` | `[1, 2]`: the entries are integers |
+
+The CPython package tells an Integer from an int, so the first four rows and `u += 1` are there as in Sage. But an Integer
+before a `float32`, `float16` or `complex64` number, `2 + np.float32(1)`, gives a `float64` or `complex128` there, where Sage
+and the command line keep the smaller type. Pinned by `sage-tests/test_integers_numpy.sage`, `test_integer_names_numpy.sage`
+and `test/sage-integer-deviations.test.ts` where they agree with Sage.
+
 ## Bounds of variables in linear programs
 
 A bound given to `set_min` or `set_max` is a real number or None, and is checked when it is set.

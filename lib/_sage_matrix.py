@@ -344,6 +344,8 @@ def _meet_symbolic(cls):
     def wrap(f, op, reflected):
         @_ft.wraps(f)
         def method(self, other):
+            if not reflected and _of_numpy(other):
+                return _with_numpy(self, op, other)
             p = _symbolic_pair(self, other)
             if p is None:
                 p = _symbolic_and_number(self, other)
@@ -367,6 +369,8 @@ def _meet_symbolic(cls):
 
     @_ft.wraps(divide)
     def __truediv__(self, other):
+        if _of_numpy(other) and (other or hasattr(self, "nrows") or _parents._numpy_kind(type(other)) in ("int", "bool")):
+            return _with_numpy(self, _operator.truediv, other)
         p = _symbolic_pair(self, other) if _is_sr_scalar(other) else None
         if p is not None:
             return p[0] / other
@@ -515,6 +519,164 @@ def _no_vector(v, o, op):
     if isinstance(o, _SEQUENCES):
         raise TypeError("unsupported operand type(s) for %s: '%s' and '%s'" % (op, type(v).__name__, type(o).__name__))
     return None
+
+
+def _of_numpy(x):
+    """Whether x is a NumPy scalar."""
+    T = type(x)
+    return T.__module__ == "numpy" and T.__name__ != "ndarray" and _parents._numpy_kind(T) is not None
+
+
+_FLOATING = {"_RealField": "f", "RealField_": "f", "RealDoubleField_": "f", "ComplexField_": "c", "ComplexDoubleField_": "c"}
+
+
+def _numpy_array(v, dtype=None):
+    """NumPy's array of a matrix or a vector, as NumPy reads the entries: of int64 for integers, float64 for other rational
+    numbers and for real ones of at most 53 bits, complex128 for such complex ones, else (an integer past int64 too) of the
+    entries themselves; of the type dtype, each entry converted by itself, if it is given.
+
+    EXAMPLES::
+
+        sage: import numpy as np
+        sage: np.array(matrix([[1, 2], [3, 4]])).tolist(), np.array(matrix(QQ, [[1/2, 2]])).dtype, np.array(vector(RR, [1, 2]))
+        ([[1, 2], [3, 4]], dtype('float64'), array([1., 2.]))
+        sage: np.int64(3) * vector([1, 2]), np.int64(1) + identity_matrix(2), vector([1, 2]) == np.int64(1)
+        (array([3, 6]), array([[2, 1],
+               [1, 2]]), array([ True, False]))
+        sage: np.array(matrix(QQ, [[1/2, 2^50 + 1]]), dtype=int)
+        array([[               0, 1125899906842625]])
+        sage: np.array(vector([300]), dtype="uint8")
+        Traceback (most recent call last):
+        ...
+        OverflowError: Python integer 300 out of bounds for uint8
+    """
+    import numpy
+    grid = hasattr(v, "nrows")
+    xs, shape = (v.list(), (v.nrows(), v.ncols())) if grid else (list(v), (len(v),))
+    R = v.base_ring()
+    if dtype is None:
+        if all(isinstance(x, (int, _F)) for x in xs):
+            whole = [int(x) for x in xs if x.denominator == 1]
+            if not all(-2 ** 63 <= x < 2 ** 63 for x in whole):
+                kind = "O"
+            elif len(whole) < len(xs) or not xs:
+                kind = "f"
+            else:
+                kind = "i"
+        else:
+            kind = _FLOATING.get(type(R).__name__, "O") if getattr(R, "precision", int)() <= 53 else "O"
+        dtype = {"i": "int64", "f": "float64", "c": "complex128", "O": object}[kind]
+    else:
+        dtype = numpy.dtype(dtype)
+        kind = dtype.kind
+    if kind in "iu" and xs and _FLOATING.get(type(R).__name__) == "c":
+        raise TypeError("can't convert complex to int; use int(abs(z))")
+    if kind == "f" and _FLOATING.get(type(R).__name__) == "c":
+        if any(x.imag() for x in xs):
+            raise ValueError("a complex entry has no value as a %s" % dtype)
+        xs = [x.real() for x in xs]
+    to = {"i": int, "u": int, "f": float, "c": complex, "b": bool}.get(kind)
+    if to is not None:
+        a = numpy.array([to(x) for x in xs], dtype=dtype)
+    elif kind == "O":
+        a = numpy.empty(len(xs), dtype=object)
+        for i, x in enumerate(xs):
+            a[i] = x
+    else:
+        a = numpy.array(xs, dtype=dtype)
+    return a.reshape(shape)
+
+
+_COMPARISONS = (_operator.eq, _operator.ne, _operator.lt, _operator.le, _operator.gt, _operator.ge)
+
+
+class _ToNumPy:
+    """The methods of matrices and vectors that give NumPy's array."""
+
+    _meets_numpy = True  # (on the right of a NumPy number: lib/numpy's _binop)
+
+    def __array__(self, dtype=None, copy=None):
+        if copy is False and not hasattr(self, "nrows"):
+            raise ValueError("Unable to avoid copy while creating an array as requested.")
+        return _numpy_array(self, dtype)
+
+    def _with_numpy_number(self, op, x, reflected=False):
+        """op(self, x), or op(x, self), for a NumPy scalar x: the array of the entries' results."""
+        import numpy
+        a = _numpy_array(self)
+        if a.dtype.kind != "O":
+            return op(x, a) if reflected else op(a, x)
+        x = x.item() if op in _COMPARISONS or not x else _own_number(x)
+        r = [op(x, e) if reflected else op(e, x) for e in a.reshape(-1).tolist()]
+        b = numpy.empty(len(r), dtype="bool" if op in _COMPARISONS else object)
+        for i, e in enumerate(r):
+            b[i] = e
+        return b.reshape(a.shape)
+
+    def __mod__(self, x):
+        """The remainders of the entries by a NumPy number, in the same ring.
+
+        EXAMPLES::
+
+            sage: import numpy as np
+            sage: vector([5, 7]) % np.int64(3), matrix(QQ, [[1/2, 5]]) % np.int64(3)
+            ((2, 1), [2 2])
+        """
+        if not _of_numpy(x) or _parents._numpy_kind(type(x)) == "bool":
+            return NotImplemented
+        R, c = self.base_ring(), _own_number(x)
+        if R.characteristic() or not hasattr(R(0), "__mod__"):
+            raise TypeError("unsupported operand type(s) for %%: elements of %s and '%s'" % (R, type(x).__name__))
+        r = [R(R(e) % c) for e in (self.list() if hasattr(self, "nrows") else self)]
+        return self.parent()(r)
+
+    def numpy(self, dtype=None):
+        """The entries as NumPy's array: a matrix's as NumPy reads them, a vector's as they are.
+
+        EXAMPLES::
+
+            sage: matrix([[1, 2], [3, 4]]).numpy()
+            array([[1, 2],
+                   [3, 4]])
+            sage: vector(QQ, [1/2, 2]).numpy(), vector(RDF, [1/2, 2]).numpy()
+            (array([1/2, 2], dtype=object), array([0.5, 2. ]))
+        """
+        if dtype is None and not hasattr(self, "nrows") and self.base_ring() not in (_sa().RDF, _sa().CDF):
+            dtype = object
+        return _numpy_array(self, dtype)
+
+
+def _own_number(x):
+    """A NumPy scalar as Sage's number, an element of ZZ, RDF or CDF; another x as it is."""
+    if not _of_numpy(x):
+        return x
+    kind = _parents._numpy_kind(type(x))
+    return _sa().Integer(int(x)) if kind in ("int", "bool") else _sa().RDF(float(x)) if kind == "float" else _sa().CDF(complex(x))
+
+
+def _with_numpy(m, op, x):
+    """op(m, x) for a matrix or vector m and a NumPy scalar x: Sage's with the number of ZZ, RDF or CDF that x is, but
+    NumPy's array where x is a truth value or, in a sum, no element of m's space (0 is its zero)."""
+    kind, grid = _parents._numpy_kind(type(x)), hasattr(m, "nrows")
+    if kind == "bool":
+        if op is _operator.truediv and not grid:
+            raise TypeError("unsupported operand type(s) for /: '%s' and 'numpy.bool'" % type(m).__name__)
+        return m._with_numpy_number(op, x)
+    if op is _operator.truediv:
+        if not x and kind == "int":
+            raise ZeroDivisionError("division by zero")
+    elif op is not _operator.mul:
+        square = grid and m.nrows() == m.ncols()
+        if not x and (not square or m.base_ring().characteristic()):
+            return m.__copy__()
+        if not square:
+            return m._with_numpy_number(op, x)
+    return op(m, _own_number(x))
+
+
+def _not_equal(r):
+    """x != y for r = (x == y): True, False, NotImplemented or NumPy's array."""
+    return r if r is NotImplemented else ~r if type(r).__name__ == "ndarray" else not r
 
 
 _SEQUENCES = (list, tuple, str, bytes, range, dict, set, frozenset)
@@ -720,7 +882,7 @@ def _integer_order(x, scalar, op):
     if scalar and (kind == "vector" or len(rows) != ncols):
         return NotImplemented
     zero = base(0)
-    diagonal = base(int(scalar)) if scalar else zero
+    diagonal = base(scalar) if scalar else zero
     for i, row in enumerate(rows):
         for j, value in enumerate(list.__iter__(row)):
             target = diagonal if i == j else zero
@@ -734,7 +896,12 @@ def _integer_orders():
     def method(op, name):
         def compare(self, other):
             if type(other) in (int, bool):
-                return _integer_order(self, other, op)
+                return _integer_order(self, int(other), op)
+            if _of_numpy(other) and _parents._numpy_kind(type(other)) != "bool" and (hasattr(self, "nrows") or not other):
+                c = _own_number(other) if other else 0
+                if not isinstance(c, int) and self.base_ring().characteristic():
+                    raise TypeError("no order of a matrix over %s and %s" % (self.base_ring(), other))
+                return _integer_order(self if isinstance(c, int) else self.change_ring(c.parent()), c, op)
             if isinstance(self, list):
                 if isinstance(other, Vector) and len(other) != len(self):
                     return NotImplemented  # (no order between vectors of two degrees)
@@ -748,7 +915,7 @@ def _integer_orders():
 
 
 @_meet_symbolic
-class Vector(_FixedLength):
+class Vector(_FixedLength, _ToNumPy):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
 
     EXAMPLES::
@@ -806,8 +973,7 @@ class Vector(_FixedLength):
         return r
 
     def __ne__(self, o):
-        r = self.__eq__(o)
-        return r if r is NotImplemented else not r
+        return _not_equal(self.__eq__(o))
 
     __hash__ = _FixedLength.__hash__
 
@@ -2147,7 +2313,7 @@ def _joins(A, B):
 
 
 @_meet_symbolic
-class Matrix:
+class Matrix(_ToNumPy):
     """A dense matrix over ZZ or QQ.
 
     EXAMPLES::
@@ -2587,6 +2753,9 @@ class Matrix:
         if _has_calls(self) or _has_calls(other):
             self, other = _plain(self), _plain(other)
         return _sage_ffmat._coerced_eq(self, other)
+
+    def __ne__(self, other):
+        return _not_equal(self.__eq__(other))
 
     def set_immutable(self):
         """Make the matrix immutable (then it is hashable).
@@ -3246,6 +3415,8 @@ class Matrix:
         if R is not None:
             # (over the ring where the two meet: M * GF(5)(3) was over QQ)
             return self.change_ring(R) * other
+        if type(other).__name__ == "ndarray":
+            return NotImplemented
         return self._scaled([[a * other for a in r] for r in self._rows], other)
 
     def __rmul__(self, other):

@@ -14,7 +14,7 @@ from math import gcd as _gcd
 
 import _sage_ff as _ff
 from fractions import Fraction as _F
-from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders
+from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders, _not_equal, _numpy_array, _ToNumPy, _of_numpy
 
 
 def _sa():
@@ -1813,6 +1813,13 @@ def _coerced_eq(x, y):
     # to a linear tensor when a vector is the left side of its equation.
     if a is not None and a[0] == "vector" and getattr(type(y), "_milp_vector", False):
         return y._left_equality(x)
+    if a is not None and (b is None or b[0] == "scalar") and _of_numpy(y):
+        truth = type(y).__name__ in ("bool", "bool_")
+        if truth or a[0] == "vector" or len(a[2]) != a[3]:
+            # (no element of a ring of Sage's: the array of NumPy's comparisons; a number 0 is the zero of x's space)
+            return not any(_entries(a[2])) if not truth and not y else _numpy_array(x) == y
+        y = _sage_matrix._own_number(y)
+        b = _shape(y)
     if a is None or b is None:
         return NotImplemented
     kind, R, rows, ncols = a
@@ -2148,7 +2155,7 @@ def _inexact_kind(F):
 
 
 @_meet_symbolic
-class FFVector:
+class FFVector(_ToNumPy):
     """A vector over a finite field.
 
     EXAMPLES::
@@ -2308,8 +2315,7 @@ class FFVector:
         return NotImplemented
 
     def __ne__(self, o):
-        r = self.__eq__(o)
-        return r if r is NotImplemented else not r
+        return _not_equal(self.__eq__(o))
 
     def __hash__(self):
         # (of an immutable vector only, as Sage: a mutable one changed after
@@ -2910,7 +2916,7 @@ def _binary_extension(base):
 
 
 @_meet_symbolic
-class FFMatrix:
+class FFMatrix(_ToNumPy):
     """A dense matrix over a finite field.
 
     EXAMPLES::
@@ -3287,8 +3293,7 @@ class FFMatrix:
         return _coerced_eq(self, o)
 
     def __ne__(self, o):
-        r = self.__eq__(o)
-        return r if r is NotImplemented else not r
+        return _not_equal(self.__eq__(o))
 
     def _scalar_identity(self, o, op, left):
         """o as o times the identity, for A + o, A - o and o - A (a square

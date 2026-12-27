@@ -220,12 +220,16 @@ export function parseEllipsis(code: string): string {
 // name) or a dot.
 const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
 
+// (the frontend reads 3r as +3: to it a Python int is no Integer of Sage's)
+let markRaw = false;
+
 /** Numeric literals: raw suffixes, reals as RealNumber, 12.factor(). */
 export function preparseNumbers(code: string): string {
   // 12.factor() -> (12).factor(), but not 1.e5, 1.5 or 3.j
   code = code.replace(/(?<![\p{L}\p{N}\p{Mn}_.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?![\p{L}\p{N}_]))/gu, "($1).");
-  return code.replace(NUM, (all, num: string, suffix: string) => {
-    if (suffix === "r" || suffix === "R") return num; // a raw Python literal
+  return code.replace(NUM, (all, num: string, suffix: string, at: number) => {
+    if (suffix === "r" || suffix === "R") // a raw Python literal (a case pattern has no unary plus)
+      return markRaw && /^\d+$/.test(num) && !/(?:^|[\r\n])[ \t]*case\b[^\r\n]*$/.test(code.slice(0, at)) ? "+" + num : num;
     if (suffix.length === 2) return num + "j"; // 2jr: a raw Python complex
     // (an imaginary literal is Sage's, as its preparser makes it: not a Python complex, which rounds 1e-400j to 0 and
     // 1e400j to infj before Sage sees it)
@@ -356,12 +360,14 @@ export function mapCode(source: string, f: (code: string) => string): string {
   return source.includes("\0") ? source : rewrite(source, (c) => f(c.text)) ?? source;
 }
 
-/** The whole preparser, on a module's source. */
-export function preparse(source: string): string {
+/** The whole preparser, on a module's source (raws: for the frontend, which tells 3r from 3). */
+export function preparse(source: string, raws = false): string {
   // (nothing to do without digits, .., R.<x> or f(x) = ...; and a NUL, which Python refuses, is the placeholders')
   if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source) || source.includes("\0")) return source;
   return rewrite(source, ({ text, lits, quotes, nested }, k) => {
+    markRaw = raws && !k;
     const L = expression(text);
+    markRaw = false;
     if (nested) return requote(L, quotes);
     // (a line ends where Python's does, at a carriage return too; the ends are every second piece)
     return k ? L : L.split(/(\r\n|[\r\n])/).map((line, i) => (i % 2 ? line : calculus(generators(line, lits), lits))).join("");
