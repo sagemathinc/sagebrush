@@ -70,6 +70,15 @@ test("feval of a nested function's name that is another's too calls the other, a
   assert.deepEqual(run(["outer()"], { "outer.m": outer.join("\n") }), { out: ["42 42 11 3 6"], err: [note("sum")] });
 });
 
+test("another function given a nested function's name asks for its handle", () => {
+  const outer = ["function outer()", "S = sparse([0 4]); disp(full(spfun(@sqrt, S)))",
+    "try, spfun('sqrt', S), catch e, disp(e.message), end", "n = 'sqrt'; try, arrayfun(n, 4), catch e, disp(e.message), end",
+    "disp([arrayfun('abs', -4) arrayfun(@sqrt, 4)]), h = str2func('sqrt'); disp(h(4))", "  function r = sqrt(x)", "  r = x + 7;", "  end", "end"];
+  const out = ["0 11", "spfun: 'sqrt' is a nested function here: use its handle, @sqrt.", "arrayfun: 'sqrt' is a nested function here: use its handle, @sqrt.", "4 11", "2"];
+  assert.deepEqual(run(["outer()", ...outer]), { out, err: [] });
+  assert.deepEqual(run(["outer()"], { "outer.m": outer.join("\n") }), { out, err: [] });
+});
+
 test("the functions that take another by its name call the program's own", () => {
   assert.deepEqual(run(["f = str2func('std'); disp([f(1) arrayfun('std', 1) structfun('std', struct('a', 1))])",
     "disp([bsxfun('plus', 1, 2) integral('sin', 0, 1) quad('sin', 0, 1)])", "fprintf('%.6f\\n', fzero('cos', [0 2]))",

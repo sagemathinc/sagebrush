@@ -3505,7 +3505,8 @@ def _not_local(name):
 def paren_n(args, obj, nargout, scope, own=None):
     """paren_r for a built-in that takes a function's name as text (feval, str2func, cellfun, ...): the name is the
     function it is where the call is written, as the handle @name there (scope: handle's arguments, then the names of
-    the file's local functions, then those of the nested functions seen there; own: their namespace, else the caller's), not where the built-in would find it"""
+    the file's local functions, then those of the nested functions seen there; own: their namespace, else the
+    caller's), not where the built-in would find it"""
     if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and (_B.get(obj.name) is obj or obj.name in ("nargin", "nargout")):
         t = _text(args[0]).strip()
         ns = (own or _sys._getframe(1).f_globals) if t in scope[5] else None
@@ -3520,6 +3521,8 @@ def paren_n(args, obj, nargout, scope, own=None):
         if obj.name == "str2func":
             if len(args) == 1 and not t.startswith("@"):
                 return handle(t, *scope[:5], ns)
+        elif t in scope[6:]:
+            raise _err("%s: '%s' is a nested function here: use its handle, @%s." % (obj.name, t, t))
         else:
             h = handle(t, *scope[:5], ns)
             # (any other name is found the same way by the built-in, which has rules of its own for some)

@@ -203,7 +203,8 @@ built so far.
 - `feval` of a local or nested function's name: its page says to use a handle
   for one "instead of the function name". So where another function has the
   name too, `feval('std', x)` calls that one, and a warning on stderr says so
-  once for each name. No page says which of the two MATLAB calls;
+  once for each name. No page says which of the two MATLAB calls. The other
+  functions that take a name refuse a nested function's and ask for its handle;
 - a handle to a built-in that takes a function's name as text (`f = @spfun`),
   made in a function file, looks the name up as that file's code does,
   wherever the handle is called (`in_file` in lib/_matlab_files.py);
