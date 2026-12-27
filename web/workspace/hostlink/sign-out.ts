@@ -323,61 +323,69 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
  *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
  *  or can't read what it has; then the person is asked too. (Not that a host works with the others: this page said that by
  *  itself, and says it again.) */
-export const onlyHere = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { from?: unknown; there?: unknown; rec?: { data?: { linked?: unknown } } }[]) => l.some((x) => !x.from && !x.there && !x.rec?.data?.linked));
+export const onlyHere = (): Promise<boolean | null> => anyKept((x) => !x.from && !x.there && !x.rec?.data?.linked);
 /** Whether this browser has any of what all the person's agents share (which hosts work together isn't that). Null: as above. */
-export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { rec?: { kind?: unknown } }[]) => l.some((x) => x.rec?.kind !== "host"));
+export const copyKept = (): Promise<boolean | null> => anyKept((x) => x.rec?.kind !== "host");
 /** Made without its tables, as a page before this one could leave it: it holds nothing, and nothing can be kept in it. */
 const hollow = (db: IDBDatabase): boolean => !db.objectStoreNames.contains("records");
-const ofCopy = <R, T>(nothing: T, ask: (s: IDBObjectStore) => IDBRequest<any>, say: (r: R) => T): Promise<T | null> => within(new Promise<T | null>((done) => {
+type Copied = { id: string; from?: unknown; there?: unknown; rec?: { kind?: unknown; data?: { linked?: unknown } } };
+/** The copy's records, gone through a lot at a time (a full one is 20,000): `lot` is given each, and whether it's the first, and
+ *  says whether to go on. To change them, each lot is a transaction of its own, so nobody waits long for theirs, and what's
+ *  done stays done where the rest isn't. "none": there is no copy. "stopped": the browser gave no answer for 3 s, or can't
+ *  read it, or the page's `turn` (inTurn) is over: the lot begun is taken back, and nothing is changed later, when another
+ *  page may have kept something new. */
+const LOT = 500;
+const through = (mode: "readonly" | "readwrite", lot: (l: Copied[], t: IDBTransaction, first: boolean) => boolean, turn?: AbortSignal) => new Promise<"done" | "none" | "stopped">((done) => {
+  let db: IDBDatabase | null = null, t: IDBTransaction | null = null, over = false, timer: ReturnType<typeof setTimeout> | undefined;
+  const end = (x: "done" | "none" | "stopped") => { over = true; clearTimeout(timer); turn?.removeEventListener("abort", stop); db?.close(); done(x); };
+  // (a lot that the browser is already writing can't be taken back; whatever anybody keeps after it is written after it)
+  const stop = () => { if (over) return; try { t?.abort(); } catch {} end("stopped"); };
+  const moves = () => { clearTimeout(timer); timer = setTimeout(stop, 3000); };
+  if (turn?.aborted) return end("stopped");
+  turn?.addEventListener("abort", stop);
+  moves();
+  const next = (after?: string) => {
+    if (over) return;
+    moves();
+    try {
+      if (!t || mode === "readwrite") { t = db!.transaction(mode === "readonly" ? "records" : ["records", "meta"], mode); t.onabort = t.onerror = () => end("stopped"); }
+      const its = t, q = its.objectStore("records").getAll(after === undefined ? null : IDBKeyRange.lowerBound(after, true), LOT);
+      q.onerror = stop;
+      q.onsuccess = () => {
+        if (over) return;
+        moves();
+        const l = q.result as Copied[], more = lot(l, its, after === undefined) && l.length === LOT, go = () => (more ? next(l.at(-1)!.id) : end("done"));
+        // (only looked at: all in one transaction, so nothing kept meanwhile is missed)
+        if (mode === "readwrite") its.oncomplete = go; else go();
+      };
+    } catch { stop(); }
+  };
   try {
     const r = indexedDB.open(GLOBAL_DB);
     let none = false;
-    // (there is none: not made for this)
+    // (there is none, or another tab has deleted it: not made for this, which would leave one that can hold nothing)
     r.onupgradeneeded = () => { none = true; r.transaction!.abort(); };
-    r.onerror = () => done(none ? nothing : null);
-    r.onsuccess = () => {
-      const db = r.result, over = (x: T | null) => { db.close(); done(x); };
-      if (hollow(db)) return over(nothing);
-      try { const l = ask(db.transaction("records").objectStore("records")); l.onsuccess = () => over(say(l.result)); l.onerror = () => over(null); } catch { over(null); }
-    };
-    // (a browser with no storage at all: nothing was ever kept in it)
-  } catch { done(nothing); }
-}), 3000, null);
-
-/** Of the global records only what no host has stays in this browser (as in onlyHere): true when that's done. All of it or
- *  nothing, while it's this page's `turn` (inTurn): one that is left, or not done in 3 s, takes back what it has begun and
- *  deletes nothing later, when another page may have kept something new. */
-const keepOnlyHere = (turn: AbortSignal): Promise<boolean> => new Promise<boolean>((done) => {
-  let db: IDBDatabase | null = null, t: IDBTransaction | null = null, over = false;
-  const end = (x: boolean) => { over = true; clearTimeout(late); turn.removeEventListener("abort", stop); db?.close(); done(x); };
-  // (one that the browser is already writing can't be taken back; whatever anybody keeps after it is written after it)
-  const stop = () => { try { t?.abort(); } catch {} end(false); };
-  const late = setTimeout(stop, 3000);
-  turn.addEventListener("abort", stop);
-  if (turn.aborted) return end(false);
-  try {
-    const r = indexedDB.open(GLOBAL_DB);
-    let none = false;
-    // (there is none, as another tab has deleted it: not made for this, which would leave one that can hold nothing)
-    r.onupgradeneeded = () => { none = true; r.transaction!.abort(); };
-    r.onerror = () => end(none);
+    r.onerror = () => end(none ? "none" : "stopped");
     r.onsuccess = () => {
       db = r.result;
       if (over) return db.close();
+      if (!hollow(db)) return next();
+      if (mode === "readonly") return end("none");
       // (deleted, so that it's made whole at its next use; asked for before it's let go of, so ahead of whoever asks later)
-      if (hollow(db)) { const gone = deleteDb(GLOBAL_DB, true); db.close(); return void gone.then(end); }
-      try {
-        t = db.transaction(["records", "meta"], "readwrite");
-        const c = t.objectStore("records").openCursor();
-        t.oncomplete = () => end(true); t.onabort = t.onerror = () => end(false);
-        c.onsuccess = () => { const at = c.result; if (over || !at) return; if (at.value.from || at.value.there || at.value.rec?.data?.linked) at.delete(); at.continue(); };
-        // (what this browser's chats were told of the board)
-        t.objectStore("meta").delete("told");
-      } catch { stop(); }
+      const gone = deleteDb(GLOBAL_DB, true); db.close(); void gone.then((x) => end(x ? "none" : "stopped"));
     };
-    // (as in ofCopy)
-  } catch { end(true); }
+    // (a browser with no storage at all: nothing was ever kept in it)
+  } catch { end("none"); }
 });
+/** Whether the copy has one like that; null: that can't be told. */
+const anyKept = async (is: (x: Copied) => unknown): Promise<boolean | null> => { let any = false; const how = await through("readonly", (l) => !(any = l.some(is))); return any || (how === "stopped" ? null : false); };
+/** Of the global records only what no host has stays in this browser (as in onlyHere): true when that's done; what isn't, the next
+ *  time goes on with. With them goes what this browser's chats were told of the board. */
+const keepOnlyHere = async (turn: AbortSignal): Promise<boolean> => (await through("readwrite", (l, t, first) => {
+  if (first) t.objectStore("meta").delete("told");
+  for (const x of l) if (x.from || x.there || x.rec?.data?.linked) t.objectStore("records").delete(x.id);
+  return true;
+}, turn)) !== "stopped";
 
 /** The keys, the copies of the chats and of the global records, and what opens the folders saved in Cloud: true when all are
  *  known to be gone (`sure`, as for deleteDb). Records whose they are the person hasn't said yet stay, but at a sign-out,
