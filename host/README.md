@@ -137,12 +137,14 @@ local (on a shared computer every agent and every user is local).
   fingerprint, the person compares it with the one the new device shows, and only a second call with that
   fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
 - **Removing** (`device.remove`, or `sagebrush-host browsers remove` on the host itself) ends that key's connections at
-  once, with the notebooks only it uses, and the key is refused from then on, with a good code too. The others are told
-  (`device.removed`); agents' work goes on. A browser has a key for each host: it deletes that host's as the person
-  forgets the host, and makes a new one when the host says it was removed, so a new pairing link always pairs it again.
+  once, with the notebooks only it uses (those it began before a sign-out too), and the key is refused from then on, with
+  a good code too. The others are told (`device.removed`); agents' work goes on. A browser has a key for each host: it
+  deletes that host's as the person forgets the host, and makes a new one when the host says it was removed, so a new
+  pairing link always pairs it again.
 - **A browser of an account** also says at `hello` who it is there (`identity`: a signing key, which signs its channel
   key), or after it (`device.identify`). It comes back with a new channel key by itself, which takes the old one's place,
-  after a sign-out too (`device.leave`), but not once it was removed or let go as unused.
+  after a sign-out too (`device.leave`), but not once it was removed or let go as unused, nor when it
+  signed out over 90 days ago.
 - **Vouching:** a browser the host knows can sign a voucher for another one, for this host alone. The new browser shows
   it at `hello`, within 14 days, and is let in, also when the first isn't connected. The host checks it by itself: the
   site has no part in it, and nothing the site says or signs lets a browser in. Both are of one account of one site. Only

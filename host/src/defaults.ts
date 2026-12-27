@@ -23,8 +23,10 @@ export const DEFAULTS = {
   voucherAheadMs: DAY,
   /** identities refused in one call (device.refuse) */
   maxRefused: 200,
-  /** removed keys remembered (and refused); the oldest are forgotten past this */
+  /** removed channel keys remembered (and refused); the oldest are forgotten past this */
   maxRemembered: 1000,
+  /** …and refused identities, which are counted apart */
+  maxRefusals: 10_000,
   /** a device's last use is written at most this often (it's noted in memory on every call) */
   lastUsedWriteMs: 10 * MIN,
 
