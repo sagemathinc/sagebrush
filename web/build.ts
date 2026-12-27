@@ -904,6 +904,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const gl = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "global", "index.ts")], outdir: join(DIST, ".agents-om"), naming: "global.js", target: "browser", format: "esm", minify: true });
   if (!gl.success) { for (const l of gl.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's global memory (agents/global.js)", gl]);
+  // (what this browser kept before the page's files were listed, or while they were closed: page/older-files.ts)
+  const of = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page", "older-files.ts")], outdir: join(DIST, ".agents-om"), naming: "older-files.js", target: "browser", format: "esm", minify: true });
+  if (!of.success) { for (const l of of.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's older files (agents/older-files.js)", of]);
   // (WebLLM, for a model on this browser's GPU: its worker, a file of its own (/agents/webllm-worker.js, ~6 MB), fetched
   //  only when a chat uses such a model; never in agents.js or open-models.js. __dirname, which Bun inlines as the
   //  package's absolute directory in this checkout: undefined, as for the engine worker above; only Node would use it)
@@ -1165,6 +1169,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "usage.js"), join(DIST, "agents", "usage.js"));
   copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
   copyFileSync(join(DIST, ".agents-om", "global.js"), join(DIST, "agents", "global.js"));
+  copyFileSync(join(DIST, ".agents-om", "older-files.js"), join(DIST, "agents", "older-files.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
@@ -1209,7 +1214,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The service worker, once every page it keeps is written
@@ -1226,7 +1231,7 @@ const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await 
 // page, by its first script, with the page of its own it has in a pane.
 // (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
 const PAGES: Record<string, string[]> = {
-  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^(agents|notebook-sync)-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
+  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^(agents|notebook-sync)-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|older-files|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
   "board/": ["board/board.js"],
   ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": [...readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort(), "tex-frame/"] } : {}),
 };

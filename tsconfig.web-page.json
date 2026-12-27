@@ -27,6 +27,7 @@
     "web/agents/memory/view.ts",
     "web/agents/usage/view.ts",
     "web/agents/global/index.ts",
+    "web/agents/page/older-files.ts",
     "web/agents/fleet/page.ts",
     "web/agents/fleet/host-session.ts",
     "web/notebook/remote-terminal-view.ts",

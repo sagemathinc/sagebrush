@@ -108,6 +108,12 @@ try {
   await agents();
   const its = await settled(5);
   ok("OF5", J(its) === J(twice) && !(await P.ev(`!!document.querySelector(".files-apart")`)), "the account in again: its own files alone", its);
+  const line = `document.querySelector("#side-files-body > .files-apart-line")`;
+  await P.until(`!!${line}`, 10_000).catch(() => {});
+  ok("OF5-line", await P.ev(`${line}?.querySelector("span").textContent === "Notebooks and boards made here while signed out are kept apart. Sign out to see them." && ${line}.getClientRects().length > 0`), "…with a line that says where those are, none of them named", await P.ev(`${line}?.outerHTML`));
+  await P.ev(`(${line}?.querySelector("button").click(), true)`);
+  await agents(); await settled(5); await new Promise((r) => setTimeout(r, 2500));
+  ok("OF5-hid", !(await P.ev(`!!${line}`)), "…hidden for good with its ✕");
   ok("OF5-kept", await ev(`const d = await db("sagebrush-signed-out"), r = await get(d, "notebooks", "apart1"); d.close(); return r?.cells[0].code === "1 + 1" && !!localStorage.getItem("sagebrush-signed-out-board:local:ba9876543210");`), "…and what was made apart is still kept");
 
   // ---- typed in the notebook page while the account was out, then this page, then the account in again
