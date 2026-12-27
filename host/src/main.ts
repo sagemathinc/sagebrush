@@ -91,6 +91,7 @@ import { bridgeBoard, SIGNED, withSigned } from "./global/board.ts";
 import { registerGlobalVerbs } from "./verbs/global.ts";
 import { openPeers } from "./peers/peers.ts";
 import { isWord } from "./global/hostword.ts";
+import { openClock } from "./clock.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
@@ -206,6 +207,7 @@ export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
+  const clock = openClock(o.dir, { log });
   const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => { choices.stale(); transport?.notify("accounts.changed", {}); } });
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
@@ -278,7 +280,7 @@ export function startHost(o: HostOptions) {
   const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });
   const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], ever: () => transport?.sessions.signersEver() ?? [], known: knownSecrets, log });
   // (the person's other hosts that work with this one: dialed once the transport is up)
-  const peers = openPeers({ keys: globalKeys, relay: o.relay, global, signers: () => transport?.sessions.signers() ?? [], left: () => transport?.sessions.signersLeft() ?? [], ever: () => transport?.sessions.signersEver() ?? [], device: (key) => !!transport?.sessions.knows(key), changed: () => { if (!transport) return; transport.hostsChanged(); transport.notify("peer.changed", {}); messages?.hostsChanged(); }, letsChanged: () => transport?.notify("outside.changed", {}), connected: (id) => void messages?.met(id), times: o.peers, log });
+  const peers = openPeers({ steady: clock.steady, keys: globalKeys, relay: o.relay, global, signers: () => transport?.sessions.signers() ?? [], left: () => transport?.sessions.signersLeft() ?? [], ever: () => transport?.sessions.signersEver() ?? [], device: (key) => !!transport?.sessions.knows(key), changed: () => { if (!transport) return; transport.hostsChanged(); transport.notify("peer.changed", {}); messages?.hostsChanged(); }, letsChanged: () => transport?.notify("outside.changed", {}), connected: (id) => void messages?.met(id), times: o.peers, log });
   // (the person's projects, for their agents: by name in what they read, for the id that tags, notes and threads have)
   const naming = openNaming({ names: () => projectsOf(global.all()), tags: (chat) => messages?.tagsOf(chat) ?? [], said: (s) => scrubCredentials(s, knownSecrets()) });
   // (…and who coordinates each: told to its agents with their messages, and by list_agents)
@@ -363,7 +365,7 @@ export function startHost(o: HostOptions) {
       tellList();
     };
     chats = new Chats({
-      dir: chatsDir, folders,
+      clock, dir: chatsDir, folders,
       prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
       claude: {
         cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + notesFor(chat),
@@ -445,7 +447,7 @@ export function startHost(o: HostOptions) {
     const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, ...o.kernels }));
     registerKernelVerbs(verbs, ks);
     const conns = openOutsideConns({ peers, changed: () => transport?.notify("outside.changed", {}) });
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, outsiders: { list: peers.outside, instead: peers.instead, connected: conns.connected, tell: conns.tell, changed: () => transport?.notify("outside.changed", {}) }, log, known: knownSecrets, changed: () => { tellList(); conns.tellAll(); }, alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
+    messages = openMessages({ clock, dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, outsiders: { list: peers.outside, instead: peers.instead, connected: conns.connected, tell: conns.tell, changed: () => transport?.notify("outside.changed", {}) }, log, known: knownSecrets, changed: () => { tellList(); conns.tellAll(); }, alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages, named = inProjects(tools, naming);
     registerMemoryTools(named, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
@@ -482,7 +484,7 @@ export function startHost(o: HostOptions) {
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
     mkdirSync(wdir, { recursive: true, mode: 0o700 });
-    const budget = new WakeBudget({ file: join(wdir, "budget.json"),
+    const budget = new WakeBudget({ clock, file: join(wdir, "budget.json"),
       costs: (chat) => ch.openModelsOf(chat)?.some((id) => {
         const m = models.get(id);
         return m?.provider === "openrouter" && !isFree(m);
@@ -496,11 +498,11 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath });
-    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text) => ch.wakeInto(chat, { id, text }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) ? "turn" : null), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: sourcesChanged });
+    watches = openWatches({ clock, ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text) => ch.wakeInto(chat, { id, text }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) ? "turn" : null), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: sourcesChanged });
     registerWatchTools(tools, watches);
     // (what an agent starts that goes on after its turn: only where its agent runs commands without asking, in its folder)
     const js = (jobs = openJobs({
-      ...o.jobs, dir: join(o.dir, "jobs"), log, onProcess: running.onProcess, changed: () => transport?.notify("job.changed", {}),
+      clock, ...o.jobs, dir: join(o.dir, "jobs"), log, onProcess: running.onProcess, changed: () => transport?.notify("job.changed", {}),
       env: () => Object.fromEntries(Object.entries(agentEnv()).filter(([, v]) => typeof v === "string" && !secrets().some((x) => x.length >= 8 && v.includes(x)))),
       tell: (chat, line, key) => !ch.get(chat) || watches!.wakeSaved(chat, line, key, undefined, true),
       where: (chat) => {
@@ -515,7 +517,7 @@ export function startHost(o: HostOptions) {
     registerJobTools(tools, js);
     registerJobVerbs(verbs, js);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
-    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: sourcesChanged }));
+    const ss = (sensors = openSensors({ clock, dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: sourcesChanged }));
     sourcesChanged(); // also those kept over a restart
     registerSensorTools(tools, ss, heldBack, {
       run: (chat) => ch.freshRun(chat),
@@ -566,7 +568,7 @@ export function startHost(o: HostOptions) {
           transport.sessions.removeHere(it.key);
           return { ok: true };
         },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); stopClock(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
@@ -611,6 +613,8 @@ export function startHost(o: HostOptions) {
   // (which programs are here: asked now, so the first message needn't wait for it)
   for (const k of AGENT_KINDS) void programs.findAsync(k).catch(() => {});
   const garden = makeGardener({ mem: memory, checker, log });
+  const minute = setInterval(clock.checkpoint, 60_000); minute.unref();
+  function stopClock() { clearInterval(minute); clock.checkpoint(); }
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
@@ -618,7 +622,7 @@ export function startHost(o: HostOptions) {
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); global.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); global.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); stopClock(); endpoint.stop(); },
   };
 }
 

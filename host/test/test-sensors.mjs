@@ -5,6 +5,7 @@
 //   bun host/test/test-sensors.mjs
 // ci: checks.1 order=74 runner=bun
 import "../../web/own-home.mjs";
+import { openClock } from "../src/clock.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,8 +70,8 @@ if (!SYSTEM_NODE) console.log(`     (no node in ${SYSTEM_PATH}: the node scripts
 function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: () => null, inside: () => false });
-  const ws = openWatches({ dir: join(home, name, "w"), checker, hostPath: () => null, now, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 20, read: 0 }, deliver: (chat, id, text) => { delivered.push({ chat, id, text }); return true; } });
-  const ss = openSensors({ dir: join(home, name, "s"), watches: ws, cwd: work, now, tickMs: 3_600_000, ...extra });
+  const ws = openWatches({ dir: join(home, name, extra.clock ? "watches" : "w"), checker, hostPath: () => null, clock: extra.clock, now: extra.clock?.now ?? now, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 20, read: 0 }, deliver: (chat, id, text) => { delivered.push({ chat, id, text }); return true; } });
+  const ss = openSensors({ dir: join(home, name, extra.clock ? "sensors" : "s"), watches: ws, cwd: work, now: extra.clock?.now ?? now, tickMs: 3_600_000, ...extra });
   return { ws, ss, delivered, dir: join(home, name, "s") };
 }
 const settle = () => new Promise((r) => setTimeout(r, 60));
@@ -268,6 +269,71 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const killPid = (f) => { try { const pid = Number(readFileSync(f, "utf8").trim()); if (pid > 1) process.kill(pid, "SIGKILL"); } catch {} };
 const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.ok) throw new Error(p.why); const a = ss.approve(p.sensor.id, p.sensor.proposal.sha); if (!a.ok) throw new Error(a.why); return p.sensor; };
+{
+  const M = 60000, H = 60 * M;
+  let elapsed = 0, wall;
+  const clockFor = (name) => openClock(join(home, name), { wall: () => wall, steady: () => elapsed });
+  const open = (name) => harness(name, { clock: clockFor(name) });
+  const close = (a) => { a.ss.stop(); a.ws.stop(); };
+  const advance = (m) => { elapsed += m * M; wall += m * M; };
+  for (const kind of ["script", "prompt"]) {
+    wall = Date.parse("2026-12-21T09:59Z");
+    const name = "civil-" + kind;
+    let a = open(name);
+    const id = approved(a.ss, "c", { kind, title: "daily", ...(kind === "prompt" ? { prompt: "daily" } : { language: "sh", script: `echo '{"wake":true,"summary":"daily"}'` }), schedule: { kind: "daily", timezone: "UTC", times: ["10:00", "10:15", "10:30"] } }).id;
+    advance(1); await due(a.ss); advance(15); await due(a.ss);
+    wall -= 25 * M; await due(a.ss); a.ws.setPaused(true); close(a);
+    a = open(name); a.ws.setPaused(false);
+    for (const m of [10, 15]) { advance(m); await due(a.ss); }
+    const before = a.delivered.length; advance(15); await due(a.ss);
+    ok(a.ss.get(id).runs.length === 3 && !before && a.delivered.length === 1, kind + " only runs the remaining civil slot after rollback");
+    close(a);
+  }
+  wall = Date.parse("2026-12-21T10:37Z");
+  const grid = open("grid");
+  const id = approved(grid.ss, "c", { kind: "prompt", title: "hour", prompt: "hourly", schedule: { kind: "interval", minutes: 60 } }).id;
+  wall -= 2 * H; await due(grid.ss);
+  ok(grid.ws.overview().find((x) => x.id === id).next === wall + 23 * M, "the next interval displays the corrected wall time");
+  const counts = [];
+  for (const m of [23, 37, 23]) { advance(m); await due(grid.ss); counts.push(grid.ss.get(id).runs.length); }
+  ok(counts.join() === "1,1,2", "elapsed intervals keep their grid through a rollback"); close(grid);
+
+  const absolute = open("absolute");
+  absolute.ws.add("c", { kind: "time", at: new Date(wall + H).toISOString(), every_minutes: 15 });
+  wall += H; absolute.ws.tick(); await settle();
+  wall -= H; advance(15); absolute.ws.tick(); await settle();
+  ok(absolute.delivered.length === 2, "an absolute reminder follows the wall once and repeats by elapsed time"); close(absolute);
+
+  let a = open("expiry");
+  a.ws.add("c", { kind: "time", note: "hour only", every_minutes: 15, until_hours: 1 });
+  wall -= 2 * H; a.ws.tick(); a.ws.setPaused(true); close(a);
+  a = open("expiry"); a.ws.setPaused(false);
+  for (let i = 0; i < 6; i++) { advance(15); a.ws.tick(); await settle(); }
+  ok(a.delivered.filter((x) => x.text.includes("a reminder")).length === 3, "elapsed expiry survives a restart"); close(a);
+
+  const file = join(work, "clock.log"), clock = clockFor("lines"), delivered = [];
+  writeFileSync(file, "");
+  const ws = openWatches({ dir: join(home, "lines", "watches"), checker: new Checker({ resolvePath: () => null, inside: () => false }), hostPath: () => file, clock, now: clock.now, every: { batch: 5, tick: H, read: 0 }, deliver: (c, id, text) => { delivered.push(text); return true; } });
+  ws.add("f", { kind: "file", path: "clock.log" });
+  for (let i = 1; i <= 13; i++) {
+    if (i === 13) { wall -= 4 * H; ws.tick(); ws.flush(); advance(120); }
+    writeFileSync(file, readFileSync(file, "utf8") + i + "\n"); advance(1 / 12); ws.tick(); await settle();
+  }
+  ok(delivered.length === 13, "line cap ages even while the queue is empty"); ws.stop();
+
+  const fileName = join(home, "split/watches/watches.json"), disk = () => JSON.parse(readFileSync(fileName, "utf8")).data;
+  let armed = false;
+  const change = () => { if (armed && !disk().paused) { wall -= H; armed = false; } return wall; };
+  const split = harness("split", { clock: openClock(join(home, "split"), { wall: change, steady: () => elapsed }) });
+  const w = split.ws.add("r", { kind: "time", in_minutes: 1 }).watch;
+  split.ws.setPaused(true); armed = true; split.ws.setPaused(false); change();
+  cpSync(join(home, "split"), join(home, "crash"), { recursive: true });
+  const same = disk().watches[0].seen.next === split.ws.get(w.id).seen.next, back = open("crash");
+  advance(1); split.ws.tick(); back.ws.tick(); await settle();
+  ok(same && split.delivered.length === 1 && back.delivered.length === 1, "rollback just after a save leaves disk and live deadlines alike");
+  close(split); close(back);
+}
+
 {
   // (a process the script starts in a session of its own, holding its output: the run still ends as the script does)
   const { ws, ss } = harness("setsid");

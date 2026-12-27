@@ -47,6 +47,7 @@ export const idHere = (from: string, id: string) => `${AWAY_ID}${createHash("sha
 export const PAGE = 200;
 const ASKED_MS = 10_000, LIST_MS = 10_000, CALL_MS = 60_000, ASK_MAX = 100, SAME_MS = 20_000, SOON_MS = 2000, HOUR = 3_600_000, DAY = 24 * HOUR;
 
+export const expired = (m: Held) => ({ no: m.unknown ? "the clock changed while this host was down and the age of the timed message is unknown." : "its deadline passed." });
 export function openAway(c: Core, others: Others | undefined) {
   const { log, now, chats } = c, list = () => others?.list() ?? [];
   const isOther = (id: string) => list().some((h) => h.id === id), connected = (id: string) => list().some((h) => h.id === id && h.connected);
@@ -178,7 +179,7 @@ export function openAway(c: Core, others: Others | undefined) {
     }
     return true;
   }
-  const late = (m: Held) => !!m.expires && m.expires < now();
+  const late = (m: Held) => m.unknown || !!m.expires && m.expires < now();
   /** Give one to its host. again: that said it has no such agent for the tags it was told of. */
   async function give(id: string, m0: Held, again = false): Promise<End> {
     const place = placeNow(id) ?? m0.place ?? "it", tags = () => c.entry(m0.fromConversation)?.tags ?? [], away = { later: `${place} isn't connected now`, all: true as const };
@@ -188,7 +189,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (!m || cut.has(m.id)) return { no: "it isn't held any more." };
     if (c.state().paused) return { later: "the person paused messages between agents on this host", all: true };
     const end = (r: { no: string }) => (over(m!, r) ? r : { later: "what became of it can't be written on this host now" });
-    if (late(m)) return end({ no: "its deadline passed." });
+    if (late(m)) return end(expired(m));
     if (!c.entry(m.fromConversation)?.handle) return end({ no: "its sender has no name for agents any more." });
     const both = shared(id, m.to, tags());
     if (!both.length) return end({ no: `no agent @${m.to} there shares a tag with @${m.from} any more.` });
@@ -210,7 +211,7 @@ export function openAway(c: Core, others: Others | undefined) {
     }
     if (typeof x?.no === "string") { back.add(m.id); return end({ no: `${place} didn't take it: ${oneOf(NO, x.no) ?? "it gave no reason"}.` }); }
     if (typeof x?.later === "string") { back.add(m.id); return { later: `on ${place}, ${oneOf(LATER, x.later) ?? "it can't be taken now"}`, ...(x.later === "paused" || x.later === "many" ? { all: true as const } : {}), ...(x.later === "order" ? { order: true } : {}) }; }
-    if (r.error?.code === ERR.LATE) { back.add(m.id); if (late(m)) return end({ no: "its deadline passed." }); }
+    if (r.error?.code === ERR.LATE) { back.add(m.id); if (late(m)) return end(expired(m)); }
     return r.closed || !connected(id) ? away : { later: `${place} couldn't take it now` };
   }
   /** One go through what waits for a host. first: ask what became of those in a queue there too. */
@@ -219,7 +220,7 @@ export function openAway(c: Core, others: Others | undefined) {
     let all = c.state().paused ? "the person paused messages between agents on this host" : "";
     const known = !connected(id) ? false : await ask(id, held(id).filter((m) => maybe(m) || (first && m.there)));
     if (!known) all ||= connected(id) ? `${place} can't say now what became of those before it` : `${place} isn't connected now`;
-    for (const m of held(id)) if (!m.there && !maybe(m) && late(m)) over(m, { no: "its deadline passed." });
+    for (const m of held(id)) if (!m.there && !maybe(m) && late(m)) over(m, expired(m));
     for (const again = new Set<string>(); !all; ) {
       const m = held(id).find((x) => !x.there && !off.has(pairOf(x)));
       if (!m) break;
@@ -279,7 +280,7 @@ export function openAway(c: Core, others: Others | undefined) {
       const was = find();
       if (was && (was.there || maybe(was)) && connected(id)) await ask(id, [was]);
       let same = find();
-      if (same && !same.there && !maybe(same) && late(same)) { over(same, { no: "its deadline passed." }); same = find(); }
+      if (same && !same.there && !maybe(same) && late(same)) { over(same, expired(same)); same = find(); }
       if (same) return same.there ? `This same message to ${to} already waits in its queue; it goes once.` : `This same message to ${to} is already held; it goes once.`;
       c.settleSends(now());
       const prev = c.sends.get(key);
@@ -289,7 +290,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if ("no" in g) return `Not sent: ${g.no}`;
       const st = c.state();
       if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
-      const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
+      const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, wall: c.date(at), fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
       back.add(m.id);
       end = new Promise<End>((done) => {
@@ -308,7 +309,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if ("ok" in r) return `Delivered to ${to}.${told}`;
     if ("there" in r && !r.queued) return `Delivered to ${to}.${told}`;
     if ("there" in r) return `Delivered to ${to}: it waits there till that agent is done with what it's doing.${told}`;
-    return `Held: ${r.later}. It goes as soon as it can.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
+    return `Held: ${r.later}. It goes as soon as it can.${m.expires ? ` If that isn't by ${new Date(c.date(m.expires)).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
   }
 
   // ---- another host asks. Everything it says is its word; which host it is (its id) is sure, by its key

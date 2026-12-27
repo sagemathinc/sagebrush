@@ -39,13 +39,13 @@ export const BUDGET_STATE: StateFormat<State> = {
   },
 };
 
-export type BudgetOptions = { file: string; now?: () => number; active: () => string[]; costs?: (chat: string) => boolean; notice?: (chat: string, text: string) => void; log?: (s: string) => void };
+export type BudgetOptions = { file: string; clock?: import("../clock.ts").Clock; now?: () => number; active: () => string[]; costs?: (chat: string) => boolean; notice?: (chat: string, text: string) => void; log?: (s: string) => void };
 
 export class WakeBudget {
   private st: State;
   readonly now: () => number;
   constructor(private o: BudgetOptions) {
-    this.now = o.now ?? Date.now;
+    this.now = o.clock?.now ?? o.now ?? Date.now;
     this.st = readState(o.file, BUDGET_STATE);
   }
   private pruned(s: State): State {
@@ -53,7 +53,7 @@ export class WakeBudget {
     return { ...s, raises: s.raises.filter((r) => t - r.at < DAY), wakes: s.wakes.filter((w) => t - w.at < DAY) };
   }
   // (on disk first; memory follows only what was written)
-  private commit(next: State) { writeState(this.o.file, BUDGET_STATE, next); this.st = next; }
+  private commit(next: State) { writeState(this.o.file, BUDGET_STATE, next, this.o.clock); this.st = next; }
 
   /** The host's budget now: the person's number or the formula, plus the raises of the last 24 hours. */
   limit(): number {

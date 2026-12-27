@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 
-export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
+export type LogEvent = { clock?: import("../clock.ts").Stamp; seq: number; t: number; method: string; params: Record<string, unknown> };
 export type ChatMeta = {
   id: string; title: string; agent: ChatAgent; created: number; updated: number;
   /** the line format of live.jsonl and chunks/ */
@@ -132,7 +132,7 @@ export class ConversationLog {
   onCloseError: ((e: Error) => void) | null = null;
 
   /** Open a conversation's log; with `meta`, make a new one. */
-  constructor(dir: string, meta?: ChatMeta) {
+  constructor(dir: string, meta?: ChatMeta, private clock?: import("../clock.ts").Clock) {
     this.dir = dir;
     mkdirSync(join(dir, "chunks"), { recursive: true, mode: 0o700 });
     if (meta) { this.meta = meta; this.saveMeta(); }
@@ -198,7 +198,8 @@ export class ConversationLog {
   /** A new event: numbered, and on disk before anyone hears of it; with `sync` (messages and receipts, what a restart
    *  recovers from), synced to the disk too before this returns. */
   append(method: string, params: Record<string, unknown>, sync = false): LogEvent {
-    const e: LogEvent = { seq: this.last + 1, t: Date.now(), method, params: { ...params, conversation: this.meta.id } };
+    const clock = this.clock?.sample();
+    const e: LogEvent = { seq: this.last + 1, t: clock?.w ?? Date.now(), ...(clock ? { clock } : {}), method, params: { ...params, conversation: this.meta.id } };
     const lf = join(this.dir, "live.jsonl");
     let size = 0, isNew = false;
     try { size = statSync(lf).size; } catch { isNew = true; }

@@ -78,8 +78,8 @@ export function readState<T>(path: string, f: StateFormat<T>): T {
 }
 
 /** Write a state file at the format's current version, atomically (see the top of this file). */
-export function writeState<T>(path: string, f: StateFormat<T>, data: T): void {
-  writeFileAtomic(path, JSON.stringify({ v: f.version, data }));
+export function writeState<T>(path: string, f: StateFormat<T>, data: T, clock?: import("./clock.ts").Clock): void {
+  writeFileAtomic(path, JSON.stringify({ v: f.version, data: clock ? { ...data, clock: clock.sample() } : data }));
 }
 
 /** Write a text file atomically, as a state file is written (mode 0600, every byte, flushed, renamed in, the folder

@@ -7,6 +7,8 @@
 import "../../web/own-home.mjs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { openClock } from "../src/clock.ts";
+import { WakeBudget } from "../src/watches/budget.ts";
 import { openJobs } from "../src/jobs/jobs.ts";
 import { startHost } from "../src/main.ts";
 import { ownEntries } from "../src/release/own.ts";
@@ -24,6 +26,30 @@ function harness(name, extra = {}) {
   const told = [], dir = join(home, name);
   const js = openJobs({ dir, where: () => ({ cwd: work }), env: () => ({ PATH: process.env.PATH, HOME: home }), tell: (chat, line, key) => { if (!told.some((x) => x.key === key)) told.push({ chat, line, key }); return true; }, ...extra });
   return { js, told, dir };
+}
+
+// A correction after the last periodic checkpoint. The budget write is the newest one.
+{
+  const root = join(home, "clock"), base = 1_900_000_000_000, hour = 3600000, lines = [];
+  for (const d of ["jobs", "watches", "state"]) mkdirSync(join(root, d), { recursive: true });
+  let t = 0, shift = 0;
+  const start = () => openClock(root, { steady: () => t, wall: () => base + t + shift, log: (s) => lines.push(s) });
+  const clock = start(), file = join(root, "watches/budget.json");
+  const budget = new WakeBudget({ file, clock, now: clock.now, active: () => ["c"] });
+  shift = hour; t = 1000;
+  const anchored = clock.now() === base + t;
+  clock.checkpoint();
+  t += 5000; shift = -hour; budget.record("c", "one");
+  const job = { id: "j00000000", chat: "c", command: "true", title: "test", started: base, state: "running" };
+  writeFileSync(join(root, "jobs/jobs.json"), JSON.stringify({ v: 1, data: { jobs: [job] } }));
+  t += 10000;
+  const restart = start(), { js } = harness("clock/jobs", { clock: restart, now: restart.now });
+  ok(anchored && lines.length >= 2 && js.get(job.id).ended === base + t, "startup repairs use the latest time pair, including elapsed downtime");
+  js.stop();
+  const b = new WakeBudget({ file, clock: restart, now: restart.now, active: () => ["c"] });
+  shift += 48 * hour;
+  const before = b.used(); t += 24 * hour; shift -= 72 * hour;
+  ok(before === 1 && b.used() === 0 && restart.now() === base + t, "the 24 hours of the wake budget survive corrections and restart");
 }
 
 await part("a job's life", async () => {

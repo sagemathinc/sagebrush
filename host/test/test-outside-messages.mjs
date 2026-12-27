@@ -3,6 +3,7 @@
 //   bun host/test/test-outside-messages.mjs
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
+import { openClock } from "../src/clock.ts";
 import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openMessages, PER_MINUTE } from "../src/messages/messages.ts";
@@ -15,15 +16,37 @@ let n = 0;
 
 /** A host with its agents, and those outside it lets in (W.lets). tell: how often each was told that there's something. */
 function world(o = {}) {
-  const W = { t: 1_900_000_000_000, lets: [{ key: "k", id: ID, name: "sagebrush", called: "sagebrush", computer: "work laptop", on: true, projects: [P] }], on: new Set([ID]), told: [], placed: {}, lines: [], dir: join(home, `w${++n}`) }, now = () => W.t;
+  const W = { t: 1_900_000_000_000, lets: [{ key: "k", id: ID, name: "sagebrush", called: "sagebrush", computer: "work laptop", on: true, projects: [P] }], on: new Set([ID]), told: [], placed: {}, lines: [], dir: join(home, `w${++n}`, "messages") }, now = () => W.t;
   mkdirSync(W.dir, { recursive: true });
   W.chats = mkChats(now, o.lazy);
-  W.open = () => { W.M?.stop(); W.M = openMessages({ dir: W.dir, chats: W.chats, now, log: (l) => W.lines.push(l), retryMs: 3_600_000, listMs: 40, alert: (c, text, about, again) => W.chats.notice(c, text, about, again), outsiders: { list: () => W.lets.map((x) => (x.until && x.until <= W.t ? { ...x, ended: true } : x)), instead: (id) => W.lets.find((x) => x.id === W.placed[id]), connected: (id) => W.on.has(id), tell: (id) => { W.told.push(id); W.auto?.(id); } } }); W.D = W.M.outside; };
+  W.open = () => { W.M?.stop(); const clock = openClock(join(W.dir, ".."), { steady: now, wall: () => W.t + (W.skew ?? 0) });
+    W.M = openMessages({ dir: W.dir, chats: W.chats, clock, log: (l) => W.lines.push(l), retryMs: 3_600_000, listMs: 40, alert: (c, text, about, again) => W.chats.notice(c, text, about, again), outsiders: { list: () => W.lets.map((x) => (x.until && x.until <= W.t ? { ...x, ended: true } : x)), instead: (id) => W.lets.find((x) => x.id === W.placed[id]), connected: (id) => W.on.has(id), tell: (id) => { W.told.push(id); W.auto?.(id); } } }); W.D = W.M.outside; };
   W.open();
   W.agent = (name, tags = [P], busy = false) => { const c = `${"abcdefgh"[W.chats.all.size]}`.repeat(16); W.chats.add(c, busy); const r = W.M.setAgent(c, { handle: name, tags }); if (!r.ok) throw new Error(r.why); return c; };
   W.send = (c, text, to = "sagebrush@outside", mins) => Promise.resolve(W.M.send(c, to, text, mins));
   W.held = () => JSON.parse(readFileSync(join(W.dir, "agents.json"), "utf8")).data.heldAway?.length ?? 0;
   return W;
+}
+
+for (const [age, shift] of [[120, -3600], [5, 3600], [5, null]]) {
+  const W = world(), a = W.agent("tests"); W.on.clear();
+  await W.send(a, "one minute only", "sagebrush@outside", 1);
+  W.t += age * 1000; W.skew = (shift ?? -3600) * 1000;
+  if (shift === null) W.open();
+  W.on.add(ID);
+  ok(W.D.take(ID).messages.length === Number(shift > 0) && (shift !== null || W.chats.notices(a).length), `outside expiry at +${age}s, wall shift ${shift ?? "while down"}`);
+  W.M.stop();
+}
+
+{
+  const W = world(), a = W.agent("tests"); W.on.clear();
+  for (const text of ["received", "missing"]) await W.send(a, text, "sagebrush@outside", 1);
+  W.on.add(ID); const first = W.D.take(ID).messages;
+  W.skew = -3600000; W.open();
+  const waiting = W.D.take(ID).messages.length === 0 && W.held() === 2;
+  W.D.hello(ID, undefined, [first[0].id]);
+  ok(waiting && !W.D.take(ID).messages.length && !W.held() && W.chats.notices(a).length === 1 && /missing/.test(W.chats.notices(a)[0]), "unknown ages wait for the outside receipt and only the missing id is declined");
+  W.M.stop();
 }
 
 // ================= from an agent here
@@ -37,7 +60,7 @@ function world(o = {}) {
   ok(!W.D.reachable(a)[0].unread, "…until it says so");
   W.t += 5000; const again = await W.send(a, "Did #53 land?"); W.t += 20_000; const later = await W.send(a, "Did #53 land?");
   ok(/5 s ago already/.test(again) && /^Delivered/.test(later) && inbox.length === 2, "the same text 5 s later is that one, 25 s later a new one", [again, later]);
-  await W.send(a, "ready?"); W.t += 30_000 - 3_600_000; const back = await W.send(a, "ready?");
+  await W.send(a, "ready?"); W.t += 30_000; W.skew = -3_600_000; const back = await W.send(a, "ready?");
   ok(back === "Delivered to @sagebrush@outside: it's on its computer." && inbox.length === 4, "…and also where this host's clock was put back an hour since: it goes, and isn't called delivered", [back, inbox.length]);
   W.M.stop();
 }

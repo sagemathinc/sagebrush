@@ -65,7 +65,7 @@ export type JobsOptions = {
   /** something changed that the person's lists show */
   changed?: () => void;
   log?: (s: string) => void;
-  now?: () => number;
+  clock?: import("../clock.ts").Clock; now?: () => number;
   limits?: Partial<typeof LIMITS>;
 };
 /** What the person's lists show of one. */
@@ -83,7 +83,7 @@ const lasted = (ms: number) => { const m = Math.round(ms / MIN); return ms < 2 *
 const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 
 export function openJobs(o: JobsOptions) {
-  const L = { ...LIMITS, ...o.limits }, now = o.now ?? Date.now, log = o.log ?? (() => {});
+  const L = { ...LIMITS, ...o.limits }, now = o.clock?.now ?? o.now ?? Date.now, log = o.log ?? (() => {});
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   const file = join(o.dir, "jobs.json"), out = (id: string) => join(o.dir, `${id}.log`);
   let st = readState(file, JOBS_STATE), stopped = false;
@@ -94,7 +94,7 @@ export function openJobs(o: JobsOptions) {
   const commit = (jobs: Job[]) => {
     const ended = jobs.filter((j) => j.state === "ended"), gone = new Set(ended.filter((j) => j.told && (now() - (j.ended ?? 0) >= KEEP_MS || ended.filter((x) => x.chat === j.chat && (x.ended ?? 0) > (j.ended ?? 0)).length >= KEEP_ENDED)).map((j) => j.id));
     const next = { jobs: jobs.filter((j) => !gone.has(j.id)) };
-    writeState(file, JOBS_STATE, next);
+    writeState(file, JOBS_STATE, next, o.clock);
     st = next;
     for (const id of gone) rmSync(out(id), { force: true });
   };
@@ -203,7 +203,7 @@ export function openJobs(o: JobsOptions) {
         if (x.over) return;
         try { write(x, b); } catch (e) { if (!(x as any).said) log(`[jobs] ${j.id}: what it prints can't be kept: ${(e as Error).message}`); (x as any).said = true; }
         // (one that prints without end is read a part at a time, so this host goes on)
-        const sec = Math.floor(performance.now() / 1000);
+        const sec = Math.floor(now() / 1000);
         if (sec !== x.second) { x.second = sec; x.read = 0; }
         if ((x.read += b.length) > L.perSecond) { s.pause(); setTimeout(() => { if (!x.over) s.resume(); }, 1000); }
       });
@@ -246,7 +246,7 @@ export function openJobs(o: JobsOptions) {
     output: (id: string, lines: number) => ({ file: out(id), text: tailOf(id).split("\n").slice(-Math.max(1, lines) - 1).join("\n") }),
     /** What runs now, for the person's lists (of one conversation, or all). */
     running(chat?: string): JobView[] {
-      return st.jobs.filter((j) => live.has(j.id) && (chat === undefined || j.chat === chat)).map((j) => { const x = live.get(j.id)!; return { id: j.id, conversation: j.chat, title: j.title, command: j.command, started: j.started, last: lastOf(j), heard: x.heard, quiet: now() - x.heard >= L.quietMs }; });
+      return st.jobs.filter((j) => live.has(j.id) && (chat === undefined || j.chat === chat)).map((j) => { const x = live.get(j.id)!; return { id: j.id, conversation: j.chat, title: j.title, command: j.command, started: o.clock?.date(j.started) ?? j.started, last: lastOf(j), heard: o.clock?.date(x.heard) ?? x.heard, quiet: now() - x.heard >= L.quietMs }; });
     },
     /** A conversation was removed: its jobs end, and nothing of them is kept. */
     forget(chat: string) {

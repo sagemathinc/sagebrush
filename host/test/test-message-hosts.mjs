@@ -5,6 +5,7 @@
 //   bun host/test/test-message-hosts.mjs            SEED=7 STEPS=20000: another random run
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
+import { openClock } from "../src/clock.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -39,8 +40,10 @@ function world(names, o = {}) {
     if (gone) { W.off(a.i, b.i); setTimeout(() => W.on(a.i, b.i), 0); }
     return gone || !up(a, b) || b.run !== its || a.run !== run ? closed : { result: JSON.parse(JSON.stringify(r)) };
   };
-  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
-  names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
+  const open = (h) => { h.run = {};
+    const clock = openClock(join(dir, String(h.i)), { steady: now, wall: () => W.t + (h.skew ?? 0) });
+    h.M = openMessages({ dir: h.dir, chats: h.chats, clock, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
+  names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i), "messages"), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
   for (const h of W.hosts) open(h);
   const both = (i, j, f) => { const [a, b] = [W.hosts[i], W.hosts[j]]; return Promise.all([f(a, b), f(b, a)]); };
   Object.assign(W, {
@@ -63,6 +66,45 @@ const B0 = (W) => W.messages(0).length;
 const held = (h) => JSON.parse(readFileSync(join(h.dir, "agents.json"), "utf8")).data.heldAway?.length ?? 0;
 const two = async (names = ["Studio", "Big server"], o) => { const W = world(names, o); await W.on(0, 1); return W; };
 
+// Only the sender's wall changes. Crash after a pause write, before the first minute checkpoint.
+for (const [shift, age] of [[-30, 70], [3600, 10]]) for (const restart of [false, true]) {
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, start = W.t;
+  await A.M.reachableAway(a); W.off(0, 1);
+  await W.send(0, a, "a-1-0@big-server", "one minute only", 1);
+  W.t += shift < 0 ? 50000 : 5000; A.skew = shift * 1000; A.M.setPaused(true);
+  if (restart) { W.halt(0); await W.start(0); }
+  W.t = start + age * 1000; A.M.setPaused(false); await W.on(0, 1);
+  ok(B.chats.texts(b).length === Number(age < 60) && (age < 60 || A.chats.notices(a).length), `peer expiry at +${age}s, wall shift ${shift}s, restart ${restart}`);
+  W.end();
+}
+for (const [age, shift] of [[5, -10], [5, 60], [30, -15]]) {
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts;
+  await W.send(0, a, "a-1-0@big-server", "ready?"); B.chats.finish(b);
+  W.t += age * 1000; A.skew = shift * 1000;
+  await W.send(0, a, "a-1-0@big-server", "ready?");
+  ok(B.chats.texts(b).length === (age < 20 ? 1 : 2), `retry at +${age}s, wall shift ${shift}s`);
+  W.end();
+}
+for (const [age, shift] of [[120, -3600], [5, 3600], [5, null]]) {
+  const W = await two(), a = W.agent(0, 0), b = W.agent(0, 1), [A] = W.hosts;
+  A.M.setPaused(true); await W.send(0, a, "a-0-1", "one minute only", 1);
+  W.t += age * 1000; A.skew = (shift ?? -3600) * 1000;
+  if (shift === null) { W.halt(0); await W.start(0); }
+  A.M.setPaused(false);
+  ok(A.chats.texts(b).length === Number(shift > 0) && (shift !== null || A.chats.notices(a).length), `local expiry at +${age}s, wall shift ${shift ?? "while down"}`);
+  W.end();
+}
+
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts;
+  await A.M.reachableAway(a); W.off(0, 1);
+  await W.send(0, a, "a-1-0@big-server", "within a minute", 1);
+  await W.send(0, a, "a-1-0@big-server", "no deadline");
+  W.halt(0); A.skew = -3600000; await W.start(0); await W.on(0, 1);
+  ok(B.chats.texts(b).join() === "no deadline" && A.chats.notices(a).some((s) => /unknown/.test(s)), "a rollback while down refuses only the undatable peer send, with notice");
+  W.end();
+}
+
 // ================= the same text again
 {
   const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts, to = "a-1-0@big-server";
@@ -75,7 +117,7 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   ok(A.chats.notices(a).length === 1 && /The message from @a-0-0 to @a-1-0@big-server wasn't delivered: the person stopped @a-1-0 before it got to it\. It began: "build it"/.test(A.chats.notices(a)[0]), "…and that the first never got to it is said, once", A.chats.notices(a));
   W.t += 5000; const s4 = await W.send(0, a, to, "build it"); W.t += 20_000; await W.send(0, a, to, "and test it"); const s5 = await W.send(0, a, to, "build it");
   ok(/5 s ago already/.test(s4) && /^Delivered to .*waits there/.test(s5), "within 20 s of its turn it's a retry, after that a new one", [s4, s5]);
-  const c = W.agent(1, 1); W.t += 11_000; await W.send(0, a, "a-1-1@big-server", "ready?"); B.chats.finish(c); W.t += 30_000 - 3_600_000; const s6 = await W.send(0, a, "a-1-1@big-server", "ready?");
+  const c = W.agent(1, 1); W.t += 11_000; await W.send(0, a, "a-1-1@big-server", "ready?"); B.chats.finish(c); W.t += 30_000; A.skew = -3_600_000; const s6 = await W.send(0, a, "a-1-1@big-server", "ready?");
   ok(s6 === "Delivered to @a-1-1@big-server." && B.chats.texts(c).join() === "ready?,ready?", "the clock was put back an hour since: a new one too", s6);
   W.end();
 }

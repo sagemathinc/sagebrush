@@ -19,6 +19,7 @@ import { theirLine } from "../memory/read.ts";
 import { b64u, unb64u } from "../relay/wire.ts";
 
 export type PeersOptions = {
+  steady?: () => number;
   keys: HostKeys;
   relay?: { url: string; token?: string };
   global: Global;
@@ -42,6 +43,7 @@ type Other = { key: string; host: HostData; call?: HostCall; budget: Budget; bus
 export type Agent = Outside & { called: string };
 
 export function openPeers(o: PeersOptions) {
+  const steady = o.steady ?? (() => performance.now());
   const { global } = o, me = b64u(o.keys.noise.raw), T = { pingMs: DEFAULTS.hostPingMs, awayMs: DEFAULTS.hostAwayMs, retryMs: DEFAULTS.hostRetryMs, ...o.times };
   const outs = new Map<string, Other>();
   // (it takes only: what it has, the others take)
@@ -90,10 +92,11 @@ export function openPeers(o: PeersOptions) {
   }
   /** A call to a host, no more of them than it takes (transport.ts): with none left it waits its turn. */
   async function ask(x: Other, method: string, params: unknown, within?: number): Promise<Reply> {
-    const wait = x.budget.spend(performance.now());
+    const start = steady(), wait = x.budget.spend(start);
     if (wait) await new Promise<void>((r) => { setTimeout(r, wait).unref?.(); });
-    if (within !== undefined && within <= wait) return { closed: { code: 4408, reason: "too late" } };
-    return x.call?.call(method, params, within && within - wait) ?? { closed: { code: 4404, reason: "not connected" } };
+    const spent = steady() - start;
+    if (within !== undefined && within <= spent) return { closed: { code: 4408, reason: "too late" } };
+    return x.call?.call(method, params, within && within - spent) ?? { closed: { code: 4404, reason: "not connected" } };
   }
   function soon(x: Other, ms: number) {
     clearTimeout(x.timer);
@@ -102,11 +105,11 @@ export function openPeers(o: PeersOptions) {
   async function dial(x: Other) {
     if (x.busy || x.call) return;
     if (o.device(x.key)) { o.log(`[hosts] the key of ${x.host.name} is one of this host's browsers' too: not connected`); soon(x, T.awayMs); return; }
-    x.busy = true; x.again = false; x.last = performance.now();
+    x.busy = true; x.again = false; x.last = steady();
     // (told more than a host has to say: let go of, as a caller is (transport.ts))
-    let told = 0, since = performance.now();
+    let told = 0, since = steady();
     const onNote = (method: string, params: any) => {
-      if (performance.now() - since > 60_000) { told = 0; since = performance.now(); }
+      if (steady() - since > 60_000) { told = 0; since = steady(); }
       if (++told > DEFAULTS.hostNotesPerMinute) { x.call?.close(4430, "too much at once"); return; }
       if (method === "global.new" && x.call) carry.news(x.host.id, params?.ids);
     };
@@ -121,7 +124,7 @@ export function openPeers(o: PeersOptions) {
     }
     x.call = r;
     o.log(`[hosts] connected to ${x.host.name}`);
-    const from = performance.now();
+    const from = steady();
     x.ping = setInterval(() => void ask(x, "ping", {}), T.pingMs);
     void r.closed.then((c) => {
       clearInterval(x.ping);
@@ -129,7 +132,7 @@ export function openPeers(o: PeersOptions) {
       if (outs.get(x.key) !== x) return;
       o.log(`[hosts] the connection to ${x.host.name} closed (${c.code}${c.reason ? ` ${theirLine(c.reason)}` : ""})`);
       carry.left(x.host.id);
-      if (performance.now() - from > 60_000) x.tries = 0;
+      if (steady() - from > 60_000) x.tries = 0;
       if (c.code === 4430) x.budget.empty();
       soon(x, c.code === 4403 ? T.awayMs : retry());
       o.changed();
@@ -166,7 +169,7 @@ export function openPeers(o: PeersOptions) {
     /** A call to one of them, by its id; closed: it isn't connected. */
     call: async (id: string, method: string, params: unknown, within?: number): Promise<Reply> => { const x = [...outs.values()].find((y) => y.host.id === id && y.call); return x ? ask(x, method, params, within) : { closed: { code: 4404, reason: "not connected" } }; },
     /** One of them connected to this one: it's there, so it's dialed too. */
-    came(key: string) { const x = outs.get(key); if (!x || x.call) return; if (x.busy) x.again = true; else soon(x, Math.max(0, x.last + 1000 - performance.now())); },
+    came(key: string) { const x = outs.get(key); if (!x || x.call) return; if (x.busy) x.again = true; else soon(x, Math.max(0, x.last + 1000 - steady())); },
     /** This host is connected to the relay (again). */
     up() { for (const x of outs.values()) if (!x.call && !x.busy) { x.tries = 0; soon(x, Math.random() * 500); } },
     /** For the person: whether this host works with their others, and which are connected. */
