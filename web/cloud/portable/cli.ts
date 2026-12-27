@@ -851,7 +851,7 @@ function setUp(dir: string, email?: string): boolean {
     return email === undefined || byEmail(db, email)?.role === "admin";
   } catch (e) {
     // (init killed in the database's first write, before anything was in it)
-    if (halfMade(e)) return false;
+    if (halfMade(f, e)) return false;
     throw e;
   } finally {
     db.close();

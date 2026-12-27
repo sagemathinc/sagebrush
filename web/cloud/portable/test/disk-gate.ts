@@ -10,7 +10,7 @@
 // gate's test seam where a statement or a bucket write would raise them.
 import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
 import { compareSince, compareWithDisk as compareAsHere, type Compared, filesToCompare, type ToCompare, tryRoots, type CompareSeams } from "../disk-compare";
@@ -596,28 +596,44 @@ async function killWhileArmed(root: string) {
     const r2 = recovery(s2, [join(d2, "data"), s2], [], () => integrityCheck([join(d2, "data"), s2], []));
     ok(!r2.ok && /x\.sqlite/.test(r2.message) && readRecord(s2)?.state === "poisoned", "after a reboot a damaged database is named, and the site stays refused");
   }
-  // (a database killed while it was made: taken back to before its first write, and the site is served.  One that is
-  // damaged besides is still named)
-  for (const damaged of [false, true]) {
-    const d3 = join(root, `half-made${damaged ? "-damaged" : ""}`), s3 = join(d3, "state"), f = join(d3, "data", "new.sqlite");
-    mkdirSync(join(d3, "data"), { recursive: true });
-    if (damaged) {
-      const db = new Database(f, { create: true });
-      db.run("CREATE TABLE o (x)");
-      for (let i = 0; i < 300; i++) db.run("INSERT INTO o VALUES (randomblob(500))");
-      db.close();
-      const bytes = readFileSync(f);
-      bytes.fill(0x5a, 4096 * 2, 4096 * 2 + 3000);
-      writeFileSync(f, bytes);
+  // (a database killed in its first write, PRAGMA journal_mode=WAL: its page written, the undo journal not yet removed. It
+  // is taken back to before that, and the site is served.  The journal is one of another first write, all alike.  Beside
+  // any other database SQLite would play it back too, and empty it: that one is named, and nothing of it is touched)
+  {
+    const made = join(root, "first-write"), old = join(made, "data", "new.sqlite-journal");
+    mkdirSync(join(made, "data"), { recursive: true });
+    const k = await runChild("half-made", made);
+    const table = (d: Database) => { d.run("CREATE TABLE o (x)"); for (let i = 0; i < 500; i++) d.run("INSERT INTO o VALUES (?)", [i]); };
+    const cases: [string, boolean, (d: Database) => void, "log"?, number?][] = [
+      ["killed in its first write", true, () => {}],
+      ["with 500 rows", false, table],
+      ["with 500 rows in its log", false, table, "log"],
+      ["of one page, with a view", false, (d) => d.run("CREATE VIEW v AS SELECT 1")],
+      ["of one page, all else in its log", false, (d) => { d.run("PRAGMA wal_checkpoint(TRUNCATE)"); table(d); }, "log"],
+      ["of one page, with the journal of a later write", false, () => {}, undefined, 1],
+    ];
+    for (const [n, [what, good, fill, log, before = 0]] of cases.entries()) {
+      const d3 = join(root, `half-made-${n}`), s3 = join(d3, "state"), f = join(d3, "data", "new.sqlite"), from = join(d3, "from.sqlite");
+      mkdirSync(join(d3, "data"), { recursive: true });
+      const db = new Database(from, { create: true });
+      db.run("PRAGMA journal_mode=WAL");
+      fill(db);
+      // (its files as they are now, or once its log is written back and gone)
+      if (!log) db.close();
+      for (const x of log ? ["", "-wal"] : [""]) copyFileSync(from + x, f + x);
+      if (log) db.close();
+      const journal = readFileSync(old);
+      journal.writeUInt32BE(before, 16);
+      writeFileSync(f + "-journal", journal);
+      const files = () => ["", "-wal", "-journal"].map((x) => (existsSync(f + x) ? readFileSync(f + x).toString("base64") : "none")).join(" "), as = files();
+      let refused = "";
+      try { rows(f, "SELECT * FROM sqlite_master"); } catch (e) { refused = String((e as { code?: string }).code); }
+      mkdirSync(s3, { recursive: true });
+      writeFileSync(join(s3, "disk-state.json"), JSON.stringify({ state: "armed", boot_id: "an-earlier-boot", at: "earlier" }));
+      const r3 = recovery(s3, [join(d3, "data"), s3], [], () => integrityCheck([join(d3, "data"), s3], []));
+      const right = good ? r3.ok && !existsSync(f + "-journal") && !rows(f, "SELECT name FROM sqlite_master").length : !r3.ok && /new\.sqlite/.test(r3.message) && files() === as;
+      ok(k.signal === "SIGKILL" && refused === "SQLITE_READONLY_ROLLBACK" && right, `an undo journal beside a database ${what}: ${good ? "taken back to before that, and the site is served" : "named, the site stays refused, and its files are as they were"} (${refused}; ${r3.ok ? r3.note : r3.message.slice(0, 200)})`);
     }
-    const k = await runChild("half-made", d3), left = existsSync(f + "-journal") && statSync(f + "-journal").size > 0;
-    let refused = "";
-    try { rows(f, "SELECT * FROM sqlite_master"); } catch (e) { refused = String((e as { code?: string }).code); }
-    mkdirSync(s3, { recursive: true });
-    writeFileSync(join(s3, "disk-state.json"), JSON.stringify({ state: "armed", boot_id: "an-earlier-boot", at: "earlier" }));
-    const r3 = recovery(s3, [join(d3, "data"), s3], [], () => integrityCheck([join(d3, "data"), s3], []));
-    const tables = rows(f, "SELECT name FROM sqlite_master").map((r) => r.name).join();
-    ok(k.signal === "SIGKILL" && left && refused === "SQLITE_READONLY_ROLLBACK" && !existsSync(f + "-journal") && (damaged ? !r3.ok && /new\.sqlite/.test(r3.message) && tables === "o" : r3.ok && tables === ""), `a database killed while it was made${damaged ? ", with damage from before: named, and the site stays refused" : ": taken back to before that, and the site is served"} (${refused}; ${r3.ok ? r3.note : r3.message.slice(0, 200)})`);
   }
   // (a bucket whose index has no table yet: empty, unless a file is in it)
   {
@@ -627,7 +643,9 @@ async function killWhileArmed(root: string) {
     const empty = index();
     writeFileSync(join(b, "data", "0123"), "x");
     const lost = index();
-    ok(!empty.length && lost.length === 1 && /index\.sqlite/.test(lost[0]), `a bucket killed before its index had a table: nothing wrong, but with a file in it named (${empty}; ${lost})`);
+    rmSync(join(b, "data"), { recursive: true });
+    const gone = index();
+    ok(!empty.length && [lost, gone].every((x) => x.length === 1 && /index\.sqlite/.test(x[0])), `a bucket killed before its index had a table: nothing wrong, but with a file in it, or without its folder for them, named (${empty}; ${lost}; ${gone})`);
   }
   // (deleting the record clears nothing: the databases changed in this boot, so it counts as this boot's)
   {

@@ -4,7 +4,7 @@
 // crash finished at the next start, except a reset, which stays locked until the admin asks for it again.
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-cli.ts <run-dir>
 import { type ChildProcess, spawn as spawnChild, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { sampleRecord } from "../cli.ts";
@@ -440,9 +440,23 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
   // (killed in the database's very first write: init goes on from there too)
   {
     for (const x of ["", "-wal", "-shm"]) rmSync(file + x, { force: true });
-    const k = spawnSync(process.execPath, ["-e", `const { Database } = require("bun:sqlite"), d = new Database(process.argv.at(-1), { create: true }); d.run("PRAGMA cache_size = 2"); d.run("BEGIN"); d.run("CREATE TABLE t (x)"); for (let i = 0; i < 100; i++) d.run("INSERT INTO t VALUES (randomblob(3000))"); process.kill(process.pid, "SIGKILL");`, file]);
-    const left = existsSync(`${file}-journal`), c = looked(), i = run(...half2);
+    // (its state then: the page written, the undo journal not yet removed.  The journal is one of another first write, all alike)
+    const first = file + ".first";
+    const k = spawnSync(process.execPath, ["-e", `const { Database } = require("bun:sqlite"), d = new Database(process.argv.at(-1), { create: true }); d.run("PRAGMA cache_size = 2"); d.run("BEGIN"); d.run("CREATE TABLE t (x)"); for (let i = 0; i < 100; i++) d.run("INSERT INTO t VALUES (randomblob(3000))"); process.kill(process.pid, "SIGKILL");`, first]);
+    const page = new Database(file, { create: true });
+    page.run("PRAGMA journal_mode = WAL");
+    page.close();
+    for (const x of ["-wal", "-shm"]) rmSync(file + x, { force: true });
+    copyFileSync(`${first}-journal`, `${file}-journal`);
+    const left = statSync(file).size === 4096, c = looked(), i = run(...half2);
     ok(k.signal === "SIGKILL" && left && /^FAIL this site has no first admin/m.test(c.stdout) && c.stderr.trim() === "" && i.status === 0 && /One-time password/.test(i.stdout), `a database killed in its first write: check says there is no first admin, and init makes it (${c.status} ${c.stderr.trim().slice(0, 150)}; ${i.status} ${i.stderr.trim().slice(0, 200)})`);
+    // (that journal beside a site's whole database: SQLite would empty it.  Neither check nor init opens it for writing)
+    for (const x of ["-wal", "-shm"]) rmSync(file + x, { force: true });
+    writeFileSync(file, whole);
+    copyFileSync(`${first}-journal`, `${file}-journal`);
+    const c2 = looked(), i2 = run(...half2);
+    ok(c2.status !== 0 && i2.status !== 0 && !/no first admin/.test(c2.stdout) && !/One-time password/.test(i2.stdout) && readFileSync(file).equals(whole) && existsSync(`${file}-journal`), `an undo journal of a first write beside a whole database: check and init stop, and leave it as it is (${c2.status} ${c2.stderr.trim().slice(0, 150)}; ${i2.status} ${i2.stderr.trim().slice(0, 150)})`);
+    for (const x of [`${file}-journal`, first, `${first}-journal`]) rmSync(x, { force: true });
   }
   for (const x of ["-wal", "-shm"]) rmSync(file + x, { force: true });
   writeFileSync(file, whole);
