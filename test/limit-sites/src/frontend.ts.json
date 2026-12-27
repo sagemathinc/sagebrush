@@ -1,12 +1,17 @@
 {
- "src/frontend.ts :: rawTree :: intMaxStrDigits = 0, featureVersion?: number): any { #0": {
-  "class": "none",
+ "src/frontend.ts :: noAwait :: if (this.topAwait) throw new PySyntaxError(\"compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT is not supported yet for code that awaits at its top level\", this.filename, l, \"\", 1, undefined, undefined, \"NotImplementedError\"); #0": {
+  "class": "coverage",
   "owner": "python",
-  "reason": "matched text that refuses nothing: an argument handed on, or zlib's own block size"
+  "reason": "code that awaits at its top level is not here yet: an unsupported feature, refused with NotImplementedError naming the flag"
  },
- "src/frontend.ts :: rawTree :: return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion }); #0": {
+ "src/frontend.ts :: rawTree :: intMaxStrDigits = 0, featureVersion?: number, barry = false, noImpliedDedent = false): any { #0": {
   "class": "none",
   "owner": "python",
-  "reason": "matched text that refuses nothing: an argument handed on, or zlib's own block size"
+  "reason": "matched text that refuses nothing: an argument handed on"
+ },
+ "src/frontend.ts :: rawTree :: return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion, barry, noImpliedDedent }); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text that refuses nothing: an argument handed on"
  }
 }

@@ -15,11 +15,12 @@
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import type { ToolTable } from "../../tools/table.ts";
+import { regularBytes } from "../../files/regular.ts";
 import { noMemory, placeFor } from "../../share.ts";
 import { wasKilled } from "../tools.ts";
 import { agentEnv } from "../turn.ts";
@@ -154,12 +155,18 @@ function utf8(bytes: Buffer): string | null {
   try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return null; }
 }
 
+/** Its bytes, of a file as large as is read here. */
+function bytesOf(p: string): Buffer {
+  const b = regularBytes(p, isNotebook(p) ? NOTEBOOK_MAX : FILE_MAX);
+  if (!b) throw new Error(`${p} isn't a regular file, or is too big to read here`);
+  return b;
+}
 function read(p: string, a: Record<string, unknown>): ToolOut {
   const st = statSync(p);
   if (st.isDirectory()) return ls(p);
   if (!st.isFile()) return { text: `${p} isn't a regular file`, isError: true };
   if (st.size > FILE_MAX || (isNotebook(p) && st.size > NOTEBOOK_MAX)) return { text: `${p} is ${st.size} bytes: too big to read here${isNotebook(p) ? "" : "; look at part of it with run (head, sed -n)"}`, isError: true };
-  const bytes = readFileSync(p);
+  const bytes = bytesOf(p);
   if (bytes.subarray(0, 8000).includes(0)) return { text: `${p} is a binary file (${bytes.length} bytes)`, isError: true };
   const form = textForm(p, bytes);
   const lines = form.text.split("\n");
@@ -190,7 +197,8 @@ function checkRevision(p: string, a: Record<string, unknown>, replacing: boolean
   if (exists && !lstatSync(p).isFile()) return { text: `${p} isn't a regular file`, isError: true };
   if (exists && statSync(p).size > (isNotebook(p) ? NOTEBOOK_MAX : FILE_MAX)) return { text: `${p} is too big to change here`, isError: true };
   if (exists && replacing && typeof a.expected_revision !== "string") return { text: `${p} exists: read it first, then write with expected_revision`, isError: true };
-  if (exists && typeof a.expected_revision === "string" && a.expected_revision !== revOf(readFileSync(p))) return { text: `${p} changed since you read it (revision ${revOf(readFileSync(p))}): read it again`, isError: true };
+  const now = exists && typeof a.expected_revision === "string" ? revOf(bytesOf(p)) : a.expected_revision;
+  if (now !== a.expected_revision) return { text: `${p} changed since you read it (revision ${now}): read it again`, isError: true };
   return null;
 }
 /** A notebook's .ipynb JSON as given: a real notebook (cells, nbformat 4), or a reason it isn't. */
@@ -205,7 +213,7 @@ function write(p: string, a: Record<string, unknown>): ToolOut {
   if (a.content.length > WRITE_MAX) return { text: `content: at most ${WRITE_MAX} characters`, isError: true };
   const bad = checkRevision(p, a, true);
   if (bad) return bad;
-  const old = existsSync(p) ? readFileSync(p, "utf8") : null;
+  const old = existsSync(p) ? bytesOf(p).toString("utf8") : null;
   let text = a.content;
   if (isNotebook(p)) {
     // (JSON that parses: a notebook's own, checked; anything else is the Markdown form (even one that starts with "{"))
@@ -225,7 +233,7 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   if (!existsSync(p)) return { text: `${p} doesn't exist`, isError: true };
   const bad = checkRevision(p, a, false);
   if (bad) return bad;
-  const raw = utf8(readFileSync(p));
+  const raw = utf8(bytesOf(p));
   if (raw === null) return { text: `${p} isn't UTF-8 text (another encoding, or binary): edit would change bytes it shouldn't; write it whole, or change it with run`, isError: true };
   // (a notebook is edited in its text form when that round-trips, then written back as .ipynb, its unchanged cells'
   //  outputs kept; otherwise as its JSON, which is then checked to still be a notebook)

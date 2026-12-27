@@ -27,7 +27,8 @@
 //                                                              (409 "limit" at VOLUME.perAccount of them)
 //   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta}
 //   GET  /api/cloud/v1/volumes/<vid>/keys                      {keys: [key file ids]}
-//   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation} -> {push_id, lease_ms}
+//   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation, bytes?, deletes?} -> {push_id, lease_ms, stored, stored_max}, or 507 or
+//                                                              429 {error: {code: "full", full}} (cloud-limits.ts)
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/renew       {lease_ms}
 //   PUT  /api/cloud/v1/volumes/<vid>/pushes/<push>/objects/<sha256>   the object's bytes (at most 64 MiB; the proxy path)
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/upload-urls {objects: [{name, size}]} -> {urls: [{name, url, headers,
@@ -109,7 +110,7 @@ export const no = (status: number, code: string, message: string) => json(status
 const fromVol = <T>(r: VolResult<T>, ok: (v: T) => Response): Response => {
   if ("ok" in r) return ok(r.ok);
   const e = r.error;
-  return json(e.status, { error: { code: e.code, message: e.message }, ...(e.head ? { head: e.head } : {}) });
+  return json(e.status, { error: { code: e.code, message: e.message, ...(e.full ? { full: e.full } : {}) }, ...(e.head ? { head: e.head } : {}) });
 };
 
 /** Whether the request comes from this site's own pages: Origin, or (a GET may carry none) Sec-Fetch-Site. */
@@ -275,7 +276,7 @@ export async function authed(req: Request, env: CloudEnv, url: URL, said: Said =
   const member = await memberOf(env, { session: who.session, owner, device: token.device });
   if (member === "stale") return no(401, "forbidden", "a new cloud token is required");
   if (member === "unknown") return unsaid();
-  if (member === "removed") return no(403, "removed", "this browser was removed from the account's devices: set it up again from another of them (Sync panel)");
+  if (member === "removed") return no(403, "removed", "this browser was removed from the account's devices: set it up again from another of them (Storage panel)");
   return { who, owner, device: member.device, tokenDevice: token.device, until: Math.min(token.expires, who.expires * 1000) };
 }
 
@@ -319,7 +320,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
       const c = proved.error.code;
       return c === "invalid" ? no(400, "invalid", "send {device, challenge, sig}") : c === "rate" ? no(429, "rate", "too many cloud tokens; wait") : c === "forbidden" ? no(403, "forbidden", "sync is off for this account") : no(503, "unavailable", "this device couldn't be checked; try again");
     }
-    if (!proved.ok) return no(403, "device", "this browser isn't one of this account's devices: set it up from another of them (Sync panel)");
+    if (!proved.ok) return no(403, "device", "this browser isn't one of this account's devices: set it up from another of them (Storage panel)");
     return json(200, { token: await tokenFor(key, who.session, b.device as string, expires), expires_ms: expires });
   }
   // (the account's own object holds the feed. It trusts only these headers, and only this Worker reaches it: none of the
@@ -396,7 +397,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   if (req.method === "POST" && rest === "pushes") {
     const b = await body(req);
     if (b instanceof Response) return b;
-    return fromVol(await vol(vid).push({ owner, device: member.device, base_generation: b.base_generation as number }), (v) => json(201, v));
+    return fromVol(await vol(vid).push({ owner, device: member.device, base_generation: b.base_generation as number, bytes: b.bytes as number | undefined, deletes: b.deletes === true }), (v) => json(201, v));
   }
   if (req.method === "POST" && path.length === 5 && path[2] === "pushes" && path[4] === "renew") {
     const b = await body(req, true);
@@ -405,7 +406,10 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   }
   if (req.method === "PUT" && path.length === 6 && path[2] === "pushes" && path[4] === "objects") {
     // (the lease first: live, this device's, on this account's volume; then the bytes)
-    const lease = await vol(vid).lease({ owner, device: member.device, push_id: path[3] });
+    const size = Number(req.headers.get("content-length"));
+    // (one of no length, or too long, is refused below)
+    const counts = HEX64.test(path[5]) && Number.isSafeInteger(size) && size > 0 && size <= CLOUD.objectMax;
+    const lease = await vol(vid).lease({ owner, device: member.device, push_id: path[3], ...(counts ? { objects: [{ name: path[5], size }] } : {}) });
     if ("error" in lease) return fromVol(lease, () => json(200, {}));
     return putStaged(env.CLOUD_BUCKET, vid, path[3], path[5], req, testMode(env) && env.TEST_CLOUD_PUT_MS ? Number(env.TEST_CLOUD_PUT_MS) : CLOUD.putMs);
   }
@@ -452,7 +456,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const c = r2Config(env);
     if ("missing" in c) return no(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
     // (the lease: live, this device's, on this account's volume, as for the proxy PUT)
-    const lease = await vol(vid).lease({ owner, device: member.device, push_id: path[3] });
+    const lease = await vol(vid).lease({ owner, device: member.device, push_id: path[3], objects: (objects as { name: string; size: number }[]).map(({ name, size }) => ({ name, size })) });
     if ("error" in lease) return fromVol(lease, () => json(200, {}));
     // (each URL expires by the lease's end as it stands now: renew the lease, then ask again)
     const now = Date.now();

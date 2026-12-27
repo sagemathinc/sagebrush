@@ -5,8 +5,9 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, copyOf, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
-import { accountAsked, doubtHere, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_KEY, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
+import { accountAsked, doubtHere, filesLocked, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_KEY } from "./signed-in";
+import { showReloadNotice } from "./notice";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -137,6 +138,7 @@ const CSS = `
 .sbacct-dlg .sbacct-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding-top: 6px; }
 .sbacct-dlg .sbacct-foot button:not(.sbacct-plain) { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
 .sbacct-dlg button:disabled { opacity: .55; cursor: default; }
+.sbacct-dlg.sbacct-ask { width: min(360px, calc(100vw - 24px)); } .sbacct-ask p { margin: 0 0 8px; }
 .sbacct-out p, .sbacct-said { margin: 0 0 10px; overflow-wrap: anywhere; }
 .sbacct-out ul { list-style: none; margin: 0 0 10px; padding: 0; max-height: 40vh; overflow: auto; }
 .sbacct-out li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 4px 0; }
@@ -226,45 +228,96 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
     }
     dlg.append(sec);
   }
-  const foot = document.createElement("div");
-  foot.className = "sbacct-foot";
-  const done = document.createElement("button");
-  done.type = "button";
-  done.textContent = "Done";
-  done.onclick = () => dlg.close();
-  foot.append(done);
-  dlg.append(foot);
+  const [done] = footOf(dlg, ["Done", () => dlg.close()]);
   dlg.showModal();
   done.focus();
   return dlg;
+}
+
+/** Its buttons, at its foot, the last the one that does it. */
+function footOf(dlg: HTMLDialogElement, ...buttons: [string, () => void][]): HTMLButtonElement[] {
+  const foot = document.createElement("div");
+  foot.className = "sbacct-foot";
+  const made = buttons.map(([text, run]) => Object.assign(document.createElement("button"), { type: "button" as const, textContent: text, onclick: run }));
+  foot.append(...made);
+  dlg.append(foot);
+  return made;
+}
+
+/** How many hosts this browser is paired with. */
+const hostsHere = (): number => { try { const l = JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]"); return Array.isArray(l) ? l.length : 0; } catch { return 0; } };
+
+/** What a sign-out means for them, in words; "" with none. */
+const hostsWords = (n = hostsHere()): string => (!n ? "" : n === 1 ? "This browser forgets its host, and anything not yet sent to it. Pair it again next time." : `This browser forgets its ${n} hosts, and anything not yet sent to them. Pair them again next time.`);
+
+/** Sign out, asked first: what stays, and what this browser forgets (its hosts, paired again after). Cancel has the
+ *  focus, so the Enter that chose Sign out in the menu doesn't also answer this. */
+export function askSignOut(opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): Promise<boolean> {
+  return new Promise((done) => {
+    const dlg = accountDialog("Sign out?", opts), hosts = hostsWords();
+    dlg.classList.add("sbacct-ask");
+    const say = (text: string) => dlg.append(Object.assign(document.createElement("p"), { textContent: text }));
+    say("Your files and chats stay.");
+    if (hosts) say(hosts);
+    // (answered at the press: the dialog's close event waits for a frame)
+    const [cancel] = footOf(dlg, ["Cancel", () => dlg.close()], ["Sign out", () => { done(true); dlg.close(); }]);
+    dlg.addEventListener("close", () => done(false));
+    cancel.className = "sbacct-plain";
+    dlg.showModal();
+    cancel.focus();
+  });
 }
 
 // (this browser's files are My files' of one account, open only while it is signed in here (signed-in.ts): whether they
 //  were as this page loaded)
 const lockedAtLoad = filesLocked();
 let leaving = false, listening = false;
-/** Another account, or nobody, is signed in here now: a page that has the files open saves what it can and loads again,
- *  without them; an edit that couldn't be saved is asked about first (stay: the page lets go of the files all the same,
- *  the text still there to copy). `back`: also a page without them, when their account is signed in again. */
+/** What a page does with the files it has open (followFiles): `flush` ends the saves under way; `unsaved`: how many edits
+ *  aren't saved after; `others`: whether another account was in here since it opened them (Workspace.others); `close` lets go
+ *  of the files, for good: `why` is what a save says from then on. */
+export type OpenFiles = { flush?: () => unknown; unsaved?: () => number; others?: () => boolean; close: (why: string) => void };
+const opened = new Set<OpenFiles>();
+const NOBODY = "you're signed out, so this page can't save to these files any more: its text is still here to copy; sign in and reload it to go on";
+/** Another account, or nobody, is signed in here now: a page that has the files open saves what it can, lets go of them and
+ *  loads again, without them; an edit that couldn't be saved is asked about first. Told to stay, here or at the browser's
+ *  own question, the page still has the text, to copy, and saves nothing any more, whoever is signed in after. So is a page
+ *  that heard of another account only once that one had gone (`others`), and it isn't loaded again unasked. `back`: also a
+ *  page loaded without the files, when their account is signed in again; one that has opened them since (a shared
+ *  collection's, say) follows a sign-out as any other does. */
 async function followLock(back: boolean) {
-  const locked = filesLocked();
-  if (leaving || locked === lockedAtLoad || (!locked && !back)) return;
+  const locked = filesLocked(), files = [...opened, { ...pageHooks(), flush: undefined }];
+  const others = !locked && files.some((f) => f.others?.());
+  if (leaving || !(others || (locked ? opened.size > 0 || !lockedAtLoad : back && lockedAtLoad))) return;
   leaving = true;
-  if (locked) {
-    await flushPage(3000);
-    const k = unsavedOpen();
-    if (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?"))) return void pageHooks().close?.();
+  if (locked || others || opened.size > 0) {
+    if (!others) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
+    if (!locked && !others) return location.reload();
+    const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.() ?? 0), 0);
+    const stay = others || (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?")));
+    // (before the page is loaded again: the browser may ask too, and what comes of that isn't told)
+    const why = others || signedInHere() ? OTHERS_WHY : NOBODY;
+    for (const f of files) try { f.close?.(why); } catch (e) { console.warn("letting go of the files:", e); }
+    // (seen only where the page stays: a question of the browser's holds this back)
+    setTimeout(() => showReloadNotice(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`), stay ? 0 : 2000);
+    if (stay) return;
   }
   location.reload();
 }
 
-/** This page follows who is signed in here from now on (once): called by every page that opens the workspace, whether or
- *  not it shows the account. */
-export function followFiles() {
+/** This page follows who is signed in here from now on: called by every page that opens the workspace, before it does,
+ *  whether or not it shows the account; and with what it has open, once it has (the Agents page's: PageHooks). */
+export function followFiles(files?: OpenFiles) {
+  if (files) {
+    opened.add(files);
+    // (signed out just as they were opened: heard of already, before this)
+    if (filesLocked()) void followLock(false);
+  }
   if (listening) return;
   listening = true;
-  // (signed in or out in another tab: this one follows)
+  // (signed in or out in another tab: this one follows; also one come back to as it was left)
   addEventListener("storage", (ev) => { if (ev.key === SIGNED_IN_KEY) void followLock(false); });
+  addEventListener("pageshow", (ev) => { if (ev.persisted) void followLock(false); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void followLock(false); });
 }
 
 /** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. `look`:
@@ -366,8 +419,9 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       if (browsers) browsers.title = looks ? "Look at your recovery code" : "";
     };
     said();
-    // (asked first, and what's open let go of once the answer is yes)
-    item("Sign out", () => void navigate(signOut, false));
+    // (asked first, here or by My files, whose question it is where it has copies here; and what's open let go of once the
+    //  answer is yes)
+    item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
     btn.onclick = () => {
       if (!menu.hidden) return close();
@@ -429,11 +483,12 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
 /** What a page tells the account control (the Agents page sets them): `flush` saves its open files' edits and sends My
  *  files' changes; `unsent` counts the changes still not in Cloud after (null: it can't be known yet); `unsaved` the open files whose edits still
  *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
-/** `close`: lets go of the workspace. `signOut`: asks whether to sign out, and does what it means here, given how many
- *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's.
+/** `close`: lets go of the workspace, for good (`why`: what a save says then). `others`: OpenFiles'. `signOut`: asks whether to sign out, and does what it means here, given how many
+ *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's
+ *  (askSignOut; `asks`: whether it isn't). `more`: what else the person is told.
  *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
  *  something begun here may still make this browser one of the account's. */
-type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: () => void; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -482,7 +537,7 @@ function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
     said.textContent = "My files is still opening. Once it's open, this browser's copies of files that are in Cloud can be deleted.";
     const stay = button("Stay", true, "stay"), out = button("Sign out, keep the copies", true, "keep");
     out.title = kept.trim();
-    dlg.append(said, foot);
+    dlg.append(said, ...(hostsWords() ? [Object.assign(document.createElement("p"), { textContent: hostsWords() })] : []), foot);
     dlg.addEventListener("close", () => done("stay"));
     dlg.showModal();
     stay.focus();
@@ -514,7 +569,7 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   // (what stays here was said, and what wasn't sent)
   if (open === "keep") return leave();
   const n = unsent ? await unsent().catch(() => null) : 0;
-  const asked = o.unsent ? null : hooks.signOut?.(n, leave);
+  const asked = o.unsent ? null : hooks.signOut?.(n, leave, hostsWords());
   if (asked) return asked;
   if (!o.unsent && (await hooks.begun?.().catch(() => false)) && !ask(BEGUN_QUESTION)) return false;
   return (n === null ? ask(UNKNOWN_QUESTION) : !(n > 0) || ask(unsentQuestion(n))) && (await leave());

@@ -22,7 +22,7 @@ import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, typ
 import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
-import { allowed, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
+import { allowed, closed, CLOSED_BEGIN, CLOSED_WRITE, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
@@ -363,9 +363,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (had !== undefined) {
         if (had !== a.account) throw new SyncError("forbidden", "not this account");
         if (this.state() === "deleting") throw new SyncError("deleting", "this account's synced data is still being deleted");
+        if (closed(this.env) && this.state() === "registering") throw new SyncError("forbidden", CLOSED_BEGIN);
         if (!this.get("limits")) throw this.noPlan();
-        return { state: this.state(), generation: Number(this.get("generation")) };
+        return { state: this.shown(), generation: Number(this.get("generation")) };
       }
+      if (closed(this.env)) throw new SyncError("forbidden", CLOSED_BEGIN);
       if (!plan) throw this.noPlan();
       if (!plan.sync.enabled) throw new SyncError("forbidden", "sync isn't available for this account");
       const generation = Number(this.get("retired") ?? 0) + 1;
@@ -406,6 +408,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const nps = noPlanSource(this.env);
     if (!allowed(this.env, a.account)) return { available: false, reason: "not_allowlisted", state: "off", ...(nps ? { message: NOT_YET } : {}), ...none };
     if (this.deleted()) return { available: false, reason: "deleted", state: "off", ...none };
+    // (closed, one begun and never confirmed is none: it holds nothing, and isn't taken up again)
+    const shut = { available: false, reason: "closed", message: CLOSED_BEGIN, state: "off", ...none };
+    if (closed(this.env) && this.exists() && this.state() === "registering") return shut;
     if (this.exists() && this.get("account_id") === a.account) {
       // (no plan stored, as after a test plan's revocation: available only once the plan source gives one; normally a plan is kept.
       // With no plan source but the interim list, the list is asked every time (limits() rate-limits it): an address
@@ -418,8 +423,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           : { available: false, reason: "plan_unavailable", state: this.state(), generation: Number(this.get("generation")), retry_after: PLAN_RETRY_MS, ...none };
       // (the plan as stored now: limitsNow, through the test plan's revocation, CORR-CLOUD26-1)
       const l = this.limitsNow();
-      return { available: true, state: this.state(), generation: Number(this.get("generation")), limit_bytes: l ? l.storage_bytes : null, sync_settled: l ? this.used() + this.docsBytesRead() + this.outboxBytesRead() : 0 };
+      return { available: true, state: this.shown(), generation: Number(this.get("generation")), limit_bytes: l ? l.storage_bytes : null, sync_settled: l ? this.used() + this.docsBytesRead() + this.outboxBytesRead() : 0 };
     }
+    if (closed(this.env)) return shut;
     // (with no plan source but the interim list, neither the remembered plan nor the remembered failure: every status
     // asks the list again, so an address removed, no longer verified or newly listed shows at once, as for an account
     // already here)
@@ -485,7 +491,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (!this.exists() || this.get("account_id") !== a.account || Number(this.get("generation")) !== a.generation) throw new SyncError("conflict", "another registration holds this account's storage; try again");
       if (this.state() === "deleting") throw new SyncError("deleting", "this account's synced data is still being deleted");
       if (this.state() === "registering") this.set("state", this.get("readonly_since") === undefined ? "active" : "readonly");
-      return { state: this.state(), generation: a.generation };
+      return { state: this.shown(), generation: a.generation };
     });
   }
 
@@ -497,7 +503,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     // (not yet in D1: nothing is taken until the Worker confirms the registration, CORR-00F-1)
     if (st === "registering") throw new SyncError("forbidden", "turn on sync first");
     if (st === "deleting") throw new SyncError("deleting", "this account's synced data is being deleted");
+    if (write && closed(this.env)) throw new SyncError("readonly", CLOSED_WRITE);
     if (write && st === "readonly") throw new SyncError("readonly", "sync is read-only for this account");
+  }
+  /** The state as a page is told it: read-only too while sync is closed, which is kept nowhere (what is kept counts to a plan's end). */
+  private shown(): string {
+    const st = this.state();
+    return st === "active" && closed(this.env) ? "readonly" : st!;
   }
 
   // ---- the account socket (§5.1)
@@ -850,7 +862,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     ws.serializeAttachment({ ...att, device: m.device, release, conn: att.conn ?? randomHex(16) } satisfies Attachment);
     const next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", m.device)!.next_dseq);
     const head = this.indexHead();
-    send(ws, { t: "welcome", v: VERSION, state: this.state(), generation: Number(this.get("generation")), index_head: head, next_dseq: next, server_time: now, ...(marks ? this.placeIn(marks, m.index_after, head) : {}) });
+    send(ws, { t: "welcome", v: VERSION, state: this.shown(), generation: Number(this.get("generation")), index_head: head, next_dseq: next, server_time: now, ...(marks ? this.placeIn(marks, m.index_after, head) : {}) });
     send(ws, { t: "index", ...this.index(m.index_after) });
     // (welcome carried the head: this socket knows it)
     this.known.set(ws, head);
