@@ -18,6 +18,7 @@ import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
 import { fileCache } from "../file-cache.ts";
+import { placeIOOf } from "../place-io.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
 import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
@@ -73,6 +74,17 @@ L.onChange(() => told++);
 const reason = async (p) => { try { await p; return "ok"; } catch (e) { return e.reason ?? e.message; } };
 
 try {
+  // ---- a folder of more files than the host lists at once (5,000): listed whole (what a copy goes by), and by pages
+  {
+    mkdirSync(join(home, "many"));
+    for (let i = 0; i < 5200; i++) writeFileSync(join(home, "many", `f${String(i).padStart(4, "0")}`), "");
+    symlinkSync(join(home, "nowhere"), join(home, "many", "f5200"));
+    const all = await L.list("/many"), io = placeIOOf(L), p = await io.listPage?.("/many", { offset: 5000, limit: 500, hidden: false, find: ["f0007"] });
+    ok(all.length === 5200 && new Set(all.map((e) => e.path)).size === 5200, "a folder of 5,200 files: all of them are listed", all.length);
+    ok(p?.total === 5201 && p.offset === 5000 && p.entries.length === 201 && p.entries[0].name === "f5000" && p.entries[0].kind === "file" && p.found.f0007 === 7, "…and a page of it, with how many there are and where a name is", p && { ...p, entries: p.entries.length });
+    rmSync(join(home, "many"), { recursive: true });
+  }
+
   mkdirSync(join(home, "proj", "sub"), { recursive: true });
   writeFileSync(join(home, "proj", "a.txt"), "one\n");
   writeFileSync(join(home, "notes.md"), "# notes\n");
