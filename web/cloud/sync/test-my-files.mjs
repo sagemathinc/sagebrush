@@ -1396,8 +1396,11 @@ try {
     p = await newTab("mf-65", count);
     await p.ev(boot); await trySend(p);
     const again = await p.ev(`asked()`);
+    // (without the other tab of this browser: what that one has asked Cloud for first is kept here for this one too)
+    await offline(b, true); await b.until(`navigator.onLine === false`);
     await a.ev(`put("/index-65.txt", "one more")`); await trySend(a); await trySend(p);
     const one = await p.ev(`asked()`), came = await p.ev(`get("/index-65.txt")`);
+    await offline(b, false); await b.until(`navigator.onLine === true`);
     ok(there > 1 && again === 0 && one >= 1 && one <= 2 && came === "one more", "65: the index is kept here: a page opened again asks for none of it, and then for what is new", { there, again, one, came });
     // (a tab that stops syncing while it still writes some of it: another tab takes over once that is done, not before)
     const q = await newTab("mf-65", count);
