@@ -232,6 +232,8 @@ for n, v, A, B in (('f, 1', (3,), [f, 1], [1, f]), ('f, functions', (3,), [f, h]
                      ('sum of the entries', lambda M: sum(M.list())), ('joined again', lambda M: M.augment(M)[:, 1:3].det())):
             called(s + ', ' + w, v, lambda: G(M()))
 called('a vector on the right', (3,), lambda: matrix([[f], [1]]).augment(vector([b, x]))); called('a vector of functions on the right', (3,), lambda: matrix([[f], [1]]).augment(vector([h, f])).det())
+for n, B in (('RR', RR), ('CDF', CDF), ('QQbar', QQbar), ('a number field', QuadraticField(2, 's'))):
+    called('functions beside ' + n, (3,), lambda: matrix(B, [[1]]).augment(matrix([[f, 1]]))); called('functions beside ' + n + ', vectors', (3,), lambda: matrix(B, [[1]]).augment(vector([f])).list() + matrix(B, [[1, 2]]).stack(vector([f, h])).list())
 called('blocks', (3, 5), lambda: block_matrix([[matrix([[f, 1]]), matrix([[g]])]], subdivide=False)); called('diagonal blocks', (3,), lambda: block_diagonal_matrix(matrix([[f, 1]]), matrix([[h]]), subdivide=False))
 called('typed in', (3,), lambda: matrix([[f, b, x], [2, 1/2, h]])); called('typed in, two arguments', (3, 5), lambda: matrix([[g, f], [b, 1]])); called('typed in, det', (3,), lambda: matrix([[f, 1], [1, f]]).det())
 def put():

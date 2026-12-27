@@ -37,16 +37,16 @@ def _operand(M, how):
         if R is _sm._sa().SR and _sm._ffmat()._unrecorded(M):
             R = None
         return R, M._rows, M.ncols(), False, False
-    if isinstance(M, _sm.Vector):
+    if _sm._is_symbolic_function(M) and M._vec:
+        # (a vector of callable expressions)
+        R, e = _sm._sa().SR, list(list.__iter__(M))
+    elif isinstance(M, _sm.Vector):
         R = M._ring if M._ring is not None else M.base_ring()
         e = list(list.__iter__(M))
         if R is _sm._sa().SR and _odd(e):
             R = None
     elif type(M).__name__ == "FFVector" and _sm._is_ffvector(M):
         R, e = M._base, list(M._e)
-    elif getattr(M, "_is_vector", False) is True and getattr(M, "_vec", None):
-        # (a vector of callable expressions)
-        R, e = _sm._sa().SR, list(M)
     elif type(M).__name__ == "PadicMatrix":
         return M._base, M._rows, M._ncols, False, True
     else:

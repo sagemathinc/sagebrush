@@ -642,19 +642,20 @@ test("functions take the values of their free variables when they are defined", 
   // a capture is a keyword-only default argument: taken once, when the def runs
   // (an unbound name is decided when the def runs: lib/_magma.py _capture); the captures are one tuple, _mcaps,
   // unpacked first in the body, so no keyword a call gives binds one (#7438)
-  assert.match(py("function f(n) return n + a; end function;"), /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: a, "a", \(1, 26\)\),\), \*\*_mkw\):\n\s*if _mkw: _m\._kw_refuse\(_mf\d+, _mkw\)\n\s*a, = _mcaps\n/);
+  assert.match(py("function f(n) return n + a; end function;"), /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: a, "a", \(1, 26\)\),\), _mself=\[None\], \*\*_mkw\):\n\s*if _mkw: _m\._kw_refuse\(_mself\[0\], _mkw\)\n\s*a, = _mcaps\n/);
   assert.match(py("function f(n) return n + a; end function;"), /return _m\._add\(n, \(a if a is not _mU else _m\._missing\("a", \(1, 26\)\)\), \(1, 24\)\)/);
   assert.match(py("function f(n) return n + a; end function;"), /^\s*_m\._named\((_mf\d+), "f"\)\n[\s\S]*^\s*f = \1$/m);
   // the function's own name is the function itself; parameters and locals are not captured
   const rec = py("function f(n) x := n; return f(x - 1); end function;");
-  assert.match(rec, /def (_mf\d+)\(n, \/, \*\*_mkw\):[\s\S]*\1\(/);
+  // (itself out of a cell of its own, filled after the def: a later function of the same Python name isn't called)
+  assert.match(rec, /def (_mf\d+)\(n, \/, \*, _mself=\[None\], \*\*_mkw\):[\s\S]*return _mself\[0\]\([\s\S]*\1\.__kwdefaults__\["_mself"\]\[0\] = \1\n/);
   // forward: each execution binds the name to a new cell (an unresolved
   // forward); f captures it through the name; g's top-level definition
   // fills the cell the name holds; inside a function, the cell of the
   // forward in that scope
   const fw = py("forward g;\nfunction f(n) return g(n); end function;\nfunction g(n) return n; end function;");
   assert.match(fw, /^ *g = _m\._Cell\("g"\)/m);
-  assert.match(fw, /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: g, "g", \(2, \d+\)\),\), \*\*_mkw\):/);
+  assert.match(fw, /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: g, "g", \(2, \d+\)\),\), _mself=\[None\], \*\*_mkw\):/);
   assert.match(fw, /_m\._define_in\(globals\(\), "g", (_mf\d+)\)\n[\s\S]*g = \1/);
   const inner = py("function B()\n  forward w;\n  function v(n) return w(n); end function;\n  function w(n) return n; end function;\n  return v;\nend function;");
   assert.match(inner, / w = _m\._Cell\("w"\)[\s\S]*_m\._define_in\(locals\(\), "w", _mf\d+\)/);
@@ -923,10 +924,9 @@ test("a value added to a collection is made like its elements, all the way down 
   const out = session(refused.map(([src]) => src).join("\n") + "\nA;\n");
   for (const [src, msg] of refused) assert.ok(out.includes(msg), `${src}\n${out}`);
   assert.match(out, /\[ <2, "p"> \]\n$/);
-  // elements Sagebrush knows no parent for: a value of another type is
-  // refused in words, never written unchecked
+  // (a value of another type never takes a map's place)
   const f = session("f := map< {1} -> {1} | x :-> x >; A := [f]; A[1] := 3;\nA;\n");
-  assert.match(f, /not supported yet/);
+  assert.match(f, /Sequence mutation failed/);
   assert.doesNotMatch(f, /\[ 3 \]/);
 });
 
@@ -2649,7 +2649,6 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := (1/2) in S;", "Runtime error in 'in': No valid universe containing all elements"],
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := \"a\" in S;", "Runtime error in 'in': No valid universe containing all elements"],
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := Vector(Rationals(), [1,0]) in S;", "Runtime error in 'in': No valid universe containing all elements"],
-    ["V := VectorSpace(Rationals(), 3); x := [V| V.1] cat [V| V.2];", "concatenating sequences over a vector space is not supported yet"],
     ["V := VectorSpace(Rationals(), 10^4); v := V.1; x := [V| v : i in [1..101]];", "a collection of vectors with more than"],
     // (the correctness review CORR-7E2-2: a multiset's enumeration, Sprint, a set in a tuple)
     ["V := VectorSpace(Rationals(),2); for v in {* V.1,V.2 *} do v; end for;", "the order of a set of vectors is not supported yet"],

@@ -17,6 +17,7 @@ import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
 import { pollInterrupt } from "./ops";
+import { certified, scaledSVD } from "./jacobi_svd";
 import { ndLuFactors } from "./nd";
 import { ndHasQr, ndQr, ndQrUnits, ndTranspose } from "./nd";
 
@@ -2504,19 +2505,46 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
 
 // gkrSVD, which takes what is small beside the largest singular value for 0, so svd([[1e-50, 1, 0], [0, 1, 1], [0, 0,
 // 1]]) had 0 for 5.77e-51.  So where its singular values span GRADED or more, they are found again by dbdsqr's iteration
-// (bdsqr), which keeps each one's own digits.  Of GRADED_COLUMNS columns at most, as this runs outside WebAssembly.
+// (bdsqr), which keeps each one's own digits; of GRADED_COLUMNS columns at most, as this runs outside WebAssembly.  The
+// bidiagonal matrix itself may have lost them, though: svdvals([[1e142, 0, 1e142], [0, 1, 0], [0, 0, 1e142]]) had 0 for 1.
+// So where they differ from scaledSVD's, and those are proved right (certified), the result is that one
+// (refinedSVD, of the whole matrix: a tall one's QR below loses them too).  Anything else stays as it was.
 const GRADED = 2 ** 30, GRADED_COLUMNS = 50;
 function gradedSVD(A: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] {
   const found = gkrSVD(A, m, n);
-  if (n > GRADED_COLUMNS) return found;
+  return n <= GRADED_COLUMNS && graded(found[1]) ? bidiagonalSVD(A, m, n) ?? found : found;
+}
+
+function graded(S: Float64Array): boolean {
   let least = Infinity, most = 0;
-  for (const x of found[1]) {
+  for (const x of S) {
     least = Math.min(least, x);
     most = Math.max(most, x);
   }
-  if (!(most < Infinity && most > 0 && least * GRADED <= most)) return found;
+  return most < Infinity && most > 0 && least * GRADED <= most;
+}
+
+// (of GRADED_COLUMNS columns at most too: it takes 5 times as long there, 10 ms more, and 10 times and more above.  vectors: whether
+// U and V are wanted; inverse: for a pseudoinverse)
+function refinedSVD(A: Float64Array, m: number, n: number, found: [Float64Array[], Float64Array, Float64Array[]], vectors: boolean, inverse: boolean) {
+  if (n > GRADED_COLUMNS || !graded(found[1])) return found;
+  const exact = scaledSVD(A, m, n);
+  if (!exact) return found;
+  const [U, d, V] = found, [Ux, dx, Vx] = exact, order = Array.from(d.keys()).sort((i, j) => d[j] - d[i]);
+  if (order.every((i, j) => Math.abs(d[i] - dx[j]) <= 1e-10 * dx[j]) || !certified(A, m, n, Ux, dx, Vx, vectors, inverse)) return found;
+  // (the signs of the vectors as before)
+  order.forEach((i, j) => {
+    let s = 0;
+    for (let k = 0; k < m; k++) s += U[i][k] * Ux[j][k];
+    for (let k = 0; k < n; k++) s += V[i][k] * Vx[j][k];
+    if (s < 0) for (const x of [Ux[j], Vx[j]]) for (let k = 0; k < x.length; k++) x[k] = -x[k];
+  });
+  return exact;
+}
+
+function bidiagonalSVD(A: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] | null {
   const { d, e, ut, vt } = bidiagonal(A, m, n, n, false);
-  if (!bdsqr(n, d, e, vt, n, ut, m, true)) return found;
+  if (!bdsqr(n, d, e, vt, n, ut, m, true)) return null;
   const rows = (x: Float64Array, len: number) => Array.from({ length: n }, (_, j) => x.slice(j * len, j * len + len));
   return [rows(ut, m), d, rows(vt, n)];
 }
@@ -2537,7 +2565,7 @@ function bidiagonal(A: Float64Array, m: number, n: number, k: number, fused: boo
   return { d, e, ut, vt };
 }
 
-function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array, Float64Array] {
+function svd(A: Float64Array, m: number, n: number, vectors: boolean, inverse = false): [Float64Array, Float64Array, Float64Array] {
   // work on the transpose when m < n, so that the matrix is tall
   const trans = m < n;
   const [M, N] = trans ? [n, m] : [m, n];
@@ -2549,7 +2577,8 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
   // a tall matrix: QR first, then the SVD of the small R (U = Q U_R)
   let Wcols: Float64Array[], S: Float64Array, Vcols: Float64Array[];
   if (M > N + N / 2) {
-    const [Q, R] = qr(T, M, N, false);
+    // (of a copy where refinedSVD needs it: it is overwritten)
+    const [Q, R] = qr(N > GRADED_COLUMNS ? T : T.slice(), M, N, false);
     const [Wr, Sr, Vr] = gradedSVD(R, N, N);
     // U = Q W, by matmul when it pays (the same sums in the same order)
     const G = gemmBuffers(M, N, N);
@@ -2574,6 +2603,7 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     S = Sr;
     Vcols = Vr;
   } else [Wcols, S, Vcols] = gradedSVD(T, M, N);
+  [Wcols, S, Vcols] = refinedSVD(T, M, N, [Wcols, S, Vcols], vectors, inverse);
   // descending singular values
   const order = Array.from(S.keys()).sort((a, b) => S[b] - S[a]);
   const So = Float64Array.from(order.map((i) => S[i]));
@@ -3345,12 +3375,15 @@ newBuiltinModule("_nplinalg", (m) => {
     if (norm && norm !== scale) lascl(d, scale, norm);
     return tuple([out(u, [n, n]), out(d, [n]), out(v, [n, n])]);
   });
-  fn("svd", (a: NDArray, fullMatrices: any, computeUV: any, hermitian?: any) => {
+  // (nanKept: pinv's, for which a NaN the iteration passed over changes nothing, as NumPy's)
+  fn("svd", (a: NDArray, fullMatrices: any, computeUV: any, hermitian?: any, nanKept?: any) => {
     // (mat's copies, U and V as rows and as columns, the transpose work,
-    // WebAssembly's buffers, the completed bases and the outputs; and a tall matrix's QR)
+    // WebAssembly's buffers, the completed bases and the outputs; of a small one scaledSVD's two copies, its factors and its result,
+    // which only the singular values found decide on, and a tall one's copy; and a tall matrix's QR)
     const [r0, c0] = dims(a);
     const k0 = Math.min(r0, c0), K0 = Math.max(r0, c0);
-    work(10 * r0 * c0 + 10 * k0 * k0 + (fullMatrices && computeUV ? 6 * K0 * K0 : 0) + 4 * (r0 + c0) + (K0 > k0 + k0 / 2 ? qrUnits(K0, k0, k0, QR_ND_MIN) : 0), "svd");
+    const more = k0 <= GRADED_COLUMNS ? 5 * r0 * c0 + 4 * k0 * k0 + 8 * (r0 + c0) : 0;
+    work(10 * r0 * c0 + 10 * k0 * k0 + more + (fullMatrices && computeUV ? 6 * K0 * K0 : 0) + 4 * (r0 + c0) + (K0 > k0 + k0 / 2 ? qrUnits(K0, k0, k0, QR_ND_MIN) : 0), "svd");
     const [A, r, c] = mat(a);
     if (r === 0 || c === 0) {
       // (an empty matrix has no singular values: S is empty; U and V^T are the identity of their full sizes, or
@@ -3379,7 +3412,11 @@ newBuiltinModule("_nplinalg", (m) => {
         const nan = (n: number) => out(new Float64Array(n * n).fill(NaN), [n, n]);
         return tuple([nan(r), out(S, [k]), nan(c)]);
       }
-    } else [U, S, V] = svd(A, r, c);
+    } else {
+      [U, S, V] = svd(A, r, c, !!computeUV, !!nanKept);
+      // (hermitian=True: a NaN the iteration passed over is in no value: none of them is known)
+      if (hasNaN && !nanKept && !S.some(Number.isNaN)) for (const x of [U, S, V]) x.fill(NaN);
+    }
     const s = out(S.subarray(0, k), [k]);
     if (!computeUV) return s;
     // U is r x k, V is c x k

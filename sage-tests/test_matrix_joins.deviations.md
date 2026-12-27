@@ -17,6 +17,7 @@ Ours: the ring where the two meet, as `stack`; TypeError where there is none. Th
 | ZZ augment GF25 | `!TypeError` | `2 x 2 over Finite Field in c of size 5^2: [3, c, 0, 0]` |
 | ZZ augment Z6 | `2 x 2 over Integer Ring: [3, 5, 0, 0]` | `2 x 2 over Ring of integers modulo 6: [3, 5, 0, 0]` |
 | ZZ augment Z12 | `2 x 2 over Integer Ring: [3, 7, 0, 0]` | `2 x 2 over Ring of integers modulo 12: [3, 7, 0, 0]` |
+| ZZ augment Z1 | `2 x 2 over Integer Ring: [3, 0, 0, 0]` | `2 x 2 over Ring of integers modulo 1: [0, 0, 0, 0]` |
 | ZZ augment RR | `!TypeError` | `2 x 2 over Real Field with 53 bits of precision: [3.00000000000000, 2.50000000000000, 0.000000000000000, 0.000000000000000]` |
 | ZZ augment RR100 | `!TypeError` | `2 x 2 over Real Field with 100 bits of precision: [3.0000000000000000000000000000, 0.33333333333333333333333333333, 0.00000000000000000000000000000, 0.00000000000000000000000000000]` |
 | ZZ augment RR30 | `!TypeError` | `2 x 2 over Real Field with 30 bits of precision: [3.0000000, 0.33333333, 0.00000000, 0.00000000]` |
@@ -38,12 +39,20 @@ Ours: the ring where the two meet, as `stack`; TypeError where there is none. Th
 | GF2 augment QQ | `2 x 2 over Finite Field of size 2: [1, 1, 0, 0]` | `!TypeError` |
 | GF2 augment GF5 | `2 x 2 over Finite Field of size 2: [1, 0, 0, 0]` | `!TypeError` |
 | GF2 augment GF7 | `2 x 2 over Finite Field of size 2: [1, 0, 0, 0]` | `!TypeError` |
+| GF2 augment Z1 (residues modulo 1) | `2 x 2 over Finite Field of size 2: [1, 0, 0, 0]` | `!TypeError` |
 | GF2 augment GF4 | `!ValueError` | `2 x 2 over Finite Field in a of size 2^2: [1, a, 0, 0]` |
 | GF2 augment GF16 | `!ValueError` | `2 x 2 over Finite Field in b of size 2^4: [1, b, 0, 0]` |
 | GF2 augment AA | `!ValueError` | `!TypeError` |
 | GF2 augment QQbar | `!ValueError` | `!TypeError` |
 | GF2 augment ZZx | `!TypeError` | `2 x 2 over Univariate Polynomial Ring in x over Finite Field of size 2 (using GF2X): [1, x, 0, 0]` |
 | GF2 augment ZZy | `!TypeError` | `2 x 2 over Univariate Polynomial Ring in y over Finite Field of size 2 (using GF2X): [1, y, 0, 0]` |
+
+`Zmod(2)` is another ring than `GF(2)` in Sage; with it first, `augment` keeps it too. Out of `test_ff_b6079.sage` for this:
+
+| question | Sage 10.10 | ours |
+|---|---|---|
+| `matrix(Zmod(2), [[1]]).augment(matrix(Zmod(1), [[0]]))` | `[1 0]` over `Zmod(2)` | `[0 0]` over `Zmod(1)`, as `stack` and `block_matrix` in Sage |
+| `matrix(GF(2), [[1]]).augment(matrix(QQ, [[1/2]]))` | `!ZeroDivisionError` | `!TypeError` |
 
 ## 2. `augment` with the first over GF(4), GF(8), GF(16), ..., GF(512)
 Sage, dense matrices: TypeError for a second one over ZZ, GF(2), Z/6 or ZZ['x'], and with any `subdivide=` argument, also for two over the same field; two fields such as GF(4,'a') and GF(16,'a'), or GF(4) and GF(16): the whole process ends.

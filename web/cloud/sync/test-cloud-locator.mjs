@@ -87,6 +87,9 @@ try {
   ok((await commit(two.body(null))).status === 200, "a second commit");
 
   // ---- a compaction: one new set, then HEAD's locator alone
+  const usage = async () => { const u = await a.api("GET", `${V}/usage`); return { bytes: u.bytes, generation: u.generation }; }, stored = async () => (await bucket.list({ prefix: `v/${vid}/` })).objects.reduce((n, o) => n + o.size, 0);
+  const was = await usage();
+  ok(was.bytes === await stored() && was.generation === gen, "what the volume takes: " + J(was));
   const before = JSON.parse(await (await bucket.get(`v/${vid}/HEAD`)).text());
   // (a push made from this snapshot, in progress all the while)
   const slow = await prepare("slow", [one.idx, two.idx], a2);
@@ -132,6 +135,8 @@ try {
   ok(r.status === 200 && r.generation === gen, "compacted, at the same generation: " + J(r));
   const after = JSON.parse(await (await bucket.get(`v/${vid}/HEAD`)).text());
   ok(J(after) === J({ ...before, locator: full }), "nothing else in HEAD changed, and nothing unknown was kept: " + J(after));
+  const now = await usage();
+  ok(now.bytes === await stored() && now.bytes > was.bytes && now.generation === gen, "what it takes is told anew, though its generation is the same: " + J([was, now, await stored()]));
   ok((await swap(c, full)).status === 410 && (await store(c, S, s1)).status === 410, "the push is over");
   const again = await push(gen);
   ok((await store(again, S, [{ shard: "004", sha256: await stage(again, "planted") }])).status === 409 && await at(S, "004") === null, "HEAD's set can't be added to");
