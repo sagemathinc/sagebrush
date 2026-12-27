@@ -33,3 +33,10 @@ export function mergeBoth(path: string, base: Bytes, mine: Bytes, theirs: Bytes)
   } catch { return null; }
   return out === null ? null : enc.encode(out);
 }
+/** The same for a file open in an editor, by its texts (`path`: "/a/b.txt"): its two texts since `base` put together, or null. */
+export function joinTexts(path: string, base: string, mine: string, theirs: string): string | null {
+  if (mine === theirs || theirs === base) return mine;
+  if (mine === base) return theirs;
+  const b = mergeBoth(path.slice(1), enc.encode(base), enc.encode(mine), enc.encode(theirs));
+  return b && new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
+}
