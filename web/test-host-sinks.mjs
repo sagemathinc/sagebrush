@@ -118,6 +118,8 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     "el.innerHTML = renderMarkdown(b[\"text/markdown\"]", // (a local kernel's Markdown; a remote one's turned away above)
     "el.innerHTML = safe ?? safeHtml(b[\"text/html\"]", // (a local kernel's HTML, made safe once; a remote one's turned away above)
     "t.innerHTML = html;", // (showsSomething: HTML already made safe, in an inert <template> never put in the page, to see whether it shows anything)
+    "t.innerHTML = renderMarkdown(text, { attachments, fileFolder: folder,", // (mergedMarkdown: the person's own Markdown cells, in an inert <template> never put in the page, to compare what they show)
+    "return t.innerHTML.replace(", // (the same, read)
     "completer.innerHTML = `<li class=\"sbnb-comp-wait\" aria-disabled=\"true\">loading ${esc(LANG_NAME[mode] ?? mode)}…</li>`;", // (a language's name)
     "el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\">", // (a constant)
     "cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value", // (the person's own Markdown cell)
