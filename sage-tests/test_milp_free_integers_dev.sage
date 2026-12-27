@@ -1,6 +1,6 @@
 # Integer programs whose variables have no bounds, or very many values: the
 # search ends, with the optimum or the proof that there is no integer point.
-# Sage 10.10 gives no answer to any of these within 8 seconds.
+# Sage 10.10 gives no answer to any of these within 8 seconds, but for the last.
 def solve(solver, low, rows, obj, nonnegative=False, real=(), least=None):
     p = MixedIntegerLinearProgram(solver=solver, maximization=not low)
     v = p.new_variable(integer=True, nonnegative=nonnegative); r = p.new_variable(real=True, nonnegative=True)
@@ -27,3 +27,9 @@ print(solve('GLPK', False, [((2, 2), 5, 5)], (0, 0)))
 print(solve('GLPK', False, [((2, -2), 5, 5)], (0, 0), True))
 print(solve('GLPK', True, [((3, -3), 1, 2)], (1, 1), True))
 print(solve('GLPK', True, [((3, 5, 7), 1, 1), ((2, 4, -6), 3, 3)], (0, 0, 0)))
+# no integer point; Sage has x = 19999900, y = 19999901 for this row, where its left side is -99
+p = MixedIntegerLinearProgram(solver='GLPK'); v = p.new_variable(integer=True, nonnegative=True); x, y = v[0], v[1]
+p.set_min(x, 19999900); p.set_max(x, 20000010)
+p.add_constraint(20000000*x - 19999999*y == 1/2); p.set_objective(-x)
+try: print(p.solve(), p.get_values(x), p.get_values(y))
+except Exception as e: print(e)

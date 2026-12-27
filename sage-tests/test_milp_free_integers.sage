@@ -30,3 +30,20 @@ for s in ('GLPK', 'PPL'):
 print(solve('GLPK', False, [((2, 2), 5, 5)], (1, 0)))
 print(solve('GLPK', False, [((2, -2), 5, None)], (1, 1), True))
 print(solve('GLPK', True, [((1, 1), 7/2, None)], (1, 0)))
+# a row with no value between its sides once they are whole, and large doubles
+p = MixedIntegerLinearProgram(solver='GLPK'); v = p.new_variable(integer=True, nonnegative=True); x, y = v[0], v[1]
+p.set_min(x, 10000000); p.set_max(x, 10000200)
+p.add_constraint(20000000*x - 19999999*y == 0.5); p.set_objective(-x)
+try: p.solve()
+except Exception as e: print(e)
+# sides that the tolerance moves to the same value
+t = 1/10^10
+print(solve('GLPK', True, [((2, 2), 6 + t, 6 + t)], (1, 1)), solve('GLPK', True, [((1, 1), 3 + t, 7/2)], (1, 1)), solve('GLPK', False, [((2, 2), 6 - 2*t, 6 - t)], (1, 1)))
+# many real variables, in every row and in three
+def reals(n, rows):
+    p = MixedIntegerLinearProgram(solver='GLPK'); v = p.new_variable(integer=True, nonnegative=True); w = p.new_variable(real=True)
+    p.add_constraint(2*v[0] + 2*v[1] <= 401)
+    for a in rows: p.add_constraint(p.sum(a[j]*w[j] for j in range(n)), min=-1, max=1)
+    p.add_constraint(p.sum(w[j] for j in range(n)) + v[0], min=-1, max=500); p.set_objective(v[0] + v[1])
+    return p.solve()
+print(reals(24, 1 + identity_matrix(24)), reals(40, [[(i == j) + 2*(i == j + 1) - (i == j + 2) for j in range(40)] for i in range(40)]))

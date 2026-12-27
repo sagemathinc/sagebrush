@@ -1812,8 +1812,9 @@ def _step(a, ints):
 
 def _whole_sides(rows, ints, sizes, solver):
     """The rows with their sides rounded inward to values that a.x has for
-    integers x: 2*v + 2*w >= 5 is 2*v + 2*w >= 6. A side stays where the
-    solver's tolerance or the noise of doubles lets the next value count.
+    integers x: 2*v + 2*w >= 5 is 2*v + 2*w >= 6. If the solver's tolerance
+    or the noise of doubles lets the next value outward count, it is the side.
+    None if a row has no value between its sides: no integers x meet it.
 
     EXAMPLES::
 
@@ -1821,6 +1822,9 @@ def _whole_sides(rows, ints, sizes, solver):
         sage: two = [F(int(2)), F(int(2))]  # sagebrush only
         sage: [tuple(map(str, r[1:])) for r in _whole_sides([(two, F(int(5)), F(int(9)))], [0, 1], [None], "ppl")]  # sagebrush only
         [('6', '8')]
+        sage: _whole_sides([(two, F(int(5)), F(int(5)))], [0, 1], [None], "ppl")  # sagebrush only
+        sage: near = F(int(6)) + F(int(1), int(10)^12); [tuple(map(str, r[1:])) for r in _whole_sides([(two, near, near)], [0, 1], [None], "glpk")]  # sagebrush only
+        [('6', '6')]
     """
     out = []
     for (a, lower, upper), size in zip(rows, sizes):
@@ -1830,12 +1834,62 @@ def _whole_sides(rows, ints, sizes, solver):
 
             def whole(b):
                 b = _F(b)       # (a Rational's // doesn't round down)
-                below = b // step * step
-                return b if below + step - b <= max(tol, _noise(size, b)) else below
-            lower = None if lower is None else -whole(-lower)
-            upper = None if upper is None else whole(upper)
+                below, slack = b // step * step, max(tol, _noise(size, b))
+                return b if below == b or slack >= step else below + step if below + step - b <= slack else below
+            sides = None if lower is None else -whole(-lower), None if upper is None else whole(upper)
+            if None not in sides and sides[0] > sides[1]:
+                # (the sides as given can cross, too, by the noise of doubles)
+                first = -(_F(-lower + max(tol, _noise(size, lower))) // step)
+                if first > _F(upper + max(tol, _noise(size, upper))) // step:
+                    return None
+                sides = lower, upper
+            lower, upper = sides
         out.append((a, lower, upper))
     return out
+
+
+def _on_integers(heavy, real):
+    """What rows (weight, integer coefficients) say on the other variables
+    than real: these are eliminated, by the heaviest rows that have them. The
+    result is a help and not needed, so a row whose numbers grow long is left
+    out: k steps can make them k times as long as they were.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _on_integers  # sagebrush only
+        sage: _on_integers([(int(9), [int(2), int(4), int(1)]), (int(5), [int(0), int(2), int(1)])], [2])  # sagebrush only
+        [(5, [1, 1, 0])]
+    """
+    def length(a):
+        return max(v.bit_length() for v in a)
+    most = 200 + 2 * max([0] + [length(a) for _, a in heavy])
+    heavy, real = list(heavy), set(real)
+    while real:
+        # the variable in the fewest rows first: each of them gets a multiple
+        # of the pivot's row, and so its other variables
+        count = {i: sum(1 for _, a in heavy if a[i]) for i in real}
+        i = min(real, key=lambda j: (count[j], j))
+        real.remove(i)
+        if not count[i]:
+            continue
+        at = min((r for r, (_, a) in enumerate(heavy) if a[i]),
+                 key=lambda r: (-heavy[r][0], length(heavy[r][1]), sum(map(bool, heavy[r][1])), r))
+        f, a = heavy.pop(at)
+        rows = []
+        for f2, a2 in heavy:
+            if a2[i]:
+                g = gcd(a[i], a2[i])
+                p, q = a[i] // g, a2[i] // g
+                a2 = [v * p - w * q for v, w in zip(a2, a)]
+                g = gcd(*a2)
+                if not g:
+                    continue
+                f2, a2 = min(f, f2), [v // g for v in a2]
+                if length(a2) > most:
+                    continue
+            rows.append((f2, a2))
+        heavy = rows
+    return heavy
 
 
 def _integer_forms(c, rows, lo, hi, ints, x):
@@ -1876,14 +1930,10 @@ def _integer_forms(c, rows, lo, hi, ints, x):
     whole, fixed = [], []
     face = rows + [(c, sum(v * w for v, w in zip(c, x)), None)]
 
-    def tight(a, b, s):
-        """Is a.y = b for all optimal points y? (s*a.y <= s*b holds.)"""
-        if b is None or sum(v * w for v, w in zip(a, x) if v) != b:
-            return False
-        try:
-            return _lp([-s * v for v in a], face, lo, hi)[0] == -s * b
-        except _Unbounded:
-            return False
+    def slack(r, y):
+        a, b, s = r
+        return s * (b - sum(v * w for v, w in zip(a, y) if v))
+    held = []           # the sides s*a.y <= s*b that hold with equality at x
     for a, l, h in rows + [([_F(j == i) for j in range(n)], lo[i], hi[i]) for i in range(n)]:
         if l is None and h is None:
             continue
@@ -1891,18 +1941,30 @@ def _integer_forms(c, rows, lo, hi, ints, x):
         z = [int(v * den) for v in a]
         g = gcd(*z)
         if g:
+            # (h can be below l by the noise of doubles)
+            few = 0 if l is None or h is None else 2**10 // (1 + int(max(0, h - l) * den / g))
+            if few and h <= l:
+                few = 2**11
+            elif any(b is not None and not slack((a, b, 1), x) for b in (l, h)):
+                held.append((len(whole), (a, l, -1) if l is not None and not slack((a, l, -1), x) else (a, h, 1)))
             whole.append([v // g for v in z])
-            few = 0 if l is None or h is None else 2**10 // (1 + int((h - l) * den / g))
-            fixed.append(2**11 if l == h else 2**10 if tight(a, l, -1) or tight(a, h, 1) else few)
+            fixed.append(few)
+    # those that do at all optimal points: no such point gives them any slack
+    # together (at most 1 is asked for, so there is always a largest)
+    while held:
+        a = [-sum(s * a[i] for _, (a, _, s) in held) for i in range(n)]
+        b = -sum(s * b for _, (_, b, s) in held)
+        val, y = _lp(a, face + [(a, None, b + 1)], lo, hi)
+        if val == b:
+            for r, _ in held:
+                fixed[r] = 2**10
+            break
+        held = [r for r in held if val is not None and not slack(r[1], y)]
     ZZ, matrix = _sa().ZZ, _sa().matrix
     # what the rows with few values say on the integer variables alone
     light = [a for a, f in zip(whole, fixed) if not f or any(a[i] for i in real)]
     heavy = sorted(((f, a) for a, f in zip(whole, fixed) if f), key=lambda r: -r[0])
-    for i in real:
-        at = next((r for r, (_, a) in enumerate(heavy) if a[i]), None)
-        if at is not None:
-            f, a = heavy.pop(at)
-            heavy = [(min(f, f2), [v * a[i] - w * a2[i] for v, w in zip(a2, a)]) if a2[i] else (f2, a2) for f2, a2 in heavy]
+    heavy = _on_integers(heavy, real)
     # (the weights put the columns that sum to 0 first)
     weight = 2**(k + 10) * max([1] + [abs(v) for a in light + [a for _, a in heavy] for v in a])
     weights = [weight] * len(light) + [weight * (weight if f == 2**11 else f) for f, _ in heavy]
@@ -1958,15 +2020,14 @@ def _branch_and_bound(c, rows, lo, hi, ints, solver="highs", sizes=None):
     # the optimum of the relaxation (by powers of 2), of these the deepest.
     root = list(lo), list(hi), sizes.lo, sizes.hi, {}
     searches = [([root], rows, None, None)]
-    # (to make the forms takes about a linear program for each row and bound)
-    start = None
-    if any(lo[i] is None or hi[i] is None or hi[i] - lo[i] > 100 for i in ints):
-        start = 100 + 5 * (len(rows) + len(c))
+    start = 100 if any(lo[i] is None or hi[i] is None or hi[i] - lo[i] > 100 for i in ints) else None
     nodes = 0
     while all(search[0] for search in searches):
         nodes += 1
         if nodes == start:
             whole = _whole_sides(rows, ints, sizes.rows, solver)
+            if whole is None:
+                break
             val, x = _lp(c, whole, lo, hi)
             if val is None:
                 val, x = _lp_doubles(c, whole, lo, hi, sizes)
