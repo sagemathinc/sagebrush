@@ -8,12 +8,13 @@
 //   - A notebook's code runs outside whatever holds the agent's own commands back, so in a conversation that isn't on the
 //     default mode it isn't run here: the agent runs the same command itself, by its program's own rules.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { shownFile, SHOWN_MAX } from "../agents/shown.ts";
 import { agentEnv } from "../agents/turn.ts";
 import { FsError, type Place } from "../files/place.ts";
+import { regularBytes } from "../files/regular.ts";
 import type { registerFileTools } from "./file-tools.ts";
 import type { ToolImage, ToolTable } from "./table.ts";
 
@@ -74,7 +75,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
     const r = resolve(arg);
     if (!ext.test(r.abs)) throw new FsError(`${r.addr} ${not}`);
     const st = o.place.stat(r.abs);
-    if ((st.target ?? st.kind) !== "file") throw new FsError(`${r.addr} isn't a file`);
+    if ((st.target ?? st.kind) !== "file" || !statSync(r.abs).isFile()) throw new FsError(`${r.addr} isn't a file`);
     return r;
   }
   const ADDR = { type: "string", description: "an address: <host>:~/path (under the home folder) or <host>:/path" };
@@ -95,7 +96,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
         const where = (f: unknown) => (typeof f === "string" && f ? fmt({ place: o.placeName(), path: join(dir, f) }) : r.addr);
         const want = Math.min(Math.max(1, Number(a.page) || 1), Math.max(1, shots.length)), shot = shots[want - 1]?.file, images: ToolImage[] = [];
         // (only a picture this build made)
-        if (typeof shot === "string" && shot.startsWith(join(tmp, "png") + sep) && existsSync(shot)) { const b = readFileSync(shot); if (b.length <= L.picture) images.push({ data: b.toString("base64"), mimeType: "image/png" }); }
+        if (typeof shot === "string" && shot.startsWith(join(tmp, "png") + sep) && existsSync(shot)) { const b = regularBytes(shot, L.picture); if (b) images.push({ data: b.toString("base64"), mimeType: "image/png" }); }
         return {
           text: [
             `${errors ? "Built with errors" : "Built"}: ${r.addr}: ${plural(errors, "error")}, ${plural(probs.length - errors, "warning")}; ${shots.length ? plural(shots.length, unit) : `${unit}s not drawn${j.png?.error ? ` (${String(j.png.error).slice(0, 200)})` : ""}`}.`,
@@ -132,12 +133,13 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
     inputSchema: { type: "object", properties: { path: ADDR }, required: ["path"], additionalProperties: false },
     handler: answer((a, chat) => {
       const r = resolve(a.path), st = o.place.stat(r.abs);
-      if ((st.target ?? st.kind) !== "file") throw new FsError(`${r.addr} isn't a file: only a file is shown beside the chat`);
+      // (a pipe or a device is none, though it's listed as one)
+      if ((st.target ?? st.kind) !== "file" || !statSync(r.abs).isFile()) throw new FsError(`${r.addr} isn't a file: only a file is shown beside the chat`);
       // (as the page finds it: by its real path where that's in the home folder too, or in the working folder)
       const real = realpathSync(r.abs), root = realpathSync(o.work), under = (p: string, d: string) => { const x = relative(d, p); return !!x && x !== ".." && !x.startsWith(`..${sep}`); };
       const shared = [real, r.abs].find((p) => under(p, o.place.home)), abs = shared ?? real;
       // (in the home folder the page reads the file itself; elsewhere it can't, and has the text that goes with this)
-      const text = !shared && st.size <= SHOWN_MAX && !readFileSync(real).includes(0), ev = shownFile(abs, root, text);
+      const text = !shared && st.size <= SHOWN_MAX && regularBytes(real, SHOWN_MAX)?.includes(0) === false, ev = shownFile(abs, root, text);
       if (!ev) throw new FsError(`${r.addr} can't be shown`);
       if (!o.show(chat, { ...ev, open: true })) throw new FsError("it can only be shown while your turn runs");
       return `${r.addr} is shown to the person, beside this chat.`;

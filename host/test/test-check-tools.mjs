@@ -5,10 +5,12 @@
 // conversation; and no notebook is run here for an agent that's held back.
 //   bun host/test/test-check-tools.mjs
 // ci: checks.1 order=92 runner=bun
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { Place } from "../src/files/place.ts";
+import { regularBytes } from "../src/files/regular.ts";
 import { claudeQuiet, codexQuiet } from "../src/tools/agent-config.ts";
 import { registerCheckTools } from "../src/tools/check-tools.ts";
 import { registerFileTools } from "../src/tools/file-tools.ts";
@@ -115,6 +117,17 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const n = shown().length;
   ok(/isn't a file: only a file/.test((await call("open", { path: "lab:~/docs" })).text), "a folder: refused, and why");
   for (const path of ["lab:~/docs", "lab:~/none.txt", "lab:~/.sagebrush-host/host-keys.json", "lab:~/work/keys.tex"]) ok((await call("open", { path })).isError && shown().length === n, `${path}: not opened`);
+  // (a pipe, and a device: neither ends. Read, the host would stand still until someone writes to the pipe, here after 4 s)
+  if (process.platform !== "win32") {
+    const pipe = join(away, "pipe"), tex = join(home, "work", "pipe.tex"); for (const f of [pipe, tex]) spawnSync("mkfifo", [f]);
+    const w = spawnTracked("sh", ["-c", 'sleep 4; : > "$0"', pipe]), t0 = Date.now(), got = [];
+    for (const p of [pipe, "/dev/zero", "/dev/tty"]) got.push((await call("open", { path: `lab:${p}` })).text);
+    const ms = Date.now() - t0; w.kill("SIGKILL");
+    ok(got.every((x) => /isn't a file: only a file/.test(x)) && ms < 2500 && shown().length === n, "a pipe or a device: refused at once, and the host goes on", [got, ms]);
+    ok(/isn't a file/.test((await call("latex_build", { path: "lab:~/work/pipe.tex" })).text), "…nor built, whatever its name says");
+    const st = "/proc/self/status";
+    if (existsSync(st)) ok(regularBytes(st, 1 << 16)?.includes("Pid:") && regularBytes(st, 50) === null && regularBytes(pipe, 50) === null, "a file whose size is said to be 0: as much as was asked for, never more", regularBytes(st, 1 << 16)?.length);
+  }
   symlinkSync(join(home, "docs", "plan.md"), join(home, "work", "link.md")); symlinkSync(join(away, "log.txt"), join(home, "docs", "far.txt"));
   await call("open", { path: "lab:~/work/link.md" });
   ok(shown().at(-1).file === join(home, "docs", "plan.md"), "a link: the file it leads to", shown().at(-1));

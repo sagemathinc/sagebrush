@@ -1,8 +1,9 @@
 // A file shown beside a conversation: the event that says which one, for a file its agent wrote (claude.ts) or opened for
 // the person (tools/check-tools.ts). One in the host's working folder is named within it, any other by its whole path
 // (`file`); a notebook is shown as one, read from the host by the page, never as its JSON.
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename, relative, sep } from "node:path";
+import { regularBytes } from "../files/regular.ts";
 
 /** Its text goes with the event up to this size. */
 export const SHOWN_MAX = 256 << 10;
@@ -16,8 +17,9 @@ export function shownFile(abs: string, root: string, text = true): Record<string
   try {
     if (ext === "ipynb") return { type: "artifact", ...at, kind: "notebook", body: "" };
     const st = statSync(abs);
-    if (!st.isFile() || (text && st.size > SHOWN_MAX)) return null;
-    const body = text ? readFileSync(abs, "utf8") : "";
+    if (!st.isFile()) return null;
+    const body = text ? regularBytes(abs, SHOWN_MAX)?.toString("utf8") : "";
+    if (body === undefined) return null;
     if (ext === "md" || ext === "markdown") return { type: "artifact", ...at, kind: "markdown", body };
     return { type: "artifact", ...at, kind: "code", body, ...(LANGS[ext] ? { lang: LANGS[ext] } : {}) };
   } catch { return null; }
