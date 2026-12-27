@@ -288,7 +288,7 @@
       }
     ],
     "differs": [
-      "Text, images and the other objects are refused.",
+      "Text, images and the other objects are refused, and so are the surfaces of fsurf, fmesh and fimplicit3, whose data come from their functions; nothing is turned then.",
       "A logarithmic axis is refused unless the origin is given."
     ],
     "status": "partial",

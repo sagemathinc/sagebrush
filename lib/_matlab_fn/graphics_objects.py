@@ -774,6 +774,8 @@ def rotate_(nargout, h, direction, alpha, *origin):
     for o in objs:
         if not (type(o) is _p.Line or isinstance(o, (_p.Surface, _p.Patch))):
             raise _err("rotate: turning %s objects is not supported in Sagebrush: only lines, surfaces and patches." % o.TYPE)
+        if getattr(o, "READONLY", ()):
+            raise _err("rotate: an object of type %s can't be turned: its data come from its function, and are read-only." % o.TYPE)
     d = _numbers(direction, "rotate: the direction", (2, 3))
     a = _numbers(alpha, "rotate: the angle", (1,))[0]
     if len(d) == 2:
@@ -798,25 +800,29 @@ def rotate_(nargout, h, direction, alpha, *origin):
     there, back = np.eye(4), np.eye(4)
     there[:3, 3], back[:3, 3] = [-t for t in at], at
     A = [r[:3] for r in R[:3]]
-    for o in {id(o): o for o in objs}.values():
-        new = _moved(o, there.tolist())
-        # (each step on the data's differences from the point, so that a turn in a plane leaves the plane exactly)
-        keep = dict(o.props)
-        try:
+    objs = list({id(o): o for o in objs}.values())
+    kept = [dict(o.props) for o in objs]
+    try:
+        for o, keep in zip(objs, kept):
+            new = _moved(o, there.tolist())
+            # (each step on the data's differences from the point, so that a turn in a plane leaves the plane exactly)
             for M in (None, [r + [0.0] for r in A] + [[0.0, 0.0, 0.0, 1.0]], back.tolist()):
                 new = new if M is None else _moved(o, M)
                 o.props.update(new)
                 if isinstance(o, _p.Patch):
                     o._sync_xyz()
-        except BaseException:
+            if isinstance(o, _p.Line) and _m._numel(keep["ZData"]) == 0 and not np.any(_data(o.props["ZData"])):
+                o.props["ZData"] = keep["ZData"]
+            if isinstance(o, _p.Surface):
+                # (its automatic colors are its new heights')
+                o.set_prop("ZData", o.props["ZData"])
+    except BaseException:
+        # (all of the objects as they were)
+        for o, keep in zip(objs, kept):
             o.props.clear()
             o.props.update(keep)
-            raise
-        if isinstance(o, _p.Line) and _m._numel(keep["ZData"]) == 0 and not np.any(_data(o.props["ZData"])):
-            o.props["ZData"] = keep["ZData"]
-        if isinstance(o, _p.Surface):
-            # (its automatic colors are its new heights')
-            o.set_prop("ZData", o.props["ZData"])
+        raise
+    for o in objs:
         o.touch()
     return _m.NOVAL
 

@@ -188,3 +188,22 @@ test("linkprop: a property set by its function is linked too", () => rows([
   ["a = axes; b = axes; L = linkprop([a b],{'YScale','ZScale'}); yscale(b,'log'); zscale(a,'log'); disp(a.YScale); disp(b.ZScale)", "log log"],
   ["a = polaraxes; b = polaraxes; L = linkprop([a b],'RLim'); rlim(a,[0 7]); disp(b.RLim)", "0 7"],
 ]));
+
+test("an indexed write that is refused leaves the property as it was", () => rows([
+  ["h = hgtransform; try, h.Matrix(4,1) = 1; catch, end; disp(h.Matrix(4,1)); try, h.Matrix(:,1) = 0; catch, end; disp(h.Matrix(1,1)); h.Matrix(1,4) = 2; disp(h.Matrix(1,4))", "0 1 2"],
+  ["a = axes; a.CLim = [0 1]; a.XLim = [0 2]; try, a.CLim(1) = 5; catch, end; try, a.XLim(1) = 9; catch, end; try, a.ColorOrder(1,1) = 7; catch, end; disp([a.CLim a.XLim a.ColorOrder(1,1) <= 1])", "0 1 0 2 1"],
+  ["r = rectangle('Position', [0 0 2 3], 'Curvature', [0 1]); try, r.Position(3) = -1; catch, end; try, r.Curvature(2) = 4; catch, end; disp([r.Position r.Curvature])", "0 0 2 3 0 1"],
+  ["f = figure; p = f.Position; try, f.Position(3) = -5; catch, end; disp(isequal(p, f.Position))", "1"],
+  ["p = polaraxes; p.ThetaTick = [0 90 180]; try, p.ThetaTick(1) = 100; catch, end; disp(p.ThetaTick)", "0 90 180"],
+  ["p = plot(1:3); try, p.EdgeColor = 'nocolor'; catch e, disp(e.message), end; p.EdgeColor", "Invalid color name 'nocolor'. Unrecognized property 'EdgeColor' for class 'matlab.graphics.chart.primitive.Line'."],
+  // (what is accepted is still set: elements, growth, deletion, an array of objects, cells, a structure in UserData)
+  ["p = plot(1:3); p.YData(2) = 9; p.YData(5) = 4; disp(p.YData); p.YData([1 2]) = []; disp(p.YData); h = plot([1 2; 3 4]); h(2).YData(1) = 8; disp(h(2).YData)", "1 9 3 0 4 3 0 4 8 4"],
+  ["plot(1:3); a = gca; a.XTick = 1:3; a.XTickLabel{2} = 'two'; disp(a.XTickLabel{2}); a.UserData.b{2} = 4; a.UserData.c = 1; disp(a.UserData.b{2}); a.Children(1).Tag = 't'; disp(a.Children(1).Tag)", "two 4 t"],
+]));
+
+test("grouped data on a logarithmic z axis, and a handle's transpose", () => rows([
+  ["h = plot3(1:3, 1:3, [-1 1 100]); h.Parent = hggroup; hold on; plot3(1:2, 1:2, [10 100]); zscale log; disp(zlim)", "1 100"],
+  ["h = plot3(1:3, 1:3, [-1 1 100]); h.Parent = hggroup('Parent', hggroup); zscale log; disp(zlim)", "1 100"],
+  ["h = plot3(1:3, 1:3, [-1 1 100]); hold on; plot3(1:2, 1:2, [10 100]); zscale log; disp(zlim)", "1 100"],
+  ["p = plot(1:3); disp(isgraphics(p')); disp(isequal(p', p)); disp(isequal(p.', p)); disp(isequal(gca', gca)); h = plot([1 2; 3 4]); disp(size(h'))", "1 1 1 1 1 2"],
+]));

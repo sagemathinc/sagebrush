@@ -8,8 +8,9 @@ objects' classes, types and properties.  Sagebrush's own, where the pages say no
   isn't of that size, or it stops with an error, it is called again point by point, so f = @(x,y) x^2+y^2 is drawn right;
 - a value that isn't real, or is infinite, leaves a gap;
 - the points: fplot3's and ezplot's are added where the curve bends, and a jump is a gap; the others are on a grid;
-- the curve or surface f = 0 is found on the grid's edges where f changes sign (marching squares and cubes), each point
-  then moved to the zero by bisection; an edge where |f| grows on the way is a pole's, and is left out.
+- the curve or surface f = 0 is found on the grid's edges where f changes sign (marching squares and cubes) and at the
+  grid's points where f is exactly 0, the same for f and -f; each point on an edge is moved to the zero by bisection, and
+  left out where f changes sign without going through zero, at a pole or a jump.
 """
 
 import math
@@ -166,82 +167,303 @@ def _signs(V):
     return np.where(np.isnan(V), np.nan, np.where(V > 0, r, -r))
 
 
+def _crossings(f, A, B, va, vb):
+    """(points, ok): where f goes through zero between the points A and B (a row each) at which its values va and vb
+    have different signs; ok is false where it doesn't: at a pole, a jump, or where it isn't real.
+
+    A bracket is halved until both its values are small beside the edge's, so that f comes to zero in it however steep
+    it is, or until no double lies between its ends.  Then the values near the sign change tell (derived here): on each
+    side, from one spacing of the doubles to 2^20 of them away, those of a function that comes to zero shrink toward the
+    change (those of |x|^p by the factor 2^(-20 p)), a pole's grow, and a jump's stay as they are; signs that change
+    back and forth there are the rounding of a zero.  All of it is the same for f and -f."""
+    n, dims = A.shape
+    D, low, high = B - A, np.minimum(A, B), np.maximum(A, B)
+    out, ok = np.full((n, dims), np.nan), np.zeros(n, dtype=bool)
+
+    def at(i, t):
+        return np.clip(A[i] + t.reshape((-1, 1)) * D[i], low[i], high[i])
+
+    def ev(i, t):
+        q = at(i, t)
+        return _values(f, *[np.array(q[:, k]) for k in range(dims)], infinite=True)
+
+    def secant(a, b, va, vb):
+        with np.errstate(invalid="ignore", divide="ignore"):
+            s = np.abs(va) / (np.abs(va) + np.abs(vb))
+        return a + np.where(np.isfinite(s), s, 0.5) * (b - a)
+    big = np.maximum(np.where(np.isfinite(va), np.abs(va), 0.0), np.where(np.isfinite(vb), np.abs(vb), 0.0))
+    # (one end next to a pole says nothing of the size of the values)
+    fair = (big <= 1e6 * np.minimum(np.abs(va), np.abs(vb))) | (big <= 1e3 * float(np.median(big)))
+    i, a, b = np.arange(n), np.zeros(n), np.ones(n)
+    ended = []
+    for step in range(64):
+        if not i.size:
+            break
+        t = (a + b) / 2
+        last = None
+        if step > 12:
+            q = at(i, t)
+            last = (b - a <= 2.0 ** -60) | (q == at(i, a)).all(axis=1) | (q == at(i, b)).all(axis=1) | (step == 63)
+        if last is not None and last.any():
+            ended.append([x[last] for x in (i, a, b, va, vb)])
+            i, a, b, va, vb, t = [x[~last] for x in (i, a, b, va, vb, t)]
+            if not i.size:
+                break
+        v = ev(i, t)
+        # (a single point without a value: another one near the middle)
+        for w in (0.4375, 0.625):
+            bad = np.flatnonzero(np.isnan(v))
+            if bad.size:
+                t[bad] = a[bad] + w * (b[bad] - a[bad])
+                v[bad] = ev(i[bad], t[bad])
+        gap = np.isnan(v)
+        if gap.any():
+            # (none left between the ends but that point: the values beside it tell)
+            tight = gap & (b - a <= 2.0 ** -40)
+            if tight.any():
+                ended.append([x[tight] for x in (i, a, b, va, vb)])
+        hit = v == 0
+        out[i[hit]], ok[i[hit]] = at(i[hit], t[hit]), True
+        first = (v > 0) == (va > 0)
+        a, va = np.where(first, t, a), np.where(first, v, va)
+        b, vb = np.where(first, b, t), np.where(first, vb, v)
+        near = np.zeros(i.size, dtype=bool)
+        if step >= 11:
+            near = ~hit & ~gap & fair[i] & (np.maximum(np.abs(va), np.abs(vb)) <= 1e-3 * big[i])
+            j = i[near]
+            out[j], ok[j] = at(j, secant(a[near], b[near], va[near], vb[near])), True
+        go = ~(hit | gap | near)
+        i, a, b, va, vb = [x[go] for x in (i, a, b, va, vb)]
+    if ended:
+        i, a, b, va, vb = [np.concatenate(x) for x in zip(*ended)]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            u = np.where(D[i] != 0, np.spacing(np.abs(at(i, (a + b) / 2))) / np.abs(D[i]), 0.0).max(axis=1)
+        u = np.maximum(u, 2.0 ** -60)
+        lost, back, sizes = np.zeros(i.size, dtype=bool), np.zeros(i.size, dtype=bool), []
+        for end, v0, way, room in ((a, va, -1.0, a), (b, vb, 1.0, 1.0 - b)):
+            r = np.minimum(2.0 ** 20, room / 2 / u)
+            wide = r >= 64
+            r = np.where(wide, r, 1.0)
+            flat = np.array(wide)
+            for k in range(1, 5):
+                v = ev(i, end + way * u * r ** (k / 4))
+                v = np.where(np.isnan(v), v0, v)
+                back |= wide & (v != 0) & ((v > 0) != (v0 > 0))
+                flat &= np.abs(v0) >= 0.99 * np.abs(v)
+                sizes.append(np.where(wide, np.abs(v), np.abs(v0)))
+            lost |= flat
+        # (the rounding of values that are large there is a pole's)
+        large = np.median(np.array(sizes), axis=0) > 10 * big[i]
+        good = np.where(back, ~large, ~lost)
+        out[i[good]], ok[i[good]] = at(i[good], secant(a, b, va, vb)[good]), True
+    return out, ok
+
+
 def _to_zero(f, pts, grids, V):
     """the points (rows of pts), each inside a grid edge at whose ends f (V, indexed as the grids are) has different
-    signs, moved along the edge to the zero; NaN where f isn't real there or has a pole"""
+    signs, moved along the edge to the zero; NaN where f has none there"""
     n, dims = pts.shape
     at = [np.minimum(np.searchsorted(g, pts[:, k]), g.size - 1) for k, g in enumerate(grids)]
     # (the edge's direction: the one coordinate that is not the grid's)
     along = np.argmax(np.array([g[at[k]] != pts[:, k] for k, g in enumerate(grids)]).astype(np.int64), axis=0)
     one = [at[k] - (along == k) for k in range(dims)]
-    v1, v2 = V[tuple(one)], V[tuple(at)]
-    c1, c2 = np.empty(n), np.empty(n)
-    for k, g in enumerate(grids):
-        w = along == k
-        c1[w], c2[w] = g[one[k][w]], g[at[k][w]]
-    up = v1 > 0
-    lo, hi = np.where(up, c2, c1), np.where(up, c1, c2)
-    vlo, vhi = np.where(up, v2, v1), np.where(up, v1, v2)
-    size = np.maximum(np.where(np.isfinite(vlo), np.abs(vlo), 0.0), np.where(np.isfinite(vhi), np.abs(vhi), 0.0))
-
-    def ev(c):
-        q = [np.where(along == k, c, pts[:, k]) for k in range(dims)]
-        return _values(f, *q, infinite=True)
-    for _ in range(12):
-        mid = (lo + hi) / 2
-        v = ev(mid)
-        pos = v > 0
-        lo, vlo = np.where(pos, lo, mid), np.where(pos, vlo, v)
-        hi, vhi = np.where(pos, mid, hi), np.where(pos, v, vhi)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        s = -vlo / (vhi - vlo)
-    c = lo + np.where(np.isfinite(s), s, 0.5) * (hi - lo)
-    pole = (np.minimum(np.abs(vlo), np.abs(vhi)) > size) & (size > 0)
-    c = np.where(pole | np.isnan(vlo), np.nan, c)
-    out = np.array(pts)
-    for k in range(dims):
-        w = along == k
-        out[w, k] = c[w]
+    A = np.array([g[one[k]] for k, g in enumerate(grids)]).T
+    B = np.array([g[at[k]] for k, g in enumerate(grids)]).T
+    va, vb = V[tuple(one)], V[tuple(at)]
+    # (a zero of the grid is the point itself)
+    out = np.where((va == 0).reshape((-1, 1)), A, B)
+    go = (va != 0) & (vb != 0)
+    if go.any():
+        out[go] = _crossings(f, A[go], B[go], va[go], vb[go])[0]
     return out
 
 
+class _Zeros:
+    """the points of f = 0 on edges between points where f is known (at, a row each, and value), by number:
+    a point where f is exactly 0 keeps its own number, whatever the signs around it, so that f and -f have the same"""
+
+    def __init__(self, f, at, value):
+        self.f, self.at, self.value = f, at, value
+        self.found = [at]
+        self.count = at.shape[0]
+
+    def edges(self, i, j):
+        """the numbers of the points where f goes through zero between the points i and j (at their places in at), -1
+        where it doesn't"""
+        n = self.at.shape[0]
+        keys, back = np.unique(np.minimum(i, j) * n + np.maximum(i, j), return_inverse=True)
+        i, j = keys // n, keys % n
+        P, ok = _crossings(self.f, self.at[i], self.at[j], self.value[i], self.value[j])
+        new = np.full(keys.size, -1, dtype=np.int64)
+        new[ok] = self.count + np.arange(int(ok.sum()))
+        self.found.append(P[ok])
+        self.count += int(ok.sum())
+        return new[back.reshape(-1)]
+
+    def points(self):
+        return np.concatenate(self.found)
+
+
+def _joined(E):
+    """the lines (lists of points' numbers) made of the segments E, a row of two numbers each; a closed one ends where it
+    starts"""
+    near = {}
+    for a, b in E.tolist():
+        near.setdefault(a, []).append(b)
+        near.setdefault(b, []).append(a)
+    lines = []
+    for ends in (True, False):
+        for a in sorted(near):
+            while near[a] and (len(near[a]) % 2 == 1 or not ends):
+                line = [a]
+                while near[line[-1]]:
+                    b = near[line[-1]].pop(0)
+                    near[b].remove(line[-1])
+                    line.append(b)
+                lines.append(line)
+    return lines
+
+
 def _zero_lines(f, a, b, c, d, n):
-    """the curve f(x, y) = 0 in [a, b] x [c, d]: its lines' points (rows x and y), a NaN after each line"""
+    """the curve f(x, y) = 0 in [a, b] x [c, d]: its lines' points (rows x and y), a NaN after each line.
+
+    A grid cell with a sign change on two of its edges has a segment between them.  One with a corner where f is exactly
+    0, or a change on all four edges, is cut into the four triangles its center makes with its sides (derived here): a
+    triangle has a segment when just two of its corners are 0 or its sides change sign, so nothing is ambiguous."""
     _admit(n, 2, "fimplicit's grid")
     gx, gy = np.linspace(a, b, n), np.linspace(c, d, n)
     X, Y = np.meshgrid(gx, gy)
-    V = _values(f, np.array(X).reshape(-1), np.array(Y).reshape(-1), infinite=True, check=True).reshape((n, n))
-    lines = P.contour_lines(P._colvec(gx.tolist()), P._colvec(gy.tolist()), _m._unmat(_signs(V)), [0.0])
-    if not lines:
+    XY = np.array([np.array(X).reshape(-1), np.array(Y).reshape(-1)]).T
+    V = _values(f, np.array(XY[:, 0]), np.array(XY[:, 1]), infinite=True, check=True)
+    s = np.sign(V).reshape((n, n))
+    s1, s2, s3, s4 = s[:-1, :-1], s[:-1, 1:], s[1:, 1:], s[1:, :-1]
+    i, j = np.nonzero((s1 != s2) | (s2 != s3) | (s3 != s4))
+    q = i * n + j
+    Q = np.array([q, q + 1, q + n + 1, q + n]).T
+    # (a cell with a corner that has no value is left out)
+    Q = Q[~np.isnan(V[Q]).any(axis=1)]
+    S = np.sign(V[Q])
+    if not Q.shape[0]:
         return np.zeros((2, 0))
-    sizes = [len(xs) for _, xs, _ in lines]
-    pts = np.array([[x for _, xs, _ in lines for x in xs], [y for _, _, ys in lines for y in ys]]).T
-    pts = _to_zero(f, np.array(pts), [gx, gy], V.T)
-    out, k = [], 0
-    gap = np.full((1, 2), np.nan)
-    for m in sizes:
-        q = pts[k:k + m]
-        q = np.where(np.isnan(q).any(axis=1).reshape((-1, 1)), np.nan, q)
-        out += [q, gap]
-        k += m
+    Z = _Zeros(f, XY, V)
+    R = np.roll(Q, -1, axis=1)
+    M = S * np.roll(S, -1, axis=1) < 0
+    N = np.full(Q.shape, -1, dtype=np.int64)
+    if M.any():
+        N[M] = Z.edges(Q[M], R[M])
+    have = N >= 0
+    whole = (S != 0).all(axis=1)
+    pair = whole & (have.sum(axis=1) == 2)
+    segs = [N[pair][have[pair]].reshape((-1, 2))]
+    cut = np.flatnonzero(~whole | (have.sum(axis=1) > 2))
+    if cut.size:
+        mid = (XY[Q[cut, 0]] + XY[Q[cut, 2]]) / 2
+        v = _values(f, np.array(mid[:, 0]), np.array(mid[:, 1]), infinite=True)
+        C = XY.shape[0] + np.arange(cut.size)
+        s = np.sign(v)
+        G = _Zeros(f, np.concatenate([XY, mid]), np.concatenate([V, v]))
+        # (numbered after the points found on the grid's edges)
+        G.count, G.found = Z.count + cut.size, []
+        centers = Z.count + np.arange(cut.size)
+        spokes = np.full((cut.size, 4), -1, dtype=np.int64)
+        T = S[cut]
+        W = T * s.reshape((-1, 1)) < 0
+        if W.any():
+            spokes[W] = G.edges(Q[cut][W], np.repeat(C, 4).reshape((-1, 4))[W])
+        corner = np.where(T == 0, Q[cut], -1)
+        middle = np.where(s == 0, centers, -1)
+        for k in range(4):
+            m = (k + 1) % 4
+            t = np.array([N[cut, k], spokes[:, k], spokes[:, m], corner[:, k], corner[:, m], middle]).T
+            t = t[~np.isnan(s)]
+            two = (t >= 0).sum(axis=1) == 2
+            segs.append(t[two][t[two] >= 0].reshape((-1, 2)))
+        pts = np.concatenate([Z.points(), mid] + G.found)
+    else:
+        pts = Z.points()
+    E = np.concatenate(segs)
+    if not E.shape[0]:
+        return np.zeros((2, 0))
+    # (a side between two zeros belongs to the cells on both sides)
+    m = pts.shape[0]
+    E = np.unique(E.min(axis=1) * m + E.max(axis=1))
+    out = []
+    for line in _joined(np.array([E // m, E % m]).T):
+        out += [pts[np.array(line)], np.full((1, 2), np.nan)]
     return np.concatenate(out).T
+
+
+# (a cube's six tetrahedra around its diagonal: the ways from its first corner to its last along the three axes)
+_WAYS = ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0))
+
+
+def _touching(V):
+    """triangles, rows of three of the grid's points (their places in V, indexed as the grids are), for the zeros the
+    marching cubes, which take 0 as below zero, don't see (derived here): in a cube of the grid with zeros and values
+    below zero only, the triangles of zeros among the sides of its six tetrahedra; not those on a side of the cube
+    whose other cube has a value above zero, and so has them already"""
+    n = V.shape[0]
+    S = np.sign(V)
+    low = high = None
+    for c in range(8):
+        t = S[tuple(slice(c >> k & 1, (c >> k & 1) + n - 1) for k in range(3))]
+        # (a NaN stays one)
+        low, high = (t, t) if low is None else (np.minimum(low, t), np.maximum(high, t))
+    cells = np.array(np.nonzero((low < 0) & (high == 0))).T
+    if not cells.shape[0]:
+        return np.zeros((0, 3), dtype=np.int64)
+    above = np.zeros((n + 1, n + 1, n + 1), dtype=bool)
+    above[1:-1, 1:-1, 1:-1] = high > 0
+    out = []
+    for w in _WAYS:
+        p = np.zeros((4, 3), dtype=np.int64)
+        for k, axis in enumerate(w):
+            p[k + 1:, axis] = 1
+        for left in range(4):
+            q = p[[k for k in range(4) if k != left]]
+            on = np.ones(cells.shape[0], dtype=bool)
+            for d in p:
+                t = S[tuple((cells + d).T)]
+                on &= (t == 0) if (d != p[left]).any() else (t < 0)
+            for axis in range(3):
+                if (q[:, axis] == q[0, axis]).all():
+                    beside = cells + 1
+                    beside[:, axis] += 2 * q[0, axis] - 1
+                    on &= ~above[tuple(beside.T)]
+            if on.any():
+                out.append(np.array([((c[:, 0] * n) + c[:, 1]) * n + c[:, 2] for c in [cells[on] + d for d in q]]).T)
+    return np.concatenate(out) if out else np.zeros((0, 3), dtype=np.int64)
 
 
 def _zero_surface(f, box, n):
     """(faces, vertices) of the surface f(x, y, z) = 0 in the box: triangles, 1-based"""
-    from _matlab_numeric import isosurface_mesh
+    from _matlab_numeric import isosurface_mesh, _first_seen_rows
     _admit(n, 3, "fimplicit3's grid")
     gx, gy, gz = [np.linspace(a, b, n) for a, b in box]
     # (V[i, j, k] is f(x(j), y(i), z(k)), as isosurface takes it)
     i, j, k = [np.array(t).reshape(-1) for t in np.meshgrid(np.arange(n), np.arange(n), np.arange(n), indexing="ij")]
     V = _values(f, gx[j], gy[i], gz[k], infinite=True, check=True).reshape((n, n, n))
-    F, Q, _ = isosurface_mesh(gx, gy, gz, _signs(V), 0.0)
-    if not F.size:
-        return np.zeros((0, 3)), np.zeros((0, 3))
-    Q = _to_zero(f, np.array(Q), [gx, gy, gz], V.transpose(1, 0, 2))
-    ok = ~np.isnan(Q).any(axis=1)
-    F = F[ok[F.astype(np.int64) - 1].all(axis=1)]
-    return (F, np.where(np.isnan(Q), 0.0, Q)) if F.size else (np.zeros((0, 3)), np.zeros((0, 3)))
+    # (with the first value that isn't 0 above zero: the same faces for f and -f)
+    known = V[(V > 0) | (V < 0)]
+    turn = bool(known.size and known[0] < 0)
+    F, Q, _ = isosurface_mesh(gx, gy, gz, _signs(-V if turn else V), 0.0)
+    V = np.array(V.transpose(1, 0, 2))
+    F = F.astype(np.int64) - 1
+    if F.size:
+        Q = _to_zero(f, np.array(Q), [gx, gy, gz], V)
+        F = F[~np.isnan(Q).any(axis=1)[F].any(axis=1)]
+    if (V == 0).any():
+        T = _touching(-V if turn else V)
+        t = T.reshape(-1)
+        F = np.concatenate([F.reshape((-1, 3)), np.arange(t.size).reshape((-1, 3)) + Q.shape[0]])
+        Q = np.concatenate([Q.reshape((-1, 3)), np.array([gx[t // (n * n)], gy[t // n % n], gz[t % n]]).T])
+        # (points on several edges at a zero of the grid are one, a face with two corners there is none, and the same
+        # face on both sides of a zero is one)
+        first, same = _first_seen_rows(np.where(np.isnan(Q), 0.0, Q))
+        Q, F = Q[first], same[F]
+        F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
+        F = F[_first_seen_rows(np.sort(F, axis=1))[0]]
+    return (F + 1.0, np.where(np.isnan(Q), 0.0, Q)) if F.size else (np.zeros((0, 3)), np.zeros((0, 3)))
 
 
 # ------------------------------------------------------------------ what the objects are made from
@@ -461,6 +683,7 @@ class FloorContour(P.Patch):
     """the contour lines of a surface, on the floor of its axes (the lower end of ZLim, wherever that is)"""
     _mclass = "matlab.graphics.chart.primitive.Contour"
     TYPE = "contour"
+    READONLY = ("XData", "YData", "ZData", "Faces", "Vertices")
 
     def defaults(self):
         return dict(P.Patch.defaults(self), FaceColor=_m.Char("none"), EdgeColor=_m.Char("flat"), LineColor=_m.Char("flat"),
@@ -486,7 +709,7 @@ class FloorContour(P.Patch):
         self.touch()
 
     def set_prop(self, k, value):
-        if k in ("XData", "YData", "ZData", "Faces", "Vertices"):
+        if k in self.READONLY:
             raise _err("The '%s' property of contour lines below a surface can't be set in Sagebrush." % k)
         if k == "LevelList":
             self.put(self.props["XData"], self.props["YData"], self.props["ZData"], P._vec(value))
