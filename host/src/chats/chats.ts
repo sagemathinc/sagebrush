@@ -1728,7 +1728,10 @@ export class Chats {
       if ((handed === null || next) && live()) try {
         if (lost) throw new Error(lost);
         const owing = this.payOwed(l); if (owing) throw owing;
-        l.append("chat.given", { turn_id: turnId, ...marking(text) }, next || !its && !woke);
+        const m = marking(text), told = next ? this.handedAs.get(this.handed.get(chat) ?? []) : undefined;
+        l.append("chat.given", { turn_id: turnId, ...m }, next || !its && !woke);
+        // (what other agents wrote and went into this turn goes to the new session too: that's where to look for it at a Stop)
+        if (told) told.mark = "mark" in m ? m.mark : undefined;
       } catch (e) { if (its) unnoted = true; notGiven(); throw e; }
       if (its) {
         try { if (lost) throw new Error(lost); const owing = this.payOwed(l); if (owing) throw owing; const [id, ...more] = its; l.append("chat.receipt", { id, ...(more.length ? { ids: [...its] } : {}), state: "dispatching", turn_id: turnId }, true); } catch (e) { unnoted = true; throw e; }
@@ -2101,6 +2104,11 @@ export class Chats {
     if (!l) return;
     try { this.o.onLost?.(chat, agent); } catch (e) { this.o.log?.(`[chats] ${chat}: what the host had kept of its agent's session isn't put aside (${(e as Error).message})`); }
     this.marks.delete(chat);
+    // (its program had begun it, and the host went before anything was done there: there's nothing it no longer has)
+    if (!l.meta.lost && !l.after(l.meta.cleared ?? 0, Number.MAX_SAFE_INTEGER).some((e) => e.method === "turn.event" && WORK.has(String((e.params.event as { type?: unknown } | undefined)?.type)))) {
+      if (agent === "claude") l.saveMeta({ ...l.meta, session: randomUUID(), started: false });
+      return;
+    }
     // (first that it's so, then said: a host that stops between the two says it as the next turn is made)
     l.saveMeta({ ...l.meta, ...(agent === "claude" ? { session: randomUUID(), started: false } : {}), lost: l.meta.lost?.agent === agent ? l.meta.lost : { at: l.last + 1, agent } });
     this.saysLost(l);
@@ -2122,7 +2130,7 @@ export class Chats {
   /** What's in the chat's log and its agent isn't known to have had: what waits, which may still be taken back; and what was
    *  put into its running turn, which goes to a new session by itself. */
   private toCome(chat: string): { id: string }[] {
-    return [...(this.ungiven.get(chat)?.msgs ?? []), ...(this.queued.get(chat) ?? []), ...(this.steered.get(chat) ?? []), ...[...(this.woken.get(chat) ?? [])].map((id) => ({ id }))];
+    return [...(this.ungiven.get(chat)?.msgs ?? []), ...(this.queued.get(chat) ?? []), ...(this.steered.get(chat) ?? []), ...(this.handed.get(chat) ?? []), ...[...(this.woken.get(chat) ?? [])].map((id) => ({ id }))];
   }
   /** The new session has done something with that message: it knows. */
   private caughtUp(l: ConversationLog) {

@@ -108,14 +108,14 @@ await part("the host is killed meanwhile", async () => {
   H2.stop();
 });
 
-for (const kind of ["claude", "codex"]) await part(`${kind}: more is written before the program has said that the session is gone`, async () => {
-  const d = `i-${kind}`; let H = start(d);
+for (const [kind, late] of [["claude", ""], ["claude", "500"], ["codex", ""]]) await part(`${kind}: more is written before the program has said that the session is gone${late && ", late"}`, async () => {
+  const d = `i-${kind}${late}`; let H = start(d);
   const { id: c } = H.chats.create(kind, "Garden"), { id: other } = H.chats.create("claude", "Shed");
   [c, other].forEach((x, i) => H.messages.setAgent(x, { handle: ["garden", "shed"][i], tags: ["t"] }));
   await say(H, c, "earlier words"); const its = session(H, c); H.stop();
   if (kind === "codex") lose(d, c);
   const send = (text, steer = false) => { H.chats.send(c, { id: `p${++n}`, text, steer }); return `p${n}`; }, from = told().length, times = (x) => count(told().slice(from).join(" "), x);
-  await env({ STUB_THINK_MS: "1000", ...(kind === "claude" ? { STUB_NO_SESSION: its } : { STUB_INIT_DELAY_MS: "400" }) }, async () => {
+  await env({ STUB_THINK_MS: "1000", ...(kind === "claude" ? { STUB_NO_SESSION: its, ...(late ? { STUB_NO_SESSION_MS: late } : {}) } : { STUB_INIT_DELAY_MS: "400" }) }, async () => {
     H = start(d);
     send("the first one"); send("the second, put in", true); send("the third, which waits"); const back = send("the fourth, taken back"); H.messages.send(other, "garden", "the fifth, another agent's");
     await until(() => told().length > from, 10_000, 5);
@@ -124,6 +124,28 @@ for (const kind of ["claude", "codex"]) await part(`${kind}: more is written bef
     ok(/earlier words/.test(told()[from]) && ["the first one", "the second, put in", "the third, which waits", "the fifth, another agent's"].every((x) => times(x) === 1), "each goes to the new session once: none is in the end of the chat too", told().slice(from));
     ok(took === "withdrawn" && times("the fourth, taken back") === 0, "…and one taken back while it waits, never", [took, times("the fourth, taken back")]);
   });
+  H.stop();
+});
+
+await part("another agent's message goes to the new session with the turn, and the person stops that before it's shown", async () => {
+  let H = start("stop"); const { id: c } = H.chats.create("claude", "Garden"), { id: other } = H.chats.create("claude", "Shed"), from = told().length;
+  [c, other].forEach((x, i) => H.messages.setAgent(x, { handle: ["plot", "hut"][i], tags: ["t"] }));
+  await say(H, c, "earlier words"); const its = session(H, c); H.stop();
+  await env({ STUB_THINK_MS: "3000", STUB_NO_SESSION: its, STUB_NO_SESSION_MS: "500" }, async () => {
+    H = start("stop"); H.chats.send(c, { id: `p${++n}`, text: "go on" }); H.messages.send(other, "plot", "by the way");
+    await until(() => told().slice(from).some((x) => x.includes("by the way")), 10_000, 5);
+    H.chats.interrupt(c); await until(() => !H.chats.isRunning(c), 15_000);
+  });
+  const m = log(H, c).find((e) => e.method === "chat.message" && e.params.author === "agent").params.id, s = log(H, c).filter((e) => e.method === "chat.receipt" && (e.params.ids ?? [e.params.id]).includes(m)).map((e) => e.params.state).join();
+  ok(session(H, c) !== its && s.endsWith("delivered,read"), "the new session's record has it: read, not dropped", s);
+  H.stop();
+});
+
+await part("the host stops before Claude Code wrote anything of a chat's first turn", async () => {
+  let H = start("first"); const { id: c } = H.chats.create("claude", "Garden"), from = told().length;
+  await env({ STUB_THINK_MS: "3000" }, async () => { H.chats.send(c, { id: `p${++n}`, text: "the very first" }); await until(() => told().length > from && H.chats.get(c).meta.started, 10_000, 5); H.stop(); });
+  lose("first", c); H = start("first"); await until(() => told().length > from + 1 && !H.chats.isRunning(c), 15_000);
+  ok(!notices(H, c).some((x) => /new session/.test(x)) && told().length === from + 2 && !/no longer has/.test(told().at(-1)), "nothing was there to be lost: no word of it, and it has the message again", [notices(H, c), told().slice(from)]);
   H.stop();
 });
 

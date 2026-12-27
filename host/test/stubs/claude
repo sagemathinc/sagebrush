@@ -85,8 +85,9 @@ if (session) {
   let name = process.cwd().replace(/[^A-Za-z0-9]/g, "-");
   if (name.length > 200) { let h = 5381; for (const c of process.cwd()) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; name = `${name.slice(0, 200)}-${h.toString(36)}`; }
   transcript = join(config, "projects", name, `${session}.jsonl`);
-  // (as 2.1.354 does: a result, the same words on its error output, and it ends. STUB_NO_SESSION: that session, though its file is there)
+  // (as 2.1.354 does: a result, the same words on its error output, and it ends. STUB_NO_SESSION: that session, though its file is there; STUB_NO_SESSION_MS: after that long)
   if (opt("--resume") && (!existsSync(transcript) || process.env.STUB_NO_SESSION === session)) {
+    if (process.env.STUB_NO_SESSION_MS) await new Promise((r) => setTimeout(r, Number(process.env.STUB_NO_SESSION_MS)));
     const no = `No conversation found with session ID: ${session}`;
     if (process.env.STUB_NO_SESSION_QUIET !== "1") out({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, session_id: randomUUID(), errors: [no], startup_failure_reason: "resume_target_not_found" });
     process.stderr.write(`${no}\n`); process.exit(1);
