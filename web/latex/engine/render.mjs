@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
-import { Machine, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
+import { Machine, BoundError, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -24,7 +24,7 @@ import { boxPackage, mayLoadAms, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CL
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { symbolCommands } from "./mathsymbols.mjs";
-import { isTikzError, TIKZ_LIMITS, utf8Len } from "./tikz-shared.mjs";
+import { TIKZ_LIMITS, utf8Len } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
@@ -84,7 +84,7 @@ export function installAlgorithms(m) { algorithms = m; }
 // TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
-export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
+export function installFigures(m) { m.install(Renderer.prototype, { esc, texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
 let exam;
 export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
 const boxCmds = {};
@@ -127,7 +127,7 @@ const AUTO = { part: "Part", chapter: "chapter", section: "section", subsection:
 // natbib's citations (engine/natbib.mjs) are a chunk too, installed by the host (installNatbib): until then a document
 // that loads natbib is cited as LaTeX's own \cite would and the render says it needs it (needNatbib)
 let natbib = false;
-export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlain, TAG_MARK, revMode }); natbib = true; }
+export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlain, TAG_MARK, revMode }); Machine.prototype.natSetting = m.setting; natbib = true; }
 // the tables' code (engine/tables.mjs) is a chunk too, installed by the host (installTables) as the figures are: until
 // then a table is a placeholder and the render says it needs it (needTables)
 let tables = false;
@@ -141,7 +141,7 @@ export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc 
 // that has one: until then an item is nothing and the render says it needs it (needSageShow)
 const none = () => "";
 let show = { stateOf: () => ({}), savedStates: () => [], mathPart: none, inlineHtml: none, blockHtml: none, mathFailHtml: none, whyRejected: none, staleTitle: none }, sageShow = false;
-export function installSageShow(m) { show = m; sageShow = true; }
+export function installSageShow(m) { show = m; sageShow = true; Machine.prototype.sageArg = m.sageArg({ CAT, isCs, catOf, codeOf, BoundError }); }
 const PT = { pt: 1, bp: 1.00375, pc: 12, mm: 7227 / 2540, cm: 7227 / 254, in: 72.27, px: 0.75, sp: 1 / 65536, em: 10, ex: 4.3, dd: 1238 / 1157, cc: 14856 / 1157 };
 function cssDim(s, whole = false) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
@@ -721,49 +721,8 @@ class Renderer {
     return s;
   }
   tikzRef(n) { if (n.cmd === "nocite") this.cited(null, n.key); else if (n.t === "L") this.label(n.key); else this.cited(n); }
-  // (the references of a picture that isn't drawn, in the order written, a node's text before its options: a style's where an
-  //  option names it, its argument in its place; an unused style's not, nor a loop variable's. Its work is bounded for the
-  //  whole document, styles naming styles many times over: past that, all those written in the picture)
-  tikzCount(src) {
-    const defs = new Map(); this.tikzFuel ??= 4e6;
-    const mark = (i) => { const r = this.tikzNodes[i - 1]; if (!/[\\#]/.test(r.key)) this.tikzRef(r); };
-    // (the end of an option, or of a group: a bracket inside braces is text, $[0,1)$)
-    const end = (s, i, comma) => {
-      for (let d = 0, b = 0; i < s.length && --this.tikzFuel > 0; i++) {
-        const c = s[i];
-        if (c === "\\") i++; else if (c === "{") d++; else if (c === "}") { if (--d < 0) return i; }
-        else if (!d && c === "[") b++; else if (!d && c === "]") { if (--b < 0) return i; } else if (comma && c === "," && !d && !b) return i;
-      }
-      return i;
-    };
-    const opts = (s, n) => {
-      if (n > 40) return;
-      for (let i = 0, j; i < s.length && this.tikzFuel > 0; i = j + 1) {
-        j = end(s, i, true);
-        const [, k, v] = /^\s*([^={[]*)=?([^]*)$/.exec(s.slice(i, j)), name = k.trim().replace(/^\/tikz\//, ""), m = /^(.*?)\/\.([a-z]*) ?style/.exec(name), was = defs.get(m ? m[1] : name);
-        if (m) defs.set(m[1], (m[2] ? (was ?? "") + "," : "") + v.trim().replace(/^\{([^]*)\}$/, "$1"));
-        else if (was === undefined) text(v, n + 1);
-        else { let q = 0; opts(was.replace(/#\d/g, () => (q++ ? "" : v)), n + 1); if (!q) text(v, n + 1); }
-      }
-    };
-    const text = (s, n) => {
-      let wait = [];
-      const flush = () => { for (const o of wait) opts(o, n + 1); wait = []; };
-      if (n <= 40) for (const re = /\ue001(\d+):|\\tikzset *\{|\\[^]|[[{;]/g; this.tikzFuel > 0;) {
-        const m = re.exec(s), i = re.lastIndex; if (!m) break;
-        if (m[1]) mark(m[1]);
-        else if (m[0] === ";") flush();
-        else if (m[0][0] !== "\\" || m[0].length > 2) {
-          const t = s.slice(i, re.lastIndex = end(s, i));
-          if (m[0] === "[") wait.push(t); else if (m[0] === "{") { text(t, n + 1); flush(); } else { flush(); opts(t, n + 1); }
-        }
-      }
-      flush();
-    };
-    opts(this.tikzStyles || "", 0); text(src, 0);
-    for (const [k, v] of defs) if (/^every /.test(k) && (/ (picture|path)$/.test(k) || k.split(" ").slice(1).every((w) => src.includes(w)))) opts(v, 0);
-    if (this.tikzFuel <= 0) for (const m of src.matchAll(/\ue001(\d+):/g)) mark(m[1]);
-  }
+  // (the references of a picture that isn't drawn: until the figures' code is here, all those written in it, then in the styles)
+  tikzCount(src) { for (const m of (src + (this.tikzStyles || "")).matchAll(/\ue001(\d+):/g)) this.tikzRef(this.tikzNodes[m[1] - 1]); }
   inline(nodes, ctx) { const f = new Flow(true); this.group(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
@@ -1531,15 +1490,7 @@ class Renderer {
         const src = this.tikzStr(n.kids);
         // (its references count as they are drawn; those of a picture that isn't, as written)
         if (!figures) { this.tikzCount(src); this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
-        try { flow.html(this.drawTikz(src, { styles: this.tikzStyles || "", loads: this.loads, label: (t, f) => this.tikzLabel(t, f, this.macros, this.macroSig, this.stats, (x) => this.tikzRefs(x)) }, this), c2.st); }
-        catch (e) {
-          if (!isTikzError(e)) throw e;
-          if (e.katex && !mathfix) this.needMath = true;
-          const why = e.why.replace(/\{\ue001[^{}]*\}?/g, "{...}");
-          this.problem("not-rendered", "tikzpicture (" + why + ")");
-          flow.block('<div class="placeholder">[tikzpicture: ' + esc(why) + "]</div>");
-          this.tikzCount(src);
-        }
+        this.tikzEnv(src, c2, flow);
         return;
       }
       // (the document's own environment under one of these names: its own, as any)
@@ -2152,6 +2103,7 @@ class Renderer {
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
     const nodes = this.nodes = buildTree(events, this.sageItems);
     if (events.some((e) => e.k === "internals")) this.needInternals = true;
+    if (events.some((e) => e.k === "natset")) this.needNatset = this.needNatbib = true;
     if (events.some((e) => e.k === "cls" && e.cls === "exam")) {
       if (exam) this.exam = exam(this, nodes);
       else this.needExam = true;
@@ -2681,7 +2633,7 @@ export function render(events, intern, opts) {
     needJournals: !journals && !!R.needJournals,
     needLists: !lists && !!R.needLists, needInternals: !!R.needInternals,
     needMath: !mathfix && !!R.needMath,
-    needNatbib: !!R.needNatbib,
+    needNatbib: !!R.needNatbib, needNatset: !!R.needNatset,
     needRefNames: !!R.needRefNames,
     autoKinds: R.autoKinds,
     needSageShow: !sageShow && R.sageItems.length > 0,

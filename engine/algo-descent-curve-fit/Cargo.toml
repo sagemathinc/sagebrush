@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-descent-curve-fit"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Curve fitting with full inference: nonlinear least squares, robust losses, orthogonal distance regression"
+
+[lib]
+name = "curve_fit"
+
+[dependencies]
+tails = { path = "../algo-special-tails", package = "sagebrush-algos-special-tails" }
+
+[lints]
+workspace = true

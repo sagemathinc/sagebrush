@@ -1,0 +1,32 @@
+{
+ "engine/algo-descent-large-unconstrained/tests/round5.rs :: only_finite_points :: let o = Options { method: *m, gtol: 0.0, check_gradient: true, second_check: SecondCheck::Always, max_evaluations: 50, x_limit: 1e300, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round5.rs :: warm_starts_in_tiny_units :: for max_iterations in [1, 3, 60] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round5.rs :: warm_starts_in_tiny_units :: let o = Options { method: Method::Cubic, gtol: 0.0, max_iterations: 3, warm, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round5.rs :: warm_starts_in_tiny_units :: let o = Options { method: m, gtol: 0.0, max_iterations, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round5.rs :: warm_starts_in_tiny_units :: let o = Options { method: m, max_iterations: 1, c2: Some(0.999), keep_log: true, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round5.rs :: wrong_gradients_are_reported :: go(&mut wrong_sign(c), &[start; 3], &Options { method: m, warm, max_iterations: 1, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
