@@ -80,11 +80,10 @@ const hlUrl = new URL("sagebrush-latex-hl.js", import.meta.url).href;
 let hlMod: Promise<typeof import("./hl") | null> | null = null;
 // (where you were in the file: view.ts, its own chunk, /sagebrush-latex-view.js (design/view-state.md))
 const viewUrl = new URL("sagebrush-latex-view.js", import.meta.url).href;
-// (its links followed, and its printing: reader.ts, its own chunk, /sagebrush-latex-reader.js, asked for again after a failure)
+// (its links followed: reader.ts, its own chunk, /sagebrush-latex-reader.js, asked for again after a failure)
 const readerUrl = new URL("sagebrush-latex-reader.js", import.meta.url).href;
 let readerMod: Promise<typeof import("./reader")> | null = null, readerTries = 0;
 const reader = () => (readerMod ??= (import(readerTries++ ? `${readerUrl}?try=${readerTries}` : readerUrl) as Promise<typeof import("./reader")>).catch((e) => { readerMod = null; throw e; }));
-const printPreview = (say: (t: string) => void) => reader().then((m) => m.printPreview(), () => say("Couldn't load what printing needs. Check the network, then try again."));
 let interactMod: Promise<typeof import("./interact")> | null = null, interactTries = 0;
 const loadInteract = () => (interactMod ??= (import(interactTries++ ? `${interactUrl}?try=${interactTries}` : interactUrl) as Promise<typeof import("./interact")>).catch((e) => { interactMod = null; throw e; }));
 const loadRun = () => (runMod ??= (import(runTries++ ? `${runUrl}?try=${runTries}` : runUrl) as Promise<typeof import("./run-core.mjs")>).catch((e) => { runMod = null; throw e; }));
@@ -139,6 +138,7 @@ type Host = {
   /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
    *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
   embedMenu?: boolean;
+  viewId?: string;
   /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): what to ask before
    *  leaving another place's document that isn't saved, and its messages, given what answers them */
   pane?: { leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions): void };
@@ -167,14 +167,21 @@ const LAST_VIEW = "last";
 const keptViewOf = (fid: string): View | null => { const v = viewsKept()[fid]; return VIEWS.some(([x]) => x === v) ? v : null; };
 const keepView = (fid: string, v: View) => {
   const m = viewsKept();
+  delete m[LAST_VIEW];
   delete m[fid]; m[fid] = v;
   const ks = Object.keys(m);
   for (const k of ks.slice(0, Math.max(0, ks.length - VIEWS_KEPT))) delete m[k];
+  m[LAST_VIEW] = v;
   try { localStorage.setItem(VIEW_KEY, JSON.stringify(m)); } catch {}
 };
 
 /** A document with nothing to show yet: no text, or nothing but comments between \begin{document} and \end{document}. */
-const nothingIn = (t: string) => t.length < 2 ** 14 && !t.replace(/^[^]*?\\begin\{document\}/, "").replace(/\\end\{document\}[^]*$/, "").replace(/(^|[^\\])%.*/g, "$1").trim();
+const nothingIn = (t: string) => {
+  // Consume escaped backslashes and percent signs in pairs. A delimiter
+  // inside a comment must not start or end the document.
+  const body = t.replace(/\\[\\%]|%[^\r\n]*/g, (x) => x.startsWith("%") ? "" : x);
+  return !body.replace(/^[^]*?\\begin\{document\}/, "").replace(/\\end\{document\}[^]*$/, "").trim();
+};
 
 // ---- a published document, opened read only (?tex-doc=, boot.ts: the articles' links): doc.ts, a chunk of its own
 // (/sagebrush-latex-doc.js), fetched only for such a link; it's given the editor's pieces from here, so they aren't
@@ -183,7 +190,7 @@ const docUrl = new URL("sagebrush-latex-doc.js", import.meta.url).href;
 export async function openDoc(root: HTMLElement, path: string, ws: Workspace | null, open: (e: Entry) => unknown): Promise<void> {
   let m: typeof import("./doc");
   try { m = await import(docUrl); } catch { root.textContent = "Couldn't load this document's page. Check the network, then reload to try again."; return; }
-  return m.openDoc({ createEditor, css: PAGE_CSS, printPreview, loadPresent, editMax: EDIT_MAX }, root, path, ws, open);
+  return m.openDoc({ createEditor, css: PAGE_CSS + PRINT_CSS, printPreview, loadPresent, editMax: EDIT_MAX }, root, path, ws, open);
 }
 
 /** New ▸ LaTeX document (boot.ts texNew, the pages' File ▸ New and file panel): <folder>/Untitled.tex, or
@@ -369,7 +376,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let dispose = () => { life.abort(); };
   current = { dispose: () => dispose(), close: async () => dispose(), dirty: () => false, pending: () => false, settle: async () => true, hold: () => {} };
   mine = current;
-  if (!document.getElementById("sb-tex-style")) { const style = el("style"); style.id = "sb-tex-style"; style.textContent = PAGE_CSS; document.head.appendChild(style); }
+  if (!document.getElementById("sb-tex-style")) { const style = el("style"); style.id = "sb-tex-style"; style.textContent = PAGE_CSS + PRINT_CSS; document.head.appendChild(style); }
   if (!document.getElementById("sb-katex")) {
     const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("katex/katex.min.css", location.href).href; document.head.appendChild(link);
   }
@@ -424,7 +431,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  unless the text is written (a file that can't be saved here, a failed write, the bar asking). Share… saves only
   //  once there is text, so the saver below exists then)
   let textNow: () => string | null = () => null;
-  const fileKey = host.fileMenu?.(fileMenu, { print: () => void printPreview(say), close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
+  const fileKey = host.fileMenu?.(fileMenu, { print: printPreview, close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
   fileBtn.disabled = !host.fileMenu;
   fileBtn.onclick = (ev) => { ev.stopPropagation(); showFile(fileMenu.hidden); };
   document.addEventListener("click", (ev) => { if (!fileMenu.hidden && !fileMenu.contains(ev.target as Node)) showFile(false); }, on);
@@ -763,21 +770,37 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     onEdit: () => { edits++; saver?.edited(); if (!saving) say(""); },
   });
   // (a link in the document followed: an entry of its own, so that Back goes back to where it was, the contents)
-  void reader().then((m) => { if (live()) inDoc = m.links(E, (id) => {
-    history.replaceState({ ...(history.state ?? {}), sbTexPlace: inDoc?.place() ?? null }, "");
-    history.pushState({ sbTex: shownAt + 1, sbTexId: entryId() }, "", "#" + encodeURIComponent(id));
-    noteShown();
-  }, life.signal); }, () => {});
+  const connect = () => reader().then((m) => {
+    if (!live()) return;
+    return inDoc ??= m.links(E, (id) => {
+      history.replaceState({ ...(history.state ?? {}), sbTexPlace: inDoc?.place() ?? null }, "");
+      history.pushState({ sbTex: shownAt + 1, sbTexId: entryId() }, "", "#" + encodeURIComponent(id));
+      noteShown();
+    }, life.signal);
+  });
+  void connect().catch(() => {});
+  // Until the reader arrives, keep a click in this document. A failed import can be retried.
+  const follow = (ev: MouseEvent) => {
+    const a = (ev.target as Element).closest?.("a[href^='#']");
+    if (!a || ev.button > 1) return;
+    ev.preventDefault();
+    const id = a.getAttribute("href")!.slice(1);
+    if (inDoc) return inDoc.follow(id);
+    void connect().then((d) => d?.follow(id), () => { if (live()) say("Couldn't load links. Check the network, then try again."); });
+  };
+  preview.addEventListener("click", follow, on);
+  preview.addEventListener("auxclick", follow, on);
   const { src, gate, request } = E;
   textNow = () => src.value;
   // (where you were, put back once view.ts is here; until then a scroll, key, click or touch, or a target in the URL,
   //  means the person has moved and it isn't put back, though their view is kept from then on. Not fetched: nothing kept)
+  let beforeView: (() => void) | undefined;
   {
     let moved = !!location.hash;
     const mv = () => { moved = true; }, evs = ["wheel", "keydown", "pointerdown", "touchstart"];
     for (const e of evs) root.addEventListener(e, mv, { capture: true, passive: true });
     const done = () => { for (const e of evs) root.removeEventListener(e, mv, true); };
-    import(viewUrl).then((m) => { done(); if (live()) m.attachView(E, right, host.fid, moved, life.signal); }, done);
+    import(viewUrl).then((m) => { done(); if (live()) beforeView = m.attachView(E, right, host.viewId ?? host.fid, moved, life.signal); }, done);
   }
   // ---- the name at the top (William's M0, Nov 3): it follows this file renamed or moved elsewhere (the file panel,
   // another tab), read again by its identity on any change; and a click on it renames the file there, as a notebook's
@@ -1086,9 +1109,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // offered there: CSS) or where the source was the last choice
   const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); };
   // (embedded, the pane's own record for the file: William, Nov 18)
-  const viewKey = host.embed ? "pane:" + host.fid : host.fid, last = keptViewOf(LAST_VIEW);
+  const viewKey = host.embed ? "pane:" + (host.viewId ?? host.fid) : host.fid, last = keptViewOf(LAST_VIEW);
   setView(keptViewOf(viewKey) ?? (!nothingIn(opened.text) ? last ?? "pdf" : last === "source" || matchMedia(`(max-width: ${host.embed ? 520 : 700}px)`).matches ? "source" : "both"));
-  for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); keepView(LAST_VIEW, v); };
+  for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; beforeView?.(); setView(v); keepView(viewKey, v); };
   leaveWords = host.pane?.leave;
   host.pane?.listen(leaveOk, () => current?.hold(false), on);
   // (the browser's own prompt on leaving only when a write has failed: William, Nov 2, "never" otherwise)
@@ -1125,7 +1148,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // printMode(true) puts the page in its print layout for a browser an agent drives, whose own print-to-PDF (CDP
   // Page.printToPDF) then makes the file, and printMode(false) puts it back)
   const sb = ((globalThis as any).sagebrush ??= {});
-  const handle = { print: () => { if (inDoc) inDoc.print(); else void printPreview(say); }, printMode: (on: boolean) => { if (inDoc) inDoc.printMode(!!on); else void reader().then((m) => m.printMode(!!on), () => {}); }, fid: host.fid };
+  const handle = { print: printPreview, printMode: (on: boolean) => {
+    printMode(!!on);
+    if (on && !inDoc) void connect().catch(() => {});
+  }, fid: host.fid };
   sb.latex = handle;
   // (left in its print layout, by an agent's printMode(true) then the page left or another file opened: put back, as
   //  the layout hides all but this preview, and the slide page would stay the next page's paper)
@@ -1388,3 +1414,53 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
 
   void parentOf; void enc;
 }
+
+// ---- printing (synchronous even while the reader is downloading)
+/** In its print layout, for a browser an agent drives, whose own print-to-PDF then makes the file; false puts it back. */
+function printMode(on: boolean) { document.documentElement.classList.toggle("tex-print", on); slidePages(on); }
+
+/** The preview printed alone (PRINT_CSS, while <html> has tex-print): the browser's dialog, with "Save as PDF". */
+export function printPreview() {
+  printMode(true);
+  const done = () => printMode(false);
+  window.addEventListener("afterprint", done, { once: true });
+  try { window.print(); } finally { setTimeout(() => { if (document.documentElement.classList.contains("tex-print")) done(); }, 0); }
+}
+
+/** A beamer document printed as beamer makes its PDF: one slide a page, the page the class's own paper (beamer.mjs
+ * slideStyle's aspect-ratio, in mm: 128 x 96 mm, 160 x 90 mm for aspectratio=169, ...), no margins, while it prints;
+ * any other document keeps PRINT_CSS's page. */
+function slidePages(on: boolean) {
+  const id = "sb-tex-slide-page";
+  document.getElementById(id)?.remove();
+  if (!on) return;
+  const s = document.querySelector(".tex-page .tex-preview section.slide");
+  const m = /aspect-ratio:\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/.exec(s?.getAttribute("style") ?? "");
+  if (!m) return;
+  const st = document.createElement("style");
+  st.id = id;
+  st.textContent = `@page { size: ${m[1]}mm ${m[2]}mm; margin: 0; }`;
+  document.head.appendChild(st);
+}
+
+/** The print layout, only while <html> has tex-print: the rendered preview alone (no editor, header, banner, comments'
+ * margin or file browser), on the page's own margins, with breaks kept off headings, math, floats and tables. */
+export const PRINT_CSS = `
+@media print {
+  @page { margin: 18mm 16mm; }
+  html.tex-print body > :not(:has(.tex-page)) { display: none !important; }
+  html.tex-print body { background: #fff !important; }
+  html.tex-print .tex-page { position: static !important; display: block !important; inset: auto !important; left: 0 !important; background: #fff !important; z-index: auto; }
+  html.tex-print .tex-page > :not(.tex-main), html.tex-print .tex-left, html.tex-print .tex-right > :not(.tex-preview), html.tex-print .tex-filemenu { display: none !important; }
+  html.tex-print .tex-page .tex-main, html.tex-print .tex-page .tex-right { display: block !important; overflow: visible !important; background: none !important; padding: 0 !important; border: 0 !important; }
+  html.tex-print .tex-page .page { max-width: none !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; zoom: 1 !important; }
+  html.tex-print .tex-preview .pc { content-visibility: visible !important; contain-intrinsic-size: none !important; }
+  html.tex-print .tex-preview .ch.sync-flash { outline: none !important; }
+  html.tex-print .tex-preview h1, html.tex-print .tex-preview h2, html.tex-print .tex-preview h3, html.tex-print .tex-preview h4 { break-after: avoid; page-break-after: avoid; }
+  html.tex-print .tex-preview .dmath, html.tex-print .tex-preview .float, html.tex-print .tex-preview .algorithm, html.tex-print .tex-preview table.tabular, html.tex-print .tex-preview img.graphic, html.tex-print .tex-preview .titleblock, html.tex-print .tex-preview .thmhead { break-inside: avoid; page-break-inside: avoid; }
+  html.tex-print .tex-preview .dmath { overflow: visible !important; }
+  html.tex-print .tex-preview h1.chapter, html.tex-print .tex-preview h1.part { break-before: page; }
+  html.tex-print .tex-preview section.slide { break-before: page; break-inside: avoid; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
+  html.tex-print .tex-preview header.slide-title { display: block !important; }
+}
+`;

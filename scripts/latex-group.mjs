@@ -118,7 +118,7 @@ export const LATEX_LAZY_CAPS = {
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for
   //  one that only has PythonTeX items)
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),
-  // (the preview's links and its printing, reader.ts: fetched as a file opens, never by latex_build)
+  // (the preview's links, reader.ts: fetched as a file opens, never by latex_build)
   READER: kib("the LaTeX reader chunk", 6, 3),
   // (cleveref's and \nameref's texts, engine/refnames.mjs)
   REFNAMES: kib("the LaTeX reference names chunk", 6, 3),

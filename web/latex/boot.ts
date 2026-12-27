@@ -4,6 +4,7 @@
 // Nov 2: on by default), and in the desktop app, which ships them (app/build-frontend.mjs). On, it installs the hooks the
 // file browser and the preview call (__sbTex, __sbTexP) and, for /?tex=<fid>, fetches the page (dist/sagebrush-latex.js)
 // and mounts it. Elsewhere (the CLI's page, the phone apps), with ?tex=: a one-line note offering the file's preview.
+import { sha256Hex } from "../workspace/sha256-hex";
 import type { Workspace, Entry } from "../workspace/api";
 import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { openFilesDialog, recentLabel, recentOpened } from "../workspace/fileopen";
@@ -204,9 +205,12 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   let info: PlaceInfo;
   try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); return; }
   const ws = placeWorkspace(bridge, fid, info);
+  // The random fid addresses this frame only. Keep the view by place and path
+  // across mounts, without writing the name of the host file to localStorage.
+  const viewId = await sha256Hex(new TextEncoder().encode(JSON.stringify([info.place, info.path]))).catch(() => fid);
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");
-  await (await import(PAGE)).mount(root, { ws, fid, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
+  await (await import(PAGE)).mount(root, { ws, fid, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, viewId, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
