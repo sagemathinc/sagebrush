@@ -526,9 +526,10 @@ async function cases() {
     await b.stop(); });
   // C-2: only consent.ts (and the bundle that holds it) contains a measurement path
   await one("C-2", async () => { const hits = [];
-    // (the sources git knows, tracked or new; build output such as dist/ and site/public/ is ignored)
+    // (the sources git knows, tracked or new; build output such as dist/ and site/public/ is ignored, and so is cloud/site/,
+    //  the Worker that answers at that address)
     const listed = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "."], { cwd: here, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
-    for (const f of listed) { const p = join(here, f); if (/\.(ts|js|mjs|html)$/.test(f) && !/(^|\/)test-[^/]*$/.test(f) && existsSync(p) && readFileSync(p, "utf8").includes("/api/active")) hits.push(relative(here, p)); }
+    for (const f of listed) { const p = join(here, f); if (/\.(ts|js|mjs|html)$/.test(f) && !/(^|\/)test-[^/]*$|^cloud\/site\//.test(f) && existsSync(p) && readFileSync(p, "utf8").includes("/api/active")) hits.push(relative(here, p)); }
     const distHits = [];
     const walkDist = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walkDist(p); else if (/\.(js|html)$/.test(f) && readFileSync(p, "utf8").includes("/api/active")) distHits.push(relative(DIST, p)); } };
     walkDist(DIST);
