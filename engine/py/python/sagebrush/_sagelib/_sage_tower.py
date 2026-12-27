@@ -341,9 +341,32 @@ def _exact(f):
         sage: t = QQ['t'].gen(); x = QQ['t']['x'].gen(); 1.0/x, 0.5/(2*x + t), x*0.5/x, (x + t)/RDF(2)
         (1/x, 1/2/(2*x + t), 1/2, 0.5*x + 0.5*t)
     """
-    R, Q = f._ring, _poly.QQ
+    Q = _poly.QQ
+    if type(f).__name__ == "PolynomialInexact":
+        return Q[f.parent().variable_name()]([Q(c) for c in f.list()])
+    R = f._ring
     A = R._inner.change_ring(Q)
-    return ring(A, R._name)([A({e: Q(c) for e, c in a.dict().items()}) for a in f._c])
+
+    def exact(a):
+        return exact(a.numerator()) / exact(a.denominator()) if _multi._is_fraction(a) else A({e: Q(c) for e, c in a.dict().items()})
+    return ring(A.fraction_field() if R._field else A, R._name)([exact(a) for a in f._c])
+
+
+def _over_exact(x):
+    """Whether x is a nested polynomial over an exact ring. A quotient of one and a nested polynomial over a real
+    field is exact; two over real fields have none: rounded, 3*(0.1*y/y) is 3*0.1, and exactly it is 3/10.
+
+    EXAMPLES::
+
+        sage: from _sage_tower import _over_exact
+        sage: x = QQ['t']['x'].gen(); y = RR['x']['y'].gen(); _over_exact(x), _over_exact(y), _over_exact(0.5*x), (0.5*x)/x
+        (True, False, False, 1/2)
+        sage: 1/y
+        Traceback (most recent call last):
+        ...
+        TypeError: the fraction field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision is not defined: its coefficients are not in an integral domain
+    """
+    return isinstance(x, _TowerPolynomial) and not x._ring._symbolic and getattr(x._ring._inner.base_ring(), "is_exact", bool)()  # (SR has none)
 
 
 def _apart(x):
@@ -1029,12 +1052,23 @@ class _TowerPolynomial:
                 try:
                     return R.fraction_field()(a, b)
                 except (TypeError, NotImplementedError):
-                    return _exact(a) / _exact(b)
+                    if _over_exact(self) or _over_exact(other):
+                        try:
+                            return _exact(a) / _exact(b)
+                        except (TypeError, ValueError):
+                            pass  # (complex coefficients)
+                    raise
             c = b[0].constant_coefficient() if b else 0
             if b and b[0].degree() == 0:
                 if not c:
                     raise ZeroDivisionError("division by zero")
-                return a * (1 / c)
+                if _over_exact(self) or isinstance(R._inner, _multi.MPolynomialRing_):
+                    return a * (1 / c)
+                try:
+                    R = ring(R._base.fraction_field(), R._name)
+                except NotImplementedError:
+                    return a * (1 / c)  # (no fractions of RDF[x] here)
+                return R([v / c for v in R(a)])  # (y/3 of RR[x][y] is over the fraction field of RR[x], as Sage)
         if isinstance(other, _TowerPolynomial) or not b.is_constant():
             return R.fraction_field()(a, b)
         if not (R._field or R._symbolic) and not (
@@ -1047,10 +1081,15 @@ class _TowerPolynomial:
 
     def __rtruediv__(self, other):
         a, b = self._series_pair(other, "\\") if _is_series(other) else self._pair(other)
-        if type(a) is _TowerPolynomial and _apart(other) and not a._ring._symbolic and not a._ring._inner.base_ring().is_exact():
+        if type(a) is _TowerPolynomial and _apart(other) and not a._ring._symbolic and _multi._ring_kind(a._ring._inner.base_ring()) in ("real", "complex"):
             return a._ring.fraction_field()(b, a)
         if isinstance(b, _multi.MPolynomial) and b._ring is getattr(a, "_ring", None):
             return b._ring.fraction_field()(b, a)  # (by a polynomial, also a constant one: y/x for y in QQ[y, z] and x in QQ[x][y])
+        if type(a) is type(b) is _TowerPolynomial and _over_exact(self) and not _over_exact(a) and _multi._ring_kind(a._ring._inner.base_ring()) == "real":
+            try:
+                return a._ring.fraction_field()(b, a)
+            except (TypeError, NotImplementedError):
+                return _exact(b) / _exact(a)  # (1.0/x for x of QQ[t][x])
         return b / a
 
     def monic(self):

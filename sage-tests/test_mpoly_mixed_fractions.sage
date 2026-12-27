@@ -65,3 +65,55 @@ print((a + b).numerator()(2) == 5, (b - a).denominator()(2) == 2)
 t, z = Frac(QQ['s'])['x'].gen(), QQ['y']['z'].gen()
 for g in (1/t + Y, 1/Y + z, 1/t + 1/(t + 1)*Y, 1/t + 1/t^2*Y, 1/Y + 1/(Y + 1)*z, 1/(Y^2 - 1) + 1/(Y + 1)*z):
     print(g.denominator(), "|", g.numerator())
+
+# a real polynomial in a variable of the coefficients beside a fraction: x of RR[x] is the x of QQ[x][y]
+for Z in (QQ['x']['y'].gen(), Frac(ZZ['x'])['y'].gen(), Frac(QQ['x'])['y'].gen(), ZZ['s,x']['y'].gen()):
+    q = Z.parent()(QQ['x'].gen())*Z/Z
+    for f in (RR['x'].gen(), RDF['x'].gen(), RealField(100)['x'].gen()):
+        print(q == f, f == q, q != f, f != q, f in [q], q in [f], 1/Z == f, f != 1/Z, 1/Z + f == f + 1/Z, 1/Z - f == -(f - 1/Z), 1/Z*f == f*(1/Z))
+
+# y/3 over RR[x] is over that ring's fraction field, where it has quotients
+y = RR['x']['y'].gen(); x = RR['x'].gen()
+print(parent(y/3)); print(parent(y/3 + 0.1))
+print((y/3 + 0.1)/y, "|", (y/3 + x)/y, "|", (y/3)/(y + 1), "|", ((y/3 + 0.1)/y)*y == y/3 + 0.1, (y^2/3)/y == y/3)
+
+# two nested polynomials over a real or complex field have no fraction here: test_mpoly_mixed_fractions.deviations.md
+def shown_or_refused(f):
+    try:
+        print(f())
+    except TypeError:
+        print("TypeError")
+X = QQ['t']['X'].gen()
+for B in (RR, RDF, RealField(100), CC, CDF):
+    y = B['x']['y'].gen()
+    shown_or_refused(lambda: 1/y)
+    shown_or_refused(lambda: B['x'].gen()*y/y == B['x'].gen())
+for f in (lambda: (0.5*X)/(0.5*X), lambda: (0.5*X + 1)/(0.5*X + 2), lambda: 0.5*X/(0.25*X^2), lambda: (0.5*X)/X):
+    shown_or_refused(f)
+print(3*(1/QQ['x']['y'].gen()*(RR['x']['y'](0.1)*RR['x']['y'].gen())) == RR['x']['y'](3*0.1))
+
+# an algebraic number beside a fraction whose coefficients are polynomials in several variables
+for R in (QQ['x,z']['y'], ZZ['x,z']['y'], QQ['x']['y']):
+    y = R.gen()
+    for c in (AA(2).sqrt(), QQbar(-1).sqrt()):
+        print(1/y + c, "|", 1/y - c, "|", c + 1/y, "|", (1/y)*c, "|", c*(1/y), "|", ((1/y)/c)*c == 1/y, "|", y/(y + 1) + c, "|", 1/y == c, (1/y + c) - c == 1/y)
+
+# a real number beside a fraction with algebraic coefficients: equal where the products are, rounded
+for R in (AA['x']['y'], AA['x,z']['y'], QuadraticField(2, 's')['x']['y'], QQ['x']['y'], ZZ['x']['y']):
+    y = R.gen(); x = R.base_ring().gens()[0]
+    for c in (1.5, 0.1, RDF(0.1), RealField(100)(3)/2):
+        print((c/y)*y == c, c == (c/y)*y, (c/y)*y != c, (1/y + c) - 1/y == c, (c*(1/y))*y == c, (c/(y + x))*(y + x) == c, y/y == c, 1/y == c, c*y/y == c)
+for K, u in ((AA, AA(2).sqrt()), (QuadraticField(2, 's'), QuadraticField(2, 's').gen()), (QQ, 1/3 + 2^-70)):
+    y = K['x']['y'].gen(); x = K['x'].gen()
+    print([(u*y/y == F(u), F(u) == u*y/y, u*y/y == F(1), u*x*y/y == F(u)*F['x'].gen(), y^2/y == F['x']['y'].gen()) for F in (RR, RDF, RealField(100), CC)])
+y = QQbar['x']['y'].gen()
+print([(QQbar(3/2)*y/y == F(3/2), y/y == F(1), y/y == F(2)) for F in (RR, CC, CDF)])
+for c in (1.5, RDF(0.1)):
+    shown_or_refused(lambda: c/y)
+y = AA['x']['y'].gen()
+print(1.5/y); print(1/y + 0.1); print(AA(1/3)*y/y == RR(1/3))
+
+# symbolic coefficients in several variables
+y = SR['s,x']['y'].gen(); s = SR['s,x'].gen(0)
+print(1/y, 0.5/y, s/y, 1/y + 0.5, 1/y + AA(2).sqrt(), y/(y + 1))
+print(1/y == 0.5, y^2/y == y, y == y^2/y, s*y/y == s, y/y == 1.0, 1/y == y)
