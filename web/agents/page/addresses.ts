@@ -11,11 +11,12 @@ import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tre
 import { highlightMarkdown } from "../../notebook/highlight.js";
 import { chipify, chipHtml, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
 import { mountAtMenu, type AtFile } from "../at-menu";
-import { toast } from "./dom";
+import { CLOSE_MENUS, toast } from "./dom";
 import { filesTree } from "./files";
 import { paneOf } from "./home";
 import { hooks } from "./hooks";
 import { openLocationFile } from "./location-file";
+import { hereName, onMyFiles } from "./my-files";
 import { mdMine } from "./render";
 import { closedOf } from "./pane";
 import { openFromSide, sideShows } from "./side";
@@ -35,7 +36,7 @@ export const chipPlaces: ChipPlaces = {
     : a.place === CLOUD_PLACE || a.place === BROWSER_PLACE ? null : locsOf(a.place).some((l) => l.status() === "online") ? "live" : "offline"),
   // (a machine's home isn't told to the page by its location: its ~/… addresses are shown as they're written)
   home: () => null,
-  label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? "This browser" : locsOf(p)[0]?.label ?? p),
+  label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? hereName() : locsOf(p)[0]?.label ?? p),
 };
 
 /** The composer's blocks, drawn: Markdown with its addresses as chips. */
@@ -53,7 +54,11 @@ export async function openAddress(text: string): Promise<void> {
   let r: ReturnType<typeof resolve>;
   try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
   const { loc, path, shown } = r, into = openInto();
-  if (loc.status() !== "online") { void loc.reach?.(); toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  if (loc.status() !== "online") {
+    void loc.reach?.();
+    // (its saved copy opens meanwhile)
+    if (!loc.copied?.()) { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  }
   // (a place's own root, or a home folder: no folder lists it)
   if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
   if (loc.kind === "browser") {
@@ -144,6 +149,9 @@ function start() {
     repaint();
   };
   onLocations(watch);
+  // (what Files calls this browser's files changes as My files comes on, or goes)
+  let called = hereName();
+  onMyFiles(() => { if (called !== (called = hereName())) paintChips(document, chipPlaces); });
   watch();
   // (a file or folder renamed or moved here: the @ menu and the recent files have its new address at once)
   hooks.fileMoved.push((from, to) => {
@@ -187,6 +195,7 @@ function start() {
     label: chipPlaces.label,
     folder: (a: Address) => folderText(a, chipPlaces),
   });
+  addEventListener(CLOSE_MENUS, () => atMenu?.shut());
 }
 if (uiNext()) {
   hooks.composerExtras.push(start);

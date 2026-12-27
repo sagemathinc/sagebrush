@@ -9,17 +9,22 @@
 // a second implementation would be a second set of bits to keep equal, so where WebAssembly is off the call
 // says so.
 //
-// Memory (§6, LIMITS' L1-L3): one bound for the module's whole footprint,
-//   B = min(4 GiB, ARRAY_LIMITS.bytes, E), E the engine's per-instance allowance (engine.ts moduleAllowance:
-//   the pushed total / 4, or 256 MiB of its nominal total when the host pushes none),
-// and one invariant, checked before anything is allocated:
-//   committed wasm bytes (memory.size, M0 included) + retired debt + held JS bytes + the call's growth <= B,
+// What this module and those of the packs' kernels (engine/algos-<area>) have in common is here too: src/runtime/algos.ts runs
+// those, in instances of its own.  Neither file is in what a page starts with (src/runtime/algos-load.ts).
+//
+// Memory (§6, LIMITS' L1-L3): two bounds, checked before anything is allocated (`room`):
+// - one instance's memory (its committed bytes, memory.size, and the call's growth) by WebAssembly's address space, 4 GiB;
+// - everything the module holds (the committed bytes of its instances, the retired debt, the call's growth and the
+//   call's own arrays in JavaScript's memory) by a quarter of the machine's memory for the session (engine.ts
+//   moduleAllowance: 256 MiB when nothing says how much there is) and by ARRAY_LIMITS.bytes.
+// One array in a module can't be over 2 GiB (`algoArray`).  B is the lesser bound;
 // the growth charged page-rounded (with a page of the allocator's own rounding per buffer), and the heap's
 // page bound (wasmheap, skt_begin) set to exactly the pages charged, so the module can't grow past what was
 // admitted even if the estimate were short: a refusal there is the same explained MemoryError.  Free space
 // inside the committed memory is never credited.  A retired instance's memory stays charged until it is
-// collected (src/runtime/retired-debt.ts, the engine's mechanism).  The copies in are straight from the
-// arrays' storage into the module's buffers, so this part holds no JS bytes of its own.
+// collected (src/runtime/retired-debt.ts, the engine's mechanism).  A growth within the
+// bounds that the browser or the system refuses is a MemoryError too, and the instance is given up.  The copies in are
+// straight from the arrays' storage into the module's buffers.
 //
 // Stop: the module's loops poll it (engine/interrupt, every 4096 elements of work), and an interrupt traps;
 // the copies in poll between chunks of 4096 elements.  A trap retires the instance and every dataset in it
@@ -28,7 +33,8 @@
 import { assetBytes } from "./wasm-asset";
 import * as Obj from "./object";
 import * as O from "./ops";
-import { memoryGuard, newBuiltinModule } from "./modules";
+import { memoryGuard } from "./modules";
+import { areaBytes } from "./algos-modules";
 import { INTR, INTR_CTRL_C } from "./interrupt";
 import { initialMemory, moduleAllowance } from "./engine";
 import { ARRAY_LIMITS, NDArray } from "./numpy";
@@ -62,14 +68,50 @@ const ADDRESS_SPACE = 2n ** 32n;
 const FRESH_RATIO = 4;
 const WHO = "the decision-tree kernel";
 
-let MOD: WebAssembly.Module | null = null;
-let M0 = 0;
+/** A module of kernels, compiled at its first use: its file's name and its bytes, and then the module and the memory
+ * a new instance has before any call. */
+export interface KernelModule {
+  readonly file: string;
+  readonly bytes: () => Uint8Array;
+  mod: WebAssembly.Module | null;
+  start: number;
+  readonly held: Held;
+}
+/** The memory the instances of src/runtime/algos.ts hold, and that of the instances given up.  One bound is for all of it:
+ * the decision trees' module has its own, the areas of the packs have one together. */
+interface Held {
+  bytes: number;
+  readonly debt: RetiredDebt;
+}
+const nothingHeld = (): Held => ({ bytes: 0, debt: new RetiredDebt() });
+const kernelModule = (file: string, bytes: () => Uint8Array, held: Held): KernelModule => ({ file, bytes, mod: null, start: 0, held });
+/** The decision trees (engine/skltree). */
+export const SKLTREE = kernelModule("sagebrush-skltree.wasm", () => assetBytes("SKLTREE", "sagebrush-skltree.wasm", "decision-tree kernel"), nothingHeld());
+
+const PACKS = nothingHeld(), areas = new Map<string, KernelModule>();
+/** `areaBytes`, with a module that can't be had (no connection, a file missing) as an error of the program's. */
+function fetched(area: string): Uint8Array {
+  try {
+    return areaBytes(area);
+  } catch (e) {
+    return Obj.raise(Obj.T.RuntimeError, String((e as Error)?.message ?? e));
+  }
+}
+/** The module of an area of the packs' kernels (engine/algos-<area>). */
+export function algoModule(area: string): KernelModule {
+  let m = areas.get(area);
+  if (m === undefined) areas.set(area, (m = kernelModule(`engine/algos-${area}`, () => fetched(area), PACKS)));
+  return m;
+}
+/** What the areas hold: the memory of their instances, that of those given up which is still charged, and the number of these. */
+export const algosHeld = (): [number, number, number] => [PACKS.bytes, PACKS.debt.bytes(), PACKS.debt.count];
+
 let K: Kernel | null = null;
 // (the live instance's generation: a token names its instance's; a new instance, never an old one, gets a new one)
 let gen = 0;
 // the live instance's datasets: handle -> bytes
 const live = new Map<number, number>();
-const debt = new RetiredDebt();
+const debt = SKLTREE.held.debt;
 // the JS bytes this module holds (staging, a copy out in flight): none in this part
 const held = 0;
 
@@ -90,48 +132,146 @@ function wasmOff(): boolean {
 }
 
 // (exported for the tests)
-export function skltreeBytes(): Uint8Array {
-  return assetBytes("SKLTREE", "sagebrush-skltree.wasm", "decision-tree kernel");
-}
+export const skltreeBytes = (): Uint8Array => SKLTREE.bytes();
 
 // (the tests' lower bound, _skltree._test_bound: it can only lower B, never raise it)
 let testBound: bigint | null = null;
 
-/** B: the module's whole footprint may not exceed it. */
+const least = (x: bigint, ...xs: (bigint | null)[]): bigint => xs.reduce<bigint>((a, b) => (b !== null && b < a ? b : a), x);
+
+/** The two bounds.  space: one instance's memory, by WebAssembly's address space, the same whatever memory there is.
+ * memory: everything the module makes the session hold, by the machine's memory. */
+function bounds(): { space: bigint; memory: bigint } {
+  const e = moduleAllowance();
+  return { space: least(ADDRESS_SPACE, e.space, testBound), memory: least(BigInt(ARRAY_LIMITS.bytes), e.memory, testBound) };
+}
+
+/** The least of the two, B. */
 export function skltreeBound(): bigint {
-  let b = testBound !== null && testBound < ADDRESS_SPACE ? testBound : ADDRESS_SPACE;
-  const arr = BigInt(ARRAY_LIMITS.bytes), e = moduleAllowance();
-  if (arr < b) b = arr;
-  if (e < b) b = e;
-  return b;
+  const b = bounds();
+  return least(b.space, b.memory);
+}
+
+/** A growth of an instance's memory that was refused in the call (its heap asked for `more` bytes; it had `have`, and was
+ * let grow to `granted`), as a MemoryError: the bound's, or, within the bound, the browser's or the system's. */
+export function growthRefused(what: string, have: number, more: number, granted: number, who = WHO): never {
+  if (have + more > granted) {
+    const b = bounds(), fixed = b.space <= b.memory;
+    return memoryGuard(what, BigInt(have) + BigInt(more), BigInt(granted), who, fixed);
+  }
+  return noMemory(what, have + more);
+}
+
+function noMemory(what: string, bytes: number): never {
+  return Obj.raise(Obj.T.MemoryError, `${what}: WebAssembly needs ${(bytes / 1e9).toFixed(1)} GB of memory for it and the system didn't give it that much`);
 }
 
 /** The invariant: refuse (the memory guard's explained MemoryError) unless `committed` + the retired debt + the
  * held JS bytes + `grow` fit B.  `grow` is page-rounded already. */
 function check(what: string, committed: number, grow: bigint) {
-  const b = skltreeBound();
-  const d = debt.bytes();
-  if (!Number.isFinite(d)) memoryGuard(what, b + 1n, b, WHO);
-  const need = BigInt(committed) + BigInt(d) + BigInt(held) + grow;
-  if (need > b) memoryGuard(what, need, b, WHO);
+  room(SKLTREE, what, committed, grow, BigInt(held), WHO);
+}
+
+/** The same for an instance of a module that has `committed` bytes: they and `grow` fit the instance's address space, and
+ * everything the module holds, with `beside` (arrays of the call in JavaScript's memory), fits the machine's share. */
+function room(m: KernelModule, what: string, committed: number, grow: bigint, beside: bigint, who: string) {
+  const r = over(m, committed, grow, beside);
+  if (r !== null) memoryGuard(what, r.need, r.limit, who, r.fixed);
+}
+
+/** What everything the module holds comes to: its instances, and the debt of those given up (null: not exact). */
+function holds(m: KernelModule): bigint | null {
+  const d = m.held.debt.bytes();
+  return Number.isFinite(d) ? BigInt(m.held.bytes) + BigInt(m === SKLTREE && K ? K.memory.buffer.byteLength : 0) + BigInt(d) : null;
+}
+
+/** What `room` refuses, or null. */
+function over(m: KernelModule, committed: number, grow: bigint, beside: bigint): { need: bigint; limit: bigint; fixed: boolean } | null {
+  const b = bounds(), own = BigInt(committed) + grow, held = holds(m);
+  if (own > b.space) return { need: own, limit: b.space, fixed: true };
+  if (held === null) return { need: b.memory + 1n, limit: b.memory, fixed: false };
+  const need = held + grow + beside;
+  return need > b.memory ? { need, limit: b.memory, fixed: false } : null;
 }
 
 /** The pages a growth of `bytes` is charged: rounded up, plus the allocator's own rounding. */
-const pagesFor = (bytes: bigint): bigint => (bytes + BigInt(PAGE - 1)) / BigInt(PAGE) + BigInt(SLACK_PAGES);
+export const pagesFor = (bytes: bigint): bigint => (bytes + BigInt(PAGE - 1)) / BigInt(PAGE) + BigInt(SLACK_PAGES);
+
+/** A module, compiled at its first use, for `who` (named where WebAssembly is off). */
+function compiled(m: KernelModule, who: string): WebAssembly.Module {
+  if (wasmOff()) Obj.raise(Obj.T.RuntimeError, `${who} WebAssembly, which is turned off here`);
+  if (m.mod === null) {
+    const bytes = m.bytes();
+    const m0 = initialMemory(bytes);
+    if (m0 === null) Obj.raise(Obj.T.SystemError, `${m.file} has no plain memory of its own`);
+    m.start = m0;
+    m.mod = new WebAssembly.Module(bytes as any);
+  }
+  return m.mod;
+}
+
+/** For src/runtime/algos.ts: a new instance of a module, admitted beside `beside` bytes of arrays, with `host` as its
+ * callback. */
+export function algoInstance(m: KernelModule, host: (...args: number[]) => number, beside: bigint): WebAssembly.Instance {
+  compiled(m, "This function needs");
+  const what = "A new instance of a WebAssembly module";
+  algoRoom(m, what, 0, BigInt(m.start + TABLE_PAGES * PAGE), beside);
+  const made = instance(what, m, { interrupted: () => 0, algo_host: host });
+  m.held.bytes += m.start;
+  return made;
+}
+
+/** A module's instance, or a MemoryError where the browser or the system has no room for one. */
+function instance(what: string, m: KernelModule, sagebrush: Record<string, any>): WebAssembly.Instance {
+  try {
+    return new WebAssembly.Instance(m.mod!, { sagebrush });
+  } catch (e) {
+    if (e instanceof RangeError) noMemory(what, m.start);
+    throw e;
+  }
+}
+
+/** The pages an instance may take to answer what its table has (algos.ts), beside any call. */
+export const TABLE_PAGES = 4;
+export const WHO_ALGOS = "Sagebrush's WebAssembly modules";
+
+/** For src/runtime/algos.ts: refuse (the explained MemoryError) unless its instance of a module that has
+ * `committed` bytes may take `grow` more, for a call with `beside` bytes of arrays outside it. */
+export function algoRoom(m: KernelModule, what: string, committed: number, grow: bigint, beside: bigint) {
+  room(m, what, committed, grow, beside, WHO_ALGOS);
+}
+
+/** The most bytes one allocation in a wasm32 module can have (Rust's isize::MAX). */
+const ONE_ARRAY = 2n ** 31n - 1n;
+
+/** For src/runtime/algos.ts: refuse a call one of whose arrays in the module has `bytes` and can't exist there. */
+export function algoArray(what: string, bytes: bigint) {
+  if (bytes > ONE_ARRAY) memoryGuard(what, bytes, ONE_ARRAY, "one array in a WebAssembly module", true);
+}
+
+/** The most bytes `grow` can be for algoRoom to admit it (negative: not even none). */
+export function algoLeft(m: KernelModule, committed: number, beside: bigint): bigint {
+  const b = bounds(), held = holds(m);
+  return held === null ? -1n : least(b.space - BigInt(committed), b.memory - held - beside);
+}
+
+/** An instance of algos.ts has grown from `before` bytes to `after`. */
+export function algoGrown(m: KernelModule, before: number, after: number) {
+  m.held.bytes += after - before;
+}
+
+/** An instance of algos.ts is given up: its memory is charged until it is collected. */
+export function algoRetired(m: KernelModule, memory: WebAssembly.Memory) {
+  m.held.bytes -= memory.buffer.byteLength;
+  m.held.debt.retire(memory);
+}
 
 function kernel(): Kernel {
   if (K) return K;
-  if (wasmOff()) Obj.raise(Obj.T.RuntimeError, "Sagebrush's decision trees need WebAssembly, which is turned off here");
-  if (MOD === null) {
-    const bytes = skltreeBytes();
-    const m0 = initialMemory(bytes);
-    if (m0 === null) Obj.raise(Obj.T.SystemError, "the decision-tree kernel's module has no plain memory of its own");
-    M0 = m0;
-    MOD = new WebAssembly.Module(bytes as any);
-  }
-  check("A new decision-tree kernel instance", M0, 0n);
-  const imports = { sagebrush: { interrupted: () => INTR[0] & INTR_CTRL_C } };
-  K = new WebAssembly.Instance(MOD, imports).exports as unknown as Kernel;
+  compiled(SKLTREE, "Sagebrush's decision trees need");
+  const what = "A new decision-tree kernel instance";
+  check(what, 0, BigInt(SKLTREE.start));
+  K = instance(what, SKLTREE, { interrupted: () => INTR[0] & INTR_CTRL_C }).exports as unknown as Kernel;
   gen++;
   live.clear();
   return K;
@@ -146,11 +286,15 @@ function retire() {
   debt.retire(memory);
 }
 
+// (the bytes the live instance's memory was last let grow to)
+let granted = 0;
+
 /** Admit a growth of `bytes` in the live instance and bound its heap to exactly what was charged. */
 function admit(k: Kernel, what: string, bytes: bigint) {
   const pages = pagesFor(bytes);
   check(what, k.memory.buffer.byteLength, pages * BigInt(PAGE));
   k.skt_begin(Number(pages));
+  granted = k.memory.buffer.byteLength + Number(pages) * PAGE;
 }
 
 /** A wasm32 address as JS gets it (an i32 result, so SIGNED: from 2 GiB on it is negative), unsigned. */
@@ -178,7 +322,7 @@ export function datasetViews(k: Pick<Kernel, "memory" | "skt_dataset_x" | "skt_d
 /** A refused growth (the heap's page bound), as the memory guard's MemoryError. */
 function refused(k: Kernel, what: string): never {
   const need = refusedPages(k);
-  return memoryGuard(what, BigInt(k.memory.buffer.byteLength) + BigInt(need) * BigInt(PAGE), skltreeBound(), WHO);
+  return growthRefused(what, k.memory.buffer.byteLength, need * PAGE, granted);
 }
 
 /** Run `f` on the instance; a trap (Stop, a growth refused where it couldn't fail cleanly, or a bug) retires it,
@@ -191,10 +335,10 @@ function guarded<T>(k: Kernel, what: string, f: () => T): T {
     // (between a trap and retire() nothing may call an export that touches the dataset table: a trap skips Drop,
     // so its RefCell may still be borrowed and any such call would trap again; skt_last_refusal reads only the
     // heap's own state)
-    const need = refusedPages(k);
+    const need = refusedPages(k), have = k.memory.buffer.byteLength;
     retire();
     O.pollInterrupt();
-    if (need > 0) memoryGuard(what, BigInt(need) * BigInt(PAGE), skltreeBound(), WHO);
+    if (need > 0) growthRefused(what, have, need * PAGE, granted);
     return Obj.raise(Obj.T.SystemError, `the decision-tree kernel failed: ${e.message}`);
   }
 }
@@ -206,11 +350,11 @@ function releaseKey(key: Key) {
 }
 
 /** `a`'s elements from its storage (C-contiguous), as a typed array view */
-const storage = (a: NDArray): any => a.data.subarray(a.offset, a.offset + a.size);
+export const storage = (a: NDArray): any => a.data.subarray(a.offset, a.offset + a.size);
 
 /** Copy `src` into the module's memory at `at` (a typed array of the same kind over the module's buffer, made
  * once: nothing grows the memory while it is copied), polling Stop every STRIDE elements. */
-function copyIn(dst: any, src: any) {
+export function copyIn(dst: any, src: any) {
   for (let lo = 0; lo < src.length; lo += STRIDE) {
     dst.set(src.subarray(lo, Math.min(src.length, lo + STRIDE)), lo);
     O.pollInterrupt();
@@ -239,7 +383,7 @@ function dataset(X: any, y: any, mask: any = null): any {
   // (E4: a memory more than FRESH_RATIO times what a fresh instance would hold for this dataset (its M0 and the
   // charged growth), with nothing live in it, is retired for a fresh instance, if the invariant allows charging
   // the old memory as debt meanwhile)
-  const freshSize = BigInt(M0) + pagesFor(bytes) * BigInt(PAGE);
+  const freshSize = BigInt(SKLTREE.start) + pagesFor(bytes) * BigInt(PAGE);
   if (K !== null && live.size === 0 && BigInt(K.memory.buffer.byteLength) > BigInt(FRESH_RATIO) * freshSize) {
     const d = debt.bytes();
     if (Number.isFinite(d) && BigInt(K.memory.buffer.byteLength) + BigInt(d) + BigInt(held) + freshSize <= skltreeBound()) retire();
@@ -301,10 +445,11 @@ function state(): any {
   return Obj.tuple([gen, K ? K.memory.buffer.byteLength : 0, live.size, K ? K.skt_live_bytes() : 0, debt.bytes(), debt.count, Number(skltreeBound())]);
 }
 
-newBuiltinModule("_skltree", (m) => {
+/** The module `_skltree`. */
+export function fill(m: any) {
   m.dataset = Obj.builtin(dataset, "dataset", Obj.sig(["X", "y", "missing_mask"]));
   m.release = Obj.builtin(release, "release");
   m.usable = Obj.builtin(usable, "usable");
   m._state = Obj.builtin(state, "_state");
   m._test_bound = Obj.builtin((bytes: any) => ((testBound = bytes === null ? null : BigInt(bytes)), null), "_test_bound");
-});
+}

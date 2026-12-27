@@ -1,0 +1,12 @@
+{
+ "lib/_matlab_sparse_large.py ::  :: _ON = {\"max\": _max(False), \"min\": _max(True), \"prod\": _prod, \"sum\": _sum, \"circshift\": _circshift, \"rot90\": _rot90, #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the names of the built-ins, max among them, that are computed on a sparse matrix's stored elements; not a limit"
+ },
+ "lib/_matlab_sparse_large.py :: _prod :: up = np.bincount(g, weights=np.log2(np.where(odd, 1.0, np.maximum(size, 1.0))) + (v.dtype.kind == \"c\"), minlength=ids.size) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches maximum, of a factor's size and 1"
+ }
+}

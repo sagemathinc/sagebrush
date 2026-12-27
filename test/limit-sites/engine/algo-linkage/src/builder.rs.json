@@ -1,0 +1,47 @@
+{
+ "engine/algo-linkage/src/builder.rs ::  :: use crate::{check_condensed, check_entries, pair, pow2, row, Error, Merge, Ticker, Tree, MAX_LEAVES, MAX_POINTS, STEPS}; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/builder.rs :: limit :: _ => f64::MAX, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/builder.rs :: limit :: fn limit(method: Method) -> f64 { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/builder.rs :: linkage :: check_condensed(n, &d, limit(method), &mut ticker)?; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/builder.rs :: linkage :: check_count(n, MAX_POINTS.min(MAX_LEAVES))?; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/builder.rs :: linkage_points :: check_count(n, if method == Method::Single { MAX_LEAVES } else { MAX_POINTS.min(MAX_LEAVES) })?; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/builder.rs :: linkage_points :: if v > limit { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/builder.rs :: linkage_points :: let limit = limit(method); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/builder.rs :: linkage_points :: return if tree.merges.iter().all(|m| m.height <= limit) { Ok(tree) } else { Err(Error::TooLarge) }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

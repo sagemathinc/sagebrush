@@ -5,6 +5,7 @@
 // origin: its code runs there, never as this site), and what isn't text (a picture, a PDF, anything binary) shown as it
 // is, read only, with Download.
 import type { FileLocation } from "../../workspace/locations";
+import { readOnlyWords } from "../../workspace/copied";
 import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
@@ -12,6 +13,8 @@ import { md } from "./render";
 import { askFrame, filesTree, type Released } from "./files";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+/** What a file on the screen says while its place, which it was read from, is away: it stays as it was read. */
+const awayWords = (loc: FileLocation) => `Read only · ${loc.label} isn't connected`;
 const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
 /** Copy a file's address, said. */
@@ -19,9 +22,13 @@ export function copyAddress(t: string) {
   void navigator.clipboard.writeText(t).then(() => toast(`Copied ${t}`, 2000), () => toast("Couldn't copy"));
 }
 
+const heads = new WeakMap<Element, () => void>();
+/** The heads on the page whose place may be called something else now, named again. */
+export const nameHeads = () => { for (const h of document.querySelectorAll(".place-head")) heads.get(h)?.(); };
 /** A file's head, as the prototype's: its name, "· place · folder", the ✎ Edit / View toggle (hidden until a view
- *  offers it), how it is (`status`), its own buttons, Copy address (its canonical address) and Reload (where given). */
-export function placeHead(o: { name: string; place: string; path: string; address: string | null; extra?: string; reload?: () => void }) {
+ *  offers it), how it is (`status`), its own buttons, Copy address (its canonical address) and Reload (where given).
+ *  `place`: what its place is called; a function where that may change (nameHeads). */
+export function placeHead(o: { name: string; place: string | (() => string); path: string; address: string | null; extra?: string; reload?: () => void }) {
   const head = el("div", "file-path place-head");
   const status = el("span", "saved");
   const toggle = Object.assign(el("button", "mode-toggle"), { type: "button", hidden: true }) as HTMLButtonElement;
@@ -33,11 +40,13 @@ export function placeHead(o: { name: string; place: string; path: string; addres
   reloadB.hidden = !o.reload;
   if (o.reload) reloadB.onclick = o.reload;
   const name = el("b", "place-name", o.name), where = el("span", "place-where");
-  const named = () => { where.textContent = ` · ${o.place} · ${folderOf(o.path)}${o.extra ? ` · ${o.extra}` : ""} `; };
+  const named = () => { where.textContent = ` · ${typeof o.place === "string" ? o.place : o.place()} · ${folderOf(o.path)}${o.extra ? ` · ${o.extra}` : ""} `; };
   named();
   /** its file has another name now */
   const moved = (path: string, address: string | null) => { o.path = path; o.address = address; name.textContent = path.split("/").pop() || path; named(); copyB.title = address ?? ""; copyB.hidden = !address; };
   head.append(name, where, toggle, " ", status, " ", copyB, " ", reloadB);
+  // (named again, where its place's name may have changed)
+  if (typeof o.place === "function") heads.set(head, named);
   return { head, moved, status, toggle, copyB, reloadB, say: (t: string) => { status.textContent = t; } };
 }
 /** A place's file's address, as shown and copied (null: the place has none). */
@@ -200,7 +209,8 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
 // version of the file shown as the place has it (the frame starts afresh for each, and says "ready" again). The frame is
 // an opaque origin, so a board's code from elsewhere never runs as this site; its edits aren't saved there (said).
 export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: string; say: (t: string) => void }): FileHost {
-  let alive = true, text: string | null = null, version = "", reads = 0;
+  // (`live`: what's shown is the file as the place itself has it, which its saved copy, an older one, never replaces)
+  let alive = true, text: string | null = null, version = "", reads = 0, live = false;
   const name = o.path.split("/").pop()!;
   const host = el("div", "board-host");
   const frame = document.createElement("iframe");
@@ -220,17 +230,21 @@ export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: 
   addEventListener("message", onMessage);
   const read = async () => {
     const n = ++reads;
+    if (live && o.loc.copied?.()) return o.say(awayWords(o.loc));
     try {
       const r = await o.loc.read(o.path);
       if (!alive || n !== reads) return;
+      if (live && r.copied) return o.say(awayWords(o.loc));
+      live = !r.copied;
       tooLargeOver(box, o.loc, o.path, null);
-      if (r.version === version) return o.say("Shown live from the file: edits here aren't saved");
+      o.say(live ? "Shown live from the file: edits here aren't saved" : readOnlyWords(o.loc, o.path));
+      if (r.version === version) return;
       version = r.version;
       text = new TextDecoder().decode(r.bytes);
-      o.say("Shown live from the file: edits here aren't saved");
       post();
     } catch (e) {
       if (!alive || n !== reads) return;
+      if (live && o.loc.status() !== "online") return o.say(awayWords(o.loc));
       if (isLarge(e)) { o.say(""); tooLargeOver(box, o.loc, o.path, (e as Error).message); }
       else o.say(`Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
     }
@@ -246,7 +260,8 @@ export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: 
 // What isn't text (a picture, a PDF, anything binary), or a file shown to read as it is: read from its place, shown,
 // read only, with Download; drawn again when the place says its bytes changed.
 export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: string; head: ReturnType<typeof placeHead> }): FileHost {
-  let alive = true, bytes: Uint8Array | null = null, drawing = 0;
+  // (`live`: what's shown is the file as the place itself has it, which its saved copy, an older one, never replaces)
+  let alive = true, bytes: Uint8Array | null = null, drawing = 0, live = false;
   const name = o.path.split("/").pop() || o.path;
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase();
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -254,9 +269,16 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const letGo = () => { for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
   const draw = async () => {
     const n = ++drawing;
-    let r: { bytes: Uint8Array };
-    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { bytes = null; o.head.say(""); /* (the head's Download has the bytes it had) */ o.head.head.querySelector(".host-dl")?.remove(); if (isLarge(e)) drawTooLarge(box, o.loc, o.path, (e as Error).message); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
-    if (!alive || n !== drawing || (bytes && same(bytes, r.bytes))) return;
+    const stays = () => o.head.say(awayWords(o.loc));
+    if (live && o.loc.copied?.()) return stays();
+    let r: { bytes: Uint8Array; copied?: true };
+    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { if (live && o.loc.status() !== "online") return stays(); live = false; bytes = null; o.head.say(""); /* (the head's Download has the bytes it had) */ o.head.head.querySelector(".host-dl")?.remove(); if (isLarge(e)) drawTooLarge(box, o.loc, o.path, (e as Error).message); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
+    if (!alive || n !== drawing) return;
+    if (live && r.copied) return stays();
+    live = !r.copied;
+    // (also where the bytes are the same: where they're from may not be)
+    o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · ${readOnlyWords(o.loc, o.path).replace(/^R/, "r")}`);
+    if (bytes && same(bytes, r.bytes)) return;
     bytes = r.bytes;
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
     const view = el("div", "place-view host-file");
@@ -265,7 +287,6 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     box.replaceChildren(view);
     o.head.head.querySelector(".host-dl")?.remove();
     o.head.head.append(" ", downloadButton(f));
-    o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · read only`);
   };
   o.head.say("Reading…");
   const unwatch = o.loc.onChange(() => void draw(), o.path);

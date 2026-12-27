@@ -97,6 +97,8 @@ class Session {
   private calls = 0;
   private hold: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
+  /** the person has just opened it, or pressed for it to be tried again */
+  private pressed: boolean;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private opening = false;
   /** an open went out; and its answer was lost: a shell may have started, and may be over by the next */
@@ -119,6 +121,7 @@ class Session {
   /** `back`: one of this tab's own from before a reload: joined while the host has it, also ended, for the last of its
    *  output; else opened anew, or, with `quiet`, just gone. */
   constructor(readonly record: HostRecord, private link: HostLink, readonly what: What, readonly name: string, private changed: () => void, private done?: () => void, private back?: string, private quiet?: () => void) {
+    this.pressed = !quiet;
     this.id = what.folder !== undefined || what.signIn ? back ?? `t${rid()}` : "main";
     if (!this.shell) keep((l) => [...l.filter((x) => x.id !== this.id), { host: record.id, id: this.id, name, what }]);
     const note = (m: string, p: unknown) => this.told(m, p as Record<string, unknown>), state = () => this.linkChanged();
@@ -159,6 +162,9 @@ class Session {
     if (this.over || !this.term) return;
     const c = this.link.client;
     if (c === this.client && c) return;
+    // (moved to another way in while it was being opened, or ended: nothing broke, and the one it moved from still brings the
+    //  answer)
+    if (((this.opening && !this.run) || this.ending) && this.client && !this.link.dropped && this.link.left.has(this.client)) return;
     this.client = null; this.sent = this.at; this.calls = 0; this.yours = this.asked = false;
     // (which shell what's typed was for isn't known then: it's not kept for the next)
     if (!this.run && this.sentOpen) { this.unsure = true; this.lose("the connection broke before the terminal was open"); }
@@ -170,14 +176,17 @@ class Session {
       this.endLost = true;
       this.lose("you had pressed End", typed);
     }
-    if (c) { this.client = c; void this.join(c); return; }
+    if (c) { this.client = c; this.pressed = false; void this.join(c); return; }
     if (this.link.dropped) { this.end(`${this.record.name} was forgotten in this browser.`, null); return; }
     this.away();
   }
   private away() {
     this.gone();
     clearTimeout(this.retry);
-    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link).then((up) => { if (!up) this.away(); }); }, this.tries ? AGAIN_MS[Math.min(this.tries, AGAIN_MS.length) - 1] : 0);
+    // (by itself it tries no way in that the browser would ask the person about: only as they open it)
+    const quiet = !this.pressed;
+    this.pressed = false;
+    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link, quiet).then((up) => { if (!up) this.away(); }); }, this.tries ? AGAIN_MS[Math.min(this.tries, AGAIN_MS.length) - 1] : 0);
     this.tries++;
   }
   private gone() { const waits = this.queue.length > 0; this.say(this.endLost ? `reconnecting… the shell may still be running${waits ? ", and what you typed goes to it then" : ""}` : waits ? "reconnecting… what you typed goes when it's back" : "reconnecting…", this.endLost); }
@@ -190,6 +199,8 @@ class Session {
     this.opening = false;
     if (this.over) return;
     if (this.client !== c) { if (this.link.client) { this.client = null; this.linkChanged(); } return; }
+    const moved = this.link.client !== c, on = () => { this.client = null; this.early = []; this.linkChanged(); };
+    if (moved && !r.result && !r.error) { on(); return; }
     if (r.closed) return; // (the link says so itself)
     if (r.timeout) { this.stuck(c); return; }
     if (r.error && this.quiet && !this.run) { this.quiet(); return; }
@@ -201,9 +212,11 @@ class Session {
     }
     const j = r.result as Joined;
     this.tries = 0;
-    this.whole = !j.joined || j.run === this.run || this.unsure;
+    this.whole = !j.joined || (j.run === this.run && (this.whole || this.have > 0)) || this.unsure;
     const other = this.endLost && j.run !== this.run, mine = this.me !== undefined && j.by === this.me;
     if (j.run !== this.run) this.begin(j.run);
+    // (End pressed before it was open: ended first, on the way it was opened, which stays till that's answered)
+    if (moved && !this.ending) { on(); return; }
     // (what's asked in the output before this has been answered, or won't be. A host from before it said so: all there is)
     this.replayTo = Math.max(this.replayTo, !j.joined ? 0 : mine && j.lost !== undefined ? Math.max(this.have, j.lost) : j.asked ?? j.total);
     this.me = j.me;
@@ -215,6 +228,7 @@ class Session {
       if (j.joined && !(j.age !== undefined && Date.now() - j.age <= this.ending.at)) this.notEnded("This shell may have started after you pressed End, so it goes on. Press End again to end it.");
       else void this.endNow(c);
     }
+    if (moved) { if (!this.ending) on(); return; }
     for (const [m, p] of this.early.splice(0)) this.told(m, p);
     this.sized(this.focused());
     this.pump();
@@ -371,6 +385,8 @@ class Session {
     const r = await c.call("term.end", { id: this.id, run }, ANSWER_MS);
     // (broken off meanwhile: linkChanged says so; no answer in time: the connection is made anew, which comes to the same)
     if (this.over || this.client !== c || r.closed) return;
+    // (gone over to another way in meanwhile, and not ended: how it is there says what came of it)
+    if (this.link.client !== c && !(r.result as { ended?: boolean } | undefined)?.ended) { this.client = null; this.linkChanged(); return; }
     if (r.timeout) { this.stuck(c); return; }
     if (!r.result) this.notEnded(`The shell wasn't ended: ${reasonOf(r) === "late" ? "the connection was held up for too long" : r.error?.message ?? "no answer"}.`);
     else if ((r.result as { ended?: boolean }).ended) this.end("Ended.", "New shell");

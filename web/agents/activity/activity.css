@@ -13,7 +13,10 @@
 .win .act-when { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 .win .bad { color: var(--bad); }
 .win .act-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; } .win .act-dot.on { background: #2e7d32; border-color: #2e7d32; }
-.win .act-books .act-run button:last-child { min-width: 6.6em; }
+.win .act-notebooks .act-run button:last-child { min-width: 6.6em; }
+.win .act-things .act-sub { flex: 0 1 auto; }
+.win .act-wakes { border: 0; background: none; padding: 4px 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.win .act-wakes:hover { color: var(--ink); }
 .win .act-run { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .win .act-open { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: 4px -8px; padding: 0 8px; }
 .win .act-open .act-row { margin: 0 -8px; }
@@ -48,7 +51,8 @@
 .win .act-diff span { display: inline; }
 .win .act-same { color: var(--muted); }
 @media (max-width: 600px) {
-  .win .act-more-of { min-height: 40px; } .win .act-runs li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .win :is(.act-more-of, .act-wakes) { min-height: 40px; }
+  .win .act-things .act-run { flex-wrap: wrap; padding: 4px 0; } .win .act-things .act-sub { flex: 1 1 100%; order: 1; } .win .act-runs li { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .win .act-row, .win .act-menu [role="menuitem"] { min-height: 40px; }
   .win .act-row { flex-wrap: wrap; } .win .act-when { max-width: 100%; } .win .act-more { padding-left: 0; }
   .win .act-line { flex-wrap: wrap; }
