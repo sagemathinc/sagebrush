@@ -13,7 +13,7 @@ await rig("agents-agent-order", async (K) => {
   let n = 0;
   const works = async (H, id) => { await sleep(5); H.chats.send(id, { id: `w${++n}`, text: "Go on" }); await until(() => H.chats.list().find((x) => x.id === id)?.running !== true); };
   for (const x of [d, c, b, a]) await works(H1, x);
-  await K.pair(H1); await K.pair(H2); 
+  await K.pair(H1); await K.pair(H2);
   await K.size(1280, 1400);
   // (the empty chat the page began with, shown once and left: it goes)
   /** The empty chats the page began with go. */
