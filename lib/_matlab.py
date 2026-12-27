@@ -9339,75 +9339,6 @@ def sort_(nargout, x, *args):
     return [sv, _box(_contig((order + 1).astype(np.float64)))]
 
 
-class _text_rows:
-    """the rows of a 2-D string array, or of a cell column of character vectors, as lists of _utf16_key's keys"""
-
-    def __init__(self, name, x):
-        d = tuple(_dims(x))
-        if len(d) != 2 or type(x) is Cell and (d[1] != 1 or not all(type(e) is Char for e in x.a)):
-            raise _err("%s: expected a matrix, a 2-D string array or a cell column of character vectors." % name)
-        vals = [_text(e) for e in x.a] if type(x) is Cell else list(x.a) if type(x) is StrArr else [x.s]
-        vals = [_utf16_key(v) for v in vals]
-        self.shape = d
-        self.rows = [[vals[i + j * d[0]] for j in range(d[1])] for i in range(d[0])]
-
-
-@_bi("sortrows")
-def sortrows_(nargout, x, col=None, direction=None):
-    text = type(x) in (Cell, StrArr, Str)
-    M = _text_rows("sortrows", x) if text else _mat_kept(x)
-    if _istext(col) or type(col) in (StrArr, Cell):
-        if direction is not None:
-            raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
-        direction, col = col, None
-    if col is None:
-        cols = list(range(1, M.shape[1] + 1))
-    else:
-        v = _arr(col).reshape(-1)
-        if (not isvector_(col) or v.dtype.kind == "c"
-                or not all(0 < abs(float(c)) <= M.shape[1] and c == int(c) for c in v)):
-            raise _err("sortrows: expected a vector of nonzero integer column indices within the matrix.")
-        cols = [int(c) for c in v]
-    if direction is not None:
-        # (an explicit direction overrides the signs of the column indices)
-        if type(direction) is Cell:
-            dirs = [_text(d) for d in direction.a]
-        else:
-            dirs = _strings_of(direction)
-        if any(d is None or d.lower() not in ("ascend", "descend") for d in dirs):
-            raise _err("sortrows: direction must be 'ascend' or 'descend'.")
-        if _istext(direction):
-            dirs *= len(cols)
-        if len(dirs) != len(cols):
-            raise _err("sortrows: expected 'ascend' or 'descend' for each sort column.")
-        cols = [-abs(c) if d.lower() == "descend" else abs(c) for c, d in zip(cols, dirs)]
-    # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
-    # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
-    # then phase angle; ties in their original order)
-    if text:
-        idx = list(range(M.shape[0]))
-        for c in reversed(cols):
-            j = abs(c) - 1
-            lost = [i for i in idx if M.rows[i][j] is None]
-            idx = sorted((i for i in idx if M.rows[i][j] is not None), key=lambda i: M.rows[i][j], reverse=c < 0)
-            idx = lost + idx if c < 0 else idx + lost
-        nr = M.shape[0]
-        vals = x.a if type(x) is not Str else [x.s]
-        new = [cp(vals[i + j * nr]) for j in range(M.shape[1]) for i in idx]
-        out = Cell(new, M.shape) if type(x) is Cell else _strarr(new, M.shape)
-        return out if nargout <= 1 else [out, (np.array(idx, dtype=np.float64) + 1).reshape((1, -1))]
-    idx = np.arange(M.shape[0], dtype=np.intp)
-    keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
-    for c in reversed(cols if M.shape[0] else ()):
-        j = abs(c) - 1
-        for key in keys:
-            idx = idx[_stable_order(key(M[idx, j]), c < 0)]
-    out = _unmat_like(M[idx], x)
-    if nargout <= 1:
-        return out
-    return [out, (idx + 1).astype(np.float64).reshape((1, -1))]
-
-
 @_bi("find")
 def find_(nargout, x, n=None, direction=None):
     A = _arr(x)
@@ -11083,66 +11014,6 @@ def strfind_(s, pat):
         k = t.find(p, k + 1)
     # (a row; [], 0-by-0, when there is no match, as strfind's page says)
     return _box(np.array(idx).reshape((len(idx), 1))) if idx else np.zeros((0, 0))
-
-
-@_bi("strsplit")
-def strsplit_(nargout, s, *args):
-    t = _one_row(s, "strsplit")
-    if t is None:
-        raise _err("strsplit of a missing string is not supported in Sagebrush.")
-    delims = None
-    collapse = True
-    rest = list(args)
-    if rest and _istext(rest[0]) and _text(rest[0]) is None:
-        raise _err("strsplit: the text to split at must not be a missing string.")
-    if rest and not (_istext(rest[0]) and _text(rest[0]).lower() in ("collapsedelimiters", "delimitertype")):
-        d = rest.pop(0)
-        delims = [_one_row(e, "strsplit") for e in d.a] if type(d) is Cell else _strings_of(d) if type(d) is StrArr else [_one_row(d, "strsplit")]
-        if not delims:
-            raise _err("strsplit: an empty cell array names no place to split at.")
-        if any(e is None for e in delims):
-            raise _err("strsplit: a delimiter must not be a missing string.")
-    # (its page's options, CollapseDelimiters and DelimiterType; another is refused)
-    if len(rest) % 2:
-        raise _err("strsplit: options must come in name-value pairs.")
-    while rest:
-        name = rest.pop(0)
-        k = _text(name).lower() if _istext(name) else None
-        v = rest.pop(0)
-        if k == "collapsedelimiters":
-            collapse = _flag_arg(v, "CollapseDelimiters")
-        elif k == "delimitertype" and _istext(v) and _text(v).lower() == "simple":
-            pass
-        elif k == "delimitertype" and _istext(v) and _text(v).lower() == "regularexpression":
-            # (a regular expression's matching has no bound on its work in Sagebrush: refused,
-            # with regexp's 'split' for the cases a caller accepts that for)
-            raise _err("strsplit: 'DelimiterType', 'RegularExpression' is not supported in Sagebrush; use regexp(str, expression, 'split').")
-        else:
-            raise _err("strsplit: the option '%s' is not supported." % (k if k is not None else "?"))
-    if delims is None:
-        delims = [" ", "\f", "\n", "\r", "\t", "\v"]
-    else:
-        delims = [_escapes(e) for e in delims]
-        if any(d == "" for d in delims):
-            raise _err("strsplit: an empty delimiter is not supported.")
-    # (the delimiters tried in the order given: where two match at one place, the first listed wins, as the page's
-    # overlapping-delimiters example shows: {', ', ', and '} leaves 'and tomato')
-    pat = "|".join(_re.escape(d) for d in delims)
-    if collapse:
-        pat = "(?:%s)+" % pat
-    parts = _re.split(pat, t)
-    # (the matches only when asked for: a second list as long as the parts doubles the memory of a long split, which
-    # the 128 MiB heap of a 70000-piece split does not have room for (Codex round 2 on #8400))
-    found = [m.group(0) for m in _re.finditer(pat, t)] if nargout >= 2 else []
-    if type(s) is Str:
-        # (a string scalar's parts and matches are string arrays, as the page says for string input)
-        C = _strarr(parts, (1, len(parts)))
-        M = _strarr(found, (1, len(found))) if found else StrArr([], (1, 0))
-    else:
-        C = Cell([Char(p) for p in parts], (1, len(parts)))
-        # ([C, matches] = strsplit(...): the delimiters as they appear, one fewer than C, collapsed runs as one)
-        M = Cell([Char(m) for m in found], (1, len(found)))
-    return C if nargout < 2 else [C, M]
 
 
 @_bs("strjoin")
@@ -15403,8 +15274,8 @@ _lazy_family("_matlab_str2num", ("str2num",))
 _lazy_family("_matlab_linalg", ("cross", "pinv", "det", "eig", "svd", "lu", "qr", "chol", "null"))
 _lazy_family("_matlab_poly", ("nchoosek", "rat", "mode", "polyval", "polyfit", "roots", "conv", "deconv", "magic",
                               "histc", "trapz", "accumarray", "interp1", "factor"))
-_lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast", "height", "width", "repelem", "meshgrid",
-                                "ndgrid"))
+_lazy_family("_matlab_arrays", ("anynan", "issorted", "sortrows", "setxor", "typecast", "height", "width", "repelem",
+                                "meshgrid", "ndgrid"))
 # (declared before the next line's snapshot, so that lib/_matlab_sparse.py finds them there)
 
 
@@ -15524,7 +15395,8 @@ _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "i
 # (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
 _lazy_family("_matlab_eigs", ("eigs",))
 _lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
-_lazy_family("_matlab_text", ("strtok", "base2dec", "isStringScalar", "convertStringsToChars", "convertCharsToStrings"))
+_lazy_family("_matlab_text", ("strtok", "strsplit", "base2dec", "isStringScalar", "convertStringsToChars",
+                              "convertCharsToStrings"))
 _lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell", "sscanf", "textscan"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 # (lib/_matlab_more.py, split, replace, pad and the others, dec2bin, sub2ind, ind2sub, mat2cell: lazy, in the chunk
