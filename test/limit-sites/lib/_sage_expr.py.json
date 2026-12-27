@@ -113,11 +113,6 @@
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
  },
- "lib/_sage_expr.py :: Expression.n :: raise NotImplementedError(\"the part %s of a constant is known to 53 bits only\" % self) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "the real or imaginary part of a constant like gamma(1/3 + I) is known as a double: more digits are refused as not available, never made up; not a resource cap"
- },
  "lib/_sage_expr.py :: Expression.n :: raise NotImplementedError(\"the value %s is past the range of CC's numbers, which are doubles in Sagebrush\" % (v,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

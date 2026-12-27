@@ -1617,9 +1617,12 @@ def _to_real(R, x, base=10):
             if rnd != "RNDN":
                 raise NotImplementedError("Choose rounding to nearest for an algebraic expression.")
             return _to_real(R, x.n(prec))
-        if prec > 53 and type(s) is not str:
-            x.n(prec)  # (refuses a double that stands for a part of a constant)
-        v = evaluate(x, prec + 20)
+        try:
+            v = _evaluate_twice(x, prec) if prec > 53 else evaluate(x, prec + 20)
+        except NotImplementedError:
+            v = _certified_n(x, prec + 20)  # (an exact 0: cos(1)^2 + sin(1)^2 - 1)
+            if v is None:
+                raise
         if isinstance(v, ComplexNumberMP):
             if not v._im.is_zero():
                 raise TypeError("unable to convert %r to a real number" % (x,))
@@ -6042,6 +6045,50 @@ def _embedded_value(x):
     return _sage_nf._more()._algebraic(x)
 
 
+def _evaluate_twice(x, prec):
+    """The value of x, right to prec bits: a second value with fewer bits tells how many are lost to terms that cancel,
+    10^17*gamma(I + 1) - 49801566811835604*..., and as many more are used then."""
+    def parts(v):
+        return (v._re, v._im) if isinstance(v, ComplexNumberMP) else (v,)
+
+    def bits(t):
+        return abs(t._m).bit_length() + t._e
+
+    def lost(low, v, p, q):
+        """The bits of low, a value with q bits, that aren't right: in each part, and compared with the greater one."""
+        R, each = RealField(p), []
+        vs = [R(t) for t in parts(v)]
+        sizes = [abs(t) for t in vs]
+        for t, w, size in zip(parts(low), vs, sizes):
+            err = R(t) - w
+            each.append(tuple(0 if not err._m else q if not n._m else min(q, max(0, q + bits(err) - bits(n)))
+                              for n in (size, max(sizes))))
+        return max(t[0] for t in each), max(t[1] for t in each)
+    p, q = prec + 20, min(80, prec - 4)
+    v = evaluate(x, p)
+    if x.is_numeric() or x._op()[0] == "constant" or any(getattr(t, "_special", None) for t in parts(v)):
+        return v
+    if any(not t._m for t in parts(v)):
+        # (is it 0?  zeta(3) - zeta(3 + 1/10^50))
+        w = evaluate(x, 4 * prec + 400)
+        if any(t._m and not u._m for t, u in zip(parts(w), parts(v))):
+            p, v = 4 * prec + 400, w
+    while True:
+        one, whole = lost(evaluate(x, q), v, p, q)
+        if one <= p - prec - 8:
+            return v
+        if one < q - 16:
+            # (that many are lost whatever the precision is)
+            return evaluate(x, prec + one + 20)
+        if q > 16 * prec + 2000:
+            if whole <= p - prec - 8:
+                return v  # (one of the two parts is 0, or as good as that)
+            raise NotImplementedError("the value of %s at %d bits: its terms cancel" % (x, prec))
+        q *= 2
+        p = max(p, q + 64)
+        v = evaluate(x, p)
+
+
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
 
@@ -6078,7 +6125,7 @@ def N(x, prec=None, digits=None):
         if v is not None:
             return v
         # (past 53 bits a conjugate is one of the value at that precision: its parts as doubles gave 16 right digits)
-        v = evaluate(x if prec > 53 else x._base_conjugates(), prec + 20)
+        v = _evaluate_twice(x, prec) if prec > 53 else evaluate(x._base_conjugates(), prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)
@@ -6500,6 +6547,10 @@ class RealIntervalField_:
                 raise too_large
             if x.variables() or _not_real(x):
                 raise TypeError("unable to simplify to a real interval approximation")
+            if s.startswith(("F9:real_part", "F9:imag_part", "F4:zeta")):
+                from _sage_expr_const import part
+                v, err = part(x)
+                return self._mk(v - err, v + err)
             raise NotImplementedError("no certified enclosure of %r" % (x,))
         q = _F(x)
         return self._mk(q, q)

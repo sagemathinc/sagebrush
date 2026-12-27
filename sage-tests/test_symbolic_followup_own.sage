@@ -1,0 +1,51 @@
+# Answers that differ from Sage 10.10 on purpose; see test_symbolic_followup_own.deviations.md.
+var('x y a b k')
+
+def T(name, f, *assumed):
+    forget()
+    try:
+        for r in assumed:
+            assume(*r)
+        r = repr(f())
+    except Exception as e:
+        r = type(e).__name__
+    print(name, '->', r)
+    forget()
+
+
+# no value at the root
+T('solve(abs(x-a)/sqrt(x-a)==0,x,explicit_solutions=True)', lambda: (solve(abs(x-a)/sqrt(x-a)==0,x,explicit_solutions=True)))
+T('solve(abs(x-a)/(x-a)==0,x)', lambda: (solve(abs(x-a)/(x-a)==0,x)))
+T('solve(abs(x)/sqrt(x)==0,x,explicit_solutions=True)', lambda: (solve(abs(x)/sqrt(x)==0,x,explicit_solutions=True)))
+
+# sums that diverge for every x
+T("assume(x,'imaginary') ;; sum(1/k^(1-abs(x)^2),k,1,oo)", lambda: (sum(1/k^(1-abs(x)^2),k,1,oo)), (x,'imaginary'))
+T('sum(1/k^(1-abs(x)^2),k,1,oo)', lambda: (sum(1/k^(1-abs(x)^2),k,1,oo)))
+T('sum(1/k^(-abs(x)^2),k,1,oo)', lambda: (sum(1/k^(-abs(x)^2),k,1,oo)))
+T('sum(1/k^(1-x*conjugate(x)),k,1,oo)', lambda: (sum(1/k^(1-x*conjugate(x)),k,1,oo)))
+
+# the digits that are left are right
+T('real(10^17*gamma(1+I)-49801566811835604).n(150)', lambda: (real(10^17*gamma(1+I)-49801566811835604).n(150)))
+
+# parts of constants as numbers
+T('bool(real(gamma(1+I))>0), bool(real(gamma(1+I))<1/2), bool(imag(gamma(1+I))<0), bool(real(gamma(1+I))>imag(gamma(1+I))), bool(real(gamma(1+I))<pi)', lambda: (bool(real(gamma(1+I))>0), bool(real(gamma(1+I))<1/2), bool(imag(gamma(1+I))<0), bool(real(gamma(1+I))>imag(gamma(1+I))), bool(real(gamma(1+I))<pi)))
+T('ceil(imag(gamma(1+I))), min(imag(gamma(1+I)),0,real(gamma(1+I)))', lambda: (ceil(imag(gamma(1+I))), min(imag(gamma(1+I)),0,real(gamma(1+I)))))
+T('numerical_integral(x*real(gamma(1+I)),0,1)[0]', lambda: (numerical_integral(x*real(gamma(1+I)),0,1)[0]))
+T('real(gamma(1+I)*zeta(3)), imag(I*zeta(3)), real(gamma(1+I)^2)', lambda: (real(gamma(1+I)*zeta(3)), imag(I*zeta(3)), real(gamma(1+I)^2)))
+T('int(100*real(gamma(1+I))), int(floor(100*real(gamma(1+I))))', lambda: (int(100*real(gamma(1+I))), int(floor(100*real(gamma(1+I))))))
+
+# digits that cancelling terms take away: the values are right to the last digit shown
+T('(cos(1)-cos(1+10^-30)).n(100), (zeta(3)-zeta(3+10^-50)).n(60)', lambda: ((cos(1)-cos(1+10^-30)).n(100), (zeta(3)-zeta(3+10^-50)).n(60)))
+T('(gamma(1/3)-gamma(1/3+10^-300)).n(100)', lambda: (gamma(1/3)-gamma(1/3+10^-300)).n(100))
+T('(gamma(1/3+I)+I*zeta(3)-gamma(1/3+I+10^-60)).n(120)', lambda: (gamma(1/3+I)+I*zeta(3)-gamma(1/3+I+10^-60)).n(120))
+T('sin(10^30*zeta(3)).n(100), RealField(100)(cos(1)^2+sin(1)^2-1)', lambda: (sin(10^30*zeta(3)).n(100), RealField(100)(cos(1)^2+sin(1)^2-1)))
+
+# a part whose argument has lost all its digits has no sign (it is negative; the double is 0.99)
+T('sgn(real(exp(I*10^20*Ei(2)))), sgn(real(exp(I*Ei(2))))', lambda: (sgn(real(exp(I*10^20*Ei(2)))), sgn(real(exp(I*Ei(2))))))
+
+# the order of a sum with such a part in it
+T('bool(real(x+gamma(1+I)).subs(x=1)>1)', lambda: bool(real(x+gamma(1+I)).subs(x=1)>1))
+T('bool(real(x+gamma(1+I)).subs(x=1)<1.5)', lambda: bool(real(x+gamma(1+I)).subs(x=1)<1.5))
+
+# a number that is the exponent of a factor
+T('(sqrt(x)*y).subs({1/2:y}), sqrt(x).subs({1/2:y})', lambda: ((sqrt(x)*y).subs({1/2:y}), sqrt(x).subs({1/2:y})))

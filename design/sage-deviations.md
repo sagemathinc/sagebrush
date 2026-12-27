@@ -959,14 +959,13 @@ one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned
 
 ## Real and imaginary parts of constants
 
-`real_part()` and `imag_part()` of a constant are written out where there is a closed form that serves as well as a double: it is known to be real, `float()` is right to 2e-15, `RIF()` encloses it, and comparisons with the doubles beside it are decided. Otherwise the part is a double, rounded from an enclosure where there is one; Sage keeps `real_part(...)`.
+`real_part()` and `imag_part()` of a constant are written out where there is a closed form that serves as well as a double: it is known to be real, `float()` is right to 2e-15, `RIF()` encloses it, and comparisons with the doubles beside it are decided. Otherwise it stays `real_part(...)` or `imag_part(...)`, as in Sage, and its sign, its order among other numbers and its value to any number of digits are known all the same.
 
 | Input | Sage 10.10 | Sagebrush | Why |
 |---|---|---|---|
 | `arctan(1+I).real_part()` | `real_part(arctan(I + 1))` | `-1/2*arctan(2) + 1/2*pi` | The same number, written out |
 | `arcsin(1/3).real_part()` | `real_part(arcsin(1/3))` | `arcsin(1/3)` | A real number is its own real part |
 | `sqrt(1-sqrt(2)).real_part()` | `sqrt(abs(-sqrt(2) + 1))*cos(1/2*arctan2(0, -sqrt(2) + 1))`, whose `float()` is `3.94...e-17` | `0` | The square root of a negative number is imaginary |
-| `zeta(3).real_part()`, `gamma(1+I).real_part()` | `zeta(3)`, `real_part(gamma(I + 1))` | `1.20205690315959`, `0.498015668118356` | Doubles: these functions have no enclosure here yet |
 | `float((10^16*arctanh(1/10^16)).real_part())` | `1.1102230246251563` | `1.0` | The value is $1 + 3.3 \cdot 10^{-33}$ |
 | `float(log(1+1/10^20).real_part())`, `float(sin(pi+1/10^20).real_part())` | `0.0`, `1.2246467991473532e-16` | `1e-20`, `-1e-20` | $\log(1+t) = t + O(t^2)$ and $\sin(\pi+t) = -t + O(t^3)$ |
 | `arcsin(1/3).is_real()`, `arccosh(2).is_real()` | `False` | `True` | $\lvert 1/3 \rvert \le 1$ and $2 \ge 1$; Sage gives `True` for `real_part(...)` of them |
@@ -1258,6 +1257,12 @@ where arcsec(-2) is $2\pi/3$ and the tangent is $-\sqrt3$. Sagebrush writes `x*s
 and Sage's `sqrt(x^2 - 1)` with `assume(x > 0)`. Sage's `csch(arcsinh(x))`, `1/sqrt(x^2 - 1)`, is wrong everywhere: it is
 `1/x`. On the cuts of `arccosh` and `arctanh`, where the number that `arccosh(-2).n()` gives isn't the principal value,
 `sinh(arccosh(-2))` stays as it is. The rows are in `sage-tests/test_symbolic_identities_own.sage`.
+
+## Equations and sums without a value
+
+`solve(abs(x - a)/sqrt(x - a) == 0, x)` is `[]`: at `x == a`, which Sage gives, the left side is 0/0. The sum of
+`1/k^(1 - abs(x)^2)` over all positive integers `k` is a `ValueError`, since it diverges for every complex `x`; Sage
+gives it back. The rows are in `sage-tests/test_symbolic_followup_own.sage`.
 
 ## Gamma and zeta beside a pole
 

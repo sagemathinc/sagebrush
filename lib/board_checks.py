@@ -1395,9 +1395,15 @@ def _exact_gauss(expr, at, QQ):
         # (a point where a side isn't defined, a pole, gives None: skipped, as _exact's callers skip it)
         v = expr.subs(at) if at else expr
         re_, im = v.real_part().simplify_full(), v.imag_part().simplify_full()
-        return (QQ(re_), QQ(im))
+        return None if _decimal(re_) or _decimal(im) else (QQ(re_), QQ(im))
     except Exception:
         return None
+
+
+def _decimal(v):
+    """Whether v is an expression that is a floating-point number, which QQ() takes for the fraction nearest by."""
+    p = v.pyobject() if getattr(v, "is_numeric", bool)() else v
+    return isinstance(p, float) or callable(getattr(p, "exact_rational", None))
 
 
 def _exact(expr, at, QQ):
@@ -1408,7 +1414,7 @@ def _exact(expr, at, QQ):
     except Exception:
         pass
     try:
-        q = QQ(v)
+        q = None if _decimal(v) else QQ(v)
     except Exception:
         return None
     return q

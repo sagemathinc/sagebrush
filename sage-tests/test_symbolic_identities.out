@@ -411,8 +411,6 @@ log(8,2,hold=True) -> 3
 sin(x).unhold() -> sin(x)
 sgn(x).subs(x=sqrt(2)) -> 1
 ZZ((2*x+2)/(x+1)) -> 2
-ZZ(SR(1.0)) -> 1
-ZZ(SR(2.0)) -> 2
 log(RDF(0),2) -> -infinity
 bool(erf(-x)==-erf(x)) -> True
 log(exp(e)) -> e

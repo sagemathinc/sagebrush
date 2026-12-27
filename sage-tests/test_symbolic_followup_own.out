@@ -1,0 +1,21 @@
+solve(abs(x-a)/sqrt(x-a)==0,x,explicit_solutions=True) -> []
+solve(abs(x-a)/(x-a)==0,x) -> []
+solve(abs(x)/sqrt(x)==0,x,explicit_solutions=True) -> []
+assume(x,'imaginary') ;; sum(1/k^(1-abs(x)^2),k,1,oo) -> ValueError
+sum(1/k^(1-abs(x)^2),k,1,oo) -> ValueError
+sum(1/k^(-abs(x)^2),k,1,oo) -> ValueError
+sum(1/k^(1-x*conjugate(x)),k,1,oo) -> ValueError
+real(10^17*gamma(1+I)-49801566811835604).n(150) -> 0.27136911174621980919529629675876500928926430
+bool(real(gamma(1+I))>0), bool(real(gamma(1+I))<1/2), bool(imag(gamma(1+I))<0), bool(real(gamma(1+I))>imag(gamma(1+I))), bool(real(gamma(1+I))<pi) -> (True, True, True, True, True)
+ceil(imag(gamma(1+I))), min(imag(gamma(1+I)),0,real(gamma(1+I))) -> (0, imag_part(gamma(I + 1)))
+numerical_integral(x*real(gamma(1+I)),0,1)[0] -> 0.24900783405917803
+real(gamma(1+I)*zeta(3)), imag(I*zeta(3)), real(gamma(1+I)^2) -> (real_part(gamma(I + 1))*zeta(3), zeta(3), real_part(gamma(I + 1)^2))
+int(100*real(gamma(1+I))), int(floor(100*real(gamma(1+I)))) -> (49, 49)
+(cos(1)-cos(1+10^-30)).n(100), (zeta(3)-zeta(3+10^-50)).n(60) -> (8.4147098480789650665250232163e-31, 1.9812624288563685e-51)
+(gamma(1/3)-gamma(1/3+10^-300)).n(100) -> 8.3905259853041068767653782084e-300
+(gamma(1/3+I)+I*zeta(3)-gamma(1/3+I+10^-60)).n(120) -> -8.6013859446590147806977080201722010e-61 + 1.2020569031595942853997381615114500*I
+sin(10^30*zeta(3)).n(100), RealField(100)(cos(1)^2+sin(1)^2-1) -> (0.40825614157075728677316589227, 0.00000000000000000000000000000)
+sgn(real(exp(I*10^20*Ei(2)))), sgn(real(exp(I*Ei(2)))) -> (sgn(real_part(e^(100000000000000000000*I*Ei(2)))), 1)
+bool(real(x+gamma(1+I)).subs(x=1)>1) -> True
+bool(real(x+gamma(1+I)).subs(x=1)<1.5) -> True
+(sqrt(x)*y).subs({1/2:y}), sqrt(x).subs({1/2:y}) -> (x^y*y, x^y)

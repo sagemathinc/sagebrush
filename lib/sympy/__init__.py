@@ -3132,7 +3132,7 @@ def _function_arg(x):
         # e in e + I by 3 would fold 3 + I into one complex number.
         if x._s.startswith("z"):
             return x.real_part() + x.imag_part() * _IMAGINARY_UNIT
-        return x.subs({_E.I: _IMAGINARY_UNIT}) if _E.I._s in x._s else x
+        return _E._one("subs", x._s, _E.I._s, _IMAGINARY_UNIT._s) if _E.I._s in x._s else x
     return _engine(x)
 
 

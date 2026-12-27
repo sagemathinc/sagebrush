@@ -636,7 +636,7 @@ def _infinite_relation(kind, a, b):
     if kind in ("==", "!="):
         return kind == "!="
     s = ia if ia is not None else ib
-    if s == 0 or _const_sign(c) is None:
+    if s == 0 or _const_sign(c) is None and not (c._s.startswith(("F9:real_part", "F9:imag_part")) and not c._names()):
         return False
     # a finite real constant lies strictly between -oo and +oo
     sa, sb = (s, 0) if ia is not None else (0, s)
@@ -2542,6 +2542,7 @@ class Expression:
             add(a)
         for k, v in kw.items():
             pairs.extend((_sym_s(k), replacement(v)))
+        numbers = any(k[:1] in _NUMBER_WIRES for k in pairs[::2])
         if not pairs:
             return self
         # (one expression with two values: Sage's error; the first value won,
@@ -2591,6 +2592,9 @@ class Expression:
         if isinstance(self._s, _AlgebraicWire) or any(isinstance(k, _AlgebraicWire) for k in pairs[::2]):
             pairs = _atoms()._atom_substitutions(self._s, pairs)
             result = _one("subs", self._s, *(pairs + extra))
+        elif numbers and not any(k[:1] == "P" for k in pairs[::2]):
+            import _sage_identities
+            result = _sage_identities.with_numbers(self, dict(zip(pairs[0::2], pairs[1::2])))
         elif _by_operands(pairs):
             result = _operands_first(self._s, pairs + extra)
         else:
@@ -2671,10 +2675,6 @@ class Expression:
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
         if _atom(self._s) is not None:
             return _atom(self._s).n(prec, digits)
-        if isinstance(self._s, _RoundedWire) and float(self) % 1:
-            from _sage_real import digits_to_prec
-            if (digits_to_prec(digits) if digits is not None else prec or 53) > 53:
-                raise NotImplementedError("the part %s of a constant is known to 53 bits only" % self)
         if "F9:integrate4{" in self._s:
             from _sage_real import _asked_prec
             bits = _asked_prec(prec, digits)
@@ -2899,10 +2899,6 @@ class Expression:
         v = _py_number(self._s)
         if v is None:
             v = _exact_integer(self)
-        elif isinstance(self._s, _RoundedWire):
-            pass
-        elif _inexact(v) and not isinstance(v, complex) and _is_real_element(v) and v == v and abs(v) != _INF and v == int(v):
-            v = int(v)  # (SR(1.0), as Sage's)
         if v is None and self._names():
             r = self.simplify_rational()  # ((5*x + 5)/(x + 1))
             if not r._names():
@@ -2917,7 +2913,7 @@ class Expression:
         v = _py_number(self._s)
         if v is not None and not _inexact(v):
             return v
-        if v is not None and not isinstance(v, complex) and _is_real_element(v) and not isinstance(self._s, _RoundedWire):
+        if v is not None and not isinstance(v, complex) and _is_real_element(v):
             from sage_all import QQ
             return QQ(v)  # (SR(0.1) is 1/10, as QQ(0.1))
         if v is None and not self.is_relational():
@@ -2962,7 +2958,12 @@ class Expression:
             return _compose_fast(self, names, "F4:@max")
         if self._fast is None or self._fast[0] != names:
             past = _re.search(r"\binf\b", _call("pysrc", self._s)[0])
-            self._fast = (names, _exact_callable(self, names) if past else self._compile_numeric(names, _FAST_GLOBALS))
+            f = self
+            if "_part1{" in self._s:
+                # (real_part(gamma(I + 1)): a number)
+                parts = [t for k in ("fun:real_part", "fun:imag_part") for t in _subexpressions(self, k) if not t._names()]
+                f = _outer_first(self, {t: _expr(float(t)) for t in parts}) if parts else self
+            self._fast = (names, _exact_callable(f, names) if past else f._compile_numeric(names, _FAST_GLOBALS))
         return self._fast[1]
 
     def _compile_numeric(self, names, env):
@@ -3832,6 +3833,8 @@ class Expression:
         x = Expression(_sym_s(x)) if isinstance(x, str) else _expr(x)
         if not x.is_symbol() and k._s != "n1/1;":
             raise TypeError("the coefficient of %s: the power is part of the expression, write coefficient((%s)^%s)" % (x, x, k))
+        if x.is_numeric():
+            return _expr(0)
         return _cofactor(self.expand(), x, k)
 
     coeff = coefficient
@@ -4032,14 +4035,17 @@ class Expression:
 Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
 
+_NUMBER_WIRES = frozenset("nzfdghmw")
+
+
 def _cofactor(e, x, k):
     """The sum of the c with a term c*x^k in the expanded sum e, where x is any expression; c may have x inside a
     function, as sin(x) in x*sin(x)."""
     zero, out = _expr(0), _expr(0)
     want = [t._s for t in x.operands()] if x._s[:1] == "M" and k._s == "n1/1;" else None
-    if want is not None and any(t[:1] in "nz" for t in want):
-        # (2*x in 2*x*y: 0, as Sage; the number isn't a factor by itself)
-        return next((_expr(1) for t in (e.operands() if e._s[:1] == "A" else [e]) if t._s == x._s), zero)
+    if want is not None and any(t[:1] in _NUMBER_WIRES for t in want):
+        # (2*x in 2*x*y or in 2*x: 0, as Sage; the number isn't a factor by itself)
+        return zero
     for t in e.operands() if e._s[:1] == "A" else [e]:
         fs = t.operands() if t._s[:1] == "M" else [t]
         if want is not None:
@@ -4139,7 +4145,7 @@ def _equal_by_parts(d):
 
 def _real_imag(e, k):
     """The real part (k = 0) or the imaginary part (k = 1) of the constant e: in closed form where that serves as well
-    as a double (lib/_sage_parts.py), else a double."""
+    as a double (lib/_sage_parts.py), else real_part(e) or imag_part(e)."""
     if e._names():
         if e.is_relational():
             raise TypeError("a relation has no real or imaginary part; take those of its sides")
@@ -8043,14 +8049,9 @@ def _minus_one(r):
     """r, or -1 if r is (x - y)/(y - x)."""
     if r._s.startswith("M2{P{A"):
         a, b = r.operands()
-        if (1 / a + b).is_trivial_zero():
+        if (1 / a + b)._s in ("n0/1;", "f0;"):
             return _expr(-1)
     return r
-
-
-class _RoundedWire(str):
-    """The double that stands for a part of a constant, imag_part(gamma(I)), or for floor or ceil of one: no number of ZZ
-    or QQ, and no more digits than a double's."""
 
 
 def _integer_if_constant(r, which):
@@ -8063,8 +8064,6 @@ def _integer_if_constant(r, which):
         return r
     if r.is_integer():
         return r.pyobject()
-    if r._s[:1] == "f":
-        return Expression(_RoundedWire(r._s))
     ops = r.operands()
     if len(ops) != 1 or r.variables() or not isinstance(ops[0], Expression):
         return r
@@ -9404,7 +9403,7 @@ def _sum_special(f, v, a):
                     divergent = True
                 elif s_.is_numeric() and not bool(s_ > 1):
                     return None
-                elif s_._names() and _ASSUMPTIONS and _at_most_one(s_):
+                elif s_._names() and _at_most_one(s_):
                     # (assume(x == 2); sum(k^x, k, 1, oo) was zeta(-x), 0 there)
                     divergent = True
                 else:
@@ -9433,7 +9432,13 @@ def _at_most_one(s):
                 return True
         except (ArithmeticError, RuntimeError, TypeError, ValueError, NotImplementedError):
             pass
-    return all(_assumed_real(n) for n in s._names()) and _implied("<=", s - 1) is True
+    # (abs(x)^2 is real, and not negative, whatever x is)
+    if "F9:conjugate" in s._s:
+        # (x*conjugate(x) is abs(x)^2)
+        xs = [Expression(_sym_s(n)) for n in s._names()]
+        s = s.subs({_one("fun", "conjugate", x._s): abs(x) ** 2 / x for x in xs})
+    names = _names_outside_parts(s)
+    return all(_assumed_real(n) for n in names) and _implied("<=", s - 1, not names) is True
 
 
 def _sign_power(f, v, other_powers=False):

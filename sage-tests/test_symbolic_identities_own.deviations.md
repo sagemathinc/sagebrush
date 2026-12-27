@@ -18,4 +18,3 @@
 | `bool(limit(x, x=oo) == RR(oo))` | `False` | `True` | Sage gives `True` for `oo == RR(oo)` |
 | `solve(x*(exp(x) - 1) == 0, x)`, `solve(x*(exp(x) - 1)*(x - 3) == 0, x)` | `x == 0`, and `x == 3` | also `x == 2*I*pi*z` for the integers $z$ | All solutions, as for `solve(exp(x) == 1, x)` |
 | `solve(x*(exp(x) + x) == 0, x)` | `x == -e^x` for the second factor | `0 == x + e^x` | A factor that can't be solved is given as an equation, as elsewhere |
-| `real(gamma(1/3 + I)).n(200)`, `RealField(100)(imag(gamma(1 + I)))` | the digits | `NotImplementedError` | The part is known here to 53 bits. Before, zeros and other digits that were not right followed |

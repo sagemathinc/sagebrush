@@ -11,6 +11,7 @@ _BITS = 160
 _KERNEL = 42
 # (real at a real argument, besides _REAL_AT_REAL: the functions whose real values have no cut)
 _REAL_FUNCTIONS = _REAL_AT_REAL | {"erf", "erfc", "erfi", "exp", "sgn", "floor", "ceil", "dirac_delta", "heaviside"}
+_PERIODIC = {"sin", "cos", "tan", "cot", "sec", "csc"}
 _ONE = Expression("n1/1;")
 
 
@@ -37,6 +38,24 @@ def order_sign(d):
     return 1 if b[0] > 0 else -1
 
 
+def part(e):
+    """(value, error bound) of e = real_part(c) or imag_part(c) with a c that has a function without an enclosure, by
+    doubles, or of such a c itself that is real."""
+    if _real(e, 0) and e._op()[0] not in ("fun:real_part", "fun:imag_part"):
+        return tuple(t._q() for t in _ball(e, 0))
+    op = e._op()
+    from _sage_constants import _with_error
+    try:
+        z, a, b = _with_error(Expression(op[1]), {})
+    except (ArithmeticError, ValueError, TypeError) as err:
+        # (exp(I*10^20*Ei(2)) can be any point of the unit circle)
+        raise NotImplementedError("the value of %s: its argument is not known well enough" % e) from err
+    v, r = (z.real, a) if op[0] == "fun:real_part" else (z.imag, b)
+    if not abs(v) + r < _INF:
+        raise NotImplementedError("no finite value of %s" % e)
+    return _Fraction(v), _Fraction(r)
+
+
 def _real(e, depth):
     """Whether the constant e is real by its form and the signs of the arguments."""
     if depth > 64:
@@ -48,7 +67,7 @@ def _real(e, depth):
     if k == "constant":
         return e._s in ("cp", "ce", "cg")
     args = [Expression(s) for s in op[1:]]
-    if k in ("fun:abs", "fun:arg"):
+    if k in ("fun:abs", "fun:arg", "fun:real_part", "fun:imag_part"):
         return True
     if not all(_real(a, depth + 1) for a in args):
         return False
@@ -120,6 +139,8 @@ def _ball(e, depth):
     k = op[0]
     if k not in ("add", "mul", "pow") and not k.startswith("fun:"):
         return None
+    if k in ("fun:real_part", "fun:imag_part"):
+        return tuple(R(t) for t in part(e))
     args = []
     for s in op[1:]:
         args.append(_ball(Expression(s), depth + 1))
@@ -142,6 +163,8 @@ def _ball(e, depth):
             return None
         return _spread(f, args, unit, R)
     name = k[4:]
+    if any(256 * t > 1 and (name in _PERIODIC or a < 0) for a, t in args):
+        return None  # (the ends of an interval longer than a period say nothing)
     if name in ("max", "min"):
         pick = max if name == "max" else min
         return pick(a[0] for a in args), max(a[1] for a in args)

@@ -706,7 +706,7 @@ def _has_value_at(eq, x, s):
     """Whether both sides of the equation eq have a value at the solution s, as far as that can be told."""
     try:
         v = s[_expr(x)] if isinstance(s, dict) else s.rhs() if str(s.lhs()) == str(x) else None
-        if v is None or v._names():
+        if v is None:
             return True
         w = (eq.lhs() - eq.rhs()).subs({x: v})
         return not any(t in w._s for t in ("c?", "cu", "c+", "c-"))

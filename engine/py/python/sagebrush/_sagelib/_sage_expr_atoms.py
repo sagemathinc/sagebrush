@@ -422,8 +422,10 @@ def _function_value(e, prec, digits):
     spare; None where n() has its own way."""
     if not _re.search(r"F\d+:(?:erf|zeta|arc|tan|cot|sec|csc)", e._s):
         return None
-    from _sage_real import digits_to_prec
-    bits = digits_to_prec(digits) if digits is not None else prec or 53
+    from _sage_real import _asked_prec
+    bits = _asked_prec(prec, digits)
+    if bits is None:
+        bits = 53
     real = ":erf1{" not in e._s and all(a._is_real() for a in e._s.atoms.values())
     if bits < 53 or bits > 53 and not real:
         return None

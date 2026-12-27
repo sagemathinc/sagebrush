@@ -29,5 +29,3 @@ len(solve(x*(exp(x)-1)*(x-3)==0,x)), solve(x*(exp(x)-1)*(x-3)==0,x)[:2] -> (3, [
 solve(x*(exp(x)+x)==0,x) -> [x == 0, 0 == x + e^x]
 solve((x-1)*(exp(x)+x-3)==0,x) -> [0 == x + e^x - 3, x == 1]
 solve(abs(I*x)==2,x) -> [0 == abs(x) - 2]
-real(gamma(1/3+I)).n(200) -> NotImplementedError
-RealField(100)(imag(gamma(1+I))) -> NotImplementedError

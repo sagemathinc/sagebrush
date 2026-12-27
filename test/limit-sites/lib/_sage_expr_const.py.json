@@ -11,6 +11,16 @@
   "class": "none",
   "owner": "Sage kernel"
  },
+ "lib/_sage_expr_const.py :: part :: raise NotImplementedError(\"no finite value of %s\" % e) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the double of a part overflows: refused; not a resource cap"
+ },
+ "lib/_sage_expr_const.py :: part :: raise NotImplementedError(\"the value of %s: its argument is not known well enough\" % e) from err #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a function of an argument whose digits have cancelled has no sign or enclosure: refused rather than guessed; not a resource cap"
+ },
  "lib/_sage_expr_const.py :: _real_function :: if name in _REAL_FUNCTIONS or name in (\"max\", \"min\"): #0": {
   "class": "none",
   "owner": "Sage kernel"

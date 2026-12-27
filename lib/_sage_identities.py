@@ -6,7 +6,8 @@ call as it is."""
 
 import re as _re
 
-from _sage_expr import Expression, _AlgebraicWire, _call, _const_sign, _expr, _features, _functions, _has_float, _one, _py_number
+from _sage_expr import (Expression, _AlgebraicWire, _call, _const_sign, _expr, _features, _functions, _has_float, _one,
+                        _py_number, _relop)
 
 _INVERSE = _re.compile(r"(?:M2\{n-1/1;\}\{)?F\d+:arc(sin|cos|tan|cot|sec|csc|sinh|cosh|tanh)1\{")
 _CIRCULAR = ("sin", "cos", "tan", "cot", "sec", "csc")
@@ -399,3 +400,61 @@ def _shifted(name, u):
         return None
     r = _expr(_functions[name](sum(keep[1:], keep[0])))
     return r if name == "cot" else _expr(-1) ** k * r
+
+
+def with_numbers(e, rules):
+    """e with the replacements of rules, {wire: wire}, some of whose keys are numbers.  As in Sage, a number that is an
+    argument or an exponent is replaced, and so is the coefficient of a term of a sum; the coefficient of a product
+    and the number in a sum only where something beside it changes; the integers 0, 1 and -1 never; and 0.1 is the
+    same key as 1/10."""
+    def double(s):
+        return float(_py_number(s)) if s[:1] in "nfd" else None
+
+    doubles = {double(k): (k, v) for k, v in rules.items() if k[:1] in "nfd"}
+
+    def new_of(s):
+        if s in ("n0/1;", "n1/1;", "n-1/1;"):
+            return Expression(s)
+        if s not in rules and s[:1] in "nfd":
+            k, v = doubles.get(double(s), (s, s))
+            return Expression(v if k[:1] + s[:1] != "nn" else s)
+        return Expression(rules.get(s, s))
+
+    def go(e):
+        if e.is_numeric() or e._s in rules:
+            return new_of(e._s)
+        op = e._op()
+        kind = op[0]
+        if len(op) < 2:
+            return e
+        if kind in ("add", "mul"):
+            out, number, changed = _expr(kind == "mul"), None, False
+            for t in e.operands():
+                if t.is_numeric():
+                    number = t
+                    continue
+                c = None
+                if kind == "add" and t._s[:1] == "M" and t._s not in rules:
+                    c = next((f for f in t.operands() if f.is_numeric()), None)
+                if c is None:
+                    new = go(t)
+                else:
+                    rest = _expr(1)
+                    for f in t.operands():
+                        rest = rest * f if f._s != c._s else rest
+                    new = new_of(c._s) * go(rest)
+                changed = changed or new._s != t._s
+                out = out + new if kind == "add" else out * new
+            if not changed:
+                return e
+            if number is not None:
+                out = out + new_of(number._s) if kind == "add" else out * new_of(number._s)
+            return out
+        new = [go(Expression(t))._s for t in op[1:]]
+        if new == list(op[1:]):
+            return e
+        r = (_one("pow", *new) if kind == "pow" else _one("rel", _relop(kind[4:]), *new) if kind[:4] == "rel:"
+             else _one("fun", kind[4:], *new))
+        return r if r.is_numeric() else new_of(r._s)
+
+    return go(e)

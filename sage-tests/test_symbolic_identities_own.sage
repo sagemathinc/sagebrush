@@ -60,5 +60,3 @@ T('solve((x-1)*(exp(x)+x-3)==0,x)', lambda: solve((x-1)*(exp(x)+x-3)==0,x))
 T('solve(abs(I*x)==2,x)', lambda: solve(abs(I*x)==2,x))
 
 # a part known as a double has no more digits
-T('real(gamma(1/3+I)).n(200)', lambda: (real(gamma(1/3+I)).n(200)))
-T('RealField(100)(imag(gamma(1+I)))', lambda: (RealField(100)(imag(gamma(1+I)))))

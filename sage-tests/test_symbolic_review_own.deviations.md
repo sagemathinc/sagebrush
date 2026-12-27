@@ -16,5 +16,5 @@
 | `assume(x, 'integer'); solve(cosh(x) == 2, x, explicit_solutions=True)` | `TypeError` | `[]` | arccosh(2) is irrational |
 | `(x^2*x^y).subs({x: z, z^(y + 2): 5})` | `z^2*z^y` | `5` | `x^2*x^y` is the one power `x^(y + 2)` here |
 | `((2*I*x + 2*I)/(4*x + 4)).numerator_denominator()` | `(1/2*I, 1)` | `(I, 2)` | The same fraction, without a fraction in the numerator; the others in these rows differ by a sign or in how the factors are written |
-| `real(x + 10^17*gamma(1 + I)).subs(x=-49801566811835604).n(150)` | `0.27136911174621980919529629677...` | `0.27136911174621980919529629675876502...` | The value is 0.27136911174621980919529629675876500928...: 17 digits cancel, and more of the remaining ones are right here |
+| `real(x + 10^17*gamma(1 + I)).subs(x=-49801566811835604).n(150)` | `0.27136911174621980919529629677...` | `0.27136911174621980919529629675876500928926430` | The value is 0.271369111746219809195296296758765009289264295...: 17 digits cancel, and all that are shown are right here |
 | `gamma(-5 + I/10^20).n(100)` | real part `-0.5757...` | `-0.01421764723693167...` | Near the pole the real part is $-\psi(6)/120$ |
