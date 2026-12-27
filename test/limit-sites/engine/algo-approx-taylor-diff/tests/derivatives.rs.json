@@ -1,0 +1,57 @@
+{
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: a_ripple_in_two_variables :: let good = |s: Status| matches!(s, Status::Converged | Status::NoiseLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: a_rounded_argument_of_two :: let ok = matches!(h.status[1], Status::Converged | Status::NoiseLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: an_infinite_error_is_not_reliable :: for p in [f64::MAX, -f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: an_infinite_error_is_not_reliable :: for status in [Status::Converged, Status::NoiseLimit] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: constant_beside_another_output :: assert!(e.error < 1e-4 && e.status == Status::NoiseLimit, \"{end}: {e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: errors_pass_through :: assert_eq!(derivative(&mut id, 2.0, 1, &Options { max_levels: 3, ..def() }, &no), Err(Error::Option(\"max_levels\"))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: functions_without_a_derivative :: assert!(r.status == Status::NoiseLimit && r.value == 0.0 && r.error < 1e-14, \"{r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: large_tiny_and_zero_x :: for x in [f64::MAX, -f64::MAX, f64::MIN_POSITIVE] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: large_tiny_and_zero_x :: let r = d(|x| x / 4.0, f64::MAX, 1, &o); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: scipy_rule :: assert_eq!(run(1.0, ScipyOptions { maxiter: 0, ..o }), Err(Error::Option(\"maxiter\"))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/derivatives.rs :: staircases_beside_bounds :: let good = |s: Status, e: f64| matches!(s, Status::Converged | Status::NoiseLimit) && e < inf; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

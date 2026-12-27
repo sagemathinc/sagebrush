@@ -1,0 +1,172 @@
+{
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: bad_input :: assert!(matches!(Data::new(&x, usize::MAX, 8), Err(Error::Shape(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: cancel_everywhere :: all(\"matrices\", 13, &mut |c| fit(&Data::new(&y, n, dd).unwrap(), 1, &from_resp(&[1.0; 2]), &Options { max_iter: 0, reg: 1.0, ..opts(Kind::Full) }, c).map(|_| ())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: cancel_everywhere :: all(\"weights\", 60, &mut |c| fit(&Data::new(&z, n, 1).unwrap(), 1, &from_resp(&ones), &Options { sample_weight: Some(&ones), max_iter: 0, ..opts(Kind::Diag) }, c).map(|_| ())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: cancel_everywhere :: all(\"wide fit\", 90, &mut |c| fit(&wide, 1, &from_resp(&[1.0; 4]), &Options { max_iter: 1, ..pure(kind, 1, 0.0) }, c).map(|_| ())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: cancel_everywhere :: fit(&Data::new(&z, n, 1).unwrap(), k, &from_resp(&r), &Options { max_iter: 0, ..opts(Kind::Diag) }, &mut || { polls += 1; false }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: checker_accepts_the_whole_range :: let o = Options { max_iter: if tiny { 0 } else { rng.below(8) as u32 }, sample_weight: (case % 2 == 0).then_some(&w), ..pure(kind, 0, 1e-3) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: compensated_sum :: let f = run(&x, 1, 1, &vec![1.0; 1001], &Options { sample_weight: Some(&w), max_iter: 0, ..opts(Kind::Full) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: component_without_mass :: let f = run(&x, 1, 2, &r, &Options { max_iter: 0, ..opts(kind) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: continued_from_factors :: assert!(matches!(fit(&data, 1, &init, &Options { max_iter, ..opts(Kind::Diag) }, &mut quiet()), Err(Error::Option(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: continued_from_factors :: for (init, max_iter) in [(init, 0), (Init { precisions: Some(&[1.0]), ..init }, 1), (Init { resp: Some(&[1.0, 1.0]), ..init }, 1), (Init { last: Some(f64::NAN), ..init }, 1)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: continued_from_factors :: let mut part = fit(&data, k, &from_resp(&r), &Options { max_iter: 3, ..o.clone() }, &mut quiet()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: continued_from_factors :: let o = Options { tol: 1e-7, max_iter: 5000, ..opts(kind) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: continued_from_factors :: part = fit(&data, k, &init, &Options { max_iter: steps, ..o.clone() }, &mut quiet()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: every_pass_is_counted :: let o = Options { max_iter: 0, ..opts(Kind::Diag) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: exact_ties :: tied(&[-3.0, -2.0, 0.0, 2.0, 3.0], &r, &Options { max_iter: 4, tol: 0.0, ..opts(kind) }, 2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: explicit_parameters_replace_those_from_resp :: let o = Options { max_iter: 0, ..opts(Kind::Diag) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: far_from_the_origin :: for o in [pure(kind, 20, 0.0), Options { tol: 0.0, max_iter: 20, ..opts(kind) }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: fuzz :: 0 => special[rng.below(limit)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: fuzz :: let num = |rng: &mut Rng, limit: usize| match rng.below(4) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: fuzz :: max_iter: rng.below(6) as u32, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: given_precisions_follow_the_lax_rule :: let o = Options { strict_singular, max_iter: 0, ..opts(Kind::Full) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: gradient_vanishes_at_the_limit :: fn gradient_vanishes_at_the_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: label_of_a_row_without_density :: let o = Options { sample_weight: Some(&[1.0, 1.0, 1.0, 0.0]), max_iter: 0, ..opts(Kind::Diag) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: pure :: Options { kind, reg: 0.0, mass_floor: 0.0, max_iter, tol, ..Options::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: pure :: fn pure(kind: Kind, max_iter: u32, tol: f64) -> Options<'static> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: reg_can_lower_the_likelihood :: let o = Options { reg: 2.0, max_iter: t, tol: 0.0, ..opts(kind) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: second_method_agrees :: let mut o = Options { reg: [1e-6, 0.0, 0.3][case % 3], tol: [1e-3, 1e-1][rng.below(2)], max_iter: 1 + rng.below(25) as u32, ..opts(kind) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: sizes_and_cancel :: for (k, d) in [(usize::MAX, usize::MAX), (1 << 40, 1 << 40), (1, 1 << 31), (1 << 60, 1)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: sizes_and_cancel :: let o = Options { max_iter: 50, tol: 0.0, ..opts(Kind::Full) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: start_from_parameters :: if o.max_iter == 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: start_from_parameters :: let o = Options { max_iter: rng.below(6) as u32, ..opts(kind) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: stop_rule :: let all = run(&x, 2, 2, &r, &Options { max_iter: 40, tol: 0.0, ..opts(Kind::Full) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: stop_rule :: let at = |tol, max_iter| run(&x, 2, 2, &r, &Options { max_iter, tol, ..opts(Kind::Full) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mixtures-gmm-em/tests/behaviour.rs :: tolerances_and_ranges :: assert!(with(Options { max_iter: u32::MAX, ..opts(Kind::Diag) }).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
