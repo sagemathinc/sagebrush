@@ -229,6 +229,8 @@ def _opts_ok(f, names, pos, nargs):
     """f, about to be called directly (a program's function by its name) with `nargs` arguments and the parameters
     `names` (Python's), inside an expression: _kw_check's checks, at the call's "(", before anything of the call is
     evaluated.  (A direct call, not through _call: a recursion takes no more stack than before.)"""
+    if getattr(f, "_mproc", False):
+        raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
     _kw_check(f, nargs, dict.fromkeys(names), pos, False)
     return f
 
@@ -727,7 +729,13 @@ class RefK:
 
 
 def _first(v):
+    if v is None or type(v) in _REFS:
+        # (a procedure called through a name that wasn't known to be one: _call says it before the call)
+        raise MagmaError("Attempt to call user procedure as a function")
     return v[0] if isinstance(v, Multi) else v
+
+
+_REFS = (Ref1, RefK)
 
 
 class _NoValue:
@@ -987,6 +995,9 @@ class _CellCall:
         return repr(self.cell)
 
 
+_UNRESOLVED = "Illegal call of unresolved forward declared user program"
+
+
 class _Cell:
     """forward f: the cell a function made before f's definition reads f
     from when it is called.  Each execution of the forward statement makes
@@ -1000,30 +1011,46 @@ class _Cell:
     def get(self):
         """The function, from inside a function's body."""
         if self.value is None:
-            raise MagmaError("Illegal call of unresolved forward declared user program")
+            raise MagmaError(_UNRESOLVED)
         return self.value
 
     def set(self, f):
         self.value = f
 
+    def fill(self, v, pos=None):
+        """The value v of an assignment to the name, in the forward's scope: a program resolves it, anything else is
+        Magma's error, and the name stays unresolved."""
+        if self.value is None:
+            v = _program_of(v)  # (another forward, resolved since it was captured)
+            if not _user_fn(v):
+                raise MagmaError("Forward declared variable must be resolved to a user program", ":=", False, pos)
+            self.value = v
+        return v
+
     def __call__(self, *args, **kw):
         # called through the name (also from a function made in a later
         # input, which captured the cell as the name's value)
         if self.value is None:
-            raise MagmaError("Illegal call of unresolved forward declared user program", "procedure call")
+            raise MagmaError(_UNRESOLVED, "procedure call")
         return self.value(*args, **kw)
 
     def __repr__(self):
-        return "Unresolved forward declared user program %s" % self.name
+        return "Unresolved user program"
 
 
-def _define_top(g, name, f):
-    """A top-level definition of f fills the unresolved forward the name
-    holds, if it holds one (from a forward in this input or an earlier
-    one); a local definition never does."""
-    c = g.get(name)
-    if isinstance(c, _Cell) and c.value is None:
+def _define_in(names, name, f):
+    """A function definition of name in a scope, whose variables are names (globals() or locals()): fills the cell the
+    name holds, an unresolved forward's (in this input or an earlier one), so that functions made before the
+    definition call f."""
+    c = names.get(name)
+    if type(c) is _Cell and c.value is None:
         c.value = f
+
+
+def _fill_in(names, name, v, pos=None):
+    """The value v of an assignment to name, declared by forward in that scope: _Cell.fill where it is unresolved."""
+    c = names.get(name)
+    return c.fill(v, pos) if type(c) is _Cell else v
 
 
 # ------------------------------------------------------------------ collections
@@ -8549,7 +8576,7 @@ def _container(v):
 
 
 def _atomic(v):
-    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v):
+    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v) or type(v) is _Cell:
         return True
     if isinstance(v, _MNFElt) and v.parent()._quadratic:
         # (a quadratic field's, as Magma prints them: [ 1, K.1 ]; another
@@ -10754,6 +10781,19 @@ class _MPolyVariable:
 _REFCALL = [None]
 
 
+def _ref_check(prog, n, refs, at):
+    """A procedure statement with ~ arguments (at the places refs, of n), checked as Magma checks it before the program
+    starts: their count, then from the last to the first whether each is a reference where prog declares one.  (Not in
+    _refcall itself, which stays on the stack in a recursion.)"""
+    if n != len(prog._mparams):
+        raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (n, len(prog._mparams)),
+                         "procedure call", False, at)
+    for i in reversed(range(n)):
+        if (i in refs) != (i in getattr(prog, "_mrefs", ())):
+            raise MagmaError("Argument %d must be a %s" % (i + 1, "value (not a variable reference)" if i in refs else "variable reference (use ~)"),
+                             "procedure call", False, at)
+
+
 def _refcall(*args, **kw):
     """f(*args) called as a procedure statement, the arguments at refs by
     reference: _refcall(f, refs, *args, **kw), f and refs taken from args so
@@ -10776,13 +10816,7 @@ def _refcall(*args, **kw):
         prog = _program_of(f)
         if _user_fn(prog):
             at = at or to and to[1]
-            if len(args) != len(prog._mparams):
-                raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (len(args), len(prog._mparams)),
-                                 "procedure call", False, at)
-            for i in range(len(args)):
-                if (i in refs) != (i in getattr(prog, "_mrefs", ())):
-                    raise MagmaError("Argument %d must be a %s" % (i + 1, "value (not a variable reference)" if i in refs else "variable reference (use ~)"),
-                                     "procedure call", False, at)
+            _ref_check(prog, len(args), refs, at)
         elif any(a is _UNASSIGNED for a in args):
             # (an intrinsic given a variable without a value)
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
@@ -12910,6 +12944,8 @@ def _call(*args, **kw):
         f, kw = f.f, {**f.kw, **kw}
     if kw and (bare or not getattr(_program_of(f), "_mproc", False)):  # (a procedure where a value is needed: said first)
         _kw_check(f, len(args), kw, pos, False)
+    if type(f) is _Cell and f.value is None:
+        raise MagmaError(_UNRESOLVED, None, True, pos)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
@@ -12965,7 +13001,7 @@ def _call_bare(*args, **kw):
         if e.pos == pos and e.where is None:
             if str(e).startswith("Bad argument types"):
                 e.where = "'@'"
-            elif str(e) == "Attempting to call something that is not callable" or str(e).startswith(_PARAM_ERRORS):
+            elif str(e) in ("Attempting to call something that is not callable", _UNRESOLVED) or str(e).startswith(_PARAM_ERRORS):
                 # (with no empty line after it, as Magma's; a parameter's or the arguments' count, _kw_check, too)
                 e.where, e.blank = "procedure call", False
         raise
@@ -12985,7 +13021,7 @@ def _program_call(f, n, pos, bare):
         raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (n, len(f._mparams)), None, True, pos)
     refs = getattr(f, "_mrefs", None)
     if refs:
-        raise MagmaError("Argument %d must be a variable reference (use ~)" % (refs[0] + 1), None, True, pos)
+        raise MagmaError("Argument %d must be a variable reference (use ~)" % (max(refs) + 1), None, True, pos)
 
 
 def _no_return():
