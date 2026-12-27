@@ -1132,6 +1132,110 @@
    "pr": 25083
   },
   {
+   "name": "sympy.Float.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Float.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from float is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_even",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_even is an assumption, a property (True, False or None), so `if v.is_even:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_odd",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_odd is an assumption, a property (True, False or None), so `if v.is_odd:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_zero",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_zero is an assumption, a property (True, False or None), so `if v.is_zero:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.NaN.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's NaN.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from float is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "matplotlib.axes.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.axes.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
    "name": "sage_all.sqrt",
    "old": "(x, prec=, extend=, all=)",
    "new": "(x, *args=, **kwds=)",

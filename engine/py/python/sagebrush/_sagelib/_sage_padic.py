@@ -2050,7 +2050,11 @@ class PadicMatrixSpace:
         sage: M([1, 5, 25, 7])
         [    1 + O(5^4)     5 + O(5^5)]
         [  5^2 + O(5^6) 2 + 5 + O(5^4)]
+        sage: M({(1, 0): 5, (0, 1): 3, (0, -1): 0}).list()
+        [0, 0, 5 + O(5^5), 0]
     """
+
+    _sparse = False  # (sparse=True changes only how a dict is read)
 
     def __init__(self, base, nrows, ncols):
         self._base = base
@@ -2094,6 +2098,9 @@ class PadicMatrixSpace:
             if entries.dimensions() != (self._nrows, self._ncols):
                 raise TypeError("the matrix has the wrong dimensions")
             return PadicMatrix(self._base, entries._rows, self._ncols)
+        if isinstance(entries, dict):
+            # (the entries by position; its keys were read as the entries)
+            return _sa().matrix(self._base, self._nrows, self._ncols, entries, sparse=self._sparse)
         return padic_matrix(self._base, self._nrows, self._ncols, entries)
 
 

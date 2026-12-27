@@ -39,7 +39,7 @@ export interface ChainView {
   /** the epoch current at that head */
   epochAt(head: string): number | null;
   /** a device as this chain knows it (absolute positions), or null for a device it never had */
-  device(id: string): { added: number; removed: number | null } | null;
+  device(id: string): { added: number; removed: number | null; kind?: string } | null;
 }
 /** What the sync client needs to seal and sign: the E2E account, this device's signer, the chain and epoch keys. */
 export interface OpKeys {
