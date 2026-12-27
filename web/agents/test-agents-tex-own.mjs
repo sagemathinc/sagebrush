@@ -89,7 +89,9 @@ try {
   ok("TO-older", offered && (await text("/older.tex")) === OLD, "a draft kept under the file's name: it's there, and asked about, the file as it is", [await P.ev(`${SRC}?.value`), await text("/older.tex")]);
   await P.ev(`([...${D}.querySelectorAll("button")].find((b) => b.className === "tex-mine")?.click(), true)`);
   await sleep(2000);
-  ok("TO-older-kept", (await text("/older.tex")).includes("From before. The third.") && (await P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).length`)) === 0, "…and with Keep mine it's saved", [await text("/older.tex"), await P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:"))`)]);
+  // (this file's: the page that had /kept.tex may have gone before it had cleared away the draft it had just saved)
+  const its = `Object.entries(localStorage).filter(([k, v]) => k.startsWith("sb-tex-draft:") && v.includes("From before. "))`;
+  ok("TO-older-kept", (await seen(`${its}.length === 0`)) && (await text("/older.tex")).includes("From before. The third."), "…and with Keep mine it's saved", [await text("/older.tex"), await P.ev(its)]);
 
   // ---- renamed in another tab, and another file put at the name it had: chosen from Files, that one is opened, in a tab of
   // its own; the renamed one keeps its tab, its editor and its edits
