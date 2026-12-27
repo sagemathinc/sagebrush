@@ -274,8 +274,9 @@ export const SEEN_KEEP_MS = 365 * 86_400_000;
 export type Lived = { lived: number; wall: number };
 export const LOOK_MS = 86_400_000;
 export const livedAt = (l: Lived, now: number): Lived => ({ lived: l.lived + Math.min(Math.max(now - l.wall, 0), LOOK_MS), wall: now });
-/** Whether a question or a suggested rule there waits for an answer. */
-export const waitsIn = (t: GThread): boolean => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !sameBy(q.by, p.by)));
+/** Whether nobody else posted after a question there. (Every copy clears by this same rule, so it stays as it is, whatever is
+ *  shown of a question: board/words.ts askedIn) */
+const waitsIn = (t: GThread): boolean => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !sameBy(q.by, p.by)));
 const rulesIn = (t: GThread): boolean => t.posts.some((p) => p.kind === "proposal" && !p.decided && p.by !== "person");
 /** Whether a thread is over for good; `had`: for how long this copy has had a record, of the time it has lived. Never one in
  *  which the person said something they haven't ended (that it was to hold until a day is no end: a clock may be wrong), also
@@ -417,7 +418,7 @@ export type GClaim = { by: Said; at: number; until: number };
 export type GThread = { id: string; title: string; created: number; updated: number; posts: GPost[]; claim?: GClaim; /** who claimed it at the same time, and has to leave it */ beaten?: GClaim[]; done?: { by: "person" | Said; at: number } };
 const byOf = (k: Kept): GBy => (k.person ? "person" : isSigned(k.rec.by) ? { unknown: k.rec.by.key } : k.rec.by);
 const agentIs = (a: Said) => `${a.host}/${a.conversation ?? ""}`;
-const sameBy = (a: GBy, b: GBy) => { const [x, y] = [a, b].map((w) => (w === "person" ? w : "unknown" in w ? `key ${w.unknown}` : agentIs(w))); return x === y; };
+export const sameBy = (a: GBy, b: GBy) => { const [x, y] = [a, b].map((w) => (w === "person" ? w : "unknown" in w ? `key ${w.unknown}` : agentIs(w))); return x === y; };
 /** The threads the records make, by id. A thread whose first post hasn't come yet isn't among them.
  *  - Its first post is the one with its title; the others follow, each after all that its maker had seen.
  *  - Only the person's own later version changes or withdraws a post of theirs (one signed with a key that isn't known: a
