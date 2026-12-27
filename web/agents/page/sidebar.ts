@@ -321,7 +321,7 @@ export function renderSidebar() {
       const inside = !closed ? [] : s.key === "browser" ? all.map((t) => ({ waiting: asksHere(t), running: isRunning(t) })) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? { waiting: asksHere(x.t), running: isRunning(x.t) }) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
       const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks", textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
       const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "About, rename or remove this project" }) : null;
-      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more, !s.count); }
+      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more); }
       head.append(caret, name, ...(asked ? [asked] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");

@@ -16,6 +16,16 @@ await rig("agents-project-window", async (K) => {
   /** each agent's line, as it's read out */
   const ROWS = `[...document.querySelectorAll("dialog.project-page[open] .pp-row")].map((b) => [...b.children].slice(0,4).map(e => e.textContent).join("").replace(/ idle since .*/, " idle since …").replace(/ last active .*/, " last active …"))`, rows = () => P.ev(ROWS), are = (want, ms) => seen(`JSON.stringify([...${ROWS}].sort()) === ${JSON.stringify(JSON.stringify([...want].sort()))}`, ms);
 
+  // A chat can write to a second project without a second row in the sidebar.
+  H1.messages.setAgent(loose, { handle: "tries", tags: [S, C] });
+  await P.until(`${K.LIST}.some(l => l[0] === "Sagebrush" && l.includes("Try something"))`);
+  await K.press(`${K.sec(C)} .thread-more`);
+  ok(await P.ev(`!document.querySelector(".tmenu .danger")`), "PW-secondary: a project with an agent listed elsewhere cannot be removed");
+  await K.item("About");
+  await P.ev(`(${D}.close(), true)`);
+  H1.messages.setAgent(loose, { tags: [] });
+  await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]);
+
   await name(S);
   ok(await seen(`${D}?.querySelector("h3").textContent === "Sagebrush"`) && await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]), "PW-open: a project's name opens its window; its chats stay as they are in the list");
   ok(await are(["Relay tests @relay-tests on lite idle since …", "Upgrade the kernels no name yet on big-server idle since …"]), "PW-who: its agents: what others call each, its computer, how it is", await rows());

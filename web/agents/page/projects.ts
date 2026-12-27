@@ -176,14 +176,17 @@ function nameWindow(title: string, value: string, label: string, run: (name: str
 export const newProject = () => nameWindow("New project", "", "Make it", async (n) => { const p = await globalPart(true), r = p && (await p.projects.create(n)); return !r ? LOST : "why" in r ? r.why : null; });
 export const rename = (id: string) => nameWindow("Rename project", calledTag(id), "Rename", async (n) => { const p = await globalPart(true), r = p && (await p.projects.rename(id, n)); return !r ? LOST : "why" in r ? r.why : null; });
 
-/** A project's ⋯ in the chat list. `empty`: no chat is in it. */
-export function projectMenu(id: string, at: HTMLElement, empty: boolean) {
+/** The sidebar lists a chat only once. Its other projects still have it in their windows. */
+const emptyProject = (id: string) => !state.threads.some((t) => t.project === id) && !where([id]).length;
+
+/** A project's ⋯ in the chat list. */
+export function projectMenu(id: string, at: HTMLElement) {
   document.querySelector(".tmenu")?.remove();
   const menu = el("div", { className: "tmenu" }), item = (label: string, f: () => void, danger = false) => { const b = el("button", { type: "button", textContent: label, className: danger ? "danger" : "", onclick: () => { menu.remove(); f(); } }); b.setAttribute("role", "menuitem"); menu.append(b); };
   menu.setAttribute("role", "menu");
   item("About…", () => openProjectPage(id));
   item("Rename", () => rename(id));
-  if (empty) item("Remove", () => void globalPart(true).then((p) => p?.projects.remove(id)).then((r) => { if (!r) toast(LOST, 5000); else if ("why" in r) toast(r.why, 5000); }), true);
+  if (emptyProject(id)) item("Remove", () => void globalPart(true).then((p) => p?.projects.remove(id)).then((r) => { if (!r) toast(LOST, 5000); else if ("why" in r) toast(r.why, 5000); }), true);
   document.body.append(menu);
   const r = at.getBoundingClientRect();
   Object.assign(menu.style, { left: `${Math.round(Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 6)))}px`, top: `${Math.round(Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6)))}px` });
