@@ -1343,8 +1343,8 @@ class MSet:
 
     def __iter__(self):
         if self.kind == "multi":
-            self._check_order()  # (a multiset hands out its items in order too, the correctness review CORR-7E2-2)
-            for x in self.items:
+            # (a multiset hands out its items in order too, the correctness review CORR-7E2-2)
+            for x in self.ordered():
                 for _ in range(self.keys[self._item_key(x)][1]):
                     yield x
             return
@@ -6758,14 +6758,19 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, (MSeq, MRange, MSet)) and _FUN_FIELDS and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
         return _ratfun().member(x, s, op, pos)
     if isinstance(x, (MTuple, MSeq, MRange, MSet)) and isinstance(s, (MSeq, MSet)):
-        w = _witness_elt(s)
-        if w is not None and (_takes_numbers(w) or _takes_numbers(x)):
+        w = _more().ring_witness(s)
+        if w is not None and (_takes_numbers(w) or _takes_numbers(x) or _more().has_residue(x)):
             try:
                 x = _more().number_places(x, w)
             except _more().Elsewhere:
                 return False
             except _more().NoUniverse:
                 raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+    if isinstance(x, _MResElt) and isinstance(s, (MSeq, MSet)) and _is_ff(_more().ring_witness(s)):
+        try:
+            x = _more().residue_like(x, _more().ring_witness(s))
+        except _more().NoUniverse:
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing):
         y = s.universe._magma_coerce(x)
         return any(z is not _UNDEF and y == z for z in s)
