@@ -452,11 +452,13 @@ def _pair(a, b, op, reverse=False):
     if op == "/" and not reverse and isinstance(a, QuotientElement) and _finite_polynomial(a._S._R, b) and not b.parent().is_integral_domain():
         raise TypeError("self must be an integral domain")
     if isinstance(a, FractionFieldElement) and _tower(a) and not isinstance(b, FractionFieldElement) and not a._num.parent()._symbolic and (
-            b is not None and type(b).__name__ != "Expression"):
+            b is not None and type(b).__name__ not in ("Expression", "str")):
         # (where the numerator and b meet: (1/x)*t is t/x for x in ZZ['t']['x'] and t in QQ['t'])
         if isinstance(b, _F) or type(b).__name__ == "Rational":
             T, q = a._num.parent(), _F(b)
             return a, FractionFieldElement(T(q.numerator), T(q.denominator))
+        if type(b).__name__ == "MFraction" and b._den.is_constant():
+            b = b._num if b._den == 1 else b._num / b._den.constant_coefficient()
         try:
             n, m = a._num._pair(b, op)
         except ValueError:
@@ -491,6 +493,28 @@ def _pair(a, b, op, reverse=False):
         if isinstance(B.one(), IntegerMod_int) and B.characteristic() != 2:
             raise ZeroDivisionError
     return t
+
+
+def _within(a, b, op):
+    """(a, b) as polynomials for a fraction a over a nested ring that is a coefficient beside the nested polynomial b,
+    or None: 1/x of QQ[t][x] beside y of QQ[x][y].
+
+    EXAMPLES::
+
+        sage: x = QQ['t']['x'].gen(); y = Frac(QQ['x'])['y'].gen(); a = 1/x; b = (x + 1)/x.parent()(QQ['t'].gen())
+        sage: a + y, a*y, y - a, b + y/QQ['x'].gen(), a == y, a == y - y + 1/QQ['x'].gen()
+        (y + 1/x, 1/x*y, y - 1/x, 1/x*y + (x + 1)/t, False, True)
+    """
+    if type(b).__name__ != "_TowerPolynomial" or type(a._num).__name__ != "_TowerPolynomial":
+        return None
+    R, S = a._num._ring, b._ring
+    if S._symbolic and not R._symbolic and not R.characteristic():
+        SR = _sa().SR
+        return S([SR(a._num) / SR(a._den)]), b  # (a constant beside x of SR[x])
+    if R._name == S._name or R._symbolic or S._symbolic or S._name in R._inner.variable_names() or R._name not in S._inner.variable_names():
+        return None
+    b, a = b._pair(a, op)
+    return a, b
 
 
 def _exact_meet(B, P, fields=None):
@@ -1088,6 +1112,9 @@ class FractionFieldElement:
             return None
 
     def __add__(self, o):
+        t = _within(self, o, "+")
+        if t:
+            return t[0] + t[1]
         self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
@@ -1137,6 +1164,9 @@ class FractionFieldElement:
         return FractionFieldElement._made(-self._num, self._den, False)
 
     def __sub__(self, o):
+        t = _within(self, o, "-")
+        if t:
+            return t[0] - t[1]
         self, o = _pair(self, o, "-")
         if o is None:
             return NotImplemented
@@ -1147,6 +1177,9 @@ class FractionFieldElement:
         return (-self) + o
 
     def __mul__(self, o):
+        t = _within(self, o, "*")
+        if t:
+            return t[0] * t[1]
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
@@ -1159,6 +1192,9 @@ class FractionFieldElement:
         return self.__mul__(o)
 
     def __truediv__(self, o):
+        t = _within(self, o, "/")
+        if t:
+            return t[0] / t[1]
         self, o = _pair(self, o, "/")
         if o is None:
             return NotImplemented
@@ -1183,6 +1219,9 @@ class FractionFieldElement:
             sage: F(1)//x, (1/x)//2, x//F(2*x), (x//F(2)).parent() is F
             (1/x, 1/2/x, 1/2, True)
         """
+        t = _within(self, o, "//")
+        if t:
+            return t[0] // t[1]
         return self.__truediv__(o)
 
     def __rfloordiv__(self, o):
@@ -1269,6 +1308,12 @@ class FractionFieldElement:
             f = self._symbolic(o)
             return False if f is None else f == o
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
+            try:
+                t = _within(self, o, "==")
+            except TypeError:
+                return False
+            if t:
+                return t[0]._c == t[1]._c
             if type(o).__name__ == "MFraction":
                 return self._flat_fraction() == o
             if type(o).__name__ == "_TowerPolynomial" and self._num.parent() != o.parent():
@@ -1343,6 +1388,9 @@ class FractionFieldElement:
             from _sage_series_poly import fractions
             a, b = fractions(self, o, op)
         elif _tower(self) or _tower(o):
+            t = _within(self, o, op)
+            if t:
+                return test(*t)
             products = self._symbolic_products(o)
             if products is not None:
                 if not o and not getattr(self._num.parent(), "_symbolic", False) and self._den.degree() > 0:
