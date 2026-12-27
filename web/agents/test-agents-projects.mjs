@@ -190,6 +190,20 @@ try {
   await go("Cancel"); await shut();
   await P.send("Emulation.clearDeviceMetricsOverride"); await P.ev(`(document.body.classList.remove("nav-open"), true)`);
 
+  // ---- a new chat: the name others will write to stands in the menu, and is the person's to change there
+  {
+    const NAME = `document.querySelector(".new-menu .new-name input")`, was = new Set(H1.messages.directory().map((a) => a.conversation));
+    await press("#new"); await P.until(`!!${NAME}`);
+    const stands = await P.ev(`${NAME}.value`), had = [...H1.messages.directory(), ...H2.messages.directory()].map((a) => a.handle);
+    ok(/^agent-\d+$/.test(stands) && !had.includes(stands), "PJ-new-name: New chat shows the name it will have for messages, one that no other has", [stands, had]);
+    await P.ev(`(${NAME}.value = "@Proofs", true)`); await item("On lite");
+    await P.until(`!!document.querySelector("#editor textarea, #editor .cm-content")`); await P.ev(`(document.querySelector("#editor textarea, #editor .cm-content").focus(), true)`);
+    await P.send("Input.insertText", { text: "Look at the proof of the lemma" }); await sleep(200); await press("#send-primary");
+    const its = () => H1.messages.directory().find((a) => !was.has(a.conversation));
+    ok(await until(() => its()?.handle === "proofs", 10_000) && await seen(`[...document.querySelectorAll("#threads .tas")].some((e) => e.textContent === "@proofs")`), "PJ-new-named: the one typed there is its name from the start, and the list says it", [its(), await list()]);
+    const id = its()?.conversation; await until(() => !H1.chats.isRunning(id), 10_000); H1.chats.remove(id);
+  }
+
   // ---- taken out of the lists, once it's empty
   const hid = (await H2.tools.call(other, "memory_write", { kind: "fact", description: "The kernels need 8 GB", scope: "project" })).text;
   for (const id of [other, loose]) { await windowOf(id); await fill("Project", "None"); await go(); await shut(); }

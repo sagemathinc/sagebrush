@@ -156,6 +156,30 @@ await rig("agents-project-window", async (K) => {
   await until(() => !H1.watches.held().length && !H1.chats.isRunning(relay), 15_000);
   await P.ev(`(${D}.close(), true)`);
 
+  // ---- a name for messages: changed in the window; beside a title that says otherwise in the list, whose row stays as high
+  {
+    const it = `${D}.querySelector('.pp-item:has([data-agent="${relay}"])')`, high = (sel) => P.ev(`document.querySelector('${sel}').getBoundingClientRect().height`), nameIn = (v) => P.ev(`(() => { const i = ${it}.querySelector(".pp-naming input"); i.value = ${JSON.stringify(v)}; ${it}.querySelector(".pp-naming .primary").click(); return true; })()`);
+    H1.chats.set(relay, { title: "Relay tests" }); await seen(`!document.querySelector('${K.row(relay)} .tas') && document.querySelector('${K.row(relay)}').textContent.includes("Relay tests")`);
+    const plain = await high(K.row(relay));
+    await name(S); await are(["x"], 300);
+    const rowHigh = await P.ev(`${it}.getBoundingClientRect().height`);
+    await P.ev(`(${it}.querySelector(".pp-edit").click(), true)`);
+    ok(await P.ev(`${it}.querySelector(".pp-naming input").value === "relay-tests" && ${it}.getBoundingClientRect().height === ${rowHigh}`), "PW-name: an agent's name can be changed in its row, which stays as high");
+    await nameIn("tries");
+    ok(await seen(`/@tries already there/.test(${it}.querySelector(".pp-naming small")?.textContent ?? "")`), "PW-name-taken: one another there has: said in the row, and it stays open", await P.ev(`${it}.innerText`));
+    await nameIn("relay");
+    ok(await seen(`!${it}.querySelector(".pp-naming") && / @relay/.test(${it}.querySelector(".pp-as").textContent)`) && H1.messages.directory().find((a) => a.conversation === relay).handle === "relay", "PW-name-saved: it's so on its computer, and in the row", await rows());
+    await P.ev(`(${D}.close(), true)`);
+    ok(await seen(`document.querySelector('${K.row(relay)} .tas')?.textContent === "@relay"`) && (await high(K.row(relay))) === plain, "PW-beside: the list says @relay beside the title Relay tests, in a row as high as before", [plain, await high(K.row(relay))]);
+    H1.messages.setAgent(relay, { handle: "relay-tests" });
+    ok(await seen(`!document.querySelector('${K.row(relay)} .tas')`), "PW-one: a name that is the title isn't said twice");
+    await K.press(`.trow:has([data-thread="${relay}"]) .thread-more`); await K.item("Rename");
+    await seen(`!!document.querySelector("#threads .trow input")`);
+    await P.ev(`(() => { const i = document.querySelector("#threads .trow input"); i.value = "Night runs"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+    ok(await seen(`/Other agents still write to it as @relay-tests/.test(document.querySelector("#toast").innerText) && document.querySelector('${K.row(relay)} .tas')?.textContent === "@relay-tests"`) && H1.chats.list().find((c) => c.id === relay).title === "Night runs" && H1.messages.directory().find((a) => a.conversation === relay).handle === "relay-tests", "PW-retitled: a new title: the name others write to stays, and that's said, with a way to change it", [await K.said(), H1.chats.list().find((c) => c.id === relay).title]);
+    H1.chats.set(relay, { title: "Relay suites" });
+  }
+
   // ---- an agent's line is the way to its chat; one that isn't connected says so
   await name(S); await are(["x"], 300);
   await P.ev(`(${D}.querySelector('.pp-row[data-agent="${relay}"]').click(), true)`);

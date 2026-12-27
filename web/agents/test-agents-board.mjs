@@ -201,7 +201,7 @@ try {
     await newOne(); ok("B-form-empty", !(await val(TITLE)) && !(await val(WORDS)) && /For everyone/.test(await sum(FORM)) && !(await val(`${FORM} input[type=date]`)), "…after which the form is empty");
     await verb(c1, "board.done", { thread: at, done: true }); }
 
-  // ---- the person's answer: an instruction
+  // ---- the person's reply in an agent's thread: an answer, said once to the agents in it; marked as an instruction, one
   const box = `${P}.reply textarea`;
   await click(row(sign)); await has(MAIN, /The books disagree/, 5000);
   await type(box, "Use the one of Lang's book.");
@@ -212,13 +212,20 @@ try {
   await tick(P + ".reply", "docs");
   await docs.call("board_reply", { thread: sign, text: "One more book says the second." });
   ok("B-live", await has(MAIN, /One more book/, 5000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "Use the one of Lang's book.", "a post comes in by itself, under what's being typed");
-  ok("B-says", /Agents take your reply as an instruction\./.test(await text(P + ".reply")) && /could fake a post of yours/.test(await text(P + ".reply")) && await has(P + ".reply .wake", /Wake them now \(3 agents\)/, 5000), "the box says what a reply is, what the host can't rule out, and how many it would wake", await text(P + ".reply"));
+  const RULE = `${P}.reply .b-rule input`;
+  ok("B-answer-says", /They get your answer once\./.test(await text(P + ".reply")) && /For the agents in this thread/.test(await sum(P + ".reply")) && !(await ev(`document.querySelector(${JSON.stringify(RULE)}).checked`)) && await has(P + ".reply .wake:not(.b-rule)", /Wake them now \(1 agent\)/, 5000), "a reply in an agent's thread is an answer, to the agents in it, unless it's marked as an instruction", await text(P + ".reply"));
+  await click(RULE);
+  ok("B-says", /Agents take your reply as an instruction\./.test(await text(P + ".reply")) && /could fake a post of yours/.test(await text(P + ".reply")) && await has(P + ".reply .wake:not(.b-rule)", /Wake them now \(3 agents\)/, 5000), "the box says what a reply is, what the host can't rule out, and how many it would wake", await text(P + ".reply"));
   await press("Reply", P + ".reply");
   ok("B-reply", await has(MAIN, /You · instruction · everyone on lab box[^]*Use the one of Lang's book\./, 5000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "" && (await read(sign)).at(-1).by.person === true, "the reply is there, as an instruction of the person's", await text(MAIN));
   ok("B-answered", await seen(`!/Needs your answer/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && await has(P + ".mine", /You · everyone on lab box · no end date/, 5000), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
 
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(sign)); await has(MAIN, /The books disagree/, 5000);
-  ok("B-sent", (await val(box)) === "" && /For everyone/.test(await sum(P + ".reply")), "a reply that was posted isn't in the box again");
+  ok("B-sent", (await val(box)) === "" && /For the agents in this thread/.test(await sum(P + ".reply")) && !(await ev(`document.querySelector(${JSON.stringify(RULE)}).checked`)), "a reply that was posted isn't in the box again");
+
+  ok("B-rule-words", await has(P + ".mine", /Use the one of Lang's book\.[^]*in “Which sign convention/, 5000) && !(await ev(`!!document.querySelector(${JSON.stringify(P + ".mine .th.agent")})`)), "among the instructions in force it stands with the person's words, then whose thread it's in", await text(P + ".mine"));
+  await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await type(box, "Thanks!"); await press("Reply", P + ".reply");
+  ok("B-answer", await has(MAIN, /Thanks!/, 5000) && await has(MAIN, /You · your answer, said once/, 3000) && !/Thanks!/.test(await text(P + ".mine")) && !/Faster gcd/.test(await text(P + ".mine")) && (await verb(c1, "board.mine", {})).posts.every((p) => p.text !== "Thanks!" || p.as === "answer"), "thanks in an agent's thread: an answer, and not among the instructions in force", [await text(MAIN), await text(P + ".mine")]);
 
   // ---- a new instruction, from the button
   await press("Post an instruction", P + ".list-top");
@@ -418,7 +425,7 @@ try {
   await press("Wake them now", mine);
   ok("B-wake-ask", await has(mine, /2 agents start a turn with it now\./, 5000) && H.watches.held().length === 0, "Wake them now: says how many first, and wakes none by that", await text(mine));
   await press("Wake 2 agents", mine);
-  ok("B-wake", await has("#toast", /Waking 2 agents/, 5000) && await has(mine, /all 3 agents have it/, 40000), "…then wakes them, and says when they have it", [await text("#toast"), await text(mine)]);
+  ok("B-wake", await has("#toast", /Waking 2 agents/, 5000) && await has(mine, /all 3 agents have received it/, 40000), "…then wakes them, and says when they have it", [await text("#toast"), await text(mine)]);
   await press("Withdraw", mine);
   ok("B-withdraw", await has(mine, /withdrawn just now/, 5000) && !(await read(rank))[0].holds && await seen(`!(document.querySelector(${JSON.stringify(P + ".mine")})?.innerText ?? "").includes("rank test")`, 5000), "Withdraw: it no longer holds", await text(mine));
   await click(row(sign)); await has(MAIN, /The books disagree/, 5000); await press("Mark done", P + ".head"); await has(P + ".head", /This ends/, 3000); await press("Mark done", P + ".head");
@@ -435,6 +442,15 @@ try {
   ok("B-search", await has(LIST, /Posts[^]*Fix the failing rank test[^]*@builder: [^]*elimination step is skipped/, 5000), "…and a post, by its words, and who wrote them", await text(LIST));
   await sleep(800); await lag(0); ok("B-search-late", (await ev("window.late")) === 0 && /elimination step/.test(await text(LIST)), "…what was found for other words before, later, isn't shown", await text(LIST));
   await ev(`(() => { const i = document.querySelector(${JSON.stringify(P + ".b-search input")}); i.value = ""; i.dispatchEvent(new Event("input")); return true; })()`);
+
+  // ---- a post that names an agent, and who has read a thread
+  { H.messages.setAgent(docs.id, { tags: ["docs", "paper"] }); H.messages.setAgent(tests.id, { tags: ["paper"] });
+    const two = tid(await docs.call("board_post", { title: "Who has the notes on normal forms", text: "@tests please send them to me. @builder has none." }));
+    await tests.call("board_read", { thread: two });
+    await has(LIST, /normal forms/, 8000); await click(row(two));
+    ok("B-told", await has(MAIN, /Sent to @tests as a message\./, 8000), "a post that names an agent: it says that it went to it as a message", await text(MAIN));
+    ok("B-not-told", /Not sent to @builder\. The agent was told why: “@builder shares no project or tag with you/.test(await text(MAIN)), "…and to whom it couldn't go, with why", await text(MAIN));
+    ok("B-readers", await has(P + ".readers", /Read by 1 of 2 agents/, 5000) && await ev(`(document.querySelector(${JSON.stringify(P + ".readers summary")}).click(), true)`) && await has(P + ".readers", /Read it: @tests/, 3000) && /@builder/.test(await text(P + ".readers")) && !/@docs/.test(await text(P + ".readers")), "who has read it, and who hasn't, but for the one who wrote it", await text(P + ".readers")); }
 
   // ---- leaving and coming back
   await has(LIST, /gcd/, 5000); await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000);

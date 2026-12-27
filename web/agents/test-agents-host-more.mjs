@@ -139,7 +139,7 @@ try {
     const mine = () => H.messages.directory().find((x) => x.conversation === A), B = H.chats.create("codex", "Other one").id, was = mine()?.handle;
     H.messages.setAgent(B, { handle: "builder", tags: ["paper"] });
     ok("HM-names-open", await open() && !!was && (await ev(`${box("Name for messages")}.value`)) === was && (await ev(`${box("Tags")}.value`)) === "", "a chat's menu: Name and project…: the name it has had since it was made, and no tags", [was, await ev(`${dlg}?.innerText`)]);
-    ok("HM-names-whose", await ev(`/^Name and project .+ on \\S+$/.test(${dlg}.querySelector("h3").textContent)`), "…it says whose", await ev(`${dlg}.querySelector("h3").textContent`));
+    ok("HM-names-whose", await ev(`/^Name and project .+ on .+$/.test(${dlg}.querySelector("h3").textContent)`), "…it says whose", await ev(`${dlg}.querySelector("h3").textContent`));
     await fill("Name for messages", "builder"); await fill("Tags", "Paper, #data data"); await save();
     ok("HM-names-taken", await seen(`/@builder already there/.test(${dlg}?.innerText ?? "")`, 8000) && mine().handle === was && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a name another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
     await fill("Name for messages", "@writer"); await save();
@@ -158,6 +158,22 @@ try {
     ok("HM-all-back", await seen(`!${tick(1)}.disabled && !${tick(1)}.checked`) && !H.messages.isPaused() && H.xchat.settings().agents, "…and back");
     await ev(`(document.querySelector("dialog[open]").close(), true)`);
     H.chats.remove(B); await sleep(300);
+  }
+
+  // ---- each window its ⋯ opens says whose it is: a long title is cut, never the computer's name, and is whole in the tooltip
+  {
+    const was = H.chats.get(A).title, long = "The chat about the long and winding proof of the theorem that has no name yet, with all of its lemmas and their proofs";
+    H.chats.set(A, { title: long }); await seen(`document.querySelector('#threads .thread[data-thread="${A}"]')?.textContent.includes("winding")`);
+    const got = {};
+    for (const [label, what] of [["Agent and model…", "Agent and model"], ["Clear context…", "Clear context"], ["Clone…", "Clone"], ["Export…", "Export"], ["Name and project…", "Name and project"]]) {
+      await menu(A, label); await seen(`!!document.querySelector("dialog[open] h3.dh, .cl-dlg h2.dh")`, 8000);
+      got[label] = await ev(`(() => { const h = document.querySelector("dialog[open] h3.dh, .cl-dlg h2.dh"), t = h?.querySelector(".dh-title"), p = h?.querySelector(".dh-place"), d = h?.closest("dialog, .cl-box"); if (!h) return null; const r = (e) => e.getBoundingClientRect(); return { what: h.querySelector(".dh-what").textContent === ${JSON.stringify(what)}, whole: h.title.startsWith(${JSON.stringify(long)}), cut: t.scrollWidth > t.clientWidth && t.clientWidth > 60, place: p.textContent, seen: p.scrollWidth <= p.clientWidth + 1 && r(p).right <= r(d).right }; })()`);
+      await ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector(".cl-foot button")?.click(), true)`); await seen(`!document.querySelector("dialog[open], .cl-dlg")`);
+    }
+    ok("HM-whose", Object.values(got).every((x) => x && x.what && x.whole && x.cut && x.seen && x.place === `on ${H.name ?? "lab box"}`), "every window its menu opens says what it's for, which chat's and on which computer", got);
+    await ev(`(window.__confirm = window.confirm, window.confirm = (m) => (window.__asked = m, false), true)`); await menu(A, "Delete");
+    ok("HM-whose-delete", await seen(`(window.__asked ?? "").startsWith(${JSON.stringify(`Delete the chat ${long}`)}) && / on lab box\\?/.test(window.__asked)`) && !!H.chats.get(A), "…and so does the question before it's deleted", await ev(`window.__asked`));
+    await ev(`(window.confirm = window.__confirm, true)`); H.chats.set(A, { title: was }); await sleep(300);
   }
 
   // ---- a chat there has no notes: none is offered; a message too long to be sent: said, and a file of it instead

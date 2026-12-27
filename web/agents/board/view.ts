@@ -487,7 +487,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** Whom an agent's post went to as a message. */
   function wentTo(p: Pane, x: Post) {
     const l = p.seen?.posts[x.id] ?? [], of = (is: string) => l.filter((y) => y.is === is).map((y) => `@${y.name}`), sent = of("sent"), held = [...of("held"), ...of("going")];
-    const t = [sent.length ? `Sent to ${list(sent)} as a message` : "", held.length ? `Waits to be sent to ${list(held)}` : "", ...l.filter((y) => y.is === "no").map((y) => `Not sent to @${y.name}${y.why ? `: ${y.why.replace(/\.$/, "")}` : ""}`)].filter(Boolean).join(". ");
+    const t = [sent.length ? `Sent to ${list(sent)} as a message` : "", held.length ? `Waits to be sent to ${list(held)}` : "", ...l.filter((y) => y.is === "no").map((y) => `Not sent to @${y.name}${y.why ? `. The agent was told why: “${y.why.replace(/\.$/, "")}”` : ""}`)].filter(Boolean).join(". ");
     return t ? el("p", "seen", {}, `${t}.`) : null;
   }
   const nameHere = (p: Pane) => p.host === EVERY ? "This browser" : boards.get(p.host)?.name ?? "that computer";

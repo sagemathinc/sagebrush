@@ -19,9 +19,10 @@ already isn't taken in again unless you add `--again`. Without FILE, the file is
 ## Making one
 
 For yourself, everything in the chat goes in: messages, answers, tool calls, thinking, the files you attached, and what the
-agent still has in its context. For someone else (`--for-other`): only your messages and the agent's answers, and the files you attached. No
-tool calls, thinking, messages from other agents, or messages of yours that never reached the agent. `--context` adds the agent's context, which holds things the chat
-doesn't show, such as what it read in your files; its thinking stays out.
+agent still has in its context. For someone else (`--for-other`): only your messages and
+the agent's answers, and the files you attached. No tool calls, thinking, messages from other agents, or messages of yours
+that never reached the agent. `--context` adds the agent's context, which holds things the chat doesn't show, such as what it
+read in your files; its thinking stays out.
 
 The file has the chat as you see it. A message you took back isn't in it. One that never reached the agent is marked so in the
 text for people, and so is a run that a sensor started for itself; an agent that begins from the file is told of neither, as
@@ -96,4 +97,4 @@ host's memory.
 The host says where the parts go (`src/agentfile/take.ts`: `<host folder>/incoming`), then moves the chat in whole, and its
 files to `Attachments` in the home folder, where the files attached to a chat are. If a step fails, nothing is left. What the
 chat still needs once it's there (its name, what its agent is told first) is written down before it's moved, so a host that
-stops at any point finishes it at its next start, or clears it away. If its name can't be written, you're told, and it has none.
+stops at any point finishes it at its next start, or clears it away. If the name it had can't be written, you're told, and the host makes it one from its title.

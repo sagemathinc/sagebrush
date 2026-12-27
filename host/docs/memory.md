@@ -83,35 +83,39 @@ Not built: an `http-ok` kind. A stored URL the host fetches would reach this mac
 
 ## Messages between agents (part 2)
 
-A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes; where two would be the same, four letters of the id are added.
+A message goes to an agent's name on this host (`tests`; the code says `handle`), or to `name@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes; where two would be the same, four letters of the id are added.
 
-**Handles and tags**
-- The person gives a conversation a **handle** and **tags** (`messages.set`). A **project** is a tag whose name can change ([global.md](global.md), Projects); the page gives those.
-- A handle is one agent's wherever it's used: no agent may write to two of one name, nor have the name of one it may write to. What would break that is refused, so two projects may each have a `tests`.
-- The person can change a handle. The one an agent gave up (it was renamed, left the tag, or was removed) goes to no other agent that those who knew it may write to. What was held for it, or sent by it, goes on under its new one.
+**Names and tags**
+- Every conversation has a **name** from the moment it's made, in a project or not, however it's made: a new chat, a clone, an imported file, the command line. The person can choose it in the page's New chat menu. Otherwise the host makes it from the chat's title (`Relay tests` is `relay-tests`), and no other agent on the host has that one (`relay-tests-2`). Conversations from before this get theirs as the host starts.
+- A chat without a title yet is `agent-1`, `agent-2`, …; its first title replaces that, as long as nobody was given it. No later title changes a name: other agents write to it, and it stands in notes, posts and a project's record. The page says so when the person renames a chat, and offers to change the name too.
+- The person can change a name (`messages.set`). An emptied one (`""`) is made from the title again: none is ever without.
+- They also give a conversation its **tags**. A **project** is a tag whose name can change ([global.md](global.md), Projects); the page gives those.
+- A name is one agent's wherever it's used: no agent may write to two of one name, nor have the name of one it may write to. What would break that is refused, so the person may call an agent `tests` in each of two projects.
+- The name an agent gave up (it was renamed, left the tag, or was removed) goes to no other agent that those who knew it may write to. What was held for it, or sent by it, goes on under its new one.
 - Two agents may write to each other only if their conversations share a tag. That one of them coordinates a project ([global.md](global.md)) changes nothing of this.
-- A conversation with no handle neither sends nor receives. With tags, it reads and writes their notes and threads all the same.
+- `list_agents` shows every agent that shares a tag, here and on the person's other hosts. One that can't be written to now is listed with the reason, and a host that isn't connected, or is too old to say, is named: nobody is left out without a word.
+- A conversation has no name only while its host can't write one down (a full disk). Until then it neither sends nor receives.
 
 **Delivery**
-- `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
+- `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <name>`).
 - The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
-- The sender is the calling conversation's handle, from the tool endpoint's token.
+- The sender is the calling conversation's name, from the tool endpoint's token.
 
 **On another host**
 - `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group. A name that two agents there have for the sender (it's in both their projects) is refused, never guessed.
 - A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why.
 - It arrives once: the other host knows the message's id, so a try whose answer was lost is no second message.
-- Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
+- Which host it's from is the receiving host's own word, from the record the person signed. The name and tags are the sending host's word.
 - Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken.
 - One that will never be taken (no such agent, its time passed, the host taken out) is no longer held, and a line in the sender's conversation says why.
-- It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
+- It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no name gets none.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.
 - 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
 - The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
 - A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. One that Stop dropped goes again.
-- What looks like a credential is never sent. A key the host knows of 8 to 15 characters is replaced by `[key]`, and the sender is told. It's refused in a handle or a tag.
+- What looks like a credential is never sent. A key the host knows of 8 to 15 characters is replaced by `[key]`, and the sender is told. It's refused in a name or a tag.
 
 **Pausing**
 - `messages.pause` holds messages: they're listed by `messages.list`, and delivered on resume.
@@ -121,7 +125,7 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 
 **Credentials.** Credentials are never kept in a note or sent in a message. `src/secrets.ts` is one shared list of credential patterns (including OpenRouter's `sk-or-v1-…`, the relay's `sbr_…` and `Bearer …`), plus the host's own secrets by value (its relay token, its open models' keys and its agents' tool tokens). A key the host learns later is masked in a note, the change log or a held message the next time that is written. A note already named after it is still found by its name; editing it asks for that name, PR or check to go first, and until then it isn't pinned, confirmed, approved or brought back; it can be put away.
 
-**Handoffs** are memory notes of kind `handoff` with `to: <handle>`. They're kept for the conversation that has it as they're written (`for`), whatever either is called later; so is a post of the person's to named agents.
+**Handoffs** are memory notes of kind `handoff` with `to: <name>`. They're kept for the conversation that has it as they're written (`for`), whatever either is called later; so is a post of the person's to named agents.
 - The agent they're for is given them first, with the message that starts its next turn (not with a steer), and again with the next one if that turn didn't reach the agent (it failed to start).
 - In a group scope, the recipient (and an agent writing it) must be in that group: a handoff it could never read is refused.
 - That agent archives the handoff when it's done; other agents can't.
