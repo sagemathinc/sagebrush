@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=54 runner=bun chrome
+// ci: web-artifacts-files.1 order=54 runner=bun chrome
 // Notebooks that go on when nobody looks at them, in the Agents page's next UI, in headless Chrome against the assembled
 // host: a notebook whose interpreter is started runs on as another chat is shown, and is there again with its variables;
 // the same notebook opened beside another chat is that one, not a second; the Activity window lists them, opens them, stops
