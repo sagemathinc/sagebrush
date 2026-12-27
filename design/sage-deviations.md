@@ -1818,6 +1818,53 @@ of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-t
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
 
+## p-adic zeros keep their precision
+
+`O(p^n)` is a number of which `n` digits are known. Sage 10.10 turns it into the exact 0 in three places; here the result keeps the
+precision of what was put in. `B = Qp(3, 2)`, `x = B['x'].gen()`, `K.<t> = Qq(9, 2)`; `w` is a root of `y^2 - 3` over `Zp(3, 3)`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(x - x)(t)`, where `x - x` prints as `O(3^2)*x` | `0` | `O(3^2)` |
+| `(x - x + 3)(t)` | `3 + O(3^3)` | `3 + O(3^2)` |
+| `B(K(0, 1))`, `B(t - t)` | `0`, `0` | `O(3)`, `O(3^2)` |
+| `(1 + w).add_bigoh(-1)` | `1 + w + O(w^6)` | `O(w^-1)` |
+| `Zp(3, 4)(Zq(9, 4, names='u')(1, -1))` | `0` | `O(3^-1)` |
+
+An element of an extension that lies in the ground field converts to it, and is a member of it, whatever its valuation: `B(K(3))` and
+`W(3) in B`, `W = B.extension(y^2 - 3)`, are a `NotImplementedError` in Sage. As in Sage `W(3) in ZZ` and `w^2 in QQ` are False, though
+`w^2 == 3`; members of ZZ and QQ are the elements of `W` that are 0 or have no positive valuation there.
+
+`K(0, 1) == B['x'](3)` is True: `K(0, 1)` is `O(3)`, and 3 is 0 to that precision, as in `K(0, 1) == B(3)`, which is True in Sage too.
+Sage says False of the polynomial, and True of `B['x'](0)`.
+
+A power series over an extension keeps the coefficients that are 0 to a precision in every operation, as one over `Qp` does. Sage keeps
+them in a product with a number and drops the last ones in most others. `L.<s> = Qq(25, 4)`, `P = PowerSeriesRing(L, 'z')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `P([1, L(0, 1)])^2` by `*` | `1 + O(5^4)` | `1 + O(5^4) + O(5)*z + O(5^2)*z^2` |
+| `P([1, L(0, 2)], 3) + P([1, 0, L(0, 1)], 3)` | `2 + O(5^4) + O(z^3)` | `2 + O(5^4) + O(5^2)*z + O(5)*z^2 + O(z^3)` |
+| `P([1, L(0, 1)]).integral()` | `(1 + O(5^4))*z` | `(1 + O(5^4))*z + O(5)*z^2` |
+
+Two series over different rings, and a series and a number, are equal when they have the same digits in their common ring, whichever
+stands first. With `b = PowerSeriesRing(Qp(3, 2), 's').gen()` and `k = PowerSeriesRing(Qq(9, 2), 's').gen()`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `b == k`, `k == b` | `False`, `False` | `True`, `True` |
+| `b + O(b^3) == k + O(k^3)`, and the same in Laurent series rings | `True` | `True` |
+| `Zp(3, 2)(1, -1) == Zq(9, 2, names='u')(1, -1)`, both `O(3^-1)` | `ValueError` | `True` |
+
+`k - b` is `0` in both, to the precision of its coefficients. As in Sage no series over an extension is a member of a power series
+ring over `Zp`, `Qp`, `ZZ` or `QQ`, though it can be equal to one that is; in a Laurent series ring it is a member.
+
+A truncated series over an extension is in `ZZ['x']` when its coefficients are in ZZ. With `K = Qq(9, 2)`, `k = PowerSeriesRing(K, 'x').gen()`
+and `f = k + O(k^3)`, `f in ZZ['x']` is True, as are `K(1) in ZZ`, `f in QQ['x']` and `f == ZZ['x'].gen()`. Sage says True of the last three
+and False of the first; for a ramified extension it says True of all four.
+
+Pinned by `sage-tests/test_padic_b6084.sage`, `test_padic_b6084_round2.sage` and `test_padic_b6084_round3.sage`.
+
 ## Functions of callable expressions keep the arguments
 
 With `a = var('a'); f(x) = a*x; h(y) = y + a`, a function of `f` is a callable expression with the arguments of `f`, so that `sin(f)(3)`
