@@ -308,6 +308,7 @@ minus
 mkdir
 mkpp
 mldivide
+more
 mpower
 mrdivide
 mtimes
@@ -379,6 +380,7 @@ parula
 pascal
 patch
 pathsep
+pause
 pbaspect
 pchip
 pcolor
@@ -400,6 +402,7 @@ ppval
 prctile
 primes
 print
+profile
 psi
 pwd
 quad

@@ -4287,7 +4287,16 @@ def field_st(obj, name, ctx=None):
     if isinstance(obj, ValueObj) and _is_method(obj, name):
         return [_B[name].call(0, [obj])]
     p = _pend(obj, "f", name, ctx)
-    return field_cs(obj, name, ctx) if p is None else _cd().statement(p)
+    if p is not None:
+        return _cd().statement(p)
+    t = type(obj)
+    if t is Namespace:
+        m = obj.member(name)
+    else:
+        cd = obj.cls if t is Obj or t is ObjArr else _CD_CTORS.get(obj) if t is Builtin else None
+        # (a.inc, a class's method; Acc.reset, a static one)
+        m = mfield(obj, name, ctx) if cd is not None and name in cd.methods and name not in cd.props else None
+    return [m.call(0, [])] if type(m) is Builtin or type(m) is Function else field_cs(obj, name, ctx)
 
 
 def field_b(obj, name):
@@ -12846,7 +12855,7 @@ def _noop(nargout, *args):
     return NOVAL
 
 
-for _n in ("clc", "drawnow", "commandwindow", "dbstop", "graphics_toolkit"):
+for _n in ("clc", "drawnow", "pause", "more", "commandwindow", "dbstop", "profile", "graphics_toolkit"):
     _B[_n] = Builtin(_noop, _n)
 
 
