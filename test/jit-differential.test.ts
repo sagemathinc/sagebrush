@@ -92,7 +92,11 @@ function snapshot(x: any): unknown {
     return [Obj.typeName(x), x.dt.name, x.shape, x.shape.map((n, d) => n > 1 && x.size ? x.strides[d] : 0), positions(x).map(i => nan(i) ? "nan" : bytes.toString("hex", w * i, w * (i + 1))).join("")];
   }
   if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
-  if (x instanceof Obj.FloatBox) return ["FloatBox", anyNaN && x.v !== x.v ? "nan" : floatBits(x, x.v)];
+  if (x instanceof Obj.FloatBox) {
+    // (boxed, an ordinary NaN is one from float("nan"), with an identity: numbers promise that only without a marker)
+    const bits = anyNaN && x.v !== x.v ? "nan" : floatBits(x, x.v);
+    return [!unmarked && (bits === "nan" || bits === 0x7ff8000000000000n) ? "number" : "FloatBox", bits];
+  }
   if (typeof x === "number") return ["number", anyNaN && x !== x ? "nan" : floatBits(x, x)];
   if (x !== null && typeof x === "object" && "$v" in x) {
     // (an np.float32 NaN's bits, where it carries any: without, it is the ordinary NaN, 0x7fc00000)

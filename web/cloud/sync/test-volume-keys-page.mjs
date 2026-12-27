@@ -49,7 +49,8 @@ const dir = mkdtempSync(join(tmpdir(), "sb-volume-keys-"));
 const entry = join(dir, "entry.ts");
 writeFileSync(entry, [
   `export * as K from ${J(join(here, "../../workspace", "e2e", "device-keys.ts"))};`,
-  `export { VolumeKeys } from ${J(join(here, "../../workspace", "e2e", "volume-keys.ts"))};`,
+  `export { openAll, VolumeKeys } from ${J(join(here, "../../workspace", "e2e", "volume-keys.ts"))};`,
+  `export { firstSeen } from ${J(join(here, "../../workspace", "e2e", "volume-seen.ts"))};`,
   `export { e2eAccountOf } from ${J(join(here, "../../workspace", "e2e-here.ts"))};`,
   `export { accountHash } from ${J(join(here, "../../sync-protocol/protocol.ts"))};`,
   `export { e2eCore } from ${J(join(here, "../../workspace", "e2e", "core-ready.ts"))};`,
@@ -180,6 +181,14 @@ try {
   ok(J(r.ok) === J([{ mk: K1, current: false }, { mk: K1, current: false }]), "one last sealed two epochs ago opens too", r);
   r = await run(`await forgetSeen(); let why; try { await opened("a"); } catch (e) { why = e.why; } await (await vk()).store(vol("c"), K1); return { why, other: await opened("c") }`);
   ok(r.ok?.why === "older_epoch_unseen" && r.ok.other.current, "a browser that has never opened the volume refuses a key of an epoch that is over; a volume sealed for this one opens", r);
+  // (by the person's word, to look and copy: nothing is stored or kept, so it goes on refusing; and openAll with its leave)
+  r = await run(`const t = via(() => undefined), v = await vk(t), mk = hex(await v.openOlder(vol("a"))), why = [], d = await load();
+    for (const f of [() => opened("a"), () => v.openOlder(vol("c")), () => v.openOlder(vol("q")), () => openAll(d)]) try { await f(); why.push("opened"); } catch (e) { why.push(e.why ?? e.code); }
+    await openAll(d, undefined, true);
+    return { mk, why, put: t.n.PUT ?? 0, rows: await rowsOf("a") }`);
+  ok(J(r.ok) === J({ mk: K1, why: ["older_epoch_unseen", "finished", "no_row_for_epoch", "older_epoch_unseen"], put: 0, rows: "0,1" }), "asked for by name it opens the older key, writes and keeps nothing, and refuses a volume sealed for this epoch or for none", r);
+  r = await run(`await firstSeen(acct).keep(vol("a"), "A".repeat(43)); let why; try { await (await vk()).openOlder(vol("a")); } catch (e) { why = e.why; } await forgetSeen(); return why`);
+  ok(r.ok === "other_commitment", "and never another key than the one this browser saw first", r);
 
   // ---- the chain moves under a request
   r = await run(`const t = via(async (m, p, b, n) => { if (m === "PUT" && n === 1) await newEpoch(); }); const mk = await (await vk(t)).store(vol("d"), K1); return { mk: hex(mk), put: t.n.PUT, rows: await rowsOf("d"), o: await opened("d") }`);

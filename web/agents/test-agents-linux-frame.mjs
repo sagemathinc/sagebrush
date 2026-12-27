@@ -145,7 +145,7 @@ try {
   const grantMsg = first[0], turnMsg = first.find((m) => m.turn);
   ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && first.slice(1, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
   const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
-  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "run_notebook", "run_file", "latex_build"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools and the three run verbs, and their instructions", names);
+  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, the three run verbs and those of the memory and the board, and their instructions", names);
   const T = turnMsg?.turn;
   ok("LF-turn", T && T.agent === "claude" && T.model === "claude-sonnet-5-6" && T.effort === "high" && T.prompt === "hello frame" && /^[\w.-]+$/.test(T.chat), "then the turn: Claude, the chat's model and thinking level, the message", T);
   const chat = T.chat, tid = T.id;
@@ -348,6 +348,15 @@ try {
   ok("LF-switch-clear", true, "the switch: the chat's session in the frame forgotten");
   const cx = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => o.text), efforts: [...e.options].map((o) => o.text) }; })()`);
   ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["Default (GPT-5.6 Codex)", "GPT-5.6 Codex"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Default (Medium)", "Low", "Medium", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
+  // (Codex on the person's own computer: a host, and this page has the window that adds one)
+  await ev(`(localStorage.setItem('sb-hosts-preview', '1'), window.__same = 1, document.getElementById('who').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+  await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === 'Codex').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg a.lp-link')`);
+  await ev(`(document.querySelector('.lp-dlg a.lp-link').click(), true)`);
+  await until(`[...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`).catch(notYet);
+  ok("LF-on-computer", await ev(`window.__same === 1 && !document.querySelector('.lp-dlg') && [...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`), "Codex on your computer: the window that adds a host, on this page", await ev(`[location.href, [...document.querySelectorAll('dialog[open] h3')].map((h) => h.textContent)]`));
+  await ev(`(localStorage.removeItem('sb-hosts-preview'), document.querySelector('dialog[open] .sb-close')?.click(), true)`);
   await say("carry on");
   await fUntil(`__f.seen.filter((m) => m.turn).length >= 5`);
   const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[4].turn)`));

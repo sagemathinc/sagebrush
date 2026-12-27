@@ -131,6 +131,8 @@ export function unboxValue(t: Ty, x: any, wide = true): any {
   t.els.forEach((e, i) => { r[i] = unboxValue(e, x[i], wide); });
   return r;
 }
+// (float("nan") is an object of its own, with the bits compiled code gives a NaN)
+export const noPayload = (x: any): boolean => x.nanBits === undefined || x.nanBits === 0x7ff8000000000000n;
 export function unbox(k: string, x: any): any {
   switch (k) {
     case "int:py":
@@ -139,13 +141,13 @@ export function unbox(k: string, x: any): any {
       return Obj.getattr(x, "_numerator");
     case "f64:py":
       if (typeof x === "number") return x;
-      if (x instanceof Obj.FloatBox && x.nanBits === undefined) return x.v;
+      if (x instanceof Obj.FloatBox && noPayload(x)) return x.v;
       return bail("a float NaN with a payload");
     case "i32:np": return x.$v;
     case "f64:np": case "f32:np": {
       const v = x.$v;
       if (typeof v === "number") return v;
-      if (v instanceof Obj.FloatBox && v.nanBits === undefined) return v.v;
+      if (v instanceof Obj.FloatBox && noPayload(v)) return v.v;
       return bail("a NumPy float NaN with a payload");
     }
     case "i64:np":

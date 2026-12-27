@@ -1,6 +1,9 @@
 // The verbs of pairing and devices (P1): hello, ping, device.add, device.remove, device.list. What each may do is in
 // sessions.ts; who is calling comes from the channel (ctx.conn.key, the device key), never from params.
-//   hello {protocol, client: {kind, name?}, code?}
+//   hello {protocol, client: {kind, name?}, code?, page?}
+//       (`page`: the origin of the page that asks. The answer's `loopback`: the port this host listens on for programs of
+//       its own device, and whether it takes that page there, for a browser that may be on the same device. `direct`: over
+//       the relay, that a direct connection may be offered: verbs/link.ts)
 //       the first call on a connection, and only then: the version (protocol.ts's negotiation), then the device key
 //       known, or paired with the host's one-time code. Refused: error NOT_ALLOWED with data {reason} (and, for a key
 //       the host doesn't know, data.fingerprint, so the device can show the person what to compare); the transport
@@ -14,6 +17,7 @@
 //   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], waiting: [...], ends: true}
 //       (ends: removing a device ends what runs here for it alone, which a host before this didn't do)
 import type { Beats } from "../beat.ts";
+import type { DirectMode } from "../link/direct-offer.ts";
 import { DEPLOYMENT, ERR, negotiate, PROTOCOL } from "../protocol.ts";
 import { DeviceError, fingerprint, type Sessions } from "../sessions.ts";
 import { CLIENT_KINDS, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
@@ -29,13 +33,13 @@ const by = (ctx: CallContext) => {
 };
 const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; } };
 
-export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats }) {
+export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode }) {
   t.register({
     name: "hello",
     params: (raw) => {
       const o = obj(raw);
       const c = obj(o.client);
-      return { protocol: o.protocol, kind: kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
+      return { protocol: o.protocol, kind: kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), page: typeof o.page === "string" && o.page.length <= 200 ? o.page : undefined, code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
     },
     handler: (p, ctx) => {
       const conn = ctx.conn;
@@ -46,7 +50,8 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
       const r = d.sessions.hello(conn.key, { code: p.code, kind: p.kind, name: p.name });
       if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
       conn.pair(r.device.kind, v);
-      return { protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, beat: d.beats.now() };
+      const port = d.loopback?.();
+      return { ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, beat: d.beats.now() };
     },
   });
   t.register({ name: "ping", params: (raw) => (obj(raw ?? {}), {}), handler: () => ({ beat: d.beats.now() }) });

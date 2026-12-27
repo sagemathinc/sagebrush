@@ -25,8 +25,9 @@ test("a BCH parity check matrix too large for the heap is refused, not a crash, 
   // with the admission removed this prints "rows built before the admission
   // check" instead of the refusal.)
   const src = "C = codes.BCHCode(GF(65537), 16384, 450)\n" +
-    "class RowsBuilt:\n def __getattr__(self, name):\n  raise RuntimeError('rows built before the admission check')\n" +
-    "C._generator_polynomial = RowsBuilt()\n" +
+    "def built(*args):\n raise RuntimeError('rows built before the admission check')\n" +
+    "class RowsBuilt:\n __getattr__ = __getitem__ = __iter__ = __len__ = built\n" +
+    "assert C._g is not None\nC._g = RowsBuilt()\n" +
     "try:\n C.parity_check_matrix()\n print('built')\nexcept MemoryError as e:\n print('refused', type(e).__name__)\n" +
     "except RuntimeError as e:\n print(e)\n" +
     "print(codes.BCHCode(GF(2), 7, 3).parity_check_matrix().dimensions())\n";

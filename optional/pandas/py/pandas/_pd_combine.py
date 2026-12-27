@@ -13,7 +13,7 @@ import decimal
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import STR, INTS, FLOATS, checknull, is_missing
+from ._pd_dtypes import STR, INTS, FLOATS, checknull, is_missing, tuple_key
 from ._pd_datetime import DT, NAT_INT, NaT
 from . import _pd_indexing as X
 
@@ -55,7 +55,7 @@ def join_columns(parts):
         return Column(DT, np.concatenate(arrays) if arrays else np.array([], dtype=np.int64))
     out = []
     for p in parts:
-        out.extend(p.tolist() if isinstance(p, Column) else [float("nan")] * p)
+        out.extend(p.tolist() if isinstance(p, Column) else [np.nan] * p)
     return Column(d, out)
 
 
@@ -188,7 +188,7 @@ def join_labels(indexes, how, sort, align=False, series=False):
         seen = {}
         for ix in indexes:
             for lab in ix.tolist():
-                key = _missing_key(lab) if is_missing(lab) else lab
+                key = _missing_key(lab) if is_missing(lab) else tuple_key(lab)
                 if key not in seen:
                     seen[key] = lab
         labels = list(seen.values())
@@ -247,7 +247,7 @@ def _intersection(indexes, plain):
 def _hash_key(lab):
     # (pandas' hash tables: every Python float NaN one label (a float64 index's NaNs are those); any other NaN object
     # (np.float32, np.float64, Decimal, complex) only itself; None only None, never a NaN)
-    return _NAN if type(lab) is float and lab != lab else lab
+    return _NAN if type(lab) is float and lab != lab else tuple_key(lab)
 
 
 _NAN = object()
@@ -431,11 +431,11 @@ def _monotonic(labels):
 
 def _unique(labels):
     # (pandas' hashtable: every float NaN one label, None and NaT others)
-    return len(set(_label_key(v) for v in labels)) == len(labels)
+    return len(set(join_key(v) for v in labels)) == len(labels)
 
 
-def _label_key(v):
-    return _missing_key(v) if is_missing(v) else v
+def join_key(v):
+    return _missing_key(v) if is_missing(v) else tuple_key(v)
 
 
 def _argsort(labels, dtype):
@@ -560,7 +560,7 @@ def _union_sorted(la, lb, dtype):
     # labels numpy's argsort by < (a NaN where it falls) unless integers come with labels that aren't numbers)
     seen = {}
     for lab in la + lb:
-        seen.setdefault(_label_key(lab), lab)
+        seen.setdefault(join_key(lab), lab)
     labels = list(seen.values())
     if _increasing(la) and _increasing(lb):
         try:
@@ -691,9 +691,9 @@ def join_outer(a, b, labels_only=False):
             return made(out), li, ri
     if ua and ub:
         labels = _union_sorted(la, lb, d)
-        lpos = dict((_label_key(v), p) for p, v in enumerate(la))
-        rpos = dict((_label_key(v), p) for p, v in enumerate(lb))
-        keys = [_label_key(v) for v in labels]
+        lpos = dict((join_key(v), p) for p, v in enumerate(la))
+        rpos = dict((join_key(v), p) for p, v in enumerate(lb))
+        keys = [join_key(v) for v in labels]
         return made(labels), [lpos.get(k, -1) for k in keys], [rpos.get(k, -1) for k in keys]
     li, ri = _non_unique_outer(la, lb)
     if not la and -1 in li:
@@ -707,7 +707,7 @@ def join_outer(a, b, labels_only=False):
         strs = any(isinstance(v, str) for v in taken) and all(isinstance(v, str) or is_missing(v) for v in taken)
         for k, (p, q) in enumerate(zip(li, ri)):
             if p < 0:
-                labels[k] = float("nan") if strs and is_missing(lb[q]) else lb[q]
+                labels[k] = np.nan if strs and is_missing(lb[q]) else lb[q]
     return made(labels), li, ri
 
 
@@ -870,6 +870,7 @@ def count_values(col, dropna, then=None):
                 counts.append(0)
             counts[na_slot] += 1
             continue
+        v = tuple_key(v)
         k = slot.get(v)
         if k is None:
             k = slot[v] = len(first)

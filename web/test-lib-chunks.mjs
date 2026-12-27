@@ -143,9 +143,9 @@ const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
 // (scipy.interpolate with _bsplines and _fitpack: mod-scipy-interpolate; root's and least_squares' solvers, _minpack
 // and _lsq: mod-scipy-minpack; sources only, fetched by no start; scipy's other files stay in mod-scipy)
-const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "" },
+const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "", "scipy/cluster/__init__.py": "", "scipy/cluster/hierarchy.py": "H = 1\n", "scipy/_differentialevolution.py": "D = 1\n" },
   { py: rec({ "py|core": mod("core.py") }) }, "b");
-for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]]]) {
+for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]], ["mod-scipy-cluster", ["scipy/cluster/__init__.py", "scipy/cluster/hierarchy.py"]], ["mod-scipy-diffevol", ["scipy/_differentialevolution.py"]]]) {
   const c = spi.manifest.chunks[group];
   ok(c?.src && !c.pre && Object.values(spi.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
   ok(JSON.stringify(Object.keys(JSON.parse(spi.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));
@@ -221,6 +221,27 @@ ok(Object.entries(rl.manifest.modes).every(([m, gs]) => m === "rill" || !gs.some
 ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
 const { itemOfGroup } = await import("./offline-inventory.mts");
 ok(["rill", "rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
+// (Rill's parts: a folder of _rill/parts/ is a group of its own, and the CLI's family of the same name; the names they
+// give R's start stay in the start's; a folder whose group would be another's, and a part the start imports, are refused)
+{
+  const { familyOf } = await import("../scripts/lazy-lib.mjs");
+  const files = { "core.py": "", "_rill/__init__.py": "", "_rill/adapt.py": "", "_rill/parts/__init__.py": "", "_rill/parts/names/__init__.py": "", "_rill/parts/names/dist_t.py": "",
+    "_rill/parts/dist_t/__init__.py": "", "_rill/parts/dist_t/joined.py": "J = 1\n", "_rill/parts/dist_t/tails/deep.py": "", "_rill/parts/optim/joined.py": "", "_rill/parts/time_series_more/joined.py": "" };
+  const start = ["_rill/__init__.py", "_rill/parts/__init__.py", "_rill/parts/names/__init__.py", "_rill/parts/names/dist_t.py"];
+  const recs = (paths) => ({ py: rec({ "py|core": mod("core.py") }), rill: rec(Object.fromEntries(["core.py", ...paths].map((p) => ["py|" + p, mod(p)]))) });
+  const { manifest } = libChunks(files, recs(start), "b"), f = manifest.files;
+  ok(["__init__.py", "joined.py", "tails/deep.py"].every((p) => f["_rill/parts/dist_t/" + p] === "rill-dist-t") && f["_rill/parts/optim/joined.py"] === "rill-optim", "each part's folder: rill-<part>");
+  ok(f["_rill/parts/time_series_more/joined.py"] === "rill-time-series-more" && familyOf("_rill/parts/time_series_more/joined.py") === "rill-time-series-more", "every _ of a folder's name is a - in its group and its family");
+  ok(start.every((p) => f[p] === "rill") && f["_rill/adapt.py"] === "rill-adapt", "the parts' names: rill, the start's; adapt.py: rill-adapt");
+  ok(!manifest.modes.rill.some((g) => /^rill-/.test(g)), "R's start fetches no part: " + JSON.stringify(manifest.modes.rill));
+  ok(["rill-dist-t", "rill-optim", "rill-adapt"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every part's group");
+  ok(Object.keys(files).filter((p) => /^_rill\/parts\/(?!names\/)[^/]+\//.test(p)).every((p) => familyOf(p) === f[p]) && start.every((p) => familyOf(p) === "rill") && familyOf("_rill/adapt.py") === "rill-adapt",
+    "the CLI's families: each part's own, named as its group; the names Rill's, adapt.py rill-adapt");
+  const refused = (more, paths = start) => { try { libChunks({ ...files, ...more }, recs(paths), "b"); return ""; } catch (e) { return String(e.message); } };
+  for (const folder of ["stats", "more", "data", "dplyr", "ggplot2", "adapt", "a-b", "A", "a__b", "a_"])
+    ok(/can't be a part's folder/.test(refused({ [`_rill/parts/${folder}/joined.py`]: "" })), `a part's folder ${folder} is refused`);
+  ok(/a mode's start imports _rill\/parts\/dist_t\/joined\.py/.test(refused({}, [...start, "_rill/parts/dist_t/joined.py"])), "a part R's start imports is refused");
+}
 // (Sprig's routing, design/sprig-mvp.md §6.1 and §6.4: Sprig's start is checked last, so a file another start uses
 // (Rill's included) stays in theirs; the start's own files are sprig; _sprig/plot.py is sprig-plot and any other
 // _sprig/** file sprig-more, never mod-sprig; no other mode's start fetches a Sprig group; and the offline inventory's

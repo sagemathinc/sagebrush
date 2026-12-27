@@ -1,0 +1,47 @@
+{
+ "engine/algo-diffevol-check/tests/pack.rs :: run :: Status::MaxEvaluations => \"evaluations\", #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/tests/pack.rs :: run :: Status::MaxIterations => \"iterations\", #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/tests/pack.rs :: run :: let mut p = Run { kind, m: s.constraints, stop: s.stop.unwrap_or(usize::MAX), evaluated: vec![], history: vec![], last: (0, 0) }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/tests/pack.rs :: run :: maxfun: s.maxfun, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/tests/pack.rs :: run :: maxiter: s.maxiter, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/tests/pack.rs :: setup :: maxfun: r.pick(&[None, None, Some(0), Some(1), Some(17), Some(100)]), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/tests/pack.rs :: setup :: maxiter: r.pick(&[0, 1, 3, 12, 30]), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/tests/pack.rs :: still :: maxfun: Some(points.len() as u64 + 1), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/tests/pack.rs :: still :: maxiter: 1, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

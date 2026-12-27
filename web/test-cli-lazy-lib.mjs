@@ -10,7 +10,8 @@
 //     (os.walk, os.scandir) together still once;
 //   - its files are exactly LAZY_LIB's;
 //   - each keyed family (LAZY_FAMILIES and LIB_FAMILIES, design/rill.md and design/sprig-mvp.md §6.3) is its own
-//     blob: a Python start decodes none, every other mode's start exactly the families named here, and the eager blob is empty, so that a
+//     blob: a Python start decodes none, every other mode's first start exactly the families named here (a later one,
+//     its compiled modules kept, none), and the eager blob is empty, so that a
 //     new library file costs no start anything; a family's files are exactly its own, in no other blob.
 //   node web/test-cli-lazy-lib.mjs [bundle]      (default build/cli/pyjs.cjs)
 import { execFileSync } from "node:child_process";
@@ -54,10 +55,11 @@ process.on("exit", () => fs.writeFileSync(process.env.SB_LAZY_COUNT, JSON.string
 `);
 // The keyed families decoded, sorted (a blob that isn't one whole family shows as "?").
 const familiesOf = (seen) => seen.blobs.slice(1).filter((names) => !names.some(isLazyLib)).map((names) => { const f = new Set(names.map(familyOf)); return f.size === 1 ? [...f][0] : "?"; }).sort().join(" ");
-const run = (args, input = undefined) => {
+// (without the cache of compiled modules, so that each run reads the sources it loads; with `cache`, a folder for it)
+const run = (args, input = undefined, cache = undefined) => {
   const out = join(dir, "seen.json");
   rmSync(out, { force: true });
-  const stdout = execFileSync(process.execPath, ["--require", preload, bundle, ...args], { cwd: dir, encoding: "utf8", input, env: { ...process.env, SB_LAZY_COUNT: out }, timeout: 300000 });
+  const stdout = execFileSync(process.execPath, ["--require", preload, bundle, ...args], { cwd: dir, encoding: "utf8", input, env: { ...process.env, SB_LAZY_COUNT: out, SAGEBRUSH_NO_COMPILE_CACHE: cache === undefined ? "1" : "", ...(cache === undefined ? {} : { XDG_CACHE_HOME: cache }) }, timeout: 300000 });
   return { stdout, seen: JSON.parse(readFileSync(out, "utf8")) };
 };
 
@@ -86,6 +88,17 @@ try {
     check(r.seen.datasets === 0, `${what}: Rill's dataset family decoded 0 times (${r.seen.datasets})`);
     check(r.seen.sprig === 0, `${what}: Sprig's family decoded 0 times (${r.seen.sprig})`);
   }
+  // (a later start, its modules compiled and kept: no source is read, so no blob is unpacked at all; a traceback
+  // through the library still shows its lines, which unpacks them then)
+  const cache = join(dir, "cache");
+  for (const [what, args, want] of starts.slice(4)) {
+    run(args, undefined, cache);
+    const r = run(args, undefined, cache);
+    check(r.stdout.trim() === want && r.seen.blobs.slice(1).length === 0, `${what} again: no blob unpacked (${JSON.stringify(r.stdout.trim())}, ${familiesOf(r.seen)})`);
+  }
+  const trace = "import traceback, json\ntry: json.loads('{')\nexcept ValueError: print(traceback.format_exc())";
+  const [first, again] = [run(["-c", trace], undefined, cache), run(["-c", trace], undefined, cache)];
+  check(first.stdout === again.stdout && /return _default_decoder|raise JSONDecodeError/.test(again.stdout), `a traceback through a kept module shows its lines, as the first (${JSON.stringify(again.stdout.trim().slice(-160))})`);
   // Both signatures in one session, with the parent and element checks from Magma 2.18-5.
   const poly = run(["--magma", "-c", "R<y> := PolynomialRing(Integers()); b := Polynomial(R,[1]); A := Parent(b); b eq 1; b in A; A!b; Polynomial([1,2]);"]);
   check(poly.stdout === "true\ntrue\n1\n2*y + 1\n" && poly.seen.coeffpoly === 1,
@@ -106,6 +119,7 @@ try {
   check(rillNames.length > 0 && rillNames.every((n) => familyOf(n) === "rill"), `Rill's blob holds only its family's files (${rillNames.length}: ${rillNames.join(", ")})`);
   check(rill.seen.datasets === 0 && !rillNames.includes("_rill/datasets.py"), "Rill starts without decoding the dataset family");
   check(rill.seen.dplyr === 0 && !rillNames.some((n) => n.startsWith("_rill/dplyr/") || n === "_rill/tibble.py"), "Rill starts without decoding the dplyr family");
+  check(!rillNames.includes("_rill/adapt.py") && !rillNames.some((n) => /^_rill\/parts\/(?!names\/)[^/]+\//.test(n)), "Rill's blob holds no part of Rill's, nor what they share");
   check(rill.seen.data === 0 && !rillNames.some((n) => n.startsWith("_rill/data/")), "Rill starts without decoding the rill-data family");
   // (a stored dataset decodes the rill-data family once; a second set decodes nothing more)
   const data = run(["--rill", "-c", "swiss$Fertility[1]; nrow(trees)"]);
@@ -127,7 +141,7 @@ try {
   check(familiesOf(sprig.seen) === "base sprig", `--sprig: decodes base sprig (${familiesOf(sprig.seen)})`);
   const sprigNames = sprig.seen.sprigNames ?? [];
   check(sprigNames.length > 0 && sprigNames.every((n) => familyOf(n) === "sprig"), `Sprig's blob holds only its family's files (${sprigNames.length}: ${sprigNames.join(", ")})`);
-  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "magma-universe", "rill-more", "rill-dplyr", "rill-data", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
+  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "magma-universe", "rill-more", "rill-dplyr", "rill-data", "rill-adapt", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
   const one = run(["-c", "import pathlib; print(pathlib.Path('x').suffix == '')"]);
   check(one.stdout.trim() === "True" && one.seen.lazy === 1, `import pathlib: works, the lazy library decoded exactly once (${one.seen.lazy})`);
   const all = run(["-c", "import pathlib, glob, fnmatch, stat, ntpath, errno, genericpath, os; list(os.scandir('.')); list(os.walk('.')); import pathlib._os; print('all')"]);

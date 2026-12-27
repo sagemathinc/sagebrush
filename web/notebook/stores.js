@@ -28,6 +28,17 @@ function revise(cur, doc) {
   return { ...rec, rev: (cur?.rev ?? 0) + 1 };
 }
 
+/** The record a save of `doc` as the notebook `id` writes over the stored `cur` (undefined: none), or null where its
+ * `baseRev` isn't cur's revision: IdbStore.save's, with its options `opts`.  Also what a copy's first record will be,
+ * before it is made (web/workspace/api.ts copyLength). */
+export function nextRecord(cur, doc, id, opts = {}) {
+  const jw = opts.journal;
+  const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...plain } = doc;
+  // (whoever saves it: no cell's note of a text it no longer has)
+  if (plain.cells) plain.cells = fitCells(plain.cells);
+  return revise(cur, { ...plain, id, updated: Date.now(), ...(!jw && opts.autosaveId ? { historyAutosaveId: opts.autosaveId } : {}), ...(jw ? { j: jw.keep ? cur?.j ?? 0 : jw.j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
+}
+
 export class MemoryStore {
   constructor(doc = { mode: "python", cells: [] }) { this.doc = doc; this.subs = new Set(); }
   async load() { return structuredClone(this.doc); }
@@ -463,6 +474,25 @@ export const openBlobDb = ({ onVersionChange } = {}) => open("sagebrush-blobs", 
 /** @param {{ onVersionChange?: () => void }} [opts] */
 export const openShareSentDb = ({ onVersionChange } = {}) => open("sagebrush-share-sent", { records: { keyPath: "key" } }, onVersionChange);
 
+/** The histories kept under `from`, and under what is in it if it's a folder, go on under `to` (IdbPatchStore's renameTo),
+ * but for those in `open`: a page has them open, and sees to them itself.
+ * @param {IDBDatabase} db @param {string} from @param {string} to @param {Set<string>} open */
+export async function renameHistories(db, from, to, open) {
+  /** @type {string[]} */ const ids = [];
+  await new Promise((ok, no) => {
+    const r = db.transaction("history", "readonly").objectStore("history").openKeyCursor(IDBKeyRange.bound([from, ""], [from + "/\uffff", "\uffff"]));
+    r.onsuccess = () => {
+      const c = r.result;
+      if (!c) return ok(undefined);
+      const id = /** @type {[string, string]} */ (c.key)[0];
+      if ((id === from || id.startsWith(from + "/")) && !open.has(id)) ids.push(id);
+      c.continue([id, "\uffff"]);
+    };
+    r.onerror = () => no(r.error);
+  });
+  for (const id of ids) await new IdbPatchStore(db, id).renameTo(to + id.slice(from.length));
+}
+
 /** The SHA-256 of bytes, in hex (a 53-bit hash, "c53:...", where there is no crypto.subtle: not a secure context). */
 export async function bytesHash(data) {
   if (globalThis.crypto?.subtle) {
@@ -646,11 +676,7 @@ export class IdbStore {
           result = { marked: true };
           return;
         }
-        const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...plain } = doc;
-        // (whoever saves it: no cell's note of a text it no longer has)
-        if (plain.cells) plain.cells = fitCells(plain.cells);
-        const j = jw?.keep ? get.result?.j ?? 0 : jw?.j;
-        const rec = (jw && (get.result?.j ?? 0) > j) ? null : revise(get.result, { ...plain, id: this.id, updated: Date.now(), ...(!jw && opts.autosaveId ? { historyAutosaveId: opts.autosaveId } : {}), ...(jw ? { j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
+        const rec = (jw && !jw.keep && (get.result?.j ?? 0) > jw.j) ? null : nextRecord(get.result, doc, this.id, opts);
         if (!rec) result = { conflict: get.result };
         else {
           // The record and its full replay input survive or abort together.
@@ -1071,6 +1097,35 @@ export class IdbPatchStore {
   /** `opts.lockHeld`: the caller holds the workspace's lock already. */
   clear(opts = {}) {
     return this.deleteQueued(opts, true);
+  }
+  /** The notebook has another name now: its versions are kept under `id` from here on, those so far too, over what an
+   *  earlier notebook of that name left; all of them, or none (then it rejects, and they stay where they are). After the
+   *  appends asked for before it. (No journal store's: its rows are the document's.) */
+  renameTo(id) {
+    id = admitId(id);
+    return this.queue(async () => {
+      if (!this.db || this.journal || id === this.id) return;
+      await this.allowed();
+      await underLock(!this.owned || lockedUpdates.has(this), async () => {
+        const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
+        if (why) throw new Error(`not done: ${why}`);
+        await new Promise((ok, no) => {
+          const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
+          let refused = null;
+          f.onsuccess = () => {
+            refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
+            if (refused) return;
+            for (const mark of ["", UNSAVED]) {
+              st.delete(this.range(mark + id));
+              const r = st.openCursor(this.range(mark + this.id));
+              r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: mark + id }); c.delete(); c.continue(); };
+            }
+          };
+          tx.oncomplete = () => { if (refused) return no(new Error(`not done: ${refused}`)); this.id = id; ok(undefined); };
+          tx.onabort = () => no(new Error(`not done: ${tx.error?.message ?? "the write was stopped"}`));
+        });
+      });
+    });
   }
   /** Forget this notebook's history without telling anyone (the notebook was deleted). */
   drop(opts = {}) {

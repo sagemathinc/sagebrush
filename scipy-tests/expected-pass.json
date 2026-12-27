@@ -1,4 +1,7 @@
 [
+  "test_cluster_hierarchy.py",
+  "test_differential_evolution.py",
+  "test_differential_evolution_crossing.py",
   "test_distance_complex.py",
   "test_fitpack.py",
   "test_interp1d_history.py",

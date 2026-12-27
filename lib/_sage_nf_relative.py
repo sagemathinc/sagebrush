@@ -567,7 +567,8 @@ class _TowerElement(_RelativeElement):
         # of a nonrational base element in the tower as a relative element.
         if self._p.degree() <= 0:
             try:
-                return hash(self._p[0]._rational_())
+                from sage_all import QQ
+                return hash(QQ(self._p[0]._rational_()))
             except TypeError:
                 pass
         return hash((self._S, tuple(self.list())))
