@@ -72,6 +72,9 @@ export interface FileLocation {
    *  address (it's still drawn in Files). */
   readonly place?: { name: string; dir?: string };
   writable(): boolean;
+  /** Whether another account was signed in here since this page opened it, so that nothing is written there from it, nor
+   *  kept for it (this browser's files). */
+  others?(): boolean;
   status(): LocationStatus;
   /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no
    *  longer tries by itself. Whether it is. */
