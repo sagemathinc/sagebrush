@@ -1326,7 +1326,7 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
         return _load_matrix().kept(object, array(object._a, dtype, copy=copy, order=order, ndmin=ndmin, ndmax=ndmax, like=like))
     if type(ndmax) is not int or ndmax != 64 or like is not None:
         from numpy._creation import array_ndmax
-        return array_ndmax(_matrices_in(object, dtype), dtype, copy, order, ndmin, ndmax, like)
+        return array_ndmax(_matrices_in(object, dtype, ndmax), dtype, copy, order, ndmin, ndmax, like)
     if _matrix_type:
         return _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
     return _np.array(object, dtype, copy, ndmin, order)
@@ -1363,10 +1363,14 @@ def _unmatrix(x):
     return type(x)([_unmatrix(v) for v in x]) if type(x) in (list, tuple) and _np._holds_matrix(x, True) else x
 
 
-def _matrices_in(x, dt):
+def _matrices_in(x, dt, ndmax=64):
     # (a list for an object array: the elements of its matrices, as of any arrays, where their shapes agree; where they
-    # don't, the matrices themselves)
-    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and _dtype_of(dt).kind == "O":
+    # don't, or ndmax ends the shape before them, the matrices themselves. For an array of strings: of their elements)
+    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and (kind := _dtype_of(dt).kind) in "OU":
+        if kind == "U":
+            return _unmatrix(x)
+        if type(ndmax) is int and ndmax < 64:
+            return x
         u = _unmatrix(x)
         if _np.array(u, dt, True, 0, "K").ndim > _np.array(x, dt, True, 0, "K").ndim:
             return u

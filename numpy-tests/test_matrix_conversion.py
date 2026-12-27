@@ -87,3 +87,11 @@ run("the array of a matrix is a view of its memory, and has no data of its own",
     "n.base", "np.matrix(np.array([[1]])).flags.owndata", "np.matrix(np.array([[1]]), copy=False).flags.owndata", "np.matrix('1 2').flags.owndata",
     "np.asmatrix([[1]]).flags.owndata", "np.asmatrix(i).flags.owndata", "(q.A.__setitem__((0, 0), 9), q.tolist())", "(np.asarray(q).__setitem__((0, 0), 9), q.tolist())",
     "(np.array(q).__setitem__((0, 0), 9), q.tolist())")
+
+run("lists of matrices, for strings and for objects with ndmax",
+    "np.array([m, m], str, like=m)", "np.array([m, m], str)", "np.array([m], str)", "np.array([m, m], 'U1')", "np.asarray([m, m], str)", "np.array([m[0], m[0]], str)",
+    "np.array([np.matrix([[1.5, 2]]), np.matrix([[3, 4]])], str)", "np.array([m, 'abc'], str)", "np.array([m, m], str, ndmax=2)",
+    "np.array([m, np.matrix([1, 2])], object, ndmax=1, like=m).shape", "np.array([m, np.matrix([1, 2])], object, ndmax=1).shape", "type(np.array([m, np.matrix([1, 2])], object, ndmax=1)[0])",
+    "np.array([m, np.matrix([1, 2])], object)", "np.array([m, np.matrix([1, 2])], object, ndmax=2)", "np.array([m, m], object, ndmax=1).shape", "np.array((m, m), object, ndmax=1)[1] is m",
+    "np.array([m, m], object, ndmax=2).shape", "np.array([m, m], object, ndmax=3).shape", "np.array([m, m], object).shape", "np.array([[m, m]], object, ndmax=2)[0, 0] is m",
+    "np.array([m, [1, 2]], object, ndmax=1).shape", "np.array(m, object, ndmax=0)", "np.array([m, m], int, like=m)", "np.array([m, np.array([[2]])], like=m)", "np.array([m, np.array([2])], int, like=m)")
