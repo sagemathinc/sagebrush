@@ -296,6 +296,9 @@ async function init(argv: string[]) {
     if (c.auth === "workos" && a?.role === "admin") return console.log(`Already set up; ${email} is invited as the admin (WorkOS).`);
     die("this site is already set up. To get a new one-time password for an admin, run: sagebrush-server admin reset EMAIL");
   }
+  // (the disk-state record is made before the admin, so whatever keeps it from being made stops init while it can still
+  // be run again; and once more at the end, when the databases are closed)
+  freshSite(paths(dir).state);
   if (c.auth === "builtin") {
     const otp = makeOtp();
     // (offline, once: init holds its lock and no server runs, so the process's scrypt gate is free; busy can't happen,
@@ -367,7 +370,7 @@ async function admin(argv: string[]) {
   if (answer.accounts) for (const a of answer.accounts) console.log(`${a.email}\t${a.role}\t${a.status}${a.must_change ? "\t(password to set)" : ""}`);
   if (answer.otp) console.log(`One-time password for ${email} (shown only now): ${answer.otp}`);
   if (answer.relay_tokens) for (const t of answer.relay_tokens) console.log(`${t.id}\t${t.label}\t${t.revoked ? "revoked" : t.last_used ? `last used ${new Date(t.last_used * 1000).toISOString()}` : "not used yet"}`);
-  if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets a host register as that account's.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${c.public_url.replace(/^http/, "ws")}/relay --site ${c.public_url}`);
+  if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets a host register as that account's.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${relayAt(c)} --site ${originOf(c)}`);
   if (answer.holds) {
     const h = answer.holds, n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
     console.log(`${email} holds, on this site:
@@ -529,6 +532,7 @@ function installed(): { assets?: { n: number; cloud: string; core: string; engin
 /** The backup's locks: the server stopped (its lock free) and nothing changing the config (init's lock); held until the
  * process ends */
 function coldLocks(dir: string): Database[] {
+  siteThere(dir);
   const server = takeLock(paths(dir).serverLock);
   if (!server) die("the server is running for this directory: stop it first (a backup is a cold copy)");
   const initL = takeLock(paths(dir).initLock);
@@ -816,9 +820,22 @@ export function drivesProblem(d: unknown): string | null {
 export function downloadsProblem(n: unknown): string | null {
   return n === undefined || (Number.isSafeInteger(n) && (n as number) > 0) ? null : "config.json: downloads_per_address is a whole number from 1 up (or leave it out: 100)";
 }
+/** Refused where no site is yet, before a lock's file is made there: a first start takes a folder with anything in it for
+ * a first start that failed */
+function siteThere(dir: string): void {
+  if (!existsSync(paths(dir).config)) die(`no site in ${dir} yet: sagebrush-server init makes it`);
+}
+/** The site's origin and its relay's address, in the one spelling the pages and the hosts take (config.json may be
+ * written by hand) */
+function originOf(c: SiteConfig): string {
+  return new URL(c.public_url).origin;
+}
+const relayAt = (c: SiteConfig) => `${originOf(c).replace(/^http/, "ws")}/relay`;
+
 /** init's lock, for a command that reads the config, changes it and writes it back: taken before the read, so two of them
  * never undo each other.  (The server may be running.) */
 function configLock(dir: string): Database {
+  siteThere(dir);
   const lockDb = takeLock(paths(dir).initLock);
   if (!lockDb) die("an init, a backup or another command that changes the config is running for this directory: nothing was changed, try again when it's done");
   return lockDb!;
@@ -865,7 +882,7 @@ async function relay(argv: string[]) {
   }
   writeConfig(dir, { ...c, relay: { accounts } });
   lockDb.close();
-  console.log(`The relay is on, for ${relayFor({ accounts })}, at ${c.public_url.replace(/^http/, "ws")}/relay, when the server next starts.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts EMAIL,EMAIL names who may use it." : ""}`);
+  console.log(`The relay is on, for ${relayFor({ accounts })}, at ${relayAt(c)}, when the server next starts.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts EMAIL,EMAIL names who may use it." : ""}`);
 }
 
 /** A place for people's hosts' folders, on or off, in the config; a running server reads it at its next start.  Off keeps

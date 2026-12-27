@@ -4,7 +4,7 @@
 // crash finished at the next start, except a reset, which stays locked until the admin asks for it again.
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-cli.ts <run-dir>
 import { type ChildProcess, spawn as spawnChild, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { sampleRecord } from "../cli.ts";
@@ -399,6 +399,29 @@ const relayOf = () => JSON.parse(readFileSync(join(dir, "config.json"), "utf8"))
 const relayStatus = async () => (await fetch(`http://127.0.0.1:${port}/api/relay/v1/tokens`, { headers: { host: `site.localhost:${port}` } })).status;
 ok(relayOf() === undefined && (await relayStatus()) === 404 && !/relay is on/.test(log), "init leaves the relay off: its routes are 404");
 ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.org").stderr), "relay-token with the relay off: says to turn it on");
+{
+  // (a folder without a site: nothing is left in it, or a first start there would take it for one that failed)
+  const none = join(root, "no-site-yet"), made: string[] = [];
+  mkdirSync(none, { mode: 0o700 });
+  for (const c of [["relay", "on"], ["relay", "off"], ["signup", "on"], ["drive", "on"], ["backup-key", "--out", join(root, "no-site.key")]]) {
+    const x = run(c[0], "--data", none, ...c.slice(1));
+    if (x.status === 0 || !/no site in .* yet/.test(x.stderr) || readdirSync(none).length) made.push(`${c.join(" ")}: ${x.status} ${x.stderr.trim().slice(0, 150)} ${readdirSync(none)}`);
+  }
+  ok(!made.length, `relay, signup, drive and backup-key where no site is yet: refused, and the folder stays empty (${made.join("; ")})`);
+  // (a state folder that can't be made: no admin yet either, so the same init goes on once it can)
+  writeFileSync(join(none, "state"), "in the way");
+  const args = ["init", "--data", none, "--admin-email", "a@example.org", "--public-url", "https://notebooks.example.org", "--files-url", "https://files.example.org"];
+  const first = run(...args);
+  rmSync(join(none, "state"));
+  const again = run(...args);
+  ok(first.status !== 0 && !/One-time password/.test(first.stdout) && again.status === 0 && /One-time password/.test(again.stdout), `an init whose state folder can't be made is run again: the admin and the password (${first.status}, ${again.status} ${again.stderr.trim().slice(0, 200)})`);
+  // (an origin written by hand, and a label with spaces around it)
+  const f = join(none, "config.json"), c = JSON.parse(readFileSync(f, "utf8"));
+  writeFileSync(f, JSON.stringify({ ...c, public_url: "HTTPS://Notebooks.example.org:443/" }), { mode: 0o600 });
+  const on = run("relay", "--data", none, "on"), t = run("admin", "--data", none, "relay-token", "a@example.org", "--label", `\t${"x".repeat(100)} `);
+  ok(/ at wss:\/\/notebooks\.example\.org\/relay, when/.test(on.stdout) && t.stdout.includes("--relay wss://notebooks.example.org/relay --site https://notebooks.example.org\n"), `an origin with a slash at its end, in capitals: the address said is the one a host takes (${on.stdout.trim()} ${on.stderr.trim()} ${t.stdout.split("\n").at(-2)} ${t.stderr.trim()})`);
+  ok(run("admin", "--data", none, "relay-tokens", "a@example.org").stdout.includes(`\t${"x".repeat(100)}\t`) && run("admin", "--data", none, "relay-token", "a@example.org", "--label", "x".repeat(101)).status !== 0, "…and a token's label is measured without the spaces around it");
+}
 {
   const on = run("relay", "--data", dir, "on");
   ok(on.status === 0 && relayOf()?.accounts === "*" && /when the server next starts/.test(on.stdout) && /strangers/.test(on.stdout), `relay on: every account, from the next start, and what that means with open sign-up (${on.stdout.trim()})`);
