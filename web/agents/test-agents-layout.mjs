@@ -254,6 +254,13 @@ try {
     const out = await account({ responseCode: 401, body: "" });
     ok("S-acct-out", !out.hidden && /Sign in/.test(out.text) && out.inNav && out.atFoot, "signed out: Sign in, at the sidebar's foot", out);
     // (N1b: as the prototype draws it, a button across the sidebar's foot in the page's accent, its words centred)
+    // (a short window, a phone's on its side: still on the screen, or scrolled to)
+    for (const h of [295, 200]) {
+      await size(640, h); await ev(`(document.body.classList.add('nav-open'), true)`); await sleep(300);
+      const r = await ev(`(() => { const a = document.querySelector('#acctslot a.sbacct-in'); a.scrollIntoView({ block: "nearest" }); const b = a.getBoundingClientRect(), f = document.querySelector('#side-files .sec-h').getBoundingClientRect(), on = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return { top: b.top, bottom: b.bottom, hit: a.contains(on), clear: f.bottom <= b.top + 1 }; })()`);
+      ok(`S-acct-short-${h}`, r.top >= 0 && r.bottom <= h + 1 && r.hit && r.clear, `signed out, a window ${h} px high: Sign in can be reached, over nothing else`, r);
+    }
+    await size(1600);
     ok("S-acct-out-wide", out.wide > 200 && Math.abs(out.wide - out.slotW) <= 1 && out.bg === "rgb(194, 65, 12)" && out.centred === "center", "signed out: Sign in across the sidebar's foot, in the accent, as the prototype's", out);
     // (the page left signed in: its menu, opened, is above the button and inside the window)
     await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
@@ -264,7 +271,10 @@ try {
     await send("Fetch.disable");
     const m = await ev(`(() => { const b = document.querySelector('#acctslot .sbacct-btn'); b.click(); const menu = document.querySelector('#acctslot .sbacct-menu'), mr = menu.getBoundingClientRect(), br = b.getBoundingClientRect(); return { initial: b.querySelector('.sbacct-av')?.textContent, name: b.querySelector('.sbacct-nm')?.textContent, open: !menu.hidden, above: mr.bottom <= br.top + 0.5, inside: mr.top >= 0 && mr.left >= 0 && mr.right <= innerWidth && mr.bottom <= innerHeight }; })()`);
     ok("S-acct-in-menu", m.initial === "A" && m.name === "Ada Lovelace" && m.open && m.above && m.inside, "signed in: the initial and the name, and its menu opens upward, inside the window", m);
-    await ev(`document.querySelector('#acctslot .sbacct-btn').click()`);
+    for (const [name, want] of [["\u{20BB7}\u7530", "\u{20BB7}"], ["e\u0301mile", "E\u0301"]]) {
+      const got = await account({ responseCode: 200, body: JSON.stringify({ name, email: "a@example.org", account_id: "a1" }) }).then(() => ev(`document.querySelector('#acctslot .sbacct-av')?.textContent`));
+      ok(`S-acct-initial-${want.codePointAt(0).toString(16)}`, got === want, "signed in: the name's first letter, whole", { name, got });
+    }
     await ev(`(() => {
       const stamp = document.getElementById('sbversion');
       stamp.hidden = false;

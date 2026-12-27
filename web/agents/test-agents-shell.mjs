@@ -135,6 +135,13 @@ try {
     await A.ev(`(document.querySelector('#side-files-body input[type=file]').dispatchEvent(new Event('change')), true)`);
     await A.until(`/Uploaded 1 file/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '')`, 10000);
     const m = await A.ev(`(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(), x = t.querySelector('.toast-x'), b = x?.getBoundingClientRect(); return { text: t.textContent, left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), x: !!b && b.width > 0 && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === x }; })()`);
+    // (…and one said beside a wide window's side panel, the window then a phone's)
+    await A.size(1366, 768); await sleep(400);
+    await A.ev(`(document.querySelector('#side-files-body input[type=file]').dispatchEvent(new Event('change')), true)`);
+    await A.until(`parseFloat(document.querySelector('#toast.near:not([hidden])')?.style.left) > 100`, 10000);
+    await A.size(390, 844); await sleep(600);
+    const z = await A.ev(`(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(); return { hidden: t.hidden, left: r.left, right: r.right }; })()`);
+    ok("SH-toast-resized", !z.hidden && z.left >= 0 && z.left < 20 && z.right <= 390, "an upload's message, the window then made a phone's: still in it", z);
     ok("SH-toast-phone", /Uploaded 1 file/.test(m.text) && m.left >= 0 && m.right <= 320 && m.top >= 0 && m.bottom <= 660 && m.x, "an upload's message on a phone, the side panel open: all of it in the window, its ✕ under the finger", m);
   }
   {

@@ -70,7 +70,7 @@ export type Released = { ok: true } | { ok: false; why: string };
 type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
-export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
+export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement, edited?: () => void): FileHost {
   const path = a.path!;
   if (a.kind === "markdown") void mdComing();
   // (✎ Edit / View, before the status: shown for a code or text file, below)
@@ -129,6 +129,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const changed = (value: string) => {
     if (!alive) return;
     text = value;
+    if (drawn !== null && latest() !== drawn) edited?.();
     // (not over why a write failed (nothing more is written from here), nor over Closing…)
     if (!stopped && guard === "open") say("Saving…");
     clearTimeout(timer);

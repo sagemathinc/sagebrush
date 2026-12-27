@@ -5,6 +5,7 @@
 // origin: its code runs there, never as this site), and what isn't text (a picture, a PDF, anything binary) shown as it
 // is, read only, with Download.
 import type { FileLocation } from "../../workspace/locations";
+import { onLocations } from "../../workspace/locations";
 import { readOnlyWords } from "../../workspace/copied";
 import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
@@ -25,28 +26,29 @@ export function copyAddress(t: string) {
 const heads = new WeakMap<Element, () => void>();
 /** The heads on the page whose place may be called something else now, named again. */
 export const nameHeads = () => { for (const h of document.querySelectorAll(".place-head")) heads.get(h)?.(); };
+onLocations(nameHeads); // (a place renamed)
 /** A file's head, as the prototype's: its name, "· place · folder", the ✎ Edit / View toggle (hidden until a view
  *  offers it), how it is (`status`), its own buttons, Copy address (its canonical address) and Reload (where given).
- *  `place`: what its place is called; a function where that may change (nameHeads). */
-export function placeHead(o: { name: string; place: string | (() => string); path: string; address: string | null; extra?: string; reload?: () => void }) {
+ *  `place`, `address`: what its place is called, and its address: functions where those may change (nameHeads). */
+export function placeHead(o: { name: string; place: string | (() => string); path: string; address: string | null | (() => string | null); extra?: string; reload?: () => void }) {
   const head = el("div", "file-path place-head");
   const status = el("span", "saved");
   const toggle = Object.assign(el("button", "mode-toggle"), { type: "button", hidden: true }) as HTMLButtonElement;
-  const copyB = Object.assign(el("button", "mode-toggle place-copy", "Copy address"), { type: "button", title: o.address ?? "" }) as HTMLButtonElement;
+  const address = () => (typeof o.address === "function" ? o.address() : o.address);
+  const copyB = Object.assign(el("button", "mode-toggle place-copy", "Copy address"), { type: "button" }) as HTMLButtonElement;
   copyB.setAttribute("aria-label", "Copy address");
-  copyB.hidden = !o.address;
-  copyB.onclick = () => o.address && copyAddress(o.address);
+  copyB.onclick = () => { const a = address(); if (a) copyAddress(a); };
   const reloadB = Object.assign(el("button", "mode-toggle place-reload", "Reload"), { type: "button", title: "Read it again from where it is" }) as HTMLButtonElement;
   reloadB.hidden = !o.reload;
   if (o.reload) reloadB.onclick = o.reload;
   const name = el("b", "place-name", o.name), where = el("span", "place-where");
-  const named = () => { where.textContent = ` · ${typeof o.place === "string" ? o.place : o.place()} · ${folderOf(o.path)}${o.extra ? ` · ${o.extra}` : ""} `; };
+  const named = () => { const a = address(); copyB.title = a ?? ""; copyB.hidden = !a; where.textContent = ` · ${typeof o.place === "string" ? o.place : o.place()} · ${folderOf(o.path)}${o.extra ? ` · ${o.extra}` : ""} `; };
   named();
   /** its file has another name now */
-  const moved = (path: string, address: string | null) => { o.path = path; o.address = address; name.textContent = path.split("/").pop() || path; named(); copyB.title = address ?? ""; copyB.hidden = !address; };
+  const moved = (path: string, address: string | null | (() => string | null)) => { o.path = path; o.address = address; name.textContent = path.split("/").pop() || path; named(); };
   head.append(name, where, toggle, " ", status, " ", copyB, " ", reloadB);
   // (named again, where its place's name may have changed)
-  if (typeof o.place === "function") heads.set(head, named);
+  if (typeof o.place === "function" || typeof o.address === "function") heads.set(head, named);
   return { head, moved, status, toggle, copyB, reloadB, say: (t: string) => { status.textContent = t; } };
 }
 /** A place's file's address, as shown and copied (null: the place has none). */
@@ -94,7 +96,7 @@ type FileHost = { text: () => string; flush: () => Promise<void>; leave?: () => 
 // that sha), asked by message ({t: "place", fid, id, op}) and answered only to that frame, of this very origin; only
 // within the document's folder (reads: it and what's under it, as \input and pictures need; writes: the document and
 // the files beside it, its results and comments). A change to the place's files is told to the frame.
-export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void }): FileHost & { settle: () => Promise<void>; stay: () => void } {
+export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: () => string; edited?: () => void }): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
   const writing = new Set<Promise<boolean>>(); // (each: whether it was written)
   const loc = o.loc;
@@ -135,7 +137,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     frame.contentWindow?.location.reload();
   };
   const ops: Record<string, (d: any) => Promise<unknown>> = {
-    hello: async () => ({ path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [] }),
+    hello: async () => ({ path: o.path, address: o.address(), place: loc.id, label: loc.label, acts: [] }),
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
       try { const r = await readOf(d.path); return { bytes: r.bytes, etag: r.sha256 }; } catch (e) { if (missing(e) || !(await entryAt(d.path))) return null; throw e; }
@@ -169,7 +171,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       return { etag: (await loc.read(d.path)).sha256 };
     },
     list: async (d) => { if (!inside(d.path) && d.path !== folder) return []; return (await loc.list(d.path)).map((e) => ({ name: e.path.slice(e.path.lastIndexOf("/") + 1), kind: e.kind === "folder" ? "dir" : "file", size: e.size })); },
-    act: async (d) => { if (d.what === "copy") copyAddress(o.address); return true; },
+    act: async (d) => { if (d.what === "copy") copyAddress(o.address()); return true; },
   };
   const onMessage = (e: MessageEvent) => {
     const d = e.data;
@@ -196,7 +198,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     leave: async () => (await mayClose()) && (await Promise.all(writing)).every(Boolean),
     stay: () => frame.contentWindow?.postMessage({ t: "stay" }, location.origin),
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
-      if (!ok) return { ok: false, why: `${o.address}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
+      if (!ok) return { ok: false, why: `${o.address()}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
       await dispose();
       return { ok: true };
     }).finally(() => (releasing = null))),

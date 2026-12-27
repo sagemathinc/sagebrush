@@ -156,6 +156,12 @@ const CSS = `
 .sbacct-side .sbacct-menu { right: auto; left: 0; top: auto; bottom: calc(100% + 6px); width: 100%; box-sizing: border-box; }
 `;
 
+/** A name's first letter, whole: with its accents, and of two UTF-16 units where it has two. */
+const initialOf = (name: string) => {
+  const first = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter().segment(name)][0]?.segment : [...name][0];
+  return first?.toUpperCase() || "?";
+};
+
 /** One row of the Account dialog: a label, its value, and an optional copy button for the value. */
 type Row = { label: string; value: string; mono?: boolean; copy?: boolean };
 /** The Account dialog's sections, in order: the place to add later settings.  Only the signed-in account's own data. */
@@ -329,10 +335,10 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (host.side) {
       // (the initial in its circle, then the name, as ChatGPT, Claude and CoCalc show it at the foot of theirs)
       const av = document.createElement("span"), nm = document.createElement("span");
-      av.className = "sbacct-av"; av.textContent = a.name.charAt(0).toUpperCase() || "?"; av.setAttribute("aria-hidden", "true");
+      av.className = "sbacct-av"; av.textContent = initialOf(a.name); av.setAttribute("aria-hidden", "true");
       nm.className = "sbacct-nm"; nm.textContent = a.name;
       btn.append(av, nm);
-    } else btn.textContent = a.name.charAt(0).toUpperCase() || "?";
+    } else btn.textContent = initialOf(a.name);
     btn.title = a.email ? `${a.name} (${a.email})` : a.name;
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", "false");

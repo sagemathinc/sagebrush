@@ -1652,7 +1652,7 @@ export function createFiles(hooks: TreeHooks) {
     const ro = p?.pl.writable === false;
     // (the 3D view: a folder's (a place's top, any folder), and a notebook's, its cells laid out by what each reads)
     const v3 = hooks.view3d && !r.off && (hooks.view3dIn?.(r.place) ?? true) ? hooks.view3d : null;
-    const nb3d = v3 && isFile && /\.ipynb$/i.test(r.path), dir3d = v3 && (r.kind === "dir" || r.kind === "place") && !!r.path;
+    const nb3d = v3 && isFile && /[^/]\.ipynb$/i.test(r.path), dir3d = v3 && (r.kind === "dir" || r.kind === "place") && !!r.path;
     hooks.warm?.();
     popMenu(x, y, [
       ...(isFile ? [["Open", () => openFile(r, { pin: true }), "Enter"] as Item, ...(nb3d ? [["View in 3D", () => v3!(addrOf(r), "notebook"), "", false, "", "This notebook as a space in 3D: its cells laid out by what each one reads from another"] as Item] : []), null] : []),

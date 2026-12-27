@@ -8,7 +8,6 @@
 // pane's bar asks (Keep mine / Reload theirs), never a silent overwrite either way. On Close: saved, or what couldn't
 // be written kept as a copy beside it, or (neither) it stays, downloadable. Its outputs are another place's: drawn
 // isolated (the component's hostOutputs), never in this page's DOM.
-import { addressOf } from "../workspace/address";
 import type { FileLocation } from "../workspace/locations";
 import { readOnlyWords } from "../workspace/copied";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
@@ -76,9 +75,9 @@ if (typeof addEventListener === "function") addEventListener("pageshow", () => {
 /** How long its place is gone before a notebook takes no typing and says so. */
 const AWAY_MS = 4000;
 /** The notebook at `path` of `loc`, mounted into `box`. `state()`: the LocationDoc's state changed (the page paints its
- *  bar from doc.state()). `address`: its canonical address (File ▸ Copy address). */
+ *  bar from doc.state()). `address`: its canonical address now (File ▸ Copy address). */
 export function mountPlaceNotebook(o: {
-  box: HTMLElement; loc: FileLocation; path: string; address: string | null;
+  box: HTMLElement; loc: FileLocation; path: string; address: () => string | null;
   /** the host it's a file of, where it can run */
   host?: HostPlace | null;
   workspace?: () => Promise<unknown>; toast: (text: string, ms?: number) => void;
@@ -512,7 +511,7 @@ export function mountPlaceNotebook(o: {
     // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
     //  back to what it said)
     let back = 0, changedSince = false;
-    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
+    comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind) && loc.writable()) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(kept()); }, 1500); });
     comp.on("change", (dd: any, base: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd, base); });
     chrome.startHistory();
     comp.on("saved", (t: unknown) => { if (!away() && typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
@@ -610,9 +609,8 @@ export function mountPlaceNotebook(o: {
       if (closing || !comp || !me.kernel()) return false;
       o.path = path;
       name = path.split("/").pop() || path;
-      o.address = addressOf(loc, path);
       if (kernel.worker instanceof HostKernelWorker) kernel.worker.moved(path);
-      chrome.renamed(path, o.address ?? null, historyOf(loc.id, path));
+      chrome.renamed(path, historyOf(loc.id, path));
       void doc.moved(path);
       return true;
     },

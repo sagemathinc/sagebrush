@@ -6,6 +6,8 @@
 // And: leaving the page asks exactly while something isn't saved; Try again opens a notebook whose first read failed; the
 // language follows the file; an edit, however made, keeps a preview tab; two quick clicks leave one preview, the last
 // one's; a picture comes back after a failed read; a closed notebook leaves no listener behind.
+// And: Copy address after a place is renamed; a read-only notebook takes no change and says so; data replaced by text can be
+// edited; where the next preview tab goes; a chat's Artifacts window goes with its chat; ?new is never a chat with a file.
 // And: a page shown again from the back/forward cache loads afresh only once every view has said its text is written.
 // Each case has a page and a stand-in machine of its own (as test-agents-file-views.mjs), and fails alone.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-edits.mjs [case ...]
@@ -19,7 +21,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 83);
+const mine = await inParts(import.meta.url, 4, 103);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -118,6 +120,7 @@ try {
     });
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], say = () => { for (const f of [...R.watchers]) f(); };
     T.connect = () => { const l = make(); R.registered.set(l.id, l); say(); };
+    T.make = make; T.say = say;
     T.away = () => { R.registered.delete("machine:test"); say(); };
     T.connect();
     return true;
@@ -534,6 +537,84 @@ try {
     async pinNotebook() {
       const tab = (all) => all.find((x) => x.title === "notes.ipynb"); await notebook(); const a = await tabs(); await addText(); await sleep(400); const b = await tabs();
       ok("FE-nb-pin", a.length === 1 && tab(a)?.preview && tab(b) && !tab(b).preview, "a text cell added from the notebook's menu: its preview tab is kept", { a, b });
+    },
+    async pinMarkdown() {
+      const field = `${shown}?.querySelector('.me-doc, .mb-edit, textarea')`, caret = `(() => { const e = ${shown}.querySelector('[contenteditable=true], textarea'); e.focus(); return true; })()`;
+      await ev(`${REG}.create("/mine.md", new TextEncoder().encode("abc\\n")).then(() => true)`);
+      await register({ ...FILES, "/a.md": "abc\n" });
+      for (const [name, loc, id] of [["a.md", "machine:test", "place"], ["mine.md", "browser", "browser"]]) {
+        const tab = (all) => all.find((x) => x.title === name);
+        await press(name, loc); await until(`/abc/.test(${shown}?.querySelector('.place-view, .place-body, .file-body')?.textContent ?? "")`, 10000); const a = await tabs();
+        await edit(); await until(`!!${shown}?.querySelector('[contenteditable=true], textarea')`, 8000); await ev(caret); const b = await tabs();
+        await send("Input.insertText", { text: "x" }); await sleep(1200); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 15000); const c = await tabs();
+        ok(`FE-md-pin-${id}`, tab(a)?.preview && tab(b)?.preview && tab(c) && !tab(c).preview, `a Markdown file (${id}) edited: its preview tab is kept, and not before`, { a, b, c });
+      }
+    },
+    async renamePlace() {
+      await ev(`(navigator.clipboard.writeText = async (t) => { window.__copied = t; }, true)`);
+      await register({ ...FILES, "/a.md": "abc\n" });
+      const views = [["notes.ipynb", `!!${shown}?.querySelector('[data-nb=runall]') && ${cells} === "x = 1"`], ["pic.png", `!!${shown}?.querySelector('.host-img')`], ["plan.board.json", `!!${shown}?.querySelector('.board-frame')`], ["data.bin", `!!${shown}?.querySelector('.host-dl')`], ["code.py", `!!${shown}?.querySelector('.code-view')`], ["paper.tex", `/Hello/.test(${texSrc}?.value ?? "")`]];
+      const to = async (name) => { await T(`t.away(); const l = t.make(); l.label = "${name} label"; l.place = { name: "${name}" }; globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.set(l.id, l); t.say()`); await sleep(400); };
+      let n = 0;
+      for (const [name, there] of views) {
+        await press(name); await until(there, 40000);
+        const box = `box${++n}`; await to(box);
+        await ev(`(window.__copied = "", ${shown}.querySelector('.place-copy').click(), true)`); await sleep(100);
+        const s = { copied: await ev(`window.__copied`), title: await ev(`${shown}.querySelector('.place-copy').title`), where: await ev(`${shown}.querySelector('.place-where').textContent`) };
+        ok(`FE-place-renamed-${name}`, s.copied === `${box}:/${name}` && s.title === s.copied && s.where.includes(`${box} label`), `${name} open, its place renamed: Copy address and the head have the new name`, s);
+        if (name === "notes.ipynb") {
+          await ev(`(window.__copied = "", ${shown}.querySelector('[data-nb=filebtn]').click(), [...document.querySelectorAll('[data-f=copyaddr]')].find((b) => b.offsetParent).click(), true)`); await sleep(100);
+          const c = await ev(`window.__copied`); ok("FE-place-renamed-file-menu", c === `${box}:/${name}`, "…and the notebook's File menu", c);
+        }
+      }
+    },
+    async readOnlyMenu() {
+      const more = async () => { await ev(`(${shown}.querySelector('[data-nb=morebtn]').click(), true)`); return ev(`(() => { const b = [...document.querySelectorAll('[data-nb=addtext]')].find((x) => x.offsetParent), m = ${shown}.querySelector('[data-nb=mode]'); const r = { off: b.disabled, mode: m.disabled }; b.click(); if (b.offsetParent) ${shown}.querySelector('[data-nb=morebtn]').click(); return r; })()`); };
+      const n = () => ev(`${shown}.querySelectorAll('.nb-root .cell').length`), said = () => ev(`${shown}.querySelector('.hnb-saved').textContent`);
+      await T(`t.ro = true`); await notebook(); const first = await said(); await sleep(2500);
+      const b = { first, later: await said(), writes: await ev(`window.__t.writes`) }; ok("FE-nb-readonly-says", b.first === "Read only" && b.later === "Read only" && b.writes === 0, "a read-only notebook left alone: it goes on saying Read only", b);
+      const a = { ...(await more()), cells: await n(), held: await held() }; ok("FE-nb-readonly-menu", a.off && a.mode && a.cells === 1 && !a.held, "…+ Text cell and the language are off, and leaving asks nothing", a);
+      await T(`t.ro = false`); await register(); await notebook(); await T(`t.files.set("/notes.ipynb", { b: new Uint8Array([0, 1, 2]), v: 99 }); t.tell()`); await sleep(1200);
+      const c = { ...(await more()), cells: await n(), held: await held() }; ok("FE-nb-data-menu", c.off && c.cells === 1 && !c.held, "a notebook whose file is data now: the same", c);
+      await T(`t.theirs("/notes.ipynb", ${JSON.stringify(FILES["/notes.ipynb"])})`); await sleep(1500); await ev(`(document.body.click(), true)`);
+      const d = { ...(await more()), cells: await n() }; ok("FE-nb-menu-again", !d.off && !d.mode && d.cells === 2, "…and once it's a notebook again, a text cell can be added", d);
+    },
+    async dataToText() {
+      await press("data.bin"); await until(`!!${shown}?.querySelector('.host-dl')`, 8000); await T(`t.theirs("/data.bin", "hello")`);
+      const e = await until(`/hello/.test(${shown}?.querySelector('.place-body')?.textContent ?? "") && [...${shown}.querySelectorAll('.mode-toggle')].some((b) => !b.hidden && /Edit/.test(b.textContent))`, 5000).catch(() => false);
+      if (e) { await editText("!"); await until(`window.__t.text("/data.bin") === "hello!"`, 6000).catch(() => {}); }
+      ok("FE-data-to-text", e && (await file("/data.bin")) === "hello!", "data replaced by text elsewhere: ✎ Edit, and what's typed is saved", { e, file: await file("/data.bin") });
+    },
+    async previewPlace() {
+      const names = async () => (await tabs()).map((t) => t.title).join(" "), dbl = async (name) => { await until(`!!${row(name)}`, 10000); return ev(`(${row(name)}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })), true)`); };
+      const drag = (from, to) => ev(`(() => { const f = (n) => [...document.querySelectorAll('#artifacts [data-drag]')].find((w) => w.textContent.includes(n)), a = f(${JSON.stringify(from)}), b = f(${JSON.stringify(to)}), d = new DataTransfer(), at = (e, type) => e.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: d, clientX: e.getBoundingClientRect().left + 2 })); at(a, 'dragstart'); at(b, 'dragover'); at(b, 'drop'); at(a, 'dragend'); return true; })()`);
+      for (const where of ["chat", "home"]) {
+        if (where === "home") { await ev(`(document.querySelector('#brand').click(), true)`); await until(`document.body.classList.contains('file-main')`, 5000); }
+        await dbl("pic.png"); await sleep(500); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 10000); await drag("code.py", "pic.png"); await sleep(200); const a = await names();
+        await press("data.bin"); await sleep(700); const b = await names();
+        ok(`FE-preview-first-${where}`, a === "code.py pic.png" && b === "data.bin pic.png", `the preview first of the tabs (${where}): the next one takes its place`, { a, b });
+      }
+      await ev(`(document.querySelector('#new').click(), true)`); await until(`!document.body.classList.contains('file-main') && !document.querySelector('#artifacts [data-tab]')?.offsetParent`, 5000);
+      await dbl("pic.png"); await sleep(500); await dbl("code.py"); await sleep(500); await press("data.bin"); await sleep(500);
+      const c = await names(); await ev(`(document.querySelector('#artifacts .tab.preview').closest('.tab-wrap').querySelector('[data-close]').click(), true)`); await sleep(500);
+      await ev(`([...document.querySelectorAll('#artifacts [data-tab]')].find((t) => /pic/.test(t.textContent)).click(), true)`); await press("plan.board.json"); await sleep(700); const d = await names();
+      ok("FE-preview-closed", c === "pic.png code.py data.bin" && d === "pic.png plan.board.json code.py", "the preview closed, another tab shown, and a file clicked: beside the tab shown", { c, d });
+    },
+    async besideChat() {
+      // (a file beside a chat with nothing said in it, then Home, whose own tab of it was closed)
+      const id = `new URLSearchParams(location.search).get("chat")`;
+      await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(600); const chat = await ev(id);
+      await ev(`(document.querySelector('#brand').click(), true)`); await until(`document.body.classList.contains('file-main')`, 5000);
+      await ev(`(document.querySelector('#threads [data-thread]').click(), true)`); await until(`!document.body.classList.contains('file-main')`, 5000);
+      await ev(`(document.querySelector('#arts-top').click(), true)`); await until(`!!document.querySelector('dialog.arts-dlg[open]')`, 5000);
+      await ev(`(history.back(), true)`); await until(`document.body.classList.contains('file-main')`, 5000); await sleep(300);
+      const left = await ev(`!!document.querySelector('dialog.arts-dlg')`); if (left) await ev(`(document.querySelector('dialog.arts-dlg .arts-item').click(), true)`); await sleep(300);
+      const s = await ev(`location.search`); ok("FE-artifacts-back", !left && !/file=/.test(s), "a chat's Artifacts open, then Back to Home: its window goes too, and Home's address names no file", { left, s });
+      await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&new` }); await sleep(500); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!${id}`, 20000); await sleep(500);
+      const n = { chat: await ev(id), arts: await ev(`!document.querySelector('#arts-top').hidden`), rows: await ev(`document.querySelectorAll('#threads [data-thread]').length`) };
+      ok("FE-new-beside-file", n.chat !== chat && !n.arts && n.rows === 2, "?new, the last chat with a file beside it and nothing said: a chat of its own, with no file", { was: chat, ...n });
+      await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&new&x` }); await sleep(500); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!${id}`, 20000); await sleep(500);
+      ok("FE-new-unused", (await ev(id)) === n.chat, "…and ?new once more, that one unused: the same chat", await ev(id));
     },
     async twoClicks() {
       await latex();
