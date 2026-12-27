@@ -38,6 +38,7 @@
 // Notification to every paired client: board.changed {thread} (a thread's id).
 import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
+import { ASKS_NOTHING } from "../board/words.ts";
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
 import type { Memory } from "../memory/store.ts";
 import { type Board, isPerson, line, nameOf, PAGE_ONLY, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
@@ -89,10 +90,10 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
   const { paired } = w;
   const wakeKey = (x: PersonPost, chat: string) => `board-${x.id}-v${x.version}-${chat}`;
   /** Wake each conversation a post is for that wasn't given it as it is: how many wakes are on their way now, and how many
-   *  had it, or were woken with it, before. */
-  function wakeFor(x: PersonPost): { wakes: number; had: number } {
+   *  had it, or were woken with it, before. `pressed`: the person looked at a post there is and woke them for it. */
+  function wakeFor(x: PersonPost, pressed = false): { wakes: number; had: number } {
     const n = { wakes: 0, had: 0 }, gave = new Set(board.gaveTo(x));
-    for (const chat of w.reach(x).wakes) { if (gave.has(chat)) { n.had++; continue; } const r = w.wake(chat, `[the message board] The person posted ${x.id} in thread ${x.thread} and asks you to act on it now. It comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, wakeKey(x, chat)); if (r) n[r === "had" ? "had" : "wakes"]++; }
+    for (const chat of w.reach(x).wakes) { if (gave.has(chat)) { n.had++; continue; } const r = w.wake(chat, `[the message board] The person posted ${x.id} in thread ${x.thread}${pressed ? ", and woke you for it on purpose: do what it asks now" : ": do what it asks"}. ${ASKS_NOTHING} The post comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, wakeKey(x, chat)); if (r) n[r === "had" ? "had" : "wakes"]++; }
     return n;
   }
   const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
@@ -190,7 +191,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
       deviceOf(ctx);
       const x = board.person?.get(id) ?? refused("there's no such post of yours");
       if (!board.person!.holds(x)) refused(x.doubt ? "this host can't vouch for it: keep it or withdraw it first" : "it no longer holds: post a new one");
-      return { post: mine(x), ...wakeFor(x) };
+      return { post: mine(x), ...wakeFor(x, true) };
     },
   });
   t.register({

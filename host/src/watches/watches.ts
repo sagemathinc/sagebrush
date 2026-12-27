@@ -32,6 +32,7 @@ import { safeRegex } from "../safe-regex.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { isFresh, type Fresh } from "../agents/fresh.ts";
 import { BUDGET, type WakeBudget } from "./budget.ts";
+import type { HeldWakes, HeldWhy } from "./held.ts";
 import type { WatchReach } from "./reach.ts";
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
@@ -98,6 +99,7 @@ export type WakeSource = {
   state: string; created: number; until: number | null; next: number | null; last: { at: number; what: string } | null;
   wakes24h: number; checked: { at: number; ok: boolean; error?: string } | null;
 };
+const WAITING = "waiting to be sent";
 export type WatchesOptions = {
   dir: string;
   checker: Checker;
@@ -121,6 +123,8 @@ export type WatchesOptions = {
   /** a wake is given up: the host stopped each time its turn began. Said to the person, in its conversation, once;
    *  false: it can't be said now (it's kept until it can) */
   gaveUp?: (chat: string, id: string, tries: number) => boolean;
+  /** what a conversation's wakes wait for in the ordinary way: the turn that runs, or the host's own restart */
+  waits?: (chat: string) => "turn" | "restart" | null;
   budget?: WakeBudget;
   /** how many sensors there are besides the watches (the backstop counts both) */
   others?: () => number;
@@ -325,7 +329,9 @@ export function openWatches(o: WatchesOptions) {
   //  conversation's wakes go together after `batch` ms, and again whenever they can: not while the person pauses,
   //  past the budget, or while a turn runs (a wake starts a turn of its own); a delivery that fails backs off)
   const batching = new Map<string, ReturnType<typeof setTimeout>>();
-  const failing = new Map<string, { n: number; until: number }>();
+  const failing = new Map<string, { n: number; until: number; since: number; error: string }>();
+  const NO_LOG = "its chat couldn't be written on this computer's disk";
+  const fails = (chat: string, n: number, until: number, error: string) => { const f = failing.get(chat); failing.set(chat, { n, until, since: f?.since ?? now(), error }); if (!f) changed(); };
   /** the goes a conversation's last message had before the one made since this host started */
   const here = new Map<string, { n: number; at: number } | undefined>();
   /** A wake line for a conversation (watches here; sensors and schedules use it too). */
@@ -394,7 +400,7 @@ export function openWatches(o: WatchesOptions) {
       st = { ...st, sent };
       if (had) { const { [chat]: _g, ...goes } = st.goes ?? {}; st = { ...st, goes }; continue; }
       // (this host didn't stop: its conversation's log couldn't be written, which isn't one of its goes; again in a minute)
-      if (here.has(chat)) { const { [chat]: _g, ...goes } = st.goes ?? {}, was = here.get(chat); here.delete(chat); st = { ...st, goes: was ? { ...goes, [chat]: was } : goes }; failing.set(chat, { n: 1, until: now() + 60_000 }); }
+      if (here.has(chat)) { const { [chat]: _g, ...goes } = st.goes ?? {}, was = here.get(chat); here.delete(chat); st = { ...st, goes: was ? { ...goes, [chat]: was } : goes }; fails(chat, 1, now() + 60_000, NO_LOG); }
       st = { ...st, held: { ...st.held, [chat]: [...m.lines, ...(st.held[chat] ?? [])] }, sending: { ...st.sending, [chat]: m.lines.length }, lost: m.lost ? { ...st.lost, [chat]: (st.lost[chat] ?? 0) + m.lost } : st.lost };
     }
     if (any) { flush(); changed(); }
@@ -412,6 +418,8 @@ export function openWatches(o: WatchesOptions) {
     if (stopped || st.paused || batching.has(chat) || !all?.length) return false;
     const f = failing.get(chat);
     if (f && now() < f.until) return false;
+    // (the host restarts: they go once it's up again, or stays as it is)
+    if (o.waits?.(chat) === "restart") return false;
     // (the wakes that go: those already on their way when the host stopped, if any, alone (the same message again);
     //  else all of them, saved as on their way before they go)
     const pend = st.sending[chat];
@@ -430,7 +438,7 @@ export function openWatches(o: WatchesOptions) {
     const before = pend ? st.goes?.[chat] : undefined, went = before?.n ?? 0;
     const goes = (g?: { n: number; at: number }) => { const { [chat]: _, ...all } = st.goes ?? {}; st = { ...st, goes: g ? { ...all, [chat]: g } : all }; };
     if (went >= MAX_TRIES) {
-      if (o.gaveUp && !o.gaveUp(chat, id, went)) { failing.set(chat, { n: 1, until: now() + 60_000 }); return false; }
+      if (o.gaveUp && !o.gaveUp(chat, id, went)) { fails(chat, 1, now() + 60_000, NO_LOG); return false; }
       delivered(chat, id, lines.length, true);
       goes(); flush();
       log(`[watches] a wake for ${chat} isn't tried again: the host stopped each of the ${went} times its turn began`);
@@ -447,7 +455,7 @@ export function openWatches(o: WatchesOptions) {
       goes(before); flush(); // (it didn't go)
       // (backing off: 10 s, 20 s, ... at most 10 minutes; said in the log the first time and every tenth)
       const n = (f?.n ?? 0) + 1;
-      failing.set(chat, { n, until: now() + Math.min(10_000 * 2 ** (n - 1), 600_000) });
+      fails(chat, n, now() + Math.min(10_000 * 2 ** (n - 1), 600_000), String((e as Error)?.message ?? e).slice(0, 300));
       if (n === 1 || n % 10 === 0) log(`[watches] a wake for ${chat} couldn't be delivered (try ${n}): ${(e as Error).message}`);
       return false;
     }
@@ -843,7 +851,19 @@ export function openWatches(o: WatchesOptions) {
       if (!on) { release(); void pollPrs(); void pollRepos(); }
     },
     /** What's held, by conversation (for the person). */
-    held() { return Object.entries(st.held).filter(([, l]) => l.length).map(([conversation, l]) => ({ conversation, n: l.length + (st.lost[conversation] ?? 0), oldest: Math.min(...l.map((x) => x.at)), why: st.paused ? "wake-ups are paused" : o.budget?.why(conversation) || (failing.has(conversation) ? "delivery failed; trying again" : "waiting to be sent") })); },
+    held(): HeldWakes[] {
+      return Object.entries(st.held).filter(([, l]) => l.length).map(([conversation, l]) => {
+        const lost = st.lost[conversation] ?? 0, wait = o.waits?.(conversation), spent = o.budget?.spent(conversation), f = failing.get(conversation);
+        const until = l.some((h) => h.from?.kind === "time") ? o.budget?.nextReminder(conversation) ?? 0 : 0;
+        const seen = l.map((h) => Number(/^\[watch [^\]\n]*\] (\d+) new lines? in "/.exec(h.line)?.[1] ?? 0)), lines = !lost && seen.every(Boolean) ? seen.reduce((a, b) => a + b, 0) : 0;
+        const is = (reason: HeldWhy, why: string, more: Partial<HeldWakes> = {}): HeldWakes => ({ conversation, n: l.length + lost, oldest: Math.min(...l.map((x) => x.at)), why, reason, ...(lines ? { lines } : {}), ...more });
+        if (st.paused) return is("paused", "wake-ups are paused");
+        if (spent) return is("limit", spent.why, { limit: { of: spent.of, used: spent.used, limit: spent.limit } });
+        if (wait === "restart") return is("restart", WAITING);
+        if (f) return is("failing", "delivery failed; trying again", { since: f.since, error: f.error });
+        return wait === "turn" ? is("busy", WAITING) : until > now() ? is("later", WAITING, { until }) : is("soon", WAITING);
+      });
+    },
     /** Tests: run the polls and the tick now. */
     async pollNow() { while (prsBusy) await prsBusy; await pollPrs(); while (reposBusy) await reposBusy; await pollRepos(); tick(); },
     tick,
