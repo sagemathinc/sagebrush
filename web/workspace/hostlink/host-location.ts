@@ -19,6 +19,7 @@
 //   What a file shown came from is kept by path: only one read from the copy is compared with it, so a file read from
 //   the host itself, maybe a newer one, is never replaced by the copy's.
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
+import { HOME_MOVED } from "../address";
 import type { HostCopy } from "./host-copy";
 import type { Reply } from "./host-client";
 import { readInParts, unlessStopped, walk } from "./host-download";
@@ -99,7 +100,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
    *  connection, or by the saved copy) is refused: the same path there is another file */
   let base: string | null = null;
   const sameHome = (h: string): string => {
-    if (base !== null && h !== base) throw new HostFileError(`${o.label}'s home folder was ${base} and is ${h} now: reload this page to see its files there`, "refused");
+    if (base !== null && h !== base) throw new HostFileError(`${o.label}'s home folder was ${base} and is ${h} now: reload this page to see its files there`, HOME_MOVED);
     return (base = h);
   };
   const listeners = new Set<() => void>();

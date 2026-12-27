@@ -28,6 +28,8 @@ export const fromHome = (path: string, home: string | null): string => (home ===
 
 /** A machine's file by its whole path, before the machine has said where its home folder is (`loc`: that machine). */
 export class HomeUnknown extends AddressError { constructor(message: string, readonly loc: FileLocation) { super(message); } }
+/** `code` of a machine's refusal while its home folder is another one than the page has its paths from. */
+export const HOME_MOVED = "home_moved";
 /** A machine's file outside its home folder, which is all that Files shows of it. */
 export class OutsideHome extends AddressError {}
 const unsaid = (given: string, loc: FileLocation) => new HomeUnknown(`"${given}": ${loc.label} ${loc.status() === "online" ? "hasn't said" : "isn't connected, and hasn't said"} where its home folder is, which is all that Files shows of it`, loc);

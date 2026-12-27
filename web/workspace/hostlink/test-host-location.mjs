@@ -448,7 +448,7 @@ try {
     copy.home = () => join(home, "cc");
     await drop(); await until(() => C.copied() !== null, 3000);
     const other = await reason(C.read("/a.txt")), others = await reason(C.list("/"));
-    ok(other === "refused" && others === "refused", "a copy of another home folder than the host's: nothing is read from it", { other, others });
+    ok(other === "home_moved" && others === "home_moved", "a copy of another home folder than the host's: nothing is read from it", { other, others });
     copy.home = () => home;
     await wake();
     there = false;
