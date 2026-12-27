@@ -10,7 +10,7 @@ import { file, ok, suite } from "./notebook-behind-rig.mjs";
 const path = join(dirname(file), "quota.py");
 writeFileSync(path, "original");
 writeFileSync(join(dirname(file), "newer.py"), "original");
-await suite(async ({ ev, seen, until, press, row, go }) => {
+await suite(async ({ ev, seen, until, press, row, go, send }) => {
   const field = 'document.querySelector("#artifacts .pane-host:not([hidden]) textarea.lf-edit")';
   const open = async () => {
     if (!(await seen(`!!${row("quota.py")}`, 1000))) { await until(`!!${row("proj")}`); await press(row("proj")); }
@@ -61,14 +61,16 @@ await suite(async ({ ev, seen, until, press, row, go }) => {
   })()`);
   await replace("early");
   await until(`Object.keys(localStorage).some((k) => ${key2} && /early/.test(localStorage.getItem(k)))`);
-  await ev(`(() => {
+  // (as full after the reload as before it)
+  const full = `(() => {
     const put = Storage.prototype.setItem;
     Storage.prototype.setItem = function(k, v) {
       if (this === sessionStorage && ${key2} && v.length > (this.getItem(k)?.length ?? 0)) throw new DOMException("full", "QuotaExceededError");
       return put.call(this, k, v);
     };
     return true;
-  })()`);
+  })()`;
+  await ev(full); await send("Page.addScriptToEvaluateOnNewDocument", { source: full });
   const last = "the last of it".repeat(20);
   await replace(last);
   await until(`Object.keys(localStorage).some((k) => ${key2} && /the last of it/.test(localStorage.getItem(k)))`);
