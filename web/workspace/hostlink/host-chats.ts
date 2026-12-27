@@ -243,7 +243,7 @@ export class HostChats {
   /** Nothing waits for this message any more. */
   private settled(p: Sent) { if (p.place) this.order.over(p.place); delete p.place; }
 
-  constructor(private client: Caller, public on: { list?: () => void; /** much came in one since it was read here: from now on only its end is here */ behind?: (conversation: string) => void; /** (`old`: what's new here of it isn't new in it) */ change?: (conversation: string, old?: true) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with */ back?: (conversation: string, text: string, mark?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+  constructor(private client: Caller, public on: { list?: () => void; /** much came in one since it was read here: from now on only its end is here */ behind?: (conversation: string) => void; /** puts what's read before what's here of one there (the page keeps what it shows in its place) */ put?: (conversation: string) => (f: () => void) => void; /** (`old`: what's new here of it isn't new in it) */ change?: (conversation: string, old?: true) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with */ back?: (conversation: string, text: string, mark?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
@@ -504,6 +504,7 @@ export class HostChats {
       this.on.change?.(conversation);
       this.settle(conversation, whole);
       if (whole && c.from && !c.files) void this.listFiles(c);
+      if (whole && c.from && !c.waiting) void this.findWaiting(c);
     })();
     return c.loading;
   }
@@ -565,6 +566,12 @@ export class HostChats {
     await c.up;
     if (parts.length && c.from && c.from <= start && from < c.from && this.convs.get(conversation) === c) put(() => { this.partly(c, from, [...parts.flat().filter((e) => e.seq <= c.from!), ...c.events!]); this.endCut(conversation); this.on.change?.(conversation, true); });
     return no;
+  }
+  /** The messages that wait, where the host only says how many (one from before it gave them with a chat's end): read back
+   *  till they're here. */
+  private async findWaiting(c: Conv) {
+    const id = c.thread.id, here = () => { const its = new Map<unknown, unknown>(); for (const e of c.events ?? []) if (e.method === "chat.receipt") its.set(e.params.id, e.params.state); return [...its.values()].filter((x) => x === "queued").length; };
+    for (let n = MORE_BYTES; c.from && !c.waiting && this.convs.get(id) === c && here() < ((this.chats.find((x) => x.id === id) as { queued?: number } | undefined)?.queued ?? 0); n = Math.min(2 * n, ALL_BYTES)) if (await this.earlier(id, this.on.put?.(id), n)) return;
   }
   private before(c: Conv, to: number, bytes: number) { return eventsUpTo((m, p) => this.client.call(m, p), c.thread.id, to, bytes); }
   /** Its agent's files, where only its end is here. (An older host doesn't say them: those of what's read.) */

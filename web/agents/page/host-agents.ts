@@ -384,7 +384,7 @@ function sync() {
     // (of one taken back in another tab: where the person is)
     const said = (was: "begun" | "ran" | "old", theirs?: boolean) => { if (!theirs || !document.hidden) toast(toldWords(r.name, was), 8000); };
     // (a tab the person looks at goes first when several would give a message back)
-    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c, old) => drawn(l, c, old), behind: (c) => past.behind(c), landed: (c, text) => landed(c, text), back: (c, text, at) => back(c, text, at ?? ++sends), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => fated(l, p, how) } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
+    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c, old) => drawn(l, c, old), behind: (c) => past.behind(c), put: (c) => putIn(l, c), landed: (c, text) => landed(c, text), back: (c, text, at) => back(c, text, at ?? ++sends), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => fated(l, p, how) } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     const has = written();
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c: Listed) => c && typeof c.id === "string" && (!c.bare || has(c.id))).map((c) => ({ ...c, running: false, approvals: undefined }));
     const onNotify = (m: string, p: unknown) => {
@@ -1662,6 +1662,17 @@ const hostAgents: import("./state").HostAgents = {
     if (!(await openLink(l.record, l.link))) return `${l.record.name} is offline.`;
     await l.chats.whole(id, putIn(l, id));
     return l.chats.problem(id) ?? null;
+  },
+  async all(id, turn) {
+    const l = hostOf(id);
+    if (!l) return drafts.get(id)?.thread ?? null;
+    // (what's here begins in the middle of its first turn, or before that turn altogether)
+    const lacks = () => { if (!l.chats.part(id)) return false; const its = l.chats.thread(id)!.entries.filter((e) => e.kind === "turn").map((e) => e.turn_id); return !turn || its.indexOf(turn) < 1; };
+    if (lacks() && (await openLink(l.record, l.link))) {
+      if (!turn) await l.chats.whole(id, putIn(l, id));
+      else for (let n = 300_000; lacks() && !(await l.chats.earlier(id, putIn(l, id), n)); ) n = Math.min(2 * n, 4 << 20);
+    }
+    return lacks() || hostOf(id) !== l ? null : l.chats.thread(id) ?? null;
   },
   async placeOf(id, entry, part) {
     const l = hostOf(id);

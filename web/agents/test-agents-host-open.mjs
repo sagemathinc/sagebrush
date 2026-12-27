@@ -265,7 +265,31 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     const mine = `[...document.querySelectorAll("#log .user")].find((m) => m.textContent.includes("feed the cat"))`;
     const seenIt = await seen(`(() => { const m = ${mine}, b = document.querySelector("#log").getBoundingClientRect(), r = m?.getBoundingClientRect(); return !!r?.height && r.bottom > b.top && r.top < b.bottom; })()`, 8000), says = await ev(`${mine}?.innerText`), p = await part();
     ok("HO-waits", seenIt && p?.from > 200 && (await users("feed the cat")) === 1, "a message sent long before a chat's end, which still waits: in sight as the chat opens", { says, p, n: await users("feed the cat") });
+    // ---- what is copied is whole: of a turn, and of the chat; what isn't here of it is asked for
+    const clip = `(() => { window.__clip = []; navigator.clipboard.writeText = async (t) => void __clip.push(t); navigator.clipboard.write = async ([x]) => void __clip.push(await (await x.getType("text/plain")).text()); return true; })()`;
+    await ev(clip);
+    const cut = await part();
+    await ev(`([...document.querySelectorAll("#log .turn")].at(-1).querySelector(":scope > .copy-msg").click(), true)`);
+    await seen(`__clip.length === 1`, 15000);
+    const one = (await ev(`__clip[0]`)) ?? "", words = [...one.matchAll(/some words (\d+) /g)].map((m) => Number(m[1]));
+    ok("HO-copy-turn", cut?.from > 0 && words.length === 700 && words.every((n, i) => n === i), "a turn whose beginning isn't here, copied: all of it", { cut, n: words.length, first: words[0], size: one.length });
     H.chats.interrupt(id);
+    await forget(); await ev(clip);
+    const id2 = BIG(8); await ev(`(${row(id2)}.click(), true)`); await until(LAST, 8000); await quiet();
+    const p2 = await part(), n2 = calls.length;
+    await ev(`(document.querySelector("#copychat").click(), true)`);
+    await seen(`__clip.length === 1`, 30000);
+    const all = (await ev(`__clip[0]`)) ?? "";
+    ok("HO-copy-chat", p2?.from > 0 && Array.from({ length: TURNS }, (_, i) => i + 1).every((n) => all.includes(`Question ${n}:`) && all.includes(`Answer ${n}:`)) && (await seen(`document.querySelector("#toast").textContent === "Copied the chat"`, 3000)), "a chat of which only the end is here, copied: all of it", { p2, size: all.length, asks: calls.length - n2 });
+    // (…its host away: nothing is copied as if it were whole)
+    await forget(); await ev(clip);
+    const id3 = BIG(7); await ev(`(${row(id3)}.click(), true)`); await until(LAST, 8000); await quiet();
+    K.far.hold(true); K.far.cut(); await sleep(500);
+    await ev(`(document.querySelector("#copychat").click(), true)`);
+    const said = await seen(`document.querySelector("#toast").textContent === "Not copied: the beginning couldn't be loaded."`, 40000);
+    ok("HO-copy-away", said && (await ev(`__clip.length`)) === 0, "…and with its host away: nothing, which is said", { said: await ev(`document.querySelector("#toast").textContent`), n: await ev(`__clip.length`) });
+    K.far.hold(false);
+    await seen(`document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 30000);
   }
 
   // ---- the connection breaks; a host from before this one
@@ -277,12 +301,21 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     ok("HO-broken", (await ev(LAST)) && (await seen(`document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 20000)) && (await until1(async () => asked(id, n).at(-1).after === last(id), 10000)) && !!(await part()), "the connection breaks: what's here stays, and what's new is asked for once it's back", asked(id, n));
     await fresh();
     const old = () => ({ error: { code: -32601, message: "no such method" } });
-    at["chat.events"] = (p) => { delete p.end; delete p.before; delete p.bytes; }; at["chat.follow"] = at["chat.files"] = old;
+    at["chat.events"] = (p) => { delete p.end; delete p.before; delete p.bytes; delete p.waiting; }; at["chat.follow"] = at["chat.files"] = old;
     const id2 = BIG(6), n2 = await show(id2);
     await quiet();
     const p0 = await part();
     await top();
     ok("HO-old-host", !!p0 && asked(id2, n2)[0].after === last(id2) - 200 && (await until1(async () => ((await part())?.from ?? 0) < p0.from)), "an older host: the end first there too, and more as they scroll", { p0, asks: asked(id2, n2) });
+    // (…which doesn't say which messages wait, but how many: read back till they're here)
+    const id3 = BIG(10), L = H.chats.get(id3);
+    H.chats.send(id3, { id: "ow0", text: "steady 1000 60 word" }); H.chats.send(id3, { id: "ow1", text: "and then feed the dog" });
+    await until1(() => H.chats.list().find((c) => c.id === id3).turn);
+    const turn = H.chats.list().find((c) => c.id === id3).turn;
+    for (let i = 0; i < 700; i++) L.append("turn.event", { turn_id: turn, agent: "claude", event: { type: "text_delta", message: "ow", revision: 1, text: `some words ${i} ${"q".repeat(300)} ` } });
+    await fresh(); await ev(`(${row(id3)}.click(), true)`);
+    ok("HO-old-waits", (await seen(`[...document.querySelectorAll("#log .user")].some((m) => m.textContent.includes("feed the dog"))`, 15000)) && (await part())?.from > 0, "…and a message that waits there since long before the chat's end: it's here", { p: await part(), n: await users("feed the dog") });
+    H.chats.interrupt(id3);
     delete at["chat.events"]; delete at["chat.follow"]; delete at["chat.files"];
   }
 
