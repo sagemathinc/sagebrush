@@ -622,11 +622,14 @@ def _check_condition(cols, factors, inverse, tol, call):
 
 
 PRIMES = (11863289, 14529499, 10368899, 13805593, 11044661)       # below 2^24, far from a power of two (S6i)
+MORE_PRIMES = (13468349, 9421309, 11399279, 15064531, 11619617, 13151371, 9082877, 11770267, 13064747, 15566363)
+WHOLE_WORK = 2e8                # order^4 bits: about 0.2 seconds of elimination in whole numbers (S6i)
 
 
 def _exactly_singular(cols):
     """Whether the determinant is 0: not if it isn't modulo one of several primes (S6d); up to the order HERE a
-    0 modulo each of them is settled by the elimination in whole numbers (S6i)."""
+    0 modulo each of them is settled by the elimination in whole numbers, or by ten more primes where that takes
+    long (S6i)."""
     least = min((_exponent(e)[1] for c in cols for e in c if e), default=0)
     parts = [[_exponent(e) for e in c] for c in cols]
     n = len(cols)
@@ -635,6 +638,8 @@ def _exactly_singular(cols):
     bits = max((abs(o).bit_length() + x - least for c in parts for o, x in c if o), default=0)
     if n > HERE:
         return True
+    if n ** 4 * bits > WHOLE_WORK:
+        return all(_singular_modulo(parts, least, prime) for prime in MORE_PRIMES)
     with reserve(n ** 3 * (bits + n) // 200 + 4 * n * n, "double"):         # (4/27 n^3 numbers' bits at the most, twice)
         return not _whole_determinant([[o << x - least if o else 0 for o, x in c] for c in parts])
 
