@@ -278,7 +278,7 @@ try {
     heed(await ask("/stats"));
     const before = new Set(running), looks = await Promise.all([A, B].filter((W) => W.P).map(async (W) => { await drain(W); return [W, await W.P.ev(`(${CONN}) && [...document.querySelectorAll("#threads .thread")].map((t) => [t.dataset.thread, !!t.querySelector(".dot")])`, {}, 10_000).catch(() => null)]; }));
     for (const [W, l] of looks) for (const [id, dot] of l || []) {
-      const k = `${W.name} ${id}`, bad = hostUp && C && dot !== running.has(id) && before.has(id) === running.has(id);
+      const k = `${W.name} ${id}`, bad = hostUp && C && !W.cut && dot !== running.has(id) && before.has(id) === running.has(id);
       const n = bad ? (wrong.get(k)?.n ?? 0) + 1 : 0;
       if (n === 4) fault("mark", `window ${W.name}: a chat ${dot ? "has the mark for working and isn't" : "works and hasn't the mark for it"}, for four seconds`, { chat: chats.indexOf(id), doing: W.doing });
       wrong.set(k, { n });
@@ -294,7 +294,7 @@ try {
     async typing(W) { does(W, "a message typed and sent"); await type(W, W.dice.of(typedIn[W.name])); },
     async look(W) { does(W, "a chat with a working agent shown"); await show(W, W.dice.of(workers)); await sleep(W.dice.int(500, 2500)); },
     async long(W) { const id = W.dice.of(big); does(W, "a chat of 5,000 messages opened"); await show(W, id); await sleep(800); does(W, "a chat of 5,000 messages scrolled"); for (let i = 0; i < 6; i++) { await W.P.ev(`(() => { const s = document.querySelector("#scroll") ?? document.querySelector("#log").parentElement; s.scrollTop = ${i % 2 ? "s.scrollHeight" : "0"}; return true; })()`); await sleep(250); } },
-    async files(W) { does(W, "a folder of 20,000 files opened"); const open = `${file("big")}?.getAttribute("aria-expanded") === "true"`; if (!(await press(W, file("big")))) { fault("files", `window ${W.name}: the folder isn't in the tree`); return; } await sleep(1500); await seen(W, `${LOC}.some((r) => /file-0/.test(r.dataset.path ?? ""))`, 15_000); does(W, "a folder of 20,000 files closed"); if (await W.P.ev(open).catch(() => false)) await press(W, file("big")); await sleep(300); },
+    async files(W) { does(W, "a folder of 20,000 files opened"); const open = `${file("big")}?.getAttribute("aria-expanded") === "true"`; if (!(await press(W, file("big")))) { fault("files", `window ${W.name}: the folder isn't in the tree, ten seconds long`, { connected: await W.P.ev(CONN), cut: !!W.cut, tree: await W.P.ev(`document.querySelector("#side-files-body")?.innerText.slice(0, 300) ?? null`), rows: await W.P.ev(`${LOC}.length`), scrolled: await W.P.ev(`document.querySelector("#side-files-body")?.scrollTop`) }); return; } await sleep(1500); await seen(W, `${LOC}.some((r) => /file-0/.test(r.dataset.path ?? ""))`, 15_000); does(W, "a folder of 20,000 files closed"); if (await W.P.ev(open).catch(() => false)) await press(W, file("big")); await sleep(300); },
     async tab(W) {
       if (!(await W.P.ev(`!!${file(tabs[0])}`))) { does(W, "a folder opened"); await press(W, file("work")); await press(W, file("tabs")); }
       const n = (W.tabs = (W.tabs ?? 0) + 1), name = tabs[(n - 1) % 30];
@@ -323,7 +323,7 @@ try {
   const trouble = {
     async reload(W) { await alone(W, async () => { say(`window ${W.name} is reloaded`); await drain(W); does(W, "the page reloaded"); const t = Date.now(); await W.P.reload(); await back(W, "a reload", t); }); },
     async restart() { const sig = d0() < 0.5 || has("profile") ? "SIGTERM" : "SIGKILL"; const ms = await stopIt(sig); say(`the host was stopped (${sig}, ${ms} ms)`); (note.stop ??= []).push({ sig, ms }); for (const W of [A, B]) does(W, `${W.doing}; the host stopped`); await sleep(2000); const t = Date.now(); await startIt(); (note.start ??= []).push(Date.now() - t); say(`the host is started again (${Date.now() - t} ms)`); await Promise.all([A, B].map((W) => back(W, "the host's start", t))); },
-    async cut(W) { say(`window ${W.name}'s connection is cut for ${CUT_MS / 1000} s`); lines[W.name].hold(true); d0() < 0.5 ? lines[W.name].cut() : lines[W.name].freeze(); await sleep(CUT_MS); lines[W.name].cut(); lines[W.name].hold(false); const t = Date.now(); say(`window ${W.name}'s connection is there again`); await back(W, "a cut", t); },
+    async cut(W) { say(`window ${W.name}'s connection is cut for ${CUT_MS / 1000} s`); W.cut = true; lines[W.name].hold(true); d0() < 0.5 ? lines[W.name].cut() : lines[W.name].freeze(); await sleep(CUT_MS); lines[W.name].cut(); lines[W.name].hold(false); const t = Date.now(); say(`window ${W.name}'s connection is there again`); await back(W, "a cut", t); W.cut = false; },
     async close(W) { await alone(W, async () => { say(`window ${W.name} is closed and opened again`); await drain(W); does(W, "the window opened again"); const old = W.P; W.errors.push(...old.errors); const url = await old.ev("location.href"); await tab(W); await W.B.send("Target.closeTarget", { targetId: old.targetId }); await sleep(500); const t = Date.now(); await W.P.navigate(url.split("#")[0]); await back(W, "it was opened again", t); }); },
   };
   jobs.push((async () => {
