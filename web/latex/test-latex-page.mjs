@@ -1047,6 +1047,43 @@ try {
         // (back on A, entry 0)
         await ev(`(history.go(-(history.state && history.state.sbTex || 0)), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
       }
+      // A draft goes only when its own text was written or it was undone (autosave.ts retire()): one another editor left,
+      // recovered with no room for this editor's own and its write refused, isn't removed by another text being saved, and
+      // it says so; reopened, it is asked about. And one undone while its write is under way, then refused, is over.
+      {
+        const mark = "% left by another editor", other = "% another text instead", W0 = "0123456789abcdef0123456789abcdee";
+        const full = (on) => ev(`(() => { if (${on} && !window.__lsSet) { window.__lsSet = localStorage.setItem; localStorage.setItem = function (k, v) { if (String(k).startsWith("sb-tex-draft:")) throw new Error("test: storage full"); return window.__lsSet.call(localStorage, k, v); }; }
+          if (!${on} && window.__lsSet) { localStorage.setItem = window.__lsSet; delete window.__lsSet; } return true; })()`);
+        const drafts = () => ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:" + ${JSON.stringify(fa)} + ":")).map((k) => JSON.parse(localStorage.getItem(k)).text.trim().split("\\n").at(-1))`);
+        const put = (t) => ev(`(() => { const s = document.querySelector(".tex-src"); s.value = ${JSON.stringify(t)}; s.dispatchEvent(new Event("input")); return true; })()`);
+        const state = () => ev(`document.querySelector(".tex-savestate").textContent`);
+        await writesWork(); await until(`window.__sbTexSaveWrite && document.querySelector(".tex-savestate")?.textContent.startsWith("Saved")`, 10000);
+        await ev(`(window.__sbTex({ path: "/sw/c.tex", fid: ${JSON.stringify(fc)} }), true)`); await shownIs(fc); await sleep(300);
+        const was = await textOf(fa);
+        await ev(`${W}.stat("/sw/a.tex").then((e) => { localStorage.setItem("sb-tex-draft:" + e.fid + ":${W0}", JSON.stringify({ fid: e.fid, writerId: "${W0}", gen: 1, path: "/sw/a.tex", baseRev: e.rev, text: ${JSON.stringify(was + mark + "\n")}, t: Date.now() })); return true; })`);
+        await full(true); await ev(`(window.__sbTexSaveWrite = () => { throw new Error("test: the write failed"); }, true)`);
+        await ev(`(window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }), true)`); await shownIs(fa);
+        const adopted = await until(`document.querySelector(".tex-src").value.includes(${JSON.stringify(mark)})`, 10000), refused = await saveStateIs(/^Not saved/);
+        await writesWork(); await put(was + other + "\n");
+        await until(`!/^(Not saved|Edited|Saving)/.test(document.querySelector(".tex-savestate").textContent)`, 10000);
+        const said = await state(), file = await textOf(fa), left = await drafts();
+        await full(false);
+        await ev(`(window.__answer = true, window.__sbTex({ path: "/sw/c.tex", fid: ${JSON.stringify(fc)} }), true)`); await shownIs(fc); await sleep(300);
+        await ev(`(window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }), true)`); await shownIs(fa);
+        const asked = await until(`!document.querySelector(".tex-conflict").hidden && document.querySelector(".tex-src").value.includes(${JSON.stringify(mark)})`, 10000);
+        await ev(`([...document.querySelectorAll(".tex-conflict button")].find((b) => /Keep mine/.test(b.textContent)).click(), true)`);
+        const kept = await saveStateIs(/^Saved/), end = await textOf(fa), none = await drafts();
+        check(adopted && refused && said === "An earlier draft isn't saved" && file.includes(other) && !file.includes(mark) && left.length === 1 && left[0] === mark && asked && kept && end.includes(mark) && !none.length,
+          "a recovered draft whose own text was never written stays as another is saved, and it says so; reopened, it is asked about", { adopted, refused, said, file: file.slice(-40), left, asked, kept, end: end.slice(-40), none });
+        await ev(`(window.__sbTexSaveWrite = () => new Promise((_, no) => { window.__refuse = () => no(new Error("test: the write failed")); }), true)`);
+        await put(end + "% given up\n"); const wrote = await until(`!!window.__refuse`, 10000);
+        await full(true); await put(end); await ev(`(window.__refuse(), delete window.__refuse, true)`);
+        const over = await saveStateIs(/^Saved/), gone = await drafts();
+        await full(false); await writesWork();
+        check(wrote && over && !gone.length && (await textOf(fa)) === end, "an edit undone while its save is under way, then refused: Saved, and no draft of it is left", { wrote, over, gone, st: await state() });
+        await put(was); await saveStateIs(/^Saved/);
+        await ev(`(history.go(-(history.state && history.state.sbTex || 0)), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
+      }
       // (18) (the test review G6) the person's own Back while the fence's take-back is under way, the file shown current; the
       // take-back then refused: the fence ends anyway, so the next file asked for opens. C 1, A 2, B 3 after A's entry 0,
       // A shown; the switch to B decided (A's close held), A asked for again (its return held), A's close released, and
