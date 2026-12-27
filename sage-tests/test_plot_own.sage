@@ -255,6 +255,25 @@ for n in (5, 12, 50, 100, 101, 200):
         got = places(f, n)
         assert [abs(a - b) < 1e-9 for a, b in zip(got, at)] == [True]*len(at) == [True]*len(got), (n, at, got)
 assert abs(places(lambda t: 1/(t - 0.123), 101)[0] - 0.123) < 1e-9
+# a pole at 0, which is neither a sample nor halfway between two: next to it
+# the functions' own rounding ends the growth, or they have no value
+m = math
+rounded = [lambda t: 1/(m.exp(t) - 1), lambda t: 1/m.log(1 + t), lambda t: 1/(m.sqrt(1 + t) - 1), lambda t: 1/(2.**t - 1),
+           lambda t: m.exp(t)/(m.exp(t) - 1), lambda t: 1/(m.exp(2*t) - m.exp(t)), lambda t: 1/((t + 1)**2 - 1),
+           lambda t: 1/((t - 1)**3 + 1), lambda t: t/(m.cos(t) - 1), lambda t: 1/(m.cos(t) - 1), lambda t: m.tan(t + 1.570796326795),
+           lambda t: 1/m.cos(t - 1.570796326795), lambda t: m.sin(t)/(1 - m.cos(t)), lambda t: 1/(t - m.sin(t)),
+           lambda t: t**2/(t - m.sin(t)), lambda t: 1/(m.exp(t) - 1 - t), lambda t: 1/((t + 100) - 100), lambda t: 1/(1/(1 + t) - 1),
+           lambda t: 1/t, lambda t: 1/t**2, lambda t: 1/m.sin(t), lambda t: m.log(abs(t)), lambda t: 1000 + 1/t]
+# no pole: a smooth or a cut-off peak however high, a hole, a jump, rounding noise
+bounded = [lambda t: 1/(t*t + 1e-18), lambda t: t/(t*t + 1e-18), lambda t: 1/(abs(t) + 1e-6), lambda t: max(-1e9, min(1/t if t else 0., 1e9)),
+           lambda t: m.atan(1/t), lambda t: m.atan(1e9*t), lambda t: m.sin(t)/t, lambda t: (1 - m.cos(t))/t**2, lambda t: (t - m.sin(t))/t**3,
+           lambda t: ((1 + t) - 1)/t, lambda t: m.sin(1/t), lambda t: 1/t if t > 0 else -1., lambda t: t*m.log(abs(t))]
+for ends in ((-.7, 1), (-.65, .8), (-.31, .77)):
+    for k, f in enumerate(rounded):
+        g = plot(f, ends, detect_poles=True, randomize=False)
+        assert [min(q.xdata) > 0 for q in g] == [False, True] and max(g[0].xdata) < 0, (ends, k, len(g))
+    for k, f in enumerate(bounded):
+        assert not markers(plot(f, ends, **S)), (ends, k)
 # the curve's own coordinates, not the parameter
 [(xs, ys)] = markers(parametric_plot((lambda t: 10 + t, lambda t: 1/t), (-1, 1), plot_points=5, **S))
 assert xs == [10.] and len(ys) == 2 and ys[0] < 0 < ys[1]

@@ -814,30 +814,55 @@ def _runs_off(f, c, end):
     """Whether |f| grows without bound as t goes from end to c.
 
     A bounded function's steps die out as the distance to c is halved, those
-    of a pole of any order (or of a logarithm) don't."""
+    of a pole of any order (or of a logarithm) don't.  Close to c rounding may
+    end the growth early: 1/(cos(t) - 1) has no value below 1e-8.  So the
+    steps up to that place decide, if the values there are jagged."""
     nearest = 1024 * math.ulp(c)
     steps = []
     last = None
     offset = end - c
-    for _ in range(40):
+    ended = False
+    for _ in range(60):
         t = c + offset
         if t == c or abs(offset) < nearest:
             break
-        offset *= 0.5
         v = f(t)
-        if v is None:
-            # (past the largest float)
-            if last is not None and abs(last) > 1e100 and len(steps) > 2 and min(steps[-3:]) > 0:
-                return True
-            steps, last = [], None
-            continue
         if last is not None:
-            steps.append((abs(v) - abs(last)) if (v > 0) == (last > 0) else -1.0)
+            if v is None and abs(last) > 1e100 and len(steps) > 2 and min(steps[-3:]) > 0:
+                return True  # (past the largest float)
+            if v is None or (v > 0) != (last > 0) or abs(v) <= abs(last):
+                if len(steps) >= 12:
+                    ended = True
+                    break
+                steps = []
+            else:
+                steps.append(abs(v) - abs(last))
         last = v
-    if len(steps) < 10:
+        offset *= 0.5
+    if ended:
+        if not _jagged(f, c, offset):
+            return False
+        del steps[-3:]
+    if len(steps) < 9:
         return False
-    late = steps[-10:]
+    late = steps[-9:]
     return min(late) > 0 and late[-1] >= 0.5 * late[0]
+
+
+def _jagged(f, c, offset):
+    """Whether rounding shows in f at distances from c around offset: its
+    values go up and down or stand still again and again, or are missing in
+    places, where a smooth function has one top or one level."""
+    changes = 0
+    way = None
+    last = f(c + offset * 8)
+    for k in range(1, 65):
+        v = f(c + offset * 8 * 0.5 ** (k / 8))
+        now = None if v is None or last is None else (v > last) - (v < last)
+        if k > 1 and now != way:
+            changes += 1
+        way, last = now, v
+    return changes > 2
 
 
 def _limit(f, c, left, right):
@@ -941,12 +966,24 @@ def _peak_pole(f, a, b, c):
     return center
 
 
-def _beside(samples, i, step, c):
-    """Sample i, or the next one away from c where it is too close to c to see from there whether a curve runs off."""
-    t = samples[i][0]
-    if abs(t - c) < 2.0 ** 24 * math.ulp(c) and 0 <= i + step < len(samples):
-        t = samples[i + step][0]
-    return t
+def _asymptote_beside(f, c, samples, i, j, place):
+    """The _Asymptote at c between samples i and j.  Where those are so close
+    to c that rounding hides whether the curve runs off, the samples up to
+    64, 4096 and 262144 times as far away are asked too."""
+    seen = None
+    least = 2.0 ** 24 * math.ulp(c)
+    gaps = max(c - samples[i][0], least), max(samples[j][0] - c, least)
+    for far in (1, 64, 4096, 262144):
+        while i > 0 and c - samples[i][0] < far * gaps[0] and samples[i - 1][1] is not None:
+            i -= 1
+        while j + 1 < len(samples) and samples[j][0] - c < far * gaps[1] and samples[j + 1][1] is not None:
+            j += 1
+        if (i, j) != seen:
+            pole = _asymptote(f, c, samples[i][0], samples[j][0], place)
+            if pole is not None:
+                return pole
+        seen = i, j
+    return None
 
 
 def _pole_near(f, samples, i, place):
@@ -959,12 +996,12 @@ def _pole_near(f, samples, i, place):
             g, a, b, c = _coordinate(f, k), u[k], v[k], None if c is None else c[k]
         where = _pole_between(g, left, right, a, b)
         if where is not None:
-            pole = _asymptote(f, where, _beside(samples, i - 1, -1, where), _beside(samples, i, 1, where), place)
+            pole = _asymptote_beside(f, where, samples, i - 1, i, place)
             if pole is not None:
                 return pole
         where = _peak_pole(g, (left, a), (right, b), (last[0], c))
         if where is not None:
-            pole = _asymptote(f, where, left, last[0], place)
+            pole = _asymptote_beside(f, where, samples, i - 1, i + 1, place)
             if pole is not None:
                 return pole
     return None
@@ -1138,7 +1175,7 @@ def _sampled(f, a, b, p, log=False):
         if v is None:
             pole = None
             if poles and inside and t not in sites:
-                pole = _asymptote(value, t, samples[i - 1][0], samples[i + 1][0], parameter)
+                pole = _asymptote_beside(value, t, samples, i - 1, i + 1, parameter)
             cuts.add(x if pole is None else pole)
             continue
         if poles and i and samples[i - 1][1] is not None:
@@ -1150,7 +1187,12 @@ def _sampled(f, a, b, p, log=False):
             good.append((x, *v))
         else:
             good.append((x, x, v))
-    for pole in [c for c in cuts if isinstance(c, _Asymptote)]:
+    asymptotes = sorted(c for c in cuts if isinstance(c, _Asymptote))
+    for one, two in zip(asymptotes, asymptotes[1:]):
+        # (two so close look like one, and mostly are: the values between are rounding, as those of 1/(cos(x) - 1) near 0)
+        if two - one < 2.0 ** -20 * (abs(one) if log else b - a):
+            good = [point for point in good if not one <= point[0] <= two]
+    for pole in asymptotes:
         # (tan(x) at the double next to pi/2 is 1.6e16: which side of the pole such a sample is on, and so its sign, is a
         # matter of rounding, and on the wrong side the curve would cross the pole)
         near = 2.0 ** -30 * (abs(pole) if log else b - a)
