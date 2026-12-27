@@ -26,7 +26,7 @@ TABLE = {
     "Real": (["rationals and reals"], "The real component at the precision of the complex field."),
     "Imaginary": (["rationals and reals"], "The imaginary component at the precision of the complex field."),
     "SetDefaultRealField": (["rationals and reals"], "Set the field used by RealField() in the current session."),
-    "Vector": (["matrices"], "A row vector over the integers or the rationals, which a matrix multiplies on the right."),
+    "Vector": (["matrices"], "A row vector over the integers, the rationals or a finite field, which a matrix multiplies on the right."),
     "Solution": (["matrices"], "The vector v with v * A = w, for a matrix A and a vector w."),
     "VectorSpace": (["matrices"], "The full vector space of degree n over a finite field or the rationals. V.i is its i-th unit vector."),
     "KMatrixSpace": (["matrices"], "The full space of m by n matrices over a finite field, of dimension m*n."),
@@ -38,8 +38,8 @@ TABLE = {
     "ZeroMatrix": (["matrices"], "The m by n zero matrix over R. Without R the entries are integers."),
     "ScalarMatrix": (["matrices"], "The n by n matrix with c on the diagonal and zeros elsewhere. An optional first argument gives the ring."),
     "DiagonalMatrix": (["matrices"], "The square matrix with entries of Q down the diagonal, over R or the universe of Q if R is omitted."),
-    "HorizontalJoin": (["matrices"], "Place B to the right of A. Both matrices must have the same number of rows."),
-    "VerticalJoin": (["matrices"], "Place B below A. Both matrices must have the same number of columns."),
+    "HorizontalJoin": (["matrices"], "Place B to the right of A. Both matrices must have the same number of rows. Also of a sequence or a tuple of matrices."),
+    "VerticalJoin": (["matrices"], "Place B below A. Both matrices must have the same number of columns. Also of a sequence or a tuple of matrices."),
     "DirectSum": (["matrices"], "The matrix with A and B as diagonal blocks and zeros elsewhere."),
     "InsertBlock": (["matrices"], "A copy of A with B written into it starting at row i, column j."),
     "BlockMatrix": (["matrices"], "Assemble the matrices of Q into m rows and n columns of blocks, in row order."),
@@ -366,6 +366,27 @@ TABLE = {
     "StringToIntegerSequence": (["strings"], "The integers written in the string s, separated by spaces."),
     "TupleToList": (["sequences and sets"], "The list of the components of the tuple t."),
     "Tuplist": (["sequences and sets"], "The list of the components of the tuple t; the same as TupleToList."),
+    "Cofactor": (["matrices"], "The minor of a square matrix at row i and column j, with its sign."),
+    "Cofactors": (["matrices"], "The cofactors of A column by column; with a second argument k, the signed k by k minors."),
+    "ColumnSubmatrix": (["matrices"], "k columns of A from the i-th on; without k, the first i columns."),
+    "ColumnSubmatrixRange": (["matrices"], "The columns i to j of A."),
+    "DiagonalJoin": (["matrices"], "The matrix with the blocks A and B on the diagonal; also of a sequence or a tuple of matrices."),
+    "InnerProduct": (["matrices"], "The inner product of two vectors."),
+    "IsDiagonal": (["matrices"], "Whether every entry of A off the diagonal is 0."),
+    "IsInvertible": (["matrices"], "Whether A has an inverse over its ring, and the inverse."),
+    "IsLowerTriangular": (["matrices"], "Whether every entry of A above the diagonal is 0."),
+    "IsScalar": (["matrices"], "Whether A is a multiple of the identity matrix."),
+    "IsSingular": (["matrices"], "Whether the determinant of A is 0."),
+    "IsUpperTriangular": (["matrices"], "Whether every entry of A below the diagonal is 0."),
+    "KroneckerProduct": (["matrices"], "The Kronecker product of two matrices."),
+    "Minor": (["matrices"], "The determinant of A without its row i and column j, or of the rows and columns that two sequences name."),
+    "NumberOfNonZeroEntries": (["matrices"], "The number of entries of A that are not 0."),
+    "RowSequence": (["matrices"], "The rows of A, as sequences."),
+    "RowSubmatrix": (["matrices"], "k rows of A from the i-th on; without k, the first i rows."),
+    "RowSubmatrixRange": (["matrices"], "The rows i to j of A."),
+    "Rows": (["matrices"], "The rows of A, as vectors."),
+    "SubmatrixRange": (["matrices"], "The rows i to p and the columns j to q of A."),
+    "TensorProduct": (["matrices"], "The tensor product of two matrices, their Kronecker product."),
     "Keys": (["sequences and sets"], "The set of the indexes at which A has a value."),
     "Strings": (["strings and printing"], "The structure of the strings."),
 }
@@ -1713,6 +1734,88 @@ true abc=12 [ abc, 12 ]""",
     "Tuplist": """\
 > Tuplist(<1, "a", 2/3>);
 [* 1, a, 2/3 *]""",
+    "Cofactor": """\
+> Cofactor(Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 10]), 1, 2);
+2""",
+    "Cofactors": """\
+> Cofactors(Matrix(2, 2, [1, 2, 3, 4]));
+[ 4, -2, -3, 1 ]""",
+    "ColumnSubmatrix": """\
+> ColumnSubmatrix(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), 2);
+[1 2]
+[4 5]""",
+    "ColumnSubmatrixRange": """\
+> ColumnSubmatrixRange(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), 2, 3);
+[2 3]
+[5 6]""",
+    "DiagonalJoin": """\
+> DiagonalJoin(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 1, [7]));
+[1 2 0]
+[3 4 0]
+[0 0 7]""",
+    "InnerProduct": """\
+> InnerProduct(Vector([1, 2, 3]), Vector([4, 5, 6]));
+32""",
+    "IsDiagonal": """\
+> IsDiagonal(Matrix(2, 2, [1, 0, 0, 2]));
+true""",
+    "IsInvertible": """\
+> IsInvertible(Matrix(2, 2, [1, 2, 3, 4])); IsInvertible(Matrix(2, 2, [1, 2, 3, 7]));
+false
+true 
+[ 7 -2]
+[-3  1]""",
+    "IsLowerTriangular": """\
+> IsLowerTriangular(Matrix(2, 2, [1, 2, 0, 3]));
+false""",
+    "IsScalar": """\
+> IsScalar(Matrix(2, 2, [3, 0, 0, 3]));
+true""",
+    "IsSingular": """\
+> IsSingular(Matrix(2, 2, [1, 2, 2, 4]));
+true""",
+    "IsUpperTriangular": """\
+> IsUpperTriangular(Matrix(2, 2, [1, 2, 0, 3]));
+true""",
+    "KroneckerProduct": """\
+> KroneckerProduct(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 2, [1, -1]));
+[ 1 -1  2 -2]
+[ 3 -3  4 -4]""",
+    "Minor": """\
+> A := Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 10]); Minor(A, 1, 1); Minor(A, [1, 2], [1, 3]);
+2
+-6""",
+    "NumberOfNonZeroEntries": """\
+> NumberOfNonZeroEntries(Matrix(2, 2, [1, 0, 0, 3]));
+2""",
+    "RowSequence": """\
+> RowSequence(Matrix(2, 2, [1, 2, 3, 4]));
+[
+    [ 1, 2 ],
+    [ 3, 4 ]
+]""",
+    "RowSubmatrix": """\
+> RowSubmatrix(Matrix(3, 2, [1, 2, 3, 4, 5, 6]), 2, 2);
+[3 4]
+[5 6]""",
+    "RowSubmatrixRange": """\
+> RowSubmatrixRange(Matrix(3, 2, [1, 2, 3, 4, 5, 6]), 2, 3);
+[3 4]
+[5 6]""",
+    "Rows": """\
+> Rows(Matrix(2, 2, [1, 2, 3, 4]));
+[
+    (1 2),
+    (3 4)
+]""",
+    "SubmatrixRange": """\
+> SubmatrixRange(Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]), 1, 2, 2, 3);
+[2 3]
+[5 6]""",
+    "TensorProduct": """\
+> TensorProduct(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 2, [1, -1]));
+[ 1 -1  2 -2]
+[ 3 -3  4 -4]""",
     "Keys": """\
 > A := AssociativeArray(); A[1] := 5; A[4] := 6; Keys(A);
 { 1, 4 }""",
@@ -1736,8 +1839,12 @@ SIGNATURES = {
     "Vector": {
         "SeqEnum": ("A vector of the integers or rationals of a sequence (over the rationals if any is not an integer).",
                     "> Vector([3, -1]);\n( 3 -1)"),
-        "Rng, SeqEnum": ("A vector over the integers or the rationals of the elements of a sequence.",
+        "Rng, SeqEnum": ("A vector over the integers, the rationals or a finite field of the elements of a sequence.",
                          "> Vector(Rationals(), [1, 2]) * Matrix(Rationals(), 2, 2, [1, 2, 3, 4]);\n( 7 10)"),
+        "RngIntElt, SeqEnum": ("The vector of the n elements of a sequence.",
+                               "> Vector(3, [1, 2, 3]);\n(1 2 3)"),
+        "Rng, RngIntElt, SeqEnum": ("The vector over a ring of the n elements of a sequence.",
+                                    "> Vector(GF(7), 2, [8, 1/2]);\n(1 4)"),
     },
     "Solution": {
         "MtrxS, ModTupRngElt": ("The unique vector v with v * A = w, over A's ring; an error when there is none.",
@@ -1748,6 +1855,8 @@ SIGNATURES = {
                                       "> Solution([2, 3], [1, 2], [5, 7]);\n3"),
     },
     "Submatrix": {
+        "Mtrx, SeqEnum, SeqEnum": ("The rows and columns of a matrix that two sequences name.",
+                                   "> Submatrix(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), [2], [3, 1]);\n[6 4]"),
         "Mtrx, RngIntElt, RngIntElt, RngIntElt, RngIntElt": ("The p by q block of a matrix whose top left entry is in row i, column j.",
                                                              "> Submatrix(Matrix(Integers(), 2, 3, [1, 2, 3, 4, 5, 6]), 1, 2, 2, 2);\n[2 3]\n[5 6]"),
     },
@@ -1878,8 +1987,14 @@ LANGUAGE = [
 ]
 
 
-# The parameters of the intrinsics whose Python functions take any (lib/_magma_everyday.py and _magma_more.py check them themselves).
+# The parameters of the intrinsics whose Python functions take any (lib/_magma_everyday.py, _magma_more.py and _magma_rows.py check them themselves).
 FORMS = {n: form for form, names in {
+    "(A, i, j, p, q)": "SubmatrixRange",
+    "(A, i, k)": "RowSubmatrix ColumnSubmatrix",
+    "(A, i, j)": "Cofactor Minor RowSubmatrixRange ColumnSubmatrixRange",
+    "(A)": "Rows RowSequence IsInvertible IsSingular IsDiagonal IsScalar IsUpperTriangular IsLowerTriangular NumberOfNonZeroEntries Cofactors",
+    "(v, w)": "InnerProduct",
+    "(A, B)": "KroneckerProduct TensorProduct DiagonalJoin",
     "()": "Booleans",
     "(G)": "Id Identity One",
     "(R, S)": "Regexp",

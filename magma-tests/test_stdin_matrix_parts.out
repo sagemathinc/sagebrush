@@ -1,0 +1,291 @@
+[
+    (1 2 3),
+    (4 5 6),
+    ( 7  8 10)
+]
+[
+    [ 1/2, 1 ],
+    [ 0, 3 ]
+]
+[
+    (1 2),
+    (3 4)
+]
+[
+    [ w, 1 ],
+    [ 0, w^2 ]
+]
+[
+    (1 2)
+]
+32
+4
+
+>> InnerProduct(v, Vector([1, 2, 3]));
+               ^
+Runtime error in 'InnerProduct': Arguments are not compatible
+Argument types given: ModTupRngElt[RngInt], ModTupRngElt[RngInt]
+
+
+>> InnerProduct(v, Vector([1/2, 1]));
+               ^
+Runtime error in 'InnerProduct': Bad argument types
+Argument types given: ModTupRngElt[RngInt], ModTupFldElt[FldRat]
+
+
+>> InnerProduct(B, B);
+               ^
+Runtime error in 'InnerProduct': Bad argument types
+Argument types given: AlgMatElt[RngInt], AlgMatElt[RngInt]
+
+11
+[ 1 -1  1 -1]
+[ 0  0  1 -1]
+[1 2 2 4]
+[3 4 6 1]
+[3 6 4 1]
+[2 5 5 2]
+(1 2 2 4)
+
+>> KroneckerProduct(B, C);
+                   ^
+Runtime error in 'KroneckerProduct': Arguments have incompatible coefficient 
+rings
+
+
+>> KroneckerProduct(B, 2);
+                   ^
+Runtime error in 'KroneckerProduct': Bad argument types
+Argument types given: AlgMatElt[RngInt], RngIntElt
+
+[ 1  2  3  0  0]
+[ 4  5  6  0  0]
+[ 7  8 10  0  0]
+[ 0  0  0  1  1]
+[ 0  0  0  0  1]
+[1 2 0 0]
+[3 4 0 0]
+[0 0 1 2]
+[0 0 3 4]
+[1 1 0]
+[0 1 0]
+[0 0 5]
+[1 2 0 0]
+[0 0 1 2]
+
+>> DiagonalJoin(B, C);
+               ^
+Runtime error in 'DiagonalJoin': Arguments have incompatible coefficient rings
+
+
+>> DiagonalJoin([]);
+               ^
+Runtime error in 'DiagonalJoin': Illegal null sequence
+
+
+>> DiagonalJoin(<>);
+               ^
+Runtime error in 'DiagonalJoin': Argument 1 is not non-empty
+
+
+>> DiagonalJoin(<B, 1>);
+               ^
+Runtime error in 'DiagonalJoin': Entry 2 is not a matrix
+
+
+>> DiagonalJoin(<B, C>);
+               ^
+Runtime error in 'DiagonalJoin': Elements of tuple have incompatible base rings
+
+[1 1 1 1 1 1]
+[0 1 0 1 0 1]
+[1 1]
+[0 1]
+[1 2]
+[  w   1   w   1]
+[  0 w^2   0 w^2]
+[1 2]
+[1 2]
+
+>> HorizontalJoin(A, B);
+                 ^
+Runtime error in 'HorizontalJoin': Matrices have incompatible numbers of rows
+
+
+>> VerticalJoin(<A, B>);
+               ^
+Runtime error in 'VerticalJoin': Matrices have incompatible numbers of columns
+
+false
+true 
+[ 1 -1]
+[ 0  1]
+true 
+[   2 -2/3]
+[   0  1/3]
+true 
+[5 1]
+[5 3]
+true 
+[w^2   1]
+[  0   w]
+false
+true 1 false
+true 3/2
+true 5
+false
+true 5
+
+>> IsInvertible(Matrix(1, 2, [1, 2]));
+               ^
+Runtime error in 'IsInvertible': Bad argument types
+Argument types given: ModMatRngElt[RngInt]
+
+false true true false
+false true true false
+
+>> IsDiagonal(v);
+             ^
+Runtime error in 'IsDiagonal': Argument 1 is not square
+
+3 0
+[ 4  5  6]
+[ 7  8 10]
+[1 2]
+[4 5]
+[7 8]
+[ 4  5  6]
+[ 7  8 10]
+[ 3]
+[ 6]
+[10]
+[4 5]
+[7 8]
+[8 8 7]
+[2 2 1]
+[ 7  8 10]
+[ 1  2  3]
+[2 1]
+[5 4]
+[8 7]
+Matrix with 0 rows and 0 columns
+Matrix with 0 rows and 2 columns
+
+>> RowSubmatrix(A, 3, 2);
+               ^
+Runtime error in 'RowSubmatrix': Argument 3 (2) should be in the range [0 .. 1]
+
+
+>> ColumnSubmatrix(A, [4]);
+                  ^
+Runtime error in 'ColumnSubmatrix': Sequence entry 1 (4) is out of range
+
+
+>> RowSubmatrixRange(A, 3, 1);
+                    ^
+Runtime error in 'RowSubmatrixRange': Argument 3 (1) should be in the range [2 
+.. 3]
+
+
+>> SubmatrixRange(A, 1, 1, 4, 1);
+                 ^
+Runtime error in 'SubmatrixRange': Argument 4 (4) should be in the range [0 .. 
+3]
+
+
+>> Submatrix(A, [4], [1]);
+            ^
+Runtime error in 'Submatrix': Row index out of range
+
+2 6 2 3 4
+[ 2, 4, -3, 2, -11, 6, -3, 6, -3 ]
+true
+[ 1, -1, 0, 1 ]
+[ 1 ]
+[]
+
+>> Minor(A, [1], [1, 2]);
+        ^
+Runtime error in 'Minor': Submatrix must be square
+
+
+>> Cofactor(A, 4, 1);
+           ^
+Runtime error in 'Cofactor': Argument 2 (4) should be in the range [1 .. 3]
+
+
+>> Minors(A, -1);
+         ^
+Runtime error in 'Minors': Minor dimension must be non-negative
+
+
+>> Cofactors(Matrix(1, 2, [1, 2]));
+            ^
+Runtime error in 'Cofactors': Matrix must be square
+
+[ 0  0  0]
+[ 4  5  6]
+[ 7  8 10]
+[ 0  0  0]
+[ 6  6  7]
+[ 7  8 10]
+[ 1  2  3]
+[ 4  5  6]
+[ 7  8 10]
+[2 5]
+[3 4]
+[1 7]
+[1 2]
+[
+    [1 1]
+    [0 1],
+
+    [1 2]
+    [0 1]
+]
+
+>> X[2] := 5;
+    ^
+Runtime error in :=: RHS is not a vector or zero
+
+>> X[3] := v;
+    ^
+Runtime error in :=: Matrix row index is not in the range [1 .. 2]
+
+>> X[1] := Vector([1, 2, 3]);
+    ^
+Runtime error in :=: RHS vector is incompatible with the LHS matrix
+
+>> X[1] := D[1];
+    ^
+Runtime error in :=: RHS vector is incompatible with the LHS matrix
+(4 2)
+(  w   1)
+(1 2 3)
+(1 2)
+
+>> Vector(3, [1, 2]);
+         ^
+Runtime error in 'Vector': Sequence should have length 3
+
+
+>> Vector(GF(7), [1/7]);
+         ^
+Runtime error in 'Vector': Cannot coerce sequence element 1 into the coefficient
+ring
+
+
+>> Vector([]);
+         ^
+Runtime error in 'Vector': Illegal null sequence
+
+[ 2 .. 4 ]
+[ 1 .. 3 ]
+[ 4 .. 10 by 3 ]
+[]
+SeqEnum
+
+>> R[9..12];
+    ^
+Runtime error in '[]': Sequence element not defined
+

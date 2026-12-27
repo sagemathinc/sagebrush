@@ -6,6 +6,7 @@ from _magma import (Determinant, MRange, MSeq, MagmaError, _COLLECT_MAX, _FF_POW
                     _ffm_elim, _ffsub, _ffwrap, _infer_from, _int, _is_ff, _itertools, _math, _matrix_admit,
                     _matrix_coerce, _matrix_scalar, _matrix_space_data, _multi, _qelt, _sa, _sffmat, _smat,
                     _vector_base)
+import _magma as _m
 
 
 def _submatrix(A, i, j, p, q):
@@ -140,14 +141,6 @@ def BlockMatrix(m, n, Q):
     return _blocks("BlockMatrix", m, n, Q)
 
 
-def HorizontalJoin(A, B):
-    return _blocks("HorizontalJoin", 1, 2, [A, B])
-
-
-def VerticalJoin(A, B):
-    return _blocks("VerticalJoin", 2, 1, [A, B])
-
-
 def DirectSum(A, B):
     base, M = _matrix_data("DirectSum", A)
     N = _same_base("DirectSum", base, B)
@@ -188,8 +181,13 @@ def Minors(A, k):
     for each choice of columns the last rows first."""
     base, M = _matrix_data("Minors", A)
     m, n = M.nrows(), M.ncols()
-    if not _int(k) or not 1 <= k <= min(m, n):
-        raise MagmaError("Minors of this size is not supported yet", "'Minors'")
+    if not _int(k):
+        raise _m._bad_types("Minors", (A, k))
+    if k < 0:
+        raise _arg_error("Minors", "Minor dimension must be non-negative")
+    if k == 0 or k > min(m, n):
+        ring = _base_ring("BaseRing", A)
+        return MSeq([_m._coerce(ring, 1)] if k == 0 else [], ring)
     count = _math.comb(m, k) * _math.comb(n, k)
     if count > _COLLECT_MAX:
         raise _collect_refusal()

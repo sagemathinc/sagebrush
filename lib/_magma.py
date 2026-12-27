@@ -3678,6 +3678,9 @@ def _index(s, i, pos=None):
                     # outside it, CORR-451-2)
                     raise MagmaError("Illegal null sequence", "'[]'", True, pos)
             _admit_selection(i, n, pos, lambda k, j: MagmaError("Sequence element not defined", "'[]'", True, pos))
+            if isinstance(s, MRange) and isinstance(i, MRange) and i.c == 1 and i.size() and 1 <= min(i.a, i.b) and max(i.a, i.b) <= n:
+                import _magma_rows
+                return _magma_rows.part_of_range(s, i)
             holes = isinstance(i, MRange) and i.c == 1
             out = []
             for j in i:
@@ -3896,10 +3899,11 @@ def _matrix_assign(M, path, val, pos):
             raise MagmaError("Illegal number of indices", ":=", False, pos)
     elif kind == "idx" and len(path) == 2 and path[1][0] == "idx":
         idx = [i, path[1][1]]
-    elif kind == "idx" and len(path) == 1 and _int_index(i):
-        raise MagmaError("assigning a row of a matrix is not supported yet", ":=", False, pos)
     elif kind == "idx" and not _int_index(i):
         raise MagmaError("Bad matrix row index type", ":=", False, pos)
+    elif kind == "idx" and len(path) == 1:
+        import _magma_rows
+        return _magma_rows.with_row(M, i, val, pos)
     else:
         raise MagmaError("assigning a row or a block of a matrix is not supported yet", ":=", False, pos)
     for v, n, what in zip(idx, (M.nrows(), M.ncols()), ("row", "column")):
@@ -13119,6 +13123,8 @@ def Sqrt(x):
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
     "SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove Exclude "
+    "Cofactor Cofactors ColumnSubmatrix ColumnSubmatrixRange DiagonalJoin InnerProduct IsDiagonal IsInvertible IsLowerTriangular IsScalar IsSingular "
+    "IsUpperTriangular KroneckerProduct Minor NumberOfNonZeroEntries RowSequence RowSubmatrix RowSubmatrixRange Rows SubmatrixRange TensorProduct "
     "AbsoluteValue Bell BernoulliNumber Booleans Catalan Category ChangeUniverse ElementToSequence EulerianNumber Explode Facint FactorisationToInteger "
     "FactorizationToInteger HarmonicNumber Id IndexedSetToSequence IndexedSetToSet IsComplete IsSquarefree Isetseq Isetset Join Lucas Multiplicities "
     "Multiset MultisetToSet Multisets One RandomBits Regexp Seqlist SequenceToList SequenceToMultiset SetToIndexedSet SetToMultiset StirlingFirst "
@@ -17411,10 +17417,12 @@ def _vector_seq(Q):
     """A vector of the elements of Q, over their universe (the integers, or
     the rationals with a rational among them)."""
     items = _vector_items(Q)
+    if items and all(map(_is_ff, items)) and len({id(x.parent()) for x in items}) == 1:
+        return _MFFVec(_ffwrap(items[0].parent()), items)
     if any(isinstance(x, bool) or not isinstance(x, (int, _Fraction)) for x in items):
         raise MagmaError("Vector of these elements is not supported yet: only integers and rationals", "'Vector'")
     if not items:
-        raise MagmaError("Vector of an empty sequence is not supported yet", "'Vector'")
+        raise _arg_error("Vector", "Illegal null sequence")
     # (over the sequence's universe: the rationals when declared, inferred,
     # or holding a rational, CORR-DFC-2)
     q = getattr(Q, "universe", None) is _QQ or getattr(Q, "_inf", None) is _QQ or \
@@ -17514,16 +17522,36 @@ def Zero(R):
 
 @_signature("Vector", "Rng", "SeqEnum", ret="ModTupRngElt")
 def _vector_ring(R, Q):
-    """A vector over R (the integers or the rationals) of the elements of Q."""
-    base = _vector_base(R)
-    items = _vector_items(Q)
+    """A vector over R (the integers, the rationals or a finite field) of the elements of Q."""
+    ff = isinstance(R, _MFinField)
+    base = None if ff else _vector_base(R)
     out = []
-    for x in items:
-        y = _coerce_struct(x, R)
+    for k, x in enumerate(_vector_items(Q), 1):
+        y = _ffm_scalar(R, x) if ff else _coerce_struct(x, R)
         if y is _NOCOERCE or y is None:
-            raise MagmaError("Vector: an element can't be coerced into the ring", "'Vector'")
+            raise _arg_error("Vector", "Cannot coerce sequence element %d into the coefficient ring" % k)
         out.append(y)
-    return _MVector(out, base)
+    return _MFFVec(R, out) if ff else _MVector(out, base)
+
+
+def _vector_length(n, Q):
+    k = Q.size() if isinstance(Q, MRange) else len(Q)
+    if k != n:
+        raise _arg_error("Vector", "Sequence should have length %d" % n)
+
+
+@_signature("Vector", "RngIntElt", "SeqEnum", ret="ModTupRngElt")
+def _vector_n(n, Q):
+    """The vector of the n elements of Q."""
+    _vector_length(n, Q)
+    return Vector(Q)
+
+
+@_signature("Vector", "Rng", "RngIntElt", "SeqEnum", ret="ModTupRngElt")
+def _vector_ring_n(R, n, Q):
+    """The vector over R of the n elements of Q."""
+    _vector_length(n, Q)
+    return Vector(R, Q)
 
 
 # Solution's exact elimination: at most this many entry operations (about
@@ -17584,6 +17612,15 @@ def _solution(a, b, m):
 def _solution(A, B, M):
     import _magma_more
     return _magma_more.solution_system(A, B, M)
+
+
+@_signature("Submatrix", "Mtrx", "SeqEnum", "SeqEnum", ret="Mtrx")
+def _submatrix(A, I, J):
+    """The rows I and the columns J of A, in this order."""
+    import _magma_rows
+    if not all(isinstance(s, MRange) or all(map(_int, s)) and _declared(s) in (None, _ZZ) for s in (I, J)):
+        raise _bad_types("Submatrix", (A, I, J))
+    return _magma_rows.submatrix(A, I, J)
 
 
 @_signature("Submatrix", "Mtrx", "RngIntElt", "RngIntElt", "RngIntElt", "RngIntElt", ret="Mtrx")
@@ -17970,10 +18007,12 @@ def IsDefined(*args):
     return _magma_assoc.IsDefined(*args)
 
 
-def _everyday(name, more=False):
-    """The intrinsic `name` of lib/_magma_everyday.py, or of lib/_magma_more.py, loaded at the first call of one of them."""
+def _everyday(name, more=False, rows=False):
+    """The intrinsic `name` of lib/_magma_everyday.py, or of _magma_more.py or _magma_rows.py, loaded at the first call of one of them."""
     def intrinsic(*args):
-        if more:
+        if rows:
+            import _magma_rows as lib
+        elif more:
             import _magma_more as lib
         else:
             import _magma_everyday as lib
@@ -17992,20 +18031,24 @@ IsComplete IsSquarefree Isetseq Isetset Join Lucas Multiplicities Multiset Multi
 Multisets One RandomBits Regexp Seqlist SequenceToList SequenceToMultiset SetToIndexedSet SetToMultiset
 StirlingFirst StirlingSecond StringToIntegerSequence TupleToList Tuplist""".split():
     globals()[_name] = _everyday(_name, True)
+for _name in """Cofactor Cofactors ColumnSubmatrix ColumnSubmatrixRange DiagonalJoin InnerProduct IsDiagonal IsInvertible
+IsLowerTriangular IsScalar IsSingular IsUpperTriangular KroneckerProduct Minor NumberOfNonZeroEntries RowSequence
+RowSubmatrix RowSubmatrixRange Rows SubmatrixRange TensorProduct""".split():
+    globals()[_name] = _everyday(_name, rows=True)
 del _name
 def BlockMatrix(m, n, Q):
     import _magma_matrix
     return _magma_matrix.BlockMatrix(m, n, Q)
 
 
-def HorizontalJoin(A, B):
-    import _magma_matrix
-    return _magma_matrix.HorizontalJoin(A, B)
+def HorizontalJoin(*args):
+    import _magma_rows
+    return _magma_rows.join("HorizontalJoin", args)
 
 
-def VerticalJoin(A, B):
-    import _magma_matrix
-    return _magma_matrix.VerticalJoin(A, B)
+def VerticalJoin(*args):
+    import _magma_rows
+    return _magma_rows.join("VerticalJoin", args)
 
 
 def DirectSum(A, B):
@@ -18776,6 +18819,9 @@ def _ffmat_assign(M, path, val, pos):
         idx = [i, path[1][1]]
     elif kind == "idx" and not _int_index(i):
         raise MagmaError("Bad matrix row index type", ":=", False, pos)
+    elif kind == "idx" and len(path) == 1:
+        import _magma_rows
+        return _magma_rows.with_row(M, i, val, pos)
     else:
         raise MagmaError("assigning a row or a block of a matrix is not supported yet", ":=", False, pos)
     for v, n, what in zip(idx, (M.nrows(), M.ncols()), ("row", "column")):
@@ -18949,7 +18995,7 @@ _FF_SIGS = {
     "IsUnit": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFMat)) or None,
     "Matrix": _ff_matrix_sig,
     "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1,
-    "Submatrix": lambda a: len(a) == 5 and isinstance(a[0], _MFFMat),
+    "Submatrix": lambda a: len(a) in (3, 5) and isinstance(a[0], _MFFMat),
     "Minors": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat),
     "BlockMatrix": lambda a: len(a) == 3 and isinstance(a[2], MSeq) and isinstance(_held(2), _MFFMat),
     "HorizontalJoin": _M2, "VerticalJoin": _M2, "DirectSum": _M2, "IsConsistent": _M2,
@@ -18986,6 +19032,10 @@ _FF_SIGS["AssociativeArray"] = lambda a: len(a) == 1 and isinstance(a[0], _MFinF
 for _n in """Category ChangeUniverse ElementToSequence Explode Id Identity IndexedSetToSequence IndexedSetToSet IsComplete Isetseq Isetset IsSquarefree
 Multiplicities Multiset Multisets MultisetToSet One Seqlist SequenceToList SequenceToMultiset SetToIndexedSet SetToMultiset TupleToList Tuplist""".split():
     _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_more.py says what it doesn't take)
+for _n in """HorizontalJoin VerticalJoin Cofactor Cofactors ColumnSubmatrix ColumnSubmatrixRange DiagonalJoin InnerProduct IsDiagonal IsInvertible
+IsLowerTriangular IsScalar IsSingular IsUpperTriangular KroneckerProduct Minor NumberOfNonZeroEntries RowSequence
+RowSubmatrix RowSubmatrixRange Rows SubmatrixRange TensorProduct""".split():
+    _FF_SIGS[_n] = lambda a: True  # (lib/_magma_rows.py says what it doesn't take)
 for _n in ("ExactQuotient", "IsPower"):
     _FF_SIGS[_n] = lambda a: any(isinstance(x, _MFFPoly) or _is_ff(x) for x in a)
 _FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)

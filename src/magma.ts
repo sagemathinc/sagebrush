@@ -275,6 +275,8 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
 export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove Exclude " +
   "CodeToString ContinuedFraction Convergents Cputime ExactQuotient Ilog Ilog2 IsPower Iroot JacobiSymbol KroneckerSymbol LegendreSymbol Modorder Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RestrictedPartitions Rotate Split StringToCode Subsequences Substring " +
+  "Cofactor Cofactors ColumnSubmatrix ColumnSubmatrixRange DiagonalJoin InnerProduct IsDiagonal IsInvertible IsLowerTriangular IsScalar IsSingular " +
+  "IsUpperTriangular KroneckerProduct Minor NumberOfNonZeroEntries RowSequence RowSubmatrix RowSubmatrixRange Rows SubmatrixRange TensorProduct " +
   "AbsoluteValue Bell BernoulliNumber Booleans Catalan Category ChangeUniverse ElementToSequence EulerianNumber Explode Facint FactorisationToInteger " +
   "FactorizationToInteger HarmonicNumber Id IndexedSetToSequence IndexedSetToSet IsComplete IsSquarefree Isetseq Isetset Join Lucas Multiplicities " +
   "Multiset MultisetToSet Multisets One RandomBits Regexp Seqlist SequenceToList SequenceToMultiset SetToIndexedSet SetToMultiset StirlingFirst " +
