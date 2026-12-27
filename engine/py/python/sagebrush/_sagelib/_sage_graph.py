@@ -151,24 +151,66 @@ class _Edges(list):
         return self
 
     def _each(self, step):
-        # (over the edges there are when the first one is asked for, without those that are deleted before their turn;
-        # a loop may change the graph, and doesn't meet the edges that it adds)
+        # (over the edges there are when the first one is asked for; a loop may change the graph, and doesn't meet the
+        # edges between other vertices that it adds)
         graph = self._graph
         edges = list.__getitem__(self._now(), slice(None, None, step))
-        if graph is None:
-            yield from edges
+        if graph is None or self._options["sort"]:
+            yield from edges  # (a sorted list keeps its order and what is in it, as in Sage)
             return
         seen, rows = graph._changes, graph._adj
-        for edge in edges:
-            if (seen == graph._changes and rows is graph._adj) or self._is_edge(edge):
-                yield edge
+        left = iter(edges)
+        for edge in left:
+            if seen != graph._changes or rows is not graph._adj:
+                break
+            yield edge
+        else:
+            return
+        yield from self._still(edges, len(edges) - len(list(left)) - 1, step)
 
-    def _is_edge(self, edge):
-        graph, u, v = self._graph, edge[0], edge[1]
+    def _still(self, edges, at, step):
+        """What a loop over the edges, that has met the first at of them, meets after a change of the graph: each pair
+        of ends that is still to come with the labels that the graph has there when its turn comes, one edge for each;
+        of the parallel edges in whose midst it is those that are still there."""
+        graph, options = self._graph, self._options
         if graph is None:
-            return True  # (a list by itself since then)
-        found = [rows[a][b] for rows, a, b in ((graph._adj, u, v), (graph._adj, v, u)) if a in rows and b in rows[a]]
-        return any(len(edge) == 2 or any(x is edge[2] or x == edge[2] for x in labels) for labels in found)
+            yield from edges[at:]  # (a list by itself since then)
+            return
+        labelled, count = options["labels"], len(edges)
+        if len({edge[:2] for edge in edges}) == count:
+            # (no parallel edges, unless the loop makes some)
+            for edge in edges[at:]:
+                u, v = edge[:2]
+                row = graph._adj.get(u)
+                labels = row.get(v) if row is not None else None
+                if labels is None:
+                    continue
+                if len(labels) == 1:
+                    yield edge if not labelled or labels[0] is edge[2] else (u, v, labels[0])
+                else:
+                    yield from [(u, v, x) if labelled else edge for x in _label_order(labels)[::step]]
+            return
+        many = {}
+        for edge in edges:
+            many[edge[:2]] = many.get(edge[:2], 0) + 1
+        vertices, start = options["vertices"], 0
+        while start < count:
+            u, v = ends = edges[start][:2]
+            end = start + many[ends]
+            if graph._directed and options["ignore_direction"]:
+                # (an edge that leaves and enters the vertices asked for is listed twice)
+                end = start + many[ends] // (2 if vertices is None else (u in vertices) + (v in vertices))
+            if end > at:
+                labels = _label_order(graph._adj.get(u, {}).get(v, ()))[::step]
+                if start < at:
+                    have, labels = labels, []
+                    for edge in edges[at:end]:
+                        k = next((k for k, x in enumerate(have) if not labelled or x is edge[2] or x == edge[2]), None)
+                        if k is not None:
+                            labels.append(have.pop(k))
+                for label in labels:
+                    yield (u, v, label) if labelled else ends
+            start = end
 
     def __iter__(self):
         return self._each(1)
@@ -4377,10 +4419,13 @@ class Graph(GenericGraph):
             for label, keep in zip(labels, mine):
                 if (keep or inplace) and (edge_property is None or edge_property((u, v, label))) and keep:
                     g.add_edges([(u, v, label)])
-        # (only if the graph has them for every vertex)
-        pos, pos3 = (self.get_pos(dim) if isinstance(p, dict) else None for dim, p in ((2, self._pos), (3, self._pos3)))
         g._from_vertices = False
-        g._pos, g._pos3 = (None if p is None else {v: p[v] for v in g} for p in (pos, pos3))
+        if not inplace:
+            # (only if the graph has them for every vertex)
+            pos = [self.get_pos(dim) if isinstance(p, dict) else None for dim, p in ((2, self._pos), (3, self._pos3))]
+        else:
+            pos = [p if isinstance(p, dict) else None for p in (self._pos, self._pos3)]
+        g._pos, g._pos3 = (None if p is None else {v: p[v] for v in g if v in p} for p in pos)
         if not inplace:
             return _as_parts(g, self)
         self.__dict__.clear()
