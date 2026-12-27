@@ -196,3 +196,65 @@ for dt in ("f8", "f4"):
 print(np.signbit(np.clip(np.array([0, 5]), np.array([-0.0, 1.0]), 4)).tolist())
 # ---- pad: an array without axes takes no constant, so none is converted
 print(repr(np.pad(np.int8(1), 0, constant_values=float("nan"))))
+
+# ---- clip: bounds in a buffer or an array-protocol object, casting=, complex bounds of the array's own dtype
+from array import array
+
+
+class Two:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([2, 3], "i2")
+
+
+n1 = complex(0, nan)
+for i, a in enumerate((np.array([1, 4]), np.array([1, 4], "i1"), np.array([1.5, -0.0], "f4"), np.array([1 + 2j, n1]), [1, 4])):
+    for j, b in enumerate((array("i", [2, 3]), array("b", [2, 3]), array("f", [2, 3]), bytearray(b"ab"), memoryview(b"ab"), Two(),
+                           (2, 3), range(2, 4), 2, 2.0, np.int8(2), np.float32(2), np.array([n1, 2 + 0j]))):
+        for lo, hi in ((b, None), (None, b), (b, 5), (b, b)):
+            t(("clip bound", i, j), lambda: np.clip(a, lo, hi))
+            t(("clip bound where", i, j), lambda: np.clip(a, lo, hi, where=[True, False], out=np.zeros(2, "c16")))
+            for casting in ("no", "equiv", "safe", "unsafe"):
+                t(("clip bound", i, j, casting), lambda: np.clip(a, lo, hi, casting=casting))
+t("out", lambda: np.clip(np.array([1, 4]), array("i", [2, 3]), 5, out=np.zeros(2, dtype=int)))
+
+# ---- a matrix and an array of one row, one under another
+m = np.matrix([[1, 2]])
+for ms in ([m, np.asarray(m)], [np.asarray(m), m], [m, [[3, 4]], m], [np.matrix([[1, 2], [3, 4]]), np.ones((2, 2))]):
+    t("stack mixed", lambda: np.stack(ms))
+
+
+# ---- a mask in an object whose __array__ gives no array
+class NoArray:
+    def __array__(self, dtype=None, copy=None):
+        return [0, 1]
+
+
+for g in (np.sum, np.mean, np.any, np.std, np.max):
+    for mask in ([NoArray()], NoArray(), (NoArray(),)):
+        t("mask", lambda: g([[2, 3]], where=mask, **({"initial": 0} if g is np.max else {})), True)
+t("mask", lambda: np.add([[2, 3]], 1, where=[NoArray()]), True)
+
+for dt in (">f4", ">i8", np.dtype(">c8"), "=f4", "<f4", ">u1"):
+    for casting in ("same_kind", "unsafe"):
+        t(("matmul", dt), lambda: np.matmul([2], [3], dtype=dt, casting=casting), True)
+
+
+# ---- what an operand's override is given
+class Seen:
+    def __array_ufunc__(self, uf, method, *xs, **kw):
+        return uf.__name__, [type(x).__name__ for x in xs], sorted(kw.items())
+
+
+for x in (np.int64(1), np.float32(1), np.bool_(1), np.complex128(1), np.uint8(1)):
+    print(x == Seen(), x != Seen(), x < Seen(), x >= Seen(), np.equal(x, Seen()), np.equal(Seen(), x))
+for name in ("gcd", "lcm", "heaviside", "float_power", "add"):
+    uf = getattr(np, name)
+    print(uf(Seen(), 1), uf(1, Seen(), subok=True), uf(Seen(), 1, subok=False))
+print(np.conjugate(Seen()), np.conjugate(Seen(), subok=True), np.conjugate(Seen(), subok=False))
+
+for a, v in (([1, 2, 3], 2), (2, [1, 2, 3]), (2, 3), ([1, 2, 3], [2])):
+    for mode in ("valid", "same", "full"):
+        t("correlate 0-d", lambda: np.correlate(a, v, mode), True)
+        t("convolve 0-d", lambda: np.convolve(a, v, mode))
+for x in (np.int64(0), np.float32(3), np.complex64(1j), np.uint8(2), 0, 3.0):
+    print(repr(x / np.poly1d([1, 2])), repr(np.poly1d([1, 2]) / np.float64(2)))
