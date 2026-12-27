@@ -92,7 +92,8 @@ impl std::fmt::Display for GsieveError {
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     /// The two sides' sieve blocks together take 2^l1_cache_bits bytes
-    /// (15..=19; values outside that range use sieve::DEFAULT_L1_CACHE_BITS).
+    /// (sieve::L1_CACHE_BITS; values outside it use
+    /// sieve::DEFAULT_L1_CACHE_BITS).
     pub l1_cache_bits: u32,
     /// The factor base's bound.
     pub fb_bound: Option<u64>,
@@ -188,6 +189,9 @@ fn solve(h: U256, g: U256, p: U256, ell: U256, opts: &Options, stats: &mut Stats
     stats.disc = setup.field.d;
     let mut last = GsieveError::InsufficientRelations;
     for _ in 0..ATTEMPTS {
+        if !box_fits(&setup, &par) {
+            break;
+        }
         sagebrush_interrupt::check_coarse();
         stats.attempts += 1;
         (stats.b, stats.c1max, stats.c2max) = (par.b, par.c1max, par.c2max);
@@ -210,6 +214,15 @@ fn solve(h: U256, g: U256, p: U256, ell: U256, opts: &Options, stats: &mut Stats
         par = params::escalate(&par);
     }
     Err(last)
+}
+
+/// Whether the sieve's i128 arithmetic holds every value of the box:
+/// |c1 V - c2 T| <= c1max |V| + c2max |T| over c1 in [1, c1max] and c2 in
+/// [-c2max, c2max].
+fn box_fits(setup: &setup::Setup, par: &params::Params) -> bool {
+    let (t, v) = (setup.t_coef.unsigned_abs(), setup.v_coef.unsigned_abs());
+    let rat = (par.c1max as u128).checked_mul(v).zip((par.c2max as u128).checked_mul(t));
+    rat.and_then(|(a, b)| a.checked_add(b)).is_some_and(|m| m <= i128::MAX as u128)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -349,6 +362,26 @@ pub(crate) mod tests {
         }
         let h = g.pow_mod(x, p);
         assert_eq!(log(&h.to_biguint(), &g.to_biguint(), &p.to_biguint(), &q.to_biguint()), Ok(Some(x.to_biguint())));
+    }
+
+    // The box of every attempt fits the sieve's i128 arithmetic at MAX_BITS,
+    // and a box that does not fit ends the run with no attempt and no
+    // logarithm (the caller then runs rho).
+    #[test]
+    fn the_box_fits_the_arithmetic() {
+        let (p, q, g, _, h) = planted(MAX_BITS as u32, 1);
+        assert!(applies(&p.to_biguint(), &q.to_biguint()));
+        let setup = setup::build_setup(p).unwrap();
+        let mut par = params::initial(MAX_BITS);
+        for _ in 0..ATTEMPTS {
+            assert!(box_fits(&setup, &par), "{:?}", par);
+            par = params::escalate(&par);
+        }
+        // (|T| is about 2^104, so c2max |T| passes 2^127)
+        let opts = Options { c2max: Some(1 << 40), ..Options::default() };
+        let mut st = Stats::default();
+        let got = log_with(&h.to_biguint(), &g.to_biguint(), &p.to_biguint(), &q.to_biguint(), &opts, &mut st);
+        assert_eq!((got, st.attempts), (Ok(None), 0));
     }
 
     // Where it does not apply: p outside MIN_BITS to MAX_BITS, ell <= 3, ell

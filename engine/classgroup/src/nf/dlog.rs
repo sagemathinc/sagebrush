@@ -44,6 +44,11 @@ pub const SCAN_BELOW: u64 = 1 << 16;
 /// an eighth of the square root, where rho is expected to take sqrt(pi q /
 /// 2) products, about ten times as many.
 const SCAN_FIRST_SHIFT: u64 = 3;
+/// Before index calculus, x is looked for below
+/// 2^min(gsieve_min_qbits / 2 - SCAN_FIRST_SHIFT, SCAN_SIEVE_BITS), so that
+/// a small x is found at once and the scan is a small part of the sieve's
+/// time at every p.
+const SCAN_SIEVE_BITS: u64 = 20;
 /// The elements a walk multiplies by.  Teske found walks over 16 or more to
 /// take about as many steps as a random map; the top 5 bits of the mixed
 /// low limb choose among 32.
@@ -198,7 +203,7 @@ fn solve(
             let qbits = q.bits() as u64;
             let use_sieve = allow_sieve && qbits >= gsieve_min_qbits(pbits) && gsieve::applies(p, q);
             if use_sieve {
-                let first_sieve = 1u64 << (gsieve_min_qbits(pbits) / 2).saturating_sub(SCAN_FIRST_SHIFT).min(63);
+                let first_sieve = 1u64 << (gsieve_min_qbits(pbits) / 2).saturating_sub(SCAN_FIRST_SHIFT).min(SCAN_SIEVE_BITS);
                 if let Some(x) = scan_from(&m, &gm, &hm, &mut y, 0, first_sieve, stats) {
                     x
                 } else {

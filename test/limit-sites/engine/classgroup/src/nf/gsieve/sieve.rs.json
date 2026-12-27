@@ -129,6 +129,16 @@
   "owner": "class group/number fields",
   "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
  },
+ "engine/classgroup/src/nf/gsieve/sieve.rs :: matches_naive_across_blocks :: let naive = collect_relations(&setup, &fb, 2, 70_000, usize::MAX); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus's box bound (box_fits: c1max, c2max and i128::MAX, the sieve's integer width) and test parameters: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/sieve.rs :: matches_naive_across_blocks :: let sieved = collect_relations_sieve(&setup, &fb, 2, 70_000, usize::MAX, bits, &mut held).unwrap(); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus's box bound (box_fits: c1max, c2max and i128::MAX, the sieve's integer width) and test parameters: matched text that refuses nothing"
+ },
  "engine/classgroup/src/nf/gsieve/sieve.rs :: matches_naive_all_discriminants :: let naive = collect_relations(&setup, &fb, 40, 200, usize::MAX); #0": {
   "class": "none",
   "owner": "class group/number fields",

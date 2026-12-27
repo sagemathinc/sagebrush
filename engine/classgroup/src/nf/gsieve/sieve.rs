@@ -24,6 +24,11 @@ use std::collections::HashMap;
 /// x86-64, ARM64, and WASM hosts.
 pub const DEFAULT_L1_CACHE_BITS: u32 = 15;
 
+/// The block exponents accepted.  A block of one side has `1 << (bits - 1)`
+/// cells, and bucket entries keep the offset in a cell in their low 16 bits,
+/// so 17 is the largest.
+pub const L1_CACHE_BITS: std::ops::RangeInclusive<u32> = 15..=17;
+
 /// Sub-chunk width for piecewise thresholds and 16-byte SIMD-friendly scans.
 const SUB_CHUNK: usize = 64;
 
@@ -1006,8 +1011,8 @@ fn sieve_impl(
 ///
 /// Output matches [`super::relations::collect_relations`] over the same
 /// `c1max`, `c2max`, factor base, and `target`. `l1_cache_bits` selects the
-/// combined buffer size (`1 << l1_cache_bits` bytes); values outside `15..=19`
-/// use [`DEFAULT_L1_CACHE_BITS`].
+/// combined buffer size (`1 << l1_cache_bits` bytes); values outside
+/// [`L1_CACHE_BITS`] use [`DEFAULT_L1_CACHE_BITS`].
 pub fn collect_relations_sieve(
     setup: &Setup,
     fb: &FactorBase,
@@ -1035,7 +1040,7 @@ pub fn collect_relations_sieve_lp(
     lp_bound: u64,
     held: &mut Held,
 ) -> Result<Vec<Relation>, EngineError> {
-    let b_bits = if (15..=19).contains(&l1_cache_bits) { l1_cache_bits } else { DEFAULT_L1_CACHE_BITS };
+    let b_bits = if L1_CACHE_BITS.contains(&l1_cache_bits) { l1_cache_bits } else { DEFAULT_L1_CACHE_BITS };
     sieve_impl(setup, fb, c1max, c2max, target, lp_bound, b_bits, held)
 }
 
@@ -1084,7 +1089,7 @@ mod tests {
             let fb = FactorBase::build(&setup.field, 300, 300, &mut held).unwrap();
             let naive = collect_relations(&setup, &fb, 40, 200, usize::MAX);
             // (every block size finds the same pairs)
-            for bits in [15, 16, 19] {
+            for bits in [15, 16, 17] {
                 let sieved = collect_relations_sieve(&setup, &fb, 40, 200, usize::MAX, bits, &mut held).unwrap();
                 assert_eq!(
                     canon(&naive),
@@ -1095,5 +1100,22 @@ mod tests {
             }
         }
         assert_eq!(fields.into_iter().collect::<Vec<_>>(), vec![-8, -7, -4]);
+    }
+
+    // A line of 140001 cells spans at least two blocks at every accepted
+    // block size, and the factor base has primes past the largest block's
+    // 65536 cells, so the bucketed progressions (moduli from a block's
+    // length up) are compared with the naive search too.
+    #[test]
+    fn matches_naive_across_blocks() {
+        let mut held = super::super::tests::held();
+        let setup = build_setup(4294967387u64).unwrap();
+        let fb = FactorBase::build(&setup.field, 80_000, 80_000, &mut held).unwrap();
+        let naive = collect_relations(&setup, &fb, 2, 70_000, usize::MAX);
+        assert!(!naive.is_empty());
+        for bits in L1_CACHE_BITS {
+            let sieved = collect_relations_sieve(&setup, &fb, 2, 70_000, usize::MAX, bits, &mut held).unwrap();
+            assert_eq!(canon(&naive), canon(&sieved), "{bits} bits");
+        }
     }
 }
