@@ -1068,6 +1068,9 @@ class ComplexDoubleElement:
             return NotImplemented
         return ComplexDoubleElement._of(_cdiv(v, self._z))
 
+    # (in a field the quotient itself, as in Sage: CDF(1)//2 is 0.5)
+    __floordiv__, __rfloordiv__ = __truediv__, __rtruediv__
+
     def __invert__(self):
         """1/self, as Sage's CDF computes it.
 
@@ -1077,6 +1080,9 @@ class ComplexDoubleElement:
             (0.020408163265306117, 0.19999999999999998 - 0.39999999999999997*I, NaN + NaN*I)
         """
         return ComplexDoubleElement._of(_cinv(self._z))
+
+    def __pos__(self):
+        return self
 
     def __neg__(self):
         return ComplexDoubleElement._of(-self._z)
@@ -1330,8 +1336,20 @@ class ComplexDoubleElement:
 
             sage: CDF(1, 1).log()
             0.34657359027997264 + 0.7853981633974483*I
+            sage: CDF(0).log()
+            -infinity
         """
-        return ComplexDoubleElement._of(cmath.log(self._z))
+        return ComplexDoubleElement._of(cmath.log(self._z)) if self._z else RDF(-math.inf)
+
+    def log10(self):
+        """The principal logarithm to base 10.
+
+        EXAMPLES::
+
+            sage: CDF(100).log10()
+            2.0
+        """
+        return ComplexDoubleElement._of(cmath.log10(self._z)) if self._z else RDF(-math.inf)
 
     def sin(self):
         """The sine.

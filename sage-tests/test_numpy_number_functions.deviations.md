@@ -28,7 +28,7 @@ Beside `test_numpy_rational.deviations.md` and `test_numpy_rational_scalars.devi
 
 `np.linalg.norm([b, b])` is of the same kind: 9223372036854775808*sqrt(2) in Sage, 1.3043817825332783e+19 as a float64 here.
 
-**4. `np.reciprocal` of an integer 0 (by choice).** 0 has no reciprocal. Sage prints what NumPy's loop leaves, the least int64 or int32 (0 for int8 and int16), with a warning. In a session of Sage's we raise ZeroDivisionError, as `1/0` does. Under `np.errstate(divide="ignore")`, and where `where=` or `out=` is given, the answer is 0 for every integer type, as in Python mode, which is unchanged.
+**4. `np.reciprocal` of an integer 0 (by choice).** 0 has no reciprocal. Sage prints what NumPy's loop leaves, the least int64 or int32 (0 for int8 and int16), with a warning. In a session of Sage's we raise ZeroDivisionError, as `1/0` does. Under `np.errstate(divide="raise")` it is the FloatingPointError asked for, as in Sage. Under `np.errstate(divide="ignore")`, and where `where=` or `out=` is given, the answer is 0 for every integer type, as in Python mode, which is unchanged.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|

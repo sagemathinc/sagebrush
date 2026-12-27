@@ -32,3 +32,33 @@ for n in ("Ds", "Fs"):
         show("array %s %s" % (name, n), f)
 show("where", lambda: np.where([True, False], D, 1))
 show("where list", lambda: np.where([True, False], [1, 2], [F, D]))
+# (a list beside objects is the array NumPy makes of it, a uint8 an int)
+show("where uint8", lambda: np.where([True, False], [np.uint8(255), 1], F).tolist()[0] + 1)
+for m, x in (("[1.5, 2]", [1.5, 2]), ("[1, 2.5]", [1, 2.5]), ("[True, 2]", [True, 2]), ("[1, 1+2j]", [1, 1+2j]), ("(1, 2)", (1, 2)), ("['a', 'b']", ["a", "b"]), ("[None, 1]", [None, 1]), ("[[1], [2]]", [[1], [2]])):
+    show("where(%s, F)" % m, lambda: np.where([True, False], x, F))
+    show("where(D, %s)" % m, lambda: np.where([True, False], [D, 1], x))
+# (one bound a Fraction or a Decimal, the other a number)
+for m, x in (("ints", [1, 2, 3]), ("array", np.array([1, 2, 3])), ("floats", [1.5, 2.0, 3.0]), ("a number", 2)):
+    for n, lo, hi in (("F, 2", Fraction(3, 2), 2), ("1, D", 1, Decimal("2.5")), ("F, None", Fraction(3, 2), None), ("None, D", None, Decimal("1.5")), ("[F], 2", [Fraction(3, 2)], 2), ("F, 2.5", Fraction(3, 2), 2.5)):
+        show("clip(%s, %s)" % (m, n), lambda: np.clip(x, lo, hi))
+# (a class with an attribute parent of its own)
+class Amount(Decimal): parent = None
+class Broken(Decimal):
+    def parent(self): raise RuntimeError
+for C in (Amount, Broken):
+    for op, x in (("negative", (C(3),)), ("add", ([C(3), 1], 1)), ("multiply", (C(3), [1, 2])), ("power", (C(3), 2)), ("power", ([2, D], C(1)))):
+        show("%s of %s" % (op, C.__name__), lambda: getattr(np, op)(*x))
+# (the real and imaginary parts of objects)
+class Part:
+    real, imag = "re", "im"
+    def __repr__(self): return "Part"
+a = np.array([1 + 2j, 3, 2.5, F, D, "x", None, Part()], dtype=object)
+show("real", lambda: a.real)
+show("imag", lambda: a.imag)
+show("np.real, np.imag", lambda: (np.real(a[:2]).tolist(), np.imag(a[:2]).tolist()))
+show("not to be written to", lambda: (a.real.flags.writeable, a.imag.flags.writeable))
+show("without dimensions", lambda: (np.array(2j, dtype=object).imag, np.array(F, dtype=object).real))
+def put(name):
+    b = np.array([1, 2], dtype=object)
+    setattr(b, name, 5)
+for k in ("real", "imag"): show("set " + k, lambda: put(k))

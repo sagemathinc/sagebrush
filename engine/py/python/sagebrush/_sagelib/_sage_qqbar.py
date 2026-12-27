@@ -1325,6 +1325,15 @@ class AlgebraicNumber:
     def __truediv__(self, o): return self._binop(o, "/")
     def __rtruediv__(self, o): return self._binop(o, "/", True)
 
+    # (of two algebraic numbers the quotient itself, as in Sage: AA(3)//2 is 3/2)
+    def __floordiv__(self, o):
+        r = float(self) // o if type(o) is float else self._binop(o, "/")
+        return r if type(o) is float or isinstance(r, AlgebraicNumber) and type(o).__name__ != "Expression" else NotImplemented
+
+    def __rfloordiv__(self, o):
+        r = o // float(self) if type(o) is float else self._binop(o, "/", True)
+        return r if type(o) is float or isinstance(r, AlgebraicNumber) and type(o).__name__ != "Expression" else NotImplemented
+
     def __neg__(self):
         return self._new(self._gen, [-x for x in self._c], -self._civ, self._gauss)
 

@@ -28,8 +28,13 @@ test("object arrays: arithmetic, ufuncs and reductions by the elements' own oper
 });
 
 test("object arrays: a function that needs numbers refuses an object array, never converts it silently", () => {
-  const cases = ["np.histogram(o)", "o.real", "o.imag"];
+  const cases = ["np.histogram(o)"];
   results(["o = np.array([1.0, 2.0], dtype=object)"], cases).forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
+});
+
+test("object arrays: real and imag are the parts of the elements, as in NumPy 2.5.1", () => {
+  const cases = ["o.real", "o.imag", "o.real is o"];
+  assert.deepEqual(results(["o = np.array([1.5, 2 - 3j, 'x'], dtype=object)"], cases), ["array([1.5, 2.0, 'x'], dtype=object)", "array([0.0, -3.0, 0], dtype=object)", "False"]);
 });
 
 test("object arrays: arrays cut off by shape discovery broadcast as in NumPy 2.5.1", () => {

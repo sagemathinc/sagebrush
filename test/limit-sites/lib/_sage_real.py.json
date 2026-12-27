@@ -50,6 +50,11 @@
   "owner": "sage",
   "reason": "The estimated working allocation is checked against a share of the available heap."
  },
+ "lib/_sage_real.py :: RealIntervalElement.log :: raise NotImplementedError(\"the logarithm of a negative interval, an interval of complex numbers, is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "real/complex arithmetic",
+  "reason": "intervals of complex numbers aren't written: refused, never guessed; no size"
+ },
  "lib/_sage_real.py :: RealIntervalField_.__contains__ :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "real/complex arithmetic",

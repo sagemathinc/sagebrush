@@ -530,6 +530,8 @@ def _nudge(R, m, e, d):
 # the sign of c; and f(x) = 1 + c x^2 + ... for cos, cosh
 _ODD = {"sin": -1, "tan": 1, "arctan": -1, "arcsin": 1, "sinh": 1, "tanh": -1, "arcsinh": -1, "arctanh": 1}
 _EVEN = {"cos": -1, "cosh": 1}
+# (and of f(x) = x + c x^2 + ...)
+_NEAR = {"expm1": 1, "log1p": -1}
 
 
 def _exp_big(x, R, shift=0, sign=1, delta_bits=None):
@@ -2945,10 +2947,10 @@ class RealNumberMP:
                 return None
             d = _ODD[name] if self._m > 0 else -_ODD[name]
             return _nudge(R, self._m, self._e, d)
-        if name == "exp":
+        if name == "exp" or name in _NEAR:
             if E > -(p + 3):
                 return None
-            return _nudge(R, 1, 0, 1 if self._m > 0 else -1)
+            return _nudge(R, self._m, self._e, _NEAR[name]) if name in _NEAR else _nudge(R, 1, 0, 1 if self._m > 0 else -1)
         if E > -(p // 2) - 4:
             return None
         return _nudge(R, 1, 0, _EVEN[name])
@@ -3036,6 +3038,39 @@ class RealNumberMP:
             3.0000000
         """
         return self.log(10)
+
+    def exp2(self):
+        """2^self.
+
+        EXAMPLES::
+
+            sage: RealField(100)(1/3).exp2(), RealField(30)(-1).exp2()
+            (1.2599210498948731647672106073, 0.50000000)
+        """
+        return self._R(2) ** self
+
+    def expm1(self):
+        """e^self - 1, without the loss of digits at small numbers.
+
+        EXAMPLES::
+
+            sage: RealField(100)(10^-20).expm1(), RealField(30)(-infinity).expm1()
+            (1.0000000000000000000050000000e-20, -1.0000000)
+        """
+        return self if not self._m and not self._special else self._R(self._hyp()(self).exp() - 1)
+
+    def log1p(self):
+        """The logarithm of 1 + self, without the loss of digits at small
+        numbers; below -1 the principal value in ComplexField(p).
+
+        EXAMPLES::
+
+            sage: RealField(100)(10^-20).log1p(), RealField(30)(-1).log1p()
+            (9.9999999999999999999500000000e-21, -infinity)
+        """
+        if self._cmpq(-1) < 0:
+            return (RealField(self._R._prec + 30 + max(0, self._mag()))(self) + 1).log().n(self._R._prec)
+        return self if not self._m and not self._special else self._R((self._hyp()(self) + 1).log())
 
     def _trig_W(self):
         # tiny arguments: sin x is about x, so -log2|x| more fixed-point
@@ -3159,7 +3194,8 @@ class RealNumberMP:
             return t
         R = self._R
         if self._special:
-            return {"+inf": R.pi() / 2, "-inf": -R.pi() / 2}.get(self._special, self._nan())
+            sgn = {"+inf": 1, "-inf": -1}.get(self._special)
+            return _ziv_eval(R, lambda F: sgn * F.pi() / 2) if sgn else self._nan()
         if self._m == 0:
             return self
         if self._mag() > R._prec + 10:
@@ -6692,6 +6728,132 @@ class RealIntervalElement:
         lo, hi = self._exp_point(self._lo, "RNDD"), self._exp_point(self._hi, "RNDU")
         return self._F_._mk(lo, hi)
 
+    def _by_ends(self, name, *more, flip=False):
+        """The interval of a monotone function, a method of the real numbers, from its values at the ends, each rounded
+        outward (flip: a decreasing function); NaN where one end has no real value, as MPFI.
+
+        EXAMPLES::
+
+            sage: RIF(1, 2).sinh(), RIF(1/2).arccos(), RIF(0, 1).log(), RIF(1, 2).arcsin()
+            (3.?, 1.047197551196598?, [-infinity .. -0.0000000000000000], [.. NaN ..])
+        """
+        p, ends = self._F_._prec, (self._hi, self._lo) if flip else (self._lo, self._hi)
+        ends = [e if e or self._z & 1 else "-0" for e in ends]
+        v = [getattr(_end_in(RealField_(p, r), e), name)(*more) for e, r in zip(ends, ("RNDD", "RNDU"))]
+        nan = any(not isinstance(x, RealNumberMP) or x._special == "nan" for x in v)
+        if nan:
+            return self._F_("NaN")
+        r = self._F_._join(*v)
+        if not r._hi and str(v[1])[0] != "-":
+            r._z |= 1
+        return r
+
+    def __abs__(self):
+        """The interval of the absolute values.
+
+        EXAMPLES::
+
+            sage: abs(RIF(-3, 1)).endpoints(), abs(RIF(-2, -1)), RIF(3).abs()
+            ((0.000000000000000, 3.00000000000000), 2.?, 3)
+        """
+        return self if self._lo >= 0 else -self if self._hi <= 0 else self._F_._join(0, max(-self._lo, self._hi))
+
+    abs = __abs__
+
+    def __pos__(self):
+        return self
+
+    def log(self, base=None):
+        """The logarithm, natural or to the given base.
+
+        EXAMPLES::
+
+            sage: RIF(2, 3).log(), RIF(8).log(2), RIF(1/2, 2).log(1/2).endpoints(), RIF(-1, 1).log()
+            (1.?, 3, (-1.00000000000000, 1.00000000000000), [.. NaN ..])
+        """
+        if self._hi < 0:
+            raise NotImplementedError("the logarithm of a negative interval, an interval of complex numbers, is not available in sagebrush yet")
+        return self._by_ends("log", *(() if base is None else (base,)), flip=base is not None and bool(base < 1))
+
+    def log2(self):
+        """The logarithm to base 2."""
+        return self.log(2)
+
+    def log10(self):
+        """The logarithm to base 10."""
+        return self.log(10)
+
+    def cosh(self):
+        """The hyperbolic cosine.
+
+        EXAMPLES::
+
+            sage: RIF(-1, 2).cosh().endpoints()
+            (1.00000000000000, 3.76219569108364)
+        """
+        return abs(self)._by_ends("cosh")
+
+    def arccos(self):
+        """The inverse cosine."""
+        return self._by_ends("arccos", flip=True)
+
+    def _quarters(self):
+        """The whole numbers k with self in [k*pi/2, (k + n)*pi/2], n least, as (k, n)."""
+        ends = []
+        for q in (self._lo, self._hi):
+            if type(q) is float:
+                # (an infinite end: more than a whole turn)
+                return 0, 9
+            W = 64 + 2 * max(q.numerator.bit_length(), self._F_._prec)
+            ends.append(math.floor(2 * q / _F(_pi(W), 1 << W)))
+        return ends[0], ends[1] - ends[0] + 1
+
+    def sin(self):
+        """The sine.
+
+        EXAMPLES::
+
+            sage: RIF(1, 2).sin().endpoints(), RIF(1/3).sin(), RIF(3, 9).sin().endpoints()
+            ((0.841470984807896, 1.00000000000000), 0.3271946967961523?, (-1.00000000000000, 1.00000000000000))
+        """
+        return self._wave("sin", 1)
+
+    def cos(self):
+        """The cosine.
+
+        EXAMPLES::
+
+            sage: RIF(-1, 1).cos().endpoints(), RIF(1/3).cos()
+            ((0.540302305868139, 1.00000000000000), 0.944956946314738?)
+        """
+        return self._wave("cos", 0)
+
+    def _wave(self, name, top):
+        """The sine or cosine, whose value at k*pi/2 is 1 for k = top modulo 4, and -1 for k = top + 2."""
+        k, n = self._quarters()
+        within = [(j - top) % 4 for j in range(k + 1, k + min(n, 5))]
+        if len(within) == 4:
+            return self._F_(-1, 1)
+        p = self._F_._prec
+        v = [getattr(_end_in(RealField_(p, r), e), name)() for r in ("RNDD", "RNDU") for e in (self._lo, self._hi)]
+        r = self._F_._join(-1 if 2 in within else min(v[:2]), 1 if 0 in within else max(v[2:]))
+        if not r._hi:
+            r._z |= self._z & 1
+        return r
+
+    def tan(self):
+        """The tangent: every number if a pole is inside.
+
+        EXAMPLES::
+
+            sage: RIF(-1, 1).tan().endpoints(), RIF(1, 2).tan()
+            ((-1.55740772465491, 1.55740772465491), [-infinity .. +infinity])
+        """
+        k, n = self._quarters()
+        if any(j % 2 for j in range(k + 1, k + min(n, 3))):
+            return self._F_(-math.inf, math.inf)
+        return self._by_ends("tan")
+
     def _exp_point(self, q, rnd):
         """e^q for an end q, rounded down (rnd 'RNDD') or up ('RNDU') to the
         field's precision, admitted first (exp's doctest)."""
@@ -7190,7 +7352,7 @@ def _ziv_checked(name):
         if args or kw or _ziv_depth[0] or self._special or not self._m:
             return raw(self, *args, **kw)
         v = _ziv_edge(name, self, raw) if name in ("sec", "csc", "cot", "tanh", "gamma") else None
-        if v is None and (name in _ODD or name in _EVEN or name == "exp"):
+        if v is None and (name in _ODD or name in _EVEN or name in _NEAR or name == "exp"):
             # (the method's own analytic value at tiny numbers: x or 1 moved far
             # below the last place, in the field's direction)
             v = self._small(name)
@@ -7232,7 +7394,10 @@ def _ziv_checked(name):
 
 
 for _name in ("exp", "sin", "cos", "tan", "cot", "sec", "csc", "arctan", "arcsin", "arccos", "sinh", "cosh",
-              "tanh", "arcsinh", "arccosh", "arctanh", "gamma"):
+              "tanh", "arcsinh", "arccosh", "arctanh", "gamma", "expm1", "log1p"):
     setattr(RealNumberMP, _name, _ziv_checked(_name))
+for _name in ("arcsin", "arctan", "sinh", "tanh", "arcsinh", "arccosh", "arctanh", "exp2"):
+    # (an increasing function of an interval)
+    setattr(RealIntervalElement, _name, lambda self, _name=_name: self._by_ends(_name))
 RealNumberMP.atan, RealNumberMP.asin, RealNumberMP.acos = RealNumberMP.arctan, RealNumberMP.arcsin, RealNumberMP.arccos
 RealNumberMP.ln = RealNumberMP.log

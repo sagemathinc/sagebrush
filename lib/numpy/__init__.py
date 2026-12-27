@@ -2027,8 +2027,12 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
     if n < 0:
         raise ValueError("Number of samples, %d, must be non-negative." % n)
     if _past_int64(start) or _past_int64(stop):
-        # (objects: exact samples)
-        start, stop = [array(x, dtype=object) if _np.is_rational(x) else x for x in (start, stop)]
+        # (the integers they are)
+        start, stop = [_builtins.int(x) if _np.is_rational(x) and x == _builtins.int(x) else x for x in (start, stop)]
+    if dtype is not None and (_np.object_int(start, True) or _np.object_int(stop, True)) and _dtype_of(_array_dtype(dtype)) == uint64 and _builtins.all(
+            (isinstance(x, (int, float)) or _np.is_rational(x)) and 0 <= x < 18446744073709551616 for x in (start, stop)):
+        # (samples past 2^53 for uint64, which NumPy computes in doubles)
+        start, stop = _builtins.float(start), _builtins.float(stop)
     # Convert array-like endpoints once, before reading their rank or
     # inferring the computation dtype. Python numbers stay weak scalars.
     if isinstance(start, (list, tuple, range)) or (_linspace_kind(start) is None and (hasattr(start, "__array__") or _arange_object(start))):
@@ -3379,6 +3383,8 @@ class ufunc:
             if mask is None:
                 mask = True  # (the ufunc's own call, not a loop chosen by dtype=: complex numbers have an order here)
         held = None  # (the floating-point errors found, reported once the result is stored)
+        if self._op == "reciprocal" and where is True and out is None and (dt if pairs is not None else self._result_dtype(args)).kind in "iu":
+            _np.no_reciprocal(args[0])
         try:
             if _fp_watch and self._op not in _FP_QUIET:
                 r, held = _fp_run(self, args, pairs, loop is not None, order, mask, where, out, late)
