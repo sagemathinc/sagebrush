@@ -98,11 +98,11 @@ await rig("agents-files-places", async (K) => {
   await P.ev(`(document.querySelector("#side-files-body .ft-scroll").scrollTop = 0, true)`);
   d = await K.dragged(place("browser"));
   const r = await P.ev(`(() => { const r = document.querySelector("#side-files-body .ft-scroll").getBoundingClientRect(); return { x: Math.round(r.left + 60), bottom: Math.round(r.bottom), top: Math.round(r.top) }; })()`);
-  for (let i = 0; i < 100 && (await P.ev(`${Y} + document.querySelector("#side-files-body .ft-scroll").clientHeight < document.querySelector("#side-files-body .ft-scroll").scrollHeight - 2`)); i++) { await d.over({ x: r.x, y: r.bottom - 6 }); await sleep(40); }
-  await sleep(200); await d.over({ x: r.x, y: r.bottom - 6 });
+  for (let i = 0; i < 100 && (await P.ev(`${Y} + document.querySelector("#side-files-body .ft-scroll").clientHeight < document.querySelector("#side-files-body .ft-scroll").scrollHeight - 2`)); i++) { await d.over({ x: r.x, y: r.bottom - 9 }); await sleep(40); }
+  await sleep(200); await d.over({ x: r.x, y: r.bottom - 9 });
   const down = await P.ev(Y);
   ok(down > 300 && await P.ev(`!!document.querySelector("#side-files-body .ft-below")`), "FP-scroll: held near the edge, the list scrolls to its end, and the line is under the last row", down);
-  const under = [await P.ev(LINE), await P.ev(`document.elementFromPoint(${r.x}, ${r.bottom - 6}).outerHTML.slice(0, 120)`)];
+  const under = [await P.ev(LINE), await P.ev(`document.elementFromPoint(${r.x}, ${r.bottom - 9}).outerHTML.slice(0, 120)`)];
   await d.drop();
   ok(await inFiles("lite", "big-server", "This browser"), "FP-end: let go there: the last", [await files(), under]);
 });
