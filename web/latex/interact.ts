@@ -189,13 +189,13 @@ function showOuts(iid: number) { const st = states.get(iid); if (st && st.outs !
 //  gives its function the exact one)
 const starts = (w: HTMLElement) => Object.fromEntries(Array.from(w.querySelectorAll<HTMLElement>(".si-c[data-start]")).map((c) => [c.dataset.name ?? "", JSON.parse(c.dataset.start!)]));
 // (the value of the control moved, as Python's convert() takes it, as the notebook sends it: a slider's number (a labels
-//  slider's index), a range's [lo, hi], the handle not moved kept as it `was` and never passed, a selector's index, a
+//  slider's index), a range's [lo, hi], the handle not moved kept as it `was`, a selector's index, a
 //  checkbox's bool, a button's clicks, text as typed)
 function read(c: HTMLElement, el: EventTarget | null, was: unknown): unknown {
   const kind = c.dataset.kind, inputs = Array.from(c.querySelectorAll<HTMLInputElement>("input")), inp = inputs[0];
   if (kind === "range") {
     const x = +(el as HTMLInputElement).value, [lo, hi] = (Array.isArray(was) ? was : inputs.map((i) => +i.value)).slice().sort((a, b) => a - b);
-    return el === inp ? [Math.min(x, hi), hi] : [lo, Math.max(x, lo)];
+    return [x, el === inp ? hi : lo].sort((a, b) => a - b);
   }
   if (kind === "button") return +(c.querySelector("button")!.dataset.clicks ?? 0);
   if (kind === "selector") return +c.querySelector("select")!.value;

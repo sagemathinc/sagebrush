@@ -93,7 +93,8 @@ async function untouched(page, make) {
   same(page + " a range's upper handle", [{ z: [0.1, 0.5], auto_update: 1 }]);
   await finish();
   put(lo, 1); button(box).click(); await turn();
-  same(page + " a range's lower handle past the upper", [{ z: [0.5, 0.5], auto_update: 2 }]);
+  // (the notebook stops a handle at the other; the preview takes the two in order)
+  same(page + " a range's lower handle past the upper", [{ z: page === "latex" ? [0.5, 1] : [0.5, 0.5], auto_update: 2 }]);
   await finish();
 }
 // z = [1, 2, 3]: clicks at 1 and at 2 while the first runs, then 3 chosen and not submitted
