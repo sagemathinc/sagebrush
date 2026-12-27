@@ -8085,7 +8085,7 @@ def _logic(op, a, b, pos):
 def _reduce(op, s, pos=None):
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("All of the sequence elements must be defined" if op in ("+", "*") else "Undefined sequence element", "'&%s'" % op, True, pos)
-    if not _is_collection(s) or type(s) is MTuple:
+    if not _is_collection(s) or type(s) is MTuple and op != "*":  # (&* alone takes a tuple, as Magma's)
         raise _bad_types("&" + op, (s,), pos)  # (Integers(5): a structure, no collection)
     items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_kept_elements(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
