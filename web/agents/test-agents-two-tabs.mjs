@@ -326,6 +326,8 @@ try {
       const ids = await S.ev(`[...document.querySelectorAll("#threads .thread")].map((x) => x.dataset.thread).filter((x) => x !== "${id}")`), seven = ids.slice(0, 7);
       const own = (await stored())[id];
       await S.ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify({ ...Object.fromEntries(${JSON.stringify(seven)}.map((x, i) => [x, String(i).repeat(${60000 * k} + i)])), "${id}": "a".repeat(${20000 * k}) })), true)`);
+      // (put there past the page, so without what its tabs know each other's writes by: the other one sees it before it writes)
+      await until("the drafts put there seen in the other tab", () => U.ev(`(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")["${seven[6]}"] ?? "").length === ${60000 * k + 6}`));
       await fill(U, "b".repeat(45000 * k)); await shut(U); await again(S);
       await sleep(1500);
       const d = await stored(), now = JSON.stringify(d).length + JSON.stringify(await beside()).length;
