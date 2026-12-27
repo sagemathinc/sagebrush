@@ -713,8 +713,9 @@ for (const own of [false, true]) {
       else if (what === 4 && rnd(6) === 0) { b.on(() => { for (const k of [HOSTS_KEY, HOSTS_ACCOUNT, HOST_CHAT_PINS, SIDE_ORDER_KEY]) localStorage.removeItem(k); }); /* (what never went up is lost, as at any sign-out) */ const up = new Set(A.list().hosts.map((h) => h.name)); for (const nm of here.map((r) => r.name)) if (!up.has(nm) && !B.some((o) => o !== b && names(o).split(",").includes(nm))) alive.delete(nm); for (const [c, by] of off) if (by === i) off.delete(c); for (const [c] of on) if (!A.list().pins.some((p) => p.chat === c)) on.delete(c); log.push([i, "signs out"]); for (const nm of up) if (![...alive.keys()].includes(nm)) alive.set(nm, null); }
       else {
         const dies = [null, null, null, "took", "wrote", "written", "full", "full"][rnd(8)];
-        // (no room in the storage at one of its writes; the page stays open, or not)
-        if (dies === "full") { const at = rnd(6), st = b.store, write = st.setItem.bind(st), warn = console.warn; let k = 0; st.setItem = (key, v) => { if (k++ === at) throw new DOMException("full", "QuotaExceededError"); write(key, v); }; console.warn = () => {}; try { await b.sync(); } finally { console.warn = warn; delete st.setItem; } if (rnd(2)) b.shut = true; log.push([i, "full", at, !!b.shut]); }
+        // (no room in the storage at one of its writes that make it larger: a browser lets any other through; the page
+        //  stays open, or not)
+        if (dies === "full") { const at = rnd(6), st = b.store, write = st.setItem.bind(st), warn = console.warn; let k = 0, cut = false; st.setItem = (key, v) => { if (k++ >= at && !cut && v.length > (st.getItem(key) ?? "").length) { cut = true; throw new DOMException("full", "QuotaExceededError"); } write(key, v); }; console.warn = () => {}; try { await b.sync(); } finally { console.warn = warn; delete st.setItem; } if (rnd(2)) b.shut = true; log.push([i, "full", at, !!b.shut]); }
         else if (dies) { const warn = console.warn; console.warn = () => {}; b.dies = dies; await b.sync(); b.dies = null; console.warn = warn; b.shut = true; log.push([i, "closed", dies]); }
         else { await b.sync(); log.push([i, "sync"]); }
       }
