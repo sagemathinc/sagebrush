@@ -25,6 +25,22 @@ let saveTimer = 0;
 export let storeWaiting = false;
 /** The classic page's last save was refused (storage full): its chats are as they are in this page alone. */
 export let storeFailed = false;
+
+/** Write the classic page's pending save now, in particular before another tab can open a sent message as a draft. */
+export function flushClassic() {
+  if (!storeWaiting || over) return;
+  clearTimeout(saveTimer);
+  storeWaiting = false;
+  try {
+    localStorage.setItem(STORE, JSON.stringify(state));
+    storeFailed = keepsNothing(); // (stored in this page alone)
+  } catch {
+    storeFailed = true;
+    // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
+    if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
+  }
+}
+
 /** This document is over (page/left.ts), its chats written: a save waiting here, or one a late change asks for (store,
  * below), would undo a later page's newer ones. And the turns this page runs itself are stopped, no queued one begun: a
  * model's tools would go on changing files, spending from the person's key, in a page nobody sees. */
@@ -88,17 +104,7 @@ export const session = new ChatSession({
     if (chatStore) { chatStore.setLive(liveTurns(s.threads)); return chatStore.save(s); }
     clearTimeout(saveTimer);
     storeWaiting = true;
-    saveTimer = window.setTimeout(() => {
-      storeWaiting = false;
-      try {
-        localStorage.setItem(STORE, JSON.stringify(s));
-        storeFailed = keepsNothing(); // (stored in this page alone)
-      } catch {
-        storeFailed = true;
-        // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
-        if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
-      }
-    }, 300);
+    saveTimer = window.setTimeout(flushClassic, 300);
   },
   pairing: () => pairing,
   // (the next UI: a chat on one of the person's hosts is that host's)

@@ -925,7 +925,13 @@ try {
     await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelector('#delegate-switch')?.textContent === 'Tasks: on'`, 20000);
   }
   // The page hook supplies context to Pair, while the person's bubble stays as typed.
-  await P.ev(`document.querySelector('#send').click()`);
+  // Another tab can open as soon as Send empties this box, before a delayed save of the chat.
+  const saved = await P.ev(`(() => {
+    document.querySelector('#send').click();
+    const s = JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1")), drafts = JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}");
+    return [s.threads.find((t) => t.id === s.current)?.entries.some((e) => e.kind === "user" && e.text === "Original task"), drafts[s.current] ?? ""];
+  })()`);
+  ok(saved[0] && !saved[1], "the sent message is in the saved chat and gone from the draft a second tab opens", saved);
   await hostUntil(() => H.got.some(m => m.method === "chat.message"));
   const message = H.got.findLast(m => m.method === "chat.message")?.params;
   const disclosure = await P.ev(`document.querySelector('#log .user details.told pre')?.textContent`);

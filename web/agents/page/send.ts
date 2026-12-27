@@ -6,7 +6,7 @@ import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
 import { noAgent, showWays } from "./no-agent";
 import { renderAll, renderThread, scrollToEnd } from "./render";
-import { current, live, session } from "./session";
+import { current, flushClassic, live, session } from "./session";
 import { hostAgents, dictation, draftOf, editor, linuxFor, linuxOf, pageAgent, setPendingFirst } from "./state";
 import { clearContext } from "./chat-polish";
 import { filesOnWay } from "./md-composer";
@@ -46,7 +46,7 @@ export function submit(mode: UserEntry["mode"]) {
   for (const f of hooks.sent) f(current());
   const id = draftOf || current().id;
   // (a host's chat has seen to that already: host-agents.ts)
-  if (!hostAgents?.has(id)) sentFrom(id, editor.value.trim());
+  if (!hostAgents?.has(id)) { flushClassic(); sentFrom(id, editor.value.trim()); }
   editor.value = "";
   fitComposer();
   putDraft(id, "", true);
