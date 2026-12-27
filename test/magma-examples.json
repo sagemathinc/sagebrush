@@ -69,6 +69,7 @@
   "Nullspace": "> Nullspace(Matrix(GF(5), 2, 2, [1, 2, 2, 4]));\nVector space of degree 2, dimension 1 over GF(5)\nEchelonized basis:\n(1 2)",
   "ElementaryDivisors": "> ElementaryDivisors(Matrix(Integers(), 2, 2, [2, 4, 6, 8]));\n[ 2, 4 ]",
   "EllipticCurve": "> E := EllipticCurve([0, 0, 1, -1, 0]);\n> Conductor(E);\n37\n> aInvariants(E);\n[ 0, 0, 1, -1, 0 ]\n> jInvariant(E);\n110592/37\n> Discriminant(E);\n37\n> Conductor(EllipticCurve(\"11a1\"));\n11",
+  "Error": "> e := Error(\"too small\"); e`Object; try error e; catch f print \"caught:\", f`Object; end try;\ntoo small\ncaught: too small",
   "Eltseq": "> P<x> := PolynomialRing(Integers());\n> Eltseq(3*x^2 + 1);\n[ 1, 0, 3 ]",
   "EulerPhi": "> EulerPhi(36);\n12",
   "Evaluate": "> P<x> := PolynomialRing(Integers());\n> f := x^2 + 1;\n> Evaluate(f, 3);\n10\n> Evaluate(f, 1/2);\n5/4\n> Evaluate(f, GF(5) ! 2);\n0",
