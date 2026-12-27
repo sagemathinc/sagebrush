@@ -97,6 +97,13 @@ try {
   const missing = await out(prefix);
   ok(!missing.z["files/report"] && /1 attached file: not there any more/.test(missing.r.out), "a missing attachment never picks up a different file whose name ends at the space", missing.r.out);
 
+  const quoted = H.chats.create("claude", "Quoted path").id;
+  await say(quoted, `Read '${att}/report.pdf'`);
+  const archive = await out(quoted);
+  await cli(home, "import", archive.f, "--mine", "--copy");
+  const copy = newest("Quoted path"), message = evs(copy).find((e) => e.method === "chat.message");
+  ok(message.params.text === `Read '${att}/${copy.slice(0, 6)}-report.pdf'`, "single quotes around an attachment survive a round trip with the new path", message.params.text);
+
   // ================= whole, or refused
   const good = [msg("p1", "One"), msg("p2", "Two")], bad = async (what, f, re) => { const before = H.chats.list().length, x = [await cli(home, "import", f), await cli(home, "import", f, "--mine", "--copy")]; ok(x.every((r) => r.code === 1 && re.test(r.err)) && H.chats.list().length === before && list(join(dir, "incoming")).every((s) => s.startsWith("brief-")), `${what}: refused, also only to look at`, x); };
   const other = craft("Changed", good, { parts: { "transcript.md": "# The chat as it was\n" } }), bytes = readFileSync(other), zip = await unzip(other), was = JSON.parse(zip["manifest.json"]).files["transcript.md"].sha256, now = createHash("sha256").update("# The chat as it is.\n").digest("hex"), m = bytes.lastIndexOf(was);
