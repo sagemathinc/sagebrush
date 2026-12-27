@@ -57,3 +57,18 @@ SymmetricGroup(GrpFP, 1/2);
 Alt(GrpGPC, 4);
 Alt(GrpPerm, {1..4});
 Alt(GrpPermElt, 4);
+// an entry without a value, and sequences whose universe isn't the integers
+U := [2]; U[3] := 4;
+AbelianGroup(GrpPerm, U);
+AbelianGroup(GrpAb, U);
+AbelianGroup(GrpFP, U);
+AbelianGroup(U);
+V := [0]; V[3] := 4;
+AbelianGroup(GrpPerm, V);
+AbelianGroup(GrpAb, V);
+W := [1/2]; W[3] := 4;
+AbelianGroup(GrpPerm, W);
+AbelianGroup([2/1]);
+Z := [2]; Remove(~Z, 1); AbelianGroup(GrpPerm, Z);
+AbelianGroup(GrpPerm, [i : i in [1..3] | i gt 5]);
+AbelianGroup(GrpAb, [Integers()|]);

@@ -256,3 +256,50 @@ Argument types given: Cat[GrpPerm], SetEnum[RngIntElt]
 Runtime error in 'Alt': Bad argument types
 Argument types given: Cat[GrpPermElt], RngIntElt
 
+
+>> AbelianGroup(GrpPerm, U);
+               ^
+Runtime error in 'AbelianGroup': Undefined sequence element
+
+
+>> AbelianGroup(GrpAb, U);
+               ^
+Runtime error in 'AbelianGroup': Undefined sequence element
+
+
+>> AbelianGroup(GrpFP, U);
+               ^
+Runtime error in 'AbelianGroup': Undefined sequence element
+
+
+>> AbelianGroup(U);
+               ^
+Runtime error in 'AbelianGroup': Undefined sequence element
+
+
+>> AbelianGroup(GrpPerm, V);
+               ^
+Runtime error in 'AbelianGroup': Argument 2 index 1 (0) should be >= 1
+
+
+>> AbelianGroup(GrpAb, V);
+               ^
+Runtime error in 'AbelianGroup': Undefined sequence element
+
+
+>> AbelianGroup(GrpPerm, W);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPerm], SeqEnum[FldRatElt]
+
+
+>> AbelianGroup([2/1]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+Symmetric group acting on a set of cardinality 1
+Order = 1
+Symmetric group acting on a set of cardinality 1
+Order = 1
+Abelian Group of order 1

@@ -34,3 +34,18 @@ test("signatures Magma has and Sagebrush doesn't yet are refused in words, not B
     assert.match(r.stdout, /AFTER\n$/, src);
   }
 });
+
+test("AbelianGroup refuses an empty sequence whose universe isn't the integers, as Magma 2.18-5", () => {
+  const { spawnSync } = require("node:child_process");
+  const src = `AbelianGroup(GrpPerm, [Rationals()|]);
+AbelianGroup(GrpAb, [GF(5)|]);
+AbelianGroup([GF(5)|]);
+Q := [1/2]; Remove(~Q, 1); AbelianGroup(GrpPerm, Q);
+T := [GF(5)!1]; Remove(~T, 1); AbelianGroup(GrpFP, T);
+S := ["a"]; Remove(~S, 1); AbelianGroup(GrpPerm, S);
+`;
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.match(/Runtime error in 'AbelianGroup': Bad argument types/g)?.length, 6, r.stdout);
+  assert.doesNotMatch(r.stdout, /Order|order/, r.stdout);
+});

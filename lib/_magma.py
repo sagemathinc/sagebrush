@@ -15539,20 +15539,37 @@ def AbelianGroup(*args):
     AbelianGroup(GrpAb, Q) is the same group, AbelianGroup(GrpPerm, Q) one of
     permutations, and that of GrpPC, GrpFP or GrpGPC is refused in words
     (checked against Magma 2.18)."""
-    if len(args) == 2 and isinstance(args[0], _Cat):
-        C, Q = args
-        if C not in ("GrpPerm", "GrpAb", "GrpPC", "GrpFP", "GrpGPC") or not (
-                isinstance(Q, MRange) or isinstance(Q, MSeq) and (_elt_type(Q) == "RngIntElt" or _elt_type(Q) == "Any" and not len(Q))):
-            raise _bad_types("AbelianGroup", args, _call_pos("AbelianGroup"))
-        if C == "GrpPerm":
-            return _abelian_perm_group(Q)
-        if C != "GrpAb":
-            raise _no_category("AbelianGroup", C)
-        args = args[1:]
-    if len(args) != 1 or isinstance(args[0], _Cat):
+    C = args[0] if len(args) == 2 and isinstance(args[0], _Cat) else None
+    Q = args[-1] if args else None
+    seq = isinstance(Q, (MSeq, MRange))
+    if (len(args) != 1 if C is None else not seq or C not in ("GrpPerm", "GrpAb", "GrpPC", "GrpFP", "GrpGPC")) or (
+            isinstance(Q, _Cat) or seq and not _of_integers(Q)):
         raise _bad_types("AbelianGroup", args, _call_pos("AbelianGroup"))
+    if C == "GrpPerm":
+        return _abelian_perm_group(Q)
+    if isinstance(Q, MSeq) and any(d is _UNDEF for d in Q):
+        raise _undefined_order()
+    if C is not None and C != "GrpAb":
+        raise _no_category("AbelianGroup", C)
     import _magma_constructors
-    return _magma_constructors.AbelianGroup(args[0])
+    return _magma_constructors.AbelianGroup(Q)
+
+
+def _of_integers(Q):
+    """Whether the sequence Q is one of integers, or the null sequence []. An
+    empty one is told by its universe, declared or left by the elements it
+    had: [Rationals()|] and an emptied [1/2] are SeqEnum[FldRatElt] in Magma."""
+    u = _fixed_universe(Q)
+    if u is not None:
+        return u is _ZZ
+    if len(Q):
+        return _elt_type(Q) == "RngIntElt"
+    w = _universe(Q)
+    return w is None or type(w[1]) is int
+
+
+def _undefined_order():
+    return MagmaError("Undefined sequence element", "'AbelianGroup'", True, _call_pos("AbelianGroup"))
 
 
 def _abelian_perm_group(Q):
@@ -15562,6 +15579,8 @@ def _abelian_perm_group(Q):
         raise _collect_refusal()
     Q = list(Q)
     for i, d in enumerate(Q, 1):
+        if d is _UNDEF:
+            raise _undefined_order()
         if d < 1:
             raise MagmaError("Argument 2 index %d (%d) should be >= 1" % (i, d), "'AbelianGroup'", True, _call_pos("AbelianGroup"))
     if sum(Q) * sum(d > 1 for d in Q) > _COLLECT_MAX:
