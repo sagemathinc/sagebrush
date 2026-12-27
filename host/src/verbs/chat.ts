@@ -139,7 +139,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o) }; },
     handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title, p.key)) }),
   });
-  t.register({ name: "chat.list", params: (raw) => ({ changes: obj(raw).changes === true }), handler: (p, ctx) => ({ ...((p.changes && ctx.conn && changes?.()?.whole(ctx.conn)) || { chats: chats.list() }), claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
+  t.register({ name: "chat.list", params: (raw) => ({ changes: obj(raw).changes === true }), handler: (p, ctx) => ({ ...(changes?.()?.whole(ctx.conn, p.changes) ?? { chats: chats.list() }), claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {

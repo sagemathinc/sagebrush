@@ -169,10 +169,10 @@ export class HostChats {
   /** the number of the last chat.list asked for, and of the one `chats` is from */
   private listAsked = 0;
   private listGot = 0;
-  /** the number the host gave `chats` (null: it doesn't, an older one), the changes after it that came, how many askings
-   *  are on their way, and the connection asked on last: the changes come on that one */
+  /** the number the host gave `chats` (null: it doesn't, an older one), the changes after it that came (while an
+   *  asking is on its way also those taken already: its answer may be older), how many askings are on their way, and the connection asked on last: the changes come on that one */
   private listAt: number | null = null;
-  private newer: { n: number; chats: ChatSummary[]; gone: string[] }[] = [];
+  private newer: { way: unknown; n: number; chats: ChatSummary[]; gone: string[] }[] = [];
   private listAsking = 0;
   private listWay: unknown;
   /** the host's Claude models by exact ID, for the menu ([] from a host that doesn't list them: its chat.models then) */
@@ -216,10 +216,10 @@ export class HostChats {
     const p = params as { chats?: unknown; event?: unknown; n?: unknown; gone?: unknown } | null;
     if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = p.chats as ChatSummary[]; for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); if (this.listAt !== null && this.listWay !== this.client.way) void this.refresh(); return; }
     if (method === "chat.changed" && Number.isSafeInteger(p?.n) && Array.isArray(p?.chats) && Array.isArray(p?.gone)) {
-      this.newer.push({ n: p.n as number, chats: p.chats as ChatSummary[], gone: p.gone as string[] });
+      this.newer.push({ way: this.client.way, n: p.n as number, chats: p.chats as ChatSummary[], gone: p.gone as string[] });
       if (this.takeChanges()) { for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); }
       // (one never came, or none was asked for here: the whole list again. An asking on its way brings it)
-      if (this.newer.length && !this.listAsking) { this.newer = []; void this.refresh(); }
+      if (!this.listAsking && this.newer.some((x) => this.listAt === null || x.n > this.listAt)) { this.newer = []; void this.refresh(); }
       return;
     }
     if (method === "chat.event" && isEvent(p?.event)) {
@@ -241,13 +241,13 @@ export class HostChats {
       for (const x of c.chats) all.set(x.id, x);
       this.chats = [...all.values()].sort((a, b) => b.updated - a.updated);
     }
-    this.newer = this.newer.filter((x) => x.n > this.listAt!);
+    if (!this.listAsking) this.newer = this.newer.filter((x) => x.n > this.listAt!);
     return this.listAt !== was;
   }
 
   /** The host's list, asked again. */
   async refresh(): Promise<string | null> {
-    this.listWay = this.client.way;
+    const way = (this.listWay = this.client.way);
     this.listAsking++;
     let r: Reply;
     const n = ++this.listAsked;
@@ -259,8 +259,10 @@ export class HostChats {
     this.listGot = n;
     this.chats = ((r.result as { chats?: ChatSummary[] }).chats ?? []);
     { const at = (r.result as { n?: unknown }).n; this.listAt = Number.isSafeInteger(at) ? (at as number) : null; }
-    // (those that overtook it; what doesn't follow on it is of a host that was started again since)
-    this.takeChanges(); this.newer = [];
+    // (those that overtook it, on the same connection: another's may be of the host before it was started again)
+    this.newer = this.newer.filter((x) => x.way === way);
+    this.takeChanges();
+    if (!this.listAsking) this.newer = [];
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
     const ms = (r.result as { modes?: Record<string, unknown> }).modes;

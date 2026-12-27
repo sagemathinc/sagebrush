@@ -16,10 +16,12 @@ export class ListChanges {
   /** Something in the list may have changed: everyone is told. */
   tell() { this.changed(this.list()); }
 
-  /** The whole list, for a connection that takes the changes from now on. */
-  whole(conn: Conn): { chats: Row[]; n: number } {
+  /** The whole list, for one that asks for it. What's new in it is told to everyone first: were it only in this answer,
+   *  one who has it wouldn't be told when it's undone. `takes`: the connection takes the changes from now on. */
+  whole(conn: Conn | undefined, takes: boolean): { chats: Row[]; n?: number } {
     const chats = this.list();
     this.changed(chats);
+    if (!takes || !conn) return { chats };
     if (!this.takes.has(conn.id)) { this.takes.add(conn.id); conn.onClose(() => this.takes.delete(conn.id)); }
     return { chats, n: this.n };
   }

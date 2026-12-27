@@ -60,6 +60,19 @@ try {
     const same = () => { const m = new Map(mine); for (const x of told()) { for (const id of x.gone) m.delete(id); for (const s of x.chats) m.set(s.id, s); } return JSON.stringify([...m.values()].sort((p, q) => (p.id < q.id ? -1 : 1))) === JSON.stringify(H.chats.list().sort((p, q) => (p.id < q.id ? -1 : 1))); };
     ok(await until(same, 1500) && told().every((x, i) => x.n === first.n + 1 + i) && told().some((x) => x.gone.includes(a)) && H.chats.list().some((x) => x.id === c), "one made, one removed, one renamed: the changes in their order make the list", told());
     ok(await until(() => client.notes.filter((m) => m.method === "chat.list").length > lists, 1500) && !other.notes.some((m) => m.method === "chat.list") && client.notes.every((m) => m.method !== "chat.changed"), "…without the whole list; a browser that didn't ask for the changes gets that, as ever");
+    // (an older page asks for the list between a change and its undoing, all within the moment that's told together: what it
+    // has is that answer, till something comes after it)
+    const meanwhile = async (first, change, undo) => {
+      await new Promise((r) => setTimeout(r, 400));
+      first(); change();
+      const had = (await client.call("chat.list", {})).result.chats; client.notes.length = 0; undo();
+      const right = () => JSON.stringify(last() ?? had) === JSON.stringify(H.chats.list());
+      return [JSON.stringify(had) !== JSON.stringify(H.chats.list()), await until(right, 1500)];
+    };
+    const undone = await meanwhile(() => H.messages.setAgent(b, { tags: ["red"] }), () => H.messages.setAgent(b, { tags: ["blue"] }), () => H.messages.setAgent(b, { tags: ["red"] }));
+    ok(undone.join() === "true,true", "an older page that asked for the list meanwhile is told when a change is undone", undone);
+    let temp; const gone = await meanwhile(() => H.messages.setAgent(b, { tags: ["green"] }), () => { temp = H.chats.create("claude", "For a moment").id; }, () => H.chats.remove(temp));
+    ok(gone.join() === "true,true", "…and when a new chat is gone again", gone);
     // (a hundred calls of one window that take a second in all: another window's answers don't wait for them)
     const set = H.messages.setAgent; H.messages.setAgent = (...x) => { for (const t = performance.now(); performance.now() - t < 10; ); return set(...x); };
     const many = Array.from({ length: 100 }, (_, i) => other.call("messages.set", { conversation: b, tags: [`t${i}`] })), waits = [];

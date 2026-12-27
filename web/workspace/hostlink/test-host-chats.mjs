@@ -369,14 +369,26 @@ try {
     const r = P.refresh(); await Promise.resolve();
     P.notify("chat.changed", { n: 15, chats: [s("e", 20)], gone: [] }); go(); hold = null; await r;
     ok(ids() === "e20,d9" && asked === 3, "a change that overtakes the list's own answer isn't lost", [ids(), asked]);
+    // (…also when it follows on what's here, so that it's taken at once, and the answer is older)
+    hold = new Promise((r) => { go = r; }); host = { n: 15, chats: [s("e", 20), s("d", 9)] };
+    const r2 = P.refresh(); await Promise.resolve();
+    P.notify("chat.changed", { n: 16, chats: [s("new", 21)], gone: ["d"] }); const at1 = ids(); go(); hold = null; await r2;
+    ok(at1 === "new21,e20" && ids() === at1 && asked === 4, "…nor one taken already, by the older answer that comes after it", [at1, ids(), asked]);
+    P.notify("chat.changed", { n: 17, chats: [s("d", 22)], gone: [] });
+    ok(ids() === "d22,new21,e20" && asked === 4, "…and the next one follows on it", [ids(), asked]);
+    // (its host is started again while an asking is on its way: what the old one said isn't put on the new one's list)
+    hold = new Promise((r) => { go = r; }); const r3 = P.refresh(); await Promise.resolve();
+    P.notify("chat.changed", { n: 18, chats: [s("old", 50)], gone: [] }); way = 3; host = { n: 17, chats: [s("f", 30)] }; const r4 = P.refresh(); go(); hold = null; await r3; await r4;
+    ok(ids() === "f30", "changes of another connection aren't put on this one's list", ids());
+    way = 1;
     // (its host started again: it counts from the start)
     host = { n: 1, chats: [s("f", 30)] }; await P.refresh(); P.notify("chat.changed", { n: 2, chats: [s("g", 31)], gone: [] });
-    ok(ids() === "g31,f30" && asked === 4, "a host started again counts anew", [ids(), asked]);
+    ok(ids() === "g31,f30" && asked === 7, "a host started again counts anew", [ids(), asked]);
     // (another way to the same host, where nothing was asked yet, sends whole lists)
     way = 2; host = { n: 5, chats: [s("h", 40)] }; P.notify("chat.list", { chats: [s("h", 40)] });
-    ok(await until(() => asked === 5, 1000), "on another way to it the list is asked for once", asked); await new Promise((r) => setTimeout(r, 20));
+    ok(await until(() => asked === 8, 1000), "on another way to it the list is asked for once", asked); await new Promise((r) => setTimeout(r, 20));
     P.notify("chat.changed", { n: 6, chats: [s("i", 41)], gone: [] });
-    ok(ids() === "i41,h40" && asked === 5, "…and its changes come there", [ids(), asked]);
+    ok(ids() === "i41,h40" && asked === 8, "…and its changes come there", [ids(), asked]);
   }
 
   // ---- a "dropped" receipt (the host's word for a message Stop dropped): shown as not sent
