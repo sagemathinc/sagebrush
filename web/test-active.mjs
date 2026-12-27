@@ -20,8 +20,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url)); // web
 const DIST = process.env.SITE ?? join(here, "dist");
 const ORIGIN = "https://sagebrush.space";
-/** what of the built site holds the counter: the Agents page (its script read once it's idle) and the notebook page */
-const PAGES = "agents/older-files.js,index.html";
+/** what of the built site holds the counter: a script of the Agents page, read once it's idle, and the notebook page's own */
+const PAGES = "agents/older-files.js,sagebrush-app.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = (x) => JSON.stringify(x);
 if (!existsSync(join(DIST, "index.html"))) { console.log("FAIL no built site (bun web/build.ts first)"); process.exit(1); }
