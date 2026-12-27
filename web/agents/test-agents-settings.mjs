@@ -102,6 +102,20 @@ try {
   const set = await ev(`(() => { const d = document.querySelector("${SET}"); return { modal: d?.matches(":modal"), title: d?.querySelector("h2").textContent, first: d?.querySelector("section h3").textContent, of: [...(d?.querySelector("section").querySelectorAll("label") ?? [])].map((l) => l.textContent + (l.querySelector("input").checked ? "*" : "")).join() }; })()`);
   ok("ST-modal", set.modal && set.title === "Settings" && set.first === "Appearance" && set.of === "Light,Dark,System*", "a modal, Appearance first: light, dark, or as the system is, which it is till said otherwise", set);
 
+  // A storage write can fail even while reads still work.
+  const full = (key) => ev(`(() => {
+    const put = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(k, v) { if (k === ${JSON.stringify(key)}) throw new DOMException("Full", "QuotaExceededError"); return put.call(this, k, v); };
+    window.restoreStorage = () => { Storage.prototype.setItem = put; };
+    return true;
+  })()`);
+  await full("sagebrush-theme");
+  await choose("Appearance", "dark");
+  ok("ST-full", (await dark()) && await ev(`document.querySelector('${SET} [aria-label="Appearance"] input:checked').value === "dark"`), "when storage is full the selected appearance still agrees with the page");
+  await ev("window.restoreStorage()");
+  await choose("Appearance", "light");
+  await choose("Appearance", "system");
+
   // ---- at once, here and in the frames
   ok("ST-light", !(await dark()), "a light system: the page is light");
   await choose("Appearance", "dark");
@@ -144,6 +158,12 @@ try {
   await choose("Appearance", "dark");
   ok("ST-term", !t0 && t3 && !(await light()), "a terminal, dark on its own; As the page: light with it, and dark with it", [t0, t3, await light()]);
 
+  await full("sb-term-theme");
+  await choose("Terminal", "light");
+  ok("ST-term-full", await light(), "when the terminal setting cannot be saved, the terminal still changes colour");
+  await ev("window.restoreStorage()");
+  await choose("Terminal", "page");
+
   // ---- voice: the same as the microphone's own question
   const voice = await ev(`(() => { const c = document.querySelector("${SET} .set-voice"); if (!c) return typeof webkitSpeechRecognition === "undefined"; c.click(); const on = localStorage.getItem("sb-dictation-on-v1"); c.click(); return on === "1" && localStorage.getItem("sb-dictation-on-v1") === null; })()`);
   ok("ST-voice", voice === true, "Voice: on and off, where the browser has it");
@@ -162,6 +182,12 @@ try {
   await ev(`(document.querySelector("#other").contentWindow.localStorage.setItem("sagebrush-theme", "dark"), true)`);
   ok("ST-other", await seen(`document.documentElement.dataset.theme === "dark"`, 3000) && (await dark()), "chosen in another tab: this one has it at once");
 
+  await press("#side-settings");
+  await ev(`(document.querySelector("#other").contentWindow.localStorage.setItem("sb-term-theme", "light"), true)`);
+  ok("ST-term-other", await seen(`${term}.classList.contains("light") && document.querySelector('${SET} [aria-label="Terminal"] input:checked').value === "light"`, 2000), "a change in another tab reaches both the terminal and its open setting");
+  await choose("Terminal", "dark");
+  await choose("Terminal", "page");
+  await shut();
   // ---- kept: dark from the first paint on, before the page's script is there; and in the notebook page
   await send("Network.enable");
   await send("Network.setBypassServiceWorker", { bypass: true });
