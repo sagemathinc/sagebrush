@@ -2531,8 +2531,8 @@ class Expression:
         if _atom(self._s) is not None:
             return _atom(self._s).n(prec, digits)
         if "F9:integrate4{" in self._s:
-            from _sage_real import digits_to_prec
-            bits = digits_to_prec(digits) if digits is not None else prec
+            from _sage_real import _asked_prec
+            bits = _asked_prec(prec, digits)
             if self._s.startswith("F9:integrate4{"):
                 f, x, a, b = self.operands()
                 if not (set(f._names()) - {str(x)} or a._names() or b._names()):

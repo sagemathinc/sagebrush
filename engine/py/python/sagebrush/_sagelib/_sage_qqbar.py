@@ -620,7 +620,8 @@ class _AlgebraicField(_ParentMethods):
         if self._real:
             if not a._is_real():
                 raise ValueError("Cannot coerce algebraic number with non-zero imaginary part to algebraic real")
-            return AlgebraicReal(a._gen, a._c, a._civ)
+            # (a real number: (z + 1/z)/2 for a root of unity z has a tiny interval for its imaginary part)
+            return AlgebraicReal(a._gen, a._c, a._civ if a._civ.im._is_zero() else _CIv((a._display_civ() or a._civ).re))
         if type(a) is AlgebraicReal:
             return AlgebraicNumber(a._gen, a._c, a._civ, a._gauss)
         return a
@@ -1216,7 +1217,9 @@ class AlgebraicNumber:
                 return r
             e = self._symbolic_()
             if e is None:
-                return NotImplemented
+                # (AA(2).sqrt() - SR(2) is in SR, as SR(2) - AA(2).sqrt(): its cube root is the principal one, not AA's)
+                x = None if op == "**" or type(self) is not AlgebraicReal else self._coerce(o)
+                return NotImplemented if x is None or not x._is_real() else _apply(op, _sa().SR(self), o, rev)
             import _sage_expr
             return _apply(op, _sage_expr._expr(e), o, rev)
         if type(o) is float and type(self) is AlgebraicReal:
@@ -1683,7 +1686,24 @@ class AlgebraicNumber:
             raise TypeError("type AlgebraicNumber doesn't define __round__ method")
         if not self._is_real():
             raise ValueError("Cannot coerce algebraic number with nonzero imaginary part to algebraic real")
-        return _sa().RDF(round(float(self), n))
+        return self._round_digits(operator.index(n))
+
+    def _round_digits(self, n):
+        """This real number rounded to n decimal digits, in RDF: to the nearest decimal, decided by the number itself.
+        One exactly halfway between two (1/200 for 2 digits) goes where its nearest double goes, as in Sage."""
+        if n < -400 or n > 400:
+            # (past every double, or finer than any)
+            return _sa().RDF(round(float(self), n))
+        s, digits = _F(10) ** n, 20 + abs(n)
+        while True:
+            re, _, err = self._ball(digits)
+            a, b = math.floor((re - err) * s + _F(1, 2)), math.floor((re + err) * s + _F(1, 2))
+            if a == b:
+                break
+            digits *= 2
+        if self._gen is None and (2 * re * s).denominator == 1 and (2 * re * s).numerator % 2:
+            return _sa().RDF(round(float(self), n))
+        return _sa().RDF(_double(a / s) if a or re >= 0 else -0.0)
 
     def __complex__(self):
         return self._complex()
@@ -1720,17 +1740,15 @@ class AlgebraicNumber:
         # not 4.88017e-17)
         if prec is not None or digits is not None:
             import _sage_real
-            p = _sage_real.digits_to_prec(digits) if digits is not None else int(prec)
+            p = int(_sage_real._asked_prec(prec, digits))
             R = sa.RealField(p)
             re, im = self._rounded(R, p)
             if self._is_real() or im == 0:
                 return R(re)
             return sa.ComplexField(p)(re, im)
-        re, im = self._rounded(float, 53)
-        if self._is_real():
-            return sa.RealNumber(float(re))
-        import _sage_matrix
-        return _sage_matrix.ComplexNumber(complex(float(re), float(im)))
+        re, im = self._rounded(sa.RR, 53)
+        # (RR and CC: a number past the doubles, 2^1024 or 2^-1075, keeps its exponent)
+        return sa.RR(re) if self._is_real() else sa.CC(re, im)
 
     numerical_approx = N = n
 
@@ -1986,7 +2004,8 @@ class AlgebraicNumber:
             5
         """
         if self._is_real_gen():
-            return self * self
+            n = self * self
+            return AlgebraicReal(n._gen, n._c, n._civ, n._gauss)
         n = self * self.conjugate()
         return _as_real(n, None) if not n._is_real_gen() else AlgebraicReal(n._gen, n._c, n._civ)
 
@@ -2189,7 +2208,7 @@ class AlgebraicReal(AlgebraicNumber):
 
     def __round__(self, n=None):
         if n is not None and operator.index(n) != 0:
-            return _sa().RDF(round(float(self), n))
+            return self._round_digits(operator.index(n))
         # the nearest integer, halves to the even one (as Sage), exactly
         if self._gen is None:
             return _sa().Integer(round(self._q()))
@@ -2774,6 +2793,8 @@ def _from_expr(e, real_radicals=False):
             return b ** int(q)
         if real_radicals and q.denominator % 2 and b._is_real():
             b = AA(b)
+        elif not real_radicals and type(b) is AlgebraicReal and b < 0:
+            b = AlgebraicNumber(b._gen, list(b._c), b._civ)  # (a power in SR is the principal one)
         return b ** q
     if tag == "neg":
         return -convert(args[0])
