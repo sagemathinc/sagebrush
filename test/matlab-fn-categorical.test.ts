@@ -234,3 +234,20 @@ test("categorical: bars and histograms of categories", () => {
     ["histogram(categorical(1:3), NumDisplayBins=2)", /not supported/],
   ]);
 });
+
+test("categorical: an assignment that fails adds no categories", () => {
+  values(['a = categorical(["x" "y"]);', 'try, a(1:2) = ["a" "b" "c"]; catch, end', "b = a; b(2) = \"z\";"], [
+    ["categories(a)", '["x","y"]'],
+    ["categories(b)", '["x","y","z"]'],
+  ]);
+});
+
+test("categorical: a histogram's heights follow its data and normalization, and are read-only", () => {
+  values(["h = histogram(categorical([1 1 2 2 2]));", "h.Normalization = 'probability'; p = h.Values;", "h.Data = categorical([1 2 2 3]); d = h.Values;", "l = get(gca, 'XTickLabel');",
+    "h.Normalization = 'count'; try, h.Data = 5; catch, end; c = h.Values;", "h.Categories = {'3', '2'}; k = h.Values;",
+    "figure; g = histogram(categorical([1 1 2]), {'2'}); g.Data = categorical([2 2 2 1]); g = g.Values;",
+    "try, h.Values = [99 88]; catch e, x = e.message; end; try, h.Data = 5; catch e, y = e.message; end; try, h.NumDisplayBins = 1; catch e, z = e.message; end; close all"], [
+    ["p", "[0.4,0.6]"], ["d", "[0.25,0.5,0.25]"], ["l", '["1","2","3"]'], ["c", "[1,2,1]"], ["k", "[1,2]"], ["g", "3"],
+    ["[contains(x, 'read-only') contains(y, 'categorical') contains(z, 'not supported')]", "[true,true,true]"],
+  ]);
+});

@@ -40,7 +40,6 @@ test("matlab patterns: characters, repetitions, alternatives and boundaries", ()
     ['disp(contains(["x111x" "x11x"], "x" + asFewOfPattern("1", 1, 2) + "x"))', "   0   1\n"],
     [ex('"-4+5"', 'optionalPattern("-") + digitsPattern'), "-4,5\n"],
     ['disp(contains("aab", [possessivePattern(lettersPattern) + "b", "z"])); disp(contains("aab", lettersPattern + "b"))', "   0\n   1\n"],
-    ['disp(contains("c12", possessivePattern("c" | "c1") + "2"))', "   0\n"],
     ['disp(replace("ab12 c", digitBoundary, "|")); disp(replace("ab12 c", ~digitBoundary, "|"))', "ab|12| c\n|a|b1|2 |c|\n"],
     ['disp(replace("ab12 c", letterBoundary("start"), "|")); disp(replace("ab12 c", letterBoundary("end"), "|"))', "|ab12 |c\nab|12 c|\n"],
     ['disp(replace("ab1 c", alphanumericBoundary, "|")); disp(replace("a  c", whitespaceBoundary("end"), "|"))', "|ab1| |c|\na  |c\n"],
@@ -120,4 +119,31 @@ test("matlab patterns: display, names, arrays, and patterns as values", () => {
     ['a = ["x" "y"] + digitsPattern; disp(size(a)); disp(size(a\')); a(end + 1) = "z"; disp(count("x1y2z", a)); b = a(2); disp(extract("x1y2", b))', "     1     2\n     2     1\n     3\ny2\n"],
     ['disp(contains("aaa", atLeast("a", 3))); disp(contains("aa", atLeast("a", 3)))', "   1\n   0\n"],
   ], 'function r = masks()\nv = lettersPattern;\nr = matches("ab", maskedPattern(v));\nend\nfunction p = atLeast(p, n)\narguments\n  p pattern\n  n double\nend\np = asManyOfPattern(p, n);\nend\n');
+});
+
+test("matlab patterns: every order of alternatives that could match otherwise is looked at", () => {
+  const open = "Two alternatives of the pattern match different text at character 1, and MATLAB's documentation does not say which of them | takes: not supported in Sagebrush.\n";
+  const whether = open.replace(" at character 1", "");
+  check([
+    // (the first and the last agree, the one between them doesn't)
+    [ex('"0xFF"', '"0" | "0x" | digitsPattern'), open],
+    [ex('"0xFF"', '"0x" | "0" | digitsPattern'), open],
+    [ex('"0xFF"', '("0x" | "1") + "F"'), "0xF\n"],
+    [ex('"abcd"', 'asManyOfPattern("a" | "ab" | "c" | "bcd", 1)'), open],
+    [ex('"c12"', 'possessivePattern("c" | "c1") + "2"'), open],
+    ['disp(contains("c12", possessivePattern("c" | "c1") + "2"))', whether],
+    ['disp(contains("c12", ("c" | "c1") + "2"))', "   1\n"],
+    // (words of which none begins another: no order matters)
+    [ex('"Mon, Tuesday, Thu"', '("Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun") + lettersPattern(0, 9)'), "Mon,Tuesday,Thu\n"],
+    ['p = pattern("w1"); for k = 2:300, p = p | ("w" + k); end; ' + ex('"w7 w8"', "p"), "w7,w8\n"],
+    [ex('"w25"', "p"), open],
+  ]);
+});
+
+test("matlab patterns: tokens are the outermost groups; an empty array of patterns matches nothing", () => {
+  check([
+    ["disp(matches([\"abc-c\" \"abc-b\"], regexpPattern('(a(b))(c)-\\2')))", "   1   0\n"],
+    ["disp(matches(\"aba\", regexpPattern('(?<q>a)b\\k<q>')))", "   1\n"],
+    ['p = pattern(strings(0, 1)); disp([numel(p) contains("abc", p) count("abc", p) startsWith("abc", p)])', "     0     0     0     0\n"],
+  ]);
 });
