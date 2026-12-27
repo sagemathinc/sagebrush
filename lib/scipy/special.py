@@ -98,6 +98,12 @@ _SQRT2 = 1.4142135623730951
 
 # ------------------------------------------------------------------ the ufunc layer
 
+@np._quiet
+def _as_result(values, dtype):
+    # (a value past float32's range is infinite without a word, as in C)
+    return np.array(values, dtype=dtype)
+
+
 def _weak(a):
     # (a Python scalar, which NumPy 2's ufuncs treat as weak, NEP 50)
     return type(a) in (int, float, complex)
@@ -275,7 +281,7 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
             c = "F" if c in "fF" else "D"
 
         def result(values, index=0):
-            res = np.array(values, dtype=c).reshape(shape)
+            res = _as_result(values, c).reshape(shape)
             if finish is not None:
                 res = finish(arrs[0], res)
             return np._ufunc_result(f, args, res, subok, index=index)
@@ -1955,8 +1961,6 @@ def _packed(n, mass, weight, *params):
     from _packs.orthogonal_golub_welsch import classical
     # (for parameters in single precision SciPy's weights add up to a sum in single precision)
     single = any(np.asarray(v).dtype.itemsize < 8 for v in params)
-    if weight == "gegenbauer":
-        weight, params = "jacobi", (float(params[0]) - 0.5,) * 2
     return classical(weight, n, *map(float, params), mass=float(mass) if single else None)
 
 
@@ -2082,7 +2086,7 @@ def roots_jacobi(n, alpha, beta, mu=False):
         # (the total mass from its logarithm)
         from _packs.orthogonal_golub_welsch import rule
         r = rule("jacobi", n, a, b)
-        return (r.nodes, r.weights) + ((np.float64(_math.exp(r.log_mass) if r.log_mass < 709.78 else _INF),) if mu else ())
+        return (r.nodes, r.weights) + ((np.float64(r.mass),) if mu else ())
     # Keep scalar subexpressions in their input types until they meet
     # the double k array. In particular, the first diagonal entry uses
     # scalar division, while the remaining denominators start with 2*k.

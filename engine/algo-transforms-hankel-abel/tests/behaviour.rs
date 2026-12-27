@@ -418,6 +418,25 @@ fn fftlog_round_trip_and_flags() {
     assert!(x.aliasing && x.in_ends > 0.5);
 }
 
+/// multipliers whose squares are over or under the range of a double (the values: SciPy 1.18.1's `ifht`)
+#[test]
+fn fftlog_inverse_of_huge_and_tiny_multipliers() {
+    let a = [1.0, 2.0, 3.0, 4.0];
+    for (mu, bias, want) in [
+        (2000.0, 48.0, [1.4244927044767608e-158, 2.165279659332309e-158, -1.237492041746349e-157, -8.91048680131236e-155]),
+        (300.5, 80.0, [1.2461393991315567e-198, 1.669010126433322e-194, -1.1740887718885834e-191, 1.851491884618172e-188]),
+        (2000.0, -60.0, [1.317144931482388e203, 1.797328949583235e200, -2.5708392459558606e197, 1.1458043018236795e198]),
+    ] {
+        let p = Fftlog::new(4, 0.1, mu, 0.0, bias, C).unwrap();
+        for (x, y) in p.inverse(&a, C).unwrap().iter().zip(want) {
+            assert!((x - y).abs() < 1e-11 * y.abs(), "{mu} {bias}: {x:e} {y:e}");
+        }
+        for (x, y) in p.inverse(&p.forward(&a, C).unwrap(), C).unwrap().iter().zip(a) {
+            assert!((x - y).abs() < 1e-5, "{mu} {bias}: {x} {y}");
+        }
+    }
+}
+
 #[test]
 fn centres_and_noise() {
     for i in 0..40 {

@@ -149,7 +149,7 @@ pub const PAIRS: Kernel = Kernel {
 
 /// Log loss and Brier score.  Arrays: class numbers (uint32), or for one column labels (0 or 1, uint32); probabilities;
 /// weights or None.  Numbers: columns (1: the probability of 1); 1 for the Brier score; 1 for probabilities that came as
-/// float32.  Result: [weighted mean, weighted sum, rows whose probabilities don't add up to 1 (log loss)].  Nothing is halved.
+/// float32.  Result: [weighted mean, weighted sum, rows whose probabilities don't add up to 1 (0 for one column)].  Nothing is halved.
 pub const LOSS: Kernel = Kernel {
     name: "rank-loss",
     what: "Comparing probabilities",
@@ -171,7 +171,7 @@ pub const LOSS: Kernel = Kernel {
             let y = classes(call, 0)?;
             if is_brier != 0.0 {
                 let l = brier(&y, &p, cols as usize, w, Halve::No, &mut stop).map_err(code)?;
-                (l.mean, l.sum, 0)
+                (l.mean, l.sum, rows_off(&p, cols as usize, w, precision, &mut stop).map_err(code)?)
             } else {
                 let l = log_loss(&y, &p, cols as usize, w, precision, &mut stop).map_err(code)?;
                 (l.mean, l.sum, l.off)

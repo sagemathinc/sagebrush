@@ -290,6 +290,12 @@ def whitened(data, points, weights, scale, log):
     lo, hi = bounds.T
     whole = (lo > 1e-290) & (hi < 1e290)
     f = np.where(whole, lo + (hi - lo) / 2, 0.0) * total
-    for s in scale:
-        f = f / s
+    # (scale's powers of 2 apart: 1e100 three times and 1e-100 three times would pass the range on the way)
+    left = 0
+    for s in scale.tolist():
+        part, power = math.frexp(s)
+        f, left = f / part, left - power
+    while left:
+        step = max(min(left, 1000), -1000)
+        f, left = f * 2.0**step, left - step
     return np.where(whole, f, np.exp(ln_f))

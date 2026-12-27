@@ -26,6 +26,8 @@ pub(crate) trait Real: Copy {
     fn positive(self) -> bool;
     fn to_f64(self) -> f64;
     fn wide(self) -> Xd;
+    /// Whether `to_f64` is the f64 nearest to every number within `err` >= 0 of this one
+    fn settled(self, err: Self) -> bool;
     #[inline(always)]
     fn sub(self, o: Self) -> Self {
         self.add(o.neg())
@@ -166,6 +168,10 @@ impl Real for Dd {
     fn wide(self) -> Xd {
         Xd::norm(self, 0)
     }
+    #[inline(always)]
+    fn settled(self, err: Dd) -> bool {
+        self.hi + (self.lo + err.hi) == self.hi && self.hi + (self.lo - err.hi) == self.hi
+    }
 }
 
 /// m * 2^e with 1 <= |m.hi| < 2, or m = 0 and e = 0; m.lo is 0 or at least 2^-300 in size.
@@ -269,6 +275,10 @@ impl Real for Xd {
     }
     fn wide(self) -> Xd {
         self
+    }
+    fn settled(self, err: Xd) -> bool {
+        // (below the normal numbers `to_f64` rounds a second time)
+        err.is_zero() || !self.is_zero() && self.e >= -1022 && self.e >= err.e && self.m.settled(Dd::of(err.m.hi * pow2((err.e - self.e).max(-1000))))
     }
     fn to_f64(self) -> f64 {
         let e = self.e;

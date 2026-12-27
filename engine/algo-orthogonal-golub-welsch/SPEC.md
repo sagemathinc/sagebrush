@@ -22,13 +22,14 @@ These degrees are for exact arithmetic; what the numbers returned reach is in se
 |---|---|---|---|
 | `Legendre`, `Chebyshev1`, `Chebyshev2` | $1$, $(1-x^2)^{-1/2}$, $(1-x^2)^{1/2}$ | $[-1,1]$ | |
 | `Jacobi{s,t}` | $(1-x)^s(1+x)^t$ | $[-1,1]$ | $-1<s,t\le10^{10}$ |
+| `Gegenbauer{alpha}` | $(1-x^2)^{\alpha-1/2}$; near $\alpha=-\frac12$ the exponent isn't a double, and the mass is $\approx 1/(\alpha+\frac12)$ | $[-1,1]$ | $-\frac12<\alpha\le10^{10}$ |
 | `Laguerre{s}` | $x^s e^{-x}$ | $[0,\infty)$ | $-1<s\le10^{12}$ |
 | `Hermite{s}` | $\lvert x\rvert^{2s}e^{-x^2}$ | $\mathbb R$ | $-\frac12<s\le10^{12}$ |
 | `MeixnerPollaczek{lambda,phi}` | $\frac1{2\pi}e^{(2\varphi-\pi)x}\lvert\Gamma(\lambda+ix)\rvert^2$ | $\mathbb R$ | $0<\lambda\le10^{12}$, $10^{-60}\le\varphi<\pi$ |
 
 The largest parameters are where double-double ends. Jacobi: a node can lie $(s+1)/t$ from an end of the interval, at least $10^{-26}$ for $t\le10^{10}$ and $s$ a double; at $10^{12}$ two of 3000 random Gauss rules had a wrong last node, and 1.7 % of the Radau rules ended in `NoConvergence`; at $10^{10}$ none of 14906 rules did either. The others: $\ln\Gamma(s)\approx s\ln s$, the logarithm of the total mass, is right to $6\cdot10^{-32}$ of itself, which at $10^{12}$ is still far below $u$, but no longer at $10^{15}$. Coefficients over about $2^{200}$ (an angle $\varphi$ near $10^{-60}$) are `Range(0)`.
 Parameters are taken as the exact values of the doubles, with one exception: the double nearest to $\pi/2$ as `phi` means $\pi/2$ itself, so that this rule is symmetric.
-Prescribed nodes: for Jacobi weights $c\le-1$ or $c\ge1$ (`One`), $c\le-1$ and $d\ge1$ (`Two`); for Laguerre `One(c)`, $c\le0$; none for the others. Anything else is `EndPoint`.
+Prescribed nodes: for Jacobi and Gegenbauer weights $c\le-1$ or $c\ge1$ (`One`), $c\le-1$ and $d\ge1$ (`Two`); for Laguerre `One(c)`, $c\le0$; none for the others. Anything else is `EndPoint`.
 
 `rule_from_recurrence(a, b, ends, mass, stop)`: any recurrence, `b[0]` the total mass. Entries that a prescribed node replaces are checked like the others but have no influence. $-0$ among the $a_j$ is 0.
 Coefficients don't show the support of the measure. So prescribed nodes are accepted when they lie outside all zeros of $q_{N-1}$ (`Two`: one on each side), that is, when they are the first or the last node of the rule; a point inside the support but outside these zeros is accepted. The signs are safe from rounding: an error bound is kept (3.3). `EndPoint` also refuses a point outside that is so close to a zero that the 384 bits of 3.3 don't suffice (a distance of about $10^{-80}$ of the largest entry), or that another node would lie beyond about $2^{200}$ times the largest entry. (An inner point can have a rule with positive weights as well; it isn't given here.)
@@ -39,7 +40,7 @@ Coefficients don't show the support of the measure. So prescribed nodes are acce
 
 ## 2. The answer
 - `nodes`, strictly ascending as doubles. `node_tails`: node + tail is the node to more than double precision; tails are at most half a unit in the last place. With a parameter within about $10^{-16}$ of $-1$ the first or last node can round to the end $\mp1$ itself; the tail shows the distance.
-- `weights`. A weight outside the range of doubles is 0, subnormal or infinite; `out_of_range` counts these, and `log_weights` has the natural logarithm of every weight, always finite. `log_mass` is $\ln b_0$.
+- `weights`. A weight outside the range of doubles is 0, subnormal or infinite; `out_of_range` counts these, and `log_weights` has the natural logarithm of every weight, always finite. `log_mass` is $\ln b_0$, `mass` is $b_0$ (infinite above the largest double).
 - Prescribed nodes are returned as given, with tail 0.
 - Exact symmetry: for the symmetric named weights, and for recurrences with $a_0=a_1=\dots=0$, with `Free` or `Two(-c,c)`, nodes, tails, weights and logarithms of $i$ and $N+1-i$ agree bit for bit (nodes with opposite signs), and the middle node of an odd rule is 0. If all $a_j$ are the same $m\ne0$, the weights are symmetric bit for bit and the nodes are $m\pm$ the same number, rounded.
 

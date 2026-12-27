@@ -207,6 +207,8 @@ or written.
 | `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
 | `b = bytearray(b'abcdef'); m = memoryview(b); del b[2:]; m[5]` | `BufferError` at the `del` | `BufferError` at `m[5]` (and at `len(m)`, `m[3] = 65`) |
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
+| `b = bytearray(b'ab'); it = struct.iter_unpack('B', b); b.append(33); list(it)` | `BufferError` at the `append` | accepted, `[(97,), (98,)]` |
+| `b = bytearray(b'abcd'); it = struct.iter_unpack('B', b); next(it); del b[1:]; next(it)` | `BufferError` at the `del` | `BufferError` at the second `next(it)` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
@@ -546,6 +548,9 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
 | `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
+| `np.int64(3) - np.poly1d([1, 2])` | `array([2, 1])` | `poly1d([-1,  1])` | $3 - (x + 2) = 1 - x$, which NumPy too gives for the Python integer 3; an array subtracts 3 from each coefficient |
+| `math.trunc(np.float32(1.5))`, `round(np.bool_(True))`, `np.sqrt(2**64)` | `TypeError` | `1`, `1`, `4294967296.0` | Each has a value, which NumPy gives for `np.float64(1.5)`, `np.int64(1)` and `2.0**64` |
+| `plt.hist([0, 0], bins=1, weights=[True, True])[0]` | `[1.]` | `[2.]` | A bin's height is the sum of its weights; the reference adds them as Booleans |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 

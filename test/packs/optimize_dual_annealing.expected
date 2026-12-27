@@ -115,6 +115,7 @@ basinhopping step 16: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
 ['callback'] ['callback function requested stop early byreturning True']
 ['callback'] ('ZeroDivisionError', 'division by zero')
 ['seed'] ('TypeError', 'basinhopping() got multiple values for argument now known as `rng`. Specify one of `rng` or `seed`.')
+['float32', 'float32', 'float32', 'float32']
 not as SciPy
 -0.1261572691218997
 True

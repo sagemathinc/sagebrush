@@ -46,7 +46,7 @@ fn give(call: &mut Call, r: Rule) -> Result<(), i32> {
     call.give_f64s(r.weights)?;
     call.give_f64s(r.node_tails)?;
     call.give_f64s(r.log_weights)?;
-    call.give_f64s(vec![r.log_mass, r.out_of_range as f64])
+    call.give_f64s(vec![r.log_mass, r.out_of_range as f64, r.mass])
 }
 
 // Bytes for each node, by the arrays that are there together (a double-double has 16, a usize up to 8; a list that grows by
@@ -64,10 +64,10 @@ fn needed(n: f64, factors: bool) -> Need {
 }
 
 /// The rule of a named weight.  No arrays.  Numbers: the weight (0 (1-x)^p (1+x)^q, 1 x^p e^-x, 2 |x|^2p e^-x^2, 3
-/// Meixner-Pollaczek with lambda = p and phi = q), p, q, how many nodes, how many of them are prescribed (0 to 2), these
+/// Meixner-Pollaczek with lambda = p and phi = q, 4 (1-x^2)^(p-1/2)), p, q, how many nodes, how many of them are prescribed (0 to 2), these
 /// (or 0), and the total mass (`mass`: its kind, its logarithm).
 /// Results: nodes, weights, what rounding took from the nodes, the weights' logarithms, [the total mass's logarithm, how
-/// many weights are 0, subnormal or infinite].
+/// many weights are 0, subnormal or infinite, the total mass].
 pub const RULE: Kernel = Kernel {
     name: "golub-welsch",
     what: "a Gauss rule",
@@ -82,6 +82,7 @@ pub const RULE: Kernel = Kernel {
             1 => Weight::Laguerre { s: p },
             2 => Weight::Hermite { s: p },
             3 => Weight::MeixnerPollaczek { lambda: p, phi: q },
+            4 => Weight::Gegenbauer { alpha: p },
             _ => return Err(HOST),
         };
         let r = rule(&weight, n as usize, ends(prescribed, c, d)?, mass(kind, log)?, &mut stop).map_err(code)?;

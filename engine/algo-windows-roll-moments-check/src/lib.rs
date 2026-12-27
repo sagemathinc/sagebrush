@@ -97,12 +97,14 @@ impl Exact {
     pub fn is_zero(&self) -> bool {
         zero(&self.p)
     }
-    /// The nearest f64 (ties, which 400 bits can't exclude for irrational values only in theory, go to even)
+    /// The nearest f64 (ties, which for roots 400 bits can't exclude for irrational values only in theory, go to even)
     pub fn nearest(&self) -> f64 {
         if self.is_zero() {
             return 0.0;
         }
-        let k = self.scale();
+        // (a rational value to its last bit, and whether a division leaves a rest: 2^1000 + 2^947 + 2^-9 is above a tie)
+        let k = if self.root { self.scale() } else { self.scale().max(-self.e) };
+        let more = !self.root && !zero(&(shift(abs(self.p.clone()), self.e + k) % &self.q));
         let v = self.fixed(k);
         let len = v.bits() as i64;
         let top = len - 1 - k; // floor(log2 |value|)
@@ -114,7 +116,7 @@ impl Exact {
         let mut m = shift(v.clone(), -cut);
         let rest = v - (m.clone() << cut as usize);
         let half = big(1) << (cut - 1) as usize;
-        if rest > half || (rest == half && m.bit(0)) {
+        if rest > half || (rest == half && (more || m.bit(0))) {
             m += big(1);
         }
         let mut r = 0.0;
@@ -229,8 +231,8 @@ fn slack(kind: Kind, x: &[f64], y: &[f64], signed: bool, v: &Exact) -> (f64, Exa
     match kind {
         // with a negative weight the sums are exact
         Kind::WSum | Kind::WMean if signed => (if kind == Kind::WSum { 13.0 } else { 42.0 }, itself()),
-        Kind::Sum => (12.0 * n + 21.0, size(Kind::Sum, &positive(x), y)),
-        Kind::Mean => (12.0 * n + 24.0, size(Kind::Mean, &positive(x), y)),
+        Kind::Sum => (0.0, itself()),
+        Kind::Mean => (42.0, itself()),
         Kind::Var(_) => (36.0 * n * n + 90.0 * n + 29.0, itself()),
         Kind::Std(_) | Kind::Sem(_) => (18.0 * n * n + 45.0 * n + 24.0, itself()),
         Kind::Skew(g) => ((310.0 * n.powf(2.5) + 870.0 * n.powf(1.5)) * if g { (n * (n - 1.0)).sqrt() / (n - 2.0) } else { 1.0 }, one),

@@ -38,3 +38,4 @@ copies 20
 [0, 1]
 [True, True, True, True, True, True, True, True] True True True 2
 [True, True, True, True, True]
+complex, sparse True True 2

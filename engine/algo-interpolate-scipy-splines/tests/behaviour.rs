@@ -917,3 +917,76 @@ fn left_end_of_a_long_piece() {
         }
     }
 }
+
+/// Zeros are told apart by the values between them, not by their distance in rounding units of the largest site or piece.
+#[test]
+fn zeros_near_each_other_for_the_size_of_the_sites() {
+    let cubic = [1.0, -6.0, 11.0, -6.0];
+    let near = |r: &[f64], want: &[f64]| assert!(r.len() == want.len() && r.iter().zip(want).all(|(r, w)| (r - w).abs() < 1e-13), "{r:?} {want:?}");
+    // sites in microseconds, where doubles are 1/4 apart; a very long piece
+    let at = 1.7e15;
+    for beyond in [false, true] {
+        for h in [1e10, 1e16, 1e30] {
+            near(&PPoly::new(&cubic, &[0.0, h], 3, 1).unwrap().roots(true, beyond, &mut never()).unwrap()[0], &[1.0, 2.0, 3.0]);
+            // to the left of x = 0 too: (x + 1) (x + 2) (x - 1)
+            let r = PPoly::new(&[1.0, 2.0, -1.0, -2.0], &[0.0, h], 3, 1).unwrap().roots(true, beyond, &mut never()).unwrap().remove(0);
+            near(&r, if beyond { &[-2.0, -1.0, 1.0] } else { &[1.0] });
+        }
+        let r = PPoly::new(&cubic, &[at, at + 4.0], 3, 1).unwrap().roots(true, beyond, &mut never()).unwrap().remove(0);
+        assert_eq!(r, [at + 1.0, at + 2.0, at + 3.0]);
+    }
+    // from one side to the other between any two sites
+    for m in [20, 100, 1000] {
+        let x: Vec<f64> = (0..m).map(|i| at + i as f64).collect();
+        let y: Vec<f64> = (0..m).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let r = make_interp_spline(&x, &y, 1, 3, None, &Boundary::NotAKnot, &mut never()).unwrap().sproot(&mut never()).unwrap();
+        assert_eq!(r.len(), m - 1);
+        assert!(r.iter().zip(&x).all(|(r, x)| (r - x - 0.5).abs() <= 0.25));
+    }
+    // a zero that touches at a site is one, there and here: (x - 3)^2 (x - 10), at 1000 with rounding errors in the coefficients
+    for shift in [0.0, 1000.0, 1e9] {
+        let x: Vec<f64> = (0..8).map(|i| shift + i as f64).collect();
+        let y: Vec<f64> = (0..8).map(|i| ((i - 3) * (i - 3) * (i - 10)) as f64).collect();
+        let r = make_interp_spline(&x, &y, 1, 3, None, &Boundary::NotAKnot, &mut never()).unwrap().sproot(&mut never()).unwrap();
+        assert!(!r.is_empty() && r.iter().all(|r| (r - shift - 3.0).abs() < 1e-6), "{r:?}");
+    }
+}
+
+/// A value at the left end that differs from y isn't y, however little: the difference is exact.
+#[test]
+fn a_small_difference_at_the_left_end() {
+    let (a, e) = (2f64.powi(-49), f64::EPSILON);
+    for h in [1.0, 1e3, 1e16] {
+        let p = PPoly::new(&[a, 0.0, 0.0, 1.0], &[0.0, h], 3, 1).unwrap();
+        for beyond in [false, true] {
+            assert_eq!(p.solve(1.0 + e, true, beyond, &mut never()).unwrap(), [[0.5]]);
+            let below = p.solve(1.0 - e, true, beyond, &mut never()).unwrap().remove(0);
+            assert_eq!(below, if beyond { vec![-0.5] } else { vec![] });
+        }
+    }
+}
+
+/// A piece of length 0 at an end says what the function is outside: its polynomial counts there, and at the last site.
+#[test]
+fn an_empty_piece_at_an_end() {
+    let on = |a: [f64; 4], b: [f64; 4], x: [f64; 3], jumps, beyond| {
+        let c: Vec<f64> = a.iter().zip(&b).flat_map(|(a, b)| [*a, *b]).collect();
+        PPoly::new(&c, &x, 3, 1).unwrap().solve(0.0, jumps, beyond, &mut never()).unwrap().remove(0)
+    };
+    let (eight, one) = ([1.0, 0.0, 0.0, -8.0], [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(on(eight, one, [0.0, 1.0, 1.0], false, true), []);
+    assert_eq!(on(eight, one, [0.0, 1.0, 1.0], true, true), [1.0]);
+    assert_eq!(on(one, eight, [0.0, 1.0, 1.0], false, true), [-1.0, 3.0]);
+    assert_eq!(on(one, eight, [0.0, 1.0, 1.0], false, false), []);
+    // the value at the last site is 0
+    assert_eq!(on(one, [1.0, 0.0, 1.0, 0.0], [0.0, 1.0, 1.0], false, false), [1.0]);
+    // on the left: x^3 + 8 to the left of 0, x^3 + 1 from 0 on; and one that would be 0 only inside
+    assert_eq!(on([1.0, 0.0, 0.0, 8.0], one, [0.0, 0.0, 1.0], false, true), [-2.0]);
+    assert_eq!(on(eight, one, [0.0, 0.0, 1.0], false, true), []);
+    // the pieces of a spline: the empty ones at its ends go on with it
+    let x: Vec<f64> = (0..9).map(f64::from).collect();
+    let y: Vec<f64> = x.iter().map(|x| (x - 9.5) * (x + 1.5) * (x - 4.25)).collect();
+    let s = make_interp_spline(&x, &y, 1, 3, None, &Boundary::NotAKnot, &mut never()).unwrap();
+    let r = PPoly::from_spline(&s, &mut never()).unwrap().roots(true, true, &mut never()).unwrap().remove(0);
+    assert!(r.len() == 3 && r.iter().zip([-1.5, 4.25, 9.5]).all(|(r, w)| (r - w).abs() < 1e-9), "{r:?}");
+}

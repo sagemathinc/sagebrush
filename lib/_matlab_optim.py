@@ -242,21 +242,66 @@ def _flat(v, what):
 class _Counter:
     def __init__(self):
         self.n = 0
+        self.steps = None
 
 
-def _fd_jacobian(F, x, f0, count, lo=None, hi=None):
+def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None, fine=False, limit=_math.inf):
     """forward differences: column j from x + h_j e_j, h_j = sqrt(eps) max(|x_j|, 1) with x_j's sign, or the other one
-    where that point is outside the bounds lo and hi and the other is not"""
+    where that point is outside the bounds lo and hi and the other is not. Where the rounding of the values (of F + base
+    and base, for an F that subtracts base) is over 0.1 (fine: 1e-7) of the column, as for the constant term of a line
+    through data near 1e8, once more with a longer step (fine: up to three times), if the limit of evaluations allows
+    it. A value of the longer step counts only where it is within the rounding of the shorter one's: there it is the
+    more accurate one, elsewhere the function's curvature spoils it. The steps are kept in count.steps: with fine, columns
+    already there are taken from it"""
     J = np.zeros((f0.size, x.size))
-    for j in range(x.size):
-        h = _SQRT_EPS * max(abs(x[j]), 1.0) * (1.0 if x[j] >= 0 else -1.0)
-        if lo is not None and not lo[j] <= x[j] + h <= hi[j] and lo[j] <= x[j] - h <= hi[j]:
-            h = -h
+    size = np.abs(f0) if base is None else np.maximum(np.abs(f0 + base), np.abs(base))
+    known = count.steps if count.steps is not None and count.steps[0] is fine else None
+    steps = np.zeros(x.size)
+
+    def inside(j, h):
+        return lo is None or lo[j] <= x[j] + h <= hi[j]
+
+    def column(j, h):
         xj = x.copy()
         xj[j] += h
-        h = xj[j] - x[j]
+        h = float(xj[j] - x[j])
         count.n += 1
-        J[:, j] = (F(xj) - f0) / h
+        return (F(xj) - f0) / h, h
+
+    for j in range(x.size):
+        if known is not None:
+            c, h = fine[:, j], known[1][j]
+        else:
+            h = _SQRT_EPS * max(abs(x[j]), 1.0) * (1.0 if x[j] >= 0 else -1.0)
+            if not inside(j, h) and inside(j, -h):
+                h = -h
+            c, h = column(j, h)
+        steps[j] = h
+        noise = _EPS * size / abs(h)
+        for aim in () if not f0.size else (1e7, 1e9, 1e11) if fine is not False else (1e7,):
+            most, worst = float(np.max(np.abs(c))), float(np.max(noise))
+            # (a column of zeros is left alone unless fine: a decay long over is one too)
+            if not (fine is not False or most > 0) or not (0.1 if fine is False else 1e-7) * most < worst < _math.inf or count.n >= limit:
+                break
+            # (as little longer as brings the rounding to 1e-7 of the column, then further)
+            h2 = h * (min(worst / most * aim, 2.0 ** 20) if most > 0 else 2.0 ** 20)
+            if not inside(j, h2):
+                h2 = -h2
+            if not inside(j, h2):
+                break
+            try:
+                c2, h2 = column(j, h2)
+            except _m.MatlabError:
+                # (fun isn't defined that far)
+                break
+            good = np.abs(c2 - c) <= 1.5 * noise
+            if not np.any(good & (noise > 0)):
+                break
+            c = np.where(good, c2, c)
+            noise = np.where(good, noise * abs(h / h2), noise)
+            h = h2
+        J[:, j] = c
+    count.steps = (J, steps)
     return J
 
 
@@ -322,7 +367,7 @@ def fsolve_(nargout, fun, x0, options=None):
         if jac:
             return FJ(z)
         v = F(z)
-        return v, _fd_jacobian(F, z, v, count)
+        return v, _fd_jacobian(F, z, v, count, limit=maxfev)
 
     Fx, J = evaluate(x)
     if Fx.size == 0:
@@ -416,7 +461,7 @@ def fminunc_(nargout, fun, x0, options=None):
     function fun from x0, by the BFGS quasi-Newton method with a line search (MATLAB's default algorithm,
     'quasi-newton'); the gradient by forward differences unless SpecifyObjectiveGradient is set and fun returns
     it second. grad is a column; hessian the quasi-Newton approximation. exitflag 1: the gradient is below
-    OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits."""
+    OptimalityTolerance (relative to the first), and unless it is below OptimalityTolerance itself no point down the slope is lower; 2: the step is below StepTolerance; 0: the limits."""
     f = _fun(fun, "fminunc")
     x, shape = _start(x0, "fminunc")
     d = _options(options, "fminunc")
@@ -452,9 +497,48 @@ def fminunc_(nargout, fun, x0, options=None):
     it = 0
     flag = None
     stepsize, lsstep = 0.0, 0.0
+
+    def lower():
+        """a point down the slope from x, up to its own size or 1 away, where the function falls as the slope says (by a
+        tenth of it at least), or None where steps longer than StepTolerance don't. From x = 15, exp(x) - x has the gradient 3e6 at the start; at x = -4470, where
+        it is -1, it is small only against that"""
+        size = max(1.0, float(np.linalg.norm(x)))
+        slope = float(np.linalg.norm(g))
+        k = 1.0
+        # (no shorter than StepTolerance, where the steps end too)
+        while count.n < maxfev and k >= 0.99 * xtol and k * size * slope > 1000 * _EPS * abs(fx):
+            z = x - k * size / slope * g
+            k /= 10.0
+            try:
+                fz = fg(z)[0] if grad else fval(z)
+            except _m.MatlabError:
+                # (fun isn't defined there)
+                continue
+            if fx - fz < _math.inf and fx - fz > k * size * slope:
+                return z
+        return None
+
+    def go_on():
+        """at a stop with a gradient small only against the first one: whether to go on from a lower point instead"""
+        nonlocal x, fx, g, g0, Hinv, stepsize, lsstep
+        z = lower() if otol < fo <= otol * g0 else None
+        if z is None:
+            return False
+        size = stepsize = float(np.linalg.norm(z - x))
+        lsstep = 1.0
+        x = z
+        fx, g = fg(x)
+        # (a new start: the gradient is judged against the one here)
+        g0 = max(1.0, float(np.max(np.abs(g))))
+        Hinv = np.eye(n) * (size / max(float(np.linalg.norm(g)), 1e-300))
+        return True
+
     while True:
         fo = float(np.max(np.abs(g))) if n else 0.0
         if fo <= otol * g0:
+            if it < maxit and go_on():
+                it += 1
+                continue
             flag = 1
             break
         if it >= maxit or count.n >= maxfev:
@@ -496,7 +580,9 @@ def fminunc_(nargout, fun, x0, options=None):
         stepsize, lsstep = float(np.linalg.norm(s)), a * cut
         it += 1
         if stepsize <= xtol * (1.0 + float(np.linalg.norm(x))):
-            flag = 1 if float(np.max(np.abs(g))) <= otol * g0 else 2
+            if float(np.max(np.abs(g))) <= otol * g0:
+                continue
+            flag = 2
             break
     msg = _LOCAL_MIN if flag == 1 else (_FMINUNC_MAX if flag == 0 else _FMINUNC_POSSIBLE)
     _say(display, msg)
@@ -624,6 +710,31 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             return v - yv, _md(rr[1]).astype(np.float64)
         return R(z), None
 
+    def scaled(J):
+        d = np.sqrt(np.sum(J * J, axis=0))
+        d = np.where(d > 0, d, 1.0)
+        return J / d, d
+
+    def settled(J, r, rn, close=True):
+        """whether no step can lower the sum of squares rn by over 1e-6 of it, to first order, or it is rounding.
+        The gradient against the one at the start doesn't show that for nearly dependent columns: in a line through the
+        days 738000 to 738005 the slope 1 for 2 left a small one"""
+        size = max(float(np.max(np.abs(r + yv))), float(np.max(np.abs(yv)))) if r.size else 0.0
+        if rn <= r.size * (100 * _EPS * size) ** 2:
+            return True
+        if not (jac or close or np.all(np.any(J, axis=0))):
+            # (a column of zeros may be one that rounding hides: longer steps show it)
+            return False
+        if not np.any(J):
+            return True
+        Js, _d = scaled(J)
+        left = r - Js @ np.linalg.lstsq(Js, r, rcond=None)[0]
+        return rn - float(left @ left) <= 1e-6 * rn
+
+    def finer(x, r, J, maxfev):
+        """J with the longer difference steps that settled's answer may need"""
+        return J if jac else _fd_jacobian(R, x, r, count, lo, hi, yv, J, maxfev)
+
     def fit(x, r, J, mu, maxit, maxfev, later=False):
         """(x, residuals, Jacobian, sum of squares, iterations, exitflag, last step's length) from x with the
         damping mu. A later fit, which the user did not ask for, ends at the last step it took when fun fails"""
@@ -631,11 +742,18 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
         g = J.T @ r
         fo0 = max(1.0, float(np.max(np.abs(g)))) if n else 1.0
         it, step = 0, 0.0
+        # (slow: how often it would have stopped since without a gain; close: the steps by the scaled Jacobian itself, for nearly dependent columns, where J'*J has lost their
+        # difference; from the first stop that isn't settled)
+        close, slow = False, 0
         while True:
             g = J.T @ r
             fo = float(np.max(np.abs(g))) if n else 0.0
             if fo <= otol * fo0 * _SQRT_EPS:
-                return x, r, J, rn, it, 1, step
+                if close or settled(J, r, rn, close):
+                    return x, r, J, rn, it, 1, step
+                close, mu = True, 1e-20
+                J = finer(x, r, J, maxfev)
+                g = J.T @ r
             if it >= maxit or count.n >= maxfev:
                 return x, r, J, rn, it, 0, step
             # (the variables at a bound that the gradient pushes outward stay there; the step is over the others)
@@ -649,7 +767,12 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             try:
                 for _k in range(60):
                     p = np.zeros(n)
-                    p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf)
+                    if close:
+                        Js, dj = scaled(Jf)
+                        p[free] = np.linalg.lstsq(np.concatenate([Js, _math.sqrt(mu) * np.eye(gf.size)]),
+                                                  np.concatenate([-r, np.zeros(gf.size)]), rcond=None)[0] / dj
+                    else:
+                        p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf)
                     xn = np.minimum(np.maximum(x + p, lo), hi)
                     rnew, Jn = evaluate(xn)
                     rnn = float(rnew @ rnew)
@@ -663,7 +786,7 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                     return x, r, J, rn, it, 2 if count.n < maxfev else 0, step
                 if Jn is None:
                     # (the differences only where the step is taken: a refused one costs one evaluation)
-                    Jn = _fd_jacobian(R, xn, rnew, count, lo, hi)
+                    Jn = _fd_jacobian(R, xn, rnew, count, lo, hi, yv, close, maxfev)
             except (_m.MatlabError, np.linalg.LinAlgError):
                 if not later:
                     raise
@@ -684,13 +807,23 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                 held = ((x <= lo) & (g > 0)) | ((x >= hi) & (g < 0))
                 gfree = float(np.max(np.abs(g[~held]))) if np.any(~held) else 0.0
                 if gfree <= otol * fo0:
+                    slow += close and change <= 1e-6 * old
+                    if slow < 3 and not settled(J[:, ~held], r, rn, close):
+                        close, mu = True, min(mu, 1e-20)
+                        J = finer(x, r, J, maxfev)
+                        continue
                     return x, r, J, rn, it, 1 if float(np.max(np.abs(g))) <= otol * fo0 * _SQRT_EPS else 3, step
             if step <= xtol * (xtol + float(np.linalg.norm(x))):
+                slow += close and change <= 1e-6 * old
+                if slow < 3 and not settled(J[:, free], r, rn, close):
+                    close, mu = True, min(mu, 1e-20)
+                    J = finer(x, r, J, maxfev)
+                    continue
                 return x, r, J, rn, it, 1 if float(np.max(np.abs(g))) <= otol * fo0 else 2, step
 
     r0, J0 = evaluate(x)
     if J0 is None:
-        J0 = _fd_jacobian(R, x, r0, count, lo, hi)
+        J0 = _fd_jacobian(R, x, r0, count, lo, hi, yv, limit=maxfev)
     # (the damping multiplies diag(J'*J) in the step.  The first fit starts it at 1e-3 of that diagonal's largest entry.
     # That has the units of the data: far above 1 the steps are short, and the fit can stop where it started.  So it
     # goes on from its result with a damping of at most 1, and, if it is still at a limit, once more from x0.  The
@@ -825,14 +958,14 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
         status, x, y_ineq, y_eq, red, it = 1, None, None, None, None, 0
     else:
         A1, b1 = Ai[rows], bi[rows]
-        status, x, y_rows, y_eq, red, it = _simplex(c, A1, b1, Ae, be, lo, hi, maxit)
+        user = _user_set(options, "MaxIterations")
+        status, x, y_rows, y_eq, red, it = _solved(c, A1, b1, Ae, be, lo, hi, maxit, user)
         if status == 1:
             # (rows of very different sizes can end phase 1 too early: no feasible point only if there is none with
             # every row divided by a power of 2 near its largest coefficient either)
             r1, r2 = _row_scales(A1), _row_scales(Ae)
             if np.any(r1 != 1) or np.any(r2 != 1):
                 # (a limit the user set is for both; the answer must hold for the constraints as they were given)
-                user = _user_set(options, "MaxIterations")
                 again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit)
                 if again[0] == 3 and user or again[0] in (0, 2) and _holds(again, A1, b1, Ae, be, lo, hi):
                     status, x, y_rows, y_eq, red, more = again
@@ -912,11 +1045,113 @@ def _row_scales(A):
     return np.array([_math.ldexp(1.0, _math.frexp(v)[1] - 1) if v > 0 else 1.0 for v in big.tolist()])
 
 
-def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
+def _power2(v):
+    """the power of 2 at or below each v > 0; 1 for a 0"""
+    return np.array([_math.ldexp(1.0, _math.frexp(t)[1] - 1) if t > 0 else 1.0 for t in v.tolist()])
+
+
+def _least(g, lo, hi, size):
+    """the least of g'*x over the box, as each variable's part and the bound it takes (NaN where g has rounding only,
+    judged by size); a part of -Inf where that bound is infinite"""
+    at = np.where(g > 0, lo, hi)
+    free = np.abs(g) <= 1e-11 * size
+    with np.errstate(invalid="ignore"):
+        return np.where(free, 0.0, g * at), np.where(free, np.nan, at)
+
+
+def _optimal(res, c, Ai, bi, Ae, be, lo, hi):
+    """whether res's point satisfies the constraints and its multipliers prove that no point is cheaper: they are
+    nonnegative for the rows of Ai, and the bound they give (weak duality) is the point's cost, up to 1e-9 of the size
+    of the terms"""
+    if not _satisfies(res[1], Ai, bi, Ae, be, lo, hi):
+        return False
+    x, y, z = res[1], res[2], res[3]
+    if np.any(y < 0):
+        return False
+    left = c + Ai.T @ y + Ae.T @ z
+    part, at = _least(left, lo, hi, np.abs(c) + np.abs(Ai).T @ y + np.abs(Ae).T @ np.abs(z))
+    if not np.all(np.isfinite(part)):
+        return False
+    held = ~np.isnan(at)
+    gap = np.sum(np.abs(left[held] * (x[held] - at[held]))) + np.sum(np.abs(y * (bi - Ai @ x)))
+    return bool(gap <= 1e-9 * (np.abs(c) @ np.abs(x) + np.abs(bi) @ y + np.abs(be) @ np.abs(z)))
+
+
+def _impossible(res, Ai, bi, Ae, be, lo, hi):
+    """whether the multipliers of res's phase 1 prove that no point satisfies the constraints: with y >= 0 the rows give
+    (Ai'*y + Ae'*z)'*x <= bi'*y + be'*z, and the left side is more than that everywhere in the box (Farkas's lemma)"""
+    y, z = res[2], res[3]
+    if y is None or np.any(y < 0):
+        return False
+    part, _ = _least(Ai.T @ y + Ae.T @ z, lo, hi, np.abs(Ai).T @ y + np.abs(Ae).T @ np.abs(z))
+    if not np.all(np.isfinite(part)):
+        return False
+    return bool(np.sum(part) - bi @ y - be @ z > 1e-9 * (np.sum(np.abs(part)) + np.abs(bi) @ y + np.abs(be) @ np.abs(z)))
+
+
+def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
+    """_simplex's result where the constraints and the multipliers prove it.  Its tolerances are for coefficients of
+    ordinary size, so where the proof fails _balanced_simplex is asked, whose answer needs the same proof.  A limit on
+    the pivots that the user set is for both"""
+    given = Ai, bi, Ae, be, lo, hi
+
+    def proved(r):
+        return _optimal(r, c, *given) if r[0] == 0 else _impossible(r, *given) if r[0] == 1 else r[0] == 2 and _holds(r, *given)
+    first = _simplex(c, *given, maxit)
+    if first[0] == 3 or proved(first):
+        return first
+    other = _balanced_simplex(c, *given, maxit - first[5] if user else maxit)
+    it = first[5] + other[5]
+    if proved(other) or other[0] == 3 and user:
+        return other[:5] + (it,)
+    if other[0] == 0 and _satisfies(other[1], *given) and (
+            first[0] == 0 and (c @ other[1] < c @ first[1] or not _satisfies(first[1], *given))):
+        # (neither is proved: the cheaper point of the two that satisfy the constraints)
+        return other[:5] + (it,)
+    # (without a feasible point linprog_ tries once more, and counts these pivots only then)
+    return first[:5] + (it if first[0] != 1 else first[5],)
+
+
+def _balanced_simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
+    """_simplex with each row, each column and the costs divided by a power of 2 near the geometric middle of their
+    coefficients, which changes no pivot but for rounding, and with reduced costs judged by the size of their terms"""
+    A = np.abs(np.vstack([Ai, Ae]))
+    rs, cs = np.ones(A.shape[0]), np.ones(c.size)
+
+    def middle(B, axis):
+        # (the geometric middle of the least and the largest nonzero)
+        if not B.size:
+            return np.ones(B.shape[1 - axis])
+        least = np.min(np.where(B > 0, B, np.inf), axis=axis)
+        most = np.max(B, axis=axis)
+        return _power2(np.where(most > 0, np.sqrt(np.where(most > 0, least, 1.0)) * np.sqrt(most), 0.0))
+    for _ in range(3):
+        k = middle(A, 1)
+        A, rs = A / k[:, None], rs * k
+        k = middle(A, 0)
+        A, cs = A / k[None, :], cs * k
+    rs = rs * (_power2(np.max(A, axis=1)) if A.size else np.ones(A.shape[0]))
+    m = Ai.shape[0]
+    c1 = c / cs
+    cost = float(_power2(np.array([float(np.max(np.abs(c1))) if c.size else 0.0]))[0])
+    status, x, y, y_eq, red, it = _simplex(c1 / cost, Ai / cs[None, :] / rs[:m, None], bi / rs[:m], Ae / cs[None, :] / rs[m:, None],
+                                           be / rs[m:], lo * cs, hi * cs, maxit, True)
+    if status == 0:
+        return 0, x / cs, y * cost / rs[:m], y_eq * cost / rs[m:], (red[0] * cost * cs, red[1] * cost * cs), it
+    if status == 2:
+        d = x[1] / cs
+        return 2, (x[0] / cs, d / (float(np.max(np.abs(d))) or 1.0)), None, None, None, it
+    if status == 1 and y is not None:
+        return 1, None, y / rs[:m], y_eq / rs[m:], None, it
+    return status, None, None, None, None, it
+
+
+def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False):
     """(status, x, ineqlin, eqlin, (lower, upper), iterations) for min c'x, Ai x <= bi, Ae x = be, lo <= x <= hi:
     status 0 optimal, 1 infeasible, 2 unbounded (x is then a point and a direction), 3 stopped at MaxIterations pivots. Each variable becomes nonnegative
     ones (x = lo + z, x = hi - z, or z1 - z2 when free), its other finite bounds rows, slacks make every row an equation;
-    phase 1 drives artificial variables out, phase 2 minimizes, Bland's rule throughout."""
+    phase 1 drives artificial variables out, phase 2 minimizes, Bland's rule throughout.  With relative, a reduced cost
+    counts as negative by the size of its own terms, not by a fixed one."""
     n = c.size
     cols = []  # (variable j, sign): x_j = base + sign * z
     base = np.zeros(n)
@@ -964,7 +1199,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
     basis = list(range(N, N + m))
     cost1 = np.concatenate([np.zeros(N), np.ones(m), [0.0]])
     it = [0]
-    status = _pivot_loop(tab, basis, cost1, N + m, it, maxit)
+    status = _pivot_loop(tab, basis, cost1, N + m, it, maxit, relative)
     if status == 3:
         return 3, None, None, None, None, it[0]
     if m and tab[:, -1] @ cost1[_ix(basis)] > 1e-9:
@@ -982,7 +1217,14 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
                                [abs(x1[j]) + abs(base[j]) + abs(hi[j] if s > 0 else lo[j]) for j, s in bound_rows],
                                np.abs(Ae) @ (np.abs(x1) + np.abs(base)) + np.abs(be)])
         if np.any(np.abs(zb[N:]) > _allowed(size)):
-            return 1, None, None, None, None, it[0]
+            # (phase 1's multipliers, which show why there is none)
+            try:
+                y1 = np.linalg.solve(full[:, _ix(basis)].T, cost1[_ix(basis)]) * sgn
+            except np.linalg.LinAlgError:
+                return 1, None, None, None, None, it[0]
+            k = Ai.shape[0]
+            y1 = np.where(np.abs(y1) <= 1e-12 * float(np.max(np.abs(y1))), 0.0, y1)
+            return 1, None, -y1[:k], -y1[mi:], None, it[0]
     # (drive the remaining artificial variables out of the basis, or drop their redundant rows)
     for r in range(m):
         if basis[r] >= N:
@@ -997,7 +1239,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
     tab2 = np.hstack([kept[:, :N], kept[:, -1:]])
     basis2 = [basis[r] for r in keep]
     cost2 = np.concatenate([cz, [0.0]])
-    status = _pivot_loop(tab2, basis2, cost2, N, it, maxit)
+    status = _pivot_loop(tab2, basis2, cost2, N, it, maxit, relative)
     if status == 3:
         return 3, None, None, None, None, it[0]
     zs = np.zeros(N)
@@ -1021,14 +1263,15 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
         ds = np.zeros(N)
         ds[it[1]] = 1.0
         for r, k in enumerate(basis2):
-            ds[k] = -tab2[r, it[1]]
+            # (as in the ratio test, below 1e-12 is rounding)
+            ds[k] = 0.0 if relative and abs(tab2[r, it[1]]) <= 1e-12 else -tab2[r, it[1]]
         d = T @ ds[:nz]
         return 2, (x, d / (float(np.max(np.abs(d))) or 1.0)), None, None, None, it[0]
     # (the multipliers from the final basis: y = c_B B^-1 on the original rows, B from the standard form's columns)
     b2 = _ix(basis2)
     if m == 0:
         y = np.zeros(0)
-    elif len(basis2) == m:
+    elif len(basis2) == m and _regular(M[:, b2]):
         y = np.linalg.solve(M[:, b2].T, cz[b2])
     else:
         y = np.linalg.lstsq(M[:, b2].T, cz[b2], rcond=None)[0]
@@ -1042,10 +1285,28 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
     for k, (j, s) in enumerate(cols):
         if side[j]:
             (lower if s > 0 else upper)[j] = red_z[k]
+    if relative:
+        # (zero up to rounding: a bound's by the size of its variable's terms, a row's where its slack is free)
+        size = np.abs(c) + np.abs(Ai).T @ np.abs(y_ineq) + np.abs(Ae).T @ np.abs(y[mi:])
+        lower = np.where(np.abs(lower) < 1e-12 * size, 0.0, lower)
+        upper = np.where(np.abs(upper) < 1e-12 * size, 0.0, upper)
+        for k in basis2:
+            if nz <= k < nz + y_ineq.size:
+                y_ineq[k - nz] = 0.0
+        return 0, x, y_ineq, -y[mi:], (lower, upper), it[0]
     lower = np.where(np.abs(lower) < 1e-12, 0.0, lower)
     upper = np.where(np.abs(upper) < 1e-12, 0.0, upper)
     y_ineq = np.where(np.abs(y_ineq) < 1e-12, 0.0, y_ineq)
     return 0, x, y_ineq, -y[mi:], (lower, upper), it[0]
+
+
+def _regular(B):
+    """whether np.linalg.solve takes B: a basis of numbers of very different sizes can be singular to rounding"""
+    try:
+        np.linalg.solve(B, np.zeros(B.shape[0]))
+        return True
+    except np.linalg.LinAlgError:
+        return False
 
 
 def _ix(basis):
@@ -1061,7 +1322,7 @@ def _pivot(tab, basis, r, k):
     basis[r] = k
 
 
-def _pivot_loop(tab, basis, cost, ncols, it, maxit):
+def _pivot_loop(tab, basis, cost, ncols, it, maxit, relative=False):
     """the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's
     count of pivots (both phases together) (Bland's rule: the first column with a negative reduced cost enters; the
     ratio test's ties go to the smallest basic index). With 2 the entering column is it[1]"""
@@ -1069,7 +1330,11 @@ def _pivot_loop(tab, basis, cost, ncols, it, maxit):
         if it[0] >= maxit:
             return 3
         red = cost[:ncols] - cost[_ix(basis)] @ tab[:, :ncols] if basis else cost[:ncols].copy()
-        enter = next((k for k in range(ncols) if red[k] < -1e-10), None)
+        if relative:
+            size = np.abs(cost[:ncols]) + (np.abs(cost[_ix(basis)]) @ np.abs(tab[:, :ncols]) if basis else 0.0)
+            enter = next((k for k in range(ncols) if red[k] < -1e-11 * size[k]), None)
+        else:
+            enter = next((k for k in range(ncols) if red[k] < -1e-10), None)
         if enter is None:
             return 0
         col = tab[:, enter]

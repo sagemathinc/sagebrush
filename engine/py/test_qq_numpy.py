@@ -41,4 +41,13 @@ q = QQ(big + 1)
 assert (math.floor(q), math.ceil(q)) == (big + 1, big + 1)
 assert (math.floor(q / 2), math.ceil(q / 2)) == ((big + 1) // 2, (big + 2) // 2)
 
+# (CDF's roots are NumPy's eigenvalues here, by numpy.roots itself: a helper of Sagebrush's own NumPy isn't there.
+# Sage 10.10: [(1.0, 1)]; [(1.9999999999999993, 1), (2.9999999999999973, 1)]; 2.7755575615628914e-17 - 1.0*I and
+# 0.9999999999999997*I; and three near 1, off by up to 1.1e-5)
+R = S.CDF["x"]
+assert str(R([-1, 1]).roots()) == "[(1.0, 1)]", R([-1, 1]).roots()
+for c, want in (([6, -5, 1], [2, 3]), ([1, 0, 1], [-1j, 1j]), ([-1, 3, -3, 1], [1, 1, 1])):
+    got = sorted((complex(z) for z, m in R(c).roots() for _ in range(m)), key=lambda z: (round(z.real, 4), z.imag))
+    assert len(got) == len(want) and all(abs(z - w) < 1e-4 for z, w in zip(got, want)), (c, got)
+
 print("test_qq_numpy: ok")

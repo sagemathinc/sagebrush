@@ -83,6 +83,21 @@ pub(crate) fn within(x: &[f64], lo: i32, hi: i32, poll: &mut Poll) -> Result<boo
     Ok(true)
 }
 
+/// Whether every sum of up to `rows` of the values is exact in an `Acc`: they are multiples of the last place of the smallest
+/// one, and so many of the largest are below 2^102 of that. (SPEC.md, "Cancelling")
+fn narrow(x: &[f64], rows: usize, poll: &mut Poll) -> Result<bool, Error> {
+    let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+    for c in x.chunks(CHUNK) {
+        poll.work(c.len())?;
+        for v in c {
+            let v = v.abs();
+            most = most.max(v);
+            least = if v > 0.0 && v < least { v } else { least };
+        }
+    }
+    Ok(most * rows as f64 <= least * 2f64.powi(49))
+}
+
 /// The largest finite |x|
 pub(crate) fn largest(x: &[f64], poll: &mut Poll) -> Result<f64, Error> {
     let mut m = 0.0f64;
@@ -154,21 +169,28 @@ impl Rolled {
                         }
                     }
                 }
-                self.tidy();
+                self.tidy(y.is_some());
                 i = next;
             }
         }
         (self.from, self.to) = (a, b);
         poll.work(EVALUATE)
     }
-    fn tidy(&mut self) {
-        self.xy.tidy();
+    fn tidy(&mut self, pair: bool) {
         self.x.tidy();
-        self.y.tidy();
+        if pair {
+            self.xy.tidy();
+            self.y.tidy();
+        }
     }
     fn sum(&mut self, x: &[f64], a: usize, b: usize, poll: &mut Poll) -> Result<f64, Error> {
         self.go(x, None, a, b, poll)?;
-        Ok(self.x.clone().round(1, 1))
+        Ok(self.x.clone().round(1, 1) + 0.0)
+    }
+    fn mean(&mut self, x: &[f64], a: usize, b: usize, poll: &mut Poll) -> Result<f64, Error> {
+        self.go(x, None, a, b, poll)?;
+        let (x, n) = (self.x.clone(), b - a);
+        Ok(if n <= MAX_ROWS { x.round(n, 1) } else { x.total::<Xd>().div_f64(n as f64).to_f64() } + 0.0)
     }
     fn cov(&mut self, x: &[f64], y: &[f64], ddof: usize, a: usize, b: usize, poll: &mut Poll) -> Result<f64, Error> {
         let n = b - a;
@@ -191,6 +213,15 @@ trait Kernel<const K: usize> {
     #[inline(always)]
     fn risky(&self) -> bool {
         false
+    }
+    /// Whether rounding errors may be seen in the value: then it is computed in integers
+    #[inline(always)]
+    fn unsure(&self, _s: &[Self::R; K], _n: usize) -> bool {
+        false
+    }
+    #[cold]
+    fn exactly(&self, v: f64, _a: usize, _b: usize, _exact: &mut Rolled, _poll: &mut Poll) -> Result<f64, Error> {
+        Ok(v)
     }
     /// v = value(s, b - a) of the rows a..b, corrected if rounding errors may have made or hidden an infinity
     #[cold]
@@ -231,7 +262,8 @@ fn second<R: Real>(n: R, ab: R, a: R, b: R) -> R {
     n.mul(ab).sub(a.mul(b))
 }
 
-struct Total<'a, R> {
+/// Sum or mean. K = 2 where sums of the column may be inexact: the second is the sum of |x|, which bounds the window's error
+struct Total<'a, R, const K: usize> {
     x: &'a [f64],
     mean: bool,
     /// max |x|, if it is large
@@ -245,29 +277,40 @@ fn sum_error(size: Xd, n: usize) -> Xd {
     let n = n as f64;
     error(size, n * (12.0 * n + 21.0))
 }
-impl<'a, R> Total<'a, R> {
+impl<'a, R, const K: usize> Total<'a, R, K> {
     /// size: max |x| or 0 if it can't matter; n: the number of values in all
     fn new(x: &'a [f64], mean: bool, size: f64, n: usize) -> Self {
         let size = Xd::of(size);
         Total { x, mean, size, risky: !mean && matters(sum_error(size, n)), r: PhantomData }
     }
 }
-impl<R: Real> Kernel<1> for Total<'_, R> {
+impl<R: Real, const K: usize> Kernel<K> for Total<'_, R, K> {
     type R = R;
     #[inline(always)]
-    fn term(&self, i: usize, _: usize) -> [R; 1] {
-        [R::of(self.x[i])]
+    fn term(&self, i: usize, _: usize) -> [R; K] {
+        let x = self.x[i];
+        std::array::from_fn(|k| R::of(if k == 0 { x } else { x.abs() }))
     }
     #[inline(always)]
-    fn value(&self, [s]: [R; 1], n: usize) -> f64 {
-        if self.mean { s.div_f64(n as f64) } else { s }.to_f64()
+    fn value(&self, s: [R; K], n: usize) -> f64 {
+        if self.mean { s[0].div_f64(n as f64) } else { s[0] }.to_f64()
+    }
+    /// The error is 12 n + 24 units of the sum of |x|, or of the mean of |x|
+    #[inline(always)]
+    fn unsure(&self, s: &[R; K], n: usize) -> bool {
+        let [sum, .., size] = s.as_slice() else { return false };
+        let (n, over) = (n as f64, |v: R, n: f64| if self.mean { v.div_f64(n) } else { v });
+        !over(*sum, n).settled(over(size.mul(R::of((12.0 * n + 24.0) * 1.02 * 2f64.powi(-106))), n))
+    }
+    fn exactly(&self, _: f64, a: usize, b: usize, exact: &mut Rolled, poll: &mut Poll) -> Result<f64, Error> {
+        if self.mean { exact.mean(self.x, a, b, poll) } else { exact.sum(self.x, a, b, poll) }
     }
     #[inline(always)]
     fn risky(&self) -> bool {
         self.risky
     }
-    fn settle(&self, v: f64, [s]: [R; 1], a: usize, b: usize, exact: &mut Rolled, poll: &mut Poll) -> Result<f64, Error> {
-        if self.mean || certain(s.wide(), sum_error(self.size, b - a)) {
+    fn settle(&self, v: f64, s: [R; K], a: usize, b: usize, exact: &mut Rolled, poll: &mut Poll) -> Result<f64, Error> {
+        if self.mean || certain(s[0].wide(), sum_error(self.size, b - a)) {
             return Ok(v);
         }
         exact.sum(self.x, a, b, poll)
@@ -491,7 +534,13 @@ impl<const C: usize> Job<'_, '_, C> {
             let front = before[c - a];
             let sums = std::array::from_fn(|j| F::R::total(front[j], after[j]));
             let v = k.value(sums, b - a);
-            out.push(if F::R::TAME || v.is_finite() && !k.risky() { v } else { k.settle(v, sums, a, b, &mut exact, &mut self.poll)? });
+            out.push(if k.unsure(&sums, b - a) {
+                k.exactly(v, a, b, &mut exact, &mut self.poll)?
+            } else if F::R::TAME || v.is_finite() && !k.risky() {
+                v
+            } else {
+                k.settle(v, sums, a, b, &mut exact, &mut self.poll)?
+            });
         }
         Ok(out)
     }
@@ -562,12 +611,15 @@ pub fn rolling(x: &[f64], start: &[usize], end: &[usize], stat: Stat, opts: &Opt
         Stat::Skew { .. } | Stat::Kurt { .. } => (180, 180),
     };
     let plain = within(v, lo, hi, &mut poll)?;
+    let rows = start.iter().zip(end).map(|(s, e)| e.saturating_sub(*s)).max().unwrap_or(0);
+    let exact = plain && matches!(stat, Stat::Sum | Stat::Mean) && narrow(v, rows, &mut poll)?;
     let size = if !plain && stat == Stat::Sum { largest(v, &mut poll)? } else { 0.0 };
     let job = Job { cols: &cols, start, end, poll: Poll::new(cancel, o.max_work) };
     macro_rules! go {
         ($r:ty) => {
             match stat {
-                Stat::Count | Stat::Sum | Stat::Mean => job.run(Total::<$r>::new(v, stat == Stat::Mean, size, v.len()), plan),
+                Stat::Count | Stat::Sum | Stat::Mean if exact => job.run(Total::<$r, 1>::new(v, stat == Stat::Mean, size, v.len()), plan),
+                Stat::Count | Stat::Sum | Stat::Mean => job.run(Total::<$r, 2>::new(v, stat == Stat::Mean, size, v.len()), plan),
                 Stat::Var { .. } | Stat::Std { .. } | Stat::Sem { .. } => job.run(Spread::<$r> { x: v, stat, r: PhantomData }, plan),
                 Stat::Skew { unbiased } => job.run(Shape::<$r, 3> { x: v, unbiased, r: PhantomData }, plan),
                 Stat::Kurt { unbiased } => job.run(Shape::<$r, 4> { x: v, unbiased, r: PhantomData }, plan),
@@ -637,7 +689,7 @@ mod tests {
     /// A sum over so many rows that its errors can hide an overflow needs gigabytes (examples/long_sum.rs), so its parts are tested
     #[test]
     fn long_sums_are_asked_about() {
-        let total = |mean, size, n| Total::<Xd>::new(&[], mean, size, n);
+        let total = |mean, size, n| Total::<Xd, 2>::new(&[], mean, size, n);
         assert!(total(false, f64::MAX, 20_000_000).risky() && !total(false, f64::MAX, 19_000_000).risky());
         assert!(!total(true, f64::MAX, 1 << 40).risky() && !total(false, 1e290, 1 << 28).risky());
         // the case of long_sum.rs: the computed sum is the largest f64, the exact one 2^1024 - 2^970

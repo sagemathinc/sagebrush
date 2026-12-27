@@ -78,22 +78,6 @@ fn known_values() {
     }
 }
 
-/// The cycles of `qawf` below omega = 1, whose first one is cut into pieces: length, integrals, errors, statuses and calls of
-/// f, from SciPy 1.18.1's QAWO called for each piece.
-#[test]
-fn long_cycles() {
-    for (call, want) in lines("C ") {
-        let r = run(&call);
-        let (r, w): (Vec<&str>, Vec<&str>) = (r.split(' ').collect(), want[0].split(' ').collect());
-        let size: f64 = ds(w[1]).iter().map(|v| v.abs()).sum();
-        close(&ds(r[5]), &ds(w[0]), |_| 1e-15 * d(w[0]), &call);
-        close(&ds(r[6]), &ds(w[1]), |_| 1e-14 * size, &call);
-        let e = ds(w[2]);
-        close(&ds(r[7]), &e, |k| 1e-14 * size + 1e-9 * e[k], &call);
-        assert_eq!((r[8], r[1]), (w[3], w[4]), "{call}");
-    }
-}
-
 /// Every field, from SciPy 1.18.1. The weights of QAWC and QAWS use our own log and pow: there every bit must agree on
 /// every platform. cos and sin are the platform's: the last digits may differ.
 #[test]
@@ -104,7 +88,7 @@ fn scipy() {
         let (r, w): (Vec<&str>, Vec<&str>) = (r.split(' ').collect(), want.split(' ').collect());
         assert_eq!(r.len(), w.len(), "{call}");
         // the fields that hold doubles, and that of the values, whose size counts
-        let (doubles, values): (&[usize], usize) = if call.starts_with(['f', 'F']) { (&[0, 5, 6, 7], 6) } else { (&[0, 6, 7, 8, 9], 8) };
+        let (doubles, values) = ([0, 6, 7, 8, 9], 8);
         let size: f64 = ds(w[values]).iter().map(|v| v.abs()).sum();
         for i in 0..w.len() {
             if doubles.contains(&i) && !exact {

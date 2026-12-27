@@ -122,6 +122,33 @@ else:
     r = b[0], b[1], b[2][:, [0, 7, n - 1]]
 print("long rows", text(*r))
 
+print("mini-batch, as partial_fit with replacements, one run and the same in parts")
+def parts(X, C, B, P, w, ratio, cuts):
+    """the run over the batches up to each of the cuts, and on from there"""
+    if kv:
+        more = {}
+        for a, b in zip([0, *cuts], [*cuts, len(B)]):
+            r = kv.mini_batch(X, C, B[a:b], picks=P[a:b], weights=w, reassignment_ratio=ratio, max_no_improvement=None, **more)
+            C, more = r.centers, dict(counts=r.counts, since=r.since)
+        return r.labels, r.centers, r.counts
+    from sklearn.cluster import MiniBatchKMeans
+    class Given(np.random.RandomState):
+        def choice(self, a, size=None, replace=True, p=None):
+            return np.array(P[self.t][:size])
+    m = MiniBatchKMeans(len(C), init=C, n_init=1, reassignment_ratio=ratio, random_state=Given(0))
+    for t, b in enumerate(B):
+        Given.t = t
+        m.partial_fit(X[b], sample_weight=w[b])
+    return m.predict(X), m.cluster_centers_, m._counts
+X = np.array([[0.0], [10], [2]])
+for cuts in ([], [6], [1], [3, 7, 10]):
+    print(cuts, text(*parts(X, X[:2], [[0, 1]] + [[2, 2]] * 10, [[0]] * 11, np.ones(3), .1, cuts)))
+for d, k, b, ratio in [(1, 3, 8, .5), (2, 4, 9, .3), (5, 2, 6, .9)]:
+    X, w = unit(40, d) + 2 * whole(3, 40, 1), 0.5 + unit(40)
+    B, P = whole(40, 13, b), [np.argsort(unit(b))[:min(k, b // 2)] for _ in range(13)]
+    for cuts in ([], [5], [2, 3, 9]):
+        print(d, k, cuts, text(*parts(X, X[:k] + 5, B, P, w, ratio, cuts)))
+
 # ---- our own rules: the text beside each is what must come (checked by hand)
 print("rules")
 def said(f):
@@ -164,6 +191,9 @@ for want, f in [
     ("ValueError: batches must be lists of whole numbers, one for each batch", lambda: kv.mini_batch(X, X[:2], [[0.5, 1]], picks=[[0]])),
     ("ValueError: picks must have min(k, half the batch's length) different positions for each batch", lambda: kv.mini_batch(X, X[:2], B, picks=[[0, 0], [1]])),
     ("ValueError: picks must be given unless reassignment_ratio is 0", lambda: kv.mini_batch(X, X[:2], B)),
+    ("ValueError: counts need since, of the same earlier result, unless reassignment_ratio is 0", lambda: kv.mini_batch(X, X[:2], B, picks=P, counts=[1, 1])),
+    ("ValueError: since goes with counts, those of the same earlier result", lambda: kv.mini_batch(X, X[:2], B, picks=P, since=6)),
+    ("[6, 12, 0]", lambda: str([kv.mini_batch(X, X[:2], B[:t] * 3, picks=P[:t] * 3, counts=[1, 1], since=s).since for t, s in ((2, 8), (1, 0), (1, 8))])),
     ("ValueError: weights must have shape (6,), not (6, 1)", lambda: kv.bisecting(X, 1, [], weights=np.ones((6, 1)))),
     ("ValueError: a weight is negative or not finite", lambda: kv.bisecting(X, 2, U[:2], weights=[1, 1, 1, 1, 1, -1])),
     ("ValueError: all weights are zero", lambda: kv.bisecting(X, 2, U[:2], weights=np.zeros(6))),

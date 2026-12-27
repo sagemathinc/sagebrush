@@ -108,6 +108,17 @@ for kind in KINDS:
     m = Mixture(3, kind, max_iter=0)
     show(f"{kind} no iteration", m, X, m.fit_predict(X))
 
+# precisions given: a start from single rows, which have no variance themselves, is none the worse without reg_covar
+Y = X[:, :2]
+for kind in KINDS:
+    p = np.array(P[kind], dtype=float)
+    p = p[..., :2] if kind == "diag" else p[..., :2, :2] if kind != "spherical" else p
+    for how in STARTS[2:]:
+        m = Mixture(3, kind, init_params=how, precisions_init=p, reg_covar=0, tol=0, max_iter=3)
+        show(f"{kind} {how}, precisions, no reg_covar", m, Y, m.fit_predict(Y))
+        m = Mixture(2, kind, init_params=how, precisions_init={"full": [[[1.]], [[1.]]], "tied": [[1.]], "diag": [[1.], [1.]], "spherical": [1., 1.]}[kind], reg_covar=0)
+        print(m.fit_predict([[0.], [1.], [9.], [10.]]).tolist(), *say(m.means_), *say(m.covariances_))
+
 # more iterations than one call of the kernel makes, and no limit on how many are allowed
 m = Mixture(2, "diag", tol=0.0, max_iter=10_050)
 m.fit_predict(X[:12, :2])
@@ -158,6 +169,7 @@ for given in (dict(weights_init=np.array([.3, .3, .4], np.float32)), dict(precis
     m.fit_predict(X)
     print("nearly", *given, *say(m.weights_), *say(m.covariances_, 5))
 refused("complex", X[:2] * 1j)
+refused("complex means", [[0.], [1.], [9.], [10.]], k=2, means_init=np.array([[1 + 1j], [10.]]))
 # * A start from single rows has weights with the sum 1; scikit-learn's have k / n, which moves the first bound.
 for how in STARTS[2:]:
     for kind in KINDS:

@@ -84,7 +84,7 @@ e-1 and the front sums are built backwards from there. Missing values are taken 
 Cost: with nondecreasing bounds a row enters the front sums at most once and the back sums at most once, not counting the centres
 themselves (the next front starts after the old centre, the next back at or after the old back's last row), so at most 2n + the rows of the result are counted. Bounds in any other order use the same code: a row that steps back beyond
 the sums held rebuilds its window, which is as accurate and costs its length. `cancel` ends that, or the caller's own `max_work` (none by default) with `Work`; how long it takes is in the table below; `weighted` counts
-two passes over each window. A window in doubt (see Infinities) is computed again in integers. For Sum and Cov the integers move along with these windows, by adding and taking away rows, which
+two passes over each window. A window in doubt (see Cancelling and Infinities) is computed again in integers. For Sum, Mean and Cov the integers move along with these windows, by adding and taking away rows, which
 is exact, or start again at a window where that is shorter: with nondecreasing bounds at most 2n more visits in all, whatever the windows' length, and 64 are counted for reading each result (7 microseconds on a quiet machine, 12 to 15 seen on a busy one).
 In any other order it is at most the window's length each time. A weighted sum in doubt costs one or two more passes over its window. Where rounding errors could hide an overflow somewhere in a weighted call, each of its windows is read once more for its largest term, in doubt or not. A certain infinity costs nothing, and a huge row
 puts no window in doubt that doesn't contain it. A covariance in doubt over more than 2^28 rows ends with `TooLong`. Memory: 16 bytes per power sum (1 to 5 of them; 24 on the slow path) times the longest window, and up to 3 times that at the moment it grows, old and new buffer together; 8 to 16 + 32 bytes a row if anything is NaN or infinite; the result.
@@ -103,8 +103,8 @@ For finite data, |result - exact| <= u |exact| + 1.01 u^2 C B, where n >= 1 is t
 
 | statistic | C | B |
 |---|---|---|
-| Sum | 12n + 21 | sum of abs x |
-| Mean | 12n + 24 | mean of abs x |
+| Sum | 0 | the nearest f64, ties to even |
+| Mean | 42 | itself |
 | Var | 36n^2 + 90n + 29 | Var |
 | Std, Sem | 18n^2 + 45n + 24 | itself |
 | Cov | 36n^2 + 119n | sqrt(Var x Var y), same ddof |
@@ -116,6 +116,12 @@ For finite data, |result - exact| <= u |exact| + 1.01 u^2 C B, where n >= 1 is t
 | weighted Var, Std | 12n^2 + 80n + 100 | itself |
 
 If |exact| < 2^-1022 the result may be off by one more unit of 2^-1074.
+
+**Cancelling.** The double-word sum S of a window errs by at most (12n + 21) units of A = sum |x| ("The sums" below), and dividing by n adds 3. That is no bound
+beside S if the terms cancel: 1e60 - 1e60 + 1. So A is kept too, and a window where 1.02 (12n + 24) u^2 A more or less (for the mean: over n) could change the rounding to f64 is computed
+again in integers and rounded once (a mean of more than 2^28 values: from the 129 leading bits, below 42 units). A is the window's own, so nothing outside it matters. A column whose sums are all exact as they are computed needs no such question, and most columns are of this kind: if q is
+the least last place of its values, every number held is a multiple of q, and the low words, at most 16 u A, are exact as long as they are below 2^53 q, so if A < 2^102 q.
+A <= w max|x| for the longest window of w rows, and min|x| < 2^53 q, so w max|x| <= 2^49 min|x| over the values other than 0 is enough. There a sum is rounded once and a mean errs by the quotient's 3 units.
 
 **Infinities.** Sum, Cov and the weighted sum are +inf or -inf only if the exact value rounds to that, sign included; if it does and the result is finite, the result is the largest f64
 of that sign. Their bounds can exceed the f64 range (Cov: from sqrt(Var x Var y) of about 1e338/n^2 on, so with a few rows both columns near 1e168 are enough;
@@ -140,7 +146,7 @@ of a product of at least 2. The last step is exact.
 **The sums.** d_i = x_i - x_c is exact (2Sum); powers cost 7 units a product. A sum is a pair (s, r): adding (h, l), |l| <= u|h|, does s + h = s' + e exactly and r' = r + (e + l).
 Every 8 steps 2Sum normalizes (s, r) exactly. With T the sum of the absolute values: after normalizing |r| <= uT; 8 steps add at most 8uT + uT; so
 |r| <= 10uT, and a step's two roundings err by at most 2 + 10 = 12 units of T. Joining front and back: (r1 + r2) + e errs by at most 10 + 11 units, then 2Sum is
-exact. Together 12n + 21 units of T. This is the Sum; the Mean adds 3. (With extended exponents each step is a double-word sum, 3 units.)
+exact. Together 12n + 21 units of T. This is the Sum before the question in "Cancelling"; the Mean adds 3. (With extended exponents each step is a double-word sum, 3 units.)
 
 **The centre.** Let D_k = sum |d|^k, R = max |d|, M = S_2, N = nM = n D_2 - (sum d)^2. x_c is a value of the window, so (x_c - m)^2 <= M(n-1)/n
 (from the sum of the other deviations being its negative, and Cauchy-Schwarz), hence D_2 = M + n(x_c - m)^2 <= nM = N. Also R^2 <= 2M, since the
