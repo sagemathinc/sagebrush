@@ -1087,14 +1087,24 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
 
 def _large_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final):
     """_simplex's result by the dual simplex method of the kernels, for a problem large enough to be worth loading them;
-    None if it is smaller, if they can't be had, or if the method has no answer"""
+    None if it is smaller, if they can't be had, or if the method has no answer that is proved"""
     if c.size + bi.size + be.size < 20:
         return None
     try:
         from _packs.linprog_dual_simplex import matlab
-        return matlab(c, Ai, bi, Ae, be, lo, hi, maxit, final)
+        res = matlab(c, Ai, bi, Ae, be, lo, hi, maxit, final)
     except (ImportError, RuntimeError):
         return None
+    # (the kernel's tolerance is the same for data of every size: each answer is proved here, as in _solved)
+    given = Ai, bi, Ae, be, lo, hi
+    if not res or res[0] == 3:
+        return res
+    if res[0] != 0:
+        return res if (_impossible(res, *given) if res[0] == 1 else _satisfies(res[1], *given, 1e-12)) else None
+    n, at = c.size, final[0]
+    rows, eqs = np.nonzero(at[n:n + bi.size])[0], np.nonzero(at[n + bi.size:])[0]
+    fixed = (at[:n] != 0) & (lo == hi)
+    return _optimal((*res, (rows, eqs, (at[:n] == 1) | fixed, (at[:n] == 2) | fixed, at[:n] == 3)), c, *given)
 
 
 class SensitivityAnalysis(HandleObj):

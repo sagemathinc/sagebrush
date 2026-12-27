@@ -1261,6 +1261,12 @@ The rest:
   every double is a whole number over a power of 2. A limit on the
   iterations that the user sets is for all attempts together, and every
   exchange counts.
+  From 20 variables and constraints on, the dual simplex method of a kernel
+  is asked first. Its tolerance of 1e-9 is the same for data of every size, so
+  its answer counts only if it is proved as above: an optimum by its
+  constraints, "no point" by its multipliers, "unbounded" by a point that
+  satisfies the constraints. Otherwise the attempts above decide, and the
+  kernel's iterations don't count.
   Where the exact optimum, rounded to doubles, breaks a constraint by more
   than 1e-9 of the size its right side gives it, or misses the least cost by
   more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on
