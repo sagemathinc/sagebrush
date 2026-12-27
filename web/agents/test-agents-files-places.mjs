@@ -75,6 +75,18 @@ await rig("agents-files-places", async (K) => {
   await P.ev(`(window.room(), true)`);
   d = await K.dragged(place(L)); await d.over(place(G)); await d.drop(); await inFiles("This browser", "big-server", "lite");
 
+  // ---- let go in the room between two rows (a place has some above it)
+  const between = (a, b) => P.ev(`(() => { const [a, b] = ${js([a, b].map(place))}.map((q) => document.querySelector(q).getBoundingClientRect()); return { x: a.left + 60, y: (a.bottom + b.top) / 2, room: b.top - a.bottom }; })()`);
+  d = await K.dragged(place("browser")); let gap = await between(G, L); await d.over(gap);
+  const downTo = await P.ev(LINE); await d.drop();
+  ok(gap.room >= 2 && downTo === "below big-server" && await inFiles("big-server", "This browser", "lite"), "FP-between: let go between two rows, from above them: the line is between them, and there it goes", [gap, downTo, await files()]);
+  d = await K.dragged(place(L)); gap = await between(G, "browser"); await d.over(gap);
+  const upTo = await P.ev(LINE); await d.drop();
+  ok(gap.room >= 2 && upTo === "above This browser" && await inFiles("big-server", "lite", "This browser"), "FP-between-up: …from below them, the same", [gap, upTo, await files()]);
+  d = await K.dragged(place("browser")); await d.over(await between(G, L));
+  ok((await P.ev(LINE)) === "above lite", "FP-between-next: the row under the room itself, moved up into it: above the one that was over it", await P.ev(LINE));
+  await d.over(place(G)); await d.drop(); await inFiles("This browser", "big-server", "lite");
+
   // ---- given up
   const over = (sel) => P.ev(`(document.querySelector(${js(sel)}).dispatchEvent(new DragEvent("dragend", { bubbles: true })), true)`);
   d = await K.dragged(place("browser")); await d.over(place(G)); await d.cancel(); await over(place("browser")); await sleep(200);
@@ -112,4 +124,16 @@ await rig("agents-files-places", async (K) => {
   const under = [await P.ev(LINE), await P.ev(`document.elementFromPoint(${r.x}, ${r.bottom - 9}).outerHTML.slice(0, 120)`)];
   await d.drop();
   ok(await inFiles("lite", "big-server", "This browser"), "FP-end: let go there: the last", [await files(), under]);
+
+  // (the dragged one is far away by the end: its own row, kept out of sight for the drag, takes neither room nor the drop)
+  const SC = `document.querySelector("#side-files-body .ft-scroll")`;
+  for (let i = 60; i < 360; i++) writeFileSync(join(home, `f${i}.txt`), "");
+  await P.until(`${SC}.scrollHeight > 360 * 24`, 30_000);
+  await P.ev(`(${SC}.scrollTop = 0, true)`); await sleep(300);
+  d = await K.dragged(place(L)); const tall = await P.ev(`${SC}.scrollHeight`);
+  for (let i = 0; i < 400 && (await P.ev(`${Y} + ${SC}.clientHeight < ${SC}.scrollHeight - 2`)); i++) { await d.over({ x: r.x, y: r.bottom - 9 }); await sleep(30); }
+  await sleep(200); await d.over({ x: r.x, y: r.bottom - 9 });
+  const end = await P.ev(`({ tall: ${SC}.scrollHeight, away: [...document.querySelectorAll("#side-files-body .ft-row[hidden]")].map((e) => e.getBoundingClientRect().height) })`), endLine = await P.ev(LINE);
+  await d.drop();
+  ok(end.away.length === 1 && end.away[0] === 0 && Math.abs(end.tall - tall) < 3 && endLine === "below This browser" && await inFiles("big-server", "This browser", "lite"), "FP-far: a host with 360 files shown, dragged to the end of the list: it's put there", [tall, end, endLine, await files()]);
 });
