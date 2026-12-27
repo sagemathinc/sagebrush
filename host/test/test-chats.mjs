@@ -475,7 +475,9 @@ C.stopAll();
   });
   // (a resend answered: the reply to its text, after its last chat.message; each conversation first runs a quick turn
   //  to its end, so its session is saved and a later turn can resume it)
-  const ranAgain = (l, id, text) => { const ev = l.after(0, 1e9); const i = ev.findLastIndex((e) => e.method === "chat.message" && e.params.id === id); return i >= 0 && ev.slice(i + 1).some((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)); };
+  // (a turn the host stopped before its agent had it: both messages in the one that goes on)
+  const after = (said, text) => said?.endsWith(`reply to: ${text}`) || said?.endsWith(`reply to: slower work\n\n${text}`);
+  const ranAgain = (l, id, text) => { const ev = l.after(0, 1e9); const i = ev.findLastIndex((e) => e.method === "chat.message" && e.params.id === id); return i >= 0 && ev.slice(i + 1).some((e) => e.params.event?.type === "text_delta" && after(e.params.event.text, text)); };
   const firstTurn = async (Q, c) => { Q.send(c.id, { id: "w0", text: "hello" }); return await until(() => finishedTurns(Q.get(c.id)).length === 1 && !Q.isRunning(c.id)); };
   const receipts = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
   // (g) the list's order after a reopen follows the last event, even one whose meta wasn't written after it (Codex
@@ -511,7 +513,7 @@ C.stopAll();
       ok(ends().join() === "host_stopped,error", `…the turn that ran is ended, and says the host stopped`, ends());
       Q.resume();
       await until(() => ranAgain(L, "w2", "after that")); await until(() => !Q.isRunning(c.id));
-      const twice = () => new Set(L.after(0, 1e9).filter((e) => e.params.event?.text?.endsWith("reply to: after that")).map((e) => e.params.turn_id)).size;
+      const twice = () => new Set(L.after(0, 1e9).filter((e) => after(e.params.event?.text, "after that")).map((e) => e.params.turn_id)).size;
       ok(twice() === 1 && receipts(L, "w2").join() === "queued,started" && Q.send(c.id, { id: "w2", text: "after that" }) === "duplicate", "…once the host is up it runs, once, and it's answered", receipts(L, "w2"));
       ok(L.after(0, 1e9).filter((e) => e.params.messages?.includes("w2") && e.params.event.type === "turn_started").length === 1, "…and that turn's first event says that it had it");
       if (how === "crash") { const n = L.last, Q3 = R(crashDir); Q3.resume(); await sleep(100); ok(Q3.get(c.id).last === n && !Q3.isRunning(c.id), "…and the next start finds nothing more to say or run"); Q3.stopAll(); }
@@ -843,8 +845,10 @@ C.stopAll();
     const Q3 = R3(D6); Q3.send(c.id, { id: "k2", text: "slow" }); await until(() => Q3.get(c.id).after(0, 1e9).at(-1).params.event?.type === "turn_info", 3000);
     Q3.stopAll();
     const late = Q3.send(c.id, { id: "k3", text: "just as it stops" }); await until(() => !Q3.isRunning(c.id));
-    const Q4 = R3(D6); Q4.resume(); await until(() => answers(Q4.get(c.id), "just as it stops") === 1, 5000); await until(() => !Q4.isRunning(c.id));
-    ok(late === "queued" && answers(Q4.get(c.id), "just as it stops") === 1, "a message that comes just as the host stops: the next start runs it", [late, receipts3(Q4.get(c.id), "k3")]);
+    const Q4 = R3(D6); Q4.resume(); // (with the turn's own message before it, where the host stopped before its agent had that)
+    const given = () => answers(Q4.get(c.id), "just as it stops") + answers(Q4.get(c.id), "slow\n\njust as it stops");
+    await until(() => given() === 1, 5000); await until(() => !Q4.isRunning(c.id));
+    ok(late === "queued" && given() === 1, "a message that comes just as the host stops: the next start runs it", [late, receipts3(Q4.get(c.id), "k3")]);
     // (what the person had open when they sent it goes with it, though the host stopped in between)
     Q4.send(c.id, { id: "k4", text: "slow" }); Q4.send(c.id, { id: "k5", text: "about this", context: "a.md" }); Q4.stopAll(); await until(() => !Q4.isRunning(c.id));
     const note = { contextNote: (_meta, open) => ` (open: ${open})` };
