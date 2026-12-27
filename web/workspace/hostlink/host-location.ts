@@ -276,8 +276,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     return { path: p, kind: folder ? "folder" : "file", size: folder ? 0 : s.size, mtime_ms: s.mtime, version: version(s) };
   }
   /** a folder as the host lists it now, and watched */
-  async function listLive(dir: string): Promise<LocationEntry[]> {
-    const r = await call<{ entries: HostEntry[] }>("fs.list", { path: await abs(dir) });
+  async function listLive(dir: string, wanted?: string): Promise<LocationEntry[]> {
+    const r = await call<{ entries: HostEntry[]; truncated?: boolean }>("fs.list", { path: await abs(dir) });
     const at = listed.indexOf(dir);
     if (at >= 0) listed.splice(at, 1);
     listed.push(dir);
@@ -292,6 +292,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       const kind = e.kind === "dir" || e.target === "dir" ? "folder" : e.kind === "file" || e.target === "file" ? "file" : null;
       if (!kind) continue;
       out.push({ path: join(dir, e.name), kind, size: kind === "folder" ? 0 : e.size, mtime_ms: e.mtime, version: version(e) });
+    }
+    // A link may name an entry beyond the end of the listing.
+    if (r.truncated && wanted && (wanted.replace(/\/[^/]*$/, "") || "/") === dir && !out.some((e) => e.path === wanted)) {
+      try { out.push(await entryOf(wanted)); }
+      catch (e) { if ((e as HostFileError).reason !== "not_found") throw e; }
     }
     return out;
   }
@@ -375,7 +380,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       };
     },
 
-    async list(dir) {
+    async list(dir, wanted) {
       if (dir === HOST_TRASH_DIR) {
         await top(); // (its items are named by where they were, from the home folder: known first)
         const r = await call<{ items: TrashItem[] }>("fs.trashList", {});
@@ -383,7 +388,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       }
       const given = dir;
       dir = pathOf(given) ?? given;
-      return orCopy(() => listLive(dir), async () => {
+      return orCopy(() => listLive(dir, wanted), async () => {
         const es = pathOf(dir) === null ? null : await o.copy!.list(absIn(dir));
         if (!es) throw notSaved(dir);
         return es.map((e) => ({ path: join(dir, e.name), kind: e.dir ? "folder" as const : "file" as const, size: e.dir ? 0 : e.size, mtime_ms: e.mtime, version: e.version }));

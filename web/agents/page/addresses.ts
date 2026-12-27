@@ -15,7 +15,7 @@ import { CLOSE_MENUS, toast } from "./dom";
 import { filesTree } from "./files";
 import { paneOf } from "./home";
 import { hooks } from "./hooks";
-import { openLocationFile } from "./location-file";
+import { openLocationFile, restoreHostTabs } from "./location-file";
 import { hereName, onMyFiles } from "./my-files";
 import { mdMine } from "./render";
 import { closedOf } from "./pane";
@@ -58,7 +58,7 @@ export async function openAddress(text: string): Promise<void> {
     if (e instanceof HomeUnknown && e.loc.status() !== "online") { void e.loc.reach?.(); toast(`${e.loc.label} is offline: its files open when it's back`, 4000); return; }
     toast(e instanceof OutsideHome ? `Can't open it: ${e.message}` : `Can't open ${text}: ${(e as Error).message}`, 5000); return;
   }
-  const { loc, path, shown } = r, there = () => { if (r.a.lines) wantLines(loc.id, path, r.a.lines); };
+  const { loc, path, shown } = r, there = () => { if (r.a.lines) wantLines(into.id, loc.id, path, r.a.lines); };
   // (among the recent files by its own address, whichever of its lines was asked for)
   const note = () => noteRecent(addressOf(loc, path) ?? shown);
   if (loc.status() !== "online") {
@@ -84,7 +84,7 @@ export async function openAddress(text: string): Promise<void> {
   // (another place's: its entry as its folder lists it, so a folder isn't opened as a file; where the listing can't be
   //  had, the file is opened as one and its view says what it finds)
   const parent = path.replace(/\/[^/]*$/, "") || (path.startsWith("~") ? "~" : "/");
-  const entry = await loc.list(parent).then((es) => es.find((x) => x.path === path) ?? null, () => undefined);
+  const entry = await loc.list(parent, path).then((es) => es.find((x) => x.path === path) ?? null, () => undefined);
   if (entry === null) { toast(`${shown} isn't there`, 4000); return; }
   if (entry?.kind === "folder") { toast(`${shown} is a folder`, 3000); return; }
   if (!stillThere(into)) return;
@@ -156,6 +156,7 @@ function start() {
       const now = JSON.stringify([placeNames().map((p) => [p, locsOf(p).map((l) => [l.status(), l.homes?.()])]), clashes()]);
       if (now === was) return;
       was = now;
+      for (const l of locations()) if (l.homes) restoreHostTabs(l);
       const log = document.getElementById("log");
       if (log) { for (const m of log.querySelectorAll(".marker")) chipQuoted(m, chipPlaces); chipify(log, chipPlaces); }
       paintChips(document, chipPlaces);

@@ -89,7 +89,8 @@ export interface FileLocation {
    *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
   onChange(cb: () => void, path?: string): () => void;
 
-  list(dir: string): Promise<LocationEntry[]>;
+  /** Include the entry at `wanted` (a full location path) even when the folder listing is cut short. */
+  list(dir: string, wanted?: string): Promise<LocationEntry[]>;
   /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read.
    *  `copied`: the bytes are its saved copy's, not the place's own. */
   read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;

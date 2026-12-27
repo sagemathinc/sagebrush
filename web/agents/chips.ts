@@ -20,7 +20,7 @@ export type ChipPlaces = {
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 // (a message's inline code is code, unless its whole text is an address; a tool row's line, in its summary, may hold one)
-const SKIP = "pre, :not(summary) > code, a, .sb-chip, textarea, script, style, .katex, .math, .copy-msg, button";
+const SKIP = "pre, :not(summary) > code, a, .sb-chip, .cut-address, textarea, script, style, .katex, .math, .copy-msg, button";
 /** Whether a text may hold an address at all (a quick test before the walk). */
 const MAYBE = /:\/|:~/;
 /** A place without a live/offline badge: Cloud and this browser. */
@@ -99,11 +99,14 @@ export function chipQuoted(line: Element, p: ChipPlaces) {
   for (const t of texts) {
     const s = t.nodeValue ?? "", frag = document.createDocumentFragment();
     let at = 0;
-    for (const m of s.matchAll(/"(?:[^"\\]|\\.)*"/g)) {
+    for (const m of s.matchAll(/"(?:[^"\\]|\\.)*(?:"|$)/g)) {
       let text = "";
       try { text = JSON.parse(m[0]); } catch {}
       const a = text.endsWith("…") ? null : parseKnown(text, p.known);
-      if (a) { frag.append(s.slice(at, m.index), chipFor(a, p, text)); at = m.index + m[0].length; }
+      // A wake summary may end inside the quotation. Keep the whole fragment out of the plain-text scan too.
+      if (!a && !m[0].includes("…")) continue;
+      frag.append(s.slice(at, m.index), a ? chipFor(a, p, text) : el("span", "cut-address", m[0]));
+      at = m.index + m[0].length;
     }
     if (!at) continue;
     frag.append(s.slice(at));

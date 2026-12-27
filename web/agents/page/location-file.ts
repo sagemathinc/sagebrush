@@ -11,6 +11,7 @@
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
+import { homeOf } from "../../workspace/address";
 import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { readOnlyWords } from "../../workspace/copied";
@@ -108,6 +109,24 @@ export function placeArtifact(place: string, path: string): Artifact {
  *  shown while it isn't known whose the hosts are (index.html, hosts-ask). */
 export const atHost = (a: Artifact) => !!a.location?.startsWith("machine:");
 
+/** Earlier tabs could store the address as written instead of the path within the location.
+ *  Keep the tab id (also used for selection and closed tabs). A path from the tree could itself
+ *  start with the name of the home folder: leave an existing file or unsaved text there alone. */
+function restoreHostPath(a: Artifact, loc: FileLocation): Promise<void> | undefined {
+  const p = a.path;
+  if (!p || a.location !== loc.id || !atHost(a) || a.id !== locationArtifactId(loc.id, p)) return;
+  if (p.startsWith("~/")) { a.path = p.slice(1); return; }
+  const home = homeOf(p, loc.homes?.() ?? []);
+  if (!home || home === "/" || p === home || loc.status() !== "online") return;
+  return loc.versions([p]).then(([v]) => {
+    if (v && "missing" in v && a.path === p && a.location === loc.id && loc.homes?.().includes(home) && !hasUnsaved(loc.id, p)) a.path = p.slice(home.length);
+  }, () => {}); // (couldn't tell: keep the original tab)
+}
+/** Once a host has said where its home is, include the tabs behind the one shown. */
+export function restoreHostTabs(loc: FileLocation) {
+  for (const t of [FILES, ...state.threads]) for (const a of t.artifacts) void restoreHostPath(a, loc);
+}
+
 /** A place that isn't connected in this page now, as a FileLocation: everything asked of it says so. */
 const isAway = new WeakSet<FileLocation>();
 function awayPlace(l: FileLocation): FileLocation {
@@ -138,7 +157,19 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
   const art = placeArtifact(loc.id, e.path);
   // (one tab of it, whichever way it was opened: `art`'s, or one of the other form that can't be closed now)
-  const its = async (t: Thread) => { const id = art.location ? art.id : await oneTab(t, e.path); return t.artifacts.find((a) => a.id === id) ?? t.artifacts.find((a) => art.location && a.location === art.location && a.path === art.path) ?? art; };
+  const its = async (t: Thread) => {
+    const id = art.location ? art.id : await oneTab(t, e.path);
+    if (loc.homes) {
+      const paths = new Set(["~" + e.path, ...loc.homes().map((h) => h + e.path)]);
+      await Promise.all(t.artifacts.filter((a) => a.path && paths.has(a.path)).map((a) => restoreHostPath(a, loc)));
+    }
+    const sameId = t.artifacts.find((a) => a.id === id);
+    if (sameId && (!loc.homes || sameId.path === art.path)) return sameId;
+    const sameFile = art.location && t.artifacts.find((a) => a.location === art.location && a.path === art.path);
+    if (sameFile) return sameFile;
+    // An absolute address kept as a tab id can also name another file within the home folder.
+    return sameId ? { ...art, id: locationArtifactId(loc.id, "~" + e.path) } : art;
+  };
   // (the person's: through addTab, which leaves the chat shown as it is where that isn't the one it was opened in)
   if (threadId === undefined) return placeFor(into).then(async (t) => { if (t) await addTab(t, await its(t), how); });
   const thread = session.chat(threadId);
@@ -391,9 +422,17 @@ export function offerLeft(h: Host, path: string) {
 const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 const askFor = (a: Artifact) => void locations().find((l) => l.id === a.location)?.reach?.();
-function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
-  // (a tab kept from version 47, which opened a host's "~/x" by that name and found nothing: the file at /x of its home)
-  if (atHost(a) && a.path!.startsWith("~/")) a.path = a.path!.slice(1);
+function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null, checked = false) {
+  const loc = locations().find((l) => l.id === a.location), here = a.location === "browser";
+  if (!checked && loc && atHost(a) && !carry) {
+    const wait = !loc.homes?.().length && loc.status() === "online" && loc.homesSoon
+      ? loc.homesSoon().then(() => restoreHostPath(a, loc)) : restoreHostPath(a, loc);
+    if (wait) {
+      h.el.textContent = "Loading…";
+      void wait.then(() => { if (hosts.get(h.key) === h) mount(threadId, a, h, carry, true); });
+      return;
+    }
+  }
   let path = a.path!; // (this, its name and its key: a notebook that runs is renamed as it is, h.moved)
   h.el.toggleAttribute("data-at-host", atHost(a));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
@@ -402,7 +441,6 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     h.copy = () => "";
     return;
   }
-  const loc = locations().find((l) => l.id === a.location), here = a.location === "browser";
   let name = path.split("/").pop() || path;
   let says: Host["bar"] = null, notice: Host["bar"] = null; // (`notice`: there while the view has nothing to say, `says`)
   const drawBar = () => { if (hosts.get(h.key) !== h) return; h.bar = says ?? notice; if (shownHost() === h) renderBar(h); };
@@ -580,12 +618,12 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     use(mountShownFile(box, { loc: following(loc), path, head }));
     return;
   }
-  mountText(a, h, loc, head, box, setBar, before, carry, again, put);
+  mountText(threadId, a, h, loc, head, box, setBar, before, carry, again, put);
 }
 
 /** Markdown and code (any text): drawn (Markdown) or in colour (code), with ✎ Edit where the place is writable (the
  *  block editor, or the code editor with its colours behind the text); what isn't text is shown as it is. */
-function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, put: (v: Kept | null) => void) {
+function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, put: (v: Kept | null) => void) {
   const path = a.path!, name = path.split("/").pop() || path, ext = extOf(path);
   const isMd = a.kind === "markdown" || TEXT_KINDS.has(ext);
   const toggle = head.toggle, saved = head.status;
@@ -623,7 +661,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }
   };
   // (a line of it asked for with its address: in code and plain text)
-  const lines = lineView(loc.id, path, () => (isMd || shownAsIs || large || !doc.holds() ? null : mode === "edit" ? ta : view.querySelector<HTMLElement>("pre.code-view")));
+  const lines = lineView(threadId, loc.id, path, () => (isMd || shownAsIs || large || !doc.holds() ? null : mode === "edit" ? ta : view.querySelector<HTMLElement>("pre.code-view")));
   const key = keptKey(loc.id, path);
   let old = !!before?.old;
   const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered(), place: loc.label, ...(old ? { old } : {}) });

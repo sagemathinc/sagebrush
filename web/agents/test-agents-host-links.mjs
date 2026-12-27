@@ -8,7 +8,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-links.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, opendirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +46,18 @@ const LONG = Array.from({ length: 900 }, (_, i) => `line_${i + 1} = ${i + 1}  # 
 writeFileSync(join(home, "proj", "long.py"), LONG);
 writeFileSync(join(home, "proj", "a b.log"), "spaced out\n");
 writeFileSync(join(home, "proj", "old.txt"), "an old recent one\n");
+const empty = LONG.replace(/^line_500 = .*$/m, "");
+for (const name of ["empty.py", "empty.txt"]) writeFileSync(join(home, "proj", name), empty);
+writeFileSync(join(home, "proj", "other.py"), LONG);
+writeFileSync(join(home, "proj", "middle.txt"), "restored background");
+writeFileSync(join(home, "proj", "whole.txt"), "restored absolute");
+writeFileSync(join(home, "proj", "a"), "shorter sibling");
+const many = join(real, "many");
+mkdirSync(many);
+for (let i = 0; i < 5002; i++) writeFileSync(join(many, i + ".txt"), "past the listing");
+const dir = opendirSync(many);
+let last;
+try { for (let e; (e = dir.readSync()); ) last = e.name; } finally { dir.closeSync(); }
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
@@ -96,11 +108,12 @@ try {
   await go(`${origin}/agents/?speed=20&setup=1`);
   const turn = (id, text, tools) => ({ kind: "turn", turn_id: id, state: "completed", outcome: "completed", parts: [{ kind: "message", id: `m${id}`, revision: 1, text, truncated: false }, ...Object.keys(tools).map((call) => ({ kind: "tool", call }))], tools, attention: {}, usage: null, error: "", notices: [], started: 1, ended: 2 });
   const woke = (path) => ({ kind: "user", id: `w${path.length}`, mode: "note", time: 3, marker: "woken", text: wokenBy(`[watch w0123abcd] 1 new line in ${JSON.stringify(path)}\n  (quoted, untrusted) "x"`) });
-  const kept = { current: "c1", threads: [{ id: "c1", title: "Links", applied_seq: 4, artifacts: [{ id: `loc:${LOC}:~/proj/old.txt`, title: "old.txt", path: "~/proj/old.txt", location: LOC, body: "", turn_id: "", kind: "code", lang: "txt" }], entries: [
-    { kind: "user", id: "u1", text: `See lab-box:~/proj/fit.py:2 and lab-box:~/proj/long.py:500 and browser:/mine.py:700-702 and lab-box:/etc/hosts and lab-box:~/.bell`, mode: "sent", time: 1 },
+  const savedTab = (path) => ({ id: `loc:${LOC}:${path}`, title: path.split("/").pop(), path, location: LOC, body: "", turn_id: "", kind: "code", lang: "txt" });
+  const kept = { current: "c1", threads: [{ id: "c1", title: "Links", applied_seq: 4, artifacts: [savedTab("~/proj/middle.txt"), savedTab(`${home}/proj/whole.txt`), savedTab("~/proj/old.txt")], entries: [
+    { kind: "user", id: "u1", text: `See lab-box:~/proj/fit.py:2 and lab-box:~/proj/long.py:500 and browser:/mine.py:700-702 and lab-box:/etc/hosts and lab-box:~/.bell and lab-box:~/proj/middle.txt and lab-box:~/proj/whole.txt and lab-box:~${home}/proj/whole.txt and lab-box:~/proj/empty.py:500 and lab-box:~/proj/empty.txt:498-500 and lab-box:~/many/${last} and lab-box:~/proj/other.py:500`, mode: "sent", time: 1 },
     turn("T1", `I read \`lab-box:${home}/proj/fit.py\`, then \`lab-box:${real}/proj/a b.log\` and \`lab-box:~/proj/long.py:300-302\`.`, { c1: { call: "c1", tool: "file", name: "Read", summary: `lab-box:~/.bell/codex-1`, status: "ok", output: "x" } }),
-    woke("lab-box:~/.bell/codex-1"), woke("lab-box:~/proj/a b.log"),
-  ] }] };
+    woke("lab-box:~/.bell/codex-1"), woke("lab-box:~/proj/a b.log"), woke("lab-box:~/proj/a b" + "x".repeat(170)),
+  ] }, { id: "c2", title: "Other", applied_seq: 1, artifacts: [], entries: [{ kind: "user", id: "u2", text: "lab-box:~/proj/other.py", mode: "sent", time: 2 }] }] };
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify(kept))}), localStorage.setItem("sb-files-recent-v1", ${JSON.stringify(JSON.stringify(["lab-box:/proj/old.txt", `lab-box:${home}/proj/fit.py`, "lab-box:~/proj/fit.py:9"]))}), true)`);
   exceptions = [];
   await send("Page.navigate", { url: "about:blank" });
@@ -124,7 +137,22 @@ try {
 
   // ---- the line that says what woke the agent
   const lines = await ev(`[...document.querySelectorAll("#log .marker")].map((m) => { const c = m.querySelector(".sb-chip"), s = m.firstElementChild, t = c?.previousSibling, r = document.createRange(); if (t) r.selectNodeContents(t); return { boxes: m.children.length, before: t?.nodeValue, after: c?.nextSibling?.nodeValue ?? "", addr: c?.dataset.addr, gap: t && c.getBoundingClientRect().left - r.getBoundingClientRect().right }; })`);
-  ok("HL-woken", lines.length === 2 && lines.every((l) => l.boxes === 1 && l.before === "Woken by 1 new line in " && l.after === "" && l.gap < 8) && lines[0].addr === "lab-box:~/.bell/codex-1" && lines[1].addr === "lab-box:~/proj/a b.log", "Woken by 1 new line in [chip]: no quotation marks, no gaps, a name with a space in it too", lines);
+  ok("HL-woken", lines.length === 3 && lines.slice(0, 2).every((l) => l.boxes === 1 && l.before === "Woken by 1 new line in " && l.after === "" && l.gap < 8) && lines[0].addr === "lab-box:~/.bell/codex-1" && lines[1].addr === "lab-box:~/proj/a b.log", "Woken by 1 new line in [chip]: no quotation marks, no gaps, a name with a space in it too", lines);
+
+  ok("HL-short", !lines[2]?.addr && await ev(`[...document.querySelectorAll("#log .marker")][2].innerText.includes("…")`), "a shortened quotation never links to a shorter filename", lines[2]);
+  await press(chip("#log .user", "middle.txt"));
+  ok("HL-background", await seen(`/restored background/.test(${pane})`) && await count("middle.txt") === 1, "the link reuses a restored background tab", await tabs());
+  await press(`[...document.querySelectorAll("#artifacts [data-tab]")].find((t) => t.dataset.tab.endsWith("/whole.txt"))`);
+  const restored = await seen(`/restored absolute/.test(${pane})`, 3000);
+  await press(chip("#log .user", "whole.txt"));
+  ok("HL-whole", restored && await seen(`/restored absolute/.test(${pane})`) && await count("whole.txt") === 1, "a saved absolute path opens and its link reuses it", await tabs());
+  // A file created later at the old tab id's path, within the home folder, is a different file.
+  mkdirSync(join(real, home, "proj"), { recursive: true });
+  writeFileSync(join(real, home, "proj", "whole.txt"), "nested namesake");
+  await press(chip("#log .user", "whole.txt", 1));
+  ok("HL-nested", await seen(`/nested namesake/.test(${pane})`, 4000) && await count("whole.txt") === 2, "a new file with the old tab's absolute name inside home has its own tab", await tabs());
+  await press(chip("#log .user", last));
+  ok("HL-many", await seen(`/past the listing/.test(${pane})`, 5000), "a file beyond the first 5000 names opens", await ev(toasted));
 
   // ---- each chip opens its file, in the tab the Files tree opens it in
   await press(chip("#log .marker", "codex-1"));
@@ -144,7 +172,7 @@ try {
   ok("HL-tree", await seen(on("/proj/fit.py")) && (await count("fit.py")) === 1, "and opened from the Files tree: that tab again", await tabs());
   const copies = `[...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector(".place-copy")?.title`;
   ok("HL-copy", await seen(`${copies} === "lab-box:~/proj/fit.py"`), "its Copy address has the file under the home folder", await ev(copies));
-  ok("HL-one-address", (await seen(`[...new Set([...document.querySelectorAll("#log .sb-chip")].filter((c) => c.querySelector(".chip-name").textContent === "fit.py").map((c) => c.querySelector(".chip-dir").textContent))].join() === "~/proj" && ![...document.querySelectorAll("#log .sb-chip")].some((c) => c.dataset.addr.includes("sb-agents-host"))`)), "both chips say the same folder, and copy the same address", await ev(`[...document.querySelectorAll("#log .sb-chip")].map((c) => c.innerText)`));
+  ok("HL-one-address", (await seen(`[...new Set([...document.querySelectorAll("#log .sb-chip")].filter((c) => c.querySelector(".chip-name").textContent === "fit.py").map((c) => c.querySelector(".chip-dir").textContent))].join() === "~/proj" && ![...document.querySelectorAll("#log .sb-chip")].some((c) => c.dataset.addr.startsWith("lab-box:/") && c.dataset.addr.includes("sb-agents-host"))`)), "both chips say the same folder, and copy the same address", await ev(`[...document.querySelectorAll("#log .sb-chip")].map((c) => c.innerText)`));
 
   // ---- the home folder is a link: a file by its real path
   await press(chip("#log .turn .msg", "a b.log"));
@@ -155,6 +183,8 @@ try {
   // (the line numbers at the mark's top and bottom, by the marks' own place over the drawn text, and whether it's in view)
   const mark = `(() => { const h = ${shownHost}, m = h?.querySelector(".place-lines"), pre = m?.parentElement; if (!m) return null; const lh = parseFloat(getComputedStyle(pre).lineHeight), pad = parseFloat(getComputedStyle(pre).paddingTop), a = m.getBoundingClientRect(), b = h.getBoundingClientRect(); return [Math.round((m.offsetTop - pad) / lh) + 1, Math.round(m.offsetHeight / lh), a.top > b.top && a.bottom < b.bottom].join(); })()`;
   const goes = async (id, sel, want, msg) => { await press(sel); ok(id, await seen(`${mark} === ${JSON.stringify(want)}`), msg, [await ev(mark), await ev(toasted)]); await until(`!${shownHost}.querySelector(".place-lines")`, 6000).catch(notYet); };
+  await goes("HL-empty", chip("#log .user", "empty.py"), "500,1,true", "a blank line in code is marked");
+  await goes("HL-empty-end", chip("#log .user", "empty.txt"), "498,3,true", "a range includes its empty last line");
   await goes("HL-line", chip("#log .user", "long.py"), "500,1,true", "…:500: the file is opened at that line, marked for a moment");
   await goes("HL-line-again", chip("#log .turn .msg", "long.py"), "300,3,true", "…and with it open, lines 300-302 of it: there");
   await goes("HL-line-mine", chip("#log .user", "mine.py"), "700,3,true", "a file of this browser's too");
@@ -191,6 +221,32 @@ try {
   await until(`${offered}[0] === "lab-box:~/proj/fit.py"`, 5000).catch(notYet);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   ok("HL-at-written", await seen(`/^look at \\x60?lab-box:~\\/proj\\/fit\\.py/.test(document.querySelector("#editor textarea")?.value ?? "")`, 5000), "…and writes it so in the message", await ev(`document.querySelector("#editor textarea")?.value`));
+
+  // A opens at a line. While its listing waits, B opens the same path without a line.
+  const switchTo = async (id) => {
+    await press(`document.querySelector('#threads [data-thread="${id}"]')`);
+    await until(`document.querySelector('#threads .thread.on')?.dataset.thread === "${id}"`);
+  };
+  await ev(`(() => {
+    const loc = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${JSON.stringify(LOC)}), list = loc.list;
+    loc.list = async (dir) => {
+      if (dir === "/proj") {
+        loc.list = list;
+        await new Promise((done) => { window.finishListing = done; });
+      }
+      return list.call(loc, dir);
+    };
+  })()`);
+  await press(chip("#log .user", "other.py"));
+  await until("!!window.finishListing");
+  await switchTo("c2");
+  await ev("window.finishListing()");
+  await until('JSON.parse(localStorage.getItem("sb-files-recent-v1"))[0] === "lab-box:~/proj/other.py"');
+  await press(chip("#log .user", "other.py"));
+  await until(`/line_500/.test(${pane})`);
+  const plain = await ev(`${mark} === null`);
+  await switchTo("c1");
+  ok("HL-chat", await seen(`${mark} === "500,1,true"`, 4000) && plain, "only the chat that asked for line 500 sees the mark", [plain, await ev(mark), await tabs()]);
 
   // ---- the host away
   H.stop();
