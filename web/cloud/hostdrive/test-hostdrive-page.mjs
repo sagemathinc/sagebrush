@@ -516,7 +516,8 @@ try {
 
   // ---- it isn't certain who is signed in, or nobody is: the copy is out of sight, isn't asked for, and what opens it stays
   for (const [it, says] of [["it isn't certain who is signed in", [[200, { account_id: "somebody-else", name: "Ada", email: "ada@example.com", usage: 0, limits: null }], null]], ["nobody is signed in", [[401, { error: "sign in first" }]]]]) {
-    const notice = `!!document.getElementById("signed-out")`, text = `(document.body.innerText + [...document.querySelectorAll("textarea, dialog")].map((e) => e.value ?? e.textContent).join())`, look = async () => { await sleep(5100); await ev(`(window.dispatchEvent(new Event("focus")), true)`); };
+    // (signed out, the page loads itself again: for a moment it has no body)
+    const notice = `!!document.getElementById("signed-out")`, text = `((document.body?.innerText ?? "") + [...document.querySelectorAll("textarea, dialog")].map((e) => e.value ?? e.textContent).join())`, look = async () => { await sleep(5100); await ev(`(window.dispatchEvent(new Event("focus")), true)`); };
     const opened = async () => { await seen(`/read only copy/.test((${place})?.textContent ?? "")`, 40_000); await unfold(place); await seen(`!!${row("proj")}`); await unfold(row("proj")); await seen(`!!${row("notes.txt")}`); await press(row("notes.txt")); return seen(`(${art}).includes(${JSON.stringify(SECRET)}) || ${text}.includes(${JSON.stringify(SECRET)})`); };
     ok(await opened() && await versionsOf("notes.txt", 1), "(a file open from the copy, and its versions)", await ev(text));
     who = says; await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
