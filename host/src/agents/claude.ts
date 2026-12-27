@@ -120,6 +120,9 @@ type Proc = {
 };
 
 export type ClaudeOptions = {
+  /** Claude Code began a reply with no turn: work it left running has finished, and it goes on by itself. The host opens
+   *  a turn for it (`adopt`, before this returns), or doesn't: then what it does is dropped, but for what it used. */
+  onOwn?: (chat: string, account: Account) => void;
   /** the working folder its conversations run in; and the one of a conversation on any mode but the default (folder.ts:
    *  without this, one starts nothing) */
   cwd: string;
@@ -345,9 +348,10 @@ export class ClaudeDriver {
     if (e) t.emit(e);
   }
 
-  private line(chat: string, me: Proc, m: any) {
+  /** `again`: it's counted already */
+  private line(chat: string, me: Proc, m: any, again = false) {
     if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
-    me.meter.note(m);
+    if (!again) me.meter.note(m);
     if (m.type === "rate_limit_event") {
       me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
       safely(() => this.o.onRateLimit?.(me.account.id, m.rate_limit_info));
@@ -367,7 +371,14 @@ export class ClaudeDriver {
     const t = me.owner;
     if (m.type === "control_cancel_request") return me.asks.cancel(String(m.request_id));
     if (m.type === "control_request") return this.asked(chat, me, m);
-    if (!t || t.ended) return;
+    if (!t || t.ended) {
+      // (the first of a reply of the main agent's own: a subagent's, or a result with nothing before it, isn't one)
+      const begins = !m.parent_tool_use_id && (m.type === "stream_event" && m.event?.type === "message_start" || m.type === "assistant" && Array.isArray(m.message?.content) && !m.error);
+      if (!begins || me.dead || me.stale || this.stopped || this.last.has(chat) || !this.o.onOwn || this.procs.get(chat) !== me) return;
+      safely(() => this.o.onOwn!(chat, me.account));
+      if (me.owner && !me.owner.ended) this.line(chat, me, m, true);
+      return;
+    }
     clearTimeout(me.idle);
     if (Date.now() - t.usedAt > USED_MS) this.used(me, t);
     // (the reply's words as they're written: partial messages, sent in batches; the whole message, when it comes,
@@ -512,7 +523,17 @@ export class ClaudeDriver {
 
   /** A turn: `prompt` to the conversation's process, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string, handing?: (text: string) => string): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string, handing?: (text: string) => string): Turn { return this.begin(chat, turnId, prompt, emit, account, handing); }
+
+  /** A turn for the reply its process has begun by itself (onOwn): nothing is sent to it. */
+  adopt(chat: string, turnId: string, emit: Emit, account: Account): Turn {
+    const me = this.procs.get(chat);
+    if (!me || me.dead || me.owner) throw new Error("Claude Code isn't replying by itself");
+    return this.begin(chat, turnId, null, emit, account, undefined, me);
+  }
+
+  /** `prompt` null: the reply `own` has begun by itself. */
+  private begin(chat: string, turnId: string, prompt: string | null, emit: Emit, account: Account, handing?: (text: string) => string, own?: Proc): Turn {
     emit = thoughtsApart(emit);
     let finish!: (o: string) => void;
     const done = new Promise<string>((r) => (finish = r));
@@ -548,7 +569,7 @@ export class ClaudeDriver {
     // (a machine with no room for another process just now has some later: the turn starts late)
     let tries = 0, since = 0, handed = false;
     /** what was sent to it, till it says something: sent again to the next one if this one couldn't start */
-    let lines = [prompt];
+    let lines = prompt === null ? [] : [prompt];
     t.again = () => {
       if (t.ended || self.stopped || Date.now() - since > BUSY_FOR_MS) return false;
       me = null;
@@ -559,7 +580,7 @@ export class ClaudeDriver {
     const run = () => {
       self.waiting.delete(t);
       if (t.ended) return;
-      try { me = self.ensure(chat, account); }
+      try { me = own ?? self.ensure(chat, account); }
       catch (e: any) {
         if (isBusy(e) && t.again!()) return;
         return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`);
@@ -575,8 +596,9 @@ export class ClaudeDriver {
         p.effort = typeof a.effort === "string" ? a.effort.slice(0, 16) : null;
         self.runsOn(p, p.owner);
       });
-      me.pending += lines.length;
-      try { if (!handed) { handed = true; lines[0] = handing?.(prompt) ?? prompt; } for (const l of lines) self.write(me, l); } catch (e: any) {
+      // (its own reply has a result too)
+      me.pending += own ? 1 : lines.length;
+      try { if (!handed && prompt !== null) { handed = true; lines[0] = handing?.(prompt) ?? prompt; } for (const l of lines) self.write(me, l); } catch (e: any) {
         // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)
         const its = me;
         setTimeout(() => { if (me === its && its.owner === t) self.release(chat, its, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }, its.said ? 0 : GONE_MS);

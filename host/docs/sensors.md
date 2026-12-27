@@ -44,6 +44,22 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 - **Untrusted text:** anything a wake quotes (titles, comments, file lines, check names) is untrusted. It's quoted on one line, with control, separator and invisible characters (bidi controls, zero-width characters, tags) removed, and the message says it's data, not instructions. Links are GitHub's own only.
 - **A conversation that's gone** (its folder removed): its watches end.
 
+## Jobs (`src/jobs/jobs.ts`)
+
+A job is a command an agent starts that goes on after its turn: a long build, a test run, a server. The host runs it, not the agent's program, so it goes on over the turn's end, the person's Stop, and a change of model, thinking level or sign-in.
+
+- **Who may start one:** an agent that runs commands without asking (the default mode; an open model with "Run commands" on), in its own folder. Not a fresh run's.
+- **Limits:** four at once in a conversation. There is no limit on how long one runs.
+- **Its end** wakes its agent once, as a wake like any other (held, paused and counted as those are): how it ended, and its last 15 lines, quoted as untrusted text. An end the agent asked for itself isn't told.
+- **Quiet:** one that has printed nothing for three hours is said to its agent once, and shown so to the person. It goes on.
+- **Its output** goes to `<host>/jobs/<id>.log`: the first 256 KB and the last 1 to 2 MB, with a line between them that says how much is left out. The files of a conversation's last 20 ended jobs are kept, for a week.
+- **Ending one** (`job_end`; for the person `job.end`, of one or of all in a conversation) asks its whole process group to end, and after 5 s makes it. Only a group this host started, while its leader is known to be the same process.
+- **With its conversation:** removed, all its jobs end, and nothing of them is kept.
+- **A restart** ends every job. None is run again by itself: the next start tells its agent that a restart ended it, with its last lines. After a host that was killed, the next start ends what's left of them first (`agents/left.ts`).
+- **The person sees** them where the wake-ups are (`job.list`, `job.changed`): the command, since when, its last line, and End. After Stop, the page says how many go on, with "End them too".
+
+**Claude Code's own background work** isn't a job. When it finishes, Claude Code replies by itself: the host opens a turn for that reply (`chats.ts` `wentOn`), shown as "Work it left running has finished", which the person can stop and write into like any other. Nothing is sent to the agent for it, and it isn't counted as a wake.
+
 ## What the person controls
 
 - **The pause** (`sensor.pause`): every wake on the host is held and listed, and nothing is checked; on resume, the held wakes go out and what's due is checked once.
@@ -113,6 +129,7 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 - **Files:**
   - `<host>/watches/watches.json`: the watches, the pause, held wakes;
   - `<host>/watches/budget.json`: the wake budget;
+  - `<host>/jobs/jobs.json` and `<host>/jobs/<id>.log`: the jobs, and what they printed;
   - `<host>/sensors/sensors.json`: the sensors and their runs;
   - `<host>/sensors/approved/<id>.<sha>.json`: each sensor's approved copy (0600). A new approval writes its copy first and then the state that names it, so a crash between leaves the approved one running; copies no sensor names, and run files a stopped host left, are removed at start.
 

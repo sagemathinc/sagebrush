@@ -501,6 +501,28 @@ try {
   delete after["sensor.list"];
   for (const i of (await verb(c1, "sensor.list")).items.filter((i) => i.conversation === idle.id && !i.state.startsWith("ended"))) await verb(c1, "sensor.end", { id: i.id });
   ok("A-wakes-gone", await seen(`document.querySelector("#chat-activity").hidden && !document.querySelector("#wakes-list")`), "all of them deleted: the clock goes, and its list with it", await alarm());
+
+  // ---- what an agent left running after its turn: listed where its wake-ups are, and ended there
+  const job = (title) => H.tools.call(idle.id, "job", { command: `echo "<b>${title}</b> is up"; sleep 300`, title }).then((r) => /j[0-9a-f]{8}/.exec(r.text)[0]);
+  const js = [await job("dev server"), await job("long test")], LIST = "#wakes-list .wl-jobs";
+  ok("A-jobs", await seen(`/^0 wake-ups, 2 jobs run: /.test(document.querySelector("#chat-activity").title)`), "two jobs run: the clock is there, and says so", await alarm());
+  ok("A-jobs-count", (await alarm())[0] === "2", "…and counts them", await alarm());
+  await mouse("#chat-activity");
+  ok("A-jobs-list", await has(LIST, /long test[^]*for less than a minute: <b>long test<\/b> is up[^]*End/) && (await ev(`document.querySelectorAll("${LIST} li").length`)) === 2 && !(await ev(`!!document.querySelector("${LIST} b")`)), "its list has each: its name, since when and its last line, as text", await text("#wakes-list"));
+  await shot("jobs-list");
+  await mouse(`${LIST} li:nth-child(2) button`);
+  ok("A-jobs-end", await seen(`document.querySelectorAll("${LIST} li").length === 1`) && (await verb(c1, "job.list")).jobs.length === 1, "End ends that one, and the list has the other", await text("#wakes-list"));
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await job("another"); await until(`/ 2 jobs run/.test(document.querySelector("#chat-activity").title)`);
+  await verb(c1, "chat.send", { conversation: idle.id, id: "stop-me", text: "slower work" }); await until(`!!document.querySelector("#stop") && document.querySelector("#stop").offsetParent !== null`);
+  await mouse("#stop");
+  ok("A-jobs-stop", await has("#toast", /2 jobs go on[^]*End them too/), "Stop ends the turn: the jobs go on, which is said, with a way to end them", await text("#toast"));
+  await shot("jobs-stop");
+  await mouse("#activity-btn");
+  ok("A-jobs-window", await has(D, /Jobs that go on after a turn[^]*another[^]*of “[^”]*” on lab box, for less than a minute/), "the Activity window lists them too, with their chat", await body());
+  await shot("jobs-window"); await shut();
+  await mouse("#toast button");
+  ok("A-jobs-all", await seen(`document.querySelector("#chat-activity").hidden`) && !(await verb(c1, "job.list")).jobs.length, "End them too: all of them end", await alarm());
   await mouse("#activity-btn");
 
   // ---- a computer that stops
