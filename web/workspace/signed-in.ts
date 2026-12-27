@@ -216,6 +216,8 @@ function shortened(all: Turn[], max = MAX_TURNS): Turn[] {
   }
   return all;
 }
+/** Since when it's noted who is signed in here (Infinity: it isn't). */
+export const turnsSince = (): number => turns()[0]?.from ?? Infinity;
 /** Whose what was made here at a time is, by the turns as they are now: the account that was signed in then, or the first that
  *  was after, if nobody was; "": nobody's yet. null: it can't be told (two accounts may have been, turns that were joined, or
  *  before there were any). `out`: it's known that nobody was signed in on the page that made it. */
