@@ -18,7 +18,7 @@ import { dropFolderVersions, estimate, fmtBytes, openPreview, openStorage } from
 import { SyncOwner } from "./sync-owner";
 import { NB_AGAIN_MS, readNotebooks, sidebarLine, sidebarTitle, type Notebooks, type ReadUnacked } from "./sync-panel";
 import { rowIcons, ROWICON } from "./sync-rows";
-import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere, staysThere } from "./row-meta";
+import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere, staysThere, type ContentHere } from "./row-meta";
 import { stayAsker } from "./doc-sync-switch";
 import { fileLabel, NEW_ITEMS } from "./filemenu";
 import { agentsIcon, modeSwitch } from "./mode-switch";
@@ -351,6 +351,8 @@ function popup(at: HTMLElement, items: Item[]) {
 
 /** One asker for the page (stayAsker), however many file browsers it mounts */
 let pageStay: (() => Promise<boolean>) | null = null;
+/** …and what each of them does once it says that they stay, whichever asked: the sidebar and File ▸ Open… say the same */
+const onStay = new Set<() => void>();
 /** A message at the foot of the list; `under`: what it covers for now, shown again when it goes. */
 type Toast = { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string; under?: Toast };
 export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): void; /** Tests: the minute's refresh, as its timer runs it (true if one started: shown, and none running); how many it started so far. */ minute(): boolean; minutes(): number; /** A message in the file browser's toast; `sticky`: kept until closed (✕), as an upload's refusals are. */ say(text: string, sticky?: boolean): void; /** The Storage panel, with its sync section (the page's account menu). */ storage(): void;
@@ -564,13 +566,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   let byParent = new Map<string, Entry[]>();
   // (P0 #1: the documents whose content is in this browser, read at each refresh, so another device's that hasn't
   // arrived reads "on another device", and stops as soon as it is here)
-  let here: { notebook: Set<string>; board: Set<string> } = { notebook: new Set(), board: new Set() };
+  let here: ContentHere & { unread?: boolean } = { notebook: new Set(), board: new Set() };
   // (whether `here` was read this time: if it couldn't be, a notebook missing from it may well be in this browser)
   let hereRead = false;
   // (whether this site's server leaves notebooks' contents on the device that made them: asked only once one from another
   // device is listed, and the rows drawn again if so)
   let stay = false;
   const askStay = host.notebooksStay ?? (pageStay ??= stayAsker(location.origin, (u, init) => fetch(u, init), undefined, () => Date.now()));
+  const stays = () => { if (!stay) { stay = true; render(); } };
+  if (ws && !host.notebooksStay) onStay.add(stays);
   const staysAway = (e: Entry) => stay && hereRead && e.kind === "notebook" && isElsewhere(e, here);
   /** Open a listed document; another device's notebook that never arrives here is said to be there instead, whichever way
    * it was asked for (never a click that does nothing) */
@@ -583,11 +587,11 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     //  record of each folder's latest listing (project-files.ts tree), whichever reply came last)
     const top = trashView ? TRASH : "/";
     try { entries = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open })); } catch (e) { fail(e); }
-    if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) try { here = await w.contentIds(); hereRead = true; } catch { hereRead = false; }
+    if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) try { here = await w.contentIds(); hereRead = !here.unread; } catch { hereRead = false; }
     index();
     render();
     meter(false);
-    if (ws && !stay && hereRead && entries.some((e) => e.kind === "notebook" && isElsewhere(e, here))) void askStay().then((y) => { if (y && !stay) { stay = true; render(); } });
+    if (ws && !stay && hereRead && entries.some((e) => e.kind === "notebook" && isElsewhere(e, here))) void askStay().then((y) => { if (y) for (const f of host.notebooksStay ? [stays] : [...onStay]) f(); });
   }
   // (each folder's entries from `entries`, sorted; the open document's path)
   function index() {
@@ -654,7 +658,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       // (U4: a row dragged onto a folder moves there; a selected row carries the whole selection)
       r.draggable = true;
       r.addEventListener("dragstart", (ev) => {
-        if (renamingNow || !ev.dataTransfer) return void ev.preventDefault();
+        if (renamingNow() || !ev.dataTransfer) return void ev.preventDefault();
         refusedBy = null;
         dragging = selected.has(e.path) ? [...selected] : [e.path];
         draggingSeen = entries.filter((x) => dragging!.includes(x.path));
@@ -790,7 +794,21 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (while a name is being typed in place, the tree isn't drawn again: a
   // change meanwhile, here or elsewhere, would take the half-typed name
   // away; it is drawn once the name is done)
-  let renamingNow = false;
+  // (known by its box, while that is in the tree: one that isn't drawn never holds the tree back)
+  let renameBox: HTMLElement | null = null;
+  const renamingNow = () => !!renameBox && tree.contains(renameBox);
+  // (nor while the mouse is held on something in it: drawn between the press and the release, what was pressed would be
+  //  gone, and its click with it; drawn once the click is over.  Not for a press on the tree itself: its scroll bar's
+  //  release isn't told)
+  let pressed = false, drawAfter = false;
+  tree.addEventListener("pointerdown", (ev) => { if (ev.button === 0 && ev.target !== tree) pressed = true; });
+  const released = (ev: Event) => {
+    if (!pressed || (ev.type === "blur" && ev.target !== window)) return;
+    pressed = false;
+    if (drawAfter) setTimeout(render);
+  };
+  const RELEASES = ["pointerup", "pointercancel", "dragend", "drop", "blur"];
+  for (const t of RELEASES) addEventListener(t, released, true);
   // (a row that had the focus keeps it across a redraw: the same path's new row takes it, so a refresh (a file
   // opened, a change from elsewhere) never drops the focus to the body)
   function render() {
@@ -810,7 +828,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (fr !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.lrow[data-location="${CSS.escape(fr.id)}"][data-lpath="${CSS.escape(fr.path)}"]`)?.focus();
   }
   function renderTree() {
-    if (renamingNow) return;
+    if (renamingNow()) return;
+    if (pressed) { drawAfter = true; return; }
+    drawAfter = false;
     drawnRows = [];
     tree.replaceChildren();
     const q = query.toLowerCase();
@@ -969,7 +989,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       popup(at, items);
       return;
     }
-    const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`) ?? at;
+    // (the tree may be drawn again under the menu: its row as it is shown when an item is chosen)
+    const rowNow = () => tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`);
+    const atNow = () => (at.isConnected ? at : rowNow() ?? at);
+    const rename = () => { const r = rowNow(); if (r) startRename(r, e); else say(`"${nameOf(e.path)}" isn't in the list any more: not renamed`); };
     const items: ([string, () => void, string?] | "-")[] = [];
     if (e.kind === "notebook" || e.kind === "board") items.push(["Open", () => openDoc(e, "here")], [inApp ? "Open in a new window" : "Open in a new tab", () => openDoc(e, "tab")], "-");
     // (a file it recognises: opened as what it can be, a converted copy made beside it; the original stays; a .md
@@ -985,7 +1008,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       ];
       if (made.length) items.push(...made, "-");
     }
-    if (can("rename")) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
+    if (can("rename")) items.push(["Rename", rename], ["Move to…", () => void moveTo(atNow(), e)]);
     if (e.kind !== "folder" && can("duplicate")) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
     if (e.kind === "folder" && host.shareFolder) items.push(["Share folder…", () => host.shareFolder!(e)]);
@@ -998,7 +1021,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (only a person deletes old versions, §2.5)
     if (e.kind === "folder" && ws && ws.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(ws, e.path, { say, fail }).then(() => meter())]);
     if (can("trash")) items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
-    popup(at, items);
+    popup(atNow(), items);
   }
 
   // (H3: Move to…, the folders this row can move into, as a drag would offer them (a selected row carries the
@@ -1123,7 +1146,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     input.addEventListener("input", sayExt);
     nameEl.replaceWith(input);
     input.after(note);
-    renamingNow = true;
+    renameBox = input;
     input.focus();
     if (file && fileExt && !whole) input.setSelectionRange(0, full.length - fileExt.length);
     else input.select();
@@ -1131,7 +1154,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const finish = async (keep: boolean) => {
       if (done) return;
       done = true;
-      renamingNow = false;
+      if (renameBox === input) renameBox = null;
       note.remove();
       // (whole: a new file's name exactly as typed, spaces included (the workspace allows them); only all-blank is none)
       const v = whole && input.value.trim() ? input.value : input.value.trim();
@@ -1635,6 +1658,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     refresh,
     destroy() {
       offLocations(); for (const x of others.values()) x.off(); others.clear(); unregisterOwn();
+      onStay.delete(stays); for (const t of RELEASES) removeEventListener(t, released, true);
       unwatch(); unowner(); clearInterval(minute); seen?.disconnect(); document.removeEventListener("visibilitychange", shownAgain); document.removeEventListener("dragover", dragSeen, true); document.removeEventListener("drop", dropSeen, true); if (iconTimer) clearTimeout(iconTimer);
       root.remove();
     },
