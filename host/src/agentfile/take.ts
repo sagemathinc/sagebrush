@@ -13,7 +13,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { chatId, type Chats } from "../chats/chats.ts";
 import { LOG_FORMAT, validOption, type ChatMeta } from "../chats/log.ts";
-import { MODES } from "../agents/modes.ts";
 import { claudeLine, claudeModel } from "../agents/claude-models.ts";
 import { hadIt } from "../clones/clones.ts";
 import { quoteLines } from "../xchat/xchat.ts";
@@ -97,7 +96,10 @@ export function openImport(o: {
     const h = want.toLowerCase().replace(/^@/, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
     if (moved && !taken(h)) return h;
     const base = h.replace(/-\d{1,4}$/, "").slice(0, 35).replace(/-+$/, "");
-    if (base) for (let n = 2; n < 1000; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
+    if (base) for (let n = 2; n < 1000; n++) {
+      const candidate = `${base}-${n}`;
+      if (candidate !== h && !taken(candidate)) return candidate;
+    }
     return null;
   }
 
@@ -129,8 +131,8 @@ export function openImport(o: {
       const meta: ChatMeta = {
         id, title, agent: a.program, created: now, updated: now, log: LOG_FORMAT, came: a.source, session: a.program === "claude" ? at.session : randomUUID(), started: a.program === "claude" && u.context,
         ...(a.program === "codex" && u.context ? { thread: at.session } : {}), ...(model ? { model } : {}), ...(a.effort && validOption(a.effort) ? { effort: a.effort } : {}),
-        // (another person's: it asks before it does anything here)
-        ...(a.theirs && MODES[a.program] ? { mode: MODES[a.program]!.careful } : {}), ...(u.cleared ? { cleared: u.cleared } : {}),
+        // (another person's: ask before edits, even within the working folder)
+        ...(a.theirs ? { mode: a.program === "codex" ? "read-only/on-request" : "default" } : {}), ...(u.cleared ? { cleared: u.cleared } : {}),
       };
       const its = join(at.chat, "files"), files = existsSync(its) ? readdirSync(its) : [], there = files.find((n) => existsSync(join(at.files, n)));
       if (there) throw new Error(`there's a ${there} in ${at.files} already: try again`);

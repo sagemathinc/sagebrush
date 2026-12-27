@@ -144,6 +144,40 @@ try {
   H.chats.dismiss(Q, q.id); await say(Q, "Next step");
   ok(told().text.includes("When do we leave?"), "…and the person closing it is told to the agent, also after a restart", told().text);
 
+  // The sensor's run that asked q1 was left out of a file for someone else.
+  const yes = exchange(7, "Yes", "I put it in the calendar.");
+  yes[0].params.answers = "q2";
+  const theirs = make("theirs.sbagent", { agent: { title: "Meeting", name: "planner-2" }, log: [
+    ...exchange(6, "Plan a meeting", "I'll check the date."),
+    { t: T0 + 80, method: "chat.ask", params: { id: "q2", text: "Is Tuesday OK?" } }, ...yes,
+    { t: T0 + 90, method: "chat.ask", params: { id: "q3", text: "Invite the team?" } },
+    { t: T0 + 91, method: "chat.dismiss", params: { question: "q3" } },
+  ] });
+  await cli(theirs, "--theirs");
+  const F = H.chats.list().find((c) => c.title === "Meeting").id;
+  H.stop(); H = startHost(opts);
+  await say(F, "What day was chosen?");
+  const said = told().text;
+  ok(!said.includes("The person closed"), "a question someone else dismissed gives the new agent no instructions after restart", said);
+  ok(/> Is Tuesday OK[?][^]*someone else, who isn't your person[^]*> Yes/.test(said), "the first turn gets both the question and the answer, quoted", said);
+  H.chats.ask(F, [{ text: "Invite anybody else?" }]);
+  ok(H.chats.openQuestions(F)[0]?.id === "q4", "the next number still follows the highest in the file after restart", H.chats.openQuestions(F));
+  const gapped = make("gap.sbagent", { agent: { title: "Gap", name: "porter-2" }, log: [
+    ...exchange(1, "Start", "OK"), { t: T0 + 80, method: "chat.ask", params: { id: "q2", text: "Another?" } },
+  ] });
+  await cli(gapped, "--mine", "--copy");
+  const G = H.chats.list().find((c) => c.title === "Gap").id;
+  ok(H.messages.handleOf(G) === "porter-3", "a copy gets a different name even when the original ends in -2 and is free here", H.messages.handleOf(G));
+  H.chats.ask(G, [{ text: "Was there another?" }]);
+  ok(H.chats.openQuestions(G)[0]?.id === "q3", "a file with only q2 leaves q3 for the new question", H.chats.openQuestions(G));
+
+  // Even resuming the other person's context leaves edits up to this person.
+  await cli(join(home, "x.sbagent"), "--theirs", "--as-mine", "--again");
+  const otherX = H.chats.list().find((c) => c.title === "On Codex" && c.id !== X).id;
+  await say(otherX, "Go on");
+  const policy = lines(LOG).filter((x) => x.method === "thread/resume").at(-1)?.params;
+  ok(policy?.sandbox === "read-only" && policy.approvalPolicy === "on-request" && policy.approvalsReviewer === "user", "Codex resumes another person's agent with workspace changes subject to approval", policy?.sandbox);
+
   // ================= a file that isn't right
   const was = () => JSON.stringify([H.chats.list().length, listing(join(dir, "incoming")), listing(join(home, "Attachments"))]), at = was();
   const refused = async (what, path, re) => { const x = await cli(path, "--mine", "--copy"); ok(x.code === 1 && re.test(x.err) && was() === at, `${what}: refused, and nothing is left of it`, [x, was(), at]); };

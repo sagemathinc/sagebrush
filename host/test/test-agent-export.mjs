@@ -166,7 +166,7 @@ try {
   ok(am.code === 0 && H.chats.get(M).meta.mode === "default" && H.chats.get(M).meta.started && /The person chose to go on from it as if it had been theirs/.test(told()) && readFileSync(join(dir, "chats", M, "agent", "claude-transcript.jsonl"), "utf8").includes("THE SUMMARY"), "as if it were the person's: it goes on in what that agent knew, and still asks", [am, told()]);
   const roll = [{ type: "session_meta", payload: { id: U(0) } }, { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "hi" }] } }];
   await cli("import", craft("cx.sbagent", { agent: { program: "codex", title: "On Codex", name: undefined, model: undefined }, parts: { "context/codex.jsonl": J(roll) } }), "--theirs");
-  ok(H.chats.get(newest("On Codex")).meta.mode === "workspace-write/on-request" && !H.chats.get(newest("On Codex")).meta.thread, "Codex: the same", H.chats.get(newest("On Codex")).meta);
+  ok(H.chats.get(newest("On Codex")).meta.mode === "read-only/on-request" && !H.chats.get(newest("On Codex")).meta.thread, "Codex asks before workspace edits too", H.chats.get(newest("On Codex")).meta);
   const both = await cli("import", m0, "--theirs", "--mine", "--copy", "--again"), count = titled("Support").length;
   ok(/Nothing was changed/.test(both.out) && count === 2, "both the person's and someone else's: neither", both);
 

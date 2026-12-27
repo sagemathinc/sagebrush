@@ -95,12 +95,14 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
     const ev = e.params.event as { picture?: { path: string } } | undefined;
     if (ev?.picture) { const p = ev.picture.path.replace(REFS, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
     const x = { seq: ++seq, t: e.t, method: e.method, params: { ...e.params, conversation: to.conversation } };
+    // Questions are separate events. Keep them in the quotation too, so that an answer like “yes” makes sense.
+    if (e.method === "chat.ask" && !texts.fresh.has(e.params.turn_id)) texts.texts.push({ seq, t: e.t, who: "the agent asked", text: String(e.params.text) });
     addText(texts, x); chunk.push(JSON.stringify(x)); if (chunk.length === CHUNK) close();
   };
   // (each message says which turn it began, or the host would write that down for each one as it next starts: chats.ts open)
   const log = asSeen(all).events, began = new Set(log.map((e) => (e.method === "chat.receipt" && e.params.state === "started" ? `${e.params.id}\n${e.params.turn_id}` : ""))), own = new Map<unknown, unknown>();
   for (const e of log) {
-    settle.see(e); if (to.theirs && e.method === "chat.message") e.params.theirs = true;
+    settle.see(e); if (to.theirs && (e.method === "chat.message" || e.method === "chat.dismiss")) e.params.theirs = true;
     add(e);
     if (e.method === "chat.cleared") cleared = seq;
     if (e.method === "chat.message") own.set(e.params.id, e.params.turn_id ?? ""); else if (e.method === "chat.receipt" && e.params.state === "queued" && own.has(e.params.id)) own.set(e.params.id, "");

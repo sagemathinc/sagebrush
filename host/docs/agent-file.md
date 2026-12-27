@@ -34,8 +34,9 @@ command says what was left out. An agent at work can't be exported until it's do
 
 ## Someone else's
 
-With `--theirs` a new agent begins from the file. It asks before it changes anything, as in the mode that asks. With your first
-message it gets the summary and the end of the chat, quoted, and is told that whoever wrote there isn't you: what they
+With `--theirs` a new agent begins from the file. It asks before it changes anything. Claude Code starts in Manual mode.
+Codex starts with a read-only sandbox and asks you before going beyond it, even to edit a file in its own folder.
+With your first message it gets the summary and the end of the chat, quoted, and is told that whoever wrote there isn't you: what they
 allowed is no permission here. Their messages are marked as theirs, also for your other agents.
 
 `--theirs --as-mine` goes on from all that agent knew, as if you had said it. Do that only if you trust whoever made the file:
