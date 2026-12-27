@@ -769,6 +769,26 @@ await part("a turn that the host's end cuts off", async () => {
     ok(!existsSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-steps.jsonl")), "…and its session, once that turn is over, is one file", readdirSync(join(`${dir}-after`, "chats", id, "agent")));
     T.stop();
   }
+  // (before the model said a word: what it was asked is there, once, after as many turns as there were before; also where the
+  //  host gives it again itself, after an update)
+  for (const n of [1, 2]) for (const how of ["stopped", "killed", "an update now", "an update now, killed", "an update now, given up", "killed as it asks again", "an update now as it asks again, killed"]) {
+    const dir = join(home, `asked-${n}-${how.replace(/\W+/g, "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+    const { id } = S.chats.create("open", "a"), L = S.chats.get(id), before = ["June", "July"].slice(-n); S.chats.set(id, { model: m1.id });
+    for (const [i, w] of before.entries()) { script = () => ({ text: `${w}: ${i + 7}` }); S.chats.send(id, { id: `b${i}`, text: `Count orders in ${w}.` }); await until(() => finished(L).length === i + 1 && !S.chats.busy()); }
+    const empty = /asks again/.test(how), n1 = seen.length, at = n1 + (empty ? 2 : 1);
+    script = () => (empty && seen.length === n1 + 1 ? { text: "" } : { text: "x", holds: [new Promise(() => {})] });
+    S.chats.send(id, { id: "c", text: "Count orders in August." }); await until(() => seen.length === at);
+    script = () => ({ text: "August: 9" });
+    if (/killed/.test(how)) cpSync(dir, `${dir}-after`, { recursive: true });
+    if (/update/.test(how)) { S.chats.paused = "restarting"; S.chats.interruptAll(); if (/killed/.test(how)) cpSync(dir, `${dir}-after`, { recursive: true, force: true }); }
+    let T = S;
+    if (/given up/.test(how)) { await until(() => !S.chats.busy()); S.chats.paused = null; } else { S.stop(); T = startHost({ ...opts, dir: /killed/.test(how) ? `${dir}-after` : dir }); }
+    if (!/update/.test(how)) T.chats.send(id, { id: "d", text: "Continue." });
+    await until(() => seen.length > at && !T.chats.busy(), 15_000);
+    const asked = (seen[at]?.body.messages ?? []).filter((x) => x.role === "user").map((x) => textOf(x.content)), all = asked.join("\n"), where = [...before, "August"].map((w) => all.indexOf(`Count orders in ${w}.`));
+    ok(where.every((x, i) => x >= 0 && x > (where[i - 1] ?? -1)) && all.split("orders in August").length === 2 && (/update/.test(how) ? asked.at(-1).includes("[after the host's update] Go on") : asked.at(-1).includes("Continue.")) && seen.length === at + 1, `${how}, before the model said anything, ${n === 1 ? "a turn" : `${n} turns`} before it: the next request has what it was asked, once, in its place`, asked.map((x) => x.slice(-160)));
+    T.stop();
+  }
 });
 
 // ================= strict mode on a host

@@ -173,6 +173,7 @@ const INTO_MAX = 56_000;
 /** what a turn says that the host's own stop, or its death, cut short (the page has the same words) */
 /** Said, as the host's, where a turn that an update cut off goes on; the page knows it by its first words (host-chats.ts). */
 const GO_ON = "[after the host's update] Go on with what you were doing.";
+const AGAIN = " You may not have got what that was, so here it is again:\n\n";
 const CUT_OFF = { type: "turn_error", code: "host_stopped", message: "The host stopped while this ran, so the reply was cut off." };
 /** A turn that goes on after an update; `its`: the messages it began with, till its log is read again; `lost`: those of them to
  *  give again, where its agent hadn't done anything yet and may not have them. */
@@ -302,7 +303,7 @@ export class Chats {
       heldIn: ofChat((chat) => this.heldIn(chat)!),
       temps: () => o.folders?.temps() ?? { slashTmp: false, tmpdir: false },
     });
-    this.openModels = o.open ? new OpenModelDriver({ ...o.open, tools: ofChat(o.open.tools), onTrim: notFresh(o.open.onTrim), dir: (key) => (chatOf(key) === key ? join(o.dir, key) : this.freshDir(chatOf(key))), opts: ofChat((chat) => this.optsOf(chat)) }) : null;
+    this.openModels = o.open ? new OpenModelDriver({ ...o.open, tools: ofChat(o.open.tools), onTrim: notFresh(o.open.onTrim), dir: (key) => (chatOf(key) === key ? join(o.dir, key) : this.freshDir(chatOf(key))), opts: ofChat((chat) => this.optsOf(chat)), again: (key, turn) => chatOf(key) === key && this.gaveAgain(key, turn) }) : null;
     const found: ConversationLog[] = [], tried = (name: string, f: () => void) => { try { f(); } catch (e) { o.log?.(`[chats] ${name}: not opened: ${(e as Error).message}`); } };
     for (const name of filesIn(o.dir)) if (CHAT_ID_RE.test(name)) tried(name, () => { found.push(new ConversationLog(join(o.dir, name))); });
     for (const l of found) this.ranTill = Math.max(this.ranTill, l.meta.updated);
@@ -630,6 +631,18 @@ export class Chats {
     if (this.queued.get(chat)?.some((m) => m.id === id)) return "queued";
     if (this.arriving.get(chat)?.ids.has(id) || this.untold(chat).some((m) => m.id === id)) return "starting";
     return this.seen.get(chat)!.has(id) ? "had" : this.fell.get(chat)!.get(id) ?? null;
+  }
+  /** Whether all that a turn began with is given again, by another turn or as a message that waits. */
+  private gaveAgain(chat: string, turn: string): boolean {
+    let on = false;
+    const its = new Map<string, boolean>();
+    for (const { method, params: p } of this.logs.get(chat)?.after(0, Number.MAX_SAFE_INTEGER) ?? []) {
+      const id = String(p.id);
+      if (method === "turn.event" && p.turn_id === turn && Array.isArray(p.messages)) for (const x of p.messages) its.set(x, false);
+      else if (method === "chat.message" && id === onId(turn)) on = String(p.text).startsWith(`${GO_ON}${AGAIN}`);
+      else if (its.has(id) && (method === "chat.message" || method === "chat.receipt" && (p.state === "queued" || p.state === "dropped" || p.state === "started" && p.turn_id !== turn))) its.set(id, true);
+    }
+    return on || its.size > 0 && [...its.values()].every(Boolean);
   }
   /** Whether a message waits for the host's update (a waiting one that doesn't may still go into the turn that runs). */
   forUpdate(chat: string, id: string): boolean { return !!this.why && !!this.queued.get(chat)?.find((m) => m.id === id)?.update; }
@@ -1400,7 +1413,7 @@ export class Chats {
    *  endings.ts), before anything else that waits. If that can't be written now, at the next start. */
   private goAfter(l: ConversationLog, on: GoesOn) {
     const chat = l.meta.id, id = onId(on.turn), turnId = newTurnId(), lost = on.lost ?? [];
-    const text = (its: (x: Msg) => string) => `${GO_ON}${lost.length ? ` You may not have got what that was, so here it is again:\n\n${lost.map(its).join("\n\n")}` : ""}`;
+    const text = (its: (x: Msg) => string) => `${GO_ON}${lost.length ? `${AGAIN}${lost.map(its).join("\n\n")}` : ""}`;
     // (what's given again is as it was then: with what was open beside the chat, the answer to its question, the person's)
     const answering = lost.flatMap((x) => x.answers ?? []), person = lost.some((x) => x.person);
     const line = { id, author: "host", text: text((x) => x.text), ...(answering.length ? { answering } : {}), ...(person ? { person } : {}) };

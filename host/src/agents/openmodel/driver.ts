@@ -31,6 +31,8 @@ export type OpenModelOptions = {
   dir(chat: string): string;
   /** the conversation's tools for a model (strict or not; the reaches the person allowed it), and what it's told of them */
   tools(chat: string, strict: boolean, m: ModelEntry): { tools: Tools; specs: ToolSpec[] };
+  /** whether all that a turn began with is given to the model again, by the turn that asks or by another: it did nothing */
+  again?: (chat: string, turn: string) => boolean;
   /** the kept session was cut to its latest part: `left`, what the next turn starts from */
   onTrim?: (chat: string, left: string) => void;
   /** the host's standing instructions to its agents, or what makes them for a model with these tools */
@@ -50,16 +52,17 @@ export type OpenModelOptions = {
 };
 
 const SESSION_FORMAT = 1;
-type Session = { v: number; model: string; messages: AgentMessage[] };
-/** A turn's steps as they come, a line each. The first: whose they are, and which kept session they follow (its sum; "": none,
+/** its: a turn that ended before the model did anything, and how many messages there were before it */
+type Session = { v: number; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
+/** A turn's steps as they come, a line each. The first: whose they are, of which turn, and which kept session they follow (its sum; "": none,
  *  or another model's); then each message as the model has it (`m`), that the model answers (`heard`: only then it had what
  *  came before), and that a tool call it wrote as text is run for it (`runs`), whose result is a message to it (`result`), which
  *  nobody gives it again. */
-type StepLine = { model: string; on: string; follows: boolean } | { heard: true } | { runs: true } | { m: AgentMessage; result?: true };
+type StepLine = { model: string; turn?: string; on: string; follows: boolean } | { heard: true } | { runs: true } | { m: AgentMessage; result?: true };
 const TEXT_CALL_RESULT = `${TEXT_CALL_NUDGE}\nIts result`;
 const CUT_CALL = "Error: not known: the host stopped while this ran. It may have been done, in part or wholly: look before you do it again.";
-/** What steps add to the session, as far as the model had it: what it was given and hadn't begun to answer isn't in it (that
- *  is given again), and a call that the host's end cut off says so. */
+/** What steps add to the session: what the turn began with, also if the model hadn't begun to answer it; of what came
+ *  meanwhile, only what it had (the rest is given again); and a call that the host's end cut off says so. */
 function stepsOf(l: StepLine[]): AgentMessage[] {
   const out: AgentMessage[] = [];
   let had = 0, runs = false, results: AgentMessage[] = [];
@@ -68,7 +71,7 @@ function stepsOf(l: StepLine[]): AgentMessage[] {
     if ("m" in x) { out.push(x.m); if (x.result) { runs = false; results.push(x.m); } }
     if ("heard" in x || "m" in x && x.m.role !== "user") { had = out.length; results = []; }
   }
-  out.length = had;
+  out.length = Math.max(had, Math.min(out.length, 1));
   out.push(...results);
   if (runs) out.push({ role: "user", content: `${TEXT_CALL_RESULT} (an error):\n${CUT_CALL}`, timestamp: Date.now() });
   let k = out.length - 1; while (k >= 0 && out[k].role === "toolResult") k--;
@@ -170,20 +173,20 @@ export class OpenModelDriver {
     const l: StepLine[] = [];
     for (const x of all) if (x) try { l.push(JSON.parse(x)); } catch { break; }
     const head = l[0];
-    // (written since: they're in it)
-    if (!head || !("on" in head) || head.on !== this.sessionSum(chat)) return;
+    // (written since: they're in it. Or the whole turn is given again)
+    if (!head || !("on" in head) || head.on !== this.sessionSum(chat) || head.turn && this.o.again?.(chat, head.turn)) return;
     const its = stepsOf(l);
     if (its.length) this.keepSession(chat, head.model, [...(head.follows ? this.readSession(chat)?.messages ?? [] : []), ...its]);
   }
   /** Notes a turn's steps from its beginning on. One that can't be written: the file is broken from there on, never short of
    *  a line that nobody misses. */
-  private stepsOfTurn(chat: string, model: string, follows: boolean, t: TurnState): (x: StepLine) => void {
+  private stepsOfTurn(chat: string, turn: string, model: string, follows: boolean, t: TurnState): (x: StepLine) => void {
     const f = this.stepsFile(chat), line = (x: StepLine) => `${this.scrub(JSON.stringify(x))}\n`;
     let torn = false;
     try {
       mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
       const tmp = `${f}.${process.pid}.part`;
-      writeFileSync(tmp, line({ model, on: this.sessionSum(chat), follows }), { mode: 0o600 });
+      writeFileSync(tmp, line({ model, turn, on: this.sessionSum(chat), follows }), { mode: 0o600 });
       renameSync(tmp, f);
     } catch { return () => {}; }
     return (x) => {
@@ -191,12 +194,12 @@ export class OpenModelDriver {
       try { appendFileSync(f, (torn ? "\n{torn\n" : "") + line(x)); torn = false; } catch { torn = true; }
     };
   }
-  private keepSession(chat: string, model: string, messages: AgentMessage[]) {
+  private keepSession(chat: string, model: string, messages: AgentMessage[], its?: Session["its"]) {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
     // (scrubbed of keys as everything shown is: what it keeps is what a later model is given)
     const kept = trimSession(messages);
-    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept })), { mode: 0o600 });
+    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept, ...(its && kept === messages ? { its } : {}) })), { mode: 0o600 });
     renameSync(tmp, f);
     // (its steps are in it now)
     try { rmSync(this.stepsFile(chat), { force: true }); } catch {}
@@ -279,7 +282,8 @@ export class OpenModelDriver {
       write({ m, ...(x.role === "user" && textOfMsg(x).startsWith(TEXT_CALL_RESULT) ? { result: true as const } : {}) });
     };
     // (before anything of its answer is shown: whoever sees that it worked can count on what it had being kept)
-    const heard = () => { if (asked) { asked = false; write({ heard: true }); } if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
+    let did = false;
+    const heard = () => { did = true; if (asked) { asked = false; write({ heard: true }); } if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
@@ -293,6 +297,8 @@ export class OpenModelDriver {
     let stored: Session | null = null;
     try { this.takeSteps(chat); stored = this.readSession(chat); }
     catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
+    // (what never came to anything there, and is given again)
+    if (stored?.its && this.o.again?.(chat, stored.its.turn)) stored = { ...stored, messages: stored.messages.slice(0, stored.its.at) };
     let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
     const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
     const strict = this.o.strict(m);
@@ -341,7 +347,8 @@ export class OpenModelDriver {
     // (the web search allowance is the turn's, whatever runs it takes)
     spec.webTurn();
     let text = handover + (handing?.(prompt) ?? prompt);
-    write = this.stepsOfTurn(chat, model, !!session, t);
+    const before = session?.length ?? 0;
+    write = this.stepsOfTurn(chat, turnId, model, !!session, t);
     try {
       for (;;) {
         runs++;
@@ -377,7 +384,7 @@ export class OpenModelDriver {
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
-          try { this.keepSession(chat, model, r.session); }
+          try { this.keepSession(chat, model, r.session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");

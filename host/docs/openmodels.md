@@ -36,7 +36,7 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   cell keeps its outputs.
 - The session (Pi's transcript, tool calls and results too) is kept in the conversation's `agent/` folder (0600), written
   as a turn ends. Till then each step goes into a file beside it (`openmodel-steps.jsonl`), so a turn that the host's end
-  cuts off is remembered too: what it had, what it did, and that it isn't known what became of a call that ran. The
+  cuts off is remembered too: what it was asked (from before the model is), what it did, and that it isn't known what became of a call that ran. The
   next turn of the same model gets it. Another model gets a handover instead: the messages, the answers and the files
   made, never the tool calls.
 
