@@ -42,7 +42,7 @@ export function links(E: Editor, jumped: (id: string) => void, signal: AbortSign
   };
   preview.addEventListener("click", onLink, { signal }); preview.addEventListener("auxclick", onLink, { signal });
   return {
-    jump, printMode,
+    jump, printMode, print: printPreview,
     place: (): [number, number] | null => { const g = E.els(), k = g.findIndex((x) => topOf(x) + x.offsetHeight > 0); return k < 0 ? null : [k, topOf(g[k])]; },
     goPlace: ([k, y]: [number, number]) => { const g = E.els()[k]; if (g) holdAt(g, y); },
   };
