@@ -57,14 +57,14 @@ await suite(async (A) => {
   await as("acct-1"); const l1 = await versions();
   ok("HW-back", l1.some((x) => /the first account's/.test(x)) && l1.some((x) => /before anyone/.test(x)) && !l1.some((x) => /the second's/.test(x)), "the first one, back, has its own again, and only those", l1);
 
-  // ---- kept before it was noted whose it is: by who was signed in as each version was made
+  // ---- kept before each account had its own (under the notebook's name alone): by who was signed in as each version was made
   const hash = (id) => createHash("sha256").update(`sagebrush-account\n${id}`).digest("hex");
-  /** Not noted any more, and these were in here: [account, the part of the versions made in its time]. */
+  /** All of it as it was kept then, and these were in here: [account, the part of the versions made in its time]. */
   const before = (turns) => A.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => {
     const tx = r.result.transaction("history", "readwrite"), st = tx.objectStore("history"), q = st.getAll();
-    q.onsuccess = () => { const l = q.result.filter((x) => x.nb.startsWith("place:")).map((x) => x.env.wall).sort((a, b) => a - b), at = (f) => l[Math.round(f * (l.length - 1))];
+    q.onsuccess = () => { const l = q.result.filter((x) => /^(of:[^:]*:)?place:/.test(x.nb)).map((x) => x.env.wall).sort((a, b) => a - b), at = (f) => l[Math.round(f * (l.length - 1))];
       localStorage.setItem("sagebrush-signed-in-turns", JSON.stringify(${JSON.stringify(turns)}.map(([who, from, to]) => ({ who, from: at(from) + (from ? 1 : 0), read: at(from) + (from ? 1 : 0), to: at(to) }))));
-      for (const x of q.result) if (x.nb.startsWith("whose:")) st.delete([x.nb, x.time]); };
+      for (const x of q.result) if (x.nb.startsWith("of:")) { st.delete([x.nb, x.time]); st.put({ ...x, nb: x.nb.replace(/^of:[^:]*:/, "") }); } };
     tx.oncomplete = () => { r.result.close(); ok(true); }; }; })`);
   await before([[hash("acct-5"), 0, 1]]);
   await as("acct-4"); const l4 = await versions();
@@ -73,6 +73,7 @@ await suite(async (A) => {
   ok("HW-before-its", l5.some((x) => /the first account's/.test(x)), "…which has it, once it has the host here", l5);
   await before([[hash("acct-6"), 0, 0.5], [hash("acct-5"), 0.5, 1]]);
   await as("acct-5"); const l6 = await versions();
-  ok("HW-several", l6.length === 1, "one with versions from two accounts' time is kept apart", l6);
+  await as("acct-6"); const l7 = await versions();
+  ok("HW-several", l5.some((x) => /before anyone/.test(x)) && !l6.some((x) => /before anyone/.test(x)) && l7.some((x) => /before anyone/.test(x)) && l6.length > 1 && l7.length > 1 && l6.length + l7.length >= l5.length, "versions of two accounts' time in one history: each has those of its own", [l5.length, l6, l7]);
   ok("HW-quiet", !A.exceptions.length, "nothing thrown in the page", A.exceptions);
 });

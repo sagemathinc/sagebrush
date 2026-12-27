@@ -468,7 +468,7 @@ export function notebookChrome(o: {
       if (!begun) return true;
       const at = key, before = [histories, ...taking.keys()];
       h?.close(); h = null;
-      begun = begun.then(() => Promise.all([store?.appending, ...before])).then(() => me.open(at, null));
+      begun = begun.then(() => Promise.all([store?.appending, ...before])).then(() => me.open(at, now, null));
       return true;
     };
     const written = () => { const p: Promise<void> = Promise.resolve(begun).then(() => store?.appending).catch(() => {}).finally(() => writing.delete(p)); writing.add(p); };
@@ -522,8 +522,8 @@ export function notebookChrome(o: {
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
       start() { return (begun = me.open()); },
-      async open(at = key, first: Promise<void> | null = histories): Promise<void> {
-        const who = whose, mod = o.mod();
+      async open(at = key, who = whose, first: Promise<void> | null = histories): Promise<void> {
+        const mod = o.mod();
         if (alive) queue.push({ doc: o.comp().snapshot(), base: "head", who, at: Date.now() });
         try {
           const [hmod, db] = await Promise.all([historyModule(), mod.openHistoryDb()]);

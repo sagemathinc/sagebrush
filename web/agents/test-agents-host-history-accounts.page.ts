@@ -90,10 +90,10 @@ export async function settled() {
     quiet = busy ? 0 : quiet + 1;
   }
 }
-/** Every row kept, [name, time, wall]. */
-export async function rows(): Promise<[string, string, number][]> {
+/** Every row kept, [name, time, wall, what]. */
+export async function rows(): Promise<[string, string, number, string][]> {
   const db: IDBDatabase = (await openHistoryDb())!;
-  try { return await new Promise((ok) => { const r = db.transaction("history").objectStore("history").getAll(); r.onsuccess = () => ok(r.result.filter((x: any) => x.env).map((x: any) => [x.nb, x.time, x.env.wall])); }); } finally { db.close(); }
+  try { return await new Promise((ok) => { const r = db.transaction("history").objectStore("history").getAll(); r.onsuccess = () => ok(r.result.filter((x: any) => x.env).map((x: any) => [x.nb, x.time, x.env.wall, JSON.stringify(x.env.patch).slice(0, 200)])); }); } finally { db.close(); }
 }
 /** What is kept, as it was before each account had its own: all under the notebook's name alone. */
 export async function asBefore() {
