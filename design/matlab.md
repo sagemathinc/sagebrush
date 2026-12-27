@@ -372,7 +372,10 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   double arithmetic, the product rounded and then the sum, and the last one is
   b where the step lands on it. The documentation of `find` prints that no
   element of `0:0.1:1` equals 0.3, which this gives (0.30000000000000004); it
-  gives no rule, so other elements can differ from MATLAB's in the last digit.
+  gives no rule. So elements of some ordinary ranges can differ from MATLAB
+  in the last digit, and `==` on them can differ too: element 4 of `0:0.1:0.5`
+  is 0.30000000000000004 here and 0.3 in a recorded MATLAB. As the page of
+  `find` advises, compare with a tolerance: `abs(y-0.3) < 0.001`.
   The number of elements is Sagebrush's own rule for steps that are not whole:
   if a, d and b are decimals of at most 15 digits, it is that of the
   decimals (proved in design/matlab-ranges.md). A computed end point close enough

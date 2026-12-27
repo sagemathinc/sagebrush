@@ -552,11 +552,14 @@ test("histcounts, histogram and discretize take only edges that are fully determ
   ]);
 });
 
-test("colon counts a range's second half back from its end, as MATLAB's output shows: (0:0.1:0.5)(4) is exactly 0.3", () => {
+test("a range's elements are a + k*d: no element of 0:0.1:1 is 0.3, as the documentation of find prints, and the last one is b", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c",
-    "x = 0:0.1:0.5; fprintf('%d %d %d\\n', x(4) == 0.3, x(end) == 0.5, numel(x));"], { encoding: "utf8" });
-  assert.equal(out.trim(), "1 1 6");
+    "y = 0:0.1:1; fprintf('%d %d %d\\n', size(find(y == 0.3)), find(abs(y - 0.3) < 0.001)); " +
+    // (a known difference: element 4 of this range is exactly 0.3 in output recorded from MATLAB, matlab-tests/run.py's KNOWN.
+    //  Here it is 0 + 3*0.1 = 0.30000000000000004: the documentation gives no rule for the last digit, so the rule is our own)
+    "x = 0:0.1:0.5; fprintf('%d %d %d\\n', x(4) == 3 * 0.1, x(end) == 0.5, numel(x));"], { encoding: "utf8" });
+  assert.equal(out.trim(), "1 0 4\n1 1 6");
 });
 
 test("rank-deficient least squares: the published examples' tolerances and basic solutions", () => {
