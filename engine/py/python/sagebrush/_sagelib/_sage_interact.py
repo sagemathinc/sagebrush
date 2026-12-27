@@ -310,10 +310,10 @@ def _rational_control(a, b, step, initial):
     if step is None:
         step = sa.QQ(1) / 10
     c = slider(a, b, step, initial)
-    if c.values[c.default] != initial:
-        c.values.append(sa.QQ(initial))
-        c.values.sort()
-        c.default = c.values.index(initial)
+    # (the start and the right end are choices, on a step or not)
+    c.values = sorted({*c.values, sa.QQ(initial), sa.QQ(b)})
+    c.vmax = len(c.values) - 1
+    c.default = c.values.index(initial)
     return c
 
 
@@ -324,11 +324,13 @@ def _tuple_control(bounds, initial):
     a, b = bounds[:2]
     step = bounds[2] if len(bounds) == 3 else None
     field = _field(bounds)
-    if field is sa.RR and any(sa.parent(v) is sa.SR for v in bounds):
+    if field is sa.RR and any(sa.parent(v) is sa.SR for v in bounds) and not (isinstance(a, int) and isinstance(b, int)):
         a, b = float(a), float(b)
         step = None if step is None else float(step)
     if isinstance(a, int) and isinstance(b, int):
-        mid = (a + b) // 2
+        mid = (a + b) // 2  # (rounded down whatever the step is)
+        if step is not None and not isinstance(step, int) and sa.parent(step) is sa.SR:
+            step = float(step)
     else:
         half = (b - a) / 2
         if not isinstance(half, (int, sa.Rational)) and math.isinf(half):
@@ -435,4 +437,7 @@ def _sage_control(name, default, initial=None, *, explicit=False):
             _select_start(c, initial, explicit)
         _check_choice(c)
         return c
+    name = getattr(default, "__name__", None)
+    if isinstance(name, str) and callable(default) and vars(sa).get(name) is default:
+        return input_box(name)  # (sin: its name, which is evaluated to it again)
     return input_box(str(default))

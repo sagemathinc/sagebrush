@@ -15,3 +15,5 @@ Pinned by `test/interact-sage-values.test.ts` and `sage-tests/test_interact_*.sa
 | `Color((0.2, 0.3, 0.4), space='hsv')`: one triple and a space | the space is ignored: RGB (0.2, 0.3, 0.4) | refused; `Color(0.2, 0.3, 0.4, space='hsv')` converts |
 | `len(Color('red'))` | `TypeError` | `3` |
 | a slider from an element of `RR` to an instance of a subclass of `float` | gives a Python `float` | gives an element of `RR` with the same value |
+| `def f(z=1/3)`: a rational as the default | the function gets floats, starting at `0.3333333333333333`; the slider runs from `-0.3333333333333333` to `1.0` | exact values: it starts at `1/3` and runs from `-1/3` to `1` |
+| `def f(z=log)`: a function of the library whose printed form is not its name | the function is never called | it is called with `log` |

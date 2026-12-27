@@ -296,6 +296,9 @@ class _Slider(Control):
             return self.values[_index(v, self.values)]
         # The page keeps its handles between the bounds, so nothing is held there again.
         x = _whole(v) if self.ints else float(v)
+        if self.ints and _wide(x):
+            # (a page's number at an end beyond 2^53 is that end)
+            x = next((int(end) for end in (self.vmin, self.vmax) if float(end) == float(v)), x)
         return self.field(x) if self.field is not None else x
 
     def _starts(self):
@@ -716,6 +719,11 @@ class text_control(_TextControl):
         super().__init__("" if value is None else value)
 
 
+def _sage_abbrev(name, default, initial=None):
+    # (a control as it is: a widget shown in plain Python loads nothing of Sage's)
+    return default if isinstance(default, (Control, fixed)) else _si()._sage_control(name, default, initial)
+
+
 def _signature_defaults(f):
     code = getattr(f, "__code__", None)
     defaults = getattr(f, "__defaults__", None) or ()
@@ -796,14 +804,14 @@ class _Interact:
         if partial:
             previous = getattr(self, "_inputs", {})
             values = {**previous, **values}
+            # (kept before they are converted: a text that can't be read is still there at the next change)
+            self._inputs = {n: v for n, v in values.items() if n in self.controls and n not in widgets}
         # (a text control is an argument when it is Sage's text_control;
         # before any change, each control's own default)
         try:
             kwargs = {name: c.convert(values[name]) if name in values else c._initial()
                       for name, c in self.controls.items() if name in values or name not in widgets
                       if c.kind != "text" or isinstance(c, fixed) or getattr(c, "_passed", False)}
-            if partial:
-                self._inputs = {n: values[n] for n in kwargs if n in values and n not in widgets}
         except Exception as err:
             # (a control's value that can't be made, as an empty input box:
             # its error shown, and the function not run, as in Sage)
@@ -864,7 +872,7 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     """
     if f is None:
         return lambda g: interact(g, layout=layout, _abbrev=_abbrev, **controls)
-    make = _abbrev or _si()._sage_control
+    make = _abbrev or _sage_abbrev
     # (the function whose parameters these are, when f wraps it: lib/ipywidgets' interact of a widget sets
     # __sb_params__ on its wrapper; an attribute, not a parameter, so every name stays a control's)
     sig = getattr(f, "__sb_params__", None) or f
@@ -912,7 +920,9 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
             continue
         s = c.spec()
         s["name"] = name
-        s["label"] = c.label if c.label is not None else name
+        # (Sage's controls take an empty label for none; a widget shown by itself keeps its empty description)
+        sages = _abbrev is None and not hasattr(f, "__sb_widgets__") and c.kind not in ("text", "button")
+        s["label"] = name if c.label is None or (sages and not c.label) else c.label
         # (the boxes it is in (ipywidgets' HBox, VBox, GridBox): how the page lays it out with the others)
         if getattr(c, "box", None):
             s["box"] = c.box

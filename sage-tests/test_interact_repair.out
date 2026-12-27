@@ -439,3 +439,40 @@ C plain20 [RGB color (1.0, 0.0, 0.0)]
 C 21 [RGB color (1.0, 0.0, 0.0)]
 C color21 [RGB color (1.0, 0.0, 0.0)]
 C plain21 [RGB color (1.0, 0.0, 0.0)]
+S 0 [7.497787143782138]
+S 1 [3.141592653589793]
+S 2 [3.141592653589793]
+S 3 [3.617993877991494]
+S 4 [7.497787143782138]
+S 5 [7.497787143782138]
+S 6 [5.414213562373095]
+S 7 [4.555806215962888]
+S 8 [3.8284271247461903]
+S 9 [5.63937979737193]
+S 10 [7.5685834705770345]
+S 11 [1.8]
+S 12 [7.65685424949238]
+S 13 [10.853981633974483]
+S 14 [8.283185307179586]
+S 15 [17.566370614359172]
+S 16 [-3.2300888156922483]
+S 17 [7.4977874755859375]
+F 0 [True]
+F 1 [True]
+F 2 [True]
+F 3 [True]
+T 0 [[(5, True)], [(5, True)], [(5, True)], [(5, True), (7, True)], [(5, True), (7, True), (7, False)]]
+T 1 [[(5, True)], [(5, True)], [(5, True)], [(5, True), (7, True)], [(5, True), (7, True), (7, False)]]
+T 2 [[(5, True)], [(5, True)], [(5, True)], [(5, True), (7, True)], [(5, True), (7, True), (7, False)]]
+T 3 [[(5, True)], [(5, True)], [(5, True)], [(5, True), (7, True)], [(5, True), (7, True), (7, False)]]
+T 4 [[(5, True)], [(5, True)], [(5, True)], [(5, True), (7, True)], [(5, True), (7, True), (7, False)]]
+T 5 [[(5, True), (3, True)], [(5, True), (3, True), (3, False)], [(5, True), (3, True), (3, False), (3, True)], [(5, True), (3, True), (3, False), (3, True), (7, True)], [(5, True), (3, True), (3, False), (3, True), (7, True), (7, False)]]
+L 0 'name'
+L 1 'name'
+L 2 'name'
+L 3 'name'
+L 4 'name'
+L 5 'name'
+L 6 'name'
+L 7 ' '
+L 8 'name'

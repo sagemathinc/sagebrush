@@ -1,4 +1,9 @@
 {
+ "lib/_sage_interact.py :: _rational_control :: c.vmax = len(c.values) - 1 #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
  "lib/_sage_interact.py :: _sage_slider :: _Slider.__init__(c, vmin, vmax, step_size, default, label, display_value) #0": {
   "class": "none",
   "owner": "interact",

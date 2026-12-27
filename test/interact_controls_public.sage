@@ -239,6 +239,16 @@ assert slider(0,2^60).convert(2.0^59) == 2^59
 assert parent(ui._si()._sage_control("x",(0,2^60))._initial()) is ZZ
 assert slider({"A":7,"B":8}).convert(1) == "B" and slider({("a",7):1,"b":2})._initial() == ("a",7)
 
+# the right end of a number's own slider can be reached, exactly
+c = ui._si()._sage_control("x",1/3)
+assert c.values[0] == -1/3 and c.convert(c.spec()["max"]) == 1 and c._initial() == 1/3
+c = ui._si()._sage_control("x",2/5)
+assert c.convert(c.spec()["max"]) == 6/5 and c._initial() == 2/5
+for n in [10^30, -10^30, 2^53+1]:
+    c = ui._si()._sage_control("x",n)
+    assert c._initial() == n
+    assert sorted([c.convert(c.spec()["min"]), c.convert(c.spec()["max"])]) == sorted([-n,3*n])
+
 import ipywidgets as iw
 for widget,kind,wire,result in [
     (iw.IntSlider(value=3),"slider",7,7),

@@ -284,5 +284,48 @@ for i,v in enumerate(['blue','#00ff00','#0f0','lime','rebeccapurple','automatic'
     case('C',i,lambda: call(('col',color_selector((1,0,0))),v))
     case('C','color'+str(i),lambda: call(('col',Color('red')),v))
     case('C','plain'+str(i),lambda: call(color_selector((1,0,0)),v))
+# (whole ends and a symbolic step: the middle is rounded down to an integer first)
+for i,v in enumerate([(2,15,pi/4),(0,10,pi),(0,2*pi,pi/4),(1,2*pi,pi/6),(2,15,RR(pi/4)),(2,15,float(pi/4)),(sqrt(2),10,1),
+                      (sqrt(2),10,pi),(1,10,sqrt(2)),(-3,15,pi/4),(1/2,15,pi/4),(1,e,1/10),(2,15,sqrt(2)/3),(3,20,pi/4),
+                      (2,16,pi/4),(5,31,pi/3),(-7,2,pi/5),(2,15,RealField(20)(pi)/4)]):
+    case('S',i,lambda: abbreviated(v))
+# (a function as a default is itself)
+for i,v in enumerate([sin,cos,exp,factorial]):
+    case('F',i,lambda: [x is v for x in abbreviated(v)])
+
+# a text that can't be read: no call, also when another control is moved, until it is mended
+def mended(text):
+    seen=[]
+    def f(a=input_box('5'),b=True):
+        seen.append((a,b))
+    if local:
+        interact(f)
+        page=pages[-1]
+        def send(name,x):
+            ui._update(page["id"],json.dumps({name:x}),True)
+    else:
+        it=sage_interactive(f)
+        def send(name,x):
+            it.children["ab".index(name)].value=x
+    result=[]
+    for name,x in [('a',text),('b',False),('b',True),('a','7'),('b',False)]:
+        send(name,x)
+        result.append(list(seen))
+    return result
+for i,t in enumerate(['2+','nosuchname','','1/0','(','3']):
+    case('T',i,lambda: mended(t))
+
+# an empty label is none: the parameter's name is shown
+def label_of(c):
+    def f(name=c):
+        pass
+    if local:
+        interact(f)
+        return pages[-1]["controls"][0]["label"]
+    return sage_interactive(f).children[0].description
+for i,c in enumerate([lambda: slider(0,10,1,3,label=''),lambda: range_slider(0,10,label=''),lambda: selector([1,2],label=''),
+                      lambda: input_box('1',label=''),lambda: color_selector('red',label=''),lambda: ('',5),
+                      lambda: ('',[1,2]),lambda: slider(0,10,label=' '),lambda: slider([1,2],label='')]):
+    case('L',i,lambda: label_of(c()))
 if local:
     builtins.__pyjs_host__=original

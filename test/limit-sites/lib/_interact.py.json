@@ -44,6 +44,11 @@
   "owner": "interact",
   "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
+ "lib/_interact.py :: _Slider._exact :: x = next((int(end) for end in (self.vmin, self.vmax) if float(end) == float(v)), x) #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
  "lib/_interact.py :: _Slider.spec :: for k in (\"min\", \"max\", \"step\", \"value\")}) #0": {
   "class": "none",
   "owner": "Sage interact controls"
