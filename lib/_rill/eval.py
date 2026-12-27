@@ -973,6 +973,9 @@ class Session:
         cls = (getattr(done[0][1], "attrs", None) or {}).get("class")
         if cls is not None and (list(cls.data) != ["data.frame"] or e.args[order[i - 1]][0] == "drop"):
             return False
+        # (the third of a data frame's is its drop =, written without the name)
+        if cls is not None and sum(name != "drop" for name, _ in e.args[1:order[i - 1]]) > 1:
+            return False
         # (each name on the way is an argument of its own function, R 4.5.3: one of an enclosing function is an error,
         # and so is one that comes to m[...] in the dots, where only an argument left empty counts)
         links = [(k[1].expr, k[1].env) for k in konts[at + 1:]]
@@ -1592,6 +1595,13 @@ class Session:
                 _miscounted(self, name, e, args, 2)
             konts.append(("dollar", e, f))
             return "eval", args[0][1], None
+        if name == "$<-" and len(args) == 3 and f is self.builtins.get("$<-"):
+            # (`$<-`(x, a, 1) called by its name: a is the name as it is written, never a variable's value, R 4.5.3)
+            written_name = _dollar_name(args[1][1])
+            if written_name is None:
+                raise NotSupported("$<- with this kind of name")
+            args = [args[0], (args[1][0], chr_([written_name])), args[2]]
+            e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         # (a call's shape is checked before any argument is evaluated, so neither R's matching error nor a
         # refusal follows an argument's effect: design §9, rill-tests/args/)
         # (`:` evaluates its arguments in order and stops at an empty one, then checks their count: R 4.5.3,
@@ -2118,9 +2128,9 @@ def as_name(v):
 
 def _reads_arrays(sess, f, e, args):
     """Whether x[...] takes tables and arrays, as x or as a subscript: base's `[` does for an atomic x without a class
-    of its own code (access.index and the part one-index).  A step of an assignment (e is its call) doesn't."""
+    of its own code (access.index and the part one-index), and for NULL.  A step of an assignment (e is its call) doesn't."""
     x = args[0][1] if args else None
-    return (type(x) is RVector and f is sess.builtins.get("[") and
+    return ((x is NULL or type(x) is RVector) and f is sess.builtins.get("[") and
             not (isinstance(e.fn, Sym) and e.fn.name in ("<-", "<<-", "=")) and
             not any(has_class(x, c) for c in ("factor", "Date", "difftime")))
 

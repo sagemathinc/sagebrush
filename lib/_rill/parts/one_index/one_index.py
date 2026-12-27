@@ -15,6 +15,7 @@ from ...adapt import (MISSING, NULL, NotSupported, RError, RList, RVector, array
 from ...mem import Held
 
 TOO_WIDE = 2 ** 31                     # the first whole number R's integers don't hold
+FAR = 2.0 ** 53                        # beyond every place; a larger double is read as this one
 FEW = 4                                # up to so many names are looked up one by one
 NO_WORDS = ("FALSE", "false", "False", "F")
 NUMBERS = ("integer", "double")
@@ -165,13 +166,16 @@ class Extent:
 def whole(values, extent):
     """Doubles as whole numbers, cut towards zero, None for what is no number (11, 12, 17)."""
     try:
+        if values and not (-FAR < min(values) and max(values) < FAR):
+            raise ValueError
         cut = list(map(int, values))
         if extent.open:
             return cut
-    except (TypeError, ValueError, OverflowError):          # NA, NaN or an infinity is there
+    except (TypeError, ValueError, OverflowError):          # NA, NaN, an infinity or a far number is there
+        # (a far number as a whole one would take many times the room reserved for it: 1e300 has 300 digits)
         if extent.open:
-            return [None if v is None or v - v != 0 else int(v) for v in values]
-        cut = [None if v is None or v != v else v if v - v != 0 else int(v) for v in values]
+            return [None if v is None or v - v != 0 else int(max(-FAR, min(FAR, v))) for v in values]
+        cut = [None if v is None or v != v else max(-FAR, min(FAR, v)) if abs(v) > FAR else int(v) for v in values]
     fits = [v if v is None or -TOO_WIDE < v < TOO_WIDE else None for v in cut]
     if fits.count(None) > cut.count(None):
         extent.sess.warn("NAs introduced by coercion to integer range", None)

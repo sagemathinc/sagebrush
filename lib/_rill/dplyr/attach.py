@@ -18,7 +18,7 @@ from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
-from ..values import NULL, Lang, RList, RVector, Sym, head_of, lgl
+from ..values import NULL, Lang, RList, RVector, Sym, head_of, lgl, plain
 from ..tibble import index_tbl_df, print_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
@@ -273,10 +273,10 @@ def desc_(sess, call, args):
     if len(args) != 1:
         raise RError("unused argument", call)
     x = args[0][1]
-    if not (isinstance(x, RVector) and x.type in ("double", "integer", "logical") and not x.attrs):
+    if not (isinstance(x, RVector) and x.type in ("double", "integer", "logical") and plain(x)):
         raise NotSupported("desc() of something other than numbers outside arrange()")
     return RVector("double" if x.type == "double" else "integer",
-                   [None if v is None else -v for v in x.data])
+                   [None if v is None else -v for v in x.data], x.attrs)
 
 
 # ---------------------------------------------------------------- %>%

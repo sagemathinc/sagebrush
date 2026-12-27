@@ -11,7 +11,7 @@ Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or acro
 
 from ..eval import NotSupported, RError, _Promise
 from ..fmt import deparse, deparse_call_line
-from ..values import Lang, RList, RVector, Sym, head_of
+from ..values import Lang, RList, RVector, Sym, head_of, plain
 from .rlang import RlangError
 
 
@@ -114,7 +114,7 @@ def pronoun_get(sess, call, args):
         if len(args) != 2 or args[1][0] is not None:
             raise NotSupported("the .data pronoun's [[ with these arguments")
         i = args[1][1]
-        if not (isinstance(i, RVector) and i.type == "character" and len(i.data) == 1 and not i.attrs
+        if not (isinstance(i, RVector) and i.type == "character" and len(i.data) == 1 and plain(i)
                 and i.data[0] is not None):
             raise NotSupported("the .data pronoun subset with something other than one string")
         name = i.data[0]

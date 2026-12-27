@@ -178,8 +178,9 @@ def index(sess, call, args):
             return cell if cell is not None else _by_part(sess, call, given, "indexing a matrix by row and column")
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
             return _by_part(sess, call, given, "indexing an array")
-        if not isinstance(x, (RVector, RList, Lang)) and not _assigning(call):
-            # (NULL, a function or a name, whose rules are the part's: NULL[1, 2] is NULL)
+        if (not isinstance(x, (RVector, RList, Lang)) or has_class(x, "table")) and not _assigning(call):
+            # (NULL, a function or a name, whose rules are the part's: NULL[1, 2] is NULL; and a summary's or a table's
+            # second drop =, an error of its own)
             return _by_part(sess, call, given, "`[` of this kind of value")
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
