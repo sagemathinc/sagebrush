@@ -110,10 +110,10 @@ export function familyOf(method: string): string | null {
 // ---- bound contexts for wrapped keys
 
 /** What a wrap is for. A new purpose is a new value here, never a reuse of another's. */
-export const PURPOSES = ["epoch-to-device", "epoch-to-recovery", "volume-key", "volume-key-to-browser", "share"] as const;
+export const PURPOSES = ["epoch-to-device", "epoch-to-recovery", "volume-key", "volume-key-to-browser", "share", "account-record"] as const;
 export type Purpose = (typeof PURPOSES)[number];
 /** What kind of key is wrapped. */
-export const KEY_KINDS = ["epoch", "volume", "share"] as const;
+export const KEY_KINDS = ["epoch", "volume", "share", "record"] as const;
 export type KeyKind = (typeof KEY_KINDS)[number];
 /** Whom it's wrapped for (the Cloud drive's recipient_kind, cloud-drive-interfaces.md §7). */
 export const RECIPIENT_KINDS = ["account-epoch", "device", "recovery", "foreign"] as const;

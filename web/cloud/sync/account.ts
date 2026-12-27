@@ -207,6 +207,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private e2eResets = new Bucket(E2E.resetsPerMinute, E2E.resetsPerMinute / 60);
   private e2eResetWork = new Bucket(E2E.resetWorkPerMinute, E2E.resetWorkPerMinute / 60);
   private e2eVolumeKeyPuts = new Bucket(E2E.volumeKeyPutsPerMinute, E2E.volumeKeyPutsPerMinute / 60);
+  private e2eRecordPuts = new Bucket(E2E.recordPutsPerMinute, E2E.recordPutsPerMinute / 60);
   private e2eCloudProofs = new Bucket(E2E.cloudProofsPerMinute, E2E.cloudProofsPerMinute / 60);
   private e2eStore: E2EStore | null = null;
   /** tests only: the E2E clock (the rate buckets' and the mailbox's), shifted (ms) or frozen at a moment; and the next E2E
@@ -4357,6 +4358,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).volumeKeys(a.volume));
   }
 
+  /** The account's own record: a new version, signed by one of its browsers (account-record.mjs). */
+  async e2eRecordPut(a: { account: string; bind?: { account?: string; generation?: number }; body: Record<string, unknown> }): Promise<Result<Awaited<ReturnType<E2EStore["recordPut"]>>>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      const wait = this.e2eRecordPuts.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many writes of the account's record; wait", { retry_after: wait });
+      return store.recordPut(a.body);
+    });
+  }
+  /** The account's own record as last written. */
+  async e2eRecord(a: { account: string; bind?: { account?: string; generation?: number }; seen: string | null }): Promise<Result<ReturnType<E2EStore["record"]>>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).record(a.seen));
+  }
+
   /** The storage volumes with wrapped keys, and the epoch each is sealed for. */
   async e2eVolumesSealed(a: { account: string; bind?: { account?: string; generation?: number } }): Promise<Result<ReturnType<E2EStore["volumesSealed"]>>> {
     return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).volumesSealed());
@@ -4379,13 +4394,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** The enrollment mailbox: the new browsers that wait to be answered; and the key chain's last position, for a device to
-   *  see that the account's devices changed since it read them. */
-  async e2eWaiting(a: { account: string; bind?: { account?: string; generation?: number } }): Promise<Result<{ waiting: { session: string; expires: number }[]; seq: number }>> {
+   *  see that the account's devices changed since it read them, and the account's record's version, likewise. */
+  async e2eWaiting(a: { account: string; bind?: { account?: string; generation?: number } }): Promise<Result<{ waiting: { session: string; expires: number }[]; seq: number; record: number }>> {
     return attemptAsync(async () => {
       const store = await this.e2eFor(a.account, a.bind);
       const wait = this.e2eMail.take(1, this.e2eNow());
       if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
-      return { waiting: store.waiting(this.e2eNow()), seq: store.storedSeq() };
+      return { waiting: store.waiting(this.e2eNow()), seq: store.storedSeq(), record: store.recordVersion() };
     });
   }
 
@@ -4435,7 +4450,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
