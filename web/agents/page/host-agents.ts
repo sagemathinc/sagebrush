@@ -558,7 +558,15 @@ const want = (id: string) => { wanted = { id, from: state.current, text: unsentI
 /** This page's hosts, new chats and unanswered messages as this browser kept them: once it's known whose they are. */
 let begun = false;
 const isHere = (id: string) => !!session.chat(id);
-function begin() { begun = true; sync(); restoreDrafts(); restoreSent(); }
+function begin() {
+  begun = true; sync(); restoreDrafts(); restoreSent();
+  // (hidden for a while, page/signed-out.ts: the chat they were at is shown again, if they are still where that left them)
+  const b = hiddenAt;
+  hiddenAt = null;
+  if (b && state.current === b.to && !unsentIn(b.to)) { want(b.id); goWanted(); }
+}
+/** the chat that was shown as the hosts' chats went from this page, and the one shown instead */
+let hiddenAt: { id: string; to: string } | null = null;
 /** Nobody is signed in here any more (page/signed-out.ts): what's not sent and not made yet is kept as for a reload, and
  *  the hosts' chats go from this page, and only from it. begin() has them back. */
 function putAway() {
@@ -567,7 +575,8 @@ function putAway() {
   setOpening(null);
   sync();
   answers = null;
-  if (!session.chat(state.current)) leave();
+  const at = state.current;
+  if (!session.chat(at)) { leave(); hiddenAt = { id: at, to: state.current }; }
   for (const d of document.querySelectorAll("dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
 }
 function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
@@ -1481,7 +1490,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
-    signedOut = sends;
+    signedOut = sends; hiddenAt = null;
     if ((e as CustomEvent).detail === "other") dropOwnEarly();
     wanted = null; sought = soughtSaid = ""; setOpening(null);
     if (ran) {
