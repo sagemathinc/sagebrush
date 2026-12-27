@@ -87,7 +87,7 @@ try {
 
   // ---- a chat to export: with a picture, an answer and something the chat doesn't show
   const down = join(home, "downloads"), att = join(home, "Attachments");
-  for (const x of [down, att]) mkdirSync(x);
+  mkdirSync(down); mkdirSync(att);
   await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: down });
   const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   writeFileSync(join(att, "map.png"), PNG);
@@ -97,7 +97,8 @@ try {
   const say = async (chat, t) => { H.chats.send(chat, { id: `m${++k}`, text: t }); for (let i = 0; i < 400 && H.chats.isRunning(chat); i++) await sleep(25); };
   await say(A, `Where do numbats live? ![map](${att}/map.png)`); await say(A, "tool made.txt"); await say(A, "Answer the people who write to us.");
   const s = (id, parent, type, content, more = {}) => ({ parentUuid: parent, isSidechain: false, type, message: { role: type, content }, uuid: `aaaaaaaa-0000-4000-8000-00000000000${id}`, timestamp: "2026-11-01T10:00:00.000Z", version: "2.1.354", ...more });
-  writeFileSync(join(home, ".sagebrush-host", "chats", A, "agent", "claude-transcript.jsonl"), [s(1, null, "user", "Numbats live in Dryandra", { isCompactSummary: true }), s(2, "aaaaaaaa-0000-4000-8000-000000000001", "assistant", [{ type: "text", text: "ONLY IN ITS CONTEXT" }])].map((x) => JSON.stringify(x)).join("\n") + "\n");
+  const kept = join(home, ".sagebrush-host", "chats", A, "agent"); mkdirSync(kept, { recursive: true });
+  writeFileSync(join(kept, "claude-transcript.jsonl"), [s(1, null, "user", "Numbats live in Dryandra", { isCompactSummary: true }), s(2, "aaaaaaaa-0000-4000-8000-000000000001", "assistant", [{ type: "text", text: "ONLY IN ITS CONTEXT" }])].map((x) => JSON.stringify(x)).join("\n") + "\n");
 
   const dlg = "dialog.host-chat-dlg[open]", D = text(dlg), titled = (t) => H.chats.list().filter((c) => c.title === t);
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(400); writeFileSync(join(process.env.SHOTS, `export-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };

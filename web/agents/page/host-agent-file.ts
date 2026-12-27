@@ -44,11 +44,11 @@ function exportIt(chat: string) {
   const me = pick("radio", "For me", "The whole chat, and what the agent knows.", true), other = pick("radio", "For someone else", "Only what the two of you wrote, and the files you attached.");
   const knows = pick("checkbox", "Also what the agent knows", "That holds things the chat doesn't show, such as what it read in your files.");
   knows.row.classList.add("af-sub");
-  const note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), go = el("button", { type: "button", className: "primary", textContent: "Export" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), body = el("div", {}, me.row, other.row, knows.row);
+  const note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), go = el("button", { type: "button", className: "primary", textContent: "Export" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), body = el("div", {}, el("p", { className: "muted" }, `"${text(p.title, 200)}" as a file, to go on with it on another computer or give it to someone.`), me.row, other.row, knows.row);
   note.setAttribute("role", "status"); doing.setAttribute("role", "status");
   const ready = () => { knows.box.disabled = !other.box.checked; knows.row.classList.toggle("off", !other.box.checked); };
   me.box.onchange = other.box.onchange = ready; ready();
-  d.append(el("p", { className: "muted" }, `"${text(p.title, 200)}" as a file, to go on with it on another computer or give it to someone.`), body, doing, note, el("div", { className: "row" }, shut, go));
+  d.append(body, doing, note, el("div", { className: "row" }, shut, go));
   let id = "";
   const drop = () => { if (id) void call(p, "agentfile.drop", { id }).catch(() => {}); id = ""; };
   d.addEventListener("close", () => { stop.abort(); drop(); });
@@ -124,7 +124,7 @@ function importInto(at?: string) {
       ["Agent", [text(a.name, 40) && `@${text(a.name, 40)}`, AGENT_NAMES[kind], text(a.model, 64) && (runs.model || text(a.model, 64))].filter(Boolean).join(" · ")],
       ["From", `${place}${num(l.made) ? `, ${day(num(l.made))}` : ""}`],
       ["Chat", `${many(num(l.messages), "message")}${num(l.files) ? `, ${many(num(l.files), "file")}` : ""}`], ["First", text(l.first, 160)], ["Last", text(l.last, 160)],
-      ["It knows", l.context ? "what it knew there" : "only the end of the chat"],
+      ["With it", l.context ? "what the agent knew" : "nothing of what the agent knew but the chat"],
     ];
     const theirs = pick("radio", "Someone else made it", "It starts with the end of the chat, and asks before it changes anything.", true), asMine = pick("checkbox", "Go on as if it were mine", "Only if you trust them: whatever they told it then counts as said by you.");
     const mine = pick("radio", "I made it", "It may do here what your other agents may."), moved = pick("checkbox", "The old agent is stopped", "This one goes on in its place, under its name.");
