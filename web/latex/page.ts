@@ -117,6 +117,8 @@ const BANNER_OFF = "sagebrush-latex-banner-dismissed";
 
 // (sandbox: the hosting page's runner and kernel classes, for Run, boot.ts; none, Run says why it can't run)
 type Host = {
+  /** in a frame whose address has an id of its own (boot-place.ts): that id, and the document it stands for */
+  named?: { at: string; fid: string };
   ws: Workspace; fid: string; back(): void; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
   /** The File menu drawn into `menu` by the notebook page's own one (boot.ts texFileMenu, U0); its key handler returned */
   fileMenu?(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }): (e: KeyboardEvent) => void;
@@ -239,6 +241,9 @@ let fenceEnd = () => {}, fenceSettled: Promise<void> = Promise.resolve(), fenceW
 let fenceOff: (() => void) | null = null;
 // (a file opened in place, as the latest mount opens one: for the navigation owner below)
 let openFile: ((fid: string) => void) | null = null;
+/** The document the address names. */
+let named: Host["named"];
+const asked = (): string | null => { const t = new URLSearchParams(location.search).get("tex"); return named && t === named.at ? named.fid : t; };
 // (back to the entry shown by its key, or to `key`, the traversal tagged: its token)
 const traverseShown = (nav: any, failed: () => void, key = shownKey) => {
   const tok = ++retTok; retPending = tok;
@@ -306,7 +311,7 @@ const fenceStale = (ev: PopStateEvent) => {
     fenceTok = 0; retPending = 0; returning = false;
     const off = fenceOff; fenceWake = fenceOff = null; off?.();
     fenceDone(); intent();
-    const t = new URLSearchParams(location.search).get("tex");
+    const t = asked();
     if (t && openFile) openFile(t); else location.reload();
     return;
   }
@@ -338,6 +343,7 @@ const LEAVE_LOST = "Your last changes couldn't be saved, and this browser couldn
 
 export async function mount(root: HTMLElement, host: Host): Promise<void> {
   mark("tex-mount", {});
+  named = host.named;
   // (the editor shown is closed first: its pending edits written, or durable in its drafts, before this file is read)
   const my = ++mounts;
   // (the fence's listener: once, before any mount's own, so a stale landing it takes never reaches them)
@@ -553,7 +559,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     landOff?.();
     const onLand = (ev: PopStateEvent) => {
       // (no editor of this mount left to take it (a fast close): the newer entry's file opened here)
-      if (returning && !landsHere(ev.state)) { supersede(); const t = new URLSearchParams(location.search).get("tex"); if (t) openHere(t); else location.reload(); return; }
+      if (returning && !landsHere(ev.state)) { supersede(); const t = asked(); if (t) openHere(t); else location.reload(); return; }
       if (returning) { returning = false; if (!isShown()) pushShown(); else noteShown(); }
       landed();
     };
@@ -581,7 +587,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     else { pushShown(); landed(); }
   };
   window.addEventListener("popstate", (ev) => {
-    const t = new URLSearchParams(location.search).get("tex");
+    const t = asked();
     const st = ev.state && typeof ev.state === "object" ? ev.state : null;
     // (a return under way: its landing; or a newer Back or Forward, which goes on below in its place)
     if (returning) {
@@ -1175,6 +1181,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let waits = 0;
   const actorName = (op: any) => { const by = typeof op.by === "string" ? op.by : "";
     return op.origin === "server" ? "another device" : by === "agent:page" ? "an agent in this page" : by.startsWith("agent:") ? by.slice(6).replace(/[-_]+/g, " ").trim() || "an agent" : "another tab"; };
+  const changedBy = (by: string) => (by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file");
   const unwatchDoc = host.ws.watch((c) => {
     let hit = false;
     for (const op of c.ops ?? []) if (op.fid === host.fid || op.path === docPath || op.to === docPath) {
@@ -1203,7 +1210,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   const showBar = (c: NonNullable<typeof conflict>) => {
     conflict = c;
-    barText.textContent = c.by === "elsewhere" ? "This file was changed elsewhere while you were editing." : c.by[0].toUpperCase() + c.by.slice(1) + " changed this file while you were editing.";
+    barText.textContent = changedBy(c.by) + " while you were editing.";
     // (Keep mine only where this text can be saved; Use theirs only where theirs is text)
     keepMine.hidden = !saveable; useTheirs.hidden = !c.theirs;
     bar.hidden = false;
@@ -1253,7 +1260,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (!conflict && edits === e0 && src.value === savedText) {
         // (no unsaved edits, before the read and after it: their text here; one the editor can't show leaves this
         //  text, and Save off)
-        if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file"} into one the editor can't show: ${j.why}`); return; }
+        if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${changedBy(by)} into one the editor can't show: ${j.why}`); return; }
         const same = j.o.text === src.value;
         install(j.o.text, rev, j.o.eol, j.ok, j.why);
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
@@ -1329,13 +1336,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // hidden, pagehide and a switch. (For every text file: one that can't be saved here now may become saveable, its
   // text replaced by a change made elsewhere; until then its edits are drafts, and it says Read-only)
   {
+    const beside: string[] = [];
     saver = new AutoSaver({
       write: writeText,
       // (a recovered draft kept as a version of this file, never written over it: by its entry, checked to be this file)
       keepVersion: async (text: string) => {
         const at = await host.ws.pathOfFile(host.fid);
         if (!at.ok || at.entry.fid !== host.fid) throw new Error("this file isn't here any more");
-        await host.ws.keepVersion(at.entry, encodeText(text, eol));
+        const made = await host.ws.keepVersion(at.entry, encodeText(text, eol)) as unknown as string | undefined;
+        if (made) beside.push(made); // (a place's file: kept beside it, its name)
       },
       shut: () => host.ws.othersWhy,
     }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
@@ -1358,6 +1367,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
       if (r.recovered) say("Recovered your unsaved edits");
+      else if (beside.length) say(`What you wrote before and wasn't saved is in ${beside.join(", ")}`);
       else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
     });
   }
