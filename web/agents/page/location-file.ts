@@ -40,6 +40,7 @@ import { hereName } from "./my-files";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { asWas, boardFrame, boardLook, mergeBoards } from "./place-board";
+import { keepNotes } from "../../page/notes-kept";
 import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead, tooLargeOver } from "./place-views";
 import { mountSpaceView, spaceFilesOf } from "./space-view";
 import { spaceOffered } from "../../workspace/space-gate";
@@ -671,6 +672,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (loc.others?.()) notOurs.add(key);
     const st = doc.state(), v = doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? keptNow() : null;
     put(v);
+    noteIn();
     // (saved, or given up for the file's: no text of a host's is left)
     if (!v && restored && st.kind === "clean") ownNow(key);
     guardLeave();
@@ -695,7 +697,12 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   //  once for its place, as code first runs)
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
-  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, travel: () => void tt.show(true) }) : null;
+  // (what is typed in an open note of it, no edit of the file till the note is left: kept beside the file's text, under the
+  //  file's name, so that it goes with it as it is moved; let go once the edit it became is kept, or saved)
+  const notes = isBoard ? keepNotes(loc.id, `${path}/a whiteboard's note`) : null;
+  let noteDone = false;
+  const noteIn = () => { if (noteDone && !gone && (!doc.unsaved() || isKept(key))) { noteDone = false; notes?.keep(null); } };
+  const bd = isBoard ? boardFrame({ typing: (t) => { noteDone = t === null; if (t === null) noteIn(); else notes!.keep(t, name); }, name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, travel: () => void tt.show(true) }) : null;
   // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere. The copy this browser keeps of it,
   //  shown while the file is read, is none)
   // (this browser's file: its history is its identity's, not its name's)
@@ -786,7 +793,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   onUnkept.add(paintState);
   // (its place connected, or lost: what the head says of it, though nothing of the file changed)
   const offWay = loc.onChange(() => { if (gone || closing) return; paintState(); void another(); }, ...(known ? [path] : []));
-  const letGo = () => { gone = true; void tt.close(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
+  notes?.left((t) => bd!.typed(t), (why) => toast(why, 8000));
+  const letGo = () => { gone = true; notes?.end(); void tt.close(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
   function show(focus = true, tried = false) {
