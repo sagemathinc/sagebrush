@@ -98,7 +98,7 @@ if (!checkOnly) {
     "sagebrush-latex-lengths.js",
     "sagebrush-latex-timetravel.js",
     "sagebrush-latex-tools.js",
-    "sagebrush-latex-view.js",
+    "sagebrush-latex-view.js", "sagebrush-latex-reader.js",
     "sagebrush-latex-worker.js",
     "sagebrush-latex.js",
     "sagebrush-graphview.js",
