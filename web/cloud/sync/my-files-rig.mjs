@@ -118,15 +118,16 @@ export async function rig({ account, n = 2, built = false, more = {}, code = [] 
   try {
     for (let i = 0; i < n; i++) {
       origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(account), pages, ...(built ? { files: DIST, isolated: true } : {}) }));
-      devices.push(await device());
+      const d = await device(), tab = d.tab.bind(d);
+      // (web/workspace/tt-on.ts)
+      d.tab = async (...a) => { const P = await tab(...a); if (globalThis.sbHistories) await P.send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" }); return P; };
+      devices.push(d);
     }
     const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
     return {
       h, bucket, origins, devices, close,
       async tab(i) {
         const P = await devices[i].tab();
-        // (web/workspace/tt-on.ts)
-        if (globalThis.sbHistories) await P.send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" });
         if (!built) { await open(P, origins[i].origin + "/"); return P; }
         await P.send("Page.navigate", { url: origins[i].origin + "/agents/?ui=next&chat&speed=20" });
         await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
