@@ -223,7 +223,13 @@ await part("tabs", async () => {
   P = await B.tab(); await open(P, b, false); await seen(P, `/ONE|TWO/.test(${OPEN} ?? "")`, 15_000);
   Q = await B.tab(); await open(Q, b, false); await seen(Q, `/ONE|TWO/.test(${OPEN} ?? "")`, 15_000);
   // (a note open again in a tab that wasn't in front hasn't the focus)
-  for (const T of [P, Q]) { await T.send("Page.bringToFront"); await press(T); await key(T, "Escape"); await sleep(500); await saved(T); }
+  for (const T of [P, Q]) {
+    await T.send("Page.bringToFront");
+    // Give the second page the first one's write before leaving the note. Otherwise both saves can be over the same
+    // revision, and the second is kept as a separate board.
+    if (T === Q) { await T.until(`/ONE|TWO/.test(JSON.stringify(${S}.doc.nodes))`, 15_000); await saved(T); }
+    await press(T); await key(T, "Escape"); await sleep(500); await saved(T);
+  }
   const f = await b.file();
   ok(/ONE/.test(find(f, "a").text) && /TWO/.test(find(f, "b").text), "both tabs crashed, and opened again: both texts are on the board", [find(f, "a").text, find(f, "b").text, await P.ev(OPEN), await Q.ev(OPEN)]);
   await sleep(700);
