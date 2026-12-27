@@ -24,7 +24,7 @@ import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 import { CLAIM_MS } from "../global/records.ts";
-import { askedIn, ASKS_NOTHING, type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, namesIn, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
+import { askedIn, askedSince, ASKS_NOTHING, type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, namesIn, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
 
 export * from "./words.ts";
 export { CLAIM_MS };
@@ -289,7 +289,7 @@ export function openBoard(o: BoardOptions) {
   const make = (who: Author, kind: PostKind, text: string): Post => ({ id: newId("p"), n: seq + 1, at: now(), by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, kind, text });
   const recent = (at: number) => { const d = now() - at; return d >= 0 && d < DEDUPE_MS; };
   /** The same words again from the same conversation within seconds: a retried call, not a second post. */
-  const again = (t: Thread, who: Author, text: string, kind: PostKind) => t.posts.find((p) => convOf(p.by) === who.conversation && p.text === text && p.kind === kind && recent(p.at));
+  const again = (t: Thread, who: Author, text: string, kind: PostKind, reply = false) => t.posts.find((p) => convOf(p.by) === who.conversation && p.text === text && p.kind === kind && recent(p.at) && !(reply && kind === "note" && askedSince(t.posts, p.id)));
 
   const full = `the board holds its ${THREADS_MAX.toLocaleString("en-US")} threads: reply in one there is`;
   /** Room for one more thread: when there's none, the one that has been done or quiet longest is put in the board's old
@@ -342,7 +342,7 @@ export function openBoard(o: BoardOptions) {
     if (t.untrusted) return no(changed);
     if (named(who, t.scope)) return no(NAMED);
     const text = typeof input.text === "string" ? mask(input.text) : input.text, warn = said(text !== input.text);
-    const before = typeof text === "string" ? again(t, who, text, kind) : undefined;
+    const before = typeof text === "string" ? again(t, who, text, kind, true) : undefined;
     if (before) return { ok: true, thread: t, post: before, ...warn };
     const why = refusal(who, input.text);
     if (why) return no(why);
@@ -631,7 +631,7 @@ export function openBoard(o: BoardOptions) {
     }
     const asked = t ? undefined : line(i.title!), title = t?.title ?? mask(asked!), text = mask(i.text), warn = said((!t && title !== asked) || text !== i.text);
     // (a call sent again as its answer was lost: the one there is)
-    const twin = o.person.all().find((x) => x.text === text && x.device === by?.device && !x.ended && !x.doubt && recent(x.at) && x.until === i.until && x.as === as && JSON.stringify(x.to) === JSON.stringify(to) && (t ? x.thread === t.id : x.title === title && x.scope === scope));
+    const twin = o.person.all().find((x) => x.text === text && x.device === by?.device && !x.ended && !x.doubt && recent(x.at) && x.until === i.until && x.as === as && JSON.stringify(x.to) === JSON.stringify(to) && (t ? x.thread === t.id && !askedSince(t.posts, x.id) : x.title === title && x.scope === scope));
     if (twin && threads.has(twin.thread)) return { ok: true, thread: threads.get(twin.thread)!, post: twin, ...warn };
     if (!t && !room()) return no(full);
     const id = t?.id ?? newId("t");
