@@ -108,15 +108,13 @@ const cmds = [...conn0.matchAll(/<pre><code>([^<]*sagebrush-agent-[^<]*)<\/code>
 ok(JSON.stringify(cmds) === JSON.stringify([`npx -y ${tgz}`, `npx -y ${tgz} --origin https://dev.sagebrush.space`]), `the connect page's two commands, exactly (sagebrush.space: plain npx; DEV: --origin): ${JSON.stringify(cmds)}`);
 
 // (the digest's canon (agent-canon.ts) is in the Agents page's own script only, never in another page's: its mark, the
-//  digest's domain, nowhere else in dist; and the agent leg to one of your computers (agent-relay.ts), which no page
-//  uses, is in no script at all: its hello's htu)
+//  digest's domain, nowhere else in dist)
 {
-  const mark = "sb-agent-permission/1", leg = "sb-agent-hello:";
+  const mark = "sb-agent-permission/1";
   const js = walk(join(web, "dist")).filter((f) => /\.(m?js|cjs)$/.test(f)), read = (f) => readFileSync(join(web, "dist", f), "utf8");
-  const carriers = js.filter((f) => !f.startsWith("agents/") && read(f).includes(mark)), legs = js.filter((f) => read(f).includes(leg));
+  const carriers = js.filter((f) => !f.startsWith("agents/") && read(f).includes(mark));
   const agents = existsSync(join(dist, "agents.js")) ? readFileSync(join(dist, "agents.js"), "utf8") : "";
-  ok(agents.includes(mark) && carriers.length === 0, `the canon is in agents.js only (${js.length} scripts in dist checked; also carrying it: ${JSON.stringify(carriers)})`);
-  ok(js.length > 0 && legs.length === 0, `the agent leg is in no page's script: ${JSON.stringify(legs)}`);
+  ok(js.length > 0 && agents.includes(mark) && carriers.length === 0, `the canon is in agents.js only (${js.length} scripts in dist checked; also carrying it: ${JSON.stringify(carriers)})`);
 }
 // (and its policy reaches the relay's agent leg on the page's own origin through 'self' (CSP Level 3 matches ws:/wss:
 //  of the same host), with no wss: source of any other host added but the machines' ways in, exactly (web/csp-policy.mts

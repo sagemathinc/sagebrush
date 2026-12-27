@@ -118,7 +118,7 @@ def _length(start, stop, step, cplx, warned):
     # unsigned type, so arange(np.uint8(3), np.uint8(1), -1) is empty; and the second sample, start + step; its
     # warnings are added to warned)
     span = _sub(stop, start)
-    if isinstance(span, np.integer) and span.dtype.itemsize < 8 and int(span) != int(stop) - int(start):
+    if not np._fp_watch and isinstance(span, np.integer) and span.dtype.itemsize < 8 and int(span) != int(stop) - int(start):
         warned.append(("scalar subtract", {"over": True}))
     nonzero = _builtins.bool(span != 0)
     if isinstance(step, (generic, ndarray)):
@@ -156,7 +156,7 @@ def _length(start, stop, step, cplx, warned):
         # (a value no array holds here: refused only if it is an element)
         if n > 1:
             raise
-    if isinstance(second, np.integer) and int(second) != int(start) + int(step):
+    if not np._fp_watch and isinstance(second, np.integer) and int(second) != int(start) + int(step):
         warned.append(("scalar add", {"over": True}))
     return n, second, None
 
@@ -175,7 +175,7 @@ def arange(start, stop, step, dtype, device=None, like=None):
     dt = None if dtype is None else dtype if isinstance(dtype, type) else np._array_dtype(dtype)
     if dt is not None:
         dt = _dtype(dt)
-    elif np._arange_object(start):
+    elif np._arange_object(start) or _np.object_int(start) or _np.object_int(stop) or _np.object_int(step):
         dt = _OBJECT
     if device is not None or like is not None:
         np._check_device(device)
@@ -274,11 +274,12 @@ def linspace(start, stop, num, endpoint, dtype, axis):
     stop, start = [np.broadcast_to(x, shape).ravel().tolist() for x in ends]
     delta = [b - a for a, b in zip(start, stop)]
     empty((num,) + shape, object)  # (its size admitted before a sample is computed)
-    step = [d / div for d in delta] if div > 0 else None
+    over = lambda p, q: _np.obj_loop("true_divide", [np._object0(p), np._object0(q)])[()]
+    step = [over(d, div) for d in delta] if div > 0 else None
     if step is None:
         y = [i * d + a for i in range(num) for a, d in zip(start, delta)]
     elif _builtins.any(s == 0 for s in step):
-        y = [i / div * d + a for i in range(num) for a, d in zip(start, delta)]
+        y = [over(i, div) * d + a for i in range(num) for a, d in zip(start, delta)]
     else:
         y = [i * s + a for i in range(num) for a, s in zip(start, step)]
     if endpoint and num > 1:

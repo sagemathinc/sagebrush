@@ -19,7 +19,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
-    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "Sp",
+    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "SL", "Sp",
     "flatten", "Sequence", "add", "mul", "reduce", "compose", "exists", "basis", "charpoly",
     "gen", "objgen", "is_odd", "odd_part", "prime_to_m_part", "log2",
     # permutation groups (Sagebrush's engine)
@@ -47,11 +47,18 @@ __all__ = [
     "Gamma0",
     "Gamma1",
     "Cusp",
+    "Cusps",
     "DirichletGroup",
     "EllipticCurve",
     "EllipticCurve_from_j",
     "Newforms",
     "newform_orbits",
+    "EtaGroup",
+    "EtaProduct",
+    "EisensteinForms",
+    "delta_qexp",
+    "eisenstein_series_qexp",
+    "victor_miller_basis",
     "HilbertModularForms",
     "NumberField",
     "QuadraticField",
@@ -442,6 +449,7 @@ __all__ = [
     "bar_chart",
     "show",
     "graphics_array",
+    "multi_graphics",
     "animate",
     "Animation",
     "Graphics3d",
@@ -527,7 +535,7 @@ def show(obj, *more, **options):
             return obj.show(**options)
         if p3 is not None and isinstance(obj, p3.Graphics3d):
             return obj.show(**options)
-        if p2 is not None and isinstance(obj, (p2.Graphics, p2.GraphicsArray, p2.Animation)):
+        if p2 is not None and isinstance(obj, (p2.Graphics, p2.MultiGraphics, p2.Animation)):
             return p2.show(obj, **options)
         # (a picture-like object without a LaTeX form, a graph or a
         # polyhedron: its own rich display)
@@ -2918,7 +2926,7 @@ def n(x, prec=None, digits=None, algorithm=None):
         import _sage_real
         # (the precision as given goes to N, which names it in a refusal:
         # 54.2 bits, not 54)
-        q = _sage_real.digits_to_prec(digits) if digits is not None else prec
+        q = _sage_real._asked_prec(prec, digits)
         # (converted once: an __int__ is called once, as in Sage)
         p = _sage_real._prec_int(q)
         q = _sage_real._Bits(p, q)
@@ -3136,7 +3144,8 @@ def is_prime(n, proof=None):
             # (a number field's element is prime when its ideal in the maximal order is a prime ideal, as Sage's
             # NumberFieldElement.is_prime: 0, units and non-integral elements are not)
             return _nf_element_is_prime(ring, n)
-        if getattr(ring, "_is_generic_field", False) or getattr(ring, "is_field", lambda: False)():
+        # (an expression is tested by the integer it is: is_prime(SR(7)) is True, though SR is a field)
+        if ring is not SR and (getattr(ring, "_is_generic_field", False) or getattr(ring, "is_field", lambda: False)()):
             import warnings
             warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning." % ring, UserWarning)
             return False
@@ -3253,7 +3262,7 @@ def _the_integer(n):
         # (known to finitely many digits only: no integer is singled out)
         raise TypeError("a p-adic number is not exactly an integer")
     if kind == "RealIntervalElement":
-        if n._lo != n._hi or n._lo.denominator != 1:
+        if n._lo != n._hi or type(n._lo) is float or n._lo.denominator != 1:
             raise ValueError("unable to convert interval %s to an integer" % n)
         return int(n._lo)
     if kind == "_TowerPolynomial" and n.degree() <= 0:
@@ -6250,6 +6259,7 @@ def _sine_of_pi(G, lo, hi):
 
 def _interval_factorial(x):
     """An interval holding Gamma(y + 1) for each y in x."""
+    x._finite()
     lo, hi = x._lo + 1, x._hi + 1
     F = x.parent()
     if min(_math.floor(hi), 0) >= lo:
@@ -6803,20 +6813,16 @@ def isqrt(n):
     return _math.isqrt(int(n))
 
 
-def sqrt(x, prec=None, extend=None, all=False):
-    """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
-    exact numbers and expressions, numerical for reals.
+def _sqrt_by_position(x, args):
+    # (None, then True or False; for a residue or an element of a finite field True or False alone too)
+    kind = type(x).__name__
+    residue = kind.startswith(("IntegerMod", "FiniteFieldElement"))
+    if len(args) == 1:
+        return residue and isinstance(args[0], bool)
+    return len(args) == 2 and args[0] is None and isinstance(args[1], bool) and (residue or kind.startswith("pAdic"))
 
-    EXAMPLES::
 
-        sage: sqrt(16), sqrt(9/4), sqrt(2), sqrt(2.0)
-        (4, 3/2, sqrt(2), 1.41421356237310)
-
-    Of an element of CC each part is rounded once::
-
-        sage: sqrt(CC(-4, 0)), sqrt(CC(-3, 4)), sqrt(CC(0, 0))
-        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 0.000000000000000)
-    """
+def _sqrt_options(x, prec=None, extend=None, all=False):
     if prec is not None:
         from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
         if isinstance(x, IntegerMod):
@@ -6846,6 +6852,35 @@ def sqrt(x, prec=None, extend=None, all=False):
             return x.sqrt(**opts)
         r = sqrt(x)
         return ([r, -r] if r else [r]) if all else r
+    return sqrt(x)
+
+
+def sqrt(x, *args, **kwds):
+    """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
+    exact numbers and expressions, numerical for reals.
+
+    EXAMPLES::
+
+        sage: sqrt(16), sqrt(9/4), sqrt(2), sqrt(2.0)
+        (4, 3/2, sqrt(2), 1.41421356237310)
+
+    Of an element of CC each part is rounded once::
+
+        sage: sqrt(CC(-4, 0)), sqrt(CC(-3, 4)), sqrt(CC(0, 0))
+        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 0.000000000000000)
+
+    The options are prec, extend and all.  But by position a residue, an
+    element of a finite field or a p-adic number takes extend and all::
+
+        sage: sqrt(4, None, True, True), sqrt(Mod(4, 15), None, True), sqrt(Zp(3, 1)(1), None, True)
+        ([2, -2], [2, 7, 8, 13], [1 + O(3), 2 + O(3)])
+        sage: sqrt(GF(7)(2), True), sqrt(GF(7)(2), prec=20)
+        (3, 1.4142)
+    """
+    if args or kwds:
+        if not kwds and _sqrt_by_position(x, args):
+            return x.sqrt(*args)
+        return _sqrt_options(x, *args, **kwds)
     if isinstance(x, float):
         if isinstance(x, _RealBig):
             # an element of RR past the doubles
@@ -8099,7 +8134,7 @@ def save(obj, filename=_no_filename, *args, **kwds):
     if filename is _no_filename:
         raise TypeError("save() takes at least 2 positional arguments (1 given)")
     p = _sys0.modules.get("sage_plot")
-    if p is not None and isinstance(obj, (p.Graphics, p.GraphicsArray)):
+    if p is not None and isinstance(obj, (p.Graphics, p.MultiGraphics)):
         return obj.save(filename, *args, **kwds)
     raise NotImplementedError("save() (Sage's .sobj files) is not available in Sagebrush yet")
 

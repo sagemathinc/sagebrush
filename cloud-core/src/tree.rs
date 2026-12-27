@@ -1,13 +1,15 @@
 use crate::{
     Error::*,
     Fetch, Key, Result,
-    pack::{self, Cache, Index, Kind, MIB, Staged, Writer},
+    pack::{self, Cache, Index, Kind, MIB, Small, Staged, Writer},
     valid_id,
 };
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
+use std::sync::{Arc, Mutex, PoisonError};
 
 const VOLUME: &str = "/volume";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
@@ -195,18 +197,33 @@ impl Node {
     }
 }
 
+// What a repository keeps between two reads: held for a moment only, never while something is fetched.
+fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub struct Repo {
     key: Key,
     index: Index,
+    // The folder a file was read of last: its snapshot, its path, and what's in it. A folder's list is one blob, however
+    // many files it has: read again for each of them, a large folder's would take days. (A snapshot never changes, so it's
+    // never out of date.)
+    last: Mutex<Option<(String, String, Arc<Tree>)>>,
+    // …and the small packs its files were in.
+    small: Mutex<Small>,
 }
 impl Repo {
     pub fn new(key: Key) -> Self {
         Self {
             key,
             index: Index::default(),
+            last: Mutex::default(),
+            small: Mutex::default(),
         }
     }
     pub async fn load_index(&mut self, ids: Vec<String>, fetch: &mut impl Fetch) -> Result<()> {
+        held(&self.last).take();
+        *held(&self.small) = Small::default();
         self.index = Index::load(&self.key, fetch, ids).await?;
         Ok(())
     }
@@ -269,13 +286,14 @@ impl Repo {
         tree["volume"].dir_id()?;
         Ok(tree)
     }
-    async fn dir(
+    // What's in a folder: nothing when there's none; None when something on the way to it is no folder.
+    async fn folder(
         &self,
         id: &str,
         path: &str,
         fetch: &mut impl Fetch,
         cache: &mut Cache,
-    ) -> Result<Tree> {
+    ) -> Result<Option<Tree>> {
         let s = self.load(id, fetch).await?;
         let root = self.root(&s, fetch, cache).await?;
         let mut tree = self.tree(root["volume"].dir_id()?, fetch, cache).await?;
@@ -283,10 +301,45 @@ impl Repo {
             check(path)?;
             for part in path.split('/') {
                 let Some(n) = tree.get(part) else {
-                    return Ok(Tree::new());
+                    return Ok(Some(Tree::new()));
                 };
+                if n.kind != "dir" {
+                    return Ok(None);
+                }
                 tree = self.tree(n.dir_id()?, fetch, cache).await?;
             }
+        }
+        Ok(Some(tree))
+    }
+    async fn dir(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Tree> {
+        self.folder(id, path, fetch, cache)
+            .await?
+            .ok_or(Unsupported)
+    }
+    // The folder a file is in, kept for the next one that's read of it.
+    async fn beside(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Option<Arc<Tree>>> {
+        if let Some((of, at, tree)) = &*held(&self.last)
+            && of == id
+            && at == path
+        {
+            return Ok(Some(tree.clone()));
+        }
+        held(&self.last).take(); // (let go of before the next one comes)
+        let tree = self.folder(id, path, fetch, cache).await?.map(Arc::new);
+        if let Some(tree) = &tree {
+            *held(&self.last) = Some((id.into(), path.into(), tree.clone()));
         }
         Ok(tree)
     }
@@ -303,14 +356,19 @@ impl Repo {
     }
     pub async fn read(&self, id: &str, path: &str, fetch: &mut impl Fetch) -> Result<Vec<u8>> {
         check(path)?;
-        let mut cache = Cache::default();
+        let mut cache = Cache::with(std::mem::take(&mut *held(&self.small)));
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let tree = self.dir(id, dir, fetch, &mut cache).await?;
+        let tree = self
+            .beside(id, dir, fetch, &mut cache)
+            .await?
+            .ok_or(Unsupported)?;
         let n = tree.get(name).ok_or(MissingBlob)?;
         if n.kind != "file" {
             return Err(Unsupported);
         }
-        self.bytes(n.size, &n.content, fetch, &mut cache).await
+        let bytes = self.bytes(n.size, &n.content, fetch, &mut cache).await?;
+        *held(&self.small) = cache.small();
+        Ok(bytes)
     }
 
     // Whether the snapshot has a file at `path` with exactly these bytes: its chunk list is that of `bytes`, cut where
@@ -324,16 +382,10 @@ impl Repo {
     ) -> Result<bool> {
         check(path)?;
         let mut cache = Cache::default();
-        let mut tree = self.dir(id, "", fetch, &mut cache).await?;
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-        for part in dir.split('/').filter(|part| !part.is_empty()) {
-            match tree.get(part) {
-                Some(n) if n.kind == "dir" => {
-                    tree = self.tree(n.dir_id()?, fetch, &mut cache).await?;
-                }
-                _ => return Ok(false),
-            }
-        }
+        let Some(tree) = self.beside(id, dir, fetch, &mut cache).await? else {
+            return Ok(false);
+        };
         let Some(n) = tree.get(name) else {
             return Ok(false);
         };
@@ -366,13 +418,24 @@ impl Repo {
             return Err(TooLarge);
         }
         let mut out = Vec::new();
-        for id in content.iter().flatten() {
+        let ids = content.as_deref().unwrap_or_default();
+        // (where each chunk is in the file: one that comes again isn't asked for again)
+        let mut had = HashMap::<&String, Range<usize>>::new();
+        for (i, id) in ids.iter().enumerate() {
+            if let Some(at) = had.get(id) {
+                if out.len() + at.len() > size as usize {
+                    return Err(CorruptBlob);
+                }
+                out.extend_from_within(at.clone());
+                continue;
+            }
             let part = cache
-                .get(&self.key, &self.index, fetch, Kind::Data, id)
+                .next(&self.key, &self.index, fetch, Kind::Data, &ids[i..])
                 .await?;
             if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);
             }
+            had.insert(id, out.len()..out.len() + part.len());
             out.extend(part);
         }
         if out.len() != size as usize {

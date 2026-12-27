@@ -175,8 +175,11 @@ try {
     who = null; await T.look();
     await seen(T, `!!${NOTICE}`, 6000);
     await P.go();
-    const ada = `/\\bada/i.test(${ALL} + JSON.stringify({ ...localStorage, ...sessionStorage }))`;
-    ok(await seen(P, `!!${NOTICE}`, 8000) && (await sleep(500), await P.ev(TYPED)) === "[]" && !(await P.ev(ada)), "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown, or kept", await P.ev(`JSON.stringify(sessionStorage)`));
+    // (a whole word: a random id in the storage may begin with those letters)
+    const ada = `/\\bada\\b/i.test(${ALL} + JSON.stringify({ ...localStorage, ...sessionStorage }))`;
+    const asked = await seen(P, `!!${NOTICE}`, 8000); await sleep(500);
+    const listed = await P.ev(TYPED), left = await P.ev(ada);
+    ok(asked && listed === "[]" && !left, "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown, or kept", { asked, listed, left, tab: await P.ev(`JSON.stringify(sessionStorage)`) });
     asks.length = 0;
     await P.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
     await seen(P, `!${NOTICE}`, 8000);

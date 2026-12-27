@@ -3,13 +3,16 @@
 // here that has the files open: never put over the notebook it was typed in, which may have been changed meanwhile.
 // Nothing here may keep a page from starting: the storage may be blocked, and Web Locks need https.
 
+import { othersSinceKept, pageSeen, type Seen } from "../workspace/signed-in";
+
 const KEY = "sagebrush-typed";
-type Kept = { id: string; doc: any };
+/** `seen`: the account signed in as its page began */
+type Kept = { id: string; doc: any; seen?: Seen };
 const read = (at: Storage): Kept[] => { try { const l = JSON.parse(at.getItem(KEY) ?? "[]"); return Array.isArray(l) ? l.filter((k) => typeof k?.id === "string" && k.doc?.cells?.length) : []; } catch { return []; } };
 const write = (at: Storage, l: Kept[]) => (l.length ? at.setItem(KEY, JSON.stringify(l)) : at.removeItem(KEY));
 const storage = (): Storage | null => { try { return sessionStorage; } catch { return null; } };
 /** Without what a run or a picture put there: every cell's own text */
-const texts = ({ id, doc }: Kept): Kept => ({ id, doc: { ...doc, cells: doc.cells.map(({ outputs: _o, attachments: _a, ...c }: any) => c) } });
+const texts = ({ doc, ...k }: Kept): Kept => ({ ...k, doc: { ...doc, cells: doc.cells.map(({ outputs: _o, attachments: _a, ...c }: any) => c) } });
 
 /** What a person writes of `doc`: its name and its cells, without results */
 export const written = (doc: any) => JSON.stringify([doc.name ?? "", (doc.cells ?? []).map((c: any) => [c.type ?? "code", c.code ?? "", c.attachments ?? 0])]);
@@ -30,7 +33,7 @@ export function keepTyped(doc: () => any) {
       const now = written(d);
       if (last !== undefined && last !== now) id = newId();
       last = now;
-      const kept = [...others(), { id, doc: d }];
+      const kept = [...others(), { id, doc: d, seen: pageSeen() }];
       // (too large: without any's outputs and pictures.  Too large even so: what is kept already stays as it is, and for
       // this one the browser has asked before leaving)
       try { write(at, kept); } catch { write(at, kept.map(texts)); }
@@ -41,12 +44,14 @@ export function keepTyped(doc: () => any) {
 
 /** Each kept document given to `make`, the oldest first, and let go once that has resolved; one that can't be made stays
  * for the next page.  One page at a time: another of this tab (a frame), or a tab opened from it, whose storage begins as
- * a copy of this one's, may have the same; `make` is told each one's `id`, to make it once. */
-export async function typedKept(make: (doc: any, id: string) => Promise<unknown>) {
+ * a copy of this one's, may have the same; `make` is told each one's `id`, to make it once.  `owner`: the account whose
+ * the files are, if one's: what was typed with another in since its page began stays where it is, and `left` is told. */
+export async function typedKept(make: (doc: any, id: string) => Promise<unknown>, owner: string | null = null, left: () => void = () => {}) {
   const at = storage();
   if (!at || !read(at).length) return;
   const all = async () => {
     for (const k of read(at)) {
+      if (owner && (!k.seen || othersSinceKept(k.seen, owner))) { left(); continue; }
       try {
         await make(k.doc, k.id);
         write(at, read(at).filter((x) => x.id !== k.id));

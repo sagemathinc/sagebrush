@@ -14,8 +14,8 @@ import _matlab as _m
 from _matlab import _bi, _box, _bs, _dims, _err, _farr, _finish, _isnumlike, _istext, _mat, _numel, _scalar, _text, _unmat, Cell, Char, class_, Str, StrArr
 
 
-# (the most element steps conv, polyval or interp1 may do in single arithmetic: conv's
-# products, polyval's coefficients times points, interp1's queries times columns)
+# (the most element steps conv or polyval may do in single arithmetic: conv's
+# products, polyval's coefficients times points)
 _SINGLE_STEPS_WORK = 20_000_000
 
 
@@ -890,9 +890,6 @@ def interp1_n(*args):
         if class_(a) not in ("double", "single"):
             raise _err("interp1 of %s input is not supported; x, v and xq are double or single, as its page says." % class_(a))
     single = _m._float_class(*args[:3]) == "single"
-    # (which of x, v and xq are single: a step of the linear formula is single when an operand is)
-    x_single, v_single, q_single = (False, class_(args[0]) == "single", class_(args[1]) == "single") \
-        if len(args) == 2 else tuple(class_(a) == "single" for a in args[:3])
     if single and method in ("pchip", "spline", "makima", "cubic"):
         raise _err("interp1's '%s' method with single values is not supported in Sagebrush: its slopes would "
                    "have to be computed in single arithmetic at each step." % method)
@@ -925,20 +922,18 @@ def interp1_n(*args):
     if Q.dtype.kind == "c":
         raise _err("interp1 at complex query points is not supported in Sagebrush.")
     qs = Q.reshape(-1).astype(np.float64)
-    if single and qs.size * V.shape[1] > _SINGLE_STEPS_WORK:
-        raise _err("interp1 at %d query points for %d column%s of values is not supported in Sagebrush: "
-                   "too much work." % (qs.size, V.shape[1], "s" * (V.shape[1] != 1)))
     nofill = method in ("pchip", "spline", "makima")
     if method == "cubic":
         # (cubic convolution, since R2020b, for evenly spaced points; for others the page's fallback, spline)
         if len(X) < 3:
             raise _err("interp1: the 'cubic' method needs at least three sample points.")
-        h = (X[-1] - X[0]) / (len(X) - 1)
+        h = X[-1] / (len(X) - 1) - X[0] / (len(X) - 1) if _math.isinf(X[-1] - X[0]) else (X[-1] - X[0]) / (len(X) - 1)
         tol = 64 * 2.220446049250313e-16 * h + 4 * 2.220446049250313e-16 * max(abs(X[0]), abs(X[-1]))
         if any(abs(X[t + 1] - X[t] - h) > tol for t in range(len(X) - 1)):
             method = "spline"
     cubic = nofill or method in ("cubic", "spline")
     if cubic:
+        from _matlab_numeric import _cubic_values
         # (the slopes are set up one sample at a time, a complex column as two real ones; a
         # spline's tridiagonal system is solved in its band, but densely when an entry is not
         # finite: n^2 entries and about n^3 steps for n samples, admitted by dense() below)
@@ -961,45 +956,43 @@ def interp1_n(*args):
     nanq = qs != qs
     outside = (qs < lo) | (qs > hi) | nanq
     if extrap is not None and extrap != "extrap":
-        fill, fv = outside, _scalar(extrap)
+        fill, fv = outside & ~nanq, _scalar(extrap)
     else:
         fill, fv = (outside if extrap != "extrap" and not nofill else np.zeros(qs.size, dtype=bool)), _math.nan
-    # (a NaN query that is not filled gives NaN; the rest are interpolated)
+    # (a NaN query gives NaN for every method, with 'extrap' and with an extrapolation value too: one run in MATLAB
+    # R2026b (26.2) Update 2, 2026-12-27, made with permission for this question only)
     nan_left = nanq & ~fill
     live = ~(fill | nan_left)
     k = np.clip(np.searchsorted(Xa, qs, side="right") - 1, 0, len(X) - 2)
     xk, xk1 = Xa[k], Xa[k + 1]
-    def lin(y0, y1):
-        if single:
-            # (the piece's slope times the query's distance from the piece's start, plus the
-            # start value; each step single when an operand is. Of the usual forms, this one
-            # alone matched Octave's results on queries chosen so that the forms all differ)
-            R = lambda z, on: _m._single_values(z) if on else z
-            sl = R(R(y1 - y0, v_single) / R(xk1 - xk, x_single), v_single or x_single)
-            dq = R(qs - xk, q_single or x_single)
-            return np.where(qs == xk, y0, np.where(qs == xk1, y1, R(R(sl * dq, True) + y0, True)))
-        t = (qs - xk) / (xk1 - xk)
-        # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
-        return np.where(qs == xk, y0, np.where(qs == xk1, y1, y0 + t * (y1 - y0)))
 
+    if method == "linear":
+        # (computed in double, rounded once at the end for single; a complex v's parts apart, x and xq being real)
+        import _matlab_interp
+        ext, away = extrap == "extrap", fv if extrap is not None and extrap != "extrap" else _math.nan
+        if V.dtype.kind == "c":
+            out.real = _matlab_interp.linear_values(Xa, V.real, qs, ext, away)
+            out.imag = _matlab_interp.linear_values(Xa, V.imag, qs, ext, 0.0 if extrap is not None and not ext else _math.nan)
+            out.imag[nanq | (outside & (not ext))] = 0.0
+        else:
+            out = _matlab_interp.linear_values(Xa, V, qs, ext, away)
     # (every query is computed, and the filled ones replaced afterwards)
     with np.errstate(all="ignore"):
-        for j in range(V.shape[1]):
+        for j in range(V.shape[1] if method != "linear" else 0):
             col = V[:, j]
             if cubic:
                 def piecewise(y):
-                    d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
-                        _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
-                    vals = np.zeros(qs.size)
-                    for i in np.flatnonzero(live):
-                        vals[i] = _hermite(X, y, d, float(qs[i]), int(k[i]))
+                    def usual():
+                        d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
+                            _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
+                        return np.array([_hermite(X, y, d, float(qs[i]), int(k[i])) for i in on.tolist()], dtype=np.float64)
+                    vals, on = np.zeros(qs.size), np.flatnonzero(live)
+                    if on.size:
+                        vals[on] = _cubic_values(method, X, y, qs[on], usual)
                     if method in ("cubic", "makima"):
                         # (at a sample point the sample, beside a NaN too)
                         ya = np.array(y)
                         vals = np.where(qs == xk, ya[k], np.where(qs == xk1, ya[k + 1], vals))
-                    if not np.all(np.isfinite(vals)) and np.all(np.isfinite(y)) and max(abs(t) for t in y) > 2.0 ** 900:
-                        # (a slope or a sum overflowed on the way: those again from the values over 2^8)
-                        vals = np.where(np.isfinite(vals), vals, _m._scale2(piecewise([t / 256 for t in y]), 8))
                     return vals
                 if V.dtype.kind == "c":
                     # (the real and imaginary parts apart: a NaN in one leaves the other)
@@ -1014,16 +1007,8 @@ def interp1_n(*args):
                     vals = np.where((qs - xk) < (xk1 - qs), yk, yk1)
                 elif method == "previous":
                     vals = np.where(qs >= xk1, yk1, yk)
-                elif method == "next":
-                    vals = np.where(qs <= xk, yk, yk1)
-                elif V.dtype.kind == "c":
-                    # (a complex v is interpolated in its real and imaginary parts separately, x
-                    # and xq being real: an Inf or NaN in one part leaves the other part as it is)
-                    vals = np.empty(qs.size, dtype=np.complex128)
-                    vals.real = lin(yk.real, yk1.real)
-                    vals.imag = lin(yk.imag, yk1.imag)
                 else:
-                    vals = lin(yk, yk1)
+                    vals = np.where(qs <= xk, yk, yk1)
             out[:, j] = np.where(fill, fv, np.where(nan_left, _math.nan, vals))
     if vec:
         r = _box(out.reshape(-1).reshape(Q.shape))
