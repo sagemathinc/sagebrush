@@ -1379,8 +1379,9 @@ class _BaseQuadraticSubproblem:
         if a == 0 and aux == 0 and hasattr(np.linalg, '_fp_error'):
             np.linalg._fp_error('invalid', 'scalar divide')
             np.linalg._fp_error('divide' if c else 'invalid', 'scalar divide')
-        ta = -aux / (2*a)
-        tb = -2*c / aux
+        with np.errstate(all="ignore"):
+            ta = -aux / (2*a)
+            tb = -2*c / aux
         return sorted([ta, tb])
 
 
@@ -1398,7 +1399,8 @@ class _CGSteihaugSubproblem(_BaseQuadraticSubproblem):
                 pa = z + ta * d
                 if np.isinf(tb) and np.any(d == 0) and hasattr(np.linalg, '_fp_error'):
                     np.linalg._fp_error('invalid', 'multiply')
-                pb = z + tb * d
+                with np.errstate(all="ignore"):
+                    pb = z + tb * d
                 return (pa if self(pa) < self(pb) else pb), True
             r_squared = _opt_dot(r, r)
             alpha = r_squared / dBd

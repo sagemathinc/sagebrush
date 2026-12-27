@@ -84,6 +84,9 @@ export interface Files {
   put?(path: string, bytes: Bytes, expect: string | null): Promise<boolean | "unread" | "full">;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
+  /** a folder to Trash as one thing, to be put back as one: only if the files in it, at any depth, are `files` and no
+   *  others, each with that SHA-256. False: nothing was done. Without it: each file by itself */
+  removeFolder?(folder: string, files: ReadonlyMap<string, string>): Promise<boolean>;
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
    *  is at `to` */
   rename(from: string, to: string, expect?: string): Promise<"done" | "changed" | "taken">;
@@ -760,20 +763,30 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
  *  core keeps nothing from one file to the next, and the next file's folders and pack are mostly the same ones. An object of
  *  more than half of `max` isn't kept: it holds one large file. */
 export function keepParts(fetch: Fetch, max = 64 << 20): Fetch & { clear(): void } {
-  const kept = new Map<string, Bytes>();
+  const kept = new Map<string, Bytes>(), parts = new Map<string, number>(), block = max >> 6;
   let held = 0;
   const drop = (k: string) => { held -= kept.get(k)?.length ?? 0; kept.delete(k); };
-  const get = async (key: string, range?: { start: number; end: number }) => {
+  const one = async (key: string, range?: { start: number; end: number }) => {
     const k = range ? `${key}#${range.start}-${range.end}` : key, b = kept.get(k) ?? (await fetch(key, range));
     if (b.length > max / 2) return b;
     drop(k);
-    kept.set(k, b);
+    // (a copy with nothing around it: one may be a view of something larger, or the caller's to change)
+    kept.set(k, new Uint8Array(b));
     held += b.length;
     for (const x of kept.keys()) { if (held <= max) break; drop(x); }
-    return b.slice();
+    return b;
   };
-  return Object.assign(get, { clear() { kept.clear(); held = 0; } });
+  // (of a pack of which many small parts were asked for, the others are likely to be too: from then on it comes in blocks,
+  //  each once, so many small files aren't as many requests, and in whatever order they are read, hardly more than the pack)
+  const get = async (key: string, range?: { start: number; end: number }) => {
+    if (!range || kept.has(`${key}#${range.start}-${range.end}`)) return one(key, range);
+    const start = range.start - (range.start % block), end = start + block - 1, n = parts.get(key) ?? 0;
+    if (range.end > end || (n < MANY_PARTS && !kept.has(`${key}#${start}-${end}`))) { parts.set(key, n + 1); return one(key, range); }
+    return new Uint8Array((await one(key, { start, end })).subarray(range.start - start, range.end + 1 - start));
+  };
+  return Object.assign(get, { clear() { kept.clear(); parts.clear(); held = 0; } });
 }
+const MANY_PARTS = 8;
 
 /** A Fetch for the core over one volume's objects (keys relative to v/<vid>/). CloudError keeps its status, so a 404
  *  reaches the core as MissingBlob. A pack may be named in restic's layout, data/<first two hex digits>/<id>: the
@@ -1178,6 +1191,7 @@ export class VolumeSync {
     await repo.loadIndex(head.index, this.fetch);
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const headNames = new Set([...head.index.map((id) => `index/${id}`), `snapshots/${head.snapshot}`]);
+    this.parts.clear();
     for (const k of this.kept.keys()) if (!headNames.has(k)) this.kept.delete(k);
     this.o.index?.only(head.index);
     const journal = this.journal;
@@ -1325,6 +1339,10 @@ export class VolumeSync {
 
     const remove = (p: string, sha: string) => journal.change(p, known(p), null, () => this.files.remove(p, sha), (r) => r);
 
+    // (…a folder with all that is in it: `ps`, each noted as one removed by itself is)
+    const removeWhole = (d: string, ps: string[]) => ps.reduceRight<() => Promise<boolean>>((f, p) => () => journal.change(p, known(p), null, f, (r) => r),
+      () => this.files.removeFolder!(d, new Map(ps.map((p) => [p, local.get(p)!]))))();
+
     // (a file removed there, to Trash here: only the bytes listed. An edit made since stays, and is pushed again as any
     // other)
     const trash = async (p: string) => {
@@ -1332,6 +1350,26 @@ export class VolumeSync {
       const now = await this.files.sha(p);
       if (now !== null) ours.set(p, now);
       return false;
+    };
+
+    /** The folders in which every file, here or in the volume (also one that couldn't be taken here), is one of `ps`: the
+     *  outermost, each with those in it. `from`: a folder all of `ps` are in, and none around it. */
+    const wholeFolders = (ps: string[], from = ""): [string, string[]][] => {
+      if (!this.files.removeFolder) return [];
+      const count = (files: Iterable<string>) => {
+        const n = new Map<string, number>();
+        for (const p of files) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) n.set(p.slice(0, i), (n.get(p.slice(0, i)) ?? 0) + 1);
+        return n;
+      };
+      const go = count(ps), all = go.size ? count(new Set([...local.keys(), ...skipped, ...others, ...apart, ...away, ...Object.keys(agreed), ...Object.keys(unread)])) : go, out = new Map<string, string[]>();
+      for (const p of ps) for (let i = p.indexOf("/", from.length); i > 0; i = p.indexOf("/", i + 1)) {
+        const d = p.slice(0, i);
+        if (go.get(d) !== all.get(d)) continue;
+        const l = out.get(d);
+        if (l) l.push(p); else out.set(d, [p]);
+        break;
+      }
+      return [...out];
     };
 
     // (names no conflict copy may take: any here, any the volume has or is sending, any found taken as one was moved)
@@ -1473,7 +1511,13 @@ export class VolumeSync {
           }
           return copies.get(top)! + q.slice(top.length);
         };
+        // (a folder that is only the volume's, as agreed, goes whole)
+        for (const top of new Set(all.map((q) => inWay(q, as(p), lookalikes)!))) {
+          const agreedOn = all.filter((q) => q.startsWith(top + "/") && !apart.has(q) && known(q).includes(local.get(q)!));
+          for (const [d, qs] of wholeFolders(agreedOn, top)) if (await removeWhole(d, qs)) for (const q of qs) { local.delete(q); ours.delete(q); }
+        }
         for (const q of all) {
+          if (!local.has(q) && !apart.has(q)) continue; // (just went)
           // (…the volume's own by now, written there since: as any other)
           if (apart.has(q) && (await this.files.owned?.(q))) apart.delete(q);
           if (apart.has(q)) {
@@ -1711,7 +1755,13 @@ export class VolumeSync {
       keep();
       await this.record.kept();
       journal.expect(due.map((p) => ({ p, from: were.get(p)!, next: null })));
+      // (a folder with nothing else in it goes whole: none is left here empty, and Trash has the folder, not its files)
+      for (const [d, ps] of wholeFolders(due)) {
+        if (!(await this.files.removeFolder!(d, new Map(ps.map((p) => [p, local.get(p)!]))).catch((e) => { throw new Failed(e); }))) continue;
+        for (const p of ps) { journal.settle(p, [null]); delete owed[p]; }
+      }
       for (const p of due) {
+        if (!(p in owed)) continue;
         const gone = await trash(p).catch((e) => { throw new Failed(e); });
         journal.settle(p, gone ? [null] : were.get(p)!);
         delete owed[p];
