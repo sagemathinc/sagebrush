@@ -1343,8 +1343,8 @@ class MSet:
 
     def __iter__(self):
         if self.kind == "multi":
-            self._check_order()  # (a multiset hands out its items in order too, the correctness review CORR-7E2-2)
-            for x in self.items:
+            # (a multiset hands out its items in order too, the correctness review CORR-7E2-2)
+            for x in self.ordered():
                 for _ in range(self.keys[self._item_key(x)][1]):
                     yield x
             return
@@ -1685,7 +1685,8 @@ def _fun_whole(x):
 def _fun_places(x, w, op, pos):
     """The tuple, sequence or set x to be looked up among those like w, each entry in the universe of its place: where w
     has an element of a function field over GF(p), a number or an element of GF(p) becomes one too (6 is 1 there), and a
-    constant of such a field becomes the element of GF(p), or the integer, where w has that.  _NOCOERCE when one is not
+    constant of such a field becomes the element of GF(p), or the integer, where w has that; a residue, or a finite
+    field's element beside a number or a residue, is taken as it is alone (_residue_like).  _NOCOERCE when one is not
     in the universe of its place, Magma's error when the two have no common universe."""
     if isinstance(w, MTuple):
         if not isinstance(x, MTuple) or len(x) != len(w):
@@ -1699,13 +1700,18 @@ def _fun_places(x, w, op, pos):
             return x
         if isinstance(x, MSet) and x.kind != w.kind:
             return x
-        u = _witness_elt(w)
-        if u is None or not _fun_char_in(u) and not _fun_char_in(_witness_elt(x)) and not _takes_numbers(u):
+        u, v = _ring_witness(w), _ring_witness(x)
+        if u is None or not _fun_char_in(u) and not _fun_char_in(v) and not _takes_numbers(u) and not _has_residue(v):
             return x
-        out = [_UNDEF if v is _UNDEF else _fun_places(v, u, op, pos) for v in (_ff_walk(x) if isinstance(x, MSet) else x)]
+        items = list(_ff_walk(x)) if isinstance(x, MSet) else x
+        out = [_UNDEF if v is _UNDEF else _fun_places(v, u, op, pos) for v in items]
         if any(v is _NOCOERCE for v in out):
             return _NOCOERCE
+        if all(a is b for a, b in zip(out, items)):
+            return x
         return MSet(out, x.kind) if isinstance(x, MSet) else MSeq(out)
+    if _residue_beside(x, w):
+        return _residue_like(x, w, op, pos)
     if _num(x) and _takes_numbers(w):
         # (3 beside an element of GF(2), or an identity matrix's scalar: x in their ring, or no element of it)
         if isinstance(w, _smat.Matrix):
@@ -1733,6 +1739,53 @@ def _fun_places(x, w, op, pos):
             return _NOCOERCE if v is None else int(v)
         return _NOCOERCE if v is None and _is_ff(w) else x if v is None else v
     return x
+
+
+def _ring_witness(s):
+    """An element of the collection s, also when it was made over a finite field, a residue ring or the numbers."""
+    y = _witness_elt(s)
+    if y is None and len(s) and (_fixed_universe(s) in (_ZZ, _QQ) or isinstance(_fixed_universe(s), (_MFinField, _MResRing))):
+        y = next((x for x in (s.items if isinstance(s, MSet) else s) if x is not _UNDEF), None)
+    return y
+
+
+def _has_residue(x):
+    """Whether x is, or a tuple or collection x holds, a residue or an element of a finite field."""
+    if isinstance(x, MTuple):
+        return any(map(_has_residue, x))
+    if isinstance(x, (MSeq, MRange, MSet)):
+        return _has_residue(_ring_witness(x))
+    return isinstance(x, _MResElt) or _is_ff(x)
+
+
+def _residue_beside(x, w):
+    """Whether x is a residue beside another residue, a finite field's element or a number w, or such an element beside a
+    residue or a number."""
+    number = type(w) is int or isinstance(w, _Fraction)
+    return isinstance(x, _MResElt) and (number or isinstance(w, _MResElt) or _is_ff(w)) or _is_ff(x) and (number or isinstance(w, _MResElt))
+
+
+def _residue_like(x, w, op, pos):
+    """x, as _residue_beside has it, looked up among those like w (checked against Magma 2.18): among integers the integer
+    it lifts to; a residue mod m in a field of characteristic p dividing m, or mod n where one of m and n divides the
+    other, by that integer; an element of GF(p) among the residues mod p.  _NOCOERCE for one that isn't there, Magma's
+    error when the two have no common universe."""
+    if type(w) is int:
+        try:
+            return _ZZ(x)
+        except MagmaError:
+            return _NOCOERCE
+    if isinstance(x, _MResElt):
+        if isinstance(w, _MResElt):
+            if x.R.m % w.R.m == 0 or w.R.m % x.R.m == 0:
+                return x if x.R == w.R else _MResElt(x.v, w.R)
+        elif _is_ff(w):
+            U = _ffwrap(w.parent())
+            if x.R.m % U.p == 0:
+                return _ff_into(U, x.v)
+    elif isinstance(w, _MResElt) and _ffwrap(x.parent()).n == 1 and _ffwrap(x.parent()).p == w.R.m:
+        return _MResElt(_ZZ(x), w.R)
+    raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
 
 
 def _takes_numbers(w):
@@ -6810,6 +6863,8 @@ def _in(x, s, pos=None, op="in"):
         x = _fun_places(x, _witness_elt(s), op, pos)
         if x is _NOCOERCE:
             return False
+    if isinstance(x, _MResElt) and isinstance(s, (MSeq, MSet)) and _is_ff(_ring_witness(s)):
+        x = _residue_like(x, _ring_witness(s), op, pos)
     if isinstance(x, _MFunRatElt) and x.F._char and isinstance(s, (MSeq, MSet)) and _fixed_universe(s) is _QQ:
         raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
     if isinstance(x, _MFunRatElt) and x.F._char and isinstance(s, (MSeq, MSet)) and _fixed_universe(s) is _ZZ:
