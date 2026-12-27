@@ -1503,12 +1503,15 @@ def _substitution_base(B, P):
         return _complexified(S) if "I" in B._emb else S
     if getattr(S, "_emb", None) and _num_kind(B) is not None:
         return _complexified(B) if "I" in S._emb else B
+    for C, F in ((B, S), (S, B)):
+        if (getattr(C, "_cyclotomic_order", None) or 0) > 2 and _num_kind(F) is not None:
+            return _complexified(F)
     if not hasattr(P, "nrows") and _num_kind(S) is not None and _num_kind(B) is not None:
         # The point is the polynomial, the original coefficients are scalars.
         from _sage_rpoly import _meet_scalar, _info
         return _meet_scalar(S, _info(B), B)
     if (B is QQ and type(P).__name__ == "_FractionField"
-            and type(S).__name__ == "IntegerModRing_" and S.is_field()):
+            and type(S).__name__ in ("IntegerModRing_", "FiniteField_ext") and S.is_field()):
         return S
     # Two symbolic generators related by an invertible rational affine
     # change describe the same embedded field. Evaluate in the value's base.
@@ -1522,11 +1525,93 @@ def _substitution_base(B, P):
     return T
 
 
+_STRUCTURED = frozenset(("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "Polynomial_padic",
+                         "MPolynomial", "FractionFieldElement"))
+
+
+def _over_padics(P):
+    """Whether the ring P, of polynomials, fractions or matrices, is over a p-adic ring."""
+    padic = _sys.modules.get("_sage_padic")
+    return padic is not None and padic._is_padic_ring(P.base_ring())
+
+
+def _common_value(f, v):
+    """f(v) for a polynomial, a fraction or a square matrix v, in v's ring over the field where its coefficients and
+    f's meet; None for another value, and where no such field is known or the plain Horner's rule finds it itself.
+    Every f(v) asks here first, and f.subs(t=v) is f(v): there is one choice of the ring.
+
+    EXAMPLES::
+
+        sage: t = polygen(RR, 't'); f = t^2 + 1; z = polygen(QQbar, 'z')
+        sage: f(z + 1), f.subs(t=1/z), f(matrix(QQbar, [[I]])).base_ring()
+        (z^2 + 2.00000000000000*z + 2.00000000000000, (z^2 + 1.00000000000000)/z^2, Complex Field with 53 bits of precision)
+    """
+    matrix = _is_matrix(v)
+    kind = type(v).__name__
+    if matrix:
+        if v.nrows() != v.ncols():
+            return None
+    elif kind not in _STRUCTURED:
+        return None
+    B, S = f.parent().base_ring(), v.parent()
+    base = S.base_ring()
+    if base is B and f.degree() > 0:
+        return None
+    if matrix:
+        from _sage_ffmat import _num_kind
+        kinds = _num_kind(B), _num_kind(base)
+        if None not in kinds and (kinds[0][1] or kinds[1][1]):
+            # (RDF or CDF beside RR or CC: the field Horner's rule meets, RR for a matrix over RR in RDF[t])
+            return None
+    try:
+        T = _substitution_base(B, S)
+    except NotImplementedError:
+        return None
+    except TypeError:
+        if f.degree() > 0 and not _over_padics(S):
+            return None  # (Horner's rule says it, or knows the ring)
+        raise  # (a constant meets no power of v, and would hide it)
+    if matrix:
+        if T is not base:
+            v = _sa().matrix(T, v.nrows(), v.ncols(), _substitution_entries(v, T))
+        one = v ** 0
+        cs = _substitution_entries(f, T)
+        r = one * T(cs[-1] if cs else 0)
+        for c in reversed(cs[:-1]):
+            r = r * v + one * T(c)
+        return r
+    # Frac(ZZ[x]) already accepts rational coefficients. Only evaluation
+    # of a nonconstant polynomial at a reciprocal promotes to Frac(QQ[x]).
+    keep_fraction = (kind == "FractionFieldElement" and B is QQ and base is ZZ
+                     and (v.numerator() != 1 or f.degree() <= 0))
+    if T is not base and not keep_fraction:
+        if kind == "MPolynomial":
+            v = v.change_ring(T)
+        elif kind == "FractionFieldElement":
+            from _sage_frac import FractionField_
+            P = S.ring()
+            L = FractionField_(PolynomialRing(T, P.variable_name(), sparse=P.is_sparse()))
+            if hasattr(P.base_ring(), "_as_expression"):
+                v = L(_substitution_entries(v.numerator(), T), _substitution_entries(v.denominator(), T))
+            else:
+                v = L(v)
+        else:
+            v = PolynomialRing(T, S.variable_name(), sparse=S.is_sparse())(_substitution_entries(v, T))
+        S = v.parent()
+    r = S(0)
+    for c in reversed(_substitution_entries(f, T)):
+        r = r * v + S(T(c))
+    return r
+
+
 def _substitution_entries(v, T):
     """Convert a matrix or polynomial using its chosen embedding, if needed."""
     S = v.parent().base_ring()
     if S is not T and hasattr(S, "_as_expression"):
-        return [T(S._as_expression(c)) for c in v.list()]
+        try:
+            return [T(S._as_expression(c)) for c in v.list()]
+        except TypeError:
+            pass  # (a cyclotomic field: its own map into T)
     return v.list()
 
 
@@ -1547,8 +1632,8 @@ def _univariate_subs(f, args, kwds, strict=False):
 
         sage: x = QQ['x'].gen(); f = x^2 + 1; f.subs(matrix([[0]])), f.subs({x: 0}), f.subs({0: 2}), f.subs(2, q=3)
         (x^2 + 1, 1, 5, 5)
-        sage: f.subs(0)  # sagebrush only
-        1
+        sage: f.subs(0), f.subs(0, x=2)  # sagebrush only
+        (1, 5)
     """
     R = f.parent()
     B = R.base_ring()
@@ -1580,9 +1665,11 @@ def _univariate_subs(f, args, kwds, strict=False):
         # (the coefficients take values as well)
         if not args:
             return f(**kwds) if kwds else f
+        x = args[0]
+        if name in kwds and not isinstance(x, dict) and not x:
+            return f(**kwds)  # (a zero given by position is no value beside the keyword, as in Sage)
         if (strict or _inner_ring_of(B)) and name in kwds:
             raise TypeError("unsupported mix of keyword and positional arguments")
-        x = args[0]
         if isinstance(x, dict):
             if not x:
                 return f
@@ -1591,7 +1678,8 @@ def _univariate_subs(f, args, kwds, strict=False):
     extension = type(B).__name__ == "FiniteField_ext" and not R.is_sparse()
     v = args[0] if args else None
     # (over the p-adics a positional zero is no value either, as in Sage)
-    empty = not v if type(f).__name__ == "Polynomial_padic" else v is None or type(v) in (list, tuple, dict) and not v
+    # (nor beside the variable's keyword over any ring: f.subs(0, t=2) is f(2), as in Sage)
+    empty = not v if type(f).__name__ == "Polynomial_padic" or name in kwds and not isinstance(v, dict) else v is None or type(v) in (list, tuple, dict) and not v
     if empty or _zero_matrix(v) or (type(v).__name__ in ("Vector", "FFVector") and not any(v)):
         v = kwds.get(name)
         if v is None and extension and name not in kwds:
@@ -1611,13 +1699,10 @@ def _univariate_subs(f, args, kwds, strict=False):
         return f
     if type(v) in (list, tuple, dict):
         raise TypeError("no common canonical parent for substitution")
-    if _is_polynomial(f) and _is_polynomial(v):
-        return f(v)  # (both over ZZ or QQ: composed in the engine; Horner's rule below takes cubic time on them)
-    matrix = _is_matrix(v)
-    if type(v).__name__ in ("Vector", "FFVector") or (matrix and v.nrows() != v.ncols()):
+    if type(v).__name__ in ("Vector", "FFVector") or _is_matrix(v) and v.nrows() != v.ncols():
         # Only ZZ acts on a module without an identity. A constant term
         # requires one, even if a dot product would yield a scalar.
-        if B is not ZZ or f[0] or (matrix and f.degree() > 1):
+        if B is not ZZ or f[0] or _is_matrix(v) and f.degree() > 1:
             raise TypeError("no common canonical parent for substitution")
         if not f:
             return v * 0
@@ -1627,50 +1712,12 @@ def _univariate_subs(f, args, kwds, strict=False):
             if c:
                 r = r + c
         return r
-    if matrix:
-        T = _substitution_base(B, v.parent())
-        if T is not v.base_ring():
-            v = _sa().matrix(T, v.nrows(), v.ncols(), _substitution_entries(v, T))
-        one = v ** 0
-        cs = _substitution_entries(f, T)
-        r = one * T(cs[-1] if cs else 0)
-        for c in reversed(cs[:-1]):
-            r = r * v + one * T(c)
-        return r
-    if type(v).__name__ in ("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact",
-                            "Polynomial_padic", "MPolynomial", "FractionFieldElement"):
-        S = v.parent()
-        T = _substitution_base(B, S)
-        # Frac(ZZ[x]) already accepts rational coefficients. Only evaluation
-        # of a nonconstant polynomial at a reciprocal promotes to Frac(QQ[x]).
-        keep_fraction = (type(v).__name__ == "FractionFieldElement" and B is QQ and S.base_ring() is ZZ
-                         and (v.numerator() != 1 or f.degree() <= 0))
-        if T is not S.base_ring() and not keep_fraction:
-            if type(v).__name__ == "MPolynomial":
-                v = v.change_ring(T)
-            elif type(v).__name__ == "FractionFieldElement":
-                from _sage_frac import FractionField_
-                P = S.ring()
-                L = FractionField_(PolynomialRing(T, P.variable_name(), sparse=P.is_sparse()))
-                if hasattr(P.base_ring(), "_as_expression"):
-                    v = L(_substitution_entries(v.numerator(), T), _substitution_entries(v.denominator(), T))
-                else:
-                    v = L(v)
-            else:
-                v = PolynomialRing(T, S.variable_name(), sparse=S.is_sparse())(_substitution_entries(v, T))
-            S = v.parent()
-        r = S(0)
-        for c in reversed(_substitution_entries(f, T)):
-            r = r * v + S(T(c))
-        return r
-    if type(v).__name__ == "Expression":
-        if type(f).__name__ == "Polynomial_ff":
-            raise TypeError("positive characteristic not allowed in symbolic computations")
-        if type(f).__name__ == "Polynomial_nf":
-            r = _sa().SR(0)
-            for c in reversed(f.list()):
-                r = r * v + B._as_expression(c)
-            return r
+    # (the ring of the value is the call's choice alone: f.subs(t=v) is f(v))
+    if args and not extension and not isinstance(args[0], dict) and type(v).__name__ in _STRUCTURED and not v:
+        try:
+            return f(v)
+        except TypeError:
+            return f  # (a zero given by position, from a ring f knows nothing of: no value, as every zero in Sage)
     return f(v)
 
 
@@ -2981,6 +3028,11 @@ class Polynomial:
             if self._ring._base is QQ or t is Q:
                 return Q._from_coprime_ints(int(n, 16), int(d, 16) if d else 1)
             return int(n, 16)
+        if (type(v).__name__ == "FractionFieldElement" and self._ring._base is QQ
+                or (type(v).__name__ in _STRUCTURED or _is_matrix(v)) and _over_padics(v.parent())):
+            r = _common_value(self, v)
+            if r is not None:
+                return r
         S = _sys.modules.get("_sage_series")
         if S is not None and isinstance(v, S.Series):
             S._check_point(self._ring._base, v)

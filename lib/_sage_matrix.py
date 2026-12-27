@@ -7702,11 +7702,14 @@ def _root_coordinates(re, im, ring, quadratics=False):
     from _sage_rpoly import _info
     from _sage_lang import _rr_mp
     from _sage_real import RealField
-    _, cplx, p = _info(ring)
+    double, cplx, p = _info(ring)
     # Sage 10.10's roots round first to a whole number of 64-bit
     # words, even for linear factors (try 3*x - 1 at 63 bits). Certify
     # at that precision, then round once to p before merging roots.
-    W = RealField(64 * ((p + 63) // 64))
+    # Over RDF and CDF each root is the double nearest to the exact one:
+    # it is rounded once, from an enclosure whose ends round alike
+    # ((t^2 - 48*t - 43).factor(): two roundings miss it by one unit).
+    W = RealField(p if double else 64 * ((p + 63) // 64))
     if not any(im):
         roots = _real_factors(re, W, cplx or quadratics, quadratics=quadratics)
     else:
@@ -7749,12 +7752,13 @@ def _collect_roots(roots, ring):
 
 def _rational_root_part(q, R):
     """Exact ties at the intermediate word precision round away from zero.
-    The subsequent conversion to the target precision uses ties to even.
+    The subsequent conversion to the target precision uses ties to even,
+    as does the only rounding for RDF and CDF.
     """
     from _sage_real import RealNumberMP, _round_q
     n, d = q.numerator, q.denominator
     # A reduced dyadic is halfway iff its odd significand has p+1 bits.
-    if n and (d & (d - 1)) == 0 and abs(n).bit_length() - (n & -n).bit_length() == R.prec():
+    if R.prec() % 64 == 0 and n and (d & (d - 1)) == 0 and abs(n).bit_length() - (n & -n).bit_length() == R.prec():
         return RealNumberMP(R, *_round_q(n, d, int(R.prec()), "RNDA"))
     return R(q)
 

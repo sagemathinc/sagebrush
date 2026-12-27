@@ -1842,6 +1842,10 @@ class Polynomial_padic:
 
     def __call__(self, x):
         """The value at x (Horner)."""
+        from _sage_poly import _common_value
+        v = _common_value(self, x)
+        if v is not None:
+            return v
         if not self._c:
             return self._R._base(0)
         r = self._c[-1]

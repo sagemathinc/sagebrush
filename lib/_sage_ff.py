@@ -6308,6 +6308,12 @@ class Polynomial_ff:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
+        if not self._c or getattr(self._ring._base, "_use_generic_polynomials", False) or type(x).__name__ == "Polynomial_padic":
+            # (0 in the ring of the value, the zero matrix too; AA and QQbar meet every other field)
+            from _sage_poly import _common_value
+            r = _common_value(self, x)
+            if r is not None:
+                return r
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)

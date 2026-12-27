@@ -1123,6 +1123,10 @@ class Polynomial_nf:
                 for c in reversed(self._c):
                     r = r*x + embed(c)
                 return r
+        from _sage_poly import _common_value
+        r = _common_value(self, x)
+        if r is not None:
+            return r
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)

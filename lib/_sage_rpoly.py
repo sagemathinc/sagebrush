@@ -239,7 +239,7 @@ def _parent_repr(x, foreign):
     from n = 2^64 say "(using NTL)"."""
     r = repr(x.parent())
     is_poly, B = foreign
-    if is_poly and not _number_field(B) and int(B.order()) == int(B.characteristic()) >= 2 ** 64 and not r.endswith(" (using NTL)"):
+    if is_poly and int(B.characteristic()) >= 2 ** 64 and B.order() == B.characteristic() and not r.endswith(" (using NTL)"):
         r += " (using NTL)"
     return r
 
@@ -1250,6 +1250,10 @@ class PolynomialInexact:
             return self
         if isinstance(x, complex) and hasattr(x, "dtype") and type(self._ring._base).__name__ == "RealField_":
             x = complex(x)  # (NumPy's complex128, which a RealField(p) number doesn't multiply)
+        from _sage_poly import _common_value
+        r = _common_value(self, x)
+        if r is not None:
+            return r
         f = _foreign(x)
         if f is not None:
             embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
