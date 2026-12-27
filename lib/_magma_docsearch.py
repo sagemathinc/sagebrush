@@ -194,7 +194,7 @@ TABLE = {
     "PrimitivePart": (["polynomials"], "The polynomial divided by its content; over a field the polynomial itself."),
     "ContentAndPrimitivePart": (["polynomials"], "The content of a polynomial and the polynomial divided by it."),
     "Contpp": (["polynomials"], "The same as ContentAndPrimitivePart."),
-    "HasRoot": (["polynomials"], "Whether the polynomial f has a root in R (without R, in its coefficient ring), and one if so: 0 if that is a root, else over the integers and the rationals the least."),
+    "HasRoot": (["polynomials"], "Whether f has a root in R (without R, in its coefficient ring), and one if so: 0 if it is a root, else over the integers and rationals the least."),
     "IsMonic": (["polynomials"], "Whether the leading coefficient of a polynomial in one variable is 1."),
     "Reductum": (["polynomials"], "The polynomial without its leading term."),
     "TrailingTerm": (["polynomials"], "The last term of a polynomial that isn't 0, the one of least degree in one variable."),
