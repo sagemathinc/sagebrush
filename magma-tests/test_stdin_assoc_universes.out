@@ -1,0 +1,252 @@
+[ 10, 20 ]
+{
+    [ 2 ]
+}
+[ 1, 2 ]
+[ 1, 2 ]
+true true
+{ 1, 2 }
+false
+
+>> A := AssociativeArray(GF(5)); A[GF(7)!2] := 3;
+                                  ^
+Runtime error in :=: No over-structure for index and index universe
+Finite field of size 5
+{ 2 }
+Finite field of size 5^2
+Rational Field
+
+>> A := AssociativeArray(Integers()); A["a"] := 3;
+                                       ^
+Runtime error in :=: No over-structure for index and index universe
+Cartesian Product<Rational Field, Integer Ring>
+
+>> A[1] := 2;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+
+>> A := AssociativeArray([1,2]); IsDefined(A,3);
+                                          ^
+Runtime error in 'IsDefined': Object is not in the sequence
+
+>> A[1] := 10; IsDefined(A,3);
+                        ^
+Runtime error in 'IsDefined': Object is not in the sequence
+[ 1, 2 ]
+
+>> A[3];
+    ^
+Runtime error in '[]': Object is not in the sequence
+
+>> Remove(~A,3);
+         ^
+Runtime error in 'Remove': Object is not in the sequence
+
+>> A := AssociativeArray([1..2]); IsDefined(A,3);
+                                           ^
+Runtime error in 'IsDefined': Object is not in the sequence
+
+>> A[1] := 10; IsDefined(A,3);
+                        ^
+Runtime error in 'IsDefined': Object is not in the sequence
+[ 1 .. 2 ]
+
+>> Universe(A); A[3];
+                 ^
+Runtime error in '[]': Object is not in the sequence
+
+>> A := AssociativeArray({1,2}); A[1] := 10; IsDefined(A,3);
+                                                      ^
+Runtime error in 'IsDefined': Object is not in the set
+Integer Ring
+false
+
+>> A := AssociativeArray(["a","b"]); A["a"] := 10; IsDefined(A,"c");
+                                                            ^
+Runtime error in 'IsDefined': Object is not in the sequence
+
+>> IsDefined(A,1);
+            ^
+Runtime error in 'IsDefined': Object is not in the sequence
+2
+[ 5, 5 ]
+[ 9, 5, 5 ]
+[ 9, 9, 5 ]
+5
+3
+2
+1
+
+>> Append(~S, 3);
+         ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+a
+[  ]
+[ a ]
+{ a }
+String structure
+{  }
+
+>> Strings()![1];
+            ^
+Runtime error in '!': Illegal coercion
+LHS: MonStg
+RHS: [RngIntElt]
+
+>> 1 in Strings(); 
+     ^
+Runtime error in 'in': Bad argument types
+
+true
+
+>> A := AssociativeArray(Strings()); A["RngIntElt"] := 5; A[Type(1)] := 9;
+                                                           ^
+Runtime error in :=: No over-structure for index and index universe
+5
+{ RngIntElt }
+2
+9
+true 8
+String structure
+{}
+String structure
+String structure
+String structure
+Associative Array with index universe Cartesian Product<Integer Ring, Integer 
+Ring>
+1
+Associative Array with index universe Cartesian Product<Rational Field, Integer 
+Ring>
+Associative Array with index universe GrpPerm: $, Degree 3, Order 2 * 3
+Associative Array with index universe Univariate Polynomial Ring over Rational 
+Field
+{
+    1
+}
+
+>> A := AssociativeArray(1);
+                        ^
+Runtime error in 'AssociativeArray': Bad argument types
+Argument types given: RngIntElt
+
+
+>> A := AssociativeArray("a");
+                        ^
+Runtime error in 'AssociativeArray': Bad argument types
+Argument types given: MonStgElt
+
+[ 1, 2 ]
+[ 1, 7 ]
+[ 9, 2 ]
+2
+[ 1, 2 ]
+2
+2
+Associative Array with index universe GrpPerm: G, Degree 3, Order 2 * 3
+5
+1
+Associative Array with index universe GrpPerm: H, Degree 3
+Associative Array with index universe GF(5)
+Associative Array with index universe GF(5^2)
+Associative Array with index universe IntegerRing(5)
+Associative Array with index universe IntegerRing(12)
+{  }
+5
+true 5
+5
+Associative Array with index universe [ 1 .. 3 ]
+Associative Array with index universe { 1, 2 }
+Associative Array with index universe Full Vector space of degree 2 over 
+Rational Field
+1
+2
+1
+true
+true
+3
+true
+{ c }
+[]
+[ c ]
+true
+true
+String structure
+[ 1, 2, 3 ]
+6
+
+>> A[7];
+    ^
+Runtime error in '[]': Value for given index is not set
+
+2
+Finite field of size 5
+Integer Ring
+
+>> A["x"] := 9;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+Integer Ring
+{}
+Rational Field
+
+>> A := AssociativeArray(); A[Type(1)] := 9; A["RngIntElt"] := 5;
+                                              ^
+Runtime error in :=: No over-structure for index and index universe
+{ RngIntElt }
+Associative Array with index universe IntegerRing(5)
+1
+{ 2, 3 }
+Associative Array with index universe Univariate Polynomial Ring in x over 
+Rational Field
+Associative Array with index universe GF(7)
+Associative Array with index universe GF(7^2)
+Associative Array with index universe K
+Associative Array with index universe C
+Associative Array with index universe O
+Associative Array with index universe R
+Associative Array with index universe GrpPerm: G, Degree 3, Order 2 * 3
+Associative Array with index universe GrpPerm: B, Degree 3
+2
+Associative Array with index universe GrpPerm: B, Degree 3, Order 2
+1
+1
+2
+1
+2
+2
+
+>> A["x"] := 1;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+true
+false
+false
+true
+true
+true
+false
+false
+false
+[  ]
+1
+0
+true
+5
+false
+6
+2
+false
+5
+false
+false
+5
+true 6
+5
+true
+true
+false
+false
+true
+false
+true
