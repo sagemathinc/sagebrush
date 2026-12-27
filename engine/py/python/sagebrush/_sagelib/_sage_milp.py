@@ -82,15 +82,16 @@ def _read(c):
 def _simple(f):
     """The rational that the double f stands for: a decimal of at most 9
     digits or a fraction with a small denominator, if one is within 2^-48 of
-    f (relatively; the noise of a few operations: 3*0.3 is 9/10), else f
-    itself, so that pi is twice pi/2. Two such numbers differ by 10^-14 at
-    least, so there is one at most, and the order of doubles is kept."""
+    f (relatively; the noise of a few operations: 3*0.3 is 9/10) and within
+    10^-9 (99999999999999.75 is not 10^14), else f itself, so that pi is
+    twice pi/2. Two such numbers differ by 10^-14 at least, so there is one at
+    most, and the order of doubles is kept."""
     q = _F(f)
     if q.denominator == 1 or abs(q) >= 2**47:
         return q
     largest = min(10**5, _isqrt(int(10**13 / abs(q))))
     for s in (_F("%.9g" % f), q.limit_denominator(max(1, largest))):
-        if abs(s - q) <= abs(q) / 2**48:
+        if abs(s - q) <= min(abs(q) / 2**48, _F(1, 10**9)):
             return s
     return q
 
@@ -498,21 +499,33 @@ class MIPVariable:
         (x_0, x_1, x_0)
         sage: x
         MIPVariable with 2 real components, >= 0
+
+    A kind or bound given to the family holds for the variables made later
+    too::
+
+        sage: y = p.new_variable(); p.set_max(y, 7/2); p.set_integer(y); p.set_objective(y[0]); p.solve(), y
+        (3.0, MIPVariable with 1 integer component, <= 7/2)
     """
 
     def __init__(self, p, vtype, nonnegative, name):
-        self._p, self._type, self._nonneg, self._name = p, vtype, nonnegative, name
+        self._p, self._type, self._name = p, vtype, name
         self._dict = {}
         self._fixed = False
-        self._unit_bounds = vtype == "binary"
+        # The bounds of the variables to come, as given. (Binary ones have 0
+        # and 1, whatever these are, as in Sage.)
+        self._lo = 0 if nonnegative or vtype == "binary" else None
+        self._hi = 1 if vtype == "binary" else None
 
     def __getitem__(self, key):
         if key not in self._dict:
             if self._fixed:
                 raise IndexError("%s does not index a component of %s" % (key, self))
-            unit = self._unit_bounds or self._type == "binary"
-            i = self._p._new_var(self._type, 0 if self._nonneg or unit else None, 1 if unit else None,
-                                 ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
+            p, lo, hi = self._p, self._lo, self._hi
+            if self._type == "binary":
+                lo, hi = 0, 1
+            lo = None if lo is None else p._bound(lo, True)
+            hi = None if hi is None else p._bound(hi, False)
+            i = p._new_var(self._type, lo, hi, ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
             self._dict[key] = LinearFunction({i: 1}, _exact=self._p._ppl)
             self._p._columns.append(self._dict[key])
         return self._dict[key]
@@ -525,15 +538,18 @@ class MIPVariable:
         return self._copy_for(self._p)
 
     def _copy_for(self, p):
-        v = MIPVariable(p, self._type, self._nonneg, self._name)
-        v._dict, v._fixed, v._unit_bounds = dict(self._dict), self._fixed, self._unit_bounds
+        v = MIPVariable(p, self._type, False, self._name)
+        v._dict, v._fixed = dict(self._dict), self._fixed
+        v._lo, v._hi = self._lo, self._hi
         return v
 
     def __repr__(self):
         kind = {"binary": "binary", "integer": "integer", "real": "real"}[self._type]
         s = "MIPVariable%s with %d %s component%s" % (" " + self._name if self._name else "", len(self._dict), kind, "" if len(self._dict) == 1 else "s")
-        if self._nonneg and self._type != "binary":
-            s += ", >= 0"
+        if self._type != "binary":
+            for sign, b in ((">=", self._lo), ("<=", self._hi)):
+                if b is not None:
+                    s += ", %s %s" % (sign, b)
         return s
 
     def keys(self):
@@ -993,6 +1009,12 @@ class MixedIntegerLinearProgram:
         bound = None if value is None else self._bound(value, lower)
         for i in indices:
             (self._lo if lower else self._hi)[i] = bound
+        if isinstance(v, MIPVariable):
+            # (for the variables made later, also with none made so far)
+            if lower:
+                v._lo = value
+            else:
+                v._hi = value
         self._changed(indices)
 
     def _bound(self, value, lower):
@@ -1111,7 +1133,14 @@ class MixedIntegerLinearProgram:
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(nonnegative=True); p.get_min(x[0])
             0.0
+
+        Of a family, the bound given to it, for the variables made later::
+
+            sage: p.set_min(x, 1/2); p.get_min(x), p.get_min(x[1])
+            (1/2, 0.5)
         """
+        if isinstance(v, MIPVariable):
+            return v._lo
         b = self._lo[self._index(v)]
         return None if b is None else _number(b, self._ppl)
 
@@ -1122,7 +1151,11 @@ class MixedIntegerLinearProgram:
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.get_max(x[0])
             1.0
+            sage: p.get_max(x), p.get_max(p.new_variable())
+            (1, None)
         """
+        if isinstance(v, MIPVariable):
+            return v._hi
         b = self._hi[self._index(v)]
         return None if b is None else _number(b, self._ppl)
 
@@ -1379,6 +1412,7 @@ class MixedIntegerLinearProgram:
             [abs(_frac(f._k)) if any(isinstance(b, float) for b in (f._k, l, h, *f._c.values())) else None
              for _, f, l, h in self._rows], [size(b) for b in self._lo], [size(b) for b in self._hi])
         # (a double as given, not as _read, divided as HiGHS does)
+        _whole_bounds(rows, lo, hi, ints, sizes)
         if self._highs:
             quotients = {}
             for r, (_, f, l, h) in enumerate(self._rows):
@@ -1567,7 +1601,10 @@ def _integer_bounds(lower, upper, step, tol, keep=(0, 0)):
     def floor_bound(b):
         # HiGHS adds the tolerance in double precision. In particular
         # (1 - 1e-8) + 1e-8 rounds back to 1 at the inclusive boundary.
-        shifted = _F(float(b) + float(tol))
+        # An exact b counts as it is, not as its double: float(10^9/3) is
+        # below 10^9/3, and beyond 2^53 a double can be above b by one.
+        f = float(b)
+        shifted = b if abs(_F(f) - b) > tol else max(b, _F(f + float(tol)))
         return (shifted // step) * step
 
     if lower is not None and keep[0] <= tol:
@@ -1599,6 +1636,29 @@ def _implied(a, cols, bound, lo, hi, lower):
         return False
     residual = bound - total if lower else total - bound
     return float(residual) <= float(_INT_TOL)
+
+
+def _whole_bounds(rows, lo, hi, ints, sizes):
+    """Round the bounds of integer variables that are doubles inward, and so
+    the rows that are such a bound (n <= 99999999999999.75), as they stand:
+    nothing was computed with these doubles, so they get no slack for noise,
+    which at this size would let n be 10^14."""
+    def inward(l, u):
+        lower, upper = _integer_bounds(l, None, _F(1), _INT_TOL)[0], _integer_bounds(None, u, _F(1), _INT_TOL)[1]
+        return lower, upper
+    integral = set(ints)
+    for i in ints:
+        l, u = inward(lo[i], hi[i])
+        if sizes.lo[i] is not None:
+            lo[i], sizes.lo[i] = l, None
+        if sizes.hi[i] is not None:
+            hi[i], sizes.hi[i] = u, None
+    for r, (a, l, u) in enumerate(rows):
+        if sizes.rows[r] is None or not integral:
+            continue
+        cols = [i for i, c in enumerate(a) if c]
+        if len(cols) == 1 and cols[0] in integral and abs(a[cols[0]]) == 1:
+            rows[r], sizes.rows[r] = (a, *inward(l, u)), None
 
 
 def _presolve(rows, lo, hi, ints, sizes, quotients):
