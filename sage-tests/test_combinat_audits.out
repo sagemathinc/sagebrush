@@ -94,3 +94,76 @@ refinements
    False
    True
    False
+unrank after [:k]
+   [[[], [10]], [[], [13]]]
+   ['ValueError', [21, 20, 22], [21, 22, 20]]
+   ['ValueError']
+   ['IndexError', 'TypeError', {26}]
+   ['ValueError', [1, 2, 1]]
+   ['ValueError']
+   ['ValueError']
+   ['ValueError']
+   [[36, 37, 38]]
+   [[40, 39]]
+ranks after a slice
+   ['TypeError', 'TypeError', {2, 3}, {2, 3}]
+   ['TypeError', 'TypeError', [42, 41, 43], [43, 42, 41], 'ValueError']
+   ['TypeError', 'TypeError', [45], [44, 45, 46]]
+   ['TypeError', 'TypeError', [5]]
+   ['TypeError', 'TypeError', {{47, 49}, {48}}, {{47}, {48}, {49}}]
+   ['TypeError', [{50, 51, 52}]]
+   [[53, 54, 55]]
+   [[58, 57, 56]]
+ordered partitions of Python's sets
+   [{48}, {1, 2, 3, 4}]
+   [[{8}, {1}], [{1}, {8}]]
+   [{1}, {2}, {3}]
+   [[400, 100, 501, 200, 300], [33, 1, 17, 9, 26], [34, 2, 18, 10, 27], [1, 2, 3, 4, 20]]
+   [{1}, {2, 3, 4, 22}]
+set partitions of tuples and texts
+   [(True, False, True, False, False)]
+   [(True, False, True, False, False), (True, False, True, False, False), (True, False, True, False, False), (True, False, True, False, False)]
+   [(True, False, True, False, False)]
+   [(False, True, False, True, False)]
+   [(False, True, False, True, False)]
+   [(True, False, True, False, False)]
+   [(False, True, False, True, False)]
+   TypeError
+   TypeError
+   [{{(1, 5), (2,), (10,)}}, {{(1, 5), (2,)}, {(10,)}}, {{(1, 5), (10,)}, {(2,)}}, {{(1, 5)}, {(2,), (10,)}}, {{(1, 5)}, {(2,)}, {(10,)}}]
+   [{{(1, 5)}, {(2,)}, {(10,)}}, {{(1, 5)}, {(2,), (10,)}}, {{(1, 5), (2,)}, {(10,)}}, {{(1, 5), (2,), (10,)}}, {{(1, 5), (10,)}, {(2,)}}]
+   [{{(1,)}, {(1, 2)}, {(1, 2, 0)}}, {{(1,)}, {(1, 2), (1, 2, 0)}}, {{(1,), (1, 2)}, {(1, 2, 0)}}, {{(1,), (1, 2), (1, 2, 0)}}, {{(1,), (1, 2, 0)}, {(1, 2)}}]
+   [{{(2,), (10,)}, {(3,)}}, {{(2,)}, {(3,), (10,)}}, {{(2,), (3,)}, {(10,)}}]
+   {{(2,)}, {(10,)}}
+   [{{'b', "b'"}}, {{'b'}, {"b'"}}]
+   {{(2,), (10,)}, {(3,)}}
+   [{(2,), (10,)}]
+compositions without a least slope
+   Compositions of the integer 3 satisfying constraints min_slope=None
+   [[3], [1, 2], [1, 1, 1]]
+   Compositions of the integer 3 satisfying constraints min_slope=-Infinity
+   [[3], [2, 1], [1, 2], [1, 1, 1]]
+   16
+   [[2, 2], [1, 1, 2], [1, 1, 1, 1]]
+   [[2, 2], [2, 1, 1], [1, 2, 1], [1, 1, 2], [1, 1, 1, 1]]
+   [[4], [2, 2], [1, 1, 1, 1]]
+   [[4], [3, 1], [2, 2], [2, 1, 1], [1, 1, 1, 1]]
+   [False, True, False, True]
+   TypeError
+   True
+   False
+   ([2, 1], [1, 1, 1], 3)
+   TypeError
+   [[]]
+exponents of power sums
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   (p[1, 1], p[1], p[1, 1], p[1, 1])
+   (1/4*p[], 1/2*p[], 27/8*p[], p[], p[], p[])
+   ValueError
+   ValueError
+   ValueError

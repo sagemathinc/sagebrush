@@ -1,6 +1,7 @@
 """Combinatorial families in Sage enumeration order."""
 
 import itertools as _it
+import operator as _op
 import sys as _sys
 from math import factorial as _factorial
 from _sage_combinat import (
@@ -138,8 +139,15 @@ class BinaryTrees(_Family):
             yield stack[0]
 
 
+def _label(v):
+    """The place of a label among the others: tuples by their entries, texts by themselves, not as they are printed."""
+    if isinstance(v, tuple):
+        return 2, tuple(map(_label, v)), ""
+    return (1, 0, v) if isinstance(v, str) else _key(v)
+
+
 def _block_text(block):
-    return "{" + ", ".join(map(repr, sorted(block, key=_key))) + "}"
+    return "{" + ", ".join(map(repr, sorted(block, key=_label))) + "}"
 
 
 class _SetPartition(_Element):
@@ -151,21 +159,21 @@ class _SetPartition(_Element):
             return other._entries
         return NotImplemented
 
-    # (lexicographic by the sorted blocks: < between two sets is inclusion)
+    # (lexicographic by the sorted blocks: < between two sets is inclusion; 1 and (1,) have no order)
     def _rows(self):
-        return [sorted(map(_key, block)) for block in self]
+        return [sorted(block, key=_label) for block in self]
 
     def __lt__(self, other):
-        return self._rows() < other._rows() if isinstance(other, _SetPartition) else NotImplemented
+        return bool(self._rows() < other._rows()) if isinstance(other, _SetPartition) else NotImplemented
 
     def __le__(self, other):
-        return self._rows() <= other._rows() if isinstance(other, _SetPartition) else NotImplemented
+        return bool(self._rows() <= other._rows()) if isinstance(other, _SetPartition) else NotImplemented
 
     def __gt__(self, other):
-        return self._rows() > other._rows() if isinstance(other, _SetPartition) else NotImplemented
+        return bool(self._rows() > other._rows()) if isinstance(other, _SetPartition) else NotImplemented
 
     def __ge__(self, other):
-        return self._rows() >= other._rows() if isinstance(other, _SetPartition) else NotImplemented
+        return bool(self._rows() >= other._rows()) if isinstance(other, _SetPartition) else NotImplemented
 
 
 class _OrderedPartition(_Element):
@@ -177,6 +185,7 @@ class SetPartitions(_Family):
     """Partitions of a finite set, optionally into k nonempty blocks."""
 
     _ordered = False
+    _slice_lists = True
 
     def __init__(self, s, k=None):
         if _is_int(s):
@@ -187,13 +196,16 @@ class SetPartitions(_Family):
             if s.cardinality() is _sa().oo:
                 raise ValueError("the ground set must be finite")
             _admit_list(int(s.cardinality()))
-        if self._ordered and not isinstance(s, range):
+        a_set = isinstance(s, (set, frozenset))
+        if self._ordered and not a_set and not isinstance(s, range):
             s = list(s)
         self._ground = _Set(s)
         if not self._ordered:
-            self._items = sorted(self._ground, key=_key)
+            self._items = sorted(self._ground, key=_label)
+        elif a_set:
+            self._items = list(self._ground)
         else:
-            # (in the order of a set filled with the elements one by one, as in Sage: the ground set, a copy of
+            # (a list: in the order of a set filled with the elements one by one, as in Sage: the ground set, a copy of
             # such a set, can have another. Texts and symbols, whose hashes change from run to run: sorted)
             slots, _, named = _collect_set(s)
             self._items = list(self._ground if named is not None else _occupied(slots))
@@ -222,7 +234,7 @@ class SetPartitions(_Family):
             raise ValueError("not a set partition")
         if self._ordered:
             return _OrderedPartition(self, blocks)
-        blocks.sort(key=lambda block: min(map(_key, block)))
+        blocks.sort(key=lambda block: min(map(_label, block)))
         return _SetPartition(self, blocks)
 
     def __repr__(self):
@@ -1092,6 +1104,11 @@ class _PowerSum:
     __rmul__ = __mul__
 
     def __pow__(self, n):
+        if isinstance(n, _sa().Rational):
+            raise TypeError("the exponent must be an integer, not the rational number %s" % n)
+        n = _op.index(n)  # (2.0 is a TypeError)
+        if n < 0 and [*self._terms] == [()]:
+            return _PowerSum({(): self._terms[()] ** n})
         n = _nonneg(n, "the exponent")
         result, square = self.parent().one(), self
         while n:

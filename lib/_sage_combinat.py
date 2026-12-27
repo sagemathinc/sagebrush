@@ -943,7 +943,7 @@ class _FiniteFamily(_Family):
     _slice_lists = True
 
     def _sliced_unrank(self, i):
-        i = _int(i, ValueError)
+        i = _op.index(i)  # (a place in a list: 2.0 is a TypeError)
         if i < 0:
             i += int(self.cardinality())
             if i < 0:
@@ -953,6 +953,11 @@ class _FiniteFamily(_Family):
     def __getitem__(self, i):
         if isinstance(i, slice):
             if self._slice_lists and not self._keep_unrank and "unrank" not in self.__dict__:
+                if i.start is None and i.step is None and i.stop is not None and i.stop >= 0:
+                    # ([:k] short of the end reads no more than it returns, and changes nothing)
+                    head = list(_it.islice(self, i.stop + 1))
+                    if len(head) > i.stop:
+                        return head[:-1]
                 self.unrank = self._sliced_unrank
             if i.stop is not None and i.stop >= 0 and (i.start or 0) >= 0 and (i.step or 1) > 0:
                 return list(_it.islice(self, i.start, i.stop, i.step))
@@ -1438,6 +1443,8 @@ class _IntegerListsParent(_FiniteFamily, metaclass=_ParentType):
                 del bounds["min_length"]
             if bounds.get("min_part") == 1:
                 del bounds["min_part"]
+            if "min_slope" in bounds:
+                bounds["min_slope"] = bounds["min_slope"] or 0  # (None is 0)
             return type(self), self._n, "constrained", frozenset(bounds.items())
         return type(self), self._n, frozenset(bounds.items())
 
@@ -1889,6 +1896,9 @@ class _CompositionImage(_FiniteFamily):
         return self._list(8 * self._width)
 
 
+_NOT_GIVEN = object()
+
+
 class Compositions(_IntegerListsParent):
     """The compositions (ordered partitions) of n.
 
@@ -1916,14 +1926,24 @@ class Compositions(_IntegerListsParent):
         return c
 
     def __init__(self, n, *, length=None, min_part=None, max_part=None, min_length=None,
-                 max_length=None, min_slope=None, max_slope=None):
+                 max_length=None, min_slope=_NOT_GIVEN, max_slope=None):
         if not _is_int(n):
             raise ValueError("n must be an integer")
         self._n = _nonneg(n)
         self._bounds = {key: _int(v) for key, v in (
             ("length", length), ("min_part", min_part), ("max_part", max_part),
-            ("min_length", min_length), ("max_length", max_length), ("min_slope", min_slope), ("max_slope", max_slope)
+            ("min_length", min_length), ("max_length", max_length), ("max_slope", max_slope)
         ) if v is not None}
+        self._min_slope = None
+        if min_slope is not _NOT_GIVEN:
+            # (None is a slope of 0, and -Infinity no bound, as in Sage)
+            self._bounds["min_slope"] = min_slope
+            if min_slope is None:
+                self._min_slope = 0
+            elif min_slope not in (-_sa().oo, float("-inf")):
+                if min_slope == _sa().oo:
+                    raise TypeError("min_slope=%s is not an integer" % min_slope)
+                self._bounds["min_slope"] = self._min_slope = _int(min_slope)
         if self._bounds:
             self._min = self._bounds.get("min_part", 1)
             if self._min == 0:
@@ -1934,7 +1954,6 @@ class Compositions(_IntegerListsParent):
             self._lo = self._bounds.get("length", self._bounds.get("min_length", 0))
             self._hi = self._bounds.get("length", self._bounds.get("max_length", self._n))
             self._slope = self._bounds.get("max_slope")
-            self._min_slope = self._bounds.get("min_slope")
             self.cardinality = self._cardinality_from_iterator
 
     def __repr__(self):
@@ -2694,6 +2713,7 @@ class _InfiniteSet:
     def union(self, other):
         if not isinstance(other, (Set_object_enumerated, _InfiniteSet, _sa().Primes)):
             raise TypeError("X (=%s) must be a Set" % other)
+        # (the union of two equal sets is that set: Sage says so of one object only)
         return self if type(self) is type(other) and self == other else _SetUnion(self, other)
 
     __add__ = __or__ = union
