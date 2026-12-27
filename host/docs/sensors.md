@@ -44,8 +44,9 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - A reminder, a sensor and a schedule wait for a turn of their own.
   - At most one message a minute goes into a turn; what comes meanwhile goes together in the next. None goes while the agent waits for the person's permission, nor before it's known to have read the last one.
   - The pause and the wake budget hold these as they hold every wake, and each counts as one.
-  - Never twice: it's recorded as on its way before the agent is given it. A host that stops just then says it was possibly delivered (`possibly_delivered`, and a notice), and doesn't give it again.
+  - Never twice: it's recorded as on its way before the agent is given it. A host that stops just then finds out at its next start whether the agent has it (chats.md): if it surely hasn't, it comes again; if nobody can say, that's said (`possibly_delivered`, and a notice), and it isn't given again.
   - A turn that ends, or is stopped, before its agent is known to have read it doesn't lose it: it's marked `unread` and starts the next turn, saying "this may have reached you already".
+  - `watches` gives an agent that asks what its watches saw and it hasn't been told yet, whole; that isn't told again. Reminders aren't given so, and nothing is while the person pauses wake-ups.
 - **Batching:** a conversation's wakes within a few seconds are one message, of at most 56,000 characters: more go in the next message, never cut off. Its id comes from the wakes in it, so sending it again is the same message.
 - **Untrusted text:** anything a wake quotes (titles, comments, file lines, check names) is untrusted. It's quoted on one line, with control, separator and invisible characters (bidi controls, zero-width characters, tags) removed, and the message says it's data, not instructions. Links are GitHub's own only.
 - **A conversation that's gone** (its folder removed): its watches end.
@@ -56,7 +57,7 @@ A job is a command an agent starts that goes on after its turn: a long build, a 
 
 - **Who may start one:** an agent that runs commands without asking (the default mode; an open model with "Run commands" on), in its own folder. Not a fresh run's.
 - **Limits:** four at once in a conversation. There is no limit on how long one runs.
-- **Its end** wakes its agent once, as a wake like any other (held, paused and counted as those are), into the turn it runs if one does, by the rules above: how it ended, and its last 15 lines, quoted as untrusted text. An end the agent asked for itself isn't told.
+- **Its end** wakes its agent once, as a wake like any other (held, paused and counted as those are), into the turn it runs if one does, by the rules above: how it ended, and its last 15 lines, quoted as untrusted text. An end the agent asked for itself isn't told, nor one it has seen before it was told (`jobs` showed it as ended).
 - **Quiet:** one that has printed nothing for three hours is said to its agent once, and shown so to the person. It goes on.
 - **Its output** goes to `<host>/jobs/<id>.log`: the first 256 KB and the last 1 to 2 MB, with a line between them that says how much is left out. The files of a conversation's last 20 ended jobs are kept, for a week.
 - **Ending one** (`job_end`; for the person `job.end`, of one or of all in a conversation) asks its whole process group to end, and after 5 s makes it. Only a group this host started, while its leader is known to be the same process.

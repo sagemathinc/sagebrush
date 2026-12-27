@@ -125,6 +125,7 @@ export async function goTo(address: string, back = false) {
   // (in a host's chat, not among what's drawn of it: with what's around it, if it's far back)
   const at = hosted && !has(drawnOf(id)) ? await looking(() => far(id, ref), my) : null;
   if (my !== going) return;
+  if (at === "gone") { toast(GONE, 4000); return; }
   if (!same || at) {
     if (!same && spot) stay({ sbSpot: spot });
     if (!(await showChatAt(id, () => there(id), at)) || my !== going) return;
@@ -135,12 +136,13 @@ export async function goTo(address: string, back = false) {
   if (!back && same) { if (spot) stay({ sbSpot: spot }); history.pushState({ ...(stateOfNew() ?? {}), sbTo: address }, "", location.href); }
   await land(ref, my);
 }
-/** What shows a host's chat at an entry; null: its host doesn't say where that is (it's older than this, say), and the
+/** What shows a host's chat at an entry; "gone": it isn't in it; null: its host doesn't say where that is (it's older than this, say), and the
  *  chat is read whole as ever. */
-async function far(id: string, ref: Pick<MessageRef, "entry" | "part">): Promise<{ show(): void } | null> {
+async function far(id: string, ref: Pick<MessageRef, "entry" | "part">): Promise<{ show(): void } | "gone" | null> {
   const has = (t: Thread | null) => !!t && !!messageAt(t, ref);
   // (in what this browser keeps of the chat: that's shown at once, its host reached or not)
   const seq = has(threadOf(id)) || has(await hostAgents!.kept(id)) ? 0 : await hostAgents!.placeOf(id, ref.entry, ref.part).catch(() => null);
+  if (seq === "gone") return seq;
   const at = seq === null ? null : await hostAgents!.past.open(id, seq);
   return typeof at === "string" ? null : at;
 }
@@ -178,10 +180,11 @@ async function until(f: () => boolean, my: number, ms = LOOK_MS): Promise<boolea
 async function returnTo(s: Spot) {
   const my = ++going;
   if (!(await until(() => shows(s.chat), my))) return;
-  if (!s.end && !nodeOf(s.entry) && hostAgents?.has(s.chat)) {
-    const at = await far(s.chat, s);
+  // (left at its end, and a part far back shown now: its end again)
+  if (hostAgents?.has(s.chat) && (s.end ? hostAgents.past.thread() : !nodeOf(s.entry))) {
+    const at = s.end ? await hostAgents.past.open(s.chat, 0) : await far(s.chat, s);
     if (my !== going || !shows(s.chat)) return;
-    if (at && !(await showChatAt(s.chat, () => there(s.chat), at))) return;
+    if (at && typeof at !== "string" && !(await showChatAt(s.chat, () => there(s.chat), at))) return;
   }
   if (!(await until(() => !!nodeOf(s.entry), my))) return;
   if (s.end) scrollToEnd(true);
@@ -238,7 +241,7 @@ function showPeek(link: HTMLElement) {
   const id = chatOf(ref), mine = threadOf(id), far = drawnOf(id), here = far && messageAt(far, ref) ? far : mine, hosted = !!hostAgents?.has(id), where = id === state.current ? "" : `in ${here?.title || hostAgents?.about(id)?.title || "another chat"}`;
   const say = (t: Thread | null, all: boolean) => {
     const x = t && messageAt(t, ref);
-    if (!t || !x) { card("", "", all ? GONE : hosted ? "Click to open its chat there." : NO_CHAT, here || hosted ? where : ""); return; }
+    if (!t || !x) { card("", "", all ? GONE : hosted ? (id === state.current ? "Click to go to it." : "Click to open its chat there.") : NO_CHAT, here || hosted ? where : ""); return; }
     const e = x.entry, p = e.kind === "turn" && x.part !== undefined ? e.parts[x.part] : undefined, time = p?.kind === "message" ? p.time : undefined;
     card(e.kind === "user" ? (e.marker ? "" : "You") : agentOf(t, e), e.kind === "user" ? timeWords(e.time) : time ? timeWords(time) : `${x.part === undefined ? "" : "in the turn of "}${timeWords(e.started)}`, firstWords(saysAt(x), 200) || "(no words)", where);
   };

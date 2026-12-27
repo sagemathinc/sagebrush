@@ -742,6 +742,9 @@ export class ChatIndex {
     } catch (e) { this.trouble(e, "couldn't be read"); return null; }
   }
 
+  /** Whether what isn't found in a conversation isn't in it: all of it has been read in. */
+  readAll(conversation: string): boolean { return this.ready && this.chats.has(conversation) && !this.unread([conversation]).length; }
+
   /** The agents' search (xchat.ts): the texts of their reading that hold the query (any case), newest first, but not the
    *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it (its
    *  conversation and seq too). It's given the texts as the log has them, and so is who asked, who cleans each whole

@@ -55,6 +55,8 @@ export const DEFAULTS = {
   hostAwayMs: 5 * MIN,
   /** …and one that couldn't be reached otherwise, after 1 s, 2 s, and so on up to this */
   hostRetryMs: MIN,
+  /** a connection to another host that may be gone (this one was off the relay, or that one dials anew) answers within this */
+  hostCheckMs: 10_000,
 
   /** pipes the host takes from the relay at once (link/relaylink.ts; the relay has its own limit per id) */
   linkPipes: 64,

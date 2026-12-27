@@ -7,7 +7,8 @@
 //     (`waits`): they're given to it in a later turn, which has an end of its own.
 //   - One that goes on by itself has the plan in that event (goes-on.ts). Till then its messages wait, and the next turn,
 //     whoever's, has them: it goes on with that work, or is told of it. The turn that goes on takes the plan over only as
-//     its agent may have it ("dispatching"): one the host stopped before that never was, and the plan stands. A command
+//     its agent may have it ("dispatching"): one the host stopped before that never was, and the plan stands, also where the
+//     next start finds that its agent never got it ("dropped", with nothing done). A command
 //     of the person's changes nothing of it.
 //   - One record per turn says what another has to know to take its work up (`Work`): what it was given, which steps it
 //     had begun, and the turns whose work it had itself. A retry and a cleared chat both read it, and nothing else.
@@ -22,7 +23,7 @@ import { type Step, stepOf, STEPS } from "./given-again.ts";
 export type TurnEnd = { turn: string; at: number; kind: EndKind | null; says?: string; waits?: true; steps: number; asks?: true; notices?: true; again?: Again };
 /** Of a message: it waits (again: for its turn to go on, soon); its turn runs; its turn ended; or it was never given to the agent (`why`: the receipt's reason;
  *  none: the person's Stop). An end has `again` only while it's still to go on, and not soon. */
-export type Fate = { is: "queued"; again?: number } | { is: "runs"; turn: string } | { is: "ended"; end: TurnEnd } | { is: "dropped"; why?: string };
+export type Fate = { is: "queued"; again?: number } | { is: "runs"; turn: string } | { is: "ended"; end: TurnEnd; /** it isn't known whether its agent had it */ unsure?: true } | { is: "dropped"; why?: string };
 
 /** A turn's work. given: the messages its agent had, or was to have, from others: not the host's own words to go on, and
  *  not what comes to it another way (`lost`: there was such a one); steps: the last few, and how many in all; of: the
@@ -37,7 +38,7 @@ const trim = (m: Map<string, unknown>, max: number) => { while (m.size > max) m.
 type Ev = { t: number; method: string; params: Record<string, unknown> };
 
 export class TurnEnds {
-  private messages = new Map<string, { turn?: string; dropped?: { why?: string } }>();
+  private messages = new Map<string, { turn?: string; dropped?: { why?: string }; unsure?: true; /** it went into that turn as it ran, and isn't known to be read */ unread?: true }>();
   private kinds = new Map<string, Kind>();
   /** of the turn that runs, the last one, and those whose work isn't done */
   private work = new Map<string, Work>();
@@ -45,6 +46,8 @@ export class TurnEnds {
   private now: { turn: string; error?: { kind: EndKind; says: string }; waits?: true; steps: number; asks?: true; notices: boolean; aside: boolean; goes: boolean } | null = null;
   /** the turn that goes on by itself, till it does or another begins */
   private plan: TurnEnd | null = null;
+  /** …as it was before the turn that runs, or ran last, took it over */
+  private took: { turn: string; plan: TurnEnd; cutShort: TurnEnd[]; tries: number; ids: string[] } | null = null;
   /** how many turns began to, and the host stopped before their agent had it */
   private tries = 0;
   /** the turns cut short whose work no turn has gone on with to its end, the oldest first */
@@ -70,14 +73,19 @@ export class TurnEnds {
     } else if (method === "chat.receipt") {
       // (on its way to its agent, which may have it from now on: never a second time)
       if (this.kinds.get(id)?.goes && p.state !== "dropped" && typeof p.turn_id === "string") this.begins(p.turn_id);
+      if (this.kinds.get(id)?.goes && p.state === "dropped" && p.reason === "restart") this.never();
       // (a wake its agent isn't known to have had: its watch gives it again. An answer that wasn't read is given again here)
       if (p.state === "dropped" || p.state === "queued" || p.state === "unread" && this.kinds.get(id)?.host) { for (const w of this.work.values()) if (w.given.delete(id)) w.lost = true; }
       else if ((p.state === "started" || p.state === "delivered" || p.state === "read") && !this.kinds.get(id)?.goes) this.work.get(p.turn_id as string)?.given.add(id);
+      // (into the turn that runs, several in one line: its agent may have them from now on)
+      if (p.state === "dispatching" && typeof p.turn_id === "string") for (const x of Array.isArray(p.ids) ? p.ids : [id]) { const m = this.messages.get(x); if (m) m.turn ??= p.turn_id; }
       const m = this.messages.get(id);
       if (!m) return false;
       if (p.state === "dropped") { m.dropped = { ...(typeof p.reason === "string" ? { why: p.reason } : {}) }; return true; }
       // (cut off before its agent had it: it waits for another turn)
       if (p.state === "queued") delete m.turn;
+      if (p.state === "delivered") m.unread = true; else delete m.unread;
+      if (p.state === "possibly_delivered") m.unsure = true;
       if ((p.state === "started" || p.state === "delivered") && typeof p.turn_id === "string") m.turn = p.turn_id;
     } else if (method === "chat.ask") { if (this.now && p.turn_id === this.now.turn) this.now.asks = true; }
     else if (method === "chat.stop") {
@@ -148,10 +156,21 @@ export class TurnEnds {
   /** A turn that has what was to go on: the messages of the one cut short are its messages now. */
   private begins(turn: string) {
     const was = this.plan?.turn;
+    if (this.plan) this.took = { turn, plan: this.plan, cutShort: this.cutShort, tries: this.tries, ids: [...this.messages].flatMap(([id, m]) => (m.turn === was ? id : [])) };
     this.plan = null;
     if (this.now?.turn === turn) this.now.goes = false;
     if (was !== undefined) this.last = null;
     if (was !== undefined) for (const m of this.messages.values()) if (m.turn === was) m.turn = turn;
+  }
+  /** The agent of the turn that was to go on with it never got that: it's as if that turn had never begun. */
+  private never() {
+    const x = this.took, w = x && this.work.get(x.turn);
+    if (!x || this.plan || w?.n || x.tries + 1 >= TRIES || (this.now ? this.now.turn : this.last?.turn) !== x.turn) return;
+    this.plan = x.plan; this.cutShort = x.cutShort; this.took = null;
+    for (const id of x.ids) { const m = this.messages.get(id); if (m) m.turn = x.plan.turn; }
+    // (a turn without an end yet is counted as that's written)
+    this.tries = x.tries + (this.now ? 0 : 1);
+    if (this.now) this.now.goes = true; else { this.last = x.plan; this.ends.delete(x.turn); }
   }
   /** That turn, and those whose work it had, the oldest first. */
   private chain(turn: string, seen = new Set<string>(), to = new Set<string>()): Set<string> {
@@ -180,11 +199,12 @@ export class TurnEnds {
     const m = this.messages.get(id);
     if (!m) return null;
     if (m.dropped) return { is: "dropped", ...m.dropped };
-    if (!m.turn) return { is: "queued" };
+    // (nor has one begun on what it isn't known to have read: where it ends so, the next is given it)
+    if (!m.turn || m.unread) return { is: "queued" };
     const end = this.ends.get(m.turn);
     if (!end) return { is: "runs", turn: m.turn };
     const { again, ...rest } = end, still = again && this.plan === end;
-    return still && again.at - end.at < this.soon ? { is: "queued", again: again.at } : { is: "ended", end: still ? end : rest };
+    return still && again.at - end.at < this.soon ? { is: "queued", again: again.at } : { is: "ended", end: still ? end : rest, ...(m.unsure ? { unsure: true as const } : {}) };
   }
   /** Its provider refused this conversation twice in a row, whatever it was asked: something earlier in it sets the filter
    *  off, and will till its context is cleared. */

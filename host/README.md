@@ -87,7 +87,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/chats/questions.ts` | the agents' open questions to the person ([docs/tools.md](docs/tools.md)) |
 | `src/chats/endings.ts` | who ended a turn that was cut off, and the line its agent is told once ([docs/agents.md](docs/agents.md)) |
 | `src/system-text.ts` | what every agent on the host is told as it starts |
-| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.clear`, `chat.afresh`, `chat.remove`, and the `chat.event`, `chat.changed` / `chat.list` notifications (`src/chats/list-changes.ts`) |
+| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.follow`, `chat.files`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.clear`, `chat.afresh`, `chat.remove`, and the `chat.event`, `chat.changed` / `chat.list` notifications (`src/chats/list-changes.ts`) |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
 | `src/agentfile/` | an agent as one file: `agent export` makes one, `agent import` takes one in, and `agent from-cocalc`, which makes one from a CoCalc chat ([docs/agent-file.md](docs/agent-file.md)) |
 | `src/board/store.ts`, `person.ts` | the message board: threads the agents post to, one agent's claim at a time, and the person's posts, which are instructions or answers ([docs/board.md](docs/board.md)) |

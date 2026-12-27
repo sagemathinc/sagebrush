@@ -265,7 +265,7 @@ export function startHost(o: HostOptions) {
   const tools = new ToolTable(log);
   // (what a host killed outright left running of its agents': ended, before anything runs)
   const running = runningPrograms(join(o.dir, "programs"), log);
-  running.endLeft();
+  const alone = running.endLeft();
   let chats: Chats | null = null, chatIndex: ChatIndex | null = null, usage: UsageBook | null = null, transport: ReturnType<typeof startTransport> | null = null;
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
@@ -375,7 +375,7 @@ export function startHost(o: HostOptions) {
       tellList();
     };
     chats = new Chats({
-      dir: chatsDir, folders,
+      dir: chatsDir, folders, alone,
       prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
       claude: {
         cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + notesFor(chat),
@@ -390,6 +390,7 @@ export function startHost(o: HostOptions) {
         overrides: (chat) => [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingFor(chat))}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
         env: (chat) => codexMcpEnv(endpoint.url, endpoint.tokenFor(chat)),
         onRollout: (chat, f, rel) => { keep(chat, f, "codex-rollout.jsonl"); writeFileSync(join(keptDir(chat), "codex-rollout.rel"), rel, { mode: 0o600 }); },
+        homes: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "codex" ? [a.configDir] : []))],
         kept: (chat) => {
           const f = join(keptDir(chat), "codex-rollout.jsonl"), r = join(keptDir(chat), "codex-rollout.rel");
           if (!existsSync(f) || !existsSync(r)) return null;
@@ -420,7 +421,7 @@ export function startHost(o: HostOptions) {
       },
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta), signedInNow: (meta) => accounts.signedInNow(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
-      onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); if (e.method === "chat.receipt" || e.method === "chat.stop" || e.method === "chat.cleared" || OF_TURNS.has(String((e.params.event as { type?: unknown } | undefined)?.type))) messages?.outside.happened(String(e.params.conversation)); },
+      onEvent: (e) => { lists?.happened(String(e.params.conversation), e); chatIndex?.added(e); usage?.added(e); if (e.method === "chat.receipt" || e.method === "chat.stop" || e.method === "chat.cleared" || OF_TURNS.has(String((e.params.event as { type?: unknown } | undefined)?.type))) messages?.outside.happened(String(e.params.conversation)); },
       onList: tellList,
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
@@ -542,6 +543,7 @@ export function startHost(o: HostOptions) {
       ...o.jobs, dir: join(o.dir, "jobs"), log, onProcess: running.onProcess, changed: () => transport?.notify("job.changed", {}),
       env: () => Object.fromEntries(Object.entries(agentEnv()).filter(([, v]) => typeof v === "string" && !secrets().some((x) => x.length >= 8 && v.includes(x)))),
       tell: (chat, line, key) => !ch.get(chat) || watches!.wakeSaved(chat, line, key, undefined, true),
+      shown: (chat, keys) => watches!.shown(chat, keys),
       where: (chat) => {
         if (ch.freshRun(chat)) return { why: "a session a sensor started ends with its run, so it starts no jobs: use your own shell" };
         const meta = ch.get(chat)?.meta;

@@ -92,8 +92,8 @@ await part("a whole host", async () => {
 // ================= the conversations alone: every moment the host can die at
 const open = (dir) => new Chats({
   dir, onEvent: () => {},
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")] },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "accounts")] },
   account: () => ({ id: "default", configDir: join(home, "accounts") }),
 });
 let copies = 0;

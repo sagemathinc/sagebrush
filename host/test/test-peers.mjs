@@ -96,8 +96,8 @@ let relay = openRelay();
 const names = new Set(), register = VerbTable.prototype.register;
 // (…and one of the test's own, which answers when it's told to)
 const slow = [];
-// (…and the pipes that are dialed)
-const pipes = []; globalThis.WebSocket = class extends WebSocket { constructor(at, ...o) { super(at, ...o); if (/\/v1\/connect\?/.test(at)) pipes.push(this); } };
+// (…and the pipes that are dialed. gone: a host that the relay doesn't know for now)
+let gone = ""; const pipes = [], to = (H) => pipes.filter((p) => p.url.includes(H.transport.keys.id) && p.readyState === 1); globalThis.WebSocket = class extends WebSocket { constructor(at, ...o) { super(gone ? String(at).replace(gone, "a".repeat(26)) : at, ...o); if (/\/v1\/connect\?/.test(at)) pipes.push(this); } };
 VerbTable.prototype.register = function (v) { names.add(v.name); register.call(this, v); if (v.name === "peer.list") register.call(this, { name: "peer.slow", peers: ["host"], params: () => ({}), handler: () => new Promise((r) => { slow.push(r); }) }); };
 const logs = [], conv = "a".repeat(16);
 const start = (name, o = {}) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (l) => logs.push(`${name}: ${l}`), peers: { awayMs: 4000, retryMs: 1000 }, ...o });
@@ -159,6 +159,28 @@ ok(await until(() => has(B, "before they met")), "what one had: the other has it
   note(A, "written with no relay");
   relay = openRelay();
   ok(await until(() => connected(A) === "beta" && connected(B) === "alpha" && has(B, "written with no relay"), 15_000), "it's back: they are again, by themselves", [A.peers.list(), B.peers.list()]);
+}
+// ---- one's way to the relay breaks for a moment: as it's back, what waits for it goes at once, not minutes later
+{
+  A.stop(); A = start("alpha", { peers: { awayMs: 60_000, retryMs: 8000, checkMs: 700 } });
+  ok(await until(() => connected(A) === "beta" && connected(B) === "alpha"), "(connected; from here on one that isn't there is tried again after a minute)");
+  // (it dials this one the moment it's back, and the relay doesn't know it yet)
+  gone = B.transport.keys.id; const was = pipes.length; for (const p of [...to(A), ...to(B)]) p.close();
+  ok(await until(() => connected(B) === "alpha" && connected(A) === "") && await until(() => pipes.length > was + 2), "(it's back and has dialed; it can't be dialed yet)", [pipes.length - was]);
+  await sleep(300); gone = ""; let t0 = Date.now();
+  ok(await until(() => connected(A) === "beta", 12_000), `one that has shown itself is dialed again within seconds (${Date.now() - t0} ms)`, A.peers.list());
+  // (a connection that nothing comes through any more, with neither end told)
+  const [dead] = to(B); dead.send = () => {}; t0 = Date.now(); A.peers.up();
+  ok(await until(() => dead.readyState > 1 && connected(A) === "beta" && to(B).length === 1, 12_000), `this host is back on the relay: a connection that's dead is made anew (${Date.now() - t0} ms)`, [dead.readyState, A.peers.list()]);
+  const [dead2] = to(B); dead2.send = () => {}; t0 = Date.now(); for (const p of to(A)) p.close();
+  ok(await until(() => dead2.readyState > 1 && connected(A) === "beta" && connected(B) === "alpha" && to(B).length === 1, 12_000), `the other one dials anew: so too (${Date.now() - t0} ms)`, [dead2.readyState, A.peers.list()]);
+  // (it showed itself long ago, and the relay doesn't know it for a moment: then it asks something)
+  const now = performance.now.bind(performance); performance.now = () => now() + 61_000; const n = pipes.length;
+  gone = B.transport.keys.id; for (const p of to(B)) p.close();
+  ok(await until(() => pipes.length > n && connected(A) === "", 12_000), "(it can't be dialed: tried again after a minute)"); await sleep(500); gone = ""; t0 = Date.now();
+  const r = await B.peers.call(A.transport.keys.id, "peer.became", { messages: [{ id: "am-0123456789abcdef", to: "tests" }] });
+  ok(await until(() => connected(A) === "beta", 12_000), `one that asks something is there, and is dialed again within seconds (${Date.now() - t0} ms)`, [r, A.peers.list()]);
+  performance.now = now;
 }
 // ---- signed out of the only browser there was, for good, and both hosts start again
 {

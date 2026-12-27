@@ -102,7 +102,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, node: renderedNode, save: (t) => (isHostChat(t.id) ? keepReads(t) : save()), redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, node: renderedNode, save: (t) => (isHostChat(t.id) ? keepReads(t) : save()), redraw: () => renderThread(), going: letGo, before: (t) => (hostAgents?.part(t.id) ? (all) => hostAgents!.earlier(t.id, all) : null) });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
@@ -115,7 +115,7 @@ function start({ headerTools }: PageSlots) {
   onReads(() => { if (isHostChat(current().id)) renderThread(); });
   hostAgents?.placesChanged.add(() => chatsSearch!.placesChanged());
   // (tests: the find bar's, the search's and the Turns view's state)
-  (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId(), past: () => hostAgents?.past.state() ?? null, kept: () => hostAgents?.keptHere() ?? 0 };
+  (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId(), past: () => hostAgents?.past.state() ?? null, part: () => hostAgents?.part(current().id) ?? null, kept: () => hostAgents?.keptHere() ?? 0 };
 }
 
 if (uiNext()) {

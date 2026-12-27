@@ -77,8 +77,11 @@ export type HostAgents = {
   /** whether all its host has of a chat is here; and the rest read: null once it is, else why it isn't */
   whole(id: string): boolean;
   read(id: string): Promise<string | null>;
-  /** the event of its host's log that a message began with (workspace/message-link.ts); null: its host doesn't say */
-  placeOf(id: string, entry: string, part?: string): Promise<number | null>;
+  /** a chat here with all of it, or, given a turn, with that turn from its beginning: what's missing is read from its host
+   *  first; null: it couldn't be */
+  all(id: string, turn?: string): Promise<import("../../workspace/agent-chat/events").Thread | null>;
+  /** the event of its host's log that a message began with (workspace/message-link.ts); null: its host doesn't say; "gone": it isn't in the chat */
+  placeOf(id: string, entry: string, part?: string): Promise<number | "gone" | null>;
   /** a new chat's id once its host has made it (any other id: itself) */
   nowId(id: string): string;
   /** a message there without an answer: its computer's name, and what the person can do with it */
@@ -140,6 +143,9 @@ export type HostAgents = {
   bare(id: string): string | null;
   /** told as a host comes or goes */
   readonly placesChanged: Set<() => void>;
+  /** what's here of a chat, where that's only its end; more of it, or all */
+  part(id: string): { from: number; files: boolean } | null;
+  earlier(id: string, all?: boolean): Promise<void>;
   /** a chat looked at far back, with only a part of it loaded (host-past.ts) */
   readonly past: {
     open(chat: string, seq: number): Promise<{ show(): void } | string>;

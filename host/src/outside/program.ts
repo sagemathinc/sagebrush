@@ -215,6 +215,7 @@ export function openProgram(o: ProgramOptions) {
   function settle(m: Out, r: Heard) {
     if (r.state === "stopped") return void end(m, { no: `the person stopped ${m.to} before it got to it`, became: r });
     if (r.state === "unknown") return;
+    if (r.state === "started" && r.unsure) return void end(m, { no: `its host stopped just as it was being given to ${m.to}, and it isn't given again by itself. Send it again if it still matters`, unsure: true, became: r });
     // (its turn is over, or its host doesn't remember which one that was)
     if (r.state === "started" && r.turn !== "runs") return void end(m, { became: r });
     if (m.state !== "there" || m.became?.state !== r.state || m.became.turn !== r.turn) { if (written(() => disk.out({ ...m, state: "there", went: true, why: undefined, became: r }))) stir(); }

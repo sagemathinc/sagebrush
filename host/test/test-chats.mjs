@@ -14,7 +14,8 @@ import { Chats } from "../src/chats/chats.ts";
 import { ConversationLog, validOption } from "../src/chats/log.ts";
 import { ERR } from "../src/protocol.ts";
 import { startTransport } from "../src/transport.ts";
-import { registerChatVerbs } from "../src/verbs/chat.ts";
+import { FILES_MAX, FOLLOW_MAX, registerChatVerbs } from "../src/verbs/chat.ts";
+import { ListChanges } from "../src/chats/list-changes.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { openXchat } from "../src/xchat/xchat.ts";
 import { AccountError } from "../src/agents/accounts.ts";
@@ -39,8 +40,8 @@ const events = [];
 let lists = 0;
 const make = () => new Chats({
   dir,
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
   account: () => ({ id: "default", configDir: join(home, "codex-home") }),
   onEvent: (e) => events.push(e),
   onList: () => { lists++; },
@@ -288,8 +289,8 @@ C.stopAll();
   const D = join(home, "chats-r1");
   const R = () => new Chats({
     dir: D,
-    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
     account: () => ({ id: "default", configDir: join(home, "codex-home") }),
     log: () => {},
   });
@@ -468,14 +469,16 @@ C.stopAll();
   const D = join(home, "chats-r2");
   const R = (dir = D) => new Chats({
     dir,
-    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
     account: () => ({ id: "default", configDir: join(home, "codex-home") }),
     log: () => {},
   });
   // (a resend answered: the reply to its text, after its last chat.message; each conversation first runs a quick turn
   //  to its end, so its session is saved and a later turn can resume it)
-  const ranAgain = (l, id, text) => { const ev = l.after(0, 1e9); const i = ev.findLastIndex((e) => e.method === "chat.message" && e.params.id === id); return i >= 0 && ev.slice(i + 1).some((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)); };
+  // (a turn the host stopped before its agent had it: both messages in the one that goes on)
+  const after = (said, text) => said?.endsWith(`reply to: ${text}`) || said?.endsWith(`reply to: slower work\n\n${text}`);
+  const ranAgain = (l, id, text) => { const ev = l.after(0, 1e9); const i = ev.findLastIndex((e) => e.method === "chat.message" && e.params.id === id); return i >= 0 && ev.slice(i + 1).some((e) => e.params.event?.type === "text_delta" && after(e.params.event.text, text)); };
   const firstTurn = async (Q, c) => { Q.send(c.id, { id: "w0", text: "hello" }); return await until(() => finishedTurns(Q.get(c.id)).length === 1 && !Q.isRunning(c.id)); };
   const receipts = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
   // (g) the list's order after a reopen follows the last event, even one whose meta wasn't written after it (Codex
@@ -506,12 +509,12 @@ C.stopAll();
       await sleep(300);
       Q = how === "crash" ? R(crashDir) : R();
       const L = Q.get(c.id);
-      ok(receipts(L, "w2").join() === "queued" && Q.list().find((x) => x.id === c.id).queued === 1 && Q.messageState(c.id, "w2")?.state === "queued" && Q.send(c.id, { id: "w2", text: "after that" }) === "duplicate", `${agent}, ${how} with a message queued: it still waits, and the same id again is a duplicate`, receipts(L, "w2"));
+      ok(receipts(L, "w2").join() === "queued" && [1, 2].includes(Q.list().find((x) => x.id === c.id).queued) && Q.messageState(c.id, "w2")?.state === "queued" && Q.send(c.id, { id: "w2", text: "after that" }) === "duplicate", `${agent}, ${how} with a message queued: it still waits, and the same id again is a duplicate`, receipts(L, "w2"));
       const ends = () => L.after(0, 1e9).filter((e) => e.params.turn_id === turn1 && ["turn_error", "turn_finished"].includes(e.params.event?.type)).map((e) => e.params.event.code ?? e.params.event.outcome);
       ok(ends().join() === "host_stopped,error", `…the turn that ran is ended, and says the host stopped`, ends());
       Q.resume();
       await until(() => ranAgain(L, "w2", "after that")); await until(() => !Q.isRunning(c.id));
-      const twice = () => new Set(L.after(0, 1e9).filter((e) => e.params.event?.text?.endsWith("reply to: after that")).map((e) => e.params.turn_id)).size;
+      const twice = () => new Set(L.after(0, 1e9).filter((e) => after(e.params.event?.text, "after that")).map((e) => e.params.turn_id)).size;
       ok(twice() === 1 && receipts(L, "w2").join() === "queued,started" && Q.send(c.id, { id: "w2", text: "after that" }) === "duplicate", "…once the host is up it runs, once, and it's answered", receipts(L, "w2"));
       ok(L.after(0, 1e9).filter((e) => e.params.messages?.includes("w2") && e.params.event.type === "turn_started").length === 1, "…and that turn's first event says that it had it");
       if (how === "crash") { const n = L.last, Q3 = R(crashDir); Q3.resume(); await sleep(100); ok(Q3.get(c.id).last === n && !Q3.isRunning(c.id), "…and the next start finds nothing more to say or run"); Q3.stopAll(); }
@@ -588,14 +591,15 @@ C.stopAll();
   let hook = null;
   const R3 = (dir, more = {}) => new Chats({
     ...more, dir,
-    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
     account: () => ({ id: "default", configDir: join(home, "codex-home") }),
     onEvent: (e) => hook?.(e),
     log: () => {},
   });
   // (each turn that answered `text`: once, it ran once)
-  const answers = (l, text) => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)).map((e) => e.params.turn_id)).size;
+  // (a turn the host stopped before its agent had it goes on with what came after: both are in its answer, in their order)
+  const answers = (l, text) => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && (e.params.event.text.endsWith(`reply to: ${text}`) || /reply to: \S[^\n]*\n\n/.test(e.params.event.text) && e.params.event.text.endsWith(`\n\n${text}`))).map((e) => e.params.turn_id)).size;
   const receipts3 = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
   for (const agent of ["claude", "codex"]) await part(`round 3: ${agent}, a receipt fails`, async () => {
     for (const how of ["crash", "stopAll", "no restart"]) {
@@ -626,7 +630,7 @@ C.stopAll();
           await sleep(300);
           Q = R3(D3);
         }
-        ok(Q.get(c.id) && Q.list().find((x) => x.id === c.id).queued === 0 && !receipts3(Q.get(c.id), "w2").includes("queued"), `…${how === "no restart" ? "" : "reopened: "}no receipt says it waits`, receipts3(Q.get(c.id), "w2"));
+        ok(Q.get(c.id) && Q.messageState(c.id, "w2")?.state !== "queued" && !receipts3(Q.get(c.id), "w2").includes("queued"), `…${how === "no restart" ? "" : "reopened: "}no receipt says it waits`, receipts3(Q.get(c.id), "w2"));
       } finally { restoreWrites(); }
       const L = Q.get(c.id);
       await until(() => !Q.isRunning(c.id), 8000);
@@ -636,7 +640,7 @@ C.stopAll();
       await until(() => !Q.isRunning(c.id));
       ok(Q.send(c.id, { id: "w3", text: "and later" }) === "started" && await until(() => answers(L, "and later") === 1), "…a later message too");
       await until(() => !Q.isRunning(c.id));
-      const order = L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text.replace(/^.*reply to: /, ""));
+      const order = L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text.replace(/^[^]*reply to: (\S[^\n]*\n\n)?/, ""));
       ok(answers(L, "after that") === 1 && order.indexOf("after that") < order.indexOf("and later") && L.after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.id === "w2").length === 2 && receipts3(L, "w2").some((r) => r.startsWith("dropped")), "…'after that' answered once, before the later one; its first sending logged as dropped", { order, receipts: receipts3(L, "w2") });
       // (and a restart after all that: every message is settled, nothing dropped again, the retry a duplicate now)
       Q.stopAll();
@@ -696,15 +700,15 @@ C.stopAll();
     await until(() => !Q.isRunning(c.id));
     ok(answered("steer four") === 1 && JSON.stringify(receipts3(L, "s4")) === '["dispatching","queued:no_steer","started"]', "…it ran once, as the next turn", receipts3(L, "s4"));
 
-    // (d) a crash after the record, before the agent has it: reopened, it says "possibly_delivered", isn't run, and the
-    //     same id is a duplicate
+    // (d) a crash after the record, before the agent has it: reopened, its agent's own record hasn't it, so it waits and
+    //     runs next, and the same id is a duplicate
     await slow("v4", "slow work d");
     const snap = join(home, `r4-crash-${agent}`);
     onSteer = (x, steer) => { onSteer = null; mkdirSync(snap, { recursive: true }); cpSync(L.dir, join(snap, c.id), { recursive: true }); return steer(x); };
     Q.send(c.id, { id: "s5", text: "steer five", steer: true });
     const Qc = R3(snap), Lc = Qc.get(c.id);
-    ok(JSON.stringify(receipts3(Lc, "s5")) === '["dispatching","possibly_delivered:restart"]', `${agent}: a crash between a steer's record and the agent: reopened, it's possibly delivered`, receipts3(Lc, "s5"));
-    ok(Qc.send(c.id, { id: "s5", text: "steer five", steer: true }) === "duplicate" && !Qc.isRunning(c.id) && Qc.list().find((x) => x.id === c.id).queued === 0, "…not run again: the same id is a duplicate");
+    ok(JSON.stringify(receipts3(Lc, "s5")) === '["dispatching","queued"]', `${agent}: a crash between a steer's record and the agent: reopened, it waits`, receipts3(Lc, "s5"));
+    ok(Qc.send(c.id, { id: "s5", text: "steer five", steer: true }) === "duplicate" && !Qc.isRunning(c.id) && Qc.list().find((x) => x.id === c.id).queued === 1, "…the same id is a duplicate");
     Qc.stopAll();
     await until(() => !Q.isRunning(c.id));
     Q.stopAll();
@@ -832,7 +836,7 @@ C.stopAll();
     const D8 = join(home, "chats-r8"), G = R3(D8, { prepare: () => async () => {}, augment: (_m, _t, given) => { if (!existsSync(`${D8}-killed`)) cpSync(D8, `${D8}-killed`, { recursive: true }); return given; } }), g = G.create("claude", "being given");
     G.send(g.id, { id: "g1", text: "just once" }); await until(() => answers(G.get(g.id), "just once") === 1); await until(() => !G.isRunning(g.id)); G.stopAll();
     const G2 = R3(`${D8}-killed`); G2.resume();
-    ok(!G2.isRunning(g.id) && G2.get(g.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed as its agent was being given it: cut off, and not given it again");
+    ok(await until(() => answers(G2.get(g.id), "just once") === 1, 5000) && G2.get(g.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed just before its agent was given it: cut off, and it's given it now", receipts3(G2.get(g.id), "g1"));
     G2.stopAll();
     const Q2 = R3(D6); Q2.resume();
     await until(() => answers(Q2.get(c.id), "still looking") === 1); await until(() => !Q2.isRunning(c.id));
@@ -840,7 +844,7 @@ C.stopAll();
     ok(answers(Q2.get(c.id), "still looking") === 1 && !said, "stopped while the program is looked for: the next start runs it, and nothing says that it was cut off", said);
     Q2.stopAll();
     // (one that comes as the host stops, its chat's turn not quite over: it waits for the next start too)
-    const Q3 = R3(D6); Q3.send(c.id, { id: "k2", text: "slow" }); await until(() => Q3.get(c.id).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").length > 1, 3000);
+    const Q3 = R3(D6); Q3.send(c.id, { id: "k2", text: "slow" }); await until(() => Q3.get(c.id).after(0, 1e9).at(-1).params.event?.type === "turn_info", 3000);
     Q3.stopAll();
     const late = Q3.send(c.id, { id: "k3", text: "just as it stops" }); await until(() => !Q3.isRunning(c.id));
     const Q4 = R3(D6); Q4.resume(); await until(() => answers(Q4.get(c.id), "just as it stops") === 1, 5000); await until(() => !Q4.isRunning(c.id));
@@ -889,7 +893,7 @@ C.stopAll();
     if (how === "the host starts again") { Q.stopAll(); Q = R3(at, note); Q.resume(); } else Q.paused = null;
     await until(() => answers(Q.get(id), "and then (open: b.md)") === 1, 8000); await until(() => !Q.isRunning(id));
     const ends = log().filter((e) => ["turn_error", "turn_finished"].includes(e.params.event?.type)).map((e) => e.params.event.code ?? e.params.event.outcome), n = began();
-    ok(st === "delivered" && ends.join() === "host_stopped,error,completed,completed,completed,completed" && log().filter((e) => e.method === "chat.message" && /^on-/.test(e.params.id)).length === 1 && answers(Q.get(id), "on that (open: a.md)") === 1 && answers(Q.get(id), "and then (open: b.md)") === 1 && !log().some((e) => e.params.state === "dropped" && e.params.id !== "never-came"), `…its turn is cut off, and says so, and goes on; what waited runs, in its order and once, with what was open`, [st, ends, ["n2", "n3", "n4"].map((m) => receipts3(Q.get(id), m).join())]);
+    ok(st === "delivered" && ends.join() === "host_stopped,error,completed,completed,completed" && log().filter((e) => e.method === "chat.message" && /^on-/.test(e.params.id)).length === 0 && answers(Q.get(id), "on that (open: a.md)") === 1 && answers(Q.get(id), "and then (open: b.md)") === 1 && !log().some((e) => e.params.state === "dropped" && e.params.id !== "never-came"), `…its turn is cut off, and says so; guidance its agent didn't take up begins the next one, and what waited runs, in its order and once, with what was open`, [st, ends, ["n2", "n3", "n4"].map((m) => receipts3(Q.get(id), m).join())]);
     Q.stopAll(); const Z = R3(at, note); Z.resume();
     ok(!Z.isRunning(id) && began() === n && !existsSync(join(at, id, "waiting.json")), "…and not again after another start", began()); Z.stopAll();
   });
@@ -902,6 +906,25 @@ C.stopAll();
     ok(ending && !Q.isRunning(id) && log().findLast((e) => e.params.event?.type === "turn_finished").params.event.outcome === "interrupted" && !log().some((e) => e.params.event?.code === "host_stopped"), "stopped by the person as an update cuts the rest off: stopped, and nothing of it runs", log().slice(-3).map((e) => e.params));
     Q.stopAll();
   });
+}
+
+// ================= who is told what happens in a chat
+{
+  const conn = (id) => ({ id, onClose(f) { this.close = f; } }), old = conn("old"), one = conn("one"), none = conn("none"), got = {};
+  const L = new ListChanges(() => [], (f) => { for (const c of [old, one, none]) { const m = f(c.id); if (m) (got[c.id] ??= []).push(m.params.event); } });
+  L.follow(one, ["a"]); L.follow(none, []);
+  L.happened("a", 1); L.happened("b", 2);
+  L.follow(one, ["b"]); L.happened("a", 3); L.happened("b", 4);
+  ok(JSON.stringify(got) === JSON.stringify({ old: [1, 2, 3, 4], one: [1, 4] }), "a page is told what happens in the chats it follows, from when it says so; one that says nothing, an older one, in all", got);
+  // (and the list: a chat that only went on says so with its next change, or a minute later)
+  const row = (id, o = {}) => ({ id, title: "", updated: 600_000, last: 5, ...o }), said = [];
+  let all = [row("a"), row("b"), row("c", { last: 0 })];
+  const M = new ListChanges(() => all, (f) => { const m = f("one"); if (m) said.push([m.params.n, m.params.chats.map((c) => c.id).join()]); });
+  M.whole(one, true); said.length = 0;
+  all = [row("a", { last: 9, updated: 620_000 }), row("b", { running: true, last: 6 }), row("c", { last: 0 })]; M.tell(); M.tell();
+  all = [row("a", { last: 10, updated: 630_000 }), row("b", { running: true, last: 8, lastReply: "so far" }), row("c", { last: 1 })]; M.tell();
+  all = [row("a", { last: 99, updated: 661_000 }), ...all.slice(1)]; M.tell();
+  ok(JSON.stringify(said) === JSON.stringify([[2, "b"], [3, "c"], [4, "a"]]), "a change of one chat tells of that one, not of every other whose agent went on", said);
 }
 
 // ================= the verbs, over the transport
@@ -947,6 +970,11 @@ await part("the verbs", async () => {
     ["an agent this host doesn't run", "chat.create", { agent: "gpt" }],
     ["steer that isn't true or false", "chat.send", { conversation: id, id: "a4", text: "x", steer: "yes" }],
     ["max over 2000", "chat.events", { conversation: id, after: 0, max: 5000 }],
+    ["an end of more bytes than a page has", "chat.events", { conversation: id, after: 0, end: true, bytes: 1e9 }],
+    ["an end of no bytes", "chat.events", { conversation: id, after: 0, end: true, bytes: 0 }],
+    ["before the first event", "chat.events", { conversation: id, after: 0, end: true, before: 0 }],
+    ["more chats to follow than one page shows", "chat.follow", { conversations: Array(FOLLOW_MAX + 1).fill(id) }],
+    ["no list of chats to follow", "chat.follow", { conversations: id }],
   ]) {
     const r = await client.call(method, params);
     ok(r.error?.code === ERR.BAD_PARAMS, `${what}: refused (BAD_PARAMS)`, r);
@@ -956,6 +984,37 @@ await part("the verbs", async () => {
   for (let i = 0; i < 30; i++) LW.append("chat.message", { id: `big${i}`, text: "文".repeat(64_000) });
   const big = await client.call("chat.events", { conversation: id, after: 0 });
   ok(big.result && big.result.events.length > 0 && big.result.events.length < big.result.last, "chat.events over big events: a page that fits the channel (fewer events, ask again for the rest)", big.error ?? big.result?.events.length);
+  // (its end: the last ones, however far behind the page is)
+  const L1 = LW.last, end = async (p) => { const r = (await client.call("chat.events", { conversation: id, end: true, ...p })).result; return r && [r.events.map((e) => e.seq), r.last]; };
+  const run = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), e1 = await end({ after: 0, max: 3, bytes: 4_000_000 }), e2 = await end({ after: 0, max: 500, bytes: 500_000 }), e3 = await end({ after: L1 - 1, max: 500, bytes: 500_000 }), e4 = await end({ after: 0, max: 500, bytes: 1 }), e5 = await end({ after: L1, max: 500, bytes: 9 }), e6 = await end({ after: 0, max: 2, before: L1 - 4 }), e7 = await end({ after: L1 - 6, max: 500, before: L1 - 4 }), e8 = await end({ after: 0, before: 1 });
+  ok(JSON.stringify([e1, e2, e3, e4, e5, e6, e7, e8]) === JSON.stringify([[run(L1 - 2, L1), L1], [run(L1 - 1, L1), L1], [[L1], L1], [[L1], L1], [[], L1], [run(L1 - 6, L1 - 5), L1], [[L1 - 5], L1], [[], L1]]), "chat.events with `end`: the last ones after N, in order, at most max and about so many bytes, one at least; and of those before one", { L1, e1, e2, e3, e4, e5, e6, e7, e8 });
+  // (what waits there of the messages before its end: said with that end, by what the host knows of the chat)
+  {
+    const w = C2.create("claude", "waits").id, L = C2.get(w), ask = async (p) => { const r = (await client.call("chat.events", { conversation: w, after: 0, end: true, max: 5, ...p })).result; return r.waiting?.map((e) => [e.method, e.params.id, e.params.state ?? e.params.text]); };
+    C2.send(w, { id: "w0", text: "slower one" }); C2.send(w, { id: "w1", text: "then this" });
+    const before = await ask({ max: 500 });
+    for (let i = 0; i < 700; i++) L.append("turn.event", { turn_id: "x", event: { type: "text_delta", text: `${i}` } });
+    C2.send(w, { id: "w2", text: "and that" });
+    const l = [before, await ask({}), await ask({ after: L.last - 2 }), (await ask({ after: L.last - 2, waiting: true }))?.[0][1], await ask({ before: 400 })];
+    ok(JSON.stringify(l) === JSON.stringify([null, [["chat.message", "w1", "then this"], ["chat.receipt", "w1", "queued"]], null, "w1", null]), "chat.events with `end`: what waits still of the messages before it comes beside it, as soon as the page won't have what's between, or asks", l);
+    C2.interrupt(w);
+    ok(!(await ask({}))?.length, "…none, once nothing waits", await ask({}));
+    await until(() => !C2.isRunning(w), 8000); await client.call("chat.remove", { conversation: w });
+  }
+  const S = C2.get(cr.result.conversation.id) && C2.create("claude", "sealed");
+  for (let i = 0; i < 900; i++) C2.get(S.id).append("chat.message", { id: `s${i}`, text: `${i} ${"y".repeat(3000)}` });
+  const all = C2.get(S.id).after(0, 1e6), last = C2.get(S.id).end(100, 700, 1e9);
+  ok(all.length === C2.get(S.id).last && JSON.stringify(last) === JSON.stringify(all.slice(-700)) && JSON.stringify(C2.get(S.id).end(all.length - 5, 700, 1e9)) === JSON.stringify(all.slice(-5)), "…the same events as read from the beginning, also those written away long ago", { n: last.length, first: last[0]?.seq });
+  ok(JSON.stringify(C2.get(S.id).end(0, 50, 1e9, 400)) === JSON.stringify(all.slice(349, 399)), "…and those before one far back");
+  // (its agent's files: the latest event of each, without the text of one the page can read itself)
+  const file = (name, o = {}) => C2.get(S.id).append("turn.event", { turn_id: "f", agent: "claude", event: { type: "artifact", id: name, name, kind: "code", body: `text of ${name}`, ...o } });
+  file("a.py", { path: "/w/a.py" }); file("b.md"); file("a.py", { path: "/w/a.py", body: "newer" }); file("long", { body: "x".repeat(5000) });
+  const files = async () => (await client.call("chat.files", { conversation: S.id })).result?.files.map((e) => [e.seq - all.length, e.params.event.id, e.params.event.body]), [f1, f2] = await Promise.all([files(), files()]);
+  ok(JSON.stringify(f1) === JSON.stringify([[2, "b.md", "text of b.md"], [3, "a.py", ""], [4, "long", ""]]) && JSON.stringify(f1) === JSON.stringify(f2), "chat.files: the latest of each of its files, in order, with no long text", [f1, f2]);
+  for (let i = 0; i < 120; i++) file(`n${i}`);
+  const f3 = await files();
+  ok(f3.length === FILES_MAX && f3.at(-1)[1] === "n119" && f3[0][1] === "n20", "…the latest hundred, what came since with them", [f3.length, f3[0], f3.at(-1)]);
+  await client.call("chat.remove", { conversation: S.id });
   const slow = await client.call("chat.send", { conversation: id, id: "w2", text: "slow one" });
   await sleep(200);
   const swap = await client.call("chat.set", { conversation: id, agent: "codex" });

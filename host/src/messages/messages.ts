@@ -352,7 +352,8 @@ export function openMessages(o: MessagesOptions) {
       const m = mask(held);
       const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}) });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
-      const was = r === "duplicate" ? o.chats.messageState(m.toConversation, m.id) : null;
+      // (and one that went into the running turn waits there until it's read, however long its tool takes)
+      const was = r === "duplicate" || r === "delivered" ? o.chats.messageState(m.toConversation, m.id) : null;
       const queued = r === "queued" || was?.state === "queued";
       sends.set(keyOf(m), { id: m.id, to: m.toConversation, at: was?.at ?? now(), state: queued ? "queued" : "delivered", n: 0 });
       return { ok: true, ...(queued && o.chats.paused ? { later: true as const } : {}) };
@@ -418,11 +419,11 @@ export function openMessages(o: MessagesOptions) {
     if (same && !(same.expires && same.expires < t)) return `This same message to @${them.handle} is already held; it goes once.`;
     const prev = sends.get(key);
     const prior = prev && o.chats.messageState(toConv, prev.id);
-    const again = prior?.uncertain && prior.told;
+    // (its host stopped as it was being given: nobody knows whether that one came, so this one goes, and says so)
+    const again = prior?.uncertain;
     // (a queue that can't be asked (its conversation can't be opened for now) never says it already waits)
     if (prev && !again && (prev.state === "delivered" || o.chats.get(toConv))) {
       prev.n++;
-      if (prior?.uncertain) return `Your message to @${them.handle} may not have been read. The host stopped during delivery. This retry did not send another copy.`;
       return prev.state === "queued" ? `This same message to @${them.handle} already waits in its queue; it goes once.`
         : `Delivered to @${them.handle} ${Math.round((t - prev.at) / 1000)} s ago already: the same message isn't sent twice.`;
     }
