@@ -144,6 +144,7 @@ def _reduce(t, k, x, y, w):
         return a, z, _back(a, z, n), fp, offsets, q
 
 
+@np._quiet
 def _residuals(c, offsets, q, y, w, parametric=False):
     values = np.zeros_like(y)
     for j in range(len(q)):
