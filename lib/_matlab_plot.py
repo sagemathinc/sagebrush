@@ -68,6 +68,14 @@ def _color(v):
     return tuple(c)
 
 
+def _iscolor(t):
+    """whether a text is a color's name, short name or hex code"""
+    try:
+        return _color(_m.Char(t)) != "none"
+    except _m.MatlabError:
+        return False
+
+
 def _hex(c):
     if c is None or c == "none":
         return None
@@ -1306,46 +1314,54 @@ class Bar(GObj):
 class Histogram(Bar):
     _mclass = "matlab.graphics.chart.primitive.Histogram"
     TYPE = "histogram"
+    # (a part of a property assigned, h.Data(1) = 3, sets the property: the values follow it)
+    SET_WHOLE = True
 
     def defaults(self):
         d = Bar.defaults(self)
         d.update({"Data": np.zeros((0, 1)), "BinEdges": np.zeros((0, 1)), "Values": np.zeros((0, 1)), "NumBins": 0.0,
-                  "BinWidth": 0.0, "Normalization": _m.Char("count"), "FaceAlpha": 0.6})
+                  "BinWidth": 0.0, "BinLimits": np.zeros((0, 0)), "BinMethod": _m.Char("manual"), "BinCounts": np.zeros((0, 1)),
+                  "Normalization": _m.Char("count"), "FaceAlpha": 0.6})
         return d
 
     def set_prop(self, k, value):
-        """its data, bins and normalization: the values follow them"""
-        if k == "Values":
-            raise _m._err("Unable to set the 'Values' property of class 'Histogram' because it is read-only.", "MATLAB:class:SetProhibited")
-        if k.lower() in ("binlimits", "binmethod", "bincounts"):
-            self.props.pop(k, None)
+        """its data, bins and normalization: the values follow them. What is refused changes nothing"""
+        if k in ("Values", "BinLimits", "BinMethod", "BinCounts"):
+            if k == "Values":
+                raise _m._err("Unable to set the 'Values' property of class 'Histogram' because it is read-only.", "MATLAB:class:SetProhibited")
             raise _m._err("histogram: setting '%s' of a histogram is not supported in Sagebrush; set its BinEdges." % k)
-        old = _vec(self.props["BinEdges"])
-        edges = None
-        if k == "Normalization":
-            value = _m.Char(_normalization(value))
-        elif k == "Data":
-            value = _m.cp(value)
-        elif k == "BinEdges":
-            edges = _increasing(_vec(value), "histogram")
-        elif k == "NumBins":
-            edges = _hist_edges([], _num_bins(value, "histogram"), limits=(old[0], old[-1]), name="histogram")
-        elif k == "BinWidth":
-            edges = _hist_edges([], limits=(old[0], old[-1]), width=_f(value), name="histogram")
-        else:
+        if k not in ("Data", "Normalization", "BinEdges", "NumBins", "BinWidth"):
             GObj.set_prop(self, k, value)
             return
-        if edges is None:
-            self.props[k] = value
-            edges = old
-        self.bin(edges)
+        old = _vec(self.props["BinEdges"])
+        if k == "Normalization":
+            value = _m.Char(_normalization(value))
+        if not old:
+            # (a default set on an ancestor, before the histogram has its bins, which are always given)
+            if k == "Normalization":
+                self.props[k] = value
+            return
+        X, edges, norm = self.props["Data"], old, self.props["Normalization"]
+        if k == "Normalization":
+            norm = value
+        elif k == "Data":
+            X = _hist_data(value)
+        elif k == "BinEdges":
+            edges = _given_edges(value, "histogram")
+        elif not (math.isfinite(old[0]) and math.isfinite(old[-1])):
+            raise _m._err("histogram: '%s' needs finite bin limits; set its BinEdges." % k)
+        elif k == "NumBins":
+            edges = _hist_edges([], _num_bins(value, "histogram"), limits=(old[0], old[-1]), name="histogram")
+        else:
+            edges = _hist_edges([], limits=(old[0], old[-1]), width=_bin_width(value, "histogram"), name="histogram")
+        self.bin(X, edges, norm, self.props["BinMethod"] if edges is old else _m.Char("manual"))
 
-    def bin(self, edges):
-        """the bins with these edges, and the values of the data in them"""
-        X = self.props["Data"]
+    def bin(self, X, edges, norm, method):
+        """the bins with these edges, and the values of the data X in them"""
         c = _counts([v for v in _vec(X) if v == v], edges)
-        self.props.update({"BinEdges": _colvec(edges), "NumBins": float(len(edges) - 1), "BinWidth": float(edges[1] - edges[0]),
-                           "Values": _colvec(_normalized_counts(c, edges, _m._text(self.props["Normalization"]), _m._numel(X)))})
+        self.props.update({"Data": X, "BinEdges": _colvec(edges), "NumBins": float(len(edges) - 1), "BinWidth": float(edges[1] - edges[0]),
+                           "BinLimits": _colvec([edges[0], edges[-1]]), "BinMethod": method, "BinCounts": _colvec(c),
+                           "Normalization": norm, "Values": _colvec(_normalized_counts(c, edges, _m._text(norm), _m._numel(X)))})
 
     def extent(self, axis):
         e = _vec(self.props["BinEdges"])
@@ -1798,8 +1814,13 @@ def _colvec(v):
     return np.array([float(t) for t in v]).reshape((len(v), 1)) if v else np.zeros((1, 0))
 
 
+def _sets3(xyz):
+    """_columns3 for scatter, scatter3 and errorbar: one object without points where every array is []"""
+    return _columns3(xyz) if any(_m._dims(a) != (0, 0) for a in xyz) else [tuple([] for _ in xyz)]
+
+
 def _columns3(xyz):
-    """plot3's pairing of X, Y and Z (and of the arrays of scatter, scatter3 and errorbar): [(xs, ys, zs)] per line. The matrices have one size; a vector goes with each of
+    """plot3's pairing of X, Y and Z: [(xs, ys, zs)] per line. The matrices have one size; a vector goes with each of
     their columns, or with each row if its length is the number of columns"""
     vector = [_m._isvec(a) or _m._numel(a) == 1 for a in xyz]
     if all(vector):
@@ -2438,25 +2459,41 @@ def _scatter(args, three):
         else:
             rest.append(a)
     k = 3 if three else 2
-    pos, props = _split_props(rest, k)
-    if len(pos) < k:
+    # (the numbers, then a color and a marker as text, then names and values)
+    n = next((i for i, a in enumerate(rest) if _m._istext(a)), len(rest))
+    pos, texts, color, marker = rest[:n], rest[n:], None, None
+    if n < k:
         raise _m._err("Not enough input arguments.")
+    while texts and _m._istext(texts[0]):
+        t = _m._text(texts[0]).strip()
+        if marker is None and t in _MARKERS:
+            marker = t
+        elif color is None and n < k + 2 and _iscolor(t):
+            color = t
+        else:
+            break
+        texts = texts[1:]
+    if len(texts) % 2 or not all(map(_m._istext, texts[::2])):
+        raise _m._err("Name-value arguments must come in pairs.")
+    props = {}
+    for i in range(0, len(texts), 2):
+        props[_m._text(texts[i])] = texts[i + 1]
     data, sz = pos[:k], pos[k] if len(pos) > k and _m._numel(pos[k]) else None
     # (a size for each point goes with the coordinates, and a matrix of sizes makes as many sets of points)
     each = sz is not None and not _m._isvec(sz) and _m._numel(sz) > 1
     many = each or not all(_m._isvec(a) or _m._numel(a) <= 1 for a in data)
     each = each or many and sz is not None and _m._numel(sz) > 1
-    sets = _columns3(data + [sz] if each else data)
+    sets = _sets3(data + [sz] if each else data)
     view3 = three and not ax.holding()
     ax.newplot()
     if view3:
         ax.props["View"] = np.array([[-37.5], [30.0]])
     colors = [None] * len(sets)
-    if len(pos) > k + 1:
+    if color is not None:
+        colors = [_rgb_value(_color(_m.Char(color)))] * len(sets)
+    elif len(pos) > k + 1:
         cv = pos[k + 1]
-        if _m._istext(cv):
-            colors = [_rgb_value(_color(cv))] * len(sets)
-        elif not many or _m._dims(cv) == (1, 3):
+        if not many or _m._dims(cv) == (1, 3):
             colors = [_m.cp(cv) for _ in sets]
         elif _m._dims(cv) == (len(sets), 3):
             colors = [_rgb_value([float(t) for t in row]) for row in _m._mat(cv)]
@@ -2472,8 +2509,8 @@ def _scatter(args, three):
             s.props["SizeData"] = _colvec(cols[k])
         elif sz is not None:
             s.props["SizeData"] = _m.cp(sz)
-        if len(pos) > k + 2 and _m._istext(pos[k + 2]):
-            s.props["Marker"] = _m.Char(_m._text(pos[k + 2]))
+        if marker is not None:
+            s.props["Marker"] = _m.Char(marker)
         if filled:
             s.props["MarkerFaceColor"] = _m.Char("flat")
         _make(s, props)
@@ -2569,6 +2606,9 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     different edges give different counts: automatic edges are refused"""
     if limits is not None:
         a, b = limits
+        if width is not None and nbins is None and width > 0 and (b - a) / width > 65536.5:
+            # (the page: at most 65,536 bins, wider ones past that; how wide it doesn't say)
+            raise _m._err("%s: more than 65,536 bins are not supported; pass a larger 'BinWidth'." % name)
         if nbins is not None:
             # (equal bins: each edge is a + (b - a)*i/n correctly rounded, computed exactly on the limits' integer
             # ratios, so an edge that is exactly representable is exact and no intermediate overflows near realmax;
@@ -2599,6 +2639,28 @@ def _increasing(edges, name):
     if len(edges) < 2 or not all(a <= b for a, b in zip(edges, edges[1:])):
         raise _m._err("%s: the bin edges must be a vector of at least two increasing values." % name)
     return edges
+
+
+def _given_edges(v, name):
+    """bin edges given as a value: a real numeric vector"""
+    if not _m._isnumlike(v) or _m._istext(v) or _m._arr(v).dtype.kind == "c" or not _m._isvec(v):
+        raise _m._err("%s: the bin edges must be a vector of at least two increasing values." % name)
+    return _increasing(_vec(v), name)
+
+
+def _bin_width(v, name):
+    """a bin width given: a positive finite number"""
+    w = _f(v) if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) == 1 and _m._arr(v).dtype.kind != "c" else 0.0
+    if not 0 < w < math.inf:
+        raise _m._err("%s: the bin width must be a positive number." % name)
+    return w
+
+
+def _hist_data(v):
+    """a histogram's data, a copy: real numbers"""
+    if not (_m._isnumlike(v) and not _m._istext(v) and _m._arr(v).dtype.kind != "c"):
+        raise _m._err("histogram: the data must be a real numeric or logical array.")
+    return _m.cp(v)
 
 
 def _normalization(v):
@@ -2659,17 +2721,28 @@ def _counts(data, edges):
 @_fn("histogram")
 def histogram_(nargout, args):
     ax, args = _axes_arg(args)
-    pos, props = _split_props(args, 1)
-    if not pos:
+    if not args:
         raise _m._err("Not enough input arguments.")
-    bins = pos[:2]
-    for k in list(props):
-        if k.lower() in _BIN_OPTIONS:
-            bins += [_m.Char(k), props.pop(k)]
+    n = 2 if len(args) > 1 and not _m._istext(args[1]) else 1
+    bins, props = list(args[:n]), {}
+    # (the bin options in the order given: of two that exclude each other the last one counts)
+    for i in range(n, len(args) - 1, 2):
+        name = _m._text(args[i]) if _m._istext(args[i]) else ""
+        if name.lower() in _BIN_OPTIONS:
+            bins += args[i:i + 2]
+        else:
+            props.pop(name, None)
+            props[name] = args[i + 1]
+    if (len(args) - n) % 2 or "" in props:
+        raise _m._err("Name-value arguments must come in pairs.")
     X, edges, opts = _hc_args(bins, "histogram")
+    X = _hist_data(X)
+    edges = _increasing(edges, "histogram")
     ax.newplot()
-    h = Histogram(ax, Data=_m.cp(X), Normalization=_m.Char(_normalization(opts.get("normalization"))), FaceColor=_rgb_value(ax.next_color()))
-    h.bin(_increasing(edges, "histogram"))
+    h = Histogram(ax, FaceColor=_rgb_value(ax.next_color()))
+    norm = _m.Char(_normalization(opts["normalization"])) if "normalization" in opts else h.props["Normalization"]
+    method = "manual" if "binmethod" not in opts or "binlimits" in opts or "binedges" in opts else _m._text(opts["binmethod"]).lower()
+    h.bin(X, edges, norm, _m.Char(method))
     _make(h, props)
     return h
 
@@ -2840,7 +2913,7 @@ def errorbar_(nargout, args):
     ax.newplot()
     color, ls, marker = _linespec(spec) if spec else (None, None, None)
     out = []
-    for cols in _columns3(list(given.values())):
+    for cols in _sets3(list(given.values())):
         data = {k: _colvec(v) for k, v in zip(given, cols)}
         if x is None:
             data["XData"] = _colvec(list(range(1, len(cols[0]) + 1)))
@@ -4996,7 +5069,7 @@ def _draw_axes(ax, mx, mfig):
         if isinstance(c, Histogram):
             e = _vec(c.props["BinEdges"])
             v = _vec(c.props["Values"])
-            mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=e[1] - e[0], color=_hex(_rgbof(c.props["FaceColor"])),
+            mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=[e[k + 1] - e[k] for k in range(len(v))], color=_hex(_rgbof(c.props["FaceColor"])),
                    edgecolor="#000000", linewidth=_BAR_EDGE, label=label, alpha=_f(c.props["FaceAlpha"]))
         elif isinstance(c, Bar):
             _draw_bar(c, mx, label)
@@ -5449,7 +5522,8 @@ def _draw_errorbar(c, mx, label):
                 segx += [x, x, None, x - cap, x + cap, None, x - cap, x + cap, None]
                 segy += [_fy(y - a), _fy(y + b), None, _fy(y - a), _fy(y - a), None, _fy(y + b), _fy(y + b), None]
     if segx:
-        mx._add(GLine(segx, segy, color=col, thickness=1.2))
+        # (1.2 at the default LineWidth of 0.5)
+        mx._add(GLine(segx, segy, color=col, thickness=0.7 + _f(c.props["LineWidth"])))
     _draw_line(c, mx, label)
 
 

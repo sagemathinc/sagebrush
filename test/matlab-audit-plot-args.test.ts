@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -11,8 +11,7 @@ import { tmpdir } from "node:os";
 
 const cli = join(__dirname, "..", "src", "cli.js");
 
-function run(lines: string[], files: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "sb-plotargs-"));
+function run(lines: string[], files: Record<string, string> = {}, dir = mkdtempSync(join(tmpdir(), "sb-plotargs-"))) {
   writeFileSync(join(dir, "main.m"), lines.join("\n") + "\n");
   for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
   const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
@@ -92,4 +91,45 @@ test("scatter, scatter3 and errorbar draw a series for each column of a matrix",
     "2", "0 1 2", "6 7 8", "0.5000 1.0000 2.0000", "0.5000 1.0000 2.0000", "3", "1 2", "2 7", "1.0000 3.5000",
     "2", "0.5000 1.0000 2.0000", "0 0 2", "1", "s", "1 2 3", "1 2 3", "Vectors must be the same length.",
   ]);
+});
+
+test("a histogram's properties: what is refused changes nothing, a part assigned sets the whole, the last bin option counts", () => {
+  const h = "h = histogram(1:3, [0 2 4]);";
+  const all = "disp(h.Data), disp(h.BinEdges), disp(h.Values), disp(h.Normalization)";
+  assert.deepEqual(run([
+    `${h} h.Data(1) = 3; disp(h.Values), ${h} h.BinEdges(2) = 3; disp(h.Values), d = h.Data; d(1) = 9; disp(h.Data)`,
+    h, ...["h.Values(2) = 99;", "h.Data = {1, 2};", "h.Data(1) = 1i;", "h.Normalization = 'bad';", "h.BinEdges = [0 2; 1 4];", "h.BinEdges(1) = 9;",
+      "h.BinWidth = [1 2];", "h.BinWidth = 1e-9;", "h.NumBins = 1.5;", "h.BinMethod = 'auto';", "h.BinLimits = [0 1];", "h.Wrong(2) = 1;"].map((c) => `try, ${c} disp('taken'), catch, end`), all,
+    "disp(h.BinLimits), disp(h.BinMethod), disp(h.BinCounts)",
+    "h = histogram(1:3, 'BinLimits', [0 4], 'NumBins', 4, 'BinWidth', 1, 'NumBins', 2); disp(h.Values), disp(h.BinLimits)",
+    "h = histogram(1:3, 'BinMethod', 'integers'); disp(h.BinMethod), h.NumBins = 3; disp(h.BinMethod), disp(h.BinEdges)",
+    "h = histogram(1:3, [-Inf 2 Inf]); disp(h.Values)", "try, h.NumBins = 3; catch, end, try, h.BinWidth = 1; catch, end, disp(h.BinEdges)",
+    "set(groot, 'DefaultHistogramNormalization', 'count'); h = histogram([0 1 2 3], [0 2 4]); disp(h.Values)",
+    "set(groot, 'DefaultHistogramNormalization', 'probability'); h = histogram([0 1 2 3], [0 2 4]); disp(h.Values)",
+    "h = histogram([0 1 2 3], [0 2 4], 'Normalization', 'count'); disp(h.Values)",
+  ]), ["0 3", "2 1", "1 2 3", "1 2 3", "0 2 4", "1 2", "count", "0 4", "manual", "1 2", "1 2", "0 4", "integers", "manual", "0.5000 1.5000 2.5000 3.5000",
+    "1 2", "-Inf 2 Inf", "2 2", "0.5000 0.5000", "2 2"]);
+});
+
+test("empty scatter, scatter3 and errorbar are one object, and scatter's color and marker come before names and values", () => {
+  assert.deepEqual(run([
+    "h = scatter([], []); h.LineWidth = 2; disp([numel(h) numel(h.XData) h.LineWidth]), h = scatter3([], [], []); disp(numel(h)), h = errorbar([], []); disp(numel(h))",
+    "y = [1 4; 2 5; 3 6]; s = scatter(1:3, y, 20, 'red', 'LineWidth', 2); disp(numel(s)), disp(s(2).CData), disp(s(1).LineWidth)",
+    "s = scatter(1:3, 1:3, 'x'); disp(s.Marker), s = scatter(1:3, 1:3, 30, 'g', 'd', 'filled'); disp(s.Marker), disp(s.CData)",
+    "s = scatter(1:3, 1:3, 30, '#ff0000', 'MarkerEdgeColor', 'b'); disp(s.CData), disp(s.MarkerEdgeColor)", attempt("scatter(1:3, 1:3, 30, 'reddish')"),
+  ]), ["1 0 2", "1", "1", "2", "1 0 0", "2", "x", "d", "0 1 0", "1 0 0", "0 0 1", "Name-value arguments must come in pairs."]);
+});
+
+test("the pictures: a bar as wide as its bin, error bars as thick as LineWidth says", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plotargs-"));
+  run(["histogram([.5 1.5 2.5], [0 1 3], 'Normalization', 'countdensity'); print('d.svg')", "figure, errorbar(1:3, 1:3, [1 1 1]); print('a.svg')",
+    "figure, errorbar(1:3, 1:3, [1 1 1], 'LineWidth', 4); print('b.svg')"], {}, dir);
+  const svg = (f: string) => readFileSync(join(dir, f), "utf8");
+  // (rectangles with a black edge: the bars; the second starts where the first ends)
+  const bars = [...svg("d.svg").matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="([\d.]+)"[^>]*stroke="#000000"/g)].map((m) => m.slice(1).map(Number));
+  assert.equal(bars.length, 2);
+  assert.ok(Math.abs(bars[1][1] - 2 * bars[0][1]) < 0.05 && Math.abs(bars[0][0] + bars[0][1] - bars[1][0]) < 0.05 && bars[0][2] === bars[1][2], JSON.stringify(bars));
+  const widths = (f: string) => [...svg(f).matchAll(/stroke-width="([\d.]+)"/g)].map((m) => Number(m[1])).sort((a, b) => b - a).slice(0, 2);
+  const [thin, thick] = [widths("a.svg"), widths("b.svg")];
+  assert.ok(thin[0] < 1.6 && thick[1] - 1.2 >= 3.4, JSON.stringify([thin, thick]));
 });
