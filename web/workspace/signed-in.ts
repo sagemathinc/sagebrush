@@ -48,11 +48,11 @@ let nobodySince = 0;
  *  before it has read whose session it was loaded in, and what it has had open since is that one's, and no other's. */
 let firstHere: { who: string; before: number; with: number } | null = null;
 /** (once: the account of a page that has read another before is another one's, also with nobody in between.) `known`: it is
- *  the one known here now; if it isn't, no number is its. */
+ *  the one known here now; if it isn't, or the number is another account's by now, no number is its. */
 function readFirst(who: string, known = true) {
   if (!who || firstHere) return;
-  const c = known ? /^(\d+) \S+ (\d+)$/.exec(get(COUNT_KEY) ?? "") : null;
-  firstHere = { who, before: Number(c?.[2] ?? -1), with: Number(c?.[1] ?? -1) };
+  const c = known ? /^(\d+) (\S+) (\d+)$/.exec(get(COUNT_KEY) ?? "") : null, own = c?.[2] === who;
+  firstHere = { who, before: own ? Number(c![3]) : -1, with: own ? Number(c![1]) : -1 };
 }
 
 const get = (k: string): string | null => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
