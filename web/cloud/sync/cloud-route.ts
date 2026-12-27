@@ -1,14 +1,16 @@
 // /api/cloud/v1: a cloud volume from the browser (plans/cloud-drive-interfaces.md §1–§3; the DEV subset of A1).  A device
 // reaches R2 two ways: through this Worker (the staging PUT and the object GETs below), or directly with A2's presigned
-// staging PUTs and read credentials (./r2-auth.mjs; 503 until the R2 values are set).  DEV only: every route answers 404 unless CLOUD_VOLUMES
-// is "1" and the bucket and the volume objects are bound, and the account may sync (the sync allowlist).
+// staging PUTs and read credentials (./r2-auth.mjs; 503 until the R2 values are set).  Every route
+// answers 404 unless CLOUD_VOLUMES is "1" and the bucket and the volume objects are bound, and the account may have
+// volumes (my-files-on.ts: on DEV whoever may sync; elsewhere the accounts listed for it).
 //
 // Every request (all of them, not only the first):
 //   - is same-origin (Origin, or Sec-Fetch-Site for a GET that has none) and answers with no CORS headers;
 //   - carries the session cookie AND, in Authorization, this session's own cloud token (GET /api/cloud/v1/token), so an
 //     ambient cookie alone drives nothing;
 //   - comes from a member device, asked of the account's key chain each time (memberOf). While the account has no
-//     chain, a session is a device. Once it has one, only the chain's current devices are: such a token is given for a
+//     chain, a session is a device (off DEV one that makes no volume and opens none: the key chain comes
+//     first there). Once it has one, only the chain's current devices are: such a token is given for a
 //     device's signature (POST token), and a removed device's token stops working with its removal;
 //   - names a volume its account owns (the volume's object checks, on every call);
 //   - may say which account the page is for, in x-sagebrush-account (the account's hash): refused (403 "account") when
@@ -66,7 +68,8 @@
 //                                                              required
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
-import { allowed, testMode } from "../../sync/env.ts";
+import { testMode } from "../../sync/env.ts";
+import { driveFor, type MyFilesEnv } from "./my-files-on.ts";
 import { LOC_SHARD, r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
 import { FEED_PROTOCOL, HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
@@ -91,13 +94,15 @@ const PREFIX = "/api/cloud/v1/";
 /** the account a page's request is for (its hash) */
 const ACCOUNT_HEADER = "x-sagebrush-account";
 // (an intersection, as server.ts's Env: SyncEnv and ShareEnv each type SYNC_ACCOUNT by the calls they make)
-export type CloudEnv = VolumeEnv & ShareEnv & CliEnv & {
+export type CloudEnv = VolumeEnv & ShareEnv & CliEnv & MyFilesEnv & {
   SYNC_VOLUME?: Namespace<SyncVolume>;
   // (A2's direct R2 access, web/cloud/sync/r2-auth.mjs: set by hand on the Worker; without all three its two routes
   // answer 503 naming the missing variable, and the proxy path still works)
   R2_ACCOUNT_ID?: string;
   R2_PARENT_ACCESS_KEY_ID?: string;
   R2_PARENT_SECRET_ACCESS_KEY?: string;
+  // (the bucket those are for, where it isn't DEV's)
+  CLOUD_BUCKET_NAME?: string;
   // (tests only, ignored outside test mode)
   TEST_CLOUD_PUT_MS?: string;
 };
@@ -268,7 +273,7 @@ export async function authed(req: Request, env: CloudEnv, url: URL, said: Said =
   if (!sameOrigin(req, url)) return no(403, "forbidden", "this site's pages only");
   const who = await sessionOf(req, env);
   if (!who) return no(401, "forbidden", "sign in");
-  if (!allowed(env, who.id)) return no(404, "missing", "not found");
+  if (!driveFor(env, who.id)) return no(404, "missing", "not found");
   const token = await tokenOf(env.SYNC_URL_KEY!, who.session, said.token);
   if (token === false) return no(401, "forbidden", "a cloud token is required");
   const owner = await accountHash(who.id), page = said.account;
@@ -301,7 +306,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (!sameOrigin(req, url)) return no(403, "forbidden", "this site's pages only");
     const who = await sessionOf(req, env);
     if (!who) return no(401, "forbidden", "sign in");
-    if (!allowed(env, who.id)) return no(404, "missing", "not found");
+    if (!driveFor(env, who.id)) return no(404, "missing", "not found");
     const key = env.SYNC_URL_KEY, account = accountOf(env, await accountHash(who.id));
     const expires = Date.now() + CLOUD.tokenMs;
     if (req.method === "GET") {
@@ -340,6 +345,9 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   }
   const a = isCli(req, path.join("/")) ? await handleCli(req, env, url, path) : await authed(req, env, url);
   if (a instanceof Response) return a;
+  // (off DEV every volume is locked with the account's key chain, so it has one before it has a volume: My files' page
+  //  begins it first. Without one, only what the account's own volume is can be asked: none)
+  if (env.SHARE_DEV !== "1" && a.who && a.tokenDevice === null && !(req.method === "GET" && path.length === 1 && path[0] === "own")) return no(403, "chain", "this account has no key chain yet: set up My files first");
   const { owner } = a, member = { device: a.device };
   const vol = (vid: string) => env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("vol:" + vid));
   const mine = () => env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("own:" + owner));

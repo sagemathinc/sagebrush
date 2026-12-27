@@ -25,7 +25,7 @@ const b64 = (s) => Buffer.from(s).toString("base64");
 const throws = async (f) => { try { await f(); return false; } catch { return true; } };
 // (R2's formats: the access key id is the API token's id, 32 hex; the secret is a SHA-256, 64 hex)
 const R2 = { R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", R2_PARENT_ACCESS_KEY_ID: "fedcba9876543210fedcba9876543210", R2_PARENT_SECRET_ACCESS_KEY: sha("parent token value") };
-const cfg = r2Config(R2).ok;
+const cfg = r2Config({ SHARE_DEV: "1", ...R2 }).ok;
 const VID = "abcdefghijklmnopqrstuvwxyz", PUSH = "zyxwvutsrqponmlkjihgfedcba", NAME = sha("pack bytes");
 
 // ---- the presigner: AWS's published query-string example, byte for byte
@@ -44,6 +44,8 @@ ok(r2Config({ ...R2, R2_PARENT_ACCESS_KEY_ID: R2.R2_PARENT_ACCESS_KEY_ID.toUpper
 ok(r2Config({ ...R2, R2_PARENT_SECRET_ACCESS_KEY: R2.R2_PARENT_SECRET_ACCESS_KEY.slice(1) }).missing === "R2_PARENT_SECRET_ACCESS_KEY", "a 63-character secret: named");
 ok(r2Config({ ...R2, R2_PARENT_SECRET_ACCESS_KEY: "parent-secret-value" }).missing === "R2_PARENT_SECRET_ACCESS_KEY", "a secret not 64 hex: named");
 ok(cfg && cfg.bucket === "sagebrush-cloud-dev", "the DEV bucket");
+ok(r2Config({ ...R2, CLOUD_BUCKET_NAME: "sagebrush-cloud" }).ok?.bucket === "sagebrush-cloud", "elsewhere: the bucket the site's config names");
+ok(r2Config(R2).missing === "CLOUD_BUCKET_NAME" && r2Config({ ...R2, CLOUD_BUCKET_NAME: "No Such" }).missing === "CLOUD_BUCKET_NAME", "elsewhere with no name, or no bucket's: named, and nothing is signed");
 
 // ---- an upload URL: the push's staging only, the length and the checksum signed, 10 minutes
 {

@@ -24,6 +24,7 @@ import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeil
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
 import { allowed, closed, CLOSED_BEGIN, CLOSED_WRITE, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
+import { chainFor, chainsOn, type MyFilesEnv } from "./my-files-on.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../../workspace/e2e/core-ready.ts";
@@ -363,11 +364,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (had !== undefined) {
         if (had !== a.account) throw new SyncError("forbidden", "not this account");
         if (this.state() === "deleting") throw new SyncError("deleting", "this account's synced data is still being deleted");
-        if (closed(this.env) && this.state() === "registering") throw new SyncError("forbidden", CLOSED_BEGIN);
+        if (this.closedHere(a.account) && this.state() === "registering") throw new SyncError("forbidden", CLOSED_BEGIN);
         if (!this.get("limits")) throw this.noPlan();
         return { state: this.shown(), generation: Number(this.get("generation")) };
       }
-      if (closed(this.env)) throw new SyncError("forbidden", CLOSED_BEGIN);
+      if (this.closedHere(a.account)) throw new SyncError("forbidden", CLOSED_BEGIN);
       if (!plan) throw this.noPlan();
       if (!plan.sync.enabled) throw new SyncError("forbidden", "sync isn't available for this account");
       const generation = Number(this.get("retired") ?? 0) + 1;
@@ -410,7 +411,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (this.deleted()) return { available: false, reason: "deleted", state: "off", ...none };
     // (closed, one begun and never confirmed is none: it holds nothing, and isn't taken up again)
     const shut = { available: false, reason: "closed", message: CLOSED_BEGIN, state: "off", ...none };
-    if (closed(this.env) && this.exists() && this.state() === "registering") return shut;
+    if (this.closedHere(a.account) && this.exists() && this.state() === "registering") return shut;
     if (this.exists() && this.get("account_id") === a.account) {
       // (no plan stored, as after a test plan's revocation: available only once the plan source gives one; normally a plan is kept.
       // With no plan source but the interim list, the list is asked every time (limits() rate-limits it): an address
@@ -425,7 +426,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const l = this.limitsNow();
       return { available: true, state: this.shown(), generation: Number(this.get("generation")), limit_bytes: l ? l.storage_bytes : null, sync_settled: l ? this.used() + this.docsBytesRead() + this.outboxBytesRead() : 0 };
     }
-    if (closed(this.env)) return shut;
+    if (this.closedHere(a.account)) return shut;
     // (with no plan source but the interim list, neither the remembered plan nor the remembered failure: every status
     // asks the list again, so an address removed, no longer verified or newly listed shows at once, as for an account
     // already here)
@@ -495,21 +496,28 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
-  /** The checks every request makes first: this account, sync on, allowed (§2, §11). */
-  private admit(account: string, write: boolean) {
+  /** The checks every request makes first: this account, sync on, allowed (§2, §11). `sync` false: the key chain's, which
+   * is there for an account that may not sync too (e2eMay). */
+  private admit(account: string, write: boolean, sync = true) {
     if (!this.exists() || this.get("account_id") !== account) throw new SyncError("forbidden", "turn on sync first");
-    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    if (sync && !allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
     const st = this.state();
     // (not yet in D1: nothing is taken until the Worker confirms the registration, CORR-00F-1)
     if (st === "registering") throw new SyncError("forbidden", "turn on sync first");
     if (st === "deleting") throw new SyncError("deleting", "this account's synced data is being deleted");
-    if (write && closed(this.env)) throw new SyncError("readonly", CLOSED_WRITE);
+    if (write && this.closedHere(account)) throw new SyncError("readonly", CLOSED_WRITE);
     if (write && st === "readonly") throw new SyncError("readonly", "sync is read-only for this account");
   }
   /** The state as a page is told it: read-only too while sync is closed, which is kept nowhere (what is kept counts to a plan's end). */
   private shown(): string {
     const st = this.state();
-    return st === "active" && closed(this.env) ? "readonly" : st!;
+    return st === "active" && this.closedHere(this.get("account_id")!) ? "readonly" : st!;
+  }
+  /** Whether the notebook page's own sync takes nothing new from this account: it is closed for everybody
+   * (web/sync/env.ts closed), or the account has My files here, or has had it (a key chain), and this site's sync isn't
+   * encrypted (e2eOn): My files is then what syncs its notebooks. What it has is read as before, till its key chain begins. */
+  private closedHere(account: string): boolean {
+    return closed(this.env) || (!e2eOn(this.env) && (chainFor(this.env as MyFilesEnv, account) || this.encrypted()));
   }
 
   // ---- the account socket (§5.1)
@@ -4233,7 +4241,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
-  // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eOn (DEV only)
+  // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eMay
 
   /** The account this object was found to be for while it holds no registration (sync off), and its hash. */
   private e2eOwner: { account: string; hash: string } | null = null;
@@ -4246,8 +4254,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * are kept under it: its files need no workspace sync. Elsewhere it turns sync on first; a deleted account has nothing.
    */
   private e2eAdmit(account: string) {
-    if (this.exists() && this.state() !== "registering") return this.admit(account, false);
-    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    if (this.exists() && this.state() !== "registering") return this.admit(account, false, false);
     const mine = this.exists() ? this.get("account_id") === account : this.e2eOwner?.account === account;
     const { CLOUD_VOLUMES, SYNC_VOLUME } = this.env as { CLOUD_VOLUMES?: string; SYNC_VOLUME?: unknown };
     if (!mine || this.deleted() || !(this.encrypted() || (CLOUD_VOLUMES === "1" && SYNC_VOLUME))) throw new SyncError("forbidden", "turn on sync first");
@@ -4262,9 +4269,19 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return this.e2e(account, bind);
   }
 
-  /** The checks every E2E call makes: the switch, admission, and the client's binding. Then the account's store, made once. */
+  /** Whether `account` has a key chain here, or may begin one (my-files-on.ts). One begun stays the account's: it is read
+   * and changed as before when the account is let begin none any more. Writes nothing; server.ts asks it for the routes. */
+  async e2eMay(a: { account: string }): Promise<boolean> {
+    return this.mayChain(a.account);
+  }
+  private mayChain(account: string): boolean {
+    const env = this.env as MyFilesEnv;
+    return chainFor(env, account) || (chainsOn(env) && this.encrypted());
+  }
+
+  /** The checks every E2E call makes: who may, admission, and the client's binding. Then the account's store, made once. */
   private e2e(account: string, bind?: { account?: string; generation?: number }): E2EStore {
-    if (!e2eOn(this.env)) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
+    if (!this.mayChain(account)) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
     this.e2eAdmit(account);
     this.bound(bind?.account, bind?.generation);
     // (every write's transaction checks admission again: a deletion that began during the append's checks wins)
