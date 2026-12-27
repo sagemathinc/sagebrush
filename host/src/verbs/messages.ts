@@ -19,7 +19,7 @@ export function registerMessageVerbs(t: VerbTable, msgs: Messages) {
       if (!CHAT_ID_RE.test(c)) refused("conversation: a conversation's id");
       return { conversation: c, handle: o.handle, tags: o.tags };
     },
-    handler: (p) => { const r = msgs.setAgent(p.conversation, p); return r.ok ? { agent: r.agent } : refused(r.why); },
+    handler: async (p) => { const r = await msgs.setAgentSoon(p.conversation, p); return r.ok ? { agent: r.agent } : refused(r.why); },
   });
   t.register({
     name: "messages.list",

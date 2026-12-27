@@ -427,6 +427,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ss.stop(); ws.stop();
 }
 {
+  // (several due in one tick: one write for them all. A write that can't be made is said once, so what's said counts them)
+  const said = [], { ws, ss, dir } = harness("together", { log: (x) => said.push(x) }), out = join(work, "together.out");
+  for (let i = 0; i < 5; i++) approved(ss, "c1", { kind: "script", title: `t${i}`, language: "sh", script: `echo ran >> "${out}"`, schedule: { kind: "interval", minutes: 1 } });
+  t += 60_000;
+  chmodSync(dir, 0o500);
+  await due(ss);
+  chmodSync(dir, 0o700);
+  ok(said.filter((x) => /couldn't be saved/.test(x)).length === 1 && lines(out).length === 0, "five sensors due at once: their next times are one write; if it can't be made, none runs", said);
+  await due(ss);
+  ok(lines(out).length === 5, "…and each runs once when it can", lines(out).length);
+  ss.stop(); ws.stop();
+}
+{
   // (runs waiting for a slot: not while paused; a replaced version's owed run dropped; kept across a restart)
   const { ws, ss } = harness("queue");
   const mk = (title, script, schedule = { kind: "interval", minutes: 1 }) => approved(ss, "c1", { kind: "script", title, language: "sh", script, schedule });

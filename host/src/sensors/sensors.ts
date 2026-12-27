@@ -441,18 +441,20 @@ export function openSensors(o: SensorsOptions) {
   /** The next run from now on, for one that starts again (resumed, or a new version approved): as far from the last one
    *  as any other. */
   const nextFrom = (s: Sensor) => nextAllowed(s.approved!, s.slot, now());
-  /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
-   *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
+  /** Sensors due now are owed a run (once, however many were missed), their next set, all in one write before they wait
+   *  for a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
     if (stopped || o.watches.isPaused()) return;
-    const t = now();
+    const t = now(), due = new Map<string, { next: number | null; slot: number }>();
     for (const s of st.sensors) {
       if (s.state !== "active" || !s.approved) continue;
       if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
       if (t < s.next) continue;
-      const slot = s.next, next = nextAllowed(s.approved, slot, t);
-      try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; }); }
-      catch (e) { log(`[sensors] ${s.id}: its run waits: its next time couldn't be saved: ${(e as Error).message}`); }
+      due.set(s.id, { next: nextAllowed(s.approved, s.next, t), slot: s.next });
+    }
+    if (due.size) {
+      try { apply((x) => { for (const y of x.sensors) { const d = due.get(y.id); if (d) { y.next = d.next; y.slot = d.slot; y.due = true; } } }); }
+      catch (e) { log(`[sensors] ${[...due.keys()].join(", ")}: the runs due wait: their next times couldn't be saved: ${(e as Error).message}`); }
     }
     for (const s of st.sensors) if (s.due && s.state === "active") enqueue(s);
     pump();

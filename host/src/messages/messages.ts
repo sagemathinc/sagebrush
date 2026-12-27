@@ -109,6 +109,8 @@ export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; 
   known?: () => readonly string[];
   /** an agent's name or tags, or the person's pause, changed */
   changed?: () => void };
+type NewName = { handle?: unknown; tags?: unknown };
+type SetAgent = { ok: true; agent: AgentEntry } | { ok: false; why: string };
 export type Messages = ReturnType<typeof openMessages>;
 
 export function openMessages(o: MessagesOptions) {
@@ -201,8 +203,8 @@ export function openMessages(o: MessagesOptions) {
     return twice ? `it could write to two agents called @${twice}: give one of them another name first` : null;
   }
 
-  /** The person sets a conversation's handle ("": none) and tags. */
-  function setAgent(conversation: string, p: { handle?: unknown; tags?: unknown }): { ok: true; agent: AgentEntry } | { ok: false; why: string } {
+  /** One conversation's new handle and tags, checked and put in `st`; not on disk yet: only setAgents calls it. */
+  function place(conversation: string, p: NewName): SetAgent {
     if (!o.chats.get(conversation)) return { ok: false, why: "no such conversation on this host" };
     const cur = entry(conversation);
     let handle = cur?.handle;
@@ -226,10 +228,32 @@ export function openMessages(o: MessagesOptions) {
     const left = cur?.tags.filter((t) => !tags.includes(t)) ?? [];
     const retired = !cur?.handle ? st.retired : cur.handle !== handle ? retire(st.retired, conversation, cur) : left.length ? retire(st.retired, conversation, { handle: cur.handle, tags: left }) : st.retired;
     const held = handle ? st.held.map((m) => (m.fromConversation === conversation ? { ...m, sent: keyOf(m), from: handle } : m.toConversation === conversation ? { ...m, to: handle } : m)) : st.held;
-    try { commit({ ...st, agents: { ...st.agents, [conversation]: agent }, retired, held }); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
-    try { o.changed?.(); } catch {}
+    st = { ...st, agents: { ...st.agents, [conversation]: agent }, retired, held };
     return { ok: true, agent };
   }
+  /** The person sets conversations' handles ("": none) and tags: each checked as if those before it were done, all in one
+   *  write. Nothing here waits, so nobody sees `st` between the checks and the write; if it can't be written, none is
+   *  changed. */
+  function setAgents(list: readonly (readonly [string, NewName])[]): SetAgent[] {
+    const was = st;
+    let next = was, res: SetAgent[];
+    try { res = list.map(([c, p]) => place(c, p)); next = st; } finally { st = was; }
+    if (next === was) return res;
+    try { commit(next); } catch (e) { const why = `it couldn't be saved: ${(e as Error).message}`; return res.map((r) => (r.ok ? { ok: false, why } : r)); }
+    try { o.changed?.(); } catch {}
+    return res;
+  }
+  const setAgent = (conversation: string, p: NewName): SetAgent => setAgents([[conversation, p]])[0]!;
+  /** The same for a client's call: those that come together (many chats put in a project) are one write, each answered
+   *  once it's on disk. */
+  let setting: { of: readonly [string, NewName]; done: (r: SetAgent) => void; fail: (e: unknown) => void }[] = [];
+  const setTogether = () => {
+    const l = setting;
+    setting = [];
+    if (!l.length) return;
+    try { const res = setAgents(l.map((x) => x.of)); l.forEach((x, i) => x.done(res[i]!)); } catch (e) { for (const x of l) x.fail(e); }
+  };
+  const setAgentSoon = (conversation: string, p: NewName) => new Promise<SetAgent>((done, fail) => { if (setting.push({ of: [conversation, p], done, fail }) === 1) setImmediate(setTogether); });
 
   /** Who a conversation's agent may write to: every other handle it shares a tag with. */
   function reachable(conversation: string) {
@@ -497,7 +521,7 @@ export function openMessages(o: MessagesOptions) {
   (retry as any).unref?.();
 
   return {
-    setAgent, reachable, reachableAway, send, setPaused, sharing, receive,
+    setAgent, setAgentSoon, reachable, reachableAway, send, setPaused, sharing, receive,
     /** connected to another host (again): who's there, and what's held for it goes */
     met: async (id: string) => { await askAway(id); await flushAway(id); },
     /** something of the person's has changed that other hosts' agents have a part in: those hosts say anew who's there */
@@ -529,6 +553,6 @@ export function openMessages(o: MessagesOptions) {
       const held = st.held.filter((m) => m.fromConversation !== conversation && m.toConversation !== conversation);
       try { commit({ ...st, agents: rest, held, retired: retire(st.retired, conversation, e) }); } catch (err) { log(`[messages] a removed conversation's handle wasn't retired: ${(err as Error).message}`); }
     },
-    stop() { clearInterval(retry); },
+    stop() { clearInterval(retry); setTogether(); },
   };
 }
