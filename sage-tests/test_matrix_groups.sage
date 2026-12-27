@@ -193,3 +193,5 @@ def gl2(q, *v): return MatrixGroup([matrix(GF(q),2,2,x) for x in v])
 C = [gl2(127,[3,0,0,27],[1,1,0,1]), gl2(6007,[0,1,1,0],[3,0,0,4005]), gl2(73,[5,0,0,1],[1,1,0,1]), gl2(5051,[1,1,0,1]), gl2(31,[1,1,0,1],[1,0,1,1],[1,0,0,-1])]
 print([(G.order(), G.is_solvable(), G.is_perfect(), G.is_simple()) for G in C])
 print(C[2].is_isomorphic(gl2(73,[1,0,0,11],[1,0,1,1])), C[3].is_isomorphic(gl2(5051,[1,2,0,1])), C[3].is_isomorphic(CyclicPermutationGroup(5051)), GL(4,2).is_isomorphic(AlternatingGroup(8)))
+E = [SymmetricGroup(3).subgroup([SymmetricGroup(3).one()]), SymmetricGroup(3).center(), PermutationGroup([()]), PermutationGroup([]), SymmetricGroup(1), AlternatingGroup(2), CyclicPermutationGroup(1), SL(1,7), SL(2,3).subgroup([SL(2,3).one()]), GL(1,2)]
+print([[int(G.is_isomorphic(X)) for X in E if G in E[7:] or X in E[:7]] for G in E], [G.is_isomorphic(CyclicPermutationGroup(2)) for G in E])

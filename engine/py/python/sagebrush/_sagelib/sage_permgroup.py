@@ -1447,7 +1447,7 @@ class _ElementTables:
                 self.first.append(i)
                 classes.append(len(found))
         # (the powers of an element x give the orders of their classes too)
-        orders = [None] * len(classes)
+        orders = [1] + [None] * (len(classes) - 1)
         for k, i in enumerate(self.first):
             if orders[k] is None:
                 x, powers = self.image(i), [0]
