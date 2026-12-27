@@ -38,6 +38,24 @@ def _prime(p):
     return _sage_ff._is_prime(p)
 
 
+_EXTENSIONS = ("UnramifiedExtensionElement", "EisensteinExtensionElement")
+
+
+def _ground_member(R, x):
+    """Whether x, of an extension of Qp or Zp, is in R, that is ZZ or QQ: by its value in Qp.
+
+    Sage finds no number of positive valuation of a ramified extension there::
+
+        sage: W.<w> = Qp(3, 2).extension(QQ['y'].gen()^2 - 3); K.<t> = Qq(9, 2)
+        sage: [c in ZZ for c in (W(1), W(0), W(3), w^2, w, K(3), t)], W(1/3) in QQ
+        ([True, True, False, False, False, True, False], True)
+    """
+    if type(x).__name__ == _EXTENSIONS[1] and x and x.valuation() > 0:
+        return False
+    c = x._ground()
+    return c is not None and c in R
+
+
 def member(R, x):
     """Whether x is in the ring R: x converts into R and the result equals x
     (Sage's rule for `x in R`).
@@ -67,10 +85,13 @@ def member(R, x):
         if kind == "other" and not _is_a(x, _SERIES):
             return False
         if type(x).__name__ == "Polynomial_padic":
+            if type(R).__name__.startswith(("Unramified", "Eisenstein")):
+                from _sage_padic_ext import constant_value
+                c = constant_value(x, R)
+                return c is not None and c in R
             return x.degree() <= 0 and x[0] in R
-        if R is _ZZ[0] and type(x).__name__ in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
-            c = x._ground()  # (its value in Qp, or None)
-            return c is not None and c in R
+        if R is _ZZ[0] and type(x).__name__ in _EXTENSIONS:
+            return _ground_member(R, x)
     try:
         return bool(R(x) == x)
     except (TypeError, ValueError, ArithmeticError):
@@ -140,9 +161,8 @@ def value_member(R, x):
     """
     if type(x) is not int and not isinstance(x, _Fraction):
         symbolic = getattr(R, "_symbolic_ring", False)
-        if R is _parent_QQ() and type(x).__name__ in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
-            c = x._ground()  # (its value in Qp, or None)
-            return c is not None and c in R
+        if R is _parent_QQ() and type(x).__name__ in _EXTENSIONS:
+            return _ground_member(R, x)
         if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
             return False
         if parent_of(x) is R:

@@ -1612,5 +1612,22 @@ precision of what was put in. `B = Qp(3, 2)`, `x = B['x'].gen()`, `K.<t> = Qq(9,
 | `B(K(0, 1))`, `B(t - t)` | `0`, `0` | `O(3)`, `O(3^2)` |
 | `(1 + w).add_bigoh(-1)` | `1 + w + O(w^6)` | `O(w^-1)` |
 
-An element of an extension that lies in the ground field converts to it whatever its valuation (`B(K(3))` is a `NotImplementedError`
-in Sage). Pinned by `sage-tests/test_padic_b6084.sage`.
+| `Zp(3, 4)(Zq(9, 4, names='u')(1, -1))` | `0` | `O(3^-1)` |
+
+An element of an extension that lies in the ground field converts to it, and is a member of it, whatever its valuation: `B(K(3))` and
+`W(3) in B`, `W = B.extension(y^2 - 3)`, are a `NotImplementedError` in Sage. As in Sage `W(3) in ZZ` and `w^2 in QQ` are False, though
+`w^2 == 3`; members of ZZ and QQ are the elements of `W` that are 0 or have no positive valuation there.
+
+`K(0, 1) == B['x'](3)` is True: `K(0, 1)` is `O(3)`, and 3 is 0 to that precision, as in `K(0, 1) == B(3)`, which is True in Sage too.
+Sage says False of the polynomial, and True of `B['x'](0)`.
+
+A power series over an extension keeps the coefficients that are 0 to a precision in every operation, as one over `Qp` does. Sage keeps
+them in a product with a number and drops the last ones in most others. `L.<s> = Qq(25, 4)`, `P = PowerSeriesRing(L, 'z')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `P([1, L(0, 1)])^2` by `*` | `1 + O(5^4)` | `1 + O(5^4) + O(5)*z + O(5^2)*z^2` |
+| `P([1, L(0, 2)], 3) + P([1, 0, L(0, 1)], 3)` | `2 + O(5^4) + O(z^3)` | `2 + O(5^4) + O(5^2)*z + O(5)*z^2 + O(z^3)` |
+| `P([1, L(0, 1)]).integral()` | `(1 + O(5^4))*z` | `(1 + O(5^4))*z + O(5)*z^2` |
+
+Pinned by `sage-tests/test_padic_b6084.sage` and `sage-tests/test_padic_b6084_round2.sage`.

@@ -545,6 +545,8 @@ class SeriesRing_(_ParentMethods):
     def __contains__(self, x):
         if _foreign_symbol(x, self._base):
             return False  # (a symbolic q converts, but is not equal to the series q)
+        if type(x).__name__ in _PADIC[1:] and not _is_extension(self._base):
+            return False  # (one of an extension of Qp converts, but has no common parent with a series over Qp)
         return _series_member(self, x)
 
 
@@ -838,6 +840,49 @@ def _is_padic(B):
     return type(B).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative")
 
 
+_PADIC = ("pAdicCappedRelativeElement", "EisensteinExtensionElement", "UnramifiedExtensionElement")
+
+
+def _is_extension(B):
+    return type(B).__name__.startswith(("Unramified", "Eisenstein"))
+
+
+def _extension_base(B, o):
+    """The extension of Zp or Qp over which a series over B meets o, one of the extension's
+    elements or a series over it, for B ZZ, QQ, Zp or Qp; else None.  Zp or Qp with more
+    digits than the extension's ground ring does not meet it, and two extensions don't meet
+    (as in Sage, a TypeError).
+
+    EXAMPLES::
+
+        sage: z = PowerSeriesRing(Qp(5, 3), 'z').gen(); L.<s> = Qq(25, 4)
+        sage: z + s, z*s, (z + 1)*L(0, 1), (z + 1) - L(1, 2)
+        (s + O(5^4) + (1 + O(5^3))*z, (s + O(5^3))*z, O(5) + O(5)*z, O(5^2) + (1 + O(5^3))*z)
+        sage: (z + s).parent(), L(1/5) + z, QQ[['z']].gen()*s
+        (Power Series Ring in z over 5-adic Unramified Extension Field in s defined by x^2 + 4*x + 2, 5^-1 + O(5^3) + (1 + O(5^3))*z, (s + O(5^4))*z)
+        sage: try: PowerSeriesRing(Qp(5, 6), 'z').gen() + s
+        ....: except TypeError: print('refused')
+        refused
+    """
+    if isinstance(o, Series):
+        L = o._R._base
+    elif type(o).__name__ in _PADIC[1:]:
+        L = o.parent()
+    else:
+        return None
+    if L is B or not _is_extension(L):
+        return None
+    sa, G = _sa(), L.ground_ring()
+    if B is sa.ZZ or B is sa.QQ:
+        return L if B is sa.ZZ else L.fraction_field()
+    if _is_padic(B):
+        if B.prime() == L.prime() and B.precision_cap() <= G.precision_cap():
+            return L.fraction_field() if B._field else L
+    elif not _is_extension(B) or type(B).__name__[:10] == type(L).__name__[:10]:
+        return None  # (one ramified and one unramified extension don't meet; two of a kind convert or don't)
+    raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (B, L))
+
+
 def _finite_base(B):
     return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext")
 
@@ -1019,12 +1064,12 @@ def _inexact(c):
     """Whether c is a p-adic coefficient of finite precision (O(p^k) too), or a series that is."""
     if isinstance(c, Series):
         return c._prec is not None or any(_inexact(t) for t in c._c)
-    return hasattr(c, "_x") and type(c).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement") and not c._x.is_exact_zero()
+    return hasattr(c, "_x") and type(c).__name__ in _PADIC and not c._x.is_exact_zero()
 
 
 def _is_zero(c):
     # (a p-adic coefficient O(p^n) is kept, as Sage prints it: O(5)*T)
-    if hasattr(c, "_x") and type(c).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
+    if hasattr(c, "_x") and type(c).__name__ in _PADIC:
         return c._x.is_exact_zero()
     if isinstance(c, Series):
         return not c._c and c._prec is None  # (O(s^3) is kept too)
@@ -1344,13 +1389,15 @@ class Series:
             sage: R.<t> = QQ[[]]; (t + 3*t^4 + O(t^6)).degree()
             4
 
-        A coefficient that is a series O(s^3) does not count::
+        A coefficient that is a series O(s^3) or a p-adic zero does not count::
 
             sage: S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S); f = R([1, O(s^3)]); f, f.degree()
             (1 + O(s^3)*y, 0)
+            sage: PowerSeriesRing(Qp(5, 4), 'z')([1, Qp(5, 4)(0, 1)]).degree()
+            0
         """
         n = len(self._c)
-        while n and isinstance(self._c[n - 1], Series) and _vanishes(self._c[n - 1]):
+        while n and (_vanishes(self._c[n - 1]) if isinstance(self._c[n - 1], Series) else type(self._c[n - 1]).__name__ in _PADIC and not self._c[n - 1]):
             n -= 1
         return _sa().Integer(self._v + n - 1 if n else -1)
 
@@ -1584,8 +1631,10 @@ class Series:
     # ---- printing
     def _printed(self):
         """The coefficients to print: none when all are p-adic numbers that are 0 to their precision
-        (Sage: O(T^3), not O(3^2) + O(3)*T + O(T^3)); a series O(s^3) is always shown."""
-        return [] if self.is_zero() and not any(isinstance(c, Series) for c in self._c) else self._c
+        (Sage: O(T^3), not O(3^2) + O(3)*T + O(T^3)); a series O(s^3) is always shown, and so is a
+        zero of an extension of Qp in an exact series."""
+        kept = _PADIC[1:] if self._prec is None else ()
+        return [] if self.is_zero() and not any(isinstance(c, Series) or type(c).__name__ in kept for c in self._c) else self._c
 
     def __repr__(self):
         name = self._R._name
@@ -1737,6 +1786,9 @@ class Series:
         number of another field (_sage_series_coerce, which may raise a TypeError); None when
         _target_base decides."""
         B = self._R._base
+        L = _extension_base(B, o)
+        if L is not None:
+            return L, self._R._laurent
         if isinstance(o, _F):
             rational = type(o).__name__ == "Rational"
             if _finite_base(B) and (rational or o.denominator != 1):
@@ -2128,6 +2180,9 @@ class Series:
         if self._residue_target(o, "/") is not None:
             return self._lift_base(o, "/").__truediv__(o)
         B = self._R._base
+        L = _extension_base(B, o)
+        if L is not None:
+            return self._over(L.fraction_field()).__truediv__(o)
         if type(o).__name__ == "MFraction" and B in (_sa().ZZ, _sa().QQ):
             return NotImplemented  # (as _coerce)
         if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
@@ -2707,6 +2762,8 @@ class Series:
         if type(o).__name__ in ("_TowerPolynomial", "_SeriesPolynomial"):
             return o.__eq__(self)
         try:
+            if _extension_base(self._R._base, o) is not None:
+                return False  # (as Sage: a series over Qp is unequal to one over an extension)
             T = self._residue_target(o)
         except TypeError:
             return False
@@ -3796,7 +3853,7 @@ def _mono(name, e):
 
 def _term(c, e, name, laurent=False):
     """(negative, text) of the term c*x^e."""
-    if type(c).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
+    if type(c).__name__ in _PADIC:
         # (Sage: a p-adic coefficient is not atomic: it is parenthesized
         # whenever it shows a + or a -, as (O(5^-1))*T, and so is the
         # constant term of a Laurent series then)

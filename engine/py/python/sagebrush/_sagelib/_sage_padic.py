@@ -522,9 +522,13 @@ class pAdicGeneric_:
             y = x._ground() if x.parent().prime() == p else None
             if y is None:
                 raise TypeError("no conversion of %r to %r" % (x, self))
+            if y._x.is_zero() and not y._x.is_exact_zero() and y._x.v < 0 and relprec is None:
+                return self._element(y._x if absprec is None else y._x.add_bigoh(absprec))  # (Zq's own O(p^-1))
             return self(y, absprec, relprec)
-        if kind in ("Polynomial_padic", "Polynomial") and x.degree() <= 0 and len(x.list()) < 2:
+        if kind in ("Polynomial_padic", "Polynomial") and x.degree() <= 0:
             return self(x[0], absprec, relprec)
+        if kind == "MPolynomial" and x.is_constant() and isinstance(x.constant_coefficient(), (int, _F)):
+            return self(x.constant_coefficient(), absprec, relprec)
         from_real = _sa()._real_kind(x) is not None
         from_rational = isinstance(x, _F)
         if from_real:
@@ -2162,7 +2166,11 @@ class PadicMatrixSpace:
             sage: M = MatrixSpace(Zp(5, 3), 1, 2); A = matrix(Qp(5, 3), 1, 2, [1, 5])
             sage: A in M, matrix(QQ, 1, 2, [1/5, 0]) in M, matrix(ZZ, 2, 2) in M, 0 in M, 1 in M
             (True, False, False, True, False)
+            sage: matrix(Qp(3), 0, 2) in MatrixSpace(Qp(5), 0, 2)
+            False
         """
+        if isinstance(x, PadicMatrix) and x.base_ring().prime() != self._base.prime():
+            return False  # (an empty one too)
         if isinstance(x, PadicMatrix) or type(x).__name__ == "Matrix" and (x.base_ring() is _sa().ZZ or x.base_ring() is _sa().QQ):
             return (x.nrows(), x.ncols()) == self.dims() and all(c in self._base for c in x.list())
         if x is None or isinstance(x, (str, bytes, list, tuple, dict)) or hasattr(x, "nrows") or getattr(type(x), "_is_vector", False):

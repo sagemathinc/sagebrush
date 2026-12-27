@@ -272,13 +272,15 @@ def _modulus_list(modulus, p, f):
         sage: P = Qp(3, 4); x = P['x'].gen()
         sage: Qq(9, 4, names='t', modulus=x^2 - P(1/2, 2)).modulus(exact=True)
         x^2 - 1/2
+        sage: Qq(9, 4, names='t', modulus=x^2 + 1 + x^3 - x^3).modulus(exact=True)
+        x^2 + 1
     """
     from _sage_padic_ext import _poly_coefficients
     cs, varname, k = _poly_coefficients(modulus, p)
     if len(cs) - 1 != f:
         raise ValueError("the modulus must have degree %d" % f)
     if k is not None:
-        cs = simplest(modulus._c, p)
+        cs = simplest(modulus._c[:len(cs)], p)
     if not is_unramified(cs, p):
         raise ValueError("the modulus must be %d-integral, with a unit leading coefficient, and irreducible modulo %d" % (p, p))
     return _exact(cs), varname
@@ -1122,11 +1124,9 @@ class UnramifiedExtensionElement:
             sage: K(1) == Qp(3, 3)(1), Qp(3, 3)(1) in K, K(1) == Qp(3, 1)(1)
             (False, False, True)
         """
-        if type(o).__name__ in ("Polynomial", "Polynomial_padic"):
-            if o.degree() > 0:
-                return False
-            B = o.base_ring()
-            o = B(o[0]) if type(o).__name__ == "Polynomial_padic" or B in (_sa().ZZ, _sa().QQ) else None
+        if type(o).__name__ in ("Polynomial", "Polynomial_padic", "MPolynomial"):
+            from _sage_padic_ext import constant_value
+            o = constant_value(o, self._parent)
         try:
             t = self._coerce(o)
         except TypeError:

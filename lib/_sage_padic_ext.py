@@ -613,7 +613,7 @@ def extension(base, modulus, names=None, prec=None, print_mode=None, implementat
         import _sage_padic_qq
         if _sage_padic_qq.is_unramified(coeffs, p):
             if k is not None and coeffs[-1] == 1:
-                coeffs = _sage_padic_qq.simplest(modulus._c, p)
+                coeffs = _sage_padic_qq.simplest(modulus._c[:len(coeffs)], p)
             return _sage_padic_qq.extension(base, coeffs, name, varname, k)
     if len(coeffs) - 1 != 2 or coeffs[-1] != 1:
         if len(coeffs) - 1 >= 2 and coeffs[-1] == 1 and _eisenstein(coeffs, p):
@@ -650,7 +650,7 @@ def _poly_coefficients(f, p):
         if f._R._base.prime() != p:
             raise TypeError("the modulus %r is not over the %d-adics" % (f, p))
         cs, k = [], None
-        for c in f._c:
+        for c in f._c[:int(f.degree()) + 1]:  # (without leading coefficients that are 0)
             if c is None or c._x.is_exact_zero():
                 cs.append(0)
                 continue
@@ -1261,10 +1261,12 @@ class EisensteinExtensionElement:
 
     # ------------------------------------------------------- comparison
     def __eq__(self, o):
-        if type(o).__name__ == "Polynomial_padic":
-            if o.degree() > 0:
+        if type(o).__name__ in ("Polynomial_padic", "Polynomial", "MPolynomial"):
+            o = constant_value(o, self._parent)
+            if o is None:
                 return False
-            o = o[0]  # (a constant is its value)
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (its own comparison decides)
         try:
             d = self - o
         except (TypeError, ValueError):
@@ -1280,6 +1282,30 @@ class EisensteinExtensionElement:
     # (unhashable, as in Sage: equality up to precision is not transitive,
     # so no hash agrees with it and with the hash of the integers)
     __hash__ = None
+
+
+def constant_value(f, P):
+    """The value of the constant polynomial f where f and the elements of the
+    extension P have a common parent, else None: f is over ZZ, QQ or the
+    p-adics with no more digits than P's ground ring.
+
+    EXAMPLES::
+
+        sage: K.<t> = Qq(9, 2); W.<w> = Qp(3, 2).extension(QQ['y'].gen()^2 - 3)
+        sage: K(1) == Zp(3, 2)['x'](1), K(1) == Zp(3, 4)['x'](1), Zp(3, 4)['x'](1) in K
+        (True, False, False)
+        sage: W(1) == QQ['x'](1), W(1) == QQ['x,y'](1), W(1) == Qp(3, 4)['x'](1), W(1) == ZZ['x'].gen()
+        (True, True, False, False)
+    """
+    if type(f).__name__ == "MPolynomial":
+        return f.constant_coefficient() if f.is_constant() and f.parent().base_ring() in (_sa().ZZ, _sa().QQ) else None
+    if f.degree() > 0:
+        return None
+    B = f.base_ring()
+    if type(f).__name__ == "Polynomial_padic":
+        G = P.ground_ring()
+        return B(f[0]) if B.prime() == G.prime() and B.precision_cap() <= G.precision_cap() else None
+    return f[0] if B in (_sa().ZZ, _sa().QQ) else None
 
 
 def _log_unit(P, a, b, A):
@@ -1594,24 +1620,33 @@ class PolynomialRing_padic_:
 
     def __contains__(self, x):
         """Whether x is a p-adic polynomial of this ring, or equal to one: a
-        number of the base, or a polynomial or an exact series in the variable
-        over numbers of the base.
+        number of the base, or a polynomial or a power series in the variable
+        over numbers of the base (a truncated one by its known coefficients,
+        as in Sage).
 
         EXAMPLES::
 
             sage: R.<x> = Zp(3, 2)[]
             sage: x in R, 1/2 in R, 1/3 in R, QQ['x'].gen() in R, QQ['y'].gen() in R, GF(3)['x'].gen() in R
             (True, True, False, True, False, False)
+            sage: O(QQ[['x']].gen()^3) in R, QQ['x,y'].gen() in R, QQ['x,y'].gen(1) in R, QQ['y,z'](1) in R
+            (True, True, False, False)
         """
         if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
             return False
         if parent_of(x) is self:
             return True
+        if type(x).__name__ == "MPolynomial":
+            names = [str(n) for n in x.parent().variable_names()]
+            if self._name not in names or x.parent().characteristic():
+                return False
+            i = names.index(self._name)
+            return all(not any(e[:i]) and not any(e[i + 1:]) and c in self._base for e, c in x.dict().items())
         P = parent_of(x)
         if callable(getattr(P, "variable_name", None)) and hasattr(x, "list") and type(x).__name__ in ("Polynomial", "Polynomial_padic", "Series"):
             if P.variable_name() != self._name:
                 return False
-            if type(x).__name__ == "Series" and (P._laurent or x._prec is not None):
+            if type(x).__name__ == "Series" and (P._laurent or P._base.characteristic()):
                 return False
             return all(c in self._base for c in x.list())
         return x in self._base
@@ -1950,13 +1985,27 @@ class Polynomial_padic:
             sage: R(1)(matrix(ZZ, [[1, 2], [3, 4]]))
             [1 + O(3^2)          0]
             [         0 1 + O(3^2)]
-            sage: (x^2 + 1)(ZZ['y'].gen())
-            (1 + O(3^2))*y^2 + 1 + O(3^2)
+            sage: (x^2 + 1)(ZZ['y'].gen()), (x + 1)([1]), R(1)(1/QQ['y'].gen())
+            ((1 + O(3^2))*y^2 + 1 + O(3^2), 2 + O(3^2), 1 + O(3^2))
+
+        A constant's value at a truncated series is exact in the variable::
+
+            sage: s = QQ[['s']].gen(); R(1)(s + O(s^3)), (x + 1)(s + O(s^3))
+            (1 + O(3^2), 1 + O(3^2) + (1 + O(3^2))*s + O(s^3))
         """
+        if isinstance(x, (list, tuple)):
+            # (a sequence of the variables' values, as Sage takes it: none, or one)
+            if len(x) > 1:
+                raise TypeError("wrong number of arguments: 1 variable, %d values" % len(x))
+            return self(x[0]) if x else self
         x = _point(self._R, x)
         if len(self._c) < 2:
             c = self._c[0] if self._c else self._R._base(0)
-            if type(x) is int or x is None or isinstance(x, (list, tuple)) or parent_of(x) is self._R._base:
+            if type(x) is int or x is None or parent_of(x) is self._R._base:
+                return c
+            if type(x).__name__ == "Series":
+                return x._R(0) + c  # (exact: c, whatever x's own precision is)
+            if _parents._is_a(x, _parents._FRACTIONS) and not x.parent().characteristic():
                 return c
             if isinstance(x, (str, bytes, dict)):
                 raise TypeError("unsupported operand parent(s): '%r' and '%s'" % (self._R, type(x).__name__))
