@@ -177,8 +177,11 @@ try {
     const there = H1.board.list(S, ["done"]).length;
     await soon(() => H2.board.list(S, ["done"]).length === there - 1);
     await mouse("#side-board"); await seen(`!!document.querySelector("#board-page .b-chips")`);
-    await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
-    await mouse(`${B}[data-t=done]`);
+    // (the list is drawn anew as more of them come: pressed again where a press found another button's place, or none)
+    for (let i = 0; i < 10 && !(await seen(`/^Done/.test(document.querySelector("#board-page .b-chips [aria-pressed=true]")?.textContent ?? "")`, 500)); i++) {
+      await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
+      await mouse(`${B}[data-t=done]`);
+    }
     ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
     await mouse(`${B}.b-more`);
     ok("G-older-more", await seen(`[...document.querySelectorAll("#board-page")][0].innerText.match(/Chore \\d+/g)?.length >= 60 && !document.querySelector("#board-page .b-more")`, 10000), "…and Show older ones gets to the end", ((await bt()).match(/Chore \d+/g) ?? []).length);
@@ -286,12 +289,72 @@ try {
   await until(`!!document.querySelector("${Q}.sb-no")`); await mouse(`${Q}.sb-no`);
   ok("G-whose-delete", await seen(`localStorage.getItem("sb-global-whose") === null && !document.querySelector("${Q.trim()}")`) && await soon(async () => (await count()) === 0, 5000), "…deleted: it's gone from this browser", await count());
 
+  // (somebody has signed in, and another tab has just written something, which this page, with the copy open or being read,
+  //  hasn't heard of: it's found in the storage, and they are asked. With nothing written nobody is asked)
+  const put = (x) => ev(`new Promise((r, no) => { const q = indexedDB.open("sagebrush-global-v1"); q.onerror = no; q.onsuccess = () => { const d = q.result, t = d.transaction("records", "readwrite"); t.objectStore("records").put(${JSON.stringify(x)}); t.oncomplete = () => { d.close(); r(true); }; }; })`);
+  const askNow = `(localStorage.setItem("sb-global-whose", "1"), window.dispatchEvent(new Event("sb-global-ask")), true)`, asked = () => seen(`/1 note\\. Keep them/.test(document.querySelector("${Q.trim()}[open]")?.innerText ?? "")`, 5000);
+  await load(); await openMem(); await until(`/No notes yet/.test(document.querySelector("dialog.win .win-body")?.innerText ?? "")`); await sleep(500);
+  await ev(askNow);
+  ok("G-whose-none", await seen(`localStorage.getItem("sb-global-whose") === null`, 5000) && !(await ev(`!!document.querySelector("${Q.trim()}")`)) && await ev(`!!document.querySelector("dialog.win")`), "somebody signed in, and nothing was written before: nobody is asked, and Memory stays open", await text(D));
+  await put(more[0]); await ev(askNow);
+  const open1 = await asked(); await sleep(500);
+  ok("G-whose-behind", open1 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "1", "a note that another tab wrote as they signed in, this page not told of it: they're asked whose it is", [await text(Q), await ev(`localStorage.getItem("sb-global-whose")`)]);
+  await mouse(`${Q}.sb-no`); await seen(`localStorage.getItem("sb-global-whose") === null`, 5000);
+  const held1 = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const open = IDBDatabase.prototype.transaction, on = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete");
+    IDBDatabase.prototype.transaction = function (names, mode, ...a) {
+      const t = open.call(this, names, mode, ...a);
+      if (this.name === "sagebrush-global-v1" && mode === "readwrite") { IDBDatabase.prototype.transaction = open; Object.defineProperty(t, "oncomplete", { set(f) { on.set.call(t, (e) => { window.__read = () => f.call(t, e); }); } }); }
+      return t;
+    };
+  })()` })).identifier;
+  await load(); await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: held1 });
+  const slow = await seen(`!!window.__read`);
+  await put(more[0]); await ev(askNow); await ev(`(window.__read(), true)`);
+  const open2 = await asked(); await sleep(500);
+  ok("G-whose-reading", slow && open2 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "1", "…or written while this page was reading: asked too", [slow, await text(Q), await ev(`localStorage.getItem("sb-global-whose")`)]);
+  await mouse(`${Q}.sb-no`); await seen(`localStorage.getItem("sb-global-whose") === null`, 5000);
+
+  // (Remember clicked before they were signed in, and still being signed: it isn't settled till that is kept, and they're asked;
+  //  so with an earlier note there, which alone would have been asked about at once)
+  for (const before of [0, 1]) {
+    if (before) await put(more[0]);
+    await load(); await openMem(); await until(`${before ? "/onerror/" : "/No notes yet/"}.test(document.querySelector("dialog.win .win-body")?.innerText ?? "")`); await sleep(500);
+    await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await until(`!!document.querySelector("#log .user .remember-msg")`); await mouse("#log .user .remember-msg"); await until(`!!document.querySelector(${JSON.stringify(key("keep new"))})`);
+    await ev(`(() => { const sign = SubtleCrypto.prototype.sign; SubtleCrypto.prototype.sign = function (...a) { return new Promise((r) => { window.__sign = () => { SubtleCrypto.prototype.sign = sign; r(sign.apply(this, a)); }; }); }; return true; })()`);
+    await mouse(key("keep new")); const signing = await seen(`!!window.__sign`, 5000);
+    await ev(askNow); await sleep(1500);
+    const still = await ev(`localStorage.getItem("sb-global-whose")`); await ev(`(window.__sign?.(), true)`);
+    const open3 = await seen(`/${before ? "2 notes" : "1 note"}\\. Keep them/.test(document.querySelector("${Q.trim()}[open]")?.innerText ?? "")`, 5000);
+    ok(`G-whose-clicked${before ? "-too" : ""}`, signing && still === "1" && open3 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "1" && (await count()) === before + 1, before ? "…and with an earlier one there: it's kept too, and they're asked about both" : "a note whose Remember was clicked before they signed in, and is kept after: they're asked whose it is", [signing, still, open3, await text(Q), await count()]);
+    await mouse(`${Q}.sb-no`); await seen(`localStorage.getItem("sb-global-whose") === null`, 5000); await sleep(500);
+  }
+
+  // (Remember clicked before they were signed in, and its save beginning only after another page has looked: the drawing between
+  //  the two takes a moment. It's kept, and they're asked after all; one clicked after that is just kept)
+  for (const after of [false, true]) {
+    await load(); await openMem(); await until(`/No notes yet/.test(document.querySelector("dialog.win .win-body")?.innerText ?? "")`); await sleep(500);
+    await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await until(`!!document.querySelector("#log .user .remember-msg")`); await mouse("#log .user .remember-msg"); await until(`!!document.querySelector(${JSON.stringify(key("keep new"))})`);
+    await ev(`(() => { const request = LockManager.prototype.request; LockManager.prototype.request = function (name, o, ...a) { if (o?.mode !== "shared") return request.call(this, name, o, ...a); return new Promise((ok, no) => { window.__save = () => { LockManager.prototype.request = request; request.call(this, name, o, ...a).then(ok, no); }; }); }; return true; })()`);
+    const settled = async () => (await ev(askNow), await seen(`localStorage.getItem("sb-global-whose") === null`, 5000));
+    let none = after && await settled();
+    if (after) await sleep(100);
+    await mouse(key("keep new")); const began = await seen(`!!window.__save`, 5000);
+    if (!after) none = await settled();
+    await ev(`(window.__save?.(), true)`);
+    const kept = await soon(async () => (await count()) === 1, 5000), open4 = after ? (await sleep(1500), await ev(`!document.querySelector("${Q.trim()}")`)) : await asked(), mark = await ev(`localStorage.getItem("sb-global-whose")`);
+    ok(`G-whose-clicked-${after ? "after" : "late"}`, began && none && kept && open4 && mark === (after ? null : "1"), after ? "…clicked after that: kept, and nobody is asked" : "Remember clicked before they signed in, its save begun after it was settled that there was nothing: kept, and they're asked whose it is", [began, none, kept, open4, mark]);
+    if (mark) { await mouse(`${Q}.sb-no`); await seen(`localStorage.getItem("sb-global-whose") === null`, 5000); }
+    else await ev(`(document.querySelector("dialog.win")?.close(), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
+    await sleep(500);
+  }
+
   // (their sign-in ran out, and a first host is paired: what only this browser has waits for them. Nobody else sees a word of
   //  it, and no host has any; signed in as before it's theirs again; another account finds nothing)
   const me = (who) => `(() => { const f = window.fetch.bind(window); window.fetch = (u, ...a) => (String(u?.url ?? u).endsWith("/api/share/me") ? Promise.resolve(new Response(${JSON.stringify(who ? JSON.stringify({ account_id: who, email: `${who}@example.org`, name: who }) : "{}")}, { status: ${who ? 200 : 401}, headers: { "Content-Type": "application/json" } })) : f(u, ...a)); })()`;
   let asMe; const signIn = async (who) => { if (asMe) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: asMe }); asMe = (await send("Page.addScriptToEvaluateOnNewDocument", { source: me(who) })).identifier; };
   // (written here, not come from the host)
-  const madeHere = () => ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { d.close(); r(c.result.filter((x) => !x.from).length); }; }; })`);
+  const madeHere = () => ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { d.close(); r(c.result.filter((x) => !x.from && x.rec.kind !== "host").length); }; }; })`);
   for (const back of ["acct-1", "acct-2"]) {
     const had1 = onHost();
     await ev(`(["sb-hosts-v1", "sb-global-whose"].forEach((k) => localStorage.removeItem(k)), localStorage.setItem("sb-hosts-owner", "acct-1"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
@@ -304,18 +367,19 @@ try {
     if (back === "acct-1") ok("G-ranout", said && !/Releases need|Keep them/.test(shown) && before > 0 && (await count()) === before && onHost() === had1, "a sign-in that ran out, and a first host paired: the note is kept, how much there is said and not a word of it, and the host has none", [shown, before, await count(), had1, onHost()]);
     await mouse(`${Q}.sb-yes`); await ev(`(document.querySelector("#side-memory").click(), true)`); await seen(`!!document.querySelector("${Q.trim()}[open]")`);
     if (back === "acct-1") ok("G-ranout-shut", !/Releases need[^\n]*\n(?!lite)/.test(await text("dialog.win .win-body")) && (await count()) === before, "…nor in Memory, opened by whoever is there: only what the host itself has", await text(D));
-    // (signed in as before, on a page that doesn't open them, and run out once more: whose they are is known here, but not that
-    //  it's they who are here)
     if (back === "acct-1") {
-      await ev(`(localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); await load(); await openMem();
-      const shut = await seen(`/Only this browser has them: 1 note/.test(document.querySelector("${Q.trim()}[open]")?.innerText ?? "")`); await mouse(`${Q}.sb-yes`); await sleep(500);
-      ok("G-ranout-twice", shut && (await count()) === before && onHost() === had1 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "of:acct-1" && !/Releases need[^\n]*\n(?!lite)/.test(await text("dialog.win .win-body")), "…signed in as before and run out again before they were opened: still shut", [shut, await count(), before, onHost(), had1, await text(D)]);
+      await mouse(`${Q}.sb-yes`); await sleep(500);
       // (the host's own window onto a note for every host: nothing there says that it can be changed on that host)
       // (the newest, as the list begins with it)
       const all = H1.memory.all().filter((n) => n.scope === "global" && !n.archived && !n.superseded_by).sort((a, b) => b.updated - a.updated)[0], at = `${H1.transport.keys.id}/${all.id}`, has = (k) => ev(`!!document.querySelector(${JSON.stringify(key(`${k} ${at}`))})`);
       await mouse(key(`note ${at}`)); await until(`!!document.querySelector("dialog.win .mem-more")`); const more = await text("dialog.win .mem-more"), there = [await has("edit"), await has("pinned"), await has("archived")];
       await mouse(key(`archived ${at}`));
       ok("G-page-only", /Change it under Every host/.test(more) && there.join() === "false,false,true" && await seen(`/in Memory on the page, under Every host, not on one host/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && !H1.memory.get(all.id).archived, "a note for every host, listed under one as this browser has none: it isn't changed there, and that is said", [more, there, await text(D)]);
+      // (signed in as before, on a page that doesn't open them, and run out once more: whose they are is known here, but not
+      //  that it's they who are here. So Memory is shut, and nobody is asked)
+      await ev(`(localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); await load(); await ev(`(document.querySelector("#side-memory").click(), true)`); await sleep(2000);
+      const shut = await ev(`document.querySelector("#side-memory").hidden && !document.querySelector("dialog.win") && !document.querySelector("${Q.trim()}")`);
+      ok("G-ranout-twice", shut && (await count()) === before && onHost() === had1 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "of:acct-1", "…signed in as before and run out again before they were opened: still shut", [shut, await count(), before, onHost(), had1, await ev(`document.body.innerText.slice(0, 600)`)]);
     }
     await signIn(back); await load();
     if (back === "acct-1") {

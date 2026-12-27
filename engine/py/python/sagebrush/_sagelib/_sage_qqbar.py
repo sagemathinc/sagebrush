@@ -850,7 +850,7 @@ class AlgebraicNumber:
         (x^2 - 2, True)
     """
 
-    __slots__ = ("_gen", "_c", "_interval", "_gauss", "_explicit_unit")
+    __slots__ = ("_gen", "_c", "_interval", "_gauss", "_explicit_unit", "_sr_name")
 
     def __init__(self, gen, c, civ=None, gauss=False):
         if gen is not None and len(_trim(c)) <= 1:
@@ -1513,15 +1513,11 @@ class AlgebraicNumber:
         return r if r is NotImplemented else not r
 
     def __hash__(self):
-        if self._gen is None:
-            return hash(self._q())
-        ab = self._gaussian_coords()
-        if ab is not None:
-            from _sage_real import _complex_hash
-            return _complex_hash(hash(ab[0]), hash(ab[1]))  # (as the equal complex number's)
         # the minimal polynomial alone: equal numbers hash equal (rounded
-        # approximations need not, and overflow at 10^400); conjugates collide
-        return hash(tuple(self._minpoly_coeffs()))
+        # approximations need not, and overflow at 10^400); conjugates
+        # collide.  A rational number's too, not the rational's own hash: 1
+        # and AA(1) are equal, and two keys of a dictionary, as in Sage.
+        return hash(("QQbar", tuple(self._minpoly_coeffs())))
 
     def _cmp(self, o):
         """-1, 0, 1: by real part, then imaginary part (as Sage orders QQbar)."""
@@ -1802,6 +1798,11 @@ class AlgebraicNumber:
         g = self._gen.g
         if self._c == [_F(0), _F(1)]:
             return list(g)
+        ab = self._gaussian_coords()
+        if ab is not None and ab[1]:  # (a + b*I: x^2 - 2 a x + a^2 + b^2)
+            t, n = -2 * ab[0], ab[0] * ab[0] + ab[1] * ab[1]
+            d = math.lcm(t.denominator, n.denominator)
+            return [int(n * d), int(t * d), d]
         cp = _charpoly(_mult_matrix(self._c, g))
         fs = _factor(_primitive(cp))
         return fs[0][0] if len(fs) == 1 else _select(fs, self._ball)
@@ -2614,6 +2615,12 @@ def equals_inexact(x, c):
     return _equals_dyadic(parts[0], re) and _equals_dyadic(parts[1], im)
 
 
+def _value_hash(o):
+    """hash(o), for a number of RealField(p) or ComplexField(p) the hash of
+    its exact value (its own hash is its double's)."""
+    return o._value_hash() if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP") else hash(o)
+
+
 def _exact_of_inexact(o):
     """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
     exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
@@ -2646,8 +2653,8 @@ def _exact_of_inexact(o):
         # (a real-valued complex is its real part only where it hashes as that part, so == agrees with hash)
         try:
             if im:
-                re = _gaussian(re._q(), im._q())
-            return re if hash(o) == hash(re) else None
+                return _gaussian(re._q(), im._q())
+            return re if _value_hash(o) == hash(_F(re._q())) else None
         except TypeError:
             return None
     return None

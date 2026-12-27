@@ -5,12 +5,12 @@ import { CASEFOLD } from "./casefold-data";
 import * as SU from "./str-unicode";
 import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
-  checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
+  type Hash, checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
   classSet, classDelete, firstAddedName,
   isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, isNumericKey, dictClear, hasOwn, hasInstanceDict, Signature,
-  hooks, unbox, toPyExc, instanceDict, instanceDictMade, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
+  hooks, unbox, toPyExc, instanceDict, instanceDictMade, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, NS_LAZY, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
   rebase,
@@ -1152,11 +1152,17 @@ method(methodType, "__hash__", (m: any) => (O.id(m.$self) / 32) ^ O.id(m.$func))
 const moduleType = objectType("module", [object], new Map(), "builtins");
 T.module = moduleType;
 method(moduleType, "__repr__", (m: any) => `<module '${m.__name__}'>`);
+// A lazy namespace's names not loaded yet, which a use would load (Sage mode's session, lib/_sage_lazy.py _Session):
+// dir(), `from __main__ import *` and tab completion have them too; none for any other namespace
+export function lazyUnloaded(g: any): string[] {
+  const lazy = g[NS_GLOBALS] === undefined ? g[NS_LAZY] : undefined;
+  return lazy === undefined ? [] : (O.toArray(callObj(getattr(lazy, "_unloaded"), [])) as string[]);
+}
 // (as CPython's module.__dir__: the module's own __dir__() if it defines
 // one, else the names in its __dict__; not the attributes of its type)
 method(moduleType, "__dir__", (m: any) => {
   if (Object.prototype.hasOwnProperty.call(m, "__dir__")) return callObj(m.__dir__, []);
-  return O.toArray(instanceDict(m));
+  return [...O.toArray(instanceDict(m)), ...lazyUnloaded(m)];
 });
 method(moduleType, "__init__", (m: any, name: string, doc: any = null) => {
   m.__name__ = name;
@@ -3799,7 +3805,7 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
       return got !== undefined && O.eqBool(got, x[1]);
     };
     // (a set's lookup of x, x hashed once, an unhashable one's own TypeError, as set_intersection's PyObject_Hash)
-    const hashOf = (x: any): number | undefined => (typeof x === "object" && x !== null ? O.hashAny(x) : undefined);
+    const hashOf = (x: any): Hash | undefined => (typeof x === "object" && x !== null ? O.hashKey(x) : undefined);
     // CPython's _PyDictView_Intersect: an exact set at least as large walks the view, keeping the view's elements the
     // set has (set.intersection); another view larger than this one is walked against it instead; else the other
     // operand is walked, each element kept that the view contains
@@ -4055,7 +4061,7 @@ function setIntersect1(so: O.PySet, other: any): O.PySet {
     if ((i & 1023) === 0) O.pollInterrupt();
     // (an unhashable item raises as its hash does, without the "as a set element" context: CPython's
     // set_intersection hashes it with PyObject_Hash)
-    let kh: number | undefined;
+    let kh: Hash | undefined;
     try {
       kh = dictKeyHash(so.$d, v);
     } catch (e) {
@@ -4141,7 +4147,7 @@ const setMethods = (cls: PyType, mutable: boolean) => {
       if ((i & 1023) === 0) O.pollInterrupt();
       // issubset hashes iterable items directly. Unlike issuperset, it
       // propagates a hash failure without the set-element context.
-      const kh = typeof v === "string" ? undefined : O.hashAny(v);
+      const kh = typeof v === "string" ? undefined : O.hashKey(v);
       if (dictGet(s.$d, v, kh) !== undefined) {
         dictSet(found.$d, v, true, kh);
         if (found.$d.$m.size === n) return true;

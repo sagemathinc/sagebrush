@@ -105,6 +105,26 @@ test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in w
 test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
 test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
 
+function convertedCopies(rounds: number, heap: number, first: string, step: string) {
+  const { spawnSync } = require("node:child_process");
+  const src = `F := GF(4); K := GF(16); a := F.1; history := [* *]; ${first}
+for i in [1..${rounds}] do ${step} history[i] := S; end for;
+print #history, "continued";\n`;
+  const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  const out = r.stdout.trim().replace(/\s+/g, " ");
+  if (out === `${rounds} continued`) return;
+  assert.match(out, /^>> .* Runtime error: Not enough memory for this computation\. A concatenation of \d+ finite field entries needs about .* \d+ continued$/);
+}
+
+// The elements made stay in the heap, and the saved copies take more than their slots' charge: with credit for neither,
+// the process ended after 90 copies.
+test("finite field cat:= whose first entries are converted, saved 110 times at 128 MiB, completes or refuses in words", () =>
+  convertedCopies(110, 128, "S := [F|1];", "if i eq 1 then S cat:= [1..49000]; else S cat:= [i]; end if;"));
+// S cat:= [K.1] makes all the entries again, in K. Charged for the one that S grows by, the process ended after 30 or 40.
+test("finite field cat:= promoting the field, saved 100 times at 96 MiB, completes or refuses in words", () =>
+  convertedCopies(100, 96, "S := [F|a : j in [1..24000]];", "S cat:= [i]; S cat:= [K.1];"));
+
 test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
   // Sized for margin. At 96 MiB the CLI alone fills about three quarters of the heap, where a heap reading also counts
@@ -184,8 +204,46 @@ test("a growing cat:= leaves the heap's last 4 MiB free, where V8 already ends t
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  // (the credit left never counts the reserve: one set of slots for a saved copy)
-  assert.equal(r.stdout, `32769 ${32769 * 8}\nA concatenation of 32769 finite field entries ${need + reserve} ${need + reserve - 1}\n32769 0\n`);
+  // (the credit left: one set of slots for a saved copy, and the reserve, which the next growing cat:= checks again)
+  assert.equal(r.stdout, `32769 ${32769 * 8 + reserve}\nA concatenation of 32769 finite field entries ${need + reserve} ${need + reserve - 1}\n32769 0\n`);
+});
+
+test("a growing cat:= leaves those 4 MiB free after an ordinary cat's reading too, and when its entries are converted", () => {
+  const { spawnSync } = require("node:child_process");
+  // Whole programs, the credit left as each statement leaves it. The heap
+  // has 3 MiB free: enough for an ordinary cat, not for one that grows S.
+  const refused = (n: number) => `A concatenation of ${n} finite field entries ${n * 48 + 4 * 1024 * 1024} 3145824\n32768 0\n`;
+  const cases: [string, string][] = [
+    ["S cat:= [F!i];", refused(32769)],
+    ["if i eq 1 then print #(S cat [F!i]); end if; S cat:= [F!i];", "32769\n" + refused(32769)],
+    ["S cat:= [i];", refused(32769)],
+    ["S cat:= [F!i,F!i];", refused(32770)],
+    ["S := S cat [F!i];", "32792 24\n"],
+    // (from an empty sequence, one after an ordinary cat's reading, and from a range)
+    ["if i eq 1 then T := S; S := [F|]; end if; S cat:= [1..32768];", refused(32768).replace("32768 0\n", "0 0\n")],
+    ["if i eq 1 then T := S; S := [F|]; print #(T cat [F!i]); end if; S cat:= [1..32768];", "32769\n" + refused(32768).replace("32768 0\n", "0 0\n")],
+    ["if i eq 1 then S := [1..32767]; end if; S cat:= [F.1];", refused(32768).replace("32768 0\n", "32767 0\n")],
+  ];
+  const py = [
+    "import sys, _capacity, _magma",
+    "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - 3145824",
+    // (a statement's error comes back here, where a cell's would end the program)
+    "def again(e, *at):",
+    "    raise e",
+    "_magma._report = again",
+    ...cases.map(([body]) => [
+      "g = {'__name__': '__main__'}",
+      "try:",
+      `    exec(${JSON.stringify(magmaToPython(`F := GF(4); S := [F | F.1 : j in [1..32768]]; history := [* *];
+for i in [1..24] do ${body} history[i] := S; end for;`))}, g)`,
+      "except _magma.MagmaError as e:",
+      "    print(e.what, e.need_bytes, e.limit_bytes)",
+      "print(len(g['S']), len(g['history']))",
+    ].join("\n")),
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, cases.map(([, out]) => out).join(""));
 });
 
 test("growing a finite field sequence with cat:= reads the live heap only logarithmically", () => {
@@ -455,7 +513,7 @@ test("finite field cat spends measured space and refreshes before refusing a cop
     "need = n * 48",
     "free = 3 * need",
     "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
-    "def attempt(size=n, old=0):",
+    "def attempt(size=n, old=None):",
     "    try:",
     "        m._admit_field_cat(size, old)",
     "        print('ok')",
@@ -486,13 +544,14 @@ test("finite field cat spends measured space and refreshes before refusing a cop
 test("finite field cat:= charges saved slots until the heap credit runs out", () => {
   const { spawnSync } = require("node:child_process");
   // The first peak includes one saved copy. Leave exactly one more
-  // element's growth, then no space on the next heap reading.
+  // element's growth (half of what is free is given out), then no space
+  // on the next heap reading.
   const py = [
     "import sys, _capacity, _magma as m",
     "F = m.GF(4)",
     "n = 32768",
     "S = m.MSeq([F.K.gen()] * n, F)",
-    "free = n * 48 + 1024 + m._CAT_RESERVE",
+    "free = n * 48 + 2 * 1024 + m._CAT_RESERVE",
     "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
     "m._admit_field_cat(n, n - 1)",
     "free = 0",

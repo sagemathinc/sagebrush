@@ -31,7 +31,7 @@ import { seenOf, checkedResults } from "./results-check.mjs";
 import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
 import { safePreviewHtml } from "../safe-preview";
-import { keepOffline } from "../keep-offline";
+import { noteOffline } from "../keep-offline";
 // (the embeddable editor, for the questions site: component.ts)
 export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
@@ -39,8 +39,7 @@ export { mountEditor, type LatexEditor } from "./component";
 //  (a list, in build.ts BuildDeps's order: what an object's names would cost every .tex open is kept out of the group)
 export const buildDeps = [PAGE_CSS, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] as const;
 import { viewOf } from "./component";
-// (the pages that open the editor start the worker)
-keepOffline("/sagebrush-latex.js", false);
+noteOffline("/sagebrush-latex.js");
 // (comments on the preview: comments.ts, its own chunk, /sagebrush-latex-comments.js, fetched on the first call;
 // a document without comments never loads it)
 export type { Thread } from "./comments";
@@ -1156,7 +1155,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (!saveable && (st.k === "saved" || st.k === "edited")) st = { k: "readonly" };
     saveState.classList.toggle("failed", st.k === "failed");
     saveState.textContent = st.k === "saving" ? "Saving…" : st.k === "saved" ? "Saved ✓" : st.k === "edited" ? "Edited" : st.k === "blocked" ? "Not saved yet: changed elsewhere" : st.k === "readonly" ? "Read-only" : "Not saved: " + st.why;
-    saveState.title = st.k === "failed" ? "Your edits are kept in this browser; they are written again on the next edit or Ctrl/Cmd+S" : st.k === "readonly" ? whyNot : "";
+    saveState.title = st.k === "failed" && !host.ws.others ? "Your edits are kept in this browser; they are written again on the next edit or Ctrl/Cmd+S" : st.k === "readonly" ? whyNot : "";
   };
 
   // ---- a change to this file made elsewhere (an agent through sagebrush-mcp, another tab, another device): with no
@@ -1333,6 +1332,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (!at.ok || at.entry.fid !== host.fid) throw new Error("this file isn't here any more");
         await host.ws.keepVersion(at.entry, encodeText(text, eol));
       },
+      shut: () => host.ws.othersWhy,
     }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,

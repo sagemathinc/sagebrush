@@ -226,13 +226,29 @@ def set_field(sess, call, args):
     return set_part(sess, call, args)
 
 
+def later(sess, call, args):
+    """x, and by it n or k, which it evaluates itself."""
+    given = dict(args)
+    v = yield Force(given["n" if given["x"].data[0] else "k"])
+    return chr_([said("x", given["x"]), said("v", v)] + [str(isinstance(p, Promise) and p.done) for _, p in args[1:]])
+
+
+def steps(sess, call, args):
+    """A generator that says what it got, and asks for what its order leaves out."""
+    out = []
+    for name, v in args:
+        lazy = isinstance(v, Promise)
+        out.append(said(name, (yield Force(v))) + " later" * lazy)
+    return chr_(["steps"] + out)
+
+
 def of_class(name):
     """A function that gives a value this class, or takes it away."""
     return lambda sess, call, args: RVector(args[0][1].type, args[0][1].data, {"class": chr_([name])} if name else None)
 
 
 FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "rest": of_class("rest"), "moved": of_class("moved"), "trio.moved": trio_moved,
-             "lets": lets, "gives": says("gives own"), **{f + "." + k: says(k) for f in ("lets", "gives") for k in ("money", "coin", "both", "rest")}, "trio": trio, "sends": sends, "pair": says("pair own"),
+             "lets": lets, "gives": says("gives own"), "gives1": says("gives own"), "gives2": says("gives own"), "gives1.coin": says("coin"), "gives2.coin": says("coin"), **{f + "." + k: says(k) for f in ("lets", "gives") for k in ("money", "coin", "both", "rest")}, "trio": trio, "sends": sends, "pair": says("pair own"),
              "trio<-": says("trio<- own"), "trio.money": says("money"), "trio.coin": says("coin"), "trio.both": trio_both, "trio.rest": says("rest"),
              "pair.money": says("money"), "pair.coin": says("coin"), "trio<-.money": says("money"), "trio<-.coin": says("coin"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
              "$.money": called("$"), "[.money": called("["), "[[.money": called("[["), "@.money": called("@"),
@@ -243,5 +259,7 @@ FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_cl
              "$<-.money": set_field, "max.money": called("max"), "is.na.money": called("is.na"), "+.both": called("+"),
              "Ops.both": called("Ops"), "opens": opens, "opens.coin": says("opens"), "opens.money": says("opens"), "gen<-.coin": says("gen<-"),
              "opens.both": prim, "gen.both": says("gen"), "mean.both": lazily, "hands": hands, "prim": prim, "callers": callers, "closes": closes, "lazily": lazily, "asked": lambda sess, call, args: args[0][1].value(), "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,
+             "cash": of_class("cash"), "note": of_class("note"), "later": later, "turn<-": says("turn<-"), "steps": steps, "%by%": says("by"),
+             **{n: says(n) for n in "formal turned partly pick given checked early gen.cash opens.cash opens.note mean.cash gen<-.cash trio.cash pair.cash trio<-.cash Ops.cash marks [.cash".split()},
              "quiet": quiet, "loud": loud, "asks": asks, "holes": says("holes")}
 OBJECTS = {"month.abb": chr_(["one", "two"])}
