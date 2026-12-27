@@ -23,10 +23,10 @@ points of a set
    Permutation Group with generators [(1,2,3)]
 points 1/2 and 0.5
    2
-   Permutation Group with generators [(0.500000000000000,1/2)]
+   2
    2
    3
-   Permutation Group with generators [(1/2,1), (0.500000000000000,1)]
+   3
    6
    6
    3
@@ -58,25 +58,17 @@ blocks
    []
    [[1, 3]]
 matrix classes
-   [1, 3, 2]
-   [1, 3, 2]
-   [[[1 0]
-[0 1]], [[0 1]
-[1 0], [1 0]
-[1 1], [1 1]
-[0 1]], [[0 1]
-[1 1], [1 1]
-[1 0]]]
+   [1, 2, 3]
+   [1, 2, 3]
+   [[[0, 1, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1]], [[0, 1, 1, 1], [1, 1, 1, 0]], [[1, 0, 0, 1]]]
    [True, True, True]
    [True, True, True]
    [True, True, True]
    [(True, True), (True, True), (True, True)]
-   [1, 4, 4, 1, 4, 4, 6]
-   [[0 1]
-[2 1], [2 0]
-[2 2], [1 1]
-[2 0], [2 1]
-[0 2]]
+   [1, 1, 4, 4, 4, 4, 6]
+   [[0, 1, 2, 2], [1, 0, 2, 1], [1, 1, 0, 1], [2, 1, 2, 0]]
+   True
+   False
    3
    True
 vectors as matrices
@@ -150,7 +142,7 @@ texts of images
    ValueError
    ValueError
 vectors in matrix classes
-   [[True, False, False], [False, True, False], [False, False, True], [True, False, False], [False, True, False], [False, False, True], [True, False, False], [False, True, False], [False, False, True], [True, False, False], [False, True, False], [False, False, True]]
-   [[True, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True], [False, False, True, False, False, False, False, False], [True, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True], [False, False, True, False, False, False, False, False], [True, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True], [False, False, True, False, False, False, False, False]]
+   [[(1, 1)], [(2, 3)], [(3, 2)], [(1, 1)], [(2, 3)], [(3, 2)], [(1, 1)], [(2, 3)], [(3, 2)], [(1, 1)], [(2, 3)], [(3, 2)]]
+   [[(1, 1)], [(2, 12)], [(2, 1)], [(1, 1)], [(2, 12)], [(2, 1)], [(1, 1)], [(2, 12)], [(2, 1)]]
    [True, False]
-   [True, True, True, False, False, True]
+   [(1, True), (2, True), (2, True), (3, True), (8, False), (8, False)]

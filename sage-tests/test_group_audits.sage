@@ -39,8 +39,8 @@ show("points of a set",
 
 show("points 1/2 and 0.5",
      lambda: len({1/2, 0.5}),
-     lambda: P([(1/2,0.5)]), lambda: P([(1/2,0.5)]).order(), lambda: P([(1/2,0.5,1)]).order(),
-     lambda: P([(1/2,1),(0.5,1)]), lambda: P([(1/2,1),(0.5,1)]).order(), lambda: P([(1/3,1),(1/3+0.0,1)]).order(),
+     lambda: P([(1/2,0.5)]).degree(), lambda: P([(1/2,0.5)]).order(), lambda: P([(1/2,0.5,1)]).order(),
+     lambda: P([(1/2,1),(0.5,1)]).degree(), lambda: P([(1/2,1),(0.5,1)]).order(), lambda: P([(1/3,1),(1/3+0.0,1)]).order(),
      lambda: P([(1/2,1)], domain=[1/2,0.5,1]).degree(), lambda: SymmetricGroup([1/2,0.5]).order(),
      lambda: P([(1/2,1)], domain=[0.5,1]),
      lambda: [P([c]).order() for c in ((1,1.0), (1/2,1/2), (1,1.0,2), (QQ(1),2))])
@@ -57,17 +57,23 @@ show("blocks",
      lambda: P([('b','c','d','e')], domain=['a','b','c','d','e']).blocks_all(False),
      lambda: SymmetricGroup(5).stabilizer(1).blocks_all(), lambda: DihedralGroup(4).blocks_all())
 
+# (the order of a class's elements and of the classes is nobody's rule: only what doesn't depend on it is compared)
 G = GL(2,2); x = G.gen(0); C = G.conjugacy_classes(); I = G.one().matrix()
+def entries(c):
+    return sorted([int(t) for t in g.matrix().list()] for g in c)
+one = lambda G: G.conjugacy_class(G.one())
+J = SL(2,3); j = J(matrix(GF(3), 2, [1,1,0,1]))
 show("matrix classes",
-     lambda: [len(list(c)) for c in C], lambda: [len(c.list()) for c in C], lambda: [c.list() for c in C],
+     lambda: sorted(len(list(c)) for c in C), lambda: sorted(len(c.list()) for c in C), lambda: sorted(entries(c.list()) for c in C),
      lambda: [set(c) == set(c.list()) == set(c.set()) for c in C], lambda: [all(g in c for g in c) for c in C],
-     lambda: [c.list()[0] == c.representative() for c in C], lambda: [(c.is_real(), c.is_rational()) for c in C],
-     lambda: [len(c.list()) for c in SL(2,3).conjugacy_classes()], lambda: SL(2,3).conjugacy_classes()[2].list(),
+     lambda: [c.representative() in c.list() for c in C], lambda: [(c.is_real(), c.is_rational()) for c in C],
+     lambda: sorted(len(c.list()) for c in J.conjugacy_classes()), lambda: entries(J.conjugacy_class(j).list()),
+     lambda: entries(J.conjugacy_class(j)) == entries(J.conjugacy_class(j).set()), lambda: j^-1 in J.conjugacy_class(j).list(),
      lambda: G.conjugacy_class(x).cardinality(), lambda: x in G.conjugacy_class(x))
 v = vector(GF(2), [1,1,0,1])
 show("vectors as matrices",
      lambda: G(v).order(), lambda: sum(v in c for c in C), lambda: sum(G(v) in c for c in C),
-     lambda: vector(GF(2), [1,0,0,1]) in C[0], lambda: [vector(GF(2), r) for r in I] in C[0])
+     lambda: vector(GF(2), [1,0,0,1]) in one(G), lambda: [vector(GF(2), r) for r in I] in one(G))
 show("quotients",
      lambda: x.matrix()/x, lambda: x.matrix()/x == I, lambda: matrix(GF(2), 2, [1,1,1,1])/x, lambda: (x.matrix()/x).parent(),
      lambda: x/x.matrix(), lambda: x.matrix()/x.matrix())
@@ -109,8 +115,10 @@ show("image lists on sets",
      lambda: P([[2,3,1,4,5,6,7,8,9,10,11,12]], domain=set([1..12])).order(), lambda: P([[8]], domain={8}).order(),
      lambda: [2,3,1] in P([(1,2)], domain={1,2,3}), lambda: P([(1,8)], domain=[1,8])([8,1]))
 show("texts of images", lambda: [P([t]).order() for t in ("2,1", " 2 , 1 ", "2,1,", "10,2,3,4,5,6,7,8,9,1")], lambda: P(["0,1"]), lambda: P(["00,1"]))
+def where(v, G):
+    return [(c.representative().order(), c.cardinality()) for c in G.conjugacy_classes() if v in c]
 show("vectors in matrix classes",
-     lambda: [[vector(R, v) in C for C in GL(2,2).conjugacy_classes()] for R in (RR,QQ,GF(2),GF(3)) for v in ([1,0,0,1],[0,1,1,0],[0,1,1,1])],
-     lambda: [[vector(R, v) in C for C in GL(2,3).conjugacy_classes()] for R in (RR,ZZ,GF(3)) for v in ([1,0,0,1],[0,1,1,0],[2,0,0,2])],
-     lambda: [vector(RR, v) in GL(2,2).conjugacy_classes()[0] for v in ([1,0,0,1],[0,1,1,0])],
-     lambda: [C.is_rational() for C in GL(2,3).conjugacy_classes() if C.representative().order() not in (4,6)])
+     lambda: [where(vector(R, v), GL(2,2)) for R in (RR,QQ,GF(2),GF(3)) for v in ([1,0,0,1],[0,1,1,0],[0,1,1,1])],
+     lambda: [where(vector(R, v), GL(2,3)) for R in (RR,ZZ,GF(3)) for v in ([1,0,0,1],[0,1,1,0],[2,0,0,2])],
+     lambda: [vector(RR, v) in one(GL(2,2)) for v in ([1,0,0,1],[0,1,1,0])],
+     lambda: sorted((c.representative().order(), c.is_rational()) for c in GL(2,3).conjugacy_classes() if c.representative().order() not in (4,6)))

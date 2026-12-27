@@ -702,7 +702,8 @@ def _ordered(points):
         return [None] + _ordered(others)
     try:
         out = sorted(points)
-        # (two unequal Sets are each less than the other, as in Sage; 0.5 and 1/2 are equal)
+        # (two unequal Sets are each less than the other, as in Sage; 0.5 and 1/2 are equal: such numbers go by their
+        # printed form, a choice of our own)
         pairs = [*zip(out, out[1:])]
         if all((bool(x < y) or bool(x == y)) and not bool(y < x) for x, y in pairs):
             return sorted(sorted(points, key=_printed)) if any(bool(x == y) for x, y in pairs) else out
@@ -2780,7 +2781,8 @@ class PermutationGroup:
 
     def blocks_all(self, representatives=True):
         """The block containing the least moved point of each nontrivial block system (or, with
-        representatives=False, the systems), for the action on the orbit of that point.
+        representatives=False, the systems), for the action on the orbit of that point. The choice of the block is
+        that of AllBlocks in GAP's manual (41.11-4); the order of the list is our own.
 
         EXAMPLES::
 

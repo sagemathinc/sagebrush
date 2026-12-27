@@ -1818,12 +1818,14 @@ class _MatrixClass:
         return int(self._size)
 
     def __iter__(self):
-        """The elements, the representative first.
+        """The elements, in an order of our own: the representative first, then the others as conjugating by the
+        generators of the group finds them, each time from the matrix found last.
 
         EXAMPLES::
 
-            sage: [list(c) for c in GL(2,2).conjugacy_classes()][2] == GL(2,2).conjugacy_classes()[2].list()
-            True
+            sage: C = GL(2,2).conjugacy_class(GL(2,2).gen(0))
+            sage: len(list(C)), len(set(C)), all(g in C for g in C), list(C) == C.list()
+            (3, 3, True, True)
         """
         G = self._rep.parent()
         c = _Coordinates(G._K, G._n)
@@ -1831,6 +1833,7 @@ class _MatrixClass:
             yield _MatrixGroupElement(G, G._matrix(c.entries(a)))
 
     def list(self):
+        """The elements in the order of the iteration."""
         return [*self]
 
     def set(self):
@@ -1921,9 +1924,10 @@ class _MatrixClass:
         generators = [(c.flat(g), c.flat(~g)) for g in G._generators()]
         seen, todo = {start}, [start]
         yield start
-        for b in todo:
+        while todo:
+            b = todo.pop()
             for g, inverse in generators:
-                y = _times(_times(g, b, c.p), inverse, c.p)  # (g b g^-1, one generator after the other: Sage's order)
+                y = _times(_times(inverse, b, c.p), g, c.p)
                 if y not in seen:
                     _admit("Matrix conjugacy orbit", (len(seen)+1) * (256 + 64*c.size**2))
                     seen.add(y)
