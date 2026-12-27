@@ -72,7 +72,16 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
       if (w !== null) { seen.put({ host: r.host, chat: r.chat, at: r.at, by: w, reader: marks(kept) ?? null }); s.put(r); }
       go(t);
     }), true)),
-    leave: async (r, by) => void (await run("readwrite", (s) => { if (by() === null) throw new Error("signed out"); return s.put(r); })),
+    // (one with nothing beside it yet: whose it is and when, for dropBy. Where there is, that stays, with its marks: in a
+    //  write of its own, as that one fails then, and the page isn't there to say the chat's is to go on)
+    leave: async (r, by) => void (await run("readwrite", (s, _seen, t) => {
+      const w = by();
+      if (w === null) throw new Error("signed out");
+      const beside = t.db.transaction("seen", "readwrite");
+      beside.objectStore("seen").add({ host: r.host, chat: r.chat, at: r.at, by: w }).onerror = (e) => { e.preventDefault(); e.stopPropagation(); };
+      beside.commit?.();
+      return s.put(r);
+    })),
     mark: async (h, c, by, marks) => void (await run("readwrite", (s, seen, t) => marksOf(s, seen, h, c, (x, kept) => {
       const w = x ? by() : null;
       if (w !== null) seen.put({ ...x, host: h, chat: c, by: w, reader: marks(kept) ?? null });

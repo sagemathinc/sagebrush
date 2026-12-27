@@ -1078,6 +1078,8 @@ try {
     ok(between.looked && between.last === 3, "O-4: …kept again while the copies to take back are being looked up: it stays", between);
     await again(P); const fails = await P.ev(`o.lateChat("fails")`);
     ok(fails.heard && fails.last === null, "O-4: a copy whose replacement couldn't be written, then the sign-out heard: gone", fails);
+    await again(P); const gone = await P.ev(`o.lateLeave()`);
+    ok(gone.heard && gone.was === 1 && gone.left === null, "O-4: a chat first kept as the page goes, then the sign-out heard: gone", gone);
     await again(P);
     const X = await B.tab(); await go(X, site + "/agents/"); const closed = await X.ev(`o.lateChat("closed")`);
     await new Promise((r) => setTimeout(r, 100)); await B.send("Target.closeTarget", { targetId: X.targetId }); await new Promise((r) => setTimeout(r, 1500));
