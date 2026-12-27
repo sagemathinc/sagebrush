@@ -7898,7 +7898,8 @@ def tile(A, reps):
         raise OverflowError("Python int too large to convert to C long")
     shape = tuple(s * r for s, r in zip(A.shape, reps))
     if 0 in shape:
-        return empty(shape, A.dtype)
+        # (a reshape as NumPy's last step is, so the result has a base: A, or without any element of A new and writable)
+        return (empty(0, A.dtype) if A.size else A).reshape(shape)
     size = _math.prod(shape) * A.dtype.itemsize
     if size >= 1 << 63:
         raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")

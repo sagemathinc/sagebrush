@@ -45,3 +45,11 @@ except MemoryError: print("no room")`, "--max-old-space-size=96").split("\n"), [
     ...Array(4).fill("ValueError array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size."), "(0, 4611686018427387904)",
     ...Array(2).fill("ValueError Maximum allowed dimension exceeded"), "(0, 0)", "(0, 45035996273705440)", "(6, 0)", ">i2 float64 ()", "no room"]);
 });
+
+test("np.tile: a result without elements is a reshape, with a base and writable (NumPy 2.5.1)", () => {
+  assert.deepEqual(run(`import numpy as np
+a, z = np.arange(6).reshape(2, 3), np.zeros((0, 3))
+r = np.broadcast_to(np.ones(3), (2, 3))
+for t in (np.tile(a, 0), np.tile(a, (0, 2)), np.tile(a, (2, 1, 0)), np.tile(5, 0), np.tile(r, 0), np.tile(z, 2), np.tile(z, (2, 1, 2))):
+    print(t.shape, t.base is None, t.flags.writeable, t.flags.owndata, t.base is z)`).split("\n"), ["(2, 0) False True False False", "(0, 6) False True False False", "(2, 2, 0) False True False False", "(0,) False True False False", "(2, 0) False True False False", "(0, 6) False True False True", "(2, 0, 6) False True False True"]);
+});
