@@ -377,6 +377,11 @@
   "owner": "Sage kernel",
   "reason": "load() of a URL or a saved object (.sobj): an unsupported form, not a cap"
  },
+ "lib/sage_all.py :: _nearest_bound :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a bound of prime_range without a float (a residue, a complex number): int() takes it or raises; refuses nothing"
+ },
  "lib/sage_all.py :: _nf_element_is_prime :: raise NotImplementedError(\"is_prime of this number field element is not implemented in Sagebrush: its norm %s is also the norm of a product of primes above %s\" % (N, p)) #0": {
   "class": "coverage",
   "owner": "sage",

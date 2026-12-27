@@ -566,6 +566,8 @@ class IntegerModRing_(_ParentMethods):
                 raise ValueError("%s is not in the image of (map internal to coercion system -- copy before use)\nRing morphism:\n  From: %r\n  To:   %r" % (x, self, x._parent))
             return _elt(self, v)
         tn = type(x).__name__
+        if tn == "_Cusp":
+            return self(_sa().QQ(x))
         _sa()._refuse_decimal(x)
         if tn in ("AlgebraicNumber", "AlgebraicReal"):
             # (an algebraic number converts when it is rational; otherwise

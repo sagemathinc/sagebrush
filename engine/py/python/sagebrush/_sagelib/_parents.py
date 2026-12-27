@@ -339,6 +339,21 @@ def _rules():
 _member_rules = None
 
 
+def in_no_ring(x):
+    """Whether x is an element of no ring, though it may convert into one
+    when that is asked for, QQ(x): a cusp, a Hecke operator, an element of
+    an additive group.  It never coerces: it is in no ring, and no
+    coefficient or entry.
+
+    EXAMPLES::
+
+        sage: import _parents
+        sage: _parents.in_no_ring(Cusp(1/2)), _parents.in_no_ring(1/2), Cusp(1/2) in QQ['x'], QQ(Cusp(1/2))
+        (True, False, False, 1/2)
+    """
+    return getattr(type(x), "_no_scalar", False)
+
+
 def member(R, x):
     return _rules().member(R, x)
 
@@ -352,15 +367,15 @@ def value_member(R, x):
 
 
 def polynomial_member(R, x, B=None):
-    return _rules().polynomial_member(R, x, B)
+    return not in_no_ring(x) and _rules().polynomial_member(R, x, B)
 
 
 def fraction_member(F, x):
-    return _rules().fraction_member(F, x)
+    return not in_no_ring(x) and _rules().fraction_member(F, x)
 
 
 def series_member(R, x):
-    return _rules().series_member(R, x)
+    return not in_no_ring(x) and _rules().series_member(R, x)
 
 
 def matrix_member(M, x):

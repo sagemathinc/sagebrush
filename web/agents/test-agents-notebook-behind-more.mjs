@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=55 runner=bun chrome
+// ci: web-artifacts-files.1 order=55 runner=bun chrome
 // More of notebooks that go on when nobody looks at them (test-agents-notebook-behind.mjs): what must not end one, or make
 // a second of the same file. A click on another file, a deletion called off, many opened after it, Shut down and a Run
 // elsewhere; and what's said of one: its tab where another is shown, its interpreter's state, Activity over the board; and
@@ -18,7 +18,7 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   const book = (name) => `[...document.querySelectorAll(".act-notebooks .act-run")].find((b) => b.innerText.includes(${JSON.stringify(name)}))`;
   const inBook = (name, what) => `[...(${book(name)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(what)})`;
   const books = `document.querySelectorAll(".act-notebooks .act-run").length`;
-  const shutDown = async (name) => { await until(`!!${book(name)}`, 5000); if (await ev(`!!${inBook(name, "Stop")}`)) await press(inBook(name, "Stop")); await until(`!!${inBook(name, "Shut down")}`, 10000); await press(inBook(name, "Shut down")); };
+  const shutDown = async (name) => { await until(`!!${book(name)}`, 5000); if (await ev(`!!${inBook(name, "Stop")}`)) await press(inBook(name, "Stop")); await until(`!!${inBook(name, "Shut down")}`, 10000); await sleep(600); await press(inBook(name, "Shut down")); };
   const state = `document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kstate")`;
   const start = async () => { await press(state); await until(`[...document.querySelectorAll(".hnb-kacts button")].some((b) => b.offsetParent && b.textContent === "Start")`, 5000); await press(`[...document.querySelectorAll(".hnb-kacts button")].find((b) => b.offsetParent && b.textContent === "Start")`); await until(`${state}.textContent === "idle"`, 60000); };
   const running = `document.querySelector("#close-running")`;

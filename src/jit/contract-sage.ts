@@ -17,7 +17,9 @@ export const inSage = (i: Inst) => i.flavor === "sage" || i.flavor === "sage inp
 /** The type of `i` for one pair of its operands' types. */
 function rule(i: Inst, a: ScalarTy, b?: ScalarTy): Ty {
   const q = a.box === "qq" || b?.box === "qq";
-  if (!q && !(i.op === "div" && inSage(i) && integral(a) && integral(b!))) return PYTHON.result(i, b ? [a, b] : [a]);
+  // (two bools are no Integers: their quotient is Python's float)
+  const bools = a.rep === "bool" && b?.rep === "bool";
+  if (!q && !(i.op === "div" && inSage(i) && integral(a) && integral(b!) && !bools)) return PYTHON.result(i, b ? [a, b] : [a]);
   switch (i.op) {
     // (// in QQ, a field, is the exact quotient)
     case "add": case "sub": case "mul": case "div": case "fdiv": case "neg": case "abs":

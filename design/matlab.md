@@ -1246,19 +1246,37 @@ The rest:
   before tspan does, can take tiny steps until the run is interrupted:
   many tiny steps in a row can also be a fast transient, after which the
   steps grow again;
-- linprog finds no feasible point (exitflag -2) when a constraint is off by
-  more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
+- linprog's answer counts as proved when the constraints that hold x, solved
+  anew in both directions, give a feasible x and multipliers whose signs all
+  lie beyond the error of that solution. A value within the error counts as
+  0, but only where the error is at the size of the data's own rounding;
+  where the constraints nearly depend on each other it is far larger, and
+  nothing is proved. The differences of the equations and of the reduced
+  costs, times what they are worth, may change the cost by 1e-9 of its terms.
+  Where the first attempt isn't proved, the rows, the columns and the costs
+  are divided by powers of 2 near the geometric middle of their
+  coefficients, since the tolerances are for coefficients near 1. Where that
+  isn't proved either (the powers in a polynomial fit), the same method runs
+  on integers, without rounding, from the constraints the attempt ended at:
+  every double is a whole number over a power of 2. A limit on the
+  iterations that the user sets is for all attempts together, and every
+  exchange counts.
+  Where the exact optimum, rounded to doubles, breaks a constraint by more
+  than 1e-9 of the size its right side gives it, or misses the least cost by
+  more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on
+  MathWorks' page), with that x, and the message says why.
+  Equations that follow from the others but for the rounding of their own
+  terms (one given twice, in two units) are set aside before that, and the
+  answer must satisfy them within the tolerance below. Taken literally they
+  leave almost no freedom, and their optimum is another corner. Where other
+  constraints depend on each other so, the multipliers are so large that a
+  change of the coefficients in their last places outweighs the costs. Then
+  an attempt's answer counts if its own multipliers prove it to 1e-9 of the
+  cost's terms; else exitflag is -9.
+  Where no point satisfies the constraints exactly, one that is off by at
+  most 1e-9 of the size of each constraint's terms, and by no more than 1e-7
   (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
-  size, and a second attempt, each row divided by a power of 2 near its
-  largest coefficient, finds none either. That attempt's point, and its
-  direction when it is unbounded, must satisfy the rows as given to 1e-12 of
-  the size of their terms, after a move into the bounds. A limit on the
-  iterations that the user sets is for both attempts. The answer
-  counts as proved when it satisfies the constraints as given and its
-  multipliers show that no point is cheaper. Where that fails, the rows, the
-  columns and the costs are divided by powers of 2 near the geometric middle
-  of their coefficients, since the tolerances are for coefficients near 1,
-  and the answer found then needs the same proof.
+  size, still counts; else exitflag is -2.
   So a row of tiny coefficients counts as much as any other:
   `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
   -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its
