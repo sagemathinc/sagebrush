@@ -29,6 +29,8 @@ export type TextHistoryOptions = {
   text(): string | null;
   /** whether it can be written in now */
   may(): boolean;
+  /** whether what is typed here is of the account whose file it is; not: no version is made of it */
+  mine?(): boolean;
   /** an old text made the file's, as an edit of the person's */
   revert(text: string): void;
   /** the panel put in its place, once */
@@ -118,7 +120,8 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
     if (over || x === on) return;
     if (x && o.settled) { await o.settled().catch(() => {}); if (over || on) return; }
     flush();
-    const text = o.text();
+    // (what is typed and isn't the account's is no version as TimeTravel is shown either)
+    const text = o.mine?.() === false ? last : o.text();
     if (x && text === null) return;
     on = x;
     try { await then((k) => (on === x ? k.show(x, text ?? "") : undefined)); }
@@ -127,7 +130,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
   return {
     opened(text) { if (!timer) last = text; },
     typed(text) {
-      if (over || (!timer && text === last)) return;
+      if (over || (!timer && text === last) || o.mine?.() === false) return;
       now = text;
       clearTimeout(timer);
       timer = window.setTimeout(flush, AFTER_MS);

@@ -11,7 +11,7 @@ import { openVersions } from "./host-versions";
 import { earlierVersions } from "./my-files";
 import { hostAgents, workspace } from "./state";
 
-type Source = Pick<TextHistoryOptions, "key" | "ready" | "who" | "earlier" | "saved">;
+type Source = Pick<TextHistoryOptions, "key" | "ready" | "who" | "earlier" | "saved" | "mine">;
 /** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity. */
 export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined): Source {
   if (loc.kind === "browser") {

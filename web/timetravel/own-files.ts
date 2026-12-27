@@ -10,8 +10,8 @@ export const fileHistoryKey = (fid: string) => `file:${fid}:text`;
 const lf = (t: string) => t.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
 const read = (b: Uint8Array) => { try { return new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { return null; } };
 
-type Files = Pick<Workspace, "history" | "versionById" | "pathOfFile">;
-export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined): Pick<TextHistoryOptions, "key" | "who" | "earlier"> {
+type Files = Pick<Workspace, "history" | "versionById" | "pathOfFile" | "others">;
+export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined): Pick<TextHistoryOptions, "key" | "who" | "earlier" | "mine"> {
   // (the versions an agent's writes left, in the order they were kept)
   const byAgents = async (since: number) => {
     const w = ws(), id = fid(), at = w && id ? await w.pathOfFile(id) : null;
@@ -30,5 +30,7 @@ export function ownHistory(ws: () => Files | null | undefined, fid: () => string
     key: () => { const id = fid(); return id ? fileHistoryKey(id) : null; },
     who: async (text) => { const v = (await byAgents(0)).at(-1); return v && v.by.step === "after" && lf(v.text) === lf(text) ? { author: v.by.author, step: "after" } : null; },
     earlier: byAgents,
+    // (not once another account has been in here since the page was opened: api.ts others)
+    mine: () => !ws()?.others,
   };
 }

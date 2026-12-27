@@ -146,7 +146,7 @@ type Host = {
    * pane answered by this page's own leave guard */
   embed?: boolean;
   /** Where its versions are kept (TimeTravel) and who changed it; none: this browser's file `fid` */
-  history?: Pick<TextHistoryOptions, "key" | "who" | "earlier" | "saved">;
+  history?: Pick<TextHistoryOptions, "key" | "who" | "earlier" | "saved" | "mine">;
 };
 // (true only in a SAGEBRUSH_LATEX_PREVIEW=test build, web/build.ts: the page test's hold on image reads)
 declare const __SB_LATEX_TEST__: boolean | undefined;
@@ -752,7 +752,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (TimeTravel: its versions here, as a notebook's, and its panel in the place of the source and the preview)
   const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href, own = () => bundle(ttModule).then((m) => m.ownHistory(() => host.ws, () => host.fid));
   const tt = textHistory({
-    ...(host.history ?? { key: async () => (await own()).key(), who: async (t) => (await own()).who!(t), earlier: async (ms) => (await own()).earlier!(ms) }), module: ttModule,
+    ...(host.history ?? { key: async () => (await own()).key(), who: async (t) => (await own()).who!(t), earlier: async (ms) => (await own()).earlier!(ms), mine: () => !host.ws?.others }), module: ttModule,
     name: nameOf(where.path), text: () => src.value, may: () => saveable && !src.readOnly && !acting,
     revert: (t) => { E.setText(t); edits++; saver?.edited(); tt.typed(t); tt.flush(); },
     place: (p) => main.after(p), shown: (on) => { main.style.display = on ? "none" : ""; if (!on) request(); }, say,
