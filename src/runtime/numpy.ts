@@ -2773,20 +2773,26 @@ class ArrayInterface {
 function arrayMethod(x: any): any {
   if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof DType || isRational(x) || pyScalar(x) !== null) return undefined;
   if (Array.isArray(x) && (Obj.typeOf(x) === T.list || Obj.typeOf(x) === T.tuple)) return undefined;
-  let spec;
-  try {
-    spec = Obj.getattr(x, "__array_interface__", NO_ATTR);
-  } catch (e) {
-    if (!Obj.isinstance(e, T.AttributeError)) throw e;
-    spec = NO_ATTR;
-  }
+  // (a property or a __getattr__ that raises AttributeError: the object has none, as NumPy looks both names up)
+  const own = (name: string) => {
+    try {
+      return Obj.getattr(x, name, NO_ATTR);
+    } catch (e) {
+      if (!Obj.isinstance(e, T.AttributeError)) throw e;
+      return NO_ATTR;
+    }
+  };
+  const spec = own("__array_interface__");
   if (spec !== NO_ATTR) return new ArrayInterface(spec);
-  const m = Obj.getattr(x, "__array__", NO_ATTR);
+  const m = own("__array__");
   return m === NO_ATTR ? undefined : m;
 }
 function hasArrayProtocol(x: any): boolean {
   return arrayMethod(x) !== undefined;
 }
+// (the dtype of a NumPy array or number; null for anything else)
+const npDt = (x: any): DType | null => (x instanceof NDArray ? x.dt
+  : x instanceof Obj.PrimBox || x instanceof Obj.FloatBox || (x !== null && typeof x === "object" && x.$npscalar !== undefined) ? scalarDt(Obj.typeOf(x)) ?? null : null);
 // (a list or tuple whose type isn't exactly list or tuple, with __array__)
 function protocolSeq(x: any): boolean {
   const t = Obj.typeOf(x);
@@ -14567,6 +14573,33 @@ newBuiltinModule("_numpy", (m) => {
     return null;
   });
   fn("is_rational", (x: any) => isRational(x));
+  // (an operator of Sage source: Sage's Integer and its real numbers stand for arrays of no dimensions, as a Rational
+  // does: int64 and float64, never "weak". Only a smaller type, uint64 or float32 beside one tells the difference.
+  // Python's own ints, which a loop's range gives in Sage, are the same numbers here and are read alike)
+  let float64: any;
+  O.SAGE_NP.read = (a: any, b: any, inplace: boolean) => {
+    // (a float64 takes in either as it is: most often one, in a loop)
+    float64 ??= scalarCtors.float64;
+    if ((a !== null && a.$cls === float64) || (b !== null && b.$cls === float64)) return null;
+    const da = npDt(a), db = npDt(b);
+    if ((da === null) === (db === null)) return null;
+    const left = da !== null, dt = (da ?? db)!, x = left ? a : b, s = left ? b : a, array = x instanceof NDArray;
+    if (inplace && left && array) return null;
+    if (!left && !array && dt.isInt && (typeof s === "bigint" || Number.isInteger(s))) return [a, x.$v, true];
+    if (dt === D.float64 || dt === D.int64 || dt === D.complex128 || !"iufc".includes(dt.kind)) return null;
+    let v: number, to: DType;
+    if (typeof s === "number" && Number.isInteger(s)) [v, to] = [s, D.int64];
+    else if (s instanceof Obj.FloatLayout && Obj.typeOf(s).$mro.some((c: any) => c.$name === "RealNumber" || c.$name === "RealDoubleElement"))
+      [v, to] = [toNum(s.$v), D.float64];
+    else return null; // (an int no double holds: refused beside a smaller type, as an int)
+    // (np.float32 on the right takes in what Sage's number is)
+    if (!left && !array) return null;
+    let strong: any;
+    if (array) (strong = empty([], to)).data[0] = v;
+    else strong = pyScalarOf(to, [v], 0);
+    return left ? [a, strong, false] : [strong, b, false];
+  };
+  O.SAGE_NP.box = (r: any) => (typeof r === "number" && Number.isSafeInteger(r) ? pyScalarOf(D.int64, [r], 0) : r);
   // (a Rational q on the right of a NumPy scalar x, as the NumPy scalar its array holds. Two integers: exactly, in 64
   // bits. Otherwise the float64 loop, each operand rounded to a double, its floating-point errors reported. null where
   // the caller goes on: a complex x, whose array takes q, and a q past int64, whose own operator answers)

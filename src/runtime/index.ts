@@ -2084,20 +2084,119 @@ export function formatExceptionItems(e: any, caught = false, limit: number | nul
   return parts.flat();
 }
 
-// Sage mode: `/` on two ints is an exact rational (sage_all.Rational).
+// Sage mode: an int of Sage source beside NumPy's numbers is Sage's Integer, an int64 of its own that no smaller type
+// takes in (np.uint8 250 + 10 is 260, not 4), and a NumPy integer on its right comes into ZZ (ops.ts's SAGE_NP).
+type Binary = (a: any, b: any) => any;
+const besideNumPy = (f: Binary, a: any, b: any, exact = false, inplace = false): any => {
+  const p = O.SAGE_NP.read === null ? null : O.SAGE_NP.read(a, b, inplace);
+  return p === null ? f(a, b) : p[2] && !exact ? O.SAGE_NP.box(f(p[0], p[1])) : f(p[0], p[1]);
+};
+const besideNumPyT = (f: Binary, fT: (a: any, b: any, w: number) => any, a: any, b: any, w: number): any => {
+  const p = O.SAGE_NP.read === null ? null : O.SAGE_NP.read(a, b, false);
+  return p === null ? fT(a, b, w) : p[2] ? O.SAGE_NP.box(f(p[0], p[1])) : f(p[0], p[1]);
+};
+// (a function of its own for each operator, small numbers first: a loop over them costs what the plain operator's does)
+const objects = (a: any, b: any) => typeof a === "object" || typeof b === "object";
+const other = (f: Binary, a: any, b: any, inplace = false) => (objects(a, b) ? besideNumPy(f, a, b, false, inplace) : f(a, b));
+const fits = Number.isSafeInteger;
+const SAGE_OPS = {
+  sadd(a: any, b: any): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return other(O.add, a, b);
+  },
+  ssub(a: any, b: any): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return other(O.sub, a, b);
+  },
+  smul(a: any, b: any): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return other(O.mul, a, b);
+  },
+  sfloordiv: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.floordiv(a, b) : other(O.floordiv, a, b)),
+  smod: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.mod(a, b) : other(O.mod, a, b)),
+  slshift: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.lshift(a, b) : other(O.lshift, a, b)),
+  srshift: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.rshift(a, b) : other(O.rshift, a, b)),
+  sand: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.and(a, b) : other(O.and, a, b)),
+  sor: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.or(a, b) : other(O.or, a, b)),
+  sxor: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.xor(a, b) : other(O.xor, a, b)),
+  saddT(a: any, b: any, w: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.add, O.addT, a, b, w) : O.add(a, b);
+  },
+  ssubT(a: any, b: any, w: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.sub, O.subT, a, b, w) : O.sub(a, b);
+  },
+  smulT(a: any, b: any, w: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.mul, O.mulT, a, b, w) : O.mul(a, b);
+  },
+  siadd(a: any, b: any): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return other(O.iadd, a, b, true);
+  },
+  sisub(a: any, b: any): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return other(O.isub, a, b, true);
+  },
+  simul(a: any, b: any): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return other(O.imul, a, b, true);
+  },
+  sifloordiv: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.floordiv(a, b) : other(O.ifloordiv, a, b, true)),
+  simod: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.mod(a, b) : other(O.imod, a, b, true)),
+  silshift: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.lshift(a, b) : other(O.ilshift, a, b, true)),
+  sirshift: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.rshift(a, b) : other(O.irshift, a, b, true)),
+  siand: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.and(a, b) : other(O.iand, a, b, true)),
+  sior: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.or(a, b) : other(O.ior, a, b, true)),
+  sixor: (a: any, b: any): any => (typeof a === "number" && typeof b === "number" ? O.xor(a, b) : other(O.ixor, a, b, true)),
+};
+
+// Sage mode: `/` on two ints is an exact rational (sage_all.Rational); on two bools, no Integers, Python's float.
 let sageIntDiv: any;
-function sagediv(a: any, b: any): any {
-  if (O.isPyInt(a) && O.isPyInt(b)) {
+function intdiv(a: any, b: any): any {
+  if (O.isPyInt(a) && O.isPyInt(b) && !(typeof a === "boolean" && typeof b === "boolean")) {
     sageIntDiv ??= Obj.getattr(M.importModule("sage_all"), "_intdiv");
     return Obj.callObj(sageIntDiv, [a, b]);
   }
   return O.truediv(a, b);
 }
-const isagediv = (a: any, b: any) => (O.isPyInt(a) && O.isPyInt(b) ? sagediv(a, b) : O.itruediv(a, b));
+const sagediv = (a: any, b: any) => (objects(a, b) ? besideNumPy(intdiv, a, b, true) : intdiv(a, b));
+const iintdiv = (a: any, b: any) => (O.isPyInt(a) && O.isPyInt(b) ? intdiv(a, b) : O.itruediv(a, b));
+const isagediv = (a: any, b: any) => (objects(a, b) ? besideNumPy(iintdiv, a, b, true, true) : iintdiv(a, b));
 // ...and an int to a negative int power is a Rational too: 2^-1 == 1/2.
 const negIntPow = (a: any, b: any) => O.isPyInt(a) && O.isPyInt(b) && b < 0;
-const sagepow = (a: any, b: any) => (negIntPow(a, b) ? sagediv(1, O.pow(a, O.neg(b))) : O.pow(a, b));
-const isagepow = (a: any, b: any) => (negIntPow(a, b) ? sagepow(a, b) : O.ipow(a, b));
+const intpow = (a: any, b: any) => (negIntPow(a, b) ? intdiv(1, O.pow(a, O.neg(b))) : O.pow(a, b));
+const sagepow = (a: any, b: any) => (objects(a, b) ? besideNumPy(intpow, a, b, true) : intpow(a, b));
+const iintpow = (a: any, b: any) => (negIntPow(a, b) ? intpow(a, b) : O.ipow(a, b));
+const isagepow = (a: any, b: any) => (objects(a, b) ? besideNumPy(iintpow, a, b, true, true) : iintpow(a, b));
 
 // ------------------------------------------------------------------ the runtime object
 
@@ -2170,6 +2269,7 @@ export const R: any = {
   isagediv,
   sagepow,
   isagepow,
+  ...SAGE_OPS,
   T,
   FloatBox: Obj.FloatBox,
   PyDict: Obj.PyDict,

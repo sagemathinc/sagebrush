@@ -1558,6 +1558,22 @@ domain=['b','c','a'])`, and the same for the automorphism groups of the paths `a
 Pinned by "a permutation of labelled points is in a group only if the group has that permutation" in
 `test/groups.test.ts`.
 
+## Integers beside NumPy, and bounds and lists of arithmetic functions
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `lcm([1/2, 3/4])`, `lcm([1/2])` | `3`, `1`, though `lcm(1/2, 3/4)` is `3/2` | `3/2`, `1/2`: a list has the lcm of its elements |
+| `prime_range(3, 7.2)`, `prime_range(11.1)` | `[3, 5]`, `[2, 3, 5, 7]`: the end is rounded to 7 and to 11 | `[3, 5, 7]`, `[2, 3, 5, 7, 11]`: the primes below the end |
+| `prime_range(2.5, 7.5)`, `prime_range(4.9, 5.1)` | `[2, 3, 5, 7]`, `[]` | `[3, 5, 7]`, `[5]` |
+| `pow(5, 3, -3)` | `2` | `-1`, Python's; `ZZ(5).powermod(3, -3)` is `2` in both |
+| `euler_phi(K(6))` in a number field `K` | an error | `2`, as for the integer 6 |
+| `factor(K(65))`, `divisors(K(6))`, `K` a number field | primes up to units of Sage's choice | the same prime ideals, sometimes other generators; the product is the number |
+| `A = np.array([1], dtype='uint8'); A += 1` (command line, browser) | `UFuncTypeError` | the array in its own type |
+| `np.add(A, 1)`, `np.maximum(A, 1)`, `np.where(A, A, 1)` (command line, browser) | `int64` | `uint8`: a function does not see that the 1 is Sage's |
+
+Under CPython the two last rows are as in Sage. Pinned by `sage-tests/test_integers_numpy.sage` and
+`test_arithmetic_functions_audit.sage` where the two agree.
+
 ## Real intervals
 
 The relative diameter of an interval is $(hi - lo)/|(lo + hi)/2|$ rounded up once, so it is the smallest number of the real field

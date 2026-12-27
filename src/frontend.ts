@@ -451,7 +451,7 @@ class Convert {
       case "Assign":
         return { k: "Assign", line, targets: s.targets.map((t: any) => this.expr(t)), value: this.expr(s.value) };
       case "AugAssign":
-        return { k: "AugAssign", line, target: this.expr(s.target), op: this.binop(s.op._type), value: this.expr(s.value) };
+        return { k: "AugAssign", line, target: this.expr(s.target), op: this.binop(s.op._type), value: this.expr(s.value), ...(this.sage ? { sage: true } : null) };
       case "AnnAssign":
         return { k: "AnnAssign", line, target: this.expr(s.target), value: s.value ? this.expr(s.value) : null, simple: !!s.simple, annotation: this.annot(s.annotation), stringized: this.futureAnnotations };
       case "Return":
@@ -844,7 +844,7 @@ class Convert {
       case "JoinedStr":
         return { k: "FString", line, parts: this.fparts(e.values) };
       case "BinOp":
-        return { k: "BinOp", line, op: this.binop(e.op._type), left: this.expr(e.left), right: this.expr(e.right) };
+        return { k: "BinOp", line, op: this.binop(e.op._type), left: this.expr(e.left), right: this.expr(e.right), ...(this.sage ? { sage: true } : null) };
       case "UnaryOp": {
         const operand = this.expr(e.operand);
         // Fold -literal so that e.g. -9223372036854775808 stays an exact constant.

@@ -549,6 +549,9 @@ export function binaryDunder(a: any, b: any, op: string): any {
   if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
   raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
+// Two operands of an operator of Sage source, one a NumPy number or array, as Sage reads them (numpy.ts; null until
+// NumPy is loaded): what to give the operator, and whether its result is an np.int64; null for the operands as they are
+export const SAGE_NP: { read: ((a: any, b: any, inplace: boolean) => [any, any, boolean] | null) | null; box: (r: any) => any } = { read: null, box: (r) => r };
 // NumPy's bool and float32 classes, once it is loaded, and its check of what stands on the left of one of them in a
 // binary operator: it raises for an operation NumPy refuses, before any method of the left operand is asked
 export const NP_RIGHT: { bool: any; float32: any; check: (a: any, b: any, op: string) => void } = { bool: null, float32: null, check: () => {} };

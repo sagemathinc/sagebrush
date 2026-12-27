@@ -2363,6 +2363,12 @@ def _integer_class(sa, methods):
     def wrap(r):
         return Integer(r) if type(r) is int else r
 
+    from _parents import _numpy_kind
+
+    def right(b):
+        # (a NumPy integer on the right of one of Sage's comes into ZZ, as in Sage: ZZ(1)/np.int64(3) is 1/3)
+        return b.__index__() if not isinstance(b, int) and _numpy_kind(type(b)) == "int" else b
+
     class Integer(int):
         __slots__ = ()
 
@@ -2377,6 +2383,7 @@ def _integer_class(sa, methods):
         denominator = property(lambda n: _CallableInt(1))
 
         def __truediv__(self, other):
+            other = right(other)
             if isinstance(other, int):
                 return sa._QQ(int(self), int(other))
             return NotImplemented
@@ -2387,6 +2394,7 @@ def _integer_class(sa, methods):
             return NotImplemented
 
         def __pow__(self, other, mod=None):
+            other = right(other)
             if mod is None and isinstance(other, int) and other < 0:
                 return sa._QQ(1, int(self) ** -int(other))
             r = int.__pow__(self, other, mod)
@@ -2394,8 +2402,10 @@ def _integer_class(sa, methods):
 
     for op in ("add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"):
         for name in ("__%s__" % op, "__r%s__" % op):
-            def f(a, b, _g=getattr(int, name)):
+            def f(a, b, _g=getattr(int, name), _left=not name.startswith("__r") or name == "__rshift__"):
                 r = _g(a, b)
+                if r is NotImplemented and _left:
+                    r = _g(a, right(b))
                 return wrap(r) if r is not NotImplemented else r
             f.__name__ = name
             setattr(Integer, name, f)

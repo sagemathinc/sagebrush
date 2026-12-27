@@ -9,6 +9,10 @@
   "owner": "number fields",
   "reason": "an element without a form in radicals beside a constant of SR: compared by enclosures instead"
  },
+ "lib/_sage_nf_more.py :: ElementMethods._prime_powers :: raise NotImplementedError(\"a generator of %s is not available in sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
  "lib/_sage_nf_more.py :: ElementMethods._symbolic_ :: raise NotImplementedError(\"%r of %r as a symbolic expression is not available in sagebrush yet\" % (self, K)) #0": {
   "class": "coverage",
   "owner": "number fields",
