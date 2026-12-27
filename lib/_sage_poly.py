@@ -2473,7 +2473,11 @@ class Polynomial:
         try:
             o = self._coerce(other)
         except TypeError:
-            # polynomials in different variables are different
+            # polynomials in different variables are different (but t is a constant of (QQ['t']/(f))['z'])
+            if type(other).__name__ == "Polynomial_nf":
+                from _sage_nfpoly import _from_cover
+                x = _from_cover(other.base_ring(), self)
+                return x is not self and other == x
             return False
         if o is None:
             import _sage_rpoly

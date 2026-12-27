@@ -486,6 +486,26 @@ def _parent_of(b):
         return type(b)
 
 
+def _from_cover(B, x):
+    """x in B, for B = R/(f) and a value x of a ring with a map to R that has a variable (t of QQ['t'] is b in
+    QQ['t']/(t^2 - 2)); else x itself.
+
+    EXAMPLES::
+
+        sage: t = QQ['t'].gen(); S = QQ['t'].quotient(t^2 - 2, 'b'); z = S['z'].gen()
+        sage: (z^2 - 2)(t), z(t), (z + 1)(ZZ['t'].gen()^2), z*t + 1, (z^2 - 2)(QQ['z'].gen())
+        (0, b, 3, b*z + 1, z^2 - 2)
+    """
+    R = getattr(B, "_R", None)
+    if R is None or type(B).__name__ != "QuotientRing_" or not hasattr(R, "variable_name") or type(x).__name__ not in _COVER_VALUES:
+        return x
+    P = x.parent()
+    return B(R(x)) if P is R or P == R or R.has_coerce_map_from(P) else x
+
+
+_COVER_VALUES = ("Polynomial", "Polynomial_ff", "MPolynomial")
+
+
 class Polynomial_nf:
     """A polynomial over a number field.
 
@@ -820,6 +840,7 @@ class Polynomial_nf:
             # (the field converts a list or a vector as an element's coordinates: x*vector([1, 1]) was (s + 1)*x)
             return None
         if isinstance(R, _PolynomialRingOverRing):
+            b = _from_cover(R._base, b)
             from _sage_mpoly import MPolynomial
             from _sage_ff import Polynomial_ff
             if isinstance(b, MPolynomial) and b.parent() != R._base:
@@ -1050,6 +1071,8 @@ class Polynomial_nf:
     def __eq__(self, b):
         if type(b).__name__ in ("_TowerPolynomial", "Polynomial_nf") and b._ring is not self._ring and b.base_ring() == self._ring:
             return b.degree() <= 0 and self == b[0]  # (a constant of K['x']['y'])
+        if isinstance(self._ring, _PolynomialRingOverRing):
+            b = _from_cover(self._ring._base, b)
         if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
                 or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
             return self._order(b, _parents._op.eq)
@@ -1107,6 +1130,7 @@ class Polynomial_nf:
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
         B = self._ring._base
+        x = _from_cover(B, x)
         if type(x) is not int and not (isinstance(x, Polynomial_nf) and x._ring is self._ring):
             # (x + 1/2 in QQ[x]: its x is not the generator of the field)
             import _sage_mpoly
