@@ -47,7 +47,7 @@ import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
 import { untouched } from "./sync-kept";
-import { bindHere, contentHere, finishMove, otherSync, sayInstead, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
+import { bindHere, bringRecords, contentHere, finishMove, otherSync, sayInstead, takes, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
@@ -479,6 +479,7 @@ export class MyFiles {
         if (need === undefined) throw e;
         return await this.waitFor(need);
       }
+      if (takes(was.other)) await bringRecords(ws);
       const made = await this.bindNow(me, vid, was);
       // (a sync was turned on here, or off, meanwhile: looked at again)
       if (made === "changed") return await this.startOnce();

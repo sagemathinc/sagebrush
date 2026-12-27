@@ -200,12 +200,14 @@ async function withHistory(ws: Workspace, files: Entry[]): Promise<Entry[]> {
 }
 
 /** A file that another sync (the notebook page's, ended here) listed without its contents, which never came, gives its name
- *  up: there is nothing of it to keep in Trash. Whether it did. (The caller looked whether its contents are here.) */
+ *  up: there is nothing of it to keep in Trash. Whether it did. (The caller looked whether its contents are here; an older
+ *  version of a data file that is here still keeps its entry.) */
 export async function unname(ws: Workspace, path: string, id: string): Promise<boolean> {
   return ws.locked(async () => {
-    const gone = await inTx(ws.ws, ["entries", "meta"], "readwrite", async (tx) => {
+    const gone = await inTx(ws.ws, ["entries", "meta", "fileBytes"], "readwrite", async (tx) => {
       await fenceCheck(tx, [path]);
       const st = tx.objectStore("entries"), e: Entry | undefined = await req(st.get(path));
+      if (e?.kind === "file" && e.fid && (await req(tx.objectStore("fileBytes").getKey(e.fid))) !== undefined) return null;
       if (!e?.remote || e.cloud || e.kind === "folder" || within(path, TRASH) || (e.ident ?? e.fid ?? e.ref) !== id) return null;
       st.delete(path);
       return e;

@@ -980,6 +980,9 @@ export type VolumeOptions = {
   lacking?: (path: string, mine: Bytes) => ((was: Bytes) => boolean) | null;
 };
 
+/** How far one sync looks back for what a file here was in the volume once: snapshots, and versions of files read whole. */
+export const EARLIER = { snapshots: 3000, reads: 200 };
+
 /** A file put together with the volume's version `sha`, of `snapshot`. `is`: what it is once written, noted before that; left
  *  out once it is known to be written. */
 type Joined = { sha: string; snapshot: string; is?: string };
@@ -1933,7 +1936,7 @@ export class VolumeSync {
           if (bytes && (size += bytes.length) <= HELD_BYTES) ready.set(p, bytes);
         }
       };
-      const merged = new Map<string, string>(), line = [headSnap];
+      const merged = new Map<string, string>(), line = [headSnap], looked = { reads: 0 };
       /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one, and `mine`, if that is to be kept
        *  beside it; null: not to be had. */
       const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<{ bytes: Bytes; mine: Bytes | null } | null> => {
@@ -1950,7 +1953,8 @@ export class VolumeSync {
         //  have undone what it wrote. The same cells' results are put together all the same, nothing goes by that)
         const base = was !== undefined && from ? await repo.read(from, p, this.fetch).catch(noLonger) : null;
         if (was !== undefined && !(base && (await sha256(base)) === was)) return null;
-        const both = this.o.merge(p, base, mine, theirs) ?? (was === undefined && !unsure.has(p) && (await this.earlier(line, p, mine)) ? { bytes: theirs } : null);
+        // (asked first: a notebook that is a version from before may be the same but for its runs, and the volume's are newer)
+        const both = was === undefined && !unsure.has(p) && (await this.earlier(line, p, mine, looked)) ? { bytes: theirs } : this.o.merge(p, base, mine, theirs);
         return both && { bytes: both.bytes, mine: both.keepCopy ? mine : null };
       };
       const readAhead = async (from: number) => {
@@ -2613,14 +2617,16 @@ export class VolumeSync {
     }
   }
   /** Whether the volume had exactly these bytes at `p` once (or what they are taken for: VolumeOptions.lacking), in the versions
-   *  of it that led to HEAD's: as far back as `p` was there, and the volume keeps them. `line`: HEAD's snapshot, and those before it as they are read. */
-  private async earlier(line: Snapshot[], p: string, bytes: Bytes): Promise<boolean> {
+   *  of it that led to HEAD's: as far back as `p` was there, and the volume keeps them, but no further than EARLIER (then both
+   *  files are kept). `line`: HEAD's snapshot, and those before it as they are read, for every file of a sync; `looked`: what they
+   *  read. */
+  private async earlier(line: Snapshot[], p: string, bytes: Bytes, looked: { reads: number }): Promise<boolean> {
     let last = "";
     const like = this.o.lacking?.(p, bytes);
     for (let i = 1; ; i++) {
       if (i === line.length) {
         const at = line[i - 1].parent;
-        if (!at) return false;
+        if (!at || i > EARLIER.snapshots) return false;
         const snap = await this.repo!.snapshot(at, this.fetch).catch(noLonger);
         if (!snap) return false;
         line.push(snap);
@@ -2629,6 +2635,7 @@ export class VolumeSync {
       if (!is) return false;
       if (is !== last) {
         if (n!.size === bytes.length && (await this.repo!.holds(line[i], p, bytes, this.fetch).catch(noLonger))) return true;
+        if (like && ++looked.reads > EARLIER.reads) return false;
         const was = like && (await this.repo!.read(line[i], p, this.fetch).catch(noLonger));
         if (was && like!(was)) return true;
       }

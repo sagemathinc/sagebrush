@@ -1480,9 +1480,11 @@ export class Workspace {
    * (arrived by sync: its record is made from that history at its first open); a board's record.  The Files list says
    * "on another device" for another device's documents not among them.  `unread`: the synced histories couldn't be read,
    * so a notebook not among them may be here all the same. */
-  async contentIds(): Promise<{ notebook: Set<string>; board: Set<string>; unread?: boolean }> {
+  /** `records`: the notebooks that have a record. `arrived`: those with a synced history here. */
+  async contentIds(): Promise<{ notebook: Set<string>; board: Set<string>; records: Set<string>; arrived: Set<string>; unread?: boolean }> {
     let unread = false;
-    const notebook = new Set<string>(this.main ? ((await this.mainTx("notebooks", "readonly", (st) => st.getAllKeys())) as string[]).filter((k) => k !== FENCE) : []);
+    const records = new Set<string>(this.main ? ((await this.mainTx("notebooks", "readonly", (st) => st.getAllKeys())) as string[]).filter((k) => k !== FENCE) : []);
+    const notebook = new Set(records), arrived = new Set<string>();
     const board = new Set<string>((await inTx(this.ws, "boards", "readonly", (tx) => req(tx.objectStore("boards").getAllKeys()))) as string[]);
     try {
       const hdb: IDBDatabase = await openHistoryDb();
@@ -1496,7 +1498,7 @@ export class Workspace {
               const h = r?.v?.h;
               if (typeof h !== "string") continue;
               const m = st.get([SYNC_NB + h, "m"]);
-              m.onsuccess = () => { if (m.result?.v) notebook.add(r.time.slice(pre.length)); };
+              m.onsuccess = () => { if (m.result?.v) for (const s of [notebook, arrived]) s.add(r.time.slice(pre.length)); };
             }
           };
           tx.oncomplete = () => ok();
@@ -1510,7 +1512,20 @@ export class Workspace {
       console.warn("workspace: the notebooks' synced histories couldn't be read for the Files list:", e);
       unread = true;
     }
-    return { notebook, board, ...(unread ? { unread } : {}) };
+    return { notebook, board, records, arrived, ...(unread ? { unread } : {}) };
+  }
+  /** The record of the notebook `ref` as its synced history has it, as its first open makes it, and later ones take in what
+   *  came since (journal/store.js load). Whether it could be: not where this page can't write it, or another tab does. */
+  async fromHistory(ref: string): Promise<boolean> {
+    const make = NB_JOURNAL_HOOK.store;
+    if (!make || !this.main) return false;
+    const store = await make(this.main, ref);
+    store.gate = () => this.othersWhy;
+    if (store.patches) store.patches.gate = store.gate;
+    try {
+      await store.load();
+      return !!store.writer;
+    } finally { try { await store.release?.(); } catch {} }
   }
   /** `opts.trash`: the root's list has Trash and what is in it too, all as they are at one moment. */
   async list(folder: string = "/", opts: { recursive?: boolean; trash?: boolean } & Admitted = {}): Promise<Entry[]> {

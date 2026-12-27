@@ -34,6 +34,7 @@ import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
 import { tokenOf, type Mark } from "./cloud-marks";
 import { isElsewhere } from "./row-meta";
+import { olderHere } from "./older-here";
 import { keptAt } from "./sync-kept";
 import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
@@ -198,7 +199,9 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     if (!some.length) return firsts;
     ours ??= await owned(some);
     const known = some.some((e) => e.kind !== "file") ? await ws.contentIds() : { notebook: new Set<string>(), board: new Set<string>() };
-    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known))]);
+    // (a data file whose newer version never came has the older one here still: more than a name)
+    const older = await olderHere(ws, some);
+    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known) && !older.has(identOf(e)))]);
   };
   /** (…such a name at `rel`, or at a folder of its path, makes way for what comes) */
   const makeRoom = async (rel: string) => {
