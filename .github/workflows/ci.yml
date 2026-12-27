@@ -530,6 +530,17 @@ jobs:
   checks:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
+    # (five parts side by side since Dec 26 2026, 6 to 8 minutes each by their suites' times: as one job it took 33 minutes,
+    #  the last of a train's to end.  The matrix keeps the job's id: the runners' admission hook knows a job by its id, and ci's
+    #  needs.checks.result is success only when every part's is.  Each part is a fresh checkout with a build of its own, so a
+    #  command that reads what an earlier one made is in that one's part, or its part makes it again.  Every command and
+    #  every suite is in exactly one part: scripts/test-ci-runners.mjs)
+    strategy:
+      fail-fast: false
+      matrix:
+        # (host-1 to host-3: the CLI's and the host's suites, checks.1, by --shard K/3; site-1 and site-2: the built site's,
+        #  checks.3, by --shard K/2.  The rest is spread by the times of three green runs of Dec 26 2026)
+        part: [host-1, host-2, host-3, site-1, site-2]
     # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
     #  'on': the PR pool; and this repository's own pull requests under SB_CI_Q7_PR_SPOT == 'on' while SB_CI_RUNNER_PR is
     #  sagebrush-spot-pr: the PR pool too (William, Dec 15 2026).  Either variable, cleared, sends them back.
@@ -542,8 +553,9 @@ jobs:
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
     #  failing the size gate closed.  35 since Dec 23 2026: it took 20-21 minutes on master, and one slow hosted machine
     #  was cut off at 25, run 51199612914.  50 since Dec 25 2026: up to 34.8 min in that day's green runs, by the machine, and
-    #  one on master was cut off at 35, run 51858715807, with nothing failed)
-    timeout-minutes: 50
+    #  one on master was cut off at 35, run 51858715807, with nothing failed.  20 for each of the five parts: over twice
+    #  the longest one's 8 minutes)
+    timeout-minutes: 20
     steps:
       # (depth 2: the merge commit's base, for core-api-surface.mjs --verify-stamp)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -574,27 +586,15 @@ jobs:
           bun-version: "1.4.4"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - name: security, bundles, generated files and web assets
+      - name: CLI and host suites 1/3; notices, packages, the Core API, sizes and generated files
+        if: matrix.part == 'host-1'
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
-          # the long tier; scripts/quarantine.mjs)
-          SAGEBRUSH_HARDENED=0 node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/security.test.js
           node scripts/build-cli.mjs
-          node scripts/web-tests.mjs run checks.1
-          node scripts/bench-ff-limits.mjs
+          node scripts/web-tests.mjs run checks.1 --shard 1/3
           bun web/build.ts
-          # (the export's lazy chunk and worker, each within its reviewed ceiling, tightly: E1)
-          node scripts/check-export-size.mjs
-          node scripts/web-tests.mjs run checks.2
-          git diff --exit-code web/js-dependencies.json
           node scripts/build-cli.mjs
-          node build/cli/pyjs.cjs --licenses | grep -q "JavaScript packages in the notebook page"
-          # (the offline catalog's own gate, plan-b8-offline §3: its eight rows on the build above, and their controls)
-          node scripts/web-tests.mjs run checks.3
-          node scripts/offline-size-gate.mjs --check
-          node scripts/web-tests.mjs run checks.4
           node scripts/third-party-notices.mjs --check
           node scripts/packages.mjs --check
           node scripts/web-tests.mjs run checks.5
@@ -607,7 +607,6 @@ jobs:
           node dist/src/cli.js engine/py/test_matrix_checks.py
           node dist/src/cli.js engine/py/test_sage_colors.py
           node scripts/size-budget.mjs --check
-          node scripts/web-tests.mjs run checks.6
           node scripts/heap-budget.mjs --check
           python3 scripts/sage_names.py --check
           python3 test/sage_shim_index.py
@@ -625,7 +624,61 @@ jobs:
           # (the architecture article: its links pinned and present at their commit, its pages current, its board on the built site)
           node scripts/architecture-article.mjs --check
           node scripts/web-tests.mjs run checks.7
+      - name: security; CLI and host suites 2/3
+        if: matrix.part == 'host-2'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          SAGEBRUSH_HARDENED=0 node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/security.test.js
+          node scripts/build-cli.mjs
+          node scripts/web-tests.mjs run checks.1 --shard 2/3
+          node scripts/bench-ff-limits.mjs
+      - name: CLI and host suites 3/3; the site, for the steps below
+        if: matrix.part == 'host-3'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          node scripts/build-cli.mjs
+          node scripts/web-tests.mjs run checks.1 --shard 3/3
+          bun web/build.ts
+          node scripts/build-cli.mjs
+      - name: the site's bundles, licenses and offline catalog; web assets and the workflows' tests 1/2
+        if: matrix.part == 'site-1'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          node scripts/build-cli.mjs
+          bun web/build.ts
+          # (the export's lazy chunk and worker, each within its reviewed ceiling, tightly: E1)
+          node scripts/check-export-size.mjs
+          node scripts/web-tests.mjs run checks.2
+          git diff --exit-code web/js-dependencies.json
+          node scripts/build-cli.mjs
+          node build/cli/pyjs.cjs --licenses | grep -q "JavaScript packages in the notebook page"
+          # (app/dist, which test-app-frontend.mjs builds: test-upstream-names.mjs and test-term-bridge-size.mjs check it only where
+          #  it is built, and may be in the other shard)
+          node app/build-frontend.mjs
+          node scripts/web-tests.mjs run checks.3 --shard 1/2
+          # (the offline catalog's own gate, plan-b8-offline §3: its eight rows on the build above, and their controls)
+          node scripts/offline-size-gate.mjs --check
+          node scripts/web-tests.mjs run checks.4
+      - name: web assets and the workflows' tests 2/2; pretest, publishing and size-measure tests
+        if: matrix.part == 'site-2'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          node scripts/build-cli.mjs
+          bun web/build.ts
+          node scripts/build-cli.mjs
+          # (app/dist, which test-app-frontend.mjs builds: test-upstream-names.mjs and test-term-bridge-size.mjs check it only where
+          #  it is built, and may be in the other shard, as in site-1)
+          node app/build-frontend.mjs
+          node scripts/web-tests.mjs run checks.3 --shard 2/2
+          node scripts/web-tests.mjs run checks.6
       - name: Mermaid flowcharts against Mermaid's parser
+        if: matrix.part == 'host-3'
         run: |
           mermaid_src="$(mktemp -d "${RUNNER_TEMP}/sagebrush-mermaid-src.XXXXXX")"
           mermaid_npm="$(mktemp -d "${RUNNER_TEMP}/sagebrush-mermaid-npm.XXXXXX")"
@@ -636,10 +689,12 @@ jobs:
           MIN_SAME=0.97 CHROME=google-chrome node web/board/test-mermaid.mjs "$mermaid_npm" "$mermaid_src/e2e" "$mermaid_src/packages/mermaid/src/docs/syntax/flowchart.md"
       # (the notebook scorer: its census, classes and output comparison, then notebooks run cell by cell through the
       # kernel of the CLI built above, driven by nbclient; last in the job, so the Python it sets up is no other step's)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - if: matrix.part == 'host-3'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14.10"
       - name: the notebook scorer (bench/notebooks/test_score.py)
+        if: matrix.part == 'host-3'
         timeout-minutes: 5
         # (the browser level on the Chrome every web test in this job starts, google-chrome, not the runner image's
         # Chromium snapshot that `chromium` names)
@@ -653,7 +708,7 @@ jobs:
       # job and run whatever the steps above did, so a red alarm never skips another check; master's whole history,
       # so neither an old pin commit nor an idle master runs past a shallow boundary, Codex #18022 r1 2 and 3)
       - name: master's pins aren't pending past 24 h (scripts/wasm-pins.mjs --pending-age)
-        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && github.event_name == 'schedule' && matrix.part == 'host-3' }}
         run: |
           git fetch --quiet --unshallow origin master || git fetch --quiet origin master
           node scripts/wasm-pins.mjs --pending-age --max-hours 24

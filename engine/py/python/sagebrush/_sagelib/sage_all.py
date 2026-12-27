@@ -3684,9 +3684,17 @@ class Primes:
         return "Set of all prime numbers: 2, 3, 5, 7, ..."
 
     def __contains__(self, n):
+        """Whether n equals a prime number, of whatever kind n is.
+
+        EXAMPLES::
+
+            sage: 6/3 in Primes(), 7.0 in Primes(), 7.5 in Primes(), -7 in Primes()
+            (True, True, False, False)
+        """
         try:
-            return Integer(n) == n and is_prime(n)
-        except (TypeError, ValueError):
+            k = Integer(n)
+            return bool(k == n) and is_prime(k)
+        except (TypeError, ValueError, OverflowError):
             return False
 
     def __iter__(self):
@@ -3724,6 +3732,24 @@ class Primes:
 
     def first(self):
         return Integer(2)
+
+    def an_element(self):
+        return Integer(43)
+
+    def is_empty(self):
+        return False
+
+    def _set_operation(name):
+        def f(self, other):
+            import _sage_combinat as c
+            return c._infinite_op(getattr(c, name), self, other)
+        return f
+
+    union = __or__ = __add__ = _set_operation("_SetUnion")
+    intersection = __and__ = _set_operation("_SetIntersection")
+    difference = __sub__ = _set_operation("_SetDifference")
+    symmetric_difference = __xor__ = _set_operation("_SetSymmetricDifference")
+    del _set_operation
 
     def __eq__(self, other):
         return isinstance(other, Primes)
@@ -4584,8 +4610,8 @@ def _residues():
 
 
 def _poly_like(a):
-    # polynomials over ZZ/QQ, finite fields and number fields, and multivariate ones
-    return isinstance(a, _Polynomial) or type(a).__name__ in ("MPolynomial", "Polynomial_ff", "Polynomial_nf")
+    # polynomials over ZZ/QQ, finite fields, number fields and real and complex fields, and multivariate ones
+    return isinstance(a, _Polynomial) or type(a).__name__ in ("MPolynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact")
 
 
 def _polynomial_first(args, start):
@@ -4720,6 +4746,11 @@ def gcd(*args):
         sage: K.<a> = QuadraticField(2); gcd([K(4)]), gcd(K(4), 2/3), lcm([a, 2]), lcm(vector([a, 2, 3]))
         (1, 1, 2, 6)
 
+    Polynomials over a real or complex field are taken as exact::
+
+        sage: x = RR['x'].gen(); gcd((x - 1/3)^2, x - 1/3), lcm(x - 2, polygen(QQ)^2 - 4), xgcd(x, x^2 + 1)
+        (1.00000000000000, x^2 - 4.00000000000000, (1.00000000000000, -x, 1.00000000000000))
+
     A residue's is its own ring's, never its integer representative's::
 
         sage: gcd(10, Mod(10, 49)), gcd([12, 18, Mod(8, 12)])
@@ -4761,6 +4792,8 @@ def gcd(*args):
             args = _polynomial_first(args, 0)
         r = args[0]
         for a in args[1:]:
+            if isinstance(r, _Polynomial) and type(a).__name__ == "PolynomialInexact":
+                r, a = a, r
             r = r.gcd(a) if hasattr(r, "gcd") and not isinstance(r, int) else a.gcd(r)
         return r
     nf = _nf_gcd(args, listed, "gcd")
@@ -4821,6 +4854,8 @@ def lcm(*args):
             args = _polynomial_first(args, 1)
         r = args[0]
         for a in args[1:]:
+            if isinstance(r, _Polynomial) and type(a).__name__ == "PolynomialInexact":
+                r, a = a, r
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
     nf = _nf_gcd(args, listed, "lcm")
@@ -5015,7 +5050,10 @@ def xgcd(a, b=None):
             if isinstance(c, _Polynomial) and _other_ring(d) and not (_poly_like(d) or type(d).__name__ == "FractionFieldElement" and not d.parent().characteristic()):
                 # (6.0, 2 + O(5^20) and the fraction 3 over GF(7) are units of their rings, not the integers 6, 2 and 3)
                 _no_other_ring((d,))
-        if not _poly_like(a):
+        if type(b).__name__ == "PolynomialInexact" and type(a) is not type(b):
+            # (what b takes as an operand, and no string or symbol)
+            b, a = b._meeting(a, "xgcd")
+        elif not _poly_like(a):
             R = b.parent()
             if isinstance(a, _Fraction):
                 # (a rational, QQ(3) too, meets a polynomial over ZZ over QQ, and one over GF(7) in no ring)
@@ -5445,8 +5483,8 @@ def inverse_mod(a, m):
     return _inverse_mod_general(a, m)
 
 
-# (polynomials in one variable over ZZ and QQ, a finite field or Z/n, a number field, AA, QQbar)
-_UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf")
+# (polynomials in one variable over ZZ and QQ, a finite field or Z/n, a number field, AA, QQbar, a real or complex field)
+_UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact")
 
 
 def power_mod(a, k, m):
