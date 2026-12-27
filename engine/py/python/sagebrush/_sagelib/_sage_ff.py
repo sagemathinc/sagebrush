@@ -1592,8 +1592,8 @@ _ENGINE_POLY_MUL_MAX = 1 << 15
 _ENGINE_POLY_DIV_MAX = 1 << 15
 _ENGINE_POLY_GCD_MAX = 1 << 14
 _ENGINE_POLY_MIN_WORK = 256
-# The bytes of the longest integer that _packed_product makes: Stop waits for the end of a product of integers.
-_PACKED_BYTES = 1 << 23
+# The bytes of the longest integer that _packed_product makes.
+_PACKED_BYTES = 1 << 25
 # SBW1 frame less 100 bytes (header, longest name, p, counts and
 # lengths), split between the two vectors as in bin_ops.rs.
 _ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16
@@ -1810,7 +1810,7 @@ def _packed_product(n, u, v):
         return [c % n for c in out]
     k = (len(v) * (n - 1) ** 2).bit_length() // 8 + 1
     if k * (len(u) + len(v)) > _PACKED_BYTES and len(u) > 48:
-        # (in halves)
+        # (more than one integer may hold: in halves)
         h = len(u) // 2
         lo, hi = _packed_product(n, u[:h], v), _packed_product(n, u[h:], v)
         m = len(lo) - h
@@ -1819,7 +1819,8 @@ def _packed_product(n, u, v):
     a = word(b"".join([c.to_bytes(k, "little") for c in u]), "little")
     b = a if u is v or u == v else word(b"".join([c.to_bytes(k, "little") for c in v]), "little")
     size = k * (len(u) + len(v) - 1)
-    r = (a * b).to_bytes(size, "little")
+    from _sage_poly import _long_product
+    r = _long_product(a, b).to_bytes(size, "little")
     return [word(r[i:i + k], "little") % n for i in range(0, size, k)]
 
 

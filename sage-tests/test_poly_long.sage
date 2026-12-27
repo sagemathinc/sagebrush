@@ -41,7 +41,9 @@ for F in (RR, RealField(100), RealField(4)):
     P = F['t']
     for v in ([0, 1], [F('-0.0'), 1], [0, F('-0.0'), 1], [F('-0.0'), 0, 1]): print(F, v, [[sg(z) for z in (P(v)^k).list()] for k in (1, 2, 3)])
 R4 = RealField(4)['x']; f = R4['y']([0, R4(3/2)]); print(float((f^11)[11][0]))
-# a product modulo n whose integers are made in parts; a power whose last products are
+# products modulo n whose integers are multiplied in parts, or made in parts; a power whose last products are
 R.<z> = Zmod(10^2000)[]; a = R([-k^2 - 1 for k in range(5000)]); b = R([3*k - 2 for k in range(3000)]); c = a*b; d = b*a
 print(c.degree(), c == d, c(1) == a(1)*b(1), c(3) == a(3)*b(3), c(-1) == a(-1)*b(-1), [ZZ(c[k]) % 10^9 for k in (0, 1, 2499, 2500, 2501, 5499, 7997, 7998)])
+R.<z> = Zmod(10^20000)[]; a = R([-k^2 - 1 for k in range(2100)]); b = R([3*k - 2 for k in range(30)]); c = a*b
+print(c.degree(), c == b*a, c(1) == a(1)*b(1), c(-1) == a(-1)*b(-1), [ZZ(c[k]) % 10^9 for k in (0, 1, 1049, 1050, 1051, 1079, 1080, 2127, 2128)])
 f = (3*t - 1)^8000; print(f.degree(), f(1) == 2^8000, f(-1) == 4^8000, f[8000] == 3^8000, f[1], [f[k] % 10^9 for k in (2, 3999, 4000, 4001, 7999)])
