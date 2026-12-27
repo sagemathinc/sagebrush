@@ -1011,9 +1011,10 @@ async function once(l: Live, id: string, text: string, mode: UserEntry["mode"], 
   // (as it was last sent: Enter pressed again meanwhile, on other words)
   const w = waits.get(id);
   waits.delete(id);
-  // (it can't be reached: the message waits in the chat, if it's still in the box as it was sent)
+  // (it can't be reached: the message waits in the chat, if it's still in the box as it was sent; a new chat is drawn
+  //  by nothing else)
   if (!ok && w && live.get(l.record.id) === l) {
-    if (!l.link.client && unsentIn(id).trim() === w.text.trim() && waitFor(l, id, w.text)) { came.delete(id); setUnsent(id, ""); redraw(); if (state.current === id) scrollToEnd(true); }
+    if (!l.link.client && unsentIn(id).trim() === w.text.trim() && waitFor(l, id, w.text)) { came.delete(id); setUnsent(id, ""); if (state.current === id) { renderAll(); scrollToEnd(true); } else redraw(); }
     else if (!l.link.client) toast(awayLine(l.record.name, l.link.down), 5000);
     return;
   }
