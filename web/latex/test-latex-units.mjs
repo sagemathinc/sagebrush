@@ -169,6 +169,9 @@ const para = '<div class="p">' + Array.from({ length: 12000 }, (_, k) => "word" 
   const p = (x) => `<div class="p">${x}</div>`, long = "x".repeat(900), slide = (w, h, x) => `<section class="slide" style="aspect-ratio:${w}/${h}">${x}</section>`;
   const got = [slide(16, 9, "words"), slide(4, 3, long), p("a line"), p(long), "<pre>1\n2\n3</pre>", p(`a<math><mi>${long}</mi></math>`)].map(tall);
   check("tall-by-shape-and-lines", String(got) === "377,496,27,270,81,27", got);
+  // (22 rows of an align*, x_{i}&=i: 606 px in Chrome)
+  const rows = (n) => tall('<div class="dmath"><math><mtable>' + "<mtr><mtd><mi>x</mi></mtd></mtr>".repeat(n) + "</mtable></math><span>" + "x0=0".repeat(n) + "</span></div>");
+  check("tall-counts-the-rows-of-a-formula", Math.abs(rows(22) - 606) < 60 && rows(1) < 80, [rows(22), rows(1)]);
   const t = performance.now(); for (const x of ["<pre ", "<math ", "<math>", '<section class="slide ']) tall(x.repeat(100000));
   check("tall-odd-markup-in-one-pass", performance.now() - t < 5000, { ms: Math.round(performance.now() - t) });
 }

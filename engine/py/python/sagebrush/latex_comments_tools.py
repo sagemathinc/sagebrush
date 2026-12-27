@@ -201,6 +201,9 @@ def call(link, name, args, timeout=60.0):
                 return _ok(r, "%d comment thread%s%s" % (len(r["threads"]), "" if len(r["threads"]) == 1 else "s", " (more: pass the cursor)" if r["more"] else ""))
             r = LC.show(doc, text, args["thread"])
             return _ok(r, "thread %s: %d message%s, %s" % (r["id"], len(r["messages"]), "" if len(r["messages"]) == 1 else "s", r["status"]))
+        # (a document too long to place a comment in: refused before anything is written, or the comment would be saved and
+        #  then told as an error)
+        LC.source_fits(LC.units(text))
         who = _author(link)
         if verb == "add":
             sp = _span(text, args)

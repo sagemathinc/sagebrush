@@ -1,4 +1,4 @@
-// The texts of cleveref's \cref and \Cref and hyperref's \nameref, its \hyperref[label]{text} and \autoref, and a footnote's mark in the document's own format
+// The texts of cleveref's \cref and \Cref and hyperref's \nameref and \autoref, and a footnote's mark in the document's own format
 // (\thefootnote), a lazy chunk (dist/sagebrush-latex-refnames.js): the main group reads the labels, marks the references
 // and keeps the formats, and asks for this when a document uses one of them (render.mjs
 // needRefNames; pipeline.mjs declaresRefNames preloads it). The CLI and the tests install it at once.
@@ -110,13 +110,6 @@ Object.assign(R, {
     if (this.cls === "beamer") return num;
     const docNames = names(); return docNames ? docNames.auto(this, k, num, r.names ?? this.nm, r.key) : d ? d + " " + num : num;
   },
-  // (\hyperref[key]{text}: both ends wait until the label is known, linkEnd, and the text stays between them, so that a
-  //  title with it can still be copied by \nameref. The references in it keep their text alone, as \ref* does)
-  linkTo(key, h) {
-    h = h.replace(/<a\b[^>]*>|<\/a>/g, "").replace(/\u0001R(\d+)\u0002/g, (_, k) => this.refPh({ ...this.refs[+k], star: true }));
-    return this.refPh({ cmd: "hyperref", key }) + h + this.refPh({ cmd: "hyperref", key, end: true });
-  },
-  linkEnd(r, plain, L) { return plain || !L?.id ? "" : r.end ? "</a>" : '<a class="ref" href="#' + L.id + '">'; },
   // (each kind of cut said once, as a problem)
   nameSaid(why) { (this.nameWhy ??= new Set()).has(why) || (this.nameWhy.add(why), this.problem("expansion", "\\nameref: " + why)); },
   // cleveref's \cref and \Cref, with its defaults (TeX Live's; the correctness review's digest, gap 2): each kind named ("section 1",
